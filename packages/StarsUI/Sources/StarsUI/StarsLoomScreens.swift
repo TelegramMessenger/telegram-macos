@@ -4,7 +4,7 @@ import TelegramContext
 import TelegramCore
 import SwiftSignalKit
 import TelegramMedia
-import UniqueGiftBackground
+import FeatureNavigation
 
 public enum StarsLoomScreens {
     public static func register() {
@@ -37,7 +37,11 @@ public final class GiftModelBuilder: LoomBoundLibrary {
     }
 
     public func attach(_ screen: LoomScreenController) {
-        images.onHeaderReady = { [weak screen] name in _ = screen?.handle("backdropReady", [.string(name)]) }
+        images.onPatternLoaded = { [weak screen] name, ready in
+            Queue.mainQueue().async { [weak screen] in
+                _ = screen?.handle(ready ? "patternReady" : "patternMissing", [.string(name)])
+            }
+        }
         _ = screen.hostObject("page") {
             GiftUpgradePreview(id: gift.giftId) { [self, files = screen.stickerFiles] attributes in
                 let jobs = DisposableSet()

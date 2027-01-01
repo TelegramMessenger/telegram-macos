@@ -8,6 +8,7 @@ $(SRCROOT)/skins/desktop-base/components/AvatarBackground.loom
 $(SRCROOT)/skins/desktop-base/components/BoxPage.loom
 $(SRCROOT)/skins/desktop-base/components/Button.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputNewsContent.loom
+$(SRCROOT)/skins/desktop-base/components/CollectibleBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleCanvas.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleTitle.loom
 $(SRCROOT)/skins/desktop-base/components/DatePicker.loom

@@ -1,12 +1,12 @@
 import TelegramCore
 import XCTest
-@testable import UniqueGiftBackground
+@testable import FeatureNavigation
 
-final class UniqueGiftBackgroundContentTests: XCTestCase {
-    private let expected = UniqueGiftBackgroundContent(colors: UniqueGiftColors(centerRGB: 0x336699, edgeRGB: 0xffffff, patternRGB: 0x000102), pattern: .fileId(77))
+final class CollectibleContentTests: XCTestCase {
+    private let expected = CollectibleContent(colors: UniqueGiftColors(centerRGB: 0x336699, edgeRGB: 0xffffff, patternRGB: 0x000102), pattern: .fileId(77))
 
-    private func content(_ attributes: StarGift.UniqueGift.Attribute...) -> UniqueGiftBackgroundContent? {
-        UniqueGiftBackgroundContent(gift: StarGift.UniqueGift(id: 2, giftId: 1, title: "Plush Pepe", number: 1234, slug: "pepe-1234", owner: nil, attributes: attributes, availability: .init(issued: 100, total: 1000), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil))
+    private func content(_ attributes: StarGift.UniqueGift.Attribute...) -> CollectibleContent? {
+        CollectibleContent(gift: StarGift.UniqueGift(id: 2, giftId: 1, title: "Plush Pepe", number: 1234, slug: "pepe-1234", owner: nil, attributes: attributes, availability: .init(issued: 100, total: 1000), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil))
     }
 
     func testAttributesOfAGiftGiveTheColorsAndThePatternWithoutTheTopByte() {
@@ -20,7 +20,7 @@ final class UniqueGiftBackgroundContentTests: XCTestCase {
 
     func testOnlyACollectibleEmojiStatusHasABackdrop() {
         let gift = PeerEmojiStatus.Content.starGift(id: 1, fileId: 2, title: "", slug: "", patternFileId: 77, innerColor: 0x336699, outerColor: 0xffffff, patternColor: 0x000102, textColor: 0)
-        XCTAssertEqual(UniqueGiftBackgroundContent(emojiStatus: PeerEmojiStatus(content: gift, expirationDate: nil)), expected)
-        XCTAssertNil(UniqueGiftBackgroundContent(emojiStatus: PeerEmojiStatus(content: .emoji(fileId: 2), expirationDate: nil)))
+        XCTAssertEqual(CollectibleContent(emojiStatus: PeerEmojiStatus(content: gift, expirationDate: nil)), expected)
+        XCTAssertNil(CollectibleContent(emojiStatus: PeerEmojiStatus(content: .emoji(fileId: 2), expirationDate: nil)))
     }
 }

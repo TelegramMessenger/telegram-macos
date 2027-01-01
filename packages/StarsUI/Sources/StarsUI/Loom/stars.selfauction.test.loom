@@ -67,3 +67,12 @@ test "the gifts left are written with a separator" {
     expect(contains(element("availability").text, formatNumber(41660) + " sold"))
     expect(startsWith(element("auction-info").text, formatNumber(18340) + " gifts"))
 }
+
+test "the auction rotates only if a visible trait can change" {
+    set(traits: [])
+    expect(!rotatesAuction())
+    set(traits: [["kind": "model"], ["kind": "backdrop"], ["kind": "pattern"]])
+    expect(!rotatesAuction())
+    set(traits: traits + [["kind": "backdrop"]])
+    expect(rotatesAuction())
+}

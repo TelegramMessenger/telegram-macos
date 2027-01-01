@@ -151,7 +151,7 @@ Batches go in this order: the screens people see every session first, then by ho
 | 13 | `SettingsUI`, `DataUsageUI` | 34 | 12 views, 2 controllers, 13 `generateImage` |
 | 14 | `InlineStickerLayer` (the players stay) | 27 | 11 views, 11 animations |
 | 15 | `WalletUI` | 63 | 26 views, 17 `generateImage`, 18 animations |
-| 16 | `StarsUI`, `PremiumUI`, `UniqueGiftBackground` | 48 | 20 `generateImage`, 19 animations |
+| 16 | `StarsUI`, `PremiumUI`, the former gift background package | 48 | 20 `generateImage`, 19 animations |
 | 17 | Calls: `CallsUI`, `GroupCallScreenUI`, `PrivateCallScreen`, `CallVideoLayer` (video surfaces stay) | 50 | 31 animations, 12 views |
 | 18 | `AIAssistantUI` | 43 | 32 animations, 10 views |
 | 19 | `EntertainmentUI`, `PreviewSenderUI` | 34 | 18 views, 13 animations |

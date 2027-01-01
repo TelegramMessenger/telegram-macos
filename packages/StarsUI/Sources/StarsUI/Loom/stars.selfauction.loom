@@ -17,6 +17,7 @@ import "telegram:giftcard"
 import "telegram:timer"
 import counts from "telegram:counts"
 
+state backdropBox = nil
 state giftId = 0
 state title = ""
 state artwork = nil
@@ -26,9 +27,14 @@ state limited = nil
 state traits = []
 state seed = 0
 state me = nil from account.me()
-state rotation = 0 from time.tick(2500)
+state rotation = 0 from time.tick(2500, 0, 0, rotatesAuction())
 state preview = ["ready": false]
 state auction = nil from gifts.auction(giftId)
+
+func rotatesAuction() {
+    let groups = groupBy(traits, item => item.kind)
+    return !env.reduceMotion && (count(groups.model) > 1 || count(groups.backdrop) > 1 || count(groups.pattern) > 1)
+}
 
 func pickTrait(kind, salt) {
     let items = filter(traits, item => item.kind == kind)
@@ -39,8 +45,8 @@ func upgradePreview() {
     let model = pickTrait("model", 1)
     let backdrop = pickTrait("backdrop", 2)
     let pattern = pickTrait("pattern", 3)
-    let key = backdrop == nil ? nil : "uniqueGiftBackdrop:" + hex(backdrop.center) + "," + hex(backdrop.edge) + "," + hex(backdrop.pattern) + "," + (pattern.id ?? "0")
-    let header = key == nil ? "" : key + "," + (rotation > 0 ? "f" : "") + ",h,96.0"
+    let key = backdrop == nil ? nil : collectibleKey(backdrop, pattern.id)
+    let header = key == nil ? "" : key + "," + (!env.reduceMotion && rotation > 0 ? "f" : "") + ",h,96.0"
     let raw = ["asset": "upgraded", "id": "gift.upgraded-" + str(rotation), "title": title, "number": 0,
         "preview": true, "palette": limited.palette, "liquid": limited.liquid, "backdropKey": key,
         "collectibleOuter": backdrop.edge, "glassTint": backdrop == nil ? nil : "#" + hex(backdrop.edge)]
@@ -95,7 +101,7 @@ func guideSpans(label, icon, target) {
 component ProfilePreview() {
     ZStack(alignment: .topLeading) {
         if preview.backdrop != "" {
-            Picture(name: preview.backdrop).fillWidth().fillHeight().accessibility("", role: "none").id("backdrop")
+            CollectibleBackdrop(width: backdropBox.width ?? 360, height: backdropBox.height ?? 0, name: preview.backdrop).accessibility("", role: "none").id("backdrop")
         }
         VStack(spacing: 0, alignment: .center) {
             Picture(name: preview.avatar).contentMode("fill").frame(width: 100, height: 100)
@@ -115,7 +121,7 @@ component ProfilePreview() {
                     .accessibility(label, role: "button").id("gift-guide")
                     .onTap { ui.modal("stars.giftsabout", [:], "", ["source": "gift-guide"]) }
             }.frame(height: 20).margin(top: 5, bottom: 15)
-        }.pixelCenter("round").fillWidth()
+        }.pixelCenter("round").fillWidth().geometry($backdropBox)
         SheetIconButton(image: preview.backdrop != "" ? "theme:Icon_Pip_Close:white" : "icon.glassClose").margin(top: 10, leading: 10)
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss")
             .onTap { ui.done() }

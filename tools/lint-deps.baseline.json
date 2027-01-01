@@ -58,8 +58,7 @@
     "Strings": ["small package"],
     "TelegramLinks": ["small package"],
     "TelegramMediaResources": ["small package"],
-    "ThemeSettings": ["small package"],
-    "UniqueGiftBackground": ["small package"]
+    "ThemeSettings": ["small package"]
   },
   "edges": {
     "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InlineStickerLayer", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
@@ -137,7 +136,7 @@
     "ModelPreviewCore": ["LoomModelPayload", "LoomPayloadTransport"],
     "NewsUI": ["ChatModeTypes", "HiddenChats", "InlineStickerLayer", "InputDataUI", "LocalAnimations", "LockdownDialogs", "LoomAppKit", "LoomCore", "LoomUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "OnDeviceSpeech": ["ApiCredentials", "SharedCore"],
-    "PeerInfoUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LocalAnimations", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "MetalEngine", "OnDeviceSpeech", "ProfileMusicAnalysis", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground"],
+    "PeerInfoUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LocalAnimations", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "MetalEngine", "OnDeviceSpeech", "ProfileMusicAnalysis", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "PeerMediaUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "PeerModerationUI": ["AppAnalytics", "HostedRows", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "PollResultsUI": ["InputDataUI", "InputView", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
@@ -149,7 +148,7 @@
     "SceneEffects": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TelegramContext", "TelegramTheme"],
     "SettingsUI": ["ApiCredentials", "AppAnalytics", "AssistantStudio", "ChatModeTypes", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomAssetWire", "LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomDeveloperBridge", "LoomPlugins", "LoomTelegram", "LoomTelegramAPI", "LoomTools", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "SharedCore": ["BuildConfig", "ColorPalette", "Colors", "Crc32", "CryptoUtils", "CurrencyFormat", "DarwinDirStat", "Emoji", "EncryptionProvider", "FlatBuffers", "FlatSerialization", "FoundationUtils", "IdentifiedEquatable", "ImageDecodeXPC", "InAppSettings", "LeanRuntime", "LeanSyncCoreC", "LegacyReachability", "Localization", "ManagedFile", "MediaPreuploadRegistry", "MurMurHash32", "NetworkLogging", "ObjcUtils", "OpenSSLEncryption", "PasscodeCore", "Postbox", "RangeSet", "Reachability", "StringTransliteration", "Strings", "Svg", "SwiftSignalKit", "TelegramApi", "TelegramCore", "TelegramIconsTheme", "TelegramMediaResources", "ThemeSettings", "WebProxyTransport", "sqlcipher"],
-    "StarsUI": ["AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputTextView", "InputView", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground"],
+    "StarsUI": ["AppAnalytics", "ChatModeTypes", "FeatureNavigation", "InputDataUI", "InputTextView", "InputView", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "SceneEffects", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "StatisticsUI": ["AppAnalytics", "InputDataUI", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "StoriesUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "TelegramCallsCore": ["LoomAppKit", "MediaPlayerCore", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils", "TgVoipWebrtc"],
@@ -167,7 +166,6 @@
     "TelegramUtilsShare": ["LoomUI", "SharedCore", "TelegramThemeShare"],
     "ThemeInk": ["LoomCore"],
     "ThemeSettings": ["ColorPalette", "Colors", "InAppSettings", "Strings", "TelegramCore"],
-    "UniqueGiftBackground": ["LoomUI", "SharedCore", "TelegramContext", "TelegramUtils"],
     "WalletUI": ["AppAnalytics", "InputDataUI", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "MetalEngine", "SceneEffects", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils", "WalletContext", "WalletEngineFFI"],
     "WebAppUI": ["AppAnalytics", "InputDataUI", "LockdownMode", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "WidgetEngineServer": ["LiteHTML", "LoomAssetWire", "WidgetSandbox", "WidgetSandboxNova", "WidgetSandboxProtocol"],

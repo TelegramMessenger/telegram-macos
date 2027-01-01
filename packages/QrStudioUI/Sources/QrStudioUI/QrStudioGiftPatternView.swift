@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramUtils
-import UniqueGiftBackground
+import FeatureNavigation
 
 struct QrStudioGift: Equatable {
     let id: Int64
@@ -74,15 +74,15 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
         else { animation.onFirstFrame = { [weak self] in self?.shownAt = QrStudioClock.now } }
         self.modelAnimation = animation
 
-        if let cached = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: UniqueGiftBackgroundContent.Pattern.file(gift.pattern).fileId) {
-            self.applySymbolTemplate(cached.template, animated: false)
+        if let cached = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: gift.pattern.fileId.id) {
+            self.applySymbolTemplate(cached, animated: false)
         } else {
             symbolPlaceholder = qrStudioStickerPlaceholder(file: gift.pattern, size: CGSize(width: 48, height: 48), scale: 2, color: .white) { [weak self] image in
                 guard let self, self.symbolImage == nil else { return }
                 self.applySymbolTemplate(image, animated: false)
             }
             self.symbolDisposable.set((UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: .file(gift.pattern)) |> deliverOnMainQueue).start(next: { [weak self] in
-                self?.applySymbolTemplate($0.template, animated: true)
+                self?.applySymbolTemplate($0, animated: true)
             }))
         }
     }

@@ -9,7 +9,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramTheme
-import UniqueGiftBackground
+import FeatureNavigation
 
 public final class RenderingVisibility {
     private var observation: PlatformObservation?
@@ -45,7 +45,7 @@ public extension MemoryPressureMonitor {
         self.init(accounts: accounts, isOnScreen: isOnScreen, purge: {
             purgeImageCachesForMemoryPressure()
             ImageDecodeClient.shared.purgeCache()
-            UniqueGiftBackgroundCache.shared.removeAll()
+            UniqueGiftLoomImages.clearCache()
             UniqueGiftPatternGlyphs.shared.removeAll()
             URLCache.shared.removeAllCachedResponses()
             purge()

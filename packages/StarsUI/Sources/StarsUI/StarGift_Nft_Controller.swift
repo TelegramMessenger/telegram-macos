@@ -3,7 +3,7 @@ import PlatformServices
 import Foundation
 import InputDataUI
 import InputView
-import UniqueGiftBackground
+import FeatureNavigation
 import LoomApp
 import LoomTelegramAPI
 import SwiftSignalKit
@@ -119,7 +119,7 @@ public final class GiftSaleRequest: LoomScreenLibrary, LoomPageBackend {
 
 func giftMessageComposer(_ gift: StarGift.UniqueGift, context: any AccountContextProtocol, text initialText: Updated_ChatTextInputState = .init(), isPublic: Bool = false, send: @escaping (Updated_ChatTextInputState, Bool) -> Void) -> LoomScreenModal? {
     let images = UniqueGiftLoomImages(context: context, fallback: giftPeerAvatars(context: context))
-    let backdrop = UniqueGiftBackgroundContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
+    let backdrop = CollectibleContent(gift: gift).map { images.backdrop($0, style: .message(patternCenterY: 98, cornerRadius: 20)) }
     let model = gift.file
     var draft: LoomRecord = ["giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),
                              "messageText": .string(initialText.string), "messageEntities": ChatTextRecords.records(initialText.attributes),

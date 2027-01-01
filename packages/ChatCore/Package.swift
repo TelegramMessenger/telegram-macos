@@ -41,7 +41,6 @@ package = Package(
         .package(path: "../InstantPageRendering"), .package(path: "../LocalAnimations"), .package(path: "../LockdownMode"),
         .package(path: "../TelegramContext"),
         .package(path: "../LoomTelegramAPI"), .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
-        .package(path: "../UniqueGiftBackground"),
         .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"), .package(path: "../TelegramCoreBackend"), .package(path: "../TelegramRust"),
     ],
     targets: albumTargets + [
@@ -52,7 +51,7 @@ package = Package(
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
             "FeatureNavigation", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "TelegramContext",
-            "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
+            "TelegramLinks", "TelegramTheme", "TelegramUtils",
             "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"), .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom"),

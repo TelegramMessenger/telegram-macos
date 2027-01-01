@@ -20,7 +20,6 @@ import TelegramContext
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
 
 enum PeerInfoHeaderInk {
     static func color(_ value: Value?) -> PlatformColor {
@@ -525,7 +524,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         guard let item = headerItem(), let page = item.scrollHost else { return }
         let layout = item.layout, inner = item.viewType.innerInset
         let image = item.peer?.largeProfileImage?.dimensions.size ?? CGSize(width: 640, height: 640)
-        let gift = plan["unique"]?.isTruthy == true ? item.peer?.emojiStatus.flatMap(UniqueGiftBackgroundContent.init(emojiStatus:)) : nil
+        let gift = plan["unique"]?.isTruthy == true ? item.peer?.emojiStatus.flatMap(CollectibleContent.init(emojiStatus:)) : nil
         func hex(_ rgb: UInt32) -> Value { .string(String(format: "#%06x", rgb)) }
         let facts: LoomRecord = [
             "layout": .record(layout),

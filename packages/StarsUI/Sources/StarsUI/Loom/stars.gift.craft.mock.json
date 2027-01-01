@@ -40,7 +40,7 @@
             "name": "Horse",
             "rarity": 10,
             "emoji": "emoji:501",
-            "image": "giftCraft:symbol:501"
+            "image": "uniqueGiftGlyph:501"
           }
         },
         "owned": [
@@ -73,7 +73,7 @@
               "name": "Bone",
               "rarity": 8,
               "emoji": "emoji:502",
-              "image": "giftCraft:symbol:502"
+              "image": "uniqueGiftGlyph:502"
             }
           },
           {
@@ -105,7 +105,7 @@
               "name": "Anchor",
               "rarity": 6,
               "emoji": "emoji:503",
-              "image": "giftCraft:symbol:503"
+              "image": "uniqueGiftGlyph:503"
             }
           },
           {
@@ -137,7 +137,7 @@
               "name": "Elephant",
               "rarity": 3,
               "emoji": "emoji:504",
-              "image": "giftCraft:symbol:504"
+              "image": "uniqueGiftGlyph:504"
             }
           },
           {
@@ -169,7 +169,7 @@
               "name": "Snowflake",
               "rarity": 5,
               "emoji": "emoji:505",
-              "image": "giftCraft:symbol:505"
+              "image": "uniqueGiftGlyph:505"
             }
           }
         ],
@@ -260,7 +260,7 @@
                   "name": "Bone",
                   "rarity": 8,
                   "emoji": "emoji:502",
-                  "image": "giftCraft:symbol:502"
+                  "image": "uniqueGiftGlyph:502"
                 }
               }
             ]
@@ -300,7 +300,7 @@
                   "name": "Anchor",
                   "rarity": 6,
                   "emoji": "emoji:503",
-                  "image": "giftCraft:symbol:503"
+                  "image": "uniqueGiftGlyph:503"
                 }
               }
             ]
@@ -340,7 +340,7 @@
                   "name": "Elephant",
                   "rarity": 3,
                   "emoji": "emoji:504",
-                  "image": "giftCraft:symbol:504"
+                  "image": "uniqueGiftGlyph:504"
                 }
               }
             ]
@@ -393,7 +393,7 @@
                   "name": "Snowflake",
                   "rarity": 5,
                   "emoji": "emoji:505",
-                  "image": "giftCraft:symbol:505"
+                  "image": "uniqueGiftGlyph:505"
                 }
               }
             ]
@@ -433,7 +433,7 @@
                   "name": "Anchor",
                   "rarity": 6,
                   "emoji": "emoji:503",
-                  "image": "giftCraft:symbol:503"
+                  "image": "uniqueGiftGlyph:503"
                 }
               }
             ]
@@ -485,7 +485,7 @@
                   "name": "Snowflake",
                   "rarity": 5,
                   "emoji": "emoji:505",
-                  "image": "giftCraft:symbol:505"
+                  "image": "uniqueGiftGlyph:505"
                 }
               }
             ]
@@ -525,7 +525,7 @@
                   "name": "Anchor",
                   "rarity": 6,
                   "emoji": "emoji:503",
-                  "image": "giftCraft:symbol:503"
+                  "image": "uniqueGiftGlyph:503"
                 }
               }
             ]
@@ -582,7 +582,7 @@
                   "name": "Bone",
                   "rarity": 8,
                   "emoji": "emoji:502",
-                  "image": "giftCraft:symbol:502"
+                  "image": "uniqueGiftGlyph:502"
                 }
               },
               {
@@ -614,7 +614,7 @@
                   "name": "Anchor",
                   "rarity": 6,
                   "emoji": "emoji:503",
-                  "image": "giftCraft:symbol:503"
+                  "image": "uniqueGiftGlyph:503"
                 }
               },
               {
@@ -646,7 +646,7 @@
                   "name": "Elephant",
                   "rarity": 3,
                   "emoji": "emoji:504",
-                  "image": "giftCraft:symbol:504"
+                  "image": "uniqueGiftGlyph:504"
                 }
               },
               {
@@ -678,7 +678,7 @@
                   "name": "Snowflake",
                   "rarity": 5,
                   "emoji": "emoji:505",
-                  "image": "giftCraft:symbol:505"
+                  "image": "uniqueGiftGlyph:505"
                 }
               }
             ],
@@ -771,7 +771,7 @@
                 "name": "Horse",
                 "rarity": 10,
                 "emoji": "emoji:501",
-                "image": "giftCraft:symbol:501"
+                "image": "uniqueGiftGlyph:501"
               }
             },
             "owned": [
@@ -804,7 +804,7 @@
                   "name": "Bone",
                   "rarity": 8,
                   "emoji": "emoji:502",
-                  "image": "giftCraft:symbol:502"
+                  "image": "uniqueGiftGlyph:502"
                 }
               },
               {
@@ -836,7 +836,7 @@
                   "name": "Anchor",
                   "rarity": 6,
                   "emoji": "emoji:503",
-                  "image": "giftCraft:symbol:503"
+                  "image": "uniqueGiftGlyph:503"
                 }
               },
               {
@@ -868,7 +868,7 @@
                   "name": "Elephant",
                   "rarity": 3,
                   "emoji": "emoji:504",
-                  "image": "giftCraft:symbol:504"
+                  "image": "uniqueGiftGlyph:504"
                 }
               },
               {
@@ -900,7 +900,7 @@
                   "name": "Snowflake",
                   "rarity": 5,
                   "emoji": "emoji:505",
-                  "image": "giftCraft:symbol:505"
+                  "image": "uniqueGiftGlyph:505"
                 }
               }
             ],
@@ -1013,7 +1013,7 @@
                     "name": "Phone",
                     "rarity": 4,
                     "emoji": "emoji:506",
-                    "image": "giftCraft:symbol:506"
+                    "image": "uniqueGiftGlyph:506"
                   }
                 }
               }
@@ -1058,7 +1058,7 @@
                   "name": "Bone",
                   "rarity": 8,
                   "emoji": "emoji:502",
-                  "image": "giftCraft:symbol:502"
+                  "image": "uniqueGiftGlyph:502"
                 }
               }
             ]

@@ -158,7 +158,7 @@ func boostForSave() {
     ]
     return find(requirements, r => r.changed && badgeLevel(r.level) > 0)
 }
-func profileGiftName(b, width, height) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
+func profileGiftName(b, width, height) = b == nil ? "" : collectibleKey(b, b.patternId) + ",,p," + str(width / 2) + ",90,120," + str(height) + ",0.5,0.5"
 func iconMedia(id) = (id ?? "") == "" ? "" : "frames:status." + id + ":still:tint:keep"
 func colorIconTint(id, defaultIcon, tint) = id != nil && id == defaultIcon ? "accent" : tint
 func groupEmojiPackSource(icon) = (icon?.key ?? "") == "" ? "" : "frames:" + icon.key + (icon.tint ? ":still:tint:keep" : ":still:keep")
@@ -420,7 +420,8 @@ component ProfilePreview() {
     let badge = profileBadge(data.profileStatus, env.reduceMotion || data.liteEmoji == true)
     ZStack(alignment: .top) {
         if wearsGift() {
-            Picture(name: profileGiftName(data.giftBackdrop, profileBox?.width ?? cardWidth(), profileBox?.height ?? 240)).frame(height: 240).fillWidth()
+            let width = profileBox?.width ?? cardWidth()
+            CollectibleBackdrop(width: width, height: 240, name: profileGiftName(data.giftBackdrop, width, 240))
         } else {
             ProfileCover(cover: data.profileCover, pattern: (picks().profileIcon ?? "") == "" ? nil : data.profilePattern)
         }

@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
+import FeatureNavigation
 import WalletContext
 import LoomApp; import LoomUI
 import LoomCore
@@ -309,14 +309,14 @@ final class WalletCollectibleArtworks {
 
 @available(macOS 10.15, *)
 extension WalletCollectibleArtwork {
-    func image(_ kind: String, _ argument: Double, address: String, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
-        if kind == "art" { return artInset == argument ? art : WalletCollectibleArtworks.shared.art(address, inset: argument) }
-        guard let styleSource, size.width > 0, size.height > 0, argument > 0, kind == "backdrop" || art != nil else { return nil }
-        return UniqueGiftBackgroundKey(
+    func image(_ kind: String, _ argument: Double, address: String, size: CGSize, scale: CGFloat) -> Signal<LoomPixelImage?, NoError> {
+        if kind == "art" { return .single(artInset == argument ? art : WalletCollectibleArtworks.shared.art(address, inset: argument)) }
+        guard let styleSource, size.width > 0, size.height > 0, argument > 0, kind == "backdrop" || art != nil else { return .single(nil) }
+        let colors = UniqueGiftColors(center: styleSource.inner, edge: styleSource.outer, pattern: styleSource.pattern)
+        let symbol = pattern.map { _ in CollectibleContent.Pattern.fileId(gift.flatMap(walletCollectiblePattern)?.fileId.id ?? Int64(revision)) }
+        return CollectibleContent(colors: colors, pattern: symbol, filter: theme.contentFilter).image(
             style: kind == "backdrop" ? .header(patternCenterY: argument) : .item(giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
-            size: kind == "backdrop" ? size : CGSize(width: argument, height: argument),
-            colors: UniqueGiftColors(center: styleSource.inner, edge: styleSource.outer, pattern: styleSource.pattern).mapped { theme.contentFilter.apply(rgb: $0) },
-            glyphId: nil, scale: scale, renderSpace: LoomRasterSpace.sRGB).render(glyph: pattern.flatMap { UniqueGiftGlyph(image: $0) })
+            size: kind == "backdrop" ? size : CGSize(width: argument, height: argument), scale: scale, patternImage: pattern, revision: revision)
     }
 
     var style: WalletContext.CardGiftStyle? {

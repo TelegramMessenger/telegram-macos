@@ -1,7 +1,6 @@
 import ChatModeTypes
 import PlatformServices
 import Foundation; import FeatureNavigation
-import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
 import TelegramEngineBackend
@@ -265,7 +264,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
 
     private func previewAssets() -> Value {
         var assets = PreviewAssets(seed: seed, revision: modelRev)
-        var palette: UniqueGiftColors?
         var patterns: [TelegramMediaFile] = []
         for attribute in state.attributes {
             switch attribute {
@@ -278,15 +276,14 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 patterns.append(file)
             case let .backdrop(_, _, inner, outer, pattern, _, _):
                 let colors = UniqueGiftColors(center: inner, edge: outer, pattern: pattern)
-                palette = colors
-                let shown = UniqueGiftBackgroundContent(colors: colors, pattern: nil).colors
+                let shown = CollectibleContent(colors: colors, pattern: nil).colors
                 assets.colors.append(.init(center: shown.center, edge: shown.edge, pattern: shown.pattern))
             case .originalInfo: break
             }
         }
-        if let palette {
+        if !assets.colors.isEmpty {
             for file in patterns {
-                _ = backdrops.register(.init(colors: palette, pattern: .file(file)))
+                backdrops.registerPattern(.file(file))
                 assets.patterns.append(String(file.fileId.id))
             }
         }

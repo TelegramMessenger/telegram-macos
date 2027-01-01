@@ -1360,7 +1360,7 @@ Regression: `MemoryPressureMonitorTests` (TelegramContext, with a clock of its o
 
 ### 3D preview and gift glyph caches
 
-`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftGlyph` keeps the 8-bit mask and the BGRA template, both made from the picture when the glyph is created. `UniqueGiftPatternGlyphs` holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
+`ModelPreviewStore` keeps at most 32 decoded models within 256 MiB and at most 48 snapshots within 24 MiB, each snapshot charged its backing bytes (`bytesPerRow * height` of the rendered `CGImage`; a 300×200 bubble at 2× is 0.94 MiB). `purge()` empties both. `UniqueGiftPatternGlyphs` converts each loaded symbol to a white template on a worker queue. It holds at most 64 glyphs, least recently used first out, and drops glyphs unused for 10 minutes with a 60-second sweep that runs only while the cache is populated.
 
 | State | Event | Transition |
 |---|---|---|

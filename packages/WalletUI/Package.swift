@@ -26,7 +26,7 @@ package = Package(
     dependencies: [
         walletPackage,
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
-    ] + ["ChatCore", "TelegramLinks", "PlatformServices", "FeatureNavigation", "HiddenChats", "SharedCore", "AppAnalytics", "TelegramUtils", "InputDataUI", "TelegramTheme", "TelegramContext", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "SceneEffects", "UniqueGiftBackground", "WalletEngine", "Loom", "LoomTelegram", "LoomTelegramAPI", "TelegramCoreBackend", "TelegramRust"].map { .package(name: $0, path: "../" + $0) },
+    ] + ["ChatCore", "TelegramLinks", "PlatformServices", "FeatureNavigation", "HiddenChats", "SharedCore", "AppAnalytics", "TelegramUtils", "InputDataUI", "TelegramTheme", "TelegramContext", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "SceneEffects", "WalletEngine", "Loom", "LoomTelegram", "LoomTelegramAPI", "TelegramCoreBackend", "TelegramRust"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(name: "WalletRules"),
         .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
@@ -40,7 +40,6 @@ package = Package(
                 .product(name: "WalletContext", package: wallet, condition: nil),
                 .product(name: "WalletEngineFFI", package: "WalletEngine"),
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
-                .product(name: "UniqueGiftBackground", package: "UniqueGiftBackground", condition: nil),
                 .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "PlatformServices", package: "PlatformServices"),

@@ -10,7 +10,7 @@ import Foundation; import InputTextView
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
+import FeatureNavigation
 
 enum ChatLoomDrawnWebpageMedia {
     static let adSettingsWidth: CGFloat = 30
@@ -107,8 +107,8 @@ enum ChatLoomDrawnWebpageMedia {
         giftName(gift, style: .item(giftCenterY: centerY, cornerRadius: giftCornerRadius), context: context)
     }
 
-    static func giftName(_ gift: StarGift.UniqueGift, style: UniqueGiftBackgroundStyle, context: any AccountContextProtocol) -> String? {
-        guard let content = UniqueGiftBackgroundContent(gift: gift) else { return nil }
+    static func giftName(_ gift: StarGift.UniqueGift, style: CollectibleStyle, context: any AccountContextProtocol) -> String? {
+        guard let content = CollectibleContent(gift: gift) else { return nil }
         let backdrop = UniqueGiftLoomImages.name(content, style: style)
         let name = "\(ChatLoomDrawnWebpage.imagePrefix)gift:\(backdrop)"
         if ChatLoomDrawnWebpage.entry(name) != nil { return name }

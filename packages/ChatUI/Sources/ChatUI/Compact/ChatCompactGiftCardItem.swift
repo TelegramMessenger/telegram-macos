@@ -12,7 +12,7 @@ import TelegramTheme
 import TelegramUtils
 import LoomApp; import PlatformServices; import FoundationUtils
 import InputView
-import UniqueGiftBackground
+import FeatureNavigation
 import ChatModeTypes
 
 class ChatCompactPillCardItem: ChatCompactServiceCardItem {
@@ -294,7 +294,7 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem {
         let unique = data.source.uniqueGift
         if let gift = unique {
             let backdrop = CGRect(origin: .zero, size: frame.size).insetBy(dx: 4, dy: 4)
-            let style = UniqueGiftBackgroundStyle.message(patternCenterY: sticker.midY - backdrop.minY + 32, cornerRadius: 20)
+            let style = CollectibleStyle.message(patternCenterY: sticker.midY - backdrop.minY + 32, cornerRadius: 20)
             if let name = ChatLoomDrawnWebpageMedia.giftName(gift, style: style, context: context) {
                 card.add(.imageSource(name, backdrop))
             }

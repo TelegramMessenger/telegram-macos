@@ -1,6 +1,6 @@
 import InputDataUI
 import LoomApp
-import UniqueGiftBackground
+import FeatureNavigation
 import TelegramContext
 import TelegramCore
 

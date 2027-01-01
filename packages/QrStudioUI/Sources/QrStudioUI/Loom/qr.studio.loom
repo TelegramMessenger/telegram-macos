@@ -770,8 +770,9 @@ func giftSource(key, still) = "frames:" + key + (still || env.reduceMotion ? ":s
 component GiftTile(g, selected) {
     ZStack {
         ContentTile(variant: .theme) {
-            Picture(name: "qrStudio:giftBg:\(g.id)")
-                .frame(width: 112, height: 112)
+            if (g.backdrop ?? "") != "" {
+                CollectibleBackdrop(width: 112, height: 112, name: g.backdrop + ",,i,56,16,0")
+            }
             if (g.model ?? "") != "" {
                 Media(giftSource(g.model, data.stillGifts)).frame(width: 81, height: 81)
             }

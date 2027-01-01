@@ -1,0 +1,3 @@
+component CollectibleBackdrop(width, height, name = "", profile = nil, artwork = false) {
+    BuiltIn()
+}

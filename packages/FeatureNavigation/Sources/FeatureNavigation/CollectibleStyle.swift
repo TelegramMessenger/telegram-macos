@@ -1,6 +1,6 @@
 import Foundation
 
-public enum UniqueGiftBackgroundStyle: Hashable {
+public enum CollectibleStyle: Hashable {
     case item(giftCenterY: CGFloat, cornerRadius: CGFloat, patternOnly: Bool = false)
     case message(patternCenterY: CGFloat, cornerRadius: CGFloat)
     case header(patternCenterY: CGFloat, patternOnly: Bool = false)
