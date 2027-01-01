@@ -33,6 +33,7 @@ pub struct Own {
     pub filter: Option<Span>,
     pub matrix: Option<Matrix>,
     pub origin: [f32; 2],
+    pub keeps_stroke_width: bool,
 }
 
 impl Own {
@@ -54,6 +55,7 @@ impl Own {
         filter: None,
         matrix: None,
         origin: [0.0; 2],
+        keeps_stroke_width: false,
     };
 }
 
@@ -191,6 +193,7 @@ impl Look {
             }
             Name::MaskType => own.is_alpha_mask = is(b"alpha"),
             Name::Transform => own.matrix = Some(Matrix::parse(value)),
+            Name::VectorEffect => own.keeps_stroke_width = is(b"non-scaling-stroke"),
             Name::StopColor => replace(&mut own.stop_color, paint()),
             Name::StopOpacity => replace(&mut own.stop_opacity, fraction(value)),
             Name::Marker => self.markers = [Reference::parse(tree, value); 3],

@@ -53,7 +53,8 @@ impl<'a> Painter<'a> {
         self.trace(spot, false);
         let sides = spot.matrix.across.iter().chain(&spot.matrix.down).fold(0.0, |sum, side| sum + side.abs());
         let stroke = if look.stroke.is_some() { f64::from(look.width).max(0.0) / 2.0 } else { 0.0 };
-        let far = stroke * f64::from(look.miter_limit).max(LEAST_MITER) * sides;
+        let spread = if look.own.keeps_stroke_width { self.pixel } else { sides };
+        let far = stroke * f64::from(look.miter_limit).max(LEAST_MITER) * spread;
         for point in self.outline.points.as_chunks::<2>().0 {
             let point = spot.matrix.point(point.map(f64::from));
             if !point.iter().all(|side| (side.abs() + far).is_finite()) {

@@ -41,6 +41,8 @@ pub struct Painter<'a> {
     pub(super) lines: Lines,
     dashes: Lines,
     pieces: Contours,
+    pub(super) pixel: f64,
+    pub(super) layer: Affine,
     tiles: HashMap<TileKey, Rc<TexturePixels>>,
     pub(super) stops: HashMap<usize, KeptStops>,
     pub(super) kept: Kept,
@@ -177,6 +179,7 @@ impl<'a> Painter<'a> {
     }
 
     pub(super) fn paint_viewport(&mut self, frame: Option<&Frame>, size: [f32; 2], scale: f64) {
+        self.pixel = scale;
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
             self.fit(&mut spot, frame, size, 0);
@@ -220,6 +223,8 @@ impl<'a> Painter<'a> {
             lines: Lines::new(),
             dashes: Lines::new(),
             pieces: Contours::new(),
+            pixel: 1.0,
+            layer: Affine::IDENTITY,
             tiles: HashMap::new(),
             stops: HashMap::new(),
             kept: Kept::default(),
@@ -564,10 +569,12 @@ impl<'a> Painter<'a> {
             } else {
                 0.0
             };
+            let (line, kept) =
+                if look.own.keeps_stroke_width { (0.0, self.kept_reach(line, &self.layer)) } else { (line, 0.0) };
             let Some(markers) = self.marker_reach(spot) else {
                 return Some(Rect::EVERYTHING);
             };
-            return Some(rect.grown(line.max(markers * 1.5) * spot.matrix.scale()));
+            return Some(rect.grown((line.max(markers * 1.5) * spot.matrix.scale()).max(kept)));
         }
         let mut bounds: Option<Rect> = None;
         for child in children {
@@ -755,7 +762,9 @@ impl<'a> Painter<'a> {
         let kind = self.kind(self.path[spot.depth - 1]);
         let is_shape = kind.is_shape();
         let has_stroke = (is_shape || kind == Kind::Text) && look.stroke.is_some_and(|stroke| !stroke.is_none());
-        let reach = if has_stroke { f64::from(look.width) / if is_shape { 2.0 } else { 1.0 } } else { 0.0 };
+        let width = f64::from(look.width);
+        let width = if look.own.keeps_stroke_width { self.kept_reach(width, &spot.matrix) } else { width };
+        let reach = if has_stroke { width / if is_shape { 2.0 } else { 1.0 } } else { 0.0 };
         let low = [left, top].map(|side| f64::from(side) - reach);
         let high = [right, bottom].map(|side| f64::from(side) + reach);
         let shape = ClipShape::parse(text, low, high, look.font_size)?;
@@ -1072,11 +1081,27 @@ impl<'a> Painter<'a> {
         }
     }
 
+    pub(super) fn kept_reach(&self, width: f64, matrix: &Affine) -> f64 {
+        let Some(back) = matrix.inverse() else { return 0.0 };
+        width * self.pixel * back.across.iter().chain(&back.down).fold(0.0, |sum, side| sum + side.abs())
+    }
+
     fn paint_ink(&mut self, spot: &Spot, ink: Ink, tolerance: f64, rule: Rule, shade: &Shade) {
-        if ink.is_stroke {
+        let mut matrix = spot.matrix;
+        if ink.is_stroke && spot.look.own.keeps_stroke_width {
+            if spot.matrix.inverse().is_none() {
+                return;
+            }
+            matrix = Affine::scaled(self.pixel);
+            let own = spot.matrix.followed_by(&Affine::scaled(self.pixel.recip()));
+            let moved = moved(&self.lines, &own);
+            let lines = std::mem::replace(&mut self.lines, moved);
+            self.stroke(spot, TOLERANCE / self.pixel);
+            self.lines = lines;
+        } else if ink.is_stroke {
             self.stroke(spot, tolerance);
         }
-        self.place(ink.is_stroke, &spot.matrix);
+        self.place(ink.is_stroke, &matrix);
         self.canvas.paint(&self.pieces, rule, shade, spot.veil.as_deref());
     }
 
@@ -1142,6 +1167,23 @@ impl<'a> Painter<'a> {
             }
         }
     }
+}
+
+fn moved(lines: &Lines, matrix: &Affine) -> Lines {
+    let mut moved = Lines::new();
+    for line in lines.iter() {
+        for (index, (&point, &is_inside_curve)) in line.points.iter().zip(line.inside_curve).enumerate() {
+            if index == 0 {
+                moved.start(matrix.point(point));
+            } else {
+                moved.line(matrix.point(point), is_inside_curve);
+            }
+        }
+        if line.is_closed {
+            moved.close();
+        }
+    }
+    moved
 }
 
 fn cover(part: &mut Part, veil: Option<Sheet>) -> bool {
