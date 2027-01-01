@@ -5,6 +5,8 @@ import LoomTelegram
 @testable import DataUsageUI
 
 final class StorageUsageScreenRecordTests: XCTestCase {
+    private let decimal = LoomEnvironmentDefaults.locale.decimalSeparator ?? "."
+
     private func makeRuntime(_ record: Value) throws -> LoomRustSession {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/DataUsageUI/Loom")
         let libraries = LoomTelegramLibraries.registry()
@@ -22,6 +24,12 @@ final class StorageUsageScreenRecordTests: XCTestCase {
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
+    }
+
+    private func element(_ id: String, in runtime: LoomRustSession) -> Element? {
+        var match: Element?
+        runtime.root.forEachDescendant { if $0.style.id == id { match = $0 } }
+        return match
     }
 
     private func render(_ record: Value) throws -> [String: String] {
@@ -44,11 +52,11 @@ final class StorageUsageScreenRecordTests: XCTestCase {
         return rows
     }
 
-    private func stateRecord(categories: [(String, Int64)], exceptions: [Value] = []) -> Value {
+    private func stateRecord(categories: [(String, Int64)], exceptions: [Value] = [], cleared: Bool = false) -> Value {
         let total = categories.reduce(Int64(0)) { $0 + $1.1 }
         return [
             "ready": true, "headerAppearance": 1, "peer": "", "avatar": "", "title": "",
-            "cleared": false, "hasStats": true, "total": .int(Int(total)), "allTotal": .int(Int(total)),
+            "cleared": .bool(cleared), "hasStats": true, "total": .int(Int(total)), "allTotal": .int(Int(total)),
             "device": .int(2_000_000_000_000_000),
             "categories": .list(categories.map { ["id": .string($0.0), "bytes": .int(Int($0.1))] }),
             "limit": .int(Int(Int32.max)),
@@ -62,28 +70,23 @@ final class StorageUsageScreenRecordTests: XCTestCase {
         let rows = try render(stateRecord(categories: [("photos", 1_099_511_627_776), ("videos", 1_234_567_890_123_456), ("files", 1_073_741_824), ("music", 999_950), ("stickers", 9_950), ("avatars", 1023), ("misc", 999), ("stories", 1)]))
         let ids = ["videos", "photos", "files", "music", "stickers", "other", "avatars", "misc", "stories"]
         XCTAssertEqual(ids.compactMap { rows["#category." + $0].flatMap(Int.init) }, ids.compactMap { rows["#category." + $0].flatMap(Int.init) }.sorted())
-        let labels = ["videos": "1234.6 TB", "photos": "1.1 TB", "files": "1.1 GB", "music": "1.0 MB", "stickers": "9.9 KB", "other": "2.0 KB", "avatars": "1.0 KB", "misc": "999 B", "stories": "1 B"]
+        let labels = ["videos": "1234\(decimal)6 TB", "photos": "1\(decimal)1 TB", "files": "1\(decimal)1 GB", "music": "1\(decimal)0 MB", "stickers": "9\(decimal)9 KB", "other": "2\(decimal)0 KB", "avatars": "1\(decimal)0 KB", "misc": "999 B", "stories": "1 B"]
         for (id, label) in labels {
             XCTAssertEqual(rows["category." + id]?.components(separatedBy: "|").last, label, id)
         }
-        XCTAssertEqual(rows["clear"]?.components(separatedBy: "|").last, "1235.7 TB")
+        XCTAssertEqual(rows["clear"]?.components(separatedBy: "|").last, "1235\(decimal)7 TB")
     }
 
     func testCategoryRowsAtUnitBoundaries() throws {
         let rows = try render(stateRecord(categories: [("photos", 1_048_575), ("videos", 1_048_576), ("files", 1024), ("music", 1)]))
-        XCTAssertEqual(rows["category.photos"]?.components(separatedBy: "|").last, "1.0 MB")
-        XCTAssertEqual(rows["category.videos"]?.components(separatedBy: "|").last, "1.0 MB")
-        XCTAssertEqual(rows["category.files"]?.components(separatedBy: "|").last, "1.0 KB")
-        XCTAssertEqual(rows["category.music"]?.components(separatedBy: "|").last, "1 B")
+        for (id, label) in ["photos": "1\(decimal)0 MB", "videos": "1\(decimal)0 MB", "files": "1\(decimal)0 KB", "music": "1 B"] {
+            XCTAssertEqual(rows["category." + id]?.components(separatedBy: "|").last, label, id)
+        }
     }
 
     func testUsageProgressIsAPassiveRoundedTrackWithTheExistingTiming() throws {
         let runtime = try makeRuntime(stateRecord(categories: [("photos", 1_000_000_000_000_000)]))
-        var progress: Element?
-        runtime.root.forEachDescendant { element in
-            if element.style.id == "usageProgress" { progress = element }
-        }
-        let track = try XCTUnwrap(progress)
+        let track = try XCTUnwrap(element("usageProgress", in: runtime))
         XCTAssertEqual(track.kind, .slider)
         XCTAssertEqual(track.style.value, 0.5)
         XCTAssertEqual(track.style.width, 260)
@@ -99,12 +102,9 @@ final class StorageUsageScreenRecordTests: XCTestCase {
     }
 
     func testClearedIndicatorKeepsTheRingAndCheckCentered() throws {
-        let runtime = try makeRuntime(stateRecord(categories: []))
-        var indicator: Element?
-        runtime.root.forEachDescendant { element in
-            if element.style.id == "cleared" { indicator = element }
-        }
-        let children = try XCTUnwrap(indicator).children
+        XCTAssertNil(try render(stateRecord(categories: []))["cleared"])
+        let runtime = try makeRuntime(stateRecord(categories: [], cleared: true))
+        let children = try XCTUnwrap(element("cleared", in: runtime)).children
         let ring = try XCTUnwrap(children.first)
         XCTAssertEqual(ring.style.width, 95)
         XCTAssertEqual(ring.style.height, 95)
