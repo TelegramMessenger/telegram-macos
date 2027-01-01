@@ -312,7 +312,6 @@
 		27672EC126F8D65400297DB4 /* 109.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 27672EAB26F8D5B200297DB4 /* 109.m4a */; };
 		27672EC226F8D65600297DB4 /* 110.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 27672EA426F8D5B100297DB4 /* 110.m4a */; };
 		27672EC326F8D65800297DB4 /* 111.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 27672EAC26F8D5B200297DB4 /* 111.m4a */; };
-		276AEAA52D36502B00AF9290 /* particle.png in Resources */ = {isa = PBXBuildFile; fileRef = 276AEAA42D36502B00AF9290 /* particle.png */; };
 		276F9B8A2935FD7800E35997 /* pirate_flag.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 276F9B892935FD7800E35997 /* pirate_flag.tgs */; };
 		277335622ED48C0800E4BF4B /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 277335612ED48C0800E4BF4B /* AuthenticationServices.framework */; };
 		2773A53525F91E1500AB45E9 /* voice_chat_raise_hand_1.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2773A53425F91E1500AB45E9 /* voice_chat_raise_hand_1.tgs */; };
@@ -1236,7 +1235,6 @@
 		27672EAB26F8D5B200297DB4 /* 109.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 109.m4a; sourceTree = "<group>"; };
 		27672EAC26F8D5B200297DB4 /* 111.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 111.m4a; sourceTree = "<group>"; };
 		27672EAD26F8D5B200297DB4 /* 4.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = 4.m4a; sourceTree = "<group>"; };
-		276AEAA42D36502B00AF9290 /* particle.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = particle.png; sourceTree = "<group>"; };
 		276D8DFD2DB101F5005D04F7 /* menu_calendar_up.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_calendar_up.tgs; sourceTree = "<group>"; };
 		276D8DFE2DB101F5005D04F7 /* menu_cash_up.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_cash_up.tgs; sourceTree = "<group>"; };
 		276D8DFF2DB101F5005D04F7 /* menu_hashtag_up.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_hashtag_up.tgs; sourceTree = "<group>"; };
@@ -2228,7 +2226,6 @@
 				27D8B5CF2E0DA8830033136D /* front.png */,
 				27D9131C283BC0E9007CF40F /* shine.png */,
 				27CCE82F2B839B7000F7C687 /* coin_anim.png */,
-				276AEAA42D36502B00AF9290 /* particle.png */,
 				27CCE82E2B839B6F00F7C687 /* coin.png */,
 				27CCE8362B839C0000F7C687 /* darkerTexture.jpg */,
 				27CCE8352B839BFF00F7C687 /* diagonal_shine.png */,
@@ -4504,7 +4501,6 @@
 				27F0A1012F20000000A10003 /* premium_gold.png in Resources */,
 				27ABFD312858C838006C3301 /* badgestar.png in Resources */,
 				27A7D37E2600F58A00A67737 /* voip_group_recording_started.mp3 in Resources */,
-				276AEAA52D36502B00AF9290 /* particle.png in Resources */,
 				27E969E6258B417200CB9F64 /* reconnecting.mp3 in Resources */,
 				271F78CE280AD9520040EE8F /* durgerking.placeholder in Resources */,
 				2763A16B261DF65700C12762 /* voice_chat_set_reminder.tgs in Resources */,
