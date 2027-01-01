@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "convertLate": {"libraries": {"peers.upgradeGroup": {"value": "99", "delayMs": 45000}}},
     "saveDeadline": {"libraries": {"peers.setHistoryVisible": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "visible": {
       "state": {

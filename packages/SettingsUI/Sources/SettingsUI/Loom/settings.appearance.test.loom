@@ -611,3 +611,15 @@ test "the focus ring of an accent swatch has no outer space" {
     expect(element("swatch.a0").frame.width == 36)
     expect(element("swatch.a0").frame.height == 36)
 }
+
+test "a theme editor that gets no answer can be asked for again after 30 seconds" {
+    scenario("silentEdit")
+    handle("themeMenu", args: [["action": "edit", "target": ["theme": "c7"]]])
+    advance(29999)
+    expect(busy == "c7")
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("themeMenu", args: [["action": "edit", "target": ["theme": "c7"]]])
+    expectCall("themes.editTheme", count: 2)
+}

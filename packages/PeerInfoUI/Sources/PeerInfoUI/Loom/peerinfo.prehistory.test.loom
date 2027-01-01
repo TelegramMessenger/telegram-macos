@@ -415,3 +415,43 @@ test "a cancelled unlink releases the spinner and lets the user change the choic
     tap("visible")
     expect(state("selection") == true)
 }
+
+test "a conversion that gets no answer gives Done back after 30 seconds" {
+    scenario("convertSucceeds")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving && !state("bar").loading)
+    expectCall("ui.info", count: 1)
+    handle("done")
+    expectCall("peers.upgradeGroup", count: 2)
+}
+
+test "a conversion that succeeds after the message is not asked for again" {
+    scenario("convertLate")
+    set(peerId: "42", group: true, history: ["visible": false])
+    tap("visible")
+    handle("done")
+    advance(45000)
+    expect(upgraded == "99" && !saving)
+    expectCall("peers.setHistoryVisible", count: 0)
+    handle("done")
+    expectCall("peers.upgradeGroup", count: 1)
+    expectCall("peers.setHistoryVisible", args: ["99", true], count: 1)
+}
+
+test "an unlinking that gets no answer gives Done back after 30 seconds" {
+    scenario("unlinkConfirmed")
+    set(peerId: "42", group: false, history: ["visible": true, "linked": true, "title": "Daily News", "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(29999)
+    expect(state("bar").loading)
+    advance(1)
+    expect(!saving && !state("bar").loading)
+    expectCall("ui.info", count: 1)
+    expectCall("peers.setHistoryVisible", count: 0)
+}

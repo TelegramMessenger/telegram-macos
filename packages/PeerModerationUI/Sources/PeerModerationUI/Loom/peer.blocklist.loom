@@ -15,6 +15,7 @@ import ui
 import dates from "telegram:dates"
 import searchField from "telegram:searchfield"
 import "./peer.moderation.shared.loom"
+import "telegram:refusals"
 
 state peerId = ""
 state searching = false
@@ -113,16 +114,29 @@ on remove(id) {
     if idle(id) { emit("unban", id) }
 }
 
+state attempts = [:]
+
 async func runBanAction(key, target, action) {
     if !data.canBan { return }
     busy = busy + [key]
+    attempts[key] = (attempts[key] ?? 0) + 1
+    let own = attempts[key]
+    let limit = after(saveReplyTimeout / 1000) {
+        if attempts[key] == own && waiting(key) {
+            busy = filter(busy, x => x != key)
+            ui.info(refusal("timeout"))
+        }
+    }
+    var failure = nil
     try {
         if action == "addMember" { await peers.addMembers(peerId, [target]) }
         else { await peers.setBanned(peerId, target, action == "ban") }
-    } catch err {
-        if err != "cancelled" { ui.info(l10n("UnknownError")) }
+    } catch err { failure = err }
+    limit.cancel()
+    if attempts[key] == own && waiting(key) {
+        busy = filter(busy, x => x != key)
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
     }
-    busy = filter(busy, x => x != key)
 }
 
 on unban(id) {

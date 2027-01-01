@@ -17,6 +17,7 @@ import app
 import ui
 import "./settings.namecolors.loom"
 import "./settings.scale.shared.loom"
+import "telegram:refusals"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
@@ -377,7 +378,8 @@ on themeMenu(choice) {
             if busy == "" {
                 busy = resolved
                 try {
-                    await themes.editTheme(resolved)
+                    let late = await race(themes.editTheme(resolved), time.sleep(saveReplyTimeout))
+                    if late == true { ui.info(refusal("timeout")) }
                 } catch err {
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }

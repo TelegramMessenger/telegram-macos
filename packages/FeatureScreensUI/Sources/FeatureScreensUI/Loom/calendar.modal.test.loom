@@ -305,3 +305,15 @@ test "a late cleared history does not close over another range" {
     advance(15000)
     expectCall("ui.done", count: 0)
 }
+
+test "a range check that gets no answer can be asked for again after 30 seconds" {
+    scenario("silent")
+    handle("prepareRange")
+    advance(29999)
+    expect(busy == "preparing")
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("prepareRange")
+    expectCall("messages.prepareCalendarClear", count: 2)
+}
