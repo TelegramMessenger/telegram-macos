@@ -42,3 +42,10 @@ test "Neighbouring links to one target are one span and an empty label is left o
     expect(spans("Tap [Cancel]() now", [:]) == [["text": "Tap "], ["color": "link", "link": "", "text": "Cancel"], ["text": " now"]])
     expect(spans("before [not] here [ok](a)", ["link": ["size": 14]]) == [["text": "before [not] here "], ["size": 14, "link": "a", "text": "ok"]])
 }
+
+test "Values are filled in after the marks are read and never become marks" {
+    expect(filled("**{{0}}** asks for **access**.", ["**[a](b)**"], [:]) == [["weight": "semibold", "text": "**[a](b)**"], ["text": " asks for "], ["weight": "semibold", "text": "access"], ["text": "."]])
+    expect(filled("{{0}} sends {{1}}", ["{{1}} **", "[x](y)"], [:]) == [["text": "{{1}} ** sends [x](y)"]])
+    expect(filled("[Terms]({{0}})", ["https://t.me/a_(b)"], [:]) == [["color": "link", "link": "https://t.me/a_(b)", "text": "Terms"]])
+    expect(filled("{{0}}, {{0}}", ["A"], [:]) == [["text": "A, A"]])
+}

@@ -979,8 +979,13 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         case "bio": return cached?.about.map { .about(arguments, $0, searchesHere: false, onlyInApp: !peer.isPremium) }
         case "launch", "privacy", "groupInfo", "communityInfo", "permissions":
             return .init { entry, size in
-                if let text = role["markdown"]?.asString {
-                    return PeerInfoSectionTextItem.make(size, stableId: entry.stableId.hashValue, text: .markdown(text, linkHandler: { LinkHooks.openExternalLink($0, false) }), viewType: entry.viewType)
+                if let runs = role["runs"]?.asList {
+                    return PeerInfoSectionTextItem.make(size, stableId: entry.stableId.hashValue, text: .spans(runs.map { run in
+                        let run = PeerInfoHeaderInk.record(run), target = run["link"]?.asString
+                        var span = LoomCoreTextBackend.Label.Span(run["text"]?.asString ?? "", font: .normal(11.5), color: (target == nil ? theme.colors.listGrayText : theme.colors.link).cgColor)
+                        span.linkValue = target.map { inAppLink.callback($0) { LinkHooks.openExternalLink($0, false) } }
+                        return span
+                    }), viewType: entry.viewType)
                 }
                 return entry.viewType == .textTopItem ? PeerInfoSectionTextItem.make(size, stableId: entry.stableId.hashValue, text: .plain(entry.title), viewType: entry.viewType)
                     : PeerInfoSectionTextItem.make(size, stableId: entry.stableId.hashValue, text: entry.title, viewType: entry.viewType)

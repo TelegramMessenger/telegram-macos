@@ -37,8 +37,7 @@ final class BrowserLocationAction {
         private func askPermission() {
             guard let window else { finish(["available": false]); return }
             phase = .prompt
-            let title = bot.displayTitle
-            let information = webAppAlertInformation { L.webApp.locationPermissionText($0.insert(title), $0.insert(title)) }
+            let information = webAppAlertInformation("location", bot.displayTitle)
             LoomAppUI.ask(plain: information, ok: L.webApp.locationPermissionAllow, cancel: L.webApp.locationPermissionDecline, for: window) { [weak self] answer in
                 self?.savePermission(answer.ok)
             }

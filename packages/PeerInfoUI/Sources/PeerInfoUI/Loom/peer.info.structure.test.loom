@@ -2751,8 +2751,8 @@ test "A bot's balances, affiliate program, permissions and links" {
     expect(userRowText("ton", ["tonBalance": "1.5"]).amount == "1.5" && userRowText("emoji", [:]).on && !userRowText("geo", ["geo": false]).on)
     expect(userRowText("affiliate", [:]).detail == "Off" && userRowText("affiliate", [:]).icon == "affiliate")
     expect(userRowText("affiliate", ["editing": true, "commission": 100]).icon == nil && userRowText("affiliate", ["commission": 100]).detail == "10%, Lifetime")
-    expect(contains(userRowText("privacy", [:]).markdown, "https://telegram.org/privacy-tpa"))
-    expect(contains(userRowText("privacy", ["privacyUrl": "https://example.com/privacy"]).markdown, "https://example.com/privacy"))
+    expect(userRowText("privacy", [:]).runs[1].link == "https://telegram.org/privacy-tpa" && userRowText("launch", [:]).runs[1].link == "https://telegram.org/tos/bot-developers")
+    expect(userRowText("privacy", ["privacyUrl": "https://example.com/a_(b)"]).runs[1].link == "https://example.com/a_(b)")
     expect(userRowText("inviter", [:]).missing != nil && startsWith(userRowText("manager", [:]).title, "</> "))
     handle("page", args: [["bot": true, "userBot": true, "editBot": true, "editing": true]])
     expect(result.roles.botInfo.footer == "botFooter")
@@ -2825,4 +2825,28 @@ test "A short welcome message is shown whole, not cut to something longer" {
     expect(result.roles.welcomeMessages.detail == "Hi friends!")
     handle("groupProfile", args: [["fieldLayout": 1, "editing": true, "creator": true, "hasWelcome": true, "welcomeText": "Welcome home"]])
     expect(result.roles.welcomeMessages.detail == "Welcome ...")
+}
+
+test "The footer of the editor knows its plain text, bold ranges and links" {
+    handle("footerText", args: [["kind": "aboutFooter", "markdown": "🙂 **Open** settings"]])
+    expect(result == ["plain": "🙂 Open settings", "bold": [[3, 4]], "links": [], "wholeLink": false])
+    handle("footerText", args: [["kind": "botFooter", "markdown": "Use [@BotFather]() to manage this bot."]])
+    expect(result == ["plain": "Use @BotFather to manage this bot.", "bold": [], "links": [""], "wholeLink": false])
+    handle("footerText", args: [["kind": "botFooter", "markdown": "  [Telegram](a) \n"]])
+    expect(result.wholeLink)
+    handle("footerText", args: [["kind": "botFooter", "markdown": "[  ](a)"]])
+    expect(!result.wholeLink)
+    handle("footerText", args: [["kind": "botFooter", "markdown": "Visit [Telegram](a)"]])
+    expect(!result.wholeLink)
+    handle("footerText", args: [["kind": "botFooter", "markdown": "[A](a)[B](b)"]])
+    expect(!result.wholeLink)
+    handle("footerText", args: [["kind": "botFooter", "markdown": "AB"]])
+    expect(!result.wholeLink)
+}
+
+test "A name in the note about a photo never becomes a mark" {
+    handle("footerText", args: [["kind": "photoFooter", "markdown": "You can replace **[a](b)**'s photo"]])
+    expect(result.plain == "You can replace **[a](b)**'s photo" && result.bold == [] && result.links == [])
+    handle("editorFooter", args: [["kind": "photoFooter", "markdown": "**[a](b)**", "width": 300, "left": 14, "right": 14, "top": 2, "bottom": 8]])
+    expect(result.weight == nil && result.textWidth > 30)
 }
