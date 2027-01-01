@@ -503,6 +503,25 @@ fn short_os2_v2_header_keeps_the_palette_stride() {
 }
 
 #[test]
+fn os2_file_size_can_name_just_the_headers() {
+    for info in [12u32, 16, 64] {
+        let palette = if info == 12 { &[0, 0, 0, 0, 0, 51][..] } else { &[0, 0, 0, 0, 0, 0, 51, 0] };
+        let mut file = os2_bitmap(info, palette);
+        file[2..6].copy_from_slice(&(14 + info).to_le_bytes());
+        let picture = WindowsBitmap::new(&file).unwrap();
+        let size = Size { width: 2, height: 1 };
+        let (pixels, _) = picture.premultiplied_bgra(size, &Fake::new(0..0)).unwrap();
+        assert_eq!(pixels, [0, 0, 0, 255, 0, 0, 51, 255]);
+        assert!(WindowsBitmap::new(&file[..file.len() - 1]).is_none());
+        file[2..6].copy_from_slice(&(15 + info).to_le_bytes());
+        assert!(WindowsBitmap::new(&file).is_none());
+    }
+    let mut windows = os2_bitmap(40, &[0, 0, 0, 0, 0, 0, 51, 0]);
+    windows[2..6].copy_from_slice(&54u32.to_le_bytes());
+    assert!(WindowsBitmap::new(&windows).is_none());
+}
+
+#[test]
 fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
     let opaque = Some((vec![20, 40, 200, 255], true));
     let clear = Some((vec![10, 20, 100, 128], false));

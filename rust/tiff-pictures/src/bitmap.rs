@@ -140,7 +140,11 @@ impl<'a> WindowsBitmap<'a> {
         } else if compression == 0 && bits == 32 && info != 40 && info != 64 {
             alpha = Alpha::IfUsed;
         }
-        let end = Some(word(2)?).filter(|size| *size != 0).map_or(bytes.len(), |size| size.min(bytes.len()));
+        let end = match word(2)? {
+            0 => bytes.len(),
+            size if matches!(info, 12 | 16 | 64) && size == header_end => bytes.len(),
+            size => size.min(bytes.len()),
+        };
         let offset = word(10)?;
         if offset < palette || offset > end {
             return None;
