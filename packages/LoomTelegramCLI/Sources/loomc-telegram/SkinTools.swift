@@ -55,7 +55,6 @@ enum SkinTools {
         let icons = protected ? nil : resolved.icons.table.map { Data($0) }
         var profile = LoomHostProfile(name: host.name, prelude: { text }, preludeDocs: { host.preludeDocs }, docs: host.docs, libraries: { host.libraries() }, tooling: host.tooling, iconTable: icons)
         (profile.referencePrelude, profile.previewContracts, profile.contractNames) = (host.referencePrelude, host.previewContracts, host.contractNames)
-        if !protected { profile.skinImplementations = resolved.composition.implementations }
         return profile
     }
 
