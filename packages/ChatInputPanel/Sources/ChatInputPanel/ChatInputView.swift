@@ -769,7 +769,7 @@ public final class ChatInputView {
             replyMarkupLoom = keyboard
         }
         container.keyboardHeight = appearance.height
-        if reuse, let scroll = document.view.element(id: keyboard.prefix + "scroll") { document.view.scroll(scroll, toOffset: 0, animated: false) }
+        if reuse { document.view.scrollRows(in: keyboard.prefix + "scroll", to: 0, animated: false) }
     }
 
     private func replyMarkupWidth(for width: CGFloat) -> CGFloat {

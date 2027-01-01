@@ -34,7 +34,7 @@ final class EditableViewport {
                       animateText: layout["animateText"]?.isTruthy == true, animateEmoji: layout["animateEmoji"]?.isTruthy == true)
     }
 
-    var offset: CGFloat { view.scrollElement(id: "editable-scroll")?.scrollOffset.y ?? 0 }
+    var offset: CGFloat { view.rowViewport(in: "editable-scroll")?.offset ?? 0 }
 
     func show(_ rect: CGRect, by handler: String) {
         view.dispatch(handler, [.double(Double(rect.minY)), .double(Double(rect.maxY))])
