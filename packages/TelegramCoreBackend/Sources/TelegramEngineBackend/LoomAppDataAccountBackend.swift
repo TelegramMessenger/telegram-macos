@@ -72,7 +72,7 @@ public struct LoomAppDataAccountHooks {
     package var chatLocation: Signal<(EnginePeer.Id?, Int64?), NoError> = .never()
     package var presentStickers: ([TelegramMediaFile], LoomCall) -> Void = { _, _ in }
     package var hostObject: (String, LoomCall) -> AnyObject? = { _, _ in nil }
-    package var secretText: (String, LoomCall) -> String = { _, _ in "" }
+    package var secretText: (String, LoomCall) -> String? = { _, _ in nil }
     package var openPrivacyLimited: (EnginePeer.Id, [(EnginePeer.Id, AddChannelMemberError)]) -> EnginePeer.Id? = { _, _ in Self.unset("openPrivacyLimited", nil); return nil }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }

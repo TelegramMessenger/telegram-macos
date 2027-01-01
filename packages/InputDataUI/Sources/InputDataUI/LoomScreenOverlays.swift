@@ -18,7 +18,7 @@ extension LoomScreenController {
 
     public var overlayContext: Value? {
         guard platformView != nil else { return nil }
-        let secrets = loomView?.secretSlotNames ?? []
+        let secrets = platformView?.runtime.secretSlotNames ?? []
         var fields: [String: Value] = [:]
         for (slot, field) in overlayContextPaths where !secrets.contains(slot) {
             guard let value = slotValue(slot) else { continue }

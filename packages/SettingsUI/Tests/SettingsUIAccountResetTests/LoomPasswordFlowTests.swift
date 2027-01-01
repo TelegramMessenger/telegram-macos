@@ -54,7 +54,7 @@ final class LoomPasswordFlowTests: XCTestCase {
     }
 
     func testEveryErrorOfTheServerHasItsOwnAnswer() throws {
-        let server = Refusing(), page = LoomPasswordFlow(server)
+        let server = Refusing(), page = LoomPasswordFlow(server) { _, _ in "guess" }
         for (error, name) in [(.invalidPassword, "invalidPassword"), (.limitExceeded, "limitExceeded"), (.generic, "generic")] as [(AuthorizationPasswordVerificationError, Value)] {
             server.check = .fail(error)
             XCTAssertEqual(try answer(.twoStepCheck, from: page), [["error": name]])
@@ -91,10 +91,18 @@ final class LoomPasswordFlowTests: XCTestCase {
         XCTAssertEqual(server.current, "")
     }
 
+    func testWithoutAFieldNothingIsCheckedOrMatched() throws {
+        let server = Refusing(), page = LoomPasswordFlow(server) { _, _ in nil }
+        server.check = .single(("", false))
+        XCTAssertEqual(try answer(.twoStepCheck, from: page), [["error": "generic"]])
+        try send(.twoStepHoldPassword, to: page)
+        XCTAssertEqual(try answer(.twoStepMatchPassword, from: page), [false])
+    }
+
     func testALateAnswerChangesNothing() throws {
         let server = Refusing(), configuration = Promise<TwoStepVerificationConfiguration>(), check = Promise<(email: String, hasSecureValues: Bool)>()
         (server.configuration, server.check) = (configuration.get(), check.get() |> castError(AuthorizationPasswordVerificationError.self))
-        var page: LoomPasswordFlow? = LoomPasswordFlow(server), answers: [String] = []
+        var page: LoomPasswordFlow? = LoomPasswordFlow(server) { _, _ in "guess" }, answers: [String] = []
         try send(.twoStepCheck, ["checked"], to: XCTUnwrap(page)) { _ in answers.append("first check") }
         try send(.twoStepCheck, ["checked"], to: XCTUnwrap(page)) { _ in answers.append("second check") }
         configuration.set(.single(.notSet(pendingEmail: nil)))

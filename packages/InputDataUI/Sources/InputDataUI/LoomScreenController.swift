@@ -525,17 +525,15 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var screenId: String? { source.id }
     public private(set) lazy var stickerFiles = LoomStickerFiles()
     private var hostObjects: [String: AnyObject] = [:]
-    public var secretChecker: ((String, LoomCall) -> Void)?
+    private var secretChecker: ((String) -> Signal<Never, String>)?
     public func checkSecret(_ field: String, call: LoomCall) {
-        guard let secretChecker else { return call.fail(.string("unsupported")) }
-        secretChecker((call.origin as? LoomView)?.secretField(field).text ?? "", call)
+        guard let secret = call.secret(field), let check = secretChecker?(secret) else { return call.fail("unsupported") }
+        call.complete(check, error: { ["wrong", "limitExceeded"].contains($0) ? ["kind": .string($0)] : $0.isEmpty ? ["kind": "generic"] : ["kind": "custom", "message": .string($0)] })
     }
     func checkSecret(_ check: @escaping (String) -> Signal<Never, String>) {
-        secretChecker = { password, call in
-            call.complete(check(password), error: { ["wrong", "limitExceeded"].contains($0) ? ["kind": .string($0)] : $0.isEmpty ? ["kind": "generic"] : ["kind": "custom", "message": .string($0)] })
-        }
+        secretChecker = check
         afterDisappear = { [weak self] in
-            if let self { loomView?.secretField(screenId ?? "").clear() }
+            if let self { (platformView as? any LoomSecretFieldHost)?.secretField(screenId ?? "").clear() }
             self?.handle("removed")
             self?.platformView?.stopSources()
         }
@@ -564,7 +562,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var currentState: [String: Value] {
         guard document.meta["sensitive"]?.isTruthy != true, let application else { return [:] }
-        let secrets = loomView?.secretSlotNames ?? []
+        let secrets = platformView?.runtime.secretSlotNames ?? []
         return Dictionary(uniqueKeysWithValues: document.state.compactMap { slot -> (String, Value)? in
             guard !secrets.contains(slot.name), let value = application.value(of: slot.name) else { return nil }
             return (slot.name, value)

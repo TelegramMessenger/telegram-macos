@@ -19,14 +19,14 @@ extension LoomAppDataAccountBackend {
                 .record(["email": .string($0.email), "length": .integer($0.length)])
             }, error: { $0 == .codeExpired ? "generic" : String(describing: $0) })
         case .verifyLoginEmail(let inputField):
-            let code = hooks.secretText(inputField, call)
-            guard !code.isEmpty else { return call.fail("empty") }
+            let typed = hooks.secretText(inputField, call)
+            guard let code = typed, !code.isEmpty else { return call.fail(typed == nil ? "generic" : "empty") }
             complete(call, verifyLoginEmailChange(account: engine.account, code: .emailCode(code)), error: { String(describing: $0) })
         case .nextResetCode(let inputPhone, let inputHash): complete(call, engine.auth.requestNextCancelAccountResetOption(phoneNumber: inputPhone, phoneCodeHash: inputHash) |> take(1), value: {
                 Self.resetCodeRecord($0, now: Date().timeIntervalSince1970)
             })
         case .cancelReset(let inputHash, let inputField):
-            let code = String(hooks.secretText(inputField, call).filter { $0.isASCII && $0.isNumber })
+            guard let code = hooks.secretText(inputField, call)?.filter({ $0.isASCII && $0.isNumber }), !code.isEmpty else { return call.fail("generic") }
             complete(call, engine.auth.requestCancelAccountReset(phoneCodeHash: inputHash, phoneCode: code), error: { $0 == .codeExpired ? "expired" : String(describing: $0) })
         default: call.fail("unsupported")
         }

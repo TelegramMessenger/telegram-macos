@@ -390,7 +390,10 @@ public enum AppLibrary {
             guard let screen = call.ownerScreen else { return }
             if let modal = screen.modal, screen.popFromStack == nil { modal.close() } else { screen.leave() }
         }
-        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) ?? call.fail(.string("unsupported")) }
+        libraries.implementAsync("ui.checkSecret") { args, call in
+            guard let screen = call.ownerScreen else { return call.fail("unsupported") }
+            screen.checkSecret(args.first?.text ?? "", call: call)
+        }
         libraries.implement("app.grams") { args in
             guard let amount = args.first?.asInt else { return .null }
             return .string(formatTonAmountText(Int64(amount), maxDecimalPositions: nil))

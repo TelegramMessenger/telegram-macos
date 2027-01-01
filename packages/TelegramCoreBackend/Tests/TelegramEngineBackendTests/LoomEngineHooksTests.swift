@@ -52,7 +52,7 @@ final class LoomEngineHooksTests: XCTestCase {
         let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
         let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
-        XCTAssertEqual([id.avatarName, file.stickerName, hooks.secretText("password", call)], ["peer:5", "sticker:7", ""])
+        XCTAssertEqual([id.avatarName, file.stickerName, hooks.secretText("password", call)], ["peer:5", "sticker:7", nil])
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {
@@ -80,6 +80,16 @@ final class LoomEngineHooksTests: XCTestCase {
         var failure: Value?
         hooks.requestPassword("", "", LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }) { _, _ in }) { _ in .complete() }
         XCTAssertEqual(failure, "unavailable")
+    }
+
+    func testACodeWithoutItsFieldIsRefused() throws {
+        let chats = try PrivateChats(), backend = LoomAppDataAccountBackend(engine: chats.engine, hooks: LoomAppDataAccountHooks(visibility: .never()))
+        defer { chats.close() }
+        var failures: [Value] = []
+        for (write, arguments) in [(.verifyLoginEmail, ["loginEmail.code"]), (.cancelReset, ["h", "accountReset.code"])] as [(LoomAppDataWrite, [Value])] {
+            backend.loginWrite(try XCTUnwrap(LoomWriteRequest(write, arguments)), LoomCall(token: LoomCallToken { if case let .failure(error) = $0 { failures.append(error.value) } }) { _, _ in })
+        }
+        XCTAssertEqual(failures, ["generic", "generic"])
     }
 
     func testThePageAnswersItsReadsOnEveryRoute() throws {

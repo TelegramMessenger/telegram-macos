@@ -139,7 +139,7 @@ private final class ProxyCredential {
     init(_ text: String) { preload = ProxyPreload(text) }
     var text: String { preload.pending ?? field.text }
 
-    func bind(_ name: String, to view: LoomView, refresh: @escaping () -> Void) {
+    func bind(_ name: String, to view: any LoomSecretFieldHost, refresh: @escaping () -> Void) {
         preload.rebind()
         field.onAttach = { [weak self] in
             guard let self else { return }
@@ -160,7 +160,7 @@ final class ProxyEditorDraft: LoomAppDataHost, LoomBoundLibrary {
     private let form: ProxyForm
     private let secret, password: ProxyCredential
     private var qr = ProxyPreview()
-    private weak var view: LoomView?
+    private weak var view: (any LoomSecretFieldHost)?
     private var refresh: (() -> Void)?
     private var generation = 0
 
@@ -208,7 +208,7 @@ final class ProxyEditorDraft: LoomAppDataHost, LoomBoundLibrary {
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard case let .proxyPreview(kind, host, port, user, hasPassword, _) = request.fields else { return {} }
         let fields = LoomProxyFields(kind, host, port, user, hasPassword)
-        if let view = call.origin as? LoomView, view !== self.view {
+        if let view = call.origin as? any LoomSecretFieldHost, view !== self.view {
             self.view = view
             let refresh: () -> Void = { [weak self] in self?.refresh?() }
             secret.bind("proxy.secret", to: view, refresh: refresh)

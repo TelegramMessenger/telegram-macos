@@ -103,7 +103,7 @@ func hasProviderFlag(flag) = count(filterEq(filterEq(assistant.providers, "id", 
 on keyChecked(empty) {
     checking = false
     if !keyEdited {
-        if empty && !providerEdited && currentProvider() == provider && (assistant.status.hasKey || hasProviderFlag("local") || hasProviderFlag("signIn")) {
+        if (empty ?? (hasProviderFlag("local") || hasProviderFlag("signIn"))) && !providerEdited && currentProvider() == provider && (assistant.status.hasKey || hasProviderFlag("local") || hasProviderFlag("signIn")) {
             navigate.back()
         } else {
             emit("saveCredentials", true)

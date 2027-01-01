@@ -190,7 +190,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         let (window, libraries, environment) = interface(), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
-        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", from: call.origin as? LoomView).map { call.complete($0, error: Value.string) } }
+        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) }
         var ended: [String] = []
         let check: (String) -> Signal<Never, String> = { _ in Signal { _ in ActionDisposable { ended.append("password") } } }
         let page = try XCTUnwrap(LoomScreens.present("input.password", environment: environment, for: window, native: ["check": check]))
@@ -200,6 +200,27 @@ final class LoomScreenRegistryTests: XCTestCase {
         _ = LoomAlertsBackend.presentProgress(window, cancellable: true, cancelOnDismiss: true) { ended.append("spinner") }
         try XCTUnwrap(LoomDocumentModal.presented.last).close()
         XCTAssertEqual(ended, ["password", "spinner"])
+    }
+
+    func testAPrivateTextIsReadFromAnyViewThatHasItsField() throws {
+        final class Page: LoomSecretFieldHost {
+            let view: LoomView
+            init(_ view: LoomView) { self.view = view }
+            var runtime: LoomRustSession { view.runtime }
+            var bounds: CGRect { view.bounds }
+            func updateNow() { view.updateNow() }
+            func secretField(_ name: String) -> LoomSecretField { view.secretField(name) }
+            func bindSecretField(_ name: String, _ field: LoomSecretField) { view.bindSecretField(name, field) }
+            func setSecretText(_ text: String?, for name: String) { view.setSecretText(text, for: name) }
+        }
+        let window = interface().window, document = try LoomCompiler.compile("TextField(\"Code\").secure(true).secretField(\"test.code\").frame(width: 100, height: 20)", trust: .app)
+        let page = Page(LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 200, height: 100), trust: .app))
+        window.contentView?.addSubview(page.view)
+        page.updateNow()
+        page.secretField("test.code").set("made up")
+        XCTAssertEqual(LoomCall(origin: page) { _, _ in }.secret("test.code"), "made up")
+        XCTAssertNil(LoomCall(origin: page) { _, _ in }.secret("test.other"))
+        XCTAssertNil(LoomCall(origin: window) { _, _ in }.secret("test.code"))
     }
 
     private func interface() -> (window: Window, libraries: LoomLibraries, environment: LoomUIEnvironment) {

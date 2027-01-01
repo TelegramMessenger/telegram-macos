@@ -29,9 +29,9 @@ final class LoomPasswordFlow: LoomAppDataHost {
         func clear() { (current, proposed) = ("", "") }
     }
     let credentials: Credentials
-    private let auth: any LoomPasswordRequests, secret: (String, LoomCall) -> String
+    private let auth: any LoomPasswordRequests, secret: (String, LoomCall) -> String?
     private let requests = DisposableDict<LoomAppDataAction>()
-    init(_ auth: any LoomPasswordRequests, _ credentials: Credentials = Credentials(), secret: @escaping (String, LoomCall) -> String = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }) {
+    init(_ auth: any LoomPasswordRequests, _ credentials: Credentials = Credentials(), secret: @escaping (String, LoomCall) -> String? = { $1.secret($0) }) {
         (self.auth, self.credentials, self.secret) = (auth, credentials, secret)
     }
     deinit { requests.dispose() }
@@ -67,14 +67,15 @@ final class LoomPasswordFlow: LoomAppDataHost {
         }
         switch requestAction.fields {
         case .twoStepForgetNew: credentials.proposed = ""
-        case .twoStepHoldPassword: credentials.proposed = secret("twoStep.value", call)
-        case .twoStepMatchPassword(let event): reply(event, .bool(credentials.proposed == secret("twoStep.value", call)))
+        case .twoStepHoldPassword: credentials.proposed = secret("twoStep.value", call) ?? ""
+        case .twoStepMatchPassword(let event): reply(event, .bool(!credentials.proposed.isEmpty && credentials.proposed == secret("twoStep.value", call)))
         case .twoStepConfiguration(let event), .twoStepDeclineReset(let event):
             let read = auth.twoStepVerificationConfiguration()
             let signal = action == .twoStepConfiguration ? read : (auth.declineTwoStepPasswordReset() |> map { _ -> TwoStepVerificationConfiguration in } |> then(read))
             run(signal, next: { reply(event, TwoStepVeriticationAccessConfiguration(configuration: $0).record) })
         case .twoStepCheck(let event):
-            let password = secret("twoStep.password", call), check = auth.twoStepVerificationSettings(password: password)
+            guard let password = secret("twoStep.password", call), !password.isEmpty else { return reply(event, ["error": "generic"]) }
+            let check = auth.twoStepVerificationSettings(password: password)
             |> mapToSignal { settings -> Signal<Value, AuthorizationPasswordVerificationError> in
                 auth.twoStepVerificationConfiguration() |> castError(AuthorizationPasswordVerificationError.self) |> map { config in
                     var pending: Value = .null

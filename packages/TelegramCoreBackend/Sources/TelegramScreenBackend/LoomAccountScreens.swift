@@ -71,7 +71,7 @@ extension LoomAppDataAccountHooks {
         chatLocation = context.openChatLocations |> map { ($0?.peerId, $0?.threadId) }
         presentStickers = { files, call in if let stickers = call.ownerScreen?.stickerFiles { files.forEach { stickers.register($0) } } }
         hostObject = { $1.ownerScreen?.hostObject($0) ?? $1.host() }
-        secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
+        secretText = { $1.secret($0) }
         openPrivacyLimited = { [weak context] in context?.openPrivacyLimited($0, $1) }
         share = { [weak context] url, call in
             guard let context, let modal = LoomScreens.modal("share.modal", context: context, state: ["link": .string(url)]) else { return }

@@ -364,7 +364,8 @@ private final class LoomAISettingsState {
             if !event.isEmpty { call.send(event, [LoomAppDataAIAssistant.errorValue(e)]) }
         }))
     }
-    func saveCredentials(provider: String, key: String, event: String, call: LoomCall) {
+    func saveCredentials(provider: String, key: String?, event: String, call: LoomCall) {
+        guard let key = key ?? (providers.contains { $0.id == provider && ($0.isLocal || $0.isSignIn) } ? "" : nil) else { return call.send(event, [LoomAppDataAIAssistant.errorValue(.unavailable)]) }
         disposables.add((service.updateCredentials(provider: provider, apiKey: key) |> deliverOnMainQueue).start(error: { call.send(event, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { [weak self] in self?.savedProvider = provider; self?.publish(); call.send(event, [.null]) }))
     }
     func disconnect() { disposables.add(service.disconnect().start()) }
@@ -501,8 +502,8 @@ extension LoomAppDataAccountBackend {
             let ev = inputEvent, acc = engine.account.peerId.toInt64()
             aiScreenObject("ai.task", call: call) { LoomAITaskState() }.stopRequest.set((AIAssistantService.shared.perform(account: acc) { $0.stopTask(id: id) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { call.send(ev, [.null]) }))
         case .aiSet(let inputKey, let inputOn, let inputEvent): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.set(inputKey, inputOn, event: (inputEvent ?? ""), call: call)
-        case .aiCheckKey(let inputEvent): call.send(inputEvent, [.bool(hooks.secretText("ai.settings.key", call).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)])
-        case .aiSaveCredentials(let inputEvent, let inputProvider): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.saveCredentials(provider: inputProvider, key: hooks.secretText("ai.settings.key", call).trimmingCharacters(in: .whitespacesAndNewlines), event: inputEvent, call: call)
+        case .aiCheckKey(let inputEvent): call.send(inputEvent, [hooks.secretText("ai.settings.key", call).map { .bool($0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } ?? .null])
+        case .aiSaveCredentials(let inputEvent, let inputProvider): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.saveCredentials(provider: inputProvider, key: hooks.secretText("ai.settings.key", call)?.trimmingCharacters(in: .whitespacesAndNewlines), event: inputEvent, call: call)
         case .aiDisconnect: aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
         default: return false
         }

@@ -1,9 +1,14 @@
 import LoomApp
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
 
 extension LoomCall {
     public var hostWindow: PlatformWindow? { (origin as? PlatformHost)?.hostWindow }
+
+    public func secretField(_ name: String) -> LoomSecretField? { (origin as? any LoomSecretFieldHost)?.secretField(name) }
+
+    public func secret(_ name: String) -> String? { secretField(name).flatMap { $0.isAttached ? $0.text : nil } }
 
     public var ownerScreen: LoomScreenController? {
         (origin as? PlatformHost).flatMap { LoomScreenController.owner(of: $0) }
