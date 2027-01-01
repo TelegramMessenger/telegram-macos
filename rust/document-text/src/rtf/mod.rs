@@ -128,6 +128,7 @@ struct Reader<'a, F> {
     exact: Vec<Option<[f64; 4]>>,
     color: Option<[f64; 4]>,
     components: Option<usize>,
+    fallback_alpha: Option<usize>,
     exact_color: [f64; 4],
     links: Vec<String>,
     link_bytes: usize,
@@ -176,6 +177,7 @@ pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bo
         exact: Vec::new(),
         color: None,
         components: None,
+        fallback_alpha: None,
         exact_color: OPAQUE,
         links: Vec::new(),
         link_bytes: 0,
@@ -412,7 +414,17 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             Destination::Exact => {
                 if u == 59 {
                     if self.exact.len() < 4096 {
-                        self.exact.push(self.components.filter(|&n| n >= 3).map(|_| self.exact_color))
+                        let color = match (self.components, self.fallback_alpha) {
+                            (Some(n), Some(index)) if n > index => {
+                                self.colors.get(self.exact.len()).copied().flatten().map(|mut rgb| {
+                                    rgb[3] = self.exact_color[index];
+                                    rgb
+                                })
+                            }
+                            (Some(3..), None) => Some(self.exact_color),
+                            _ => None,
+                        };
+                        self.exact.push(color)
                     }
                     self.components = None;
                 }
@@ -654,11 +666,15 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"fonttbl" => self.enter(Destination::Fonts),
             b"colortbl" => self.enter(Destination::Colors),
             b"expandedcolortbl" => self.enter(Destination::Exact),
-            b"cssrgb" | b"csgenericrgb" => {
+            b"cssrgb" | b"csgenericrgb" | b"cspthree" | b"csgray" => {
+                self.fallback_alpha = match word {
+                    b"cspthree" => Some(3),
+                    b"csgray" => Some(1),
+                    _ => None,
+                };
                 self.components = Some(0);
                 self.exact_color = OPAQUE
             }
-            b"cspthree" | b"csgray" => self.components = None,
             b"c" => {
                 if let Some(n) = &mut self.components
                     && *n < 4
