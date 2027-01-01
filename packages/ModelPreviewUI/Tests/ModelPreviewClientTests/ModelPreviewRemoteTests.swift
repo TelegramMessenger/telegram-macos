@@ -172,6 +172,31 @@ final class ModelPreviewRemoteTests: XCTestCase {
         XCTAssertEqual(results["model"], [.success(model)])
     }
 
+    func testCancellingAModelThatIsBeingSentEndsTheWaitAtOnce() throws {
+        let content = String(repeating: "v", count: 3 * ModelPreviewPages.size), results = Results()
+        let reached = DispatchSemaphore(value: 0), proceed = DispatchSemaphore(value: 0)
+        var isSlow = true
+        let remote = remote { kind, turn, _ in
+            if isSlow, turn == 1 {
+                isSlow = false
+                reached.signal()
+                proceed.wait()
+            }
+            return kind == ModelPreviewRequest.upload ? Data() : ModelPreviewPages.page(Data([42]), at: 0)
+        }
+        let id = remote.importModel(path: try path(content), fileExtension: "obj") { results.add("closed", $0) }
+        XCTAssertEqual(reached.wait(timeout: .now() + 5), .success)
+        remote.importModel(path: try path("next"), fileExtension: "obj") { results.add("next", $0) }
+        let started = Date()
+        remote.cancel(id)
+        wait { results["closed"] == [.failure(.cancelled)] }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 1)
+        proceed.signal()
+        wait { results["next"] == [.success(Data([42]))] }
+        XCTAssertEqual(results["closed"], [.failure(.cancelled)])
+        XCTAssertEqual(try outcome(remote, content), .success(Data([42])))
+    }
+
     func testAReplyOverTheSharedBudgetIsBusyAndHarmless() throws {
         let remote = Imports { _ in Data([42]) }.remote()
         let tickets = try (0 ..< 2).map { _ in try XCTUnwrap(remote.admission.take()) }

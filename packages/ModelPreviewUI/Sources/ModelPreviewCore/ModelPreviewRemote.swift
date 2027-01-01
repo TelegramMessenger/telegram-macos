@@ -21,7 +21,8 @@ public final class ModelPreviewRemote {
         let ticket: ModelPreviewAdmission.Ticket
         let deadline: DispatchTime?
         let consume: Consumer
-        var isRunning = false
+        var channel: IsolatedChannel?
+        var hasArrived = false
 
         func finish(_ result: Result<Data, ModelPreviewRemoteError>) { consume(result, ticket.finish) }
     }
@@ -88,25 +89,22 @@ public final class ModelPreviewRemote {
     }
 
     public func cancel(_ id: UUID) {
-        guard let waiting = withdraw(id, onlyWaiting: true) else { return }
+        guard let waiting = withdraw(id, unlessArrived: true) else { return }
+        waiting.channel?.close()
         DispatchQueue.global(qos: .userInitiated).async { waiting.finish(.failure(.cancelled)) }
     }
 
-    private func withdraw(_ id: UUID, onlyWaiting: Bool = false) -> Import? {
-        lock.withLock { onlyWaiting && pending[id]?.isRunning == true ? nil : pending.removeValue(forKey: id) }
+    private func withdraw(_ id: UUID, unlessArrived: Bool = false) -> Import? {
+        lock.withLock { unlessArrived && pending[id]?.hasArrived == true ? nil : pending.removeValue(forKey: id) }
     }
 
     private func run(_ id: UUID) {
-        let next = lock.withLock { () -> Import? in
-            pending[id]?.isRunning = true
-            return pending[id]
-        }
-        guard let next else { return }
+        guard let next = lock.withLock({ pending[id] }) else { return }
         var result = Result<Data, ModelPreviewRemoteError>.failure(.quarantined), blamesInput = false
         if next.deadline.map({ $0 <= .now() }) == true {
             result = .failure(.timeout)
         } else if !failurePolicy.contains(next.file, format: next.request.format) {
-            if failurePolicy.allowsConnection() { (result, blamesInput) = load(next) } else { result = .failure(.busy) }
+            if failurePolicy.allowsConnection() { (result, blamesInput) = load(next, id) } else { result = .failure(.busy) }
         }
         guard withdraw(id) != nil else { return }
         if blamesInput {
@@ -116,12 +114,15 @@ public final class ModelPreviewRemote {
         next.finish(result)
     }
 
-    private func load(_ model: Import) -> (Result<Data, ModelPreviewRemoteError>, blamesInput: Bool) {
+    private func load(_ model: Import, _ id: UUID) -> (Result<Data, ModelPreviewRemoteError>, blamesInput: Bool) {
         let channel = channels.open(ModelPreviewRequest.open, model.request.encoded, onMessage: { _ in }, onEnd: {})
         defer { channel.close() }
         let calls = PageCalls(channel)
         do {
+            try update(id) { $0.channel = channel }
             try upload(model, calls, until: .now() + executionTime)
+            try update(id) { $0.hasArrived = true }
+            calls.hasModel = true
             return (.success(try download(model, calls, until: .now() + executionTime)), false)
         } catch {
             let error = error as? ModelPreviewRemoteError ?? .connection
@@ -141,7 +142,14 @@ public final class ModelPreviewRemote {
             calls.ask(ModelPreviewRequest.upload, ModelPreviewPages.page(Data(buffer.prefix(part)), at: offset, of: count))
         }
         while calls.waiting > 0 { try acknowledge() }
-        calls.hasModel = true
+    }
+
+    private func update(_ id: UUID, _ change: (inout Import) -> Void) throws {
+        try lock.withLock {
+            guard var model = pending[id] else { throw ModelPreviewRemoteError.cancelled }
+            change(&model)
+            pending[id] = model
+        }
     }
 
     private func download(_ model: Import, _ calls: PageCalls, until limit: DispatchTime) throws -> Data {
