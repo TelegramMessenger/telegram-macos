@@ -69,7 +69,7 @@ public enum AppHooks {
 
     public static func installMedia(_ account: @escaping () -> (any AppAccountContext)?) {
         MediaRenderHooks.interactiveSymbolData = { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() }
-        MediaRenderHooks.presentStickerPreview = { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }
+        MediaRenderHooks.presentStickerPreview = { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3) }
     }
 
     public static func installTexts() {

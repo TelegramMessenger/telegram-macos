@@ -58,28 +58,28 @@ final class QuickPreviewVideoLayer: LoomSlotArtwork {
 }
 
 public enum QuickPreviewPlayback {
-    public static func present(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil, tracksPress: Bool = true) -> Bool {
+    public static func present(_ source: QuickPreviewSource, window: PlatformWindow, context: any AccountContextProtocol, initial seed: QuickPreviewTarget? = nil) -> Bool {
         guard window.isKeyWindow, let window = window as? HandlerWindow,
               let initial = seed ?? source.previewTarget(atWindowPoint: window.pointerLocation) else { return false }
         let size = CGSize(width: min(context.window.frame.width - 50, 500), height: min(context.window.frame.height - 50, 500))
-        let session = tracksPress ? Gesture(window: window, targetAtPointer: { [weak window] in
+        let session = Gesture(window: window, targetAtPointer: { [weak window] in
             guard let window else { return nil }
             return source.previewTarget(atWindowPoint: window.pointerLocation)
-        }) : nil
+        })
         let preview = PreviewSession(context: context, media: initial.media)
         guard let screen = LoomScreens.controller("media.stickerpreview", context: context,
             state: ["preview": preview.descriptor, "width": .double(size.width), "height": .double(size.height)],
             native: ["session": preview], onResult: { result in
-            session?.finish(scaleToTarget: result.isTruthy)
+            session.finish(scaleToTarget: result.isTruthy)
         }) as? LoomScreenController else { return false }
 
         let modal = LoomScreenModal(screen, size: size)
-        session?.modal = modal
+        session.modal = modal
         screen.onEvent = { [weak session, weak screen] event, args in
             switch event {
             case "display":
                 guard args.count == 3, let revision = args[0].asInt, let picture = args[1].asString else { return }
-                preview.display(revision: revision, picture: picture, effect: args[2].asString)
+                preview.display(revision: revision, picture: picture)
             case "track":
                 session?.track(preview: preview) { [weak screen] name, values in screen?.handle(name, values) }
             case "stopTracking": session?.stop()
@@ -93,7 +93,7 @@ public enum QuickPreviewPlayback {
         LoomModals.controllers(in: window).reversed().lazy.compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == screen.screenId }?.close()
         let responder = window.focusTarget
         LoomScreens.present(modal, for: window, style: style)
-        if tracksPress, let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
+        if let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
         if window.focusTarget !== responder { window.makeFirstResponder(responder) }
         return true
     }
@@ -186,7 +186,7 @@ public enum QuickPreviewPlayback {
             return descriptor
         }
 
-        func display(revision: Int, picture name: String, effect effectName: String?) {
+        func display(revision: Int, picture name: String) {
             guard revision == self.revision, displayedRevision != revision else { return }
             if let artwork = QuickPreviewPlayback.artwork(media, context: context) {
                 if let current = self.picture, current.name == name,
