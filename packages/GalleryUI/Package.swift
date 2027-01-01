@@ -158,12 +158,12 @@ package = Package(name: "GalleryUI", dependencies: [.package(name: "Loom", path:
 ])
 galleryRules.dependencies = [.product(name: "LoomGeometry", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]
 galleryRules.exclude = [
-    "FramePreviewSource.swift", "FramePreviews.swift", "GallerySaveNotice.swift",
+    "FramePreviewSource.swift", "FramePreviews.swift",
     "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",
 ]
 galleryRulesTests.dependencies = ["GalleryRules"]
 galleryRulesTests.exclude = [
-    "FramePreviewSourceTests.swift", "GallerySaveNoticeTests.swift",
+    "FramePreviewSourceTests.swift",
     "VideoCaptions/VideoCaptionsReaderTests.swift", "VideoCaptions/VideoCaptionsSessionTests.swift",
 ]
 }

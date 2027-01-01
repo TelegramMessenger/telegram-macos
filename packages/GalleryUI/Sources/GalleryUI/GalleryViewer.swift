@@ -109,14 +109,10 @@ private func gallerySingleEntry(_ message: EngineRawMessage) -> ChatHistoryEntry
     .MessageEntry(message, EngineMessage.Index(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 }
 
-private func galleryMediaIsEligible(_ media: EngineRawMedia) -> Bool {
-    media is TelegramMediaImage || (media as? TelegramMediaFile)?.galleryFacts.isEligible == true
-}
-
 private func expandRichMediaEntries(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
     entries.flatMap { entry -> [ChatHistoryEntry] in
         guard case let .MessageEntry(message, _, read, renderType, itemType, fwd, data) = entry, message.media.isEmpty, message.richText != nil else { return [entry] }
-        let expanded = expandSharedMediaMessages([message], where: galleryMediaIsEligible)
+        let expanded = expandSharedMediaMessages([message]) { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.galleryFacts.isEligible == true }
         return expanded.count > 1 ? expanded.map { .MessageEntry($0, EngineMessage.Index($0), read, renderType, itemType, fwd, data) } : [entry]
     }
 }
@@ -220,7 +216,8 @@ public class GalleryViewer {
     private var photos: (listed: [MGalleryItem], shown: [GalleryEntry], fallbackId: EngineMedia.Id?) = ([], [], nil)
     private var mainPhotos: [Int: AnyHashable] = [:], deletedPhotos: Set<AnyHashable> = []
     private var stickerRequest: (item: MGalleryItem, task: MetaDisposable)?
-    private let operationDisposable = MetaDisposable()
+    private let copyDisposable = MetaDisposable()
+    private let downloadsDisposable = DisposableDict<AnyHashable>()
     private let saveDisposable = MetaDisposable()
     public private(set) weak var delegate: InteractionContentViewProtocol?
     private let context: any AccountContextProtocol
@@ -911,22 +908,22 @@ public class GalleryViewer {
             if let original = item.entry.file, lockdownFileRule(original, scope: .extended) == .never { return }
             let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
             let (context, window) = (self.context, self.window)
-            let reveal = { showInFinder(file, account: context.account) }
-            saveNotice(after: copyToDownloads(file, engine: context.engine, saveAnyway: true), success: { showSaveModal(for: window, context: context, kind: kind, onReveal: reveal) },
-                       failure: { LoomAppUI.toast(L.unscoped.unknownError, for: window) })
+            _ = (copyToDownloads(file, engine: context.engine, saveAnyway: true) |> deliverOnMainQueue |> take(1)).start(next: { path in
+                guard path != nil else { LoomAppUI.toast(L.unscoped.unknownError, for: window); return }
+                showSaveModal(for: window, context: context, kind: kind) { showInFinder(file, account: context.account) }
+            })
         }
         guard let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media else {
-            operationDisposable.set(item.export(for: window)?.fetchPhoto { resource in
+            return downloadsDisposable.set(item.export(for: window)?.fetchPhoto { resource in
                 save(TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: []))
-            })
-            return
+            }, forKey: item.stableId)
         }
         let ready = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<Void, NoError> in
             if case .Local = status { return item.path.get() |> take(1) |> map { _ in } }
             self?.controls.notice(item is MGalleryPhotoItem ? "waitDownloadPhoto" : "waitDownloadVideo")
             return .complete()
         }
-        operationDisposable.set((ready |> deliverOnMainQueue).start(next: { save(file) }))
+        downloadsDisposable.set((ready |> deliverOnMainQueue).start(next: { save(file) }), forKey: item.stableId)
     }
 
     public func showMessage() {
@@ -982,7 +979,7 @@ public class GalleryViewer {
         if let message = item.entry.message, isProtected {
             showProtectedCopyAlert(message, for: window)
         } else if item.entry.message?.containsSecretMedia != true {
-            operationDisposable.set(item.export(for: window)?.copy())
+            copyDisposable.set(item.export(for: window)?.copy())
         }
     }
 
@@ -1073,7 +1070,7 @@ public class GalleryViewer {
         analyticsOrigin.end()
         removeCaptureExclusion()
         stickerRequest?.task.dispose()
-        [indexDisposable, disposable, operationDisposable, saveDisposable, readyDispose].forEach { $0.dispose() }
+        ([indexDisposable, disposable, copyDisposable, downloadsDisposable, saveDisposable, readyDispose] as [Disposable]).forEach { $0.dispose() }
         window.removeAllHandlers(for: self)
         contentInteractions?.remove_timeCodeInitializer()
     }

@@ -41,7 +41,12 @@ final class PipResumeTests: XCTestCase {
 
     func testDistantLoadedUnplayedVideoReleasesPlayer() {
         let retention = GalleryPlaybackRetention()
-        retention.requestRelease(isLoaded: false, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTFail() })
+        for (isLoaded, isPictureInPicture, isFullscreen) in [(false, false, false), (true, true, false), (true, false, true)] {
+            retention.requestRelease(isLoaded: isLoaded, isPictureInPicture: isPictureInPicture, isFullscreen: isFullscreen, position: { (0, 30) }, release: { XCTFail() })
+        }
+        retention.appeared()
+        retention.requestRelease(isLoaded: true, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTFail() })
+        XCTAssertTrue(retention.disappeared())
         retention.requestRelease(isLoaded: true, isPictureInPicture: false, isFullscreen: false, position: { (0, 30) }, release: { XCTAssertTrue(retention.isReleased) })
         XCTAssertEqual(retention.restore(), 0)
     }

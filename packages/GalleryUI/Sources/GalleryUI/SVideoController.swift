@@ -44,16 +44,12 @@ public final class SVideoController {
 
     public var view: SVideoView {
         if let loadedView { return loadedView }
-        let surface = initializer()
+        mediaPlayer = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
+        let surface = SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
         surface.wantsLayer = true
         loadedView = surface
         connectPlayer()
         return surface
-    }
-
-    private func initializer() -> SVideoView {
-        mediaPlayer = makeGalleryPlayer(engine: context.engine, reference: reference, isProtected: isProtected)
-        return SVideoView(frame: .zero, mediaPlayer: mediaPlayer, context: context)
     }
 
     private var fullScreenWindow: StageWindow?
