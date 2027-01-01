@@ -1,14 +1,12 @@
-use telegram_neural_motion::{ChatNeuralCloud, ChatNeuralFrame, ChatNeuralMask, NeuralMosaic, NeuralPixels, NeuralRaster, Rect, Size};
+use telegram_neural_motion::{ChatNeuralCloud, ChatNeuralFrame, NeuralPixels, NeuralRaster, Size};
 
 #[test]
-fn overflow_and_non_finite_dimensions_never_panic() {
+fn pixels_need_matching_bytes_and_never_overflow() {
     assert!(NeuralPixels::new(vec![], usize::MAX, usize::MAX).is_none());
     assert!(NeuralPixels::new(vec![], usize::MAX / 2, 4).is_none());
-    assert!(ChatNeuralMask::new(usize::MAX, usize::MAX, vec![]).is_none());
-    assert!(ChatNeuralMask::from_coverage(&[1], 1, 1, Rect::new(0.0, 0.0, 1.0, 1.0), usize::MAX, 2).is_none());
-    assert!(ChatNeuralMask::from_coverage(&[1], 1, 1, Rect::new(f64::NAN, f64::INFINITY, f64::INFINITY, 1.0), 4, 4).is_some());
-    assert!(NeuralMosaic::homes(Size::new(f64::INFINITY, f64::NAN), f32::INFINITY, 1e-30).is_empty());
-    assert!(NeuralMosaic::homes(Size::new(100.0, 100.0), f32::MAX, 1e-30).is_empty());
+    assert!(NeuralPixels::new(vec![0, 0, 0], 1, 1).is_none());
+    assert!(NeuralPixels::new(vec![], 0, 4).is_none());
+    assert!(NeuralPixels::new(vec![1, 2, 3, 4], 1, 1).is_some());
 }
 
 #[test]
@@ -43,7 +41,7 @@ fn extreme_frame_and_cloud_inputs_never_panic() {
     wild.bound = f32::INFINITY;
 
     let mut raster = NeuralRaster::new();
-    let _ = raster.render(&wild, [f32::NAN, f32::INFINITY, -1e30, 1e30], [1.0; 4], Size::new(16.0, 16.0), 2.0, None);
+    let _ = raster.render(&wild, [f32::NAN, f32::INFINITY, -1e30, 1e30], [1.0; 4], Size::new(16.0, 16.0), 2.0);
     wild.disk = [f32::NAN, f32::INFINITY, 1e30, 1.0];
     wild.flare = [f32::INFINITY, f32::NAN, -f32::INFINITY, f32::INFINITY];
     wild.mark = [f32::NAN, 0.0, 0.0, 0.0];
@@ -55,26 +53,8 @@ fn extreme_frame_and_cloud_inputs_never_panic() {
         (Size::new(10.0, 10.0), f64::INFINITY),
         (Size::new(10.0, 10.0), -2.0),
     ] {
-        let _ = raster.render(&wild, [1.0; 4], [1.0; 4], sz, sc, None);
+        let _ = raster.render(&wild, [1.0; 4], [1.0; 4], sz, sc);
     }
-
-    let mut mosaic = NeuralMosaic::new();
-    mosaic.set_source(NeuralPixels::new(vec![128; 16], 2, 2));
-    let _ = mosaic.render(
-        &wild,
-        &[[f32::NAN, f32::INFINITY]],
-        f32::NAN,
-        f32::INFINITY,
-        [f32::NAN, 0.0],
-        f32::INFINITY,
-        1e-30,
-        Size::new(16.0, 16.0),
-        2.0,
-    );
-    let _ = mosaic.render(&wild, &[[0.0, 0.0]], -5.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(-100.0, -100.0), 1.0);
-    let _ = mosaic.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(f64::INFINITY, 10.0), 1.0);
-    let _ = mosaic.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), 0.0);
-    let _ = mosaic.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), f64::NAN);
 }
 
 #[test]
@@ -84,7 +64,7 @@ fn a_disk_far_from_the_light_never_panics() {
     frame.disk = [50.0, 50.0, 20.0, 1.0];
     for core_x in [-400.0, 50.0, 400.0, 1e6] {
         frame.core = [core_x, 50.0, 10.0, 1.0];
-        let picture = raster.render(&frame, [1.0; 4], [1.0; 4], Size::new(100.0, 100.0), 1.0, None);
+        let picture = raster.render(&frame, [1.0; 4], [1.0; 4], Size::new(100.0, 100.0), 1.0);
         assert!(picture.pixels.is_some(), "{core_x}");
     }
 }

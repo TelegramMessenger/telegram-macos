@@ -423,36 +423,36 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("Could not inspect", output)
         self.assertEqual([line.split()[0] for line in self.calls()], ["build"])
 
-    def neural_views(self, loom="Loom"):
+    def preview_views(self, loom="Loom"):
         self.loom_package()
         self.manifest_package("TelegramRust", [self.target("TelegramRust")], ["TelegramRust"])
         self.manifest_package("PlatformServices", [self.target("PlatformServices")], ["PlatformServices"])
-        views = [self.by_name("NeuralActivityMotion"), self.product("LoomCore"), self.product("LoomUI"), self.product("PlatformServices", "PlatformServices")]
-        self.library("NeuralActivityViews", [
-            self.target("NeuralActivityMotion", self.product("TelegramRust", "TelegramRust")),
-            self.target("NeuralActivityViews", *views),
-            self.target("NeuralActivityViewsTests", self.by_name("NeuralActivityViews"), kind="test"),
+        views = [self.by_name("PreviewMotion"), self.product("LoomCore"), self.product("LoomUI"), self.product("PlatformServices", "PlatformServices")]
+        self.library("PreviewViews", [
+            self.target("PreviewMotion", self.product("TelegramRust", "TelegramRust")),
+            self.target("PreviewViews", *views),
+            self.target("PreviewViewsTests", self.by_name("PreviewViews"), kind="test"),
         ], "TelegramRust", loom, "PlatformServices")
 
     def test_an_automatic_library_prepares_the_bridge_for_a_build_tool(self):
-        self.neural_views()
+        self.preview_views()
         self.bridge()
-        self.assert_prepared("NeuralActivityViews")
+        self.assert_prepared("PreviewViews")
 
     def test_two_libraries_that_use_loom_ui_prepare_the_bridge_once(self):
-        self.neural_views()
+        self.preview_views()
         self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomCore"), self.product("LoomUI"))], "Loom")
         self.bridge()
-        self.assert_prepared("LoomWidgets", "NeuralActivityViews")
+        self.assert_prepared("LoomWidgets", "PreviewViews")
 
     def test_failed_tool_bridge_is_not_retried_and_unrelated_libraries_still_build(self):
-        self.neural_views()
+        self.preview_views()
         self.library("LoomWidgets", [self.target("LoomWidgets", self.product("LoomUI"))], "Loom")
         self.library("Strings", [self.target("Strings", self.product("LoomCore"))], "Loom")
         self.bridge(exit_code=1)
-        code, output = self.run_tool("LoomWidgets", "NeuralActivityViews", "Strings")
+        code, output = self.run_tool("LoomWidgets", "PreviewViews", "Strings")
         self.assertEqual(code, 1, output)
-        self.assertIn("Failed: LoomWidgets, NeuralActivityViews.", output)
+        self.assertIn("Failed: LoomWidgets, PreviewViews.", output)
         self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"])
         dumps = (self.root / "dumps").read_text(encoding="utf-8").splitlines()
         self.assertEqual(dumps.count(f"dump {self.root / 'packages' / 'Loom'}"), 1)
@@ -473,8 +473,8 @@ class ScriptTests(unittest.TestCase):
         self.assert_unprepared("Strings")
 
     def test_loom_ui_of_another_path_needs_no_bridge(self):
-        self.neural_views(loom=self.root / "external/Loom")
-        self.assert_unprepared("NeuralActivityViews")
+        self.preview_views(loom=self.root / "external/Loom")
+        self.assert_unprepared("PreviewViews")
 
     def test_loom_ui_of_tests_or_another_system_needs_no_bridge(self):
         self.loom_package()

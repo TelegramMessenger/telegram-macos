@@ -936,15 +936,7 @@ The live palette reads the desktop accent while resolving several semantic roles
 
 **Folded into [task 173](#task-173)** · [#843](https://github.com/TelegramMessenger/telegram-macos/issues/843)
 
-The effect watcher owns a window reference and a notification token solely for visibility.
-
-**Files** [`packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralWindowWatch.swift`](../packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralWindowWatch.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
-
-**Acceptance criteria**
-
-- [ ] Use `Platform.current.application` for a visibility read and observation keyed by the existing platform window. Reduce `appkit-import` in `tools/lint-native-ui --all` from 1 to 0 in this watcher and release the old token on rebinding.
-- [ ] Use fake windows to test no window, repeat attachment, occlusion, replacement and teardown. A late event from the previous window must have no effect.
-- [ ] Reduce `NSWindow` references in these callers from 4 to 0. Lower the Swift line count for **packages/NeuralActivityViews:sources** in `python3 -B tools/lint-swift-size --json`. Keep `tools/lint-platform --ci` at 0.
+The activity cloud is drawn by its page now, so the watcher is gone.
 
 <a id="task-46"></a>
 
@@ -2859,23 +2851,23 @@ Make camera insets, reactions, weather, locations and link cards portable. Runni
 
 ## 173. Give media and feed clients one window visibility lifecycle
 
-Hosts need a portable way to stop hidden work. Replace direct window notifications in neural effects, both HTML previews, News, chat history and Instant Page GIF playback.
+Hosts need a portable way to stop hidden work. Replace direct window notifications in both HTML previews, News, chat history and Instant Page GIF playback.
 
 **Hard · 50 points · 3 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralWindowWatch.swift`](../packages/NeuralActivityViews/Sources/NeuralActivityViews/ChatNeuralWindowWatch.swift), [`packages/ChatUI/Sources/ChatUI/ChatController+HistoryQueries.swift`](../packages/ChatUI/Sources/ChatUI/ChatController+HistoryQueries.swift)
+**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/ChatUI/Sources/ChatUI/ChatController+HistoryQueries.swift`](../packages/ChatUI/Sources/ChatUI/ChatController+HistoryQueries.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#674](https://github.com/TelegramMessenger/telegram-macos/issues/674), [#675](https://github.com/TelegramMessenger/telegram-macos/issues/675), [#676](https://github.com/TelegramMessenger/telegram-macos/issues/676), [#677](https://github.com/TelegramMessenger/telegram-macos/issues/677), [#679](https://github.com/TelegramMessenger/telegram-macos/issues/679).
 
 **Acceptance criteria**
 
-- [ ] Expose current focus, occlusion and minimization with a cancellable per-window observation. Preserve separate application activity, read tracking, playback and decode policy. Remove native window observations in all six consumers.
+- [ ] Expose current focus, occlusion and minimization with a cancellable per-window observation. Preserve separate application activity, read tracking, playback and decode policy. Remove native window observations in all five consumers.
 - [ ] Replay visible focus loss, minimize, covered restore, reveal, rebind and double detach with two fake windows. Assert exact read, decode and playback transitions, no callbacks from the old window and zero live tokens after close.
 - [ ] Supply headless tests and keep native conversion in PlatformMac. Run `python3 -B tools/lint-platform --ci` and report the reduction in direct calls. Run `tools/tgcheck --changed` on macOS.
 
 **Independently mergeable PRs**
 
-1. Deliver the observation and migrate neural effects with cancellation tests.
+1. Deliver the observation with cancellation tests.
 2. Migrate interactive and passive HTML previews and GIF playback.
 3. Switch News read tracking and history decode demand with event traces.
 
@@ -4026,7 +4018,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | GroupCallScreenUI | 2,650 | 13 | 0 | 0 | 22 | 5 | 2 | 4 | 0 | 0 | 0 |
 | PeerMediaUI | 2,648 | 10 | 0 | 0 | 8 | 7 | 2 | 4 | 2 | 2 | 3 |
 | LottiePlayer | 2,439 | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| NeuralActivityViews | 2,031 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 4 | 6 | 6 |
 | InlineStickerLayer | 1,670 | 6 | 0 | 0 | 5 | 1 | 0 | 0 | 6 | 6 | 7 |
 | LoomAppKit | 1,587 | 6 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | PlatformMac | 1,559 | 7 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

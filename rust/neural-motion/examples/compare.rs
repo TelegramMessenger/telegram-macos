@@ -1,8 +1,6 @@
 use std::env;
 use std::fs;
-use telegram_neural_motion::{
-    ChatNeuralCloud, ChatNeuralFrame, ChatNeuralMask, NeuralMosaic, NeuralPixels, NeuralRaster, NeuralRasterOutput, Rect, Size,
-};
+use telegram_neural_motion::{ChatNeuralCloud, ChatNeuralFrame, NeuralPixels, NeuralRaster, NeuralRasterOutput, Size};
 
 struct Io {
     in_buf: Vec<u8>,
@@ -51,12 +49,6 @@ impl Io {
         let n = self.r_u32() as usize;
         (0..n).map(|_| self.r_vec4()).collect()
     }
-    fn r_bytes(&mut self) -> Vec<u8> {
-        let n = self.r_u32() as usize;
-        let out = self.in_buf[self.in_pos..self.in_pos + n].to_vec();
-        self.in_pos += n;
-        out
-    }
     fn r_frame(&mut self) -> ChatNeuralFrame {
         ChatNeuralFrame {
             particles: self.r_vec4s(),
@@ -95,10 +87,6 @@ impl Io {
     }
     fn w_f64(&mut self, v: f64) {
         self.w_u64(v.to_bits());
-    }
-    fn w_vec2(&mut self, v: [f32; 2]) {
-        self.w_f32(v[0]);
-        self.w_f32(v[1]);
     }
     fn w_vec4(&mut self, v: [f32; 4]) {
         self.w_f32(v[0]);
@@ -152,8 +140,6 @@ fn main() {
     let args: Vec<String> = env::args().collect();
     let mut io = Io::new(fs::read(&args[1]).unwrap());
     let mut raster = NeuralRaster::new();
-    let mut mosaic = NeuralMosaic::new();
-    let mut masks: Vec<Option<ChatNeuralMask>> = Vec::new();
     let mut frames: Vec<ChatNeuralFrame> = Vec::new();
 
     while io.has_more() {
@@ -249,44 +235,6 @@ fn main() {
                     }
                 }
             }
-            2 => {
-                let w = io.r_u32() as i32;
-                let h = io.r_u32() as i32;
-                let bytes = io.r_bytes();
-                let mask = if w >= 0 && h >= 0 { ChatNeuralMask::new(w as usize, h as usize, bytes) } else { None };
-                io.w_bool(mask.is_some());
-                let n_pts = io.r_u32() as usize;
-                for _ in 0..n_pts {
-                    let x = io.r_f32();
-                    let y = io.r_f32();
-                    if let Some(m) = &mask {
-                        io.w_f32(m.sample(x, y));
-                    }
-                }
-                masks.push(mask);
-            }
-            3 => {
-                let w = io.r_u32() as i32;
-                let h = io.r_u32() as i32;
-                let bytes = io.r_bytes();
-                let rect = Rect::new(io.r_f64(), io.r_f64(), io.r_f64(), io.r_f64());
-                let cw = io.r_u32() as i32;
-                let ch = io.r_u32() as i32;
-                let mask = if w >= 0 && h >= 0 && cw >= 0 && ch >= 0 {
-                    ChatNeuralMask::from_coverage(&bytes, w as usize, h as usize, rect, cw as usize, ch as usize)
-                } else {
-                    None
-                };
-                io.w_bool(mask.is_some());
-                if let Some(m) = &mask {
-                    for y in 0..m.height() {
-                        for x in 0..m.width() {
-                            io.w_f32(m.sample(x as f32 + 0.5, y as f32 + 0.5));
-                        }
-                    }
-                }
-                masks.push(mask);
-            }
             4 => {
                 let use_saved = io.r_bool();
                 let frame = if use_saved { frames[io.r_u32() as usize].clone() } else { io.r_frame() };
@@ -294,71 +242,16 @@ fn main() {
                 let srgb = io.r_vec4();
                 let size = Size::new(io.r_f64(), io.r_f64());
                 let scale = io.r_f64();
-                let mask_idx = io.r_u32() as i32;
-                let mask = if mask_idx >= 0 { masks[mask_idx as usize].as_ref() } else { None };
-                let out = raster.render(&frame, comp, srgb, size, scale, mask);
+                let out = raster.render(&frame, comp, srgb, size, scale);
                 io.w_raster_out(&out);
-            }
-            5 => {
-                let n = io.r_u32() as usize;
-                for _ in 0..n {
-                    let e0 = io.r_f32();
-                    let e1 = io.r_f32();
-                    let x = io.r_f32();
-                    io.w_f32(NeuralMosaic::smoothstep(e0, e1, x));
-                }
-            }
-            6 => {
-                let size = Size::new(io.r_f64(), io.r_f64());
-                let radius = io.r_f32();
-                let cell = io.r_f32();
-                let homes = NeuralMosaic::homes(size, radius, cell);
-                io.w_u32(homes.len() as u32);
-                for h in homes {
-                    io.w_vec2(h);
-                }
-            }
-            7 => {
-                if io.r_bool() {
-                    let w = io.r_u32() as i32;
-                    let h = io.r_u32() as i32;
-                    let bytes = io.r_bytes();
-                    let src = if w >= 0 && h >= 0 { NeuralPixels::new(bytes, w as usize, h as usize) } else { None };
-                    mosaic.set_source(src);
-                } else {
-                    mosaic.set_source(None);
-                }
-            }
-            8 => {
-                let use_saved = io.r_bool();
-                let frame = if use_saved { frames[io.r_u32() as usize].clone() } else { io.r_frame() };
-                let n_homes = io.r_u32() as usize;
-                let homes: Vec<[f32; 2]> = (0..n_homes).map(|_| io.r_vec2()).collect();
-                let time = io.r_f32();
-                let settling = io.r_f32();
-                let center = io.r_vec2();
-                let radius = io.r_f32();
-                let cell = io.r_f32();
-                let size = Size::new(io.r_f64(), io.r_f64());
-                let scale = io.r_f64();
-                let out = mosaic.render(&frame, &homes, time, settling, center, radius, cell, size, scale);
-                io.w_pixels(out.as_ref());
             }
             9 => {
                 frames.clear();
             }
             10 => {
-                let mut m = NeuralMosaic::new();
                 let mut r = NeuralRaster::new();
-                let big_src = NeuralPixels::new(vec![128; 16], 2, 2);
-                m.set_source(big_src);
                 assert!(NeuralPixels::new(vec![], usize::MAX, usize::MAX).is_none());
                 assert!(NeuralPixels::new(vec![0; 4], 0, 1).is_none());
-                assert!(ChatNeuralMask::new(usize::MAX, usize::MAX, vec![]).is_none());
-                assert!(ChatNeuralMask::from_coverage(&[1], 1, 1, Rect::new(f64::NAN, f64::INFINITY, f64::INFINITY, 1.0), 4, 4).is_some());
-                assert!(ChatNeuralMask::from_coverage(&[1], 1, 1, Rect::new(0.0, 0.0, 1.0, 1.0), usize::MAX, 2).is_none());
-                let _ = NeuralMosaic::homes(Size::new(f64::INFINITY, f64::NAN), f32::INFINITY, 1e-30);
-                let _ = NeuralMosaic::homes(Size::new(100.0, 100.0), f32::MAX, 1e-30);
                 let mut wild = ChatNeuralFrame::new();
                 wild.core = [f32::NAN, f32::INFINITY, f32::MAX, f32::INFINITY];
                 wild.particles = vec![[f32::INFINITY, f32::NEG_INFINITY, f32::MAX, f32::NAN], [1e30, -1e30, 1e20, 1e20]];
@@ -370,31 +263,16 @@ fn main() {
                 wild.glint_info = vec![[f32::NAN, f32::INFINITY, 0.0, 0.0]];
                 wild.sprites = vec![[f32::NAN, f32::INFINITY, 1e30, 1e30], [f32::INFINITY, 0.0, 1e30, 2.0]];
                 wild.bound = f32::INFINITY;
-                let _ = r.render(&wild, [f32::NAN, f32::INFINITY, -1e30, 1e30], [1.0; 4], Size::new(16.0, 16.0), 2.0, None);
+                let _ = r.render(&wild, [f32::NAN, f32::INFINITY, -1e30, 1e30], [1.0; 4], Size::new(16.0, 16.0), 2.0);
                 wild.disk = [f32::NAN, f32::INFINITY, 1e30, 1.0];
                 wild.flare = [f32::INFINITY, f32::NAN, -f32::INFINITY, f32::INFINITY];
                 wild.mark = [f32::NAN, 0.0, 0.0, 0.0];
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(16.0, 16.0), 2.0, None);
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(f64::INFINITY, 10.0), 1.0, None);
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), 0.0, None);
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), f64::NAN, None);
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), f64::INFINITY, None);
-                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), -2.0, None);
-                let _ = m.render(
-                    &wild,
-                    &[[f32::NAN, f32::INFINITY]],
-                    f32::NAN,
-                    f32::INFINITY,
-                    [f32::NAN, 0.0],
-                    f32::INFINITY,
-                    1e-30,
-                    Size::new(16.0, 16.0),
-                    2.0,
-                );
-                let _ = m.render(&wild, &[[0.0, 0.0]], -5.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(-100.0, -100.0), 1.0);
-                let _ = m.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(f64::INFINITY, 10.0), 1.0);
-                let _ = m.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), 0.0);
-                let _ = m.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), f64::NAN);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(16.0, 16.0), 2.0);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(f64::INFINITY, 10.0), 1.0);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), 0.0);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), f64::NAN);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), f64::INFINITY);
+                let _ = r.render(&wild, [1.0; 4], [1.0; 4], Size::new(10.0, 10.0), -2.0);
                 let mut c = ChatNeuralCloud::new(7);
                 c.excite(0.0);
                 c.step(0.0, Size::new(100.0, 100.0));
