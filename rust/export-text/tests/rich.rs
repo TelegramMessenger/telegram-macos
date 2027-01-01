@@ -53,6 +53,22 @@ fn a_named_link_in_a_rich_message_opens_the_website() {
 }
 
 #[test]
+fn whitespace_inside_a_cell_does_not_create_columns_or_rows() {
+    for name in ["Ada", "Zoë", "李", "نور", "🚀"] {
+        for separator in ["\t", "\r\n", "\r", "\n"] {
+            let cell = format!("{name}{separator}Smith");
+            let body = table(&[
+                &[("Name", 1, 1), ("Date", 1, 1)],
+                &[(&cell, 1, 1), ("2026-12-31", 1, 1)],
+            ]);
+            let (html, text) = single_rich_body(&body).unwrap();
+            assert_eq!(text, format!("Name\tDate\n{name} Smith\t2026-12-31"));
+            assert_eq!(html.matches("<td>").count(), 4);
+        }
+    }
+}
+
+#[test]
 fn adjacent_spans_expire_independently_and_only_declared_cells_get_tabs() {
     let body = table(&[
         &[("A", 1, 1), ("B", 2, 3), ("C", 1, 2), ("D", 1, 1)],
