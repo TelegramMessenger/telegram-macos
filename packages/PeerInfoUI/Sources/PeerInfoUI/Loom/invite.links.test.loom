@@ -236,3 +236,39 @@ test "deleting a revoked link is a dangerous row of its menu" {
 test "the focus ring of the link usage row has no outer space" {
     expect(element("primaryUsage").frame.height == 30)
 }
+
+test "a link whose revoking gets no answer is free again after 30 seconds" {
+    scenario("noAnswer")
+    set(peerId: "10", busy: "")
+    handle("revoke", args: [data.primary.url])
+    advance(29999)
+    expect(busy == data.primary.url)
+    advance(1)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.success", count: 0)
+    handle("revoke", args: [data.primary.url])
+    expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 2)
+}
+
+test "a revoked link whose deletion gets no answer is free again after 30 seconds" {
+    scenario("noAnswer")
+    set(peerId: "10", busy: "")
+    handle("deleteLink", args: ["https://t.me/+Older"])
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.success", count: 0)
+}
+
+test "Delete All that gets no answer is free again after 30 seconds" {
+    scenario("noAnswer")
+    set(peerId: "10", busy: "")
+    handle("askDeleteAll")
+    handle("deleteAllConfirmed")
+    expect(busy == "deleteAll")
+    advance(30000)
+    expect(busy == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.success", count: 0)
+}
