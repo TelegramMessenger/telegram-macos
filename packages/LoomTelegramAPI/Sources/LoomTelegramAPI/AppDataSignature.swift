@@ -17,8 +17,8 @@ enum AppDataStep {
     case username(stripAt: Bool = false)
     case botUsername(lowercase: Bool = false)
     case inviteLink, languageCode, stickerKind, downloadKind, notificationCategory, notificationToggle, businessMessageKind
-    case businessRecipients, businessCategories, businessHours, coordinate, optionalCoordinate
-    case entities, reaction, toneId, optionalToneId, toneTarget, proxyServer, adminRights, truthy
+    case businessRecipients, businessHours, optionalCoordinate
+    case entities, toneId, optionalToneId, toneTarget, proxyServer, adminRights, truthy
     case pollOptions, shareStyle, uuid, animatedEmojiKey
     case shortcutEntries(String)
     indirect case nullable(AppDataStep)
@@ -104,12 +104,9 @@ enum AppDataStep {
             return .string(key)
         case .businessMessageKind: return LoomAppData.businessMessageKind(value).map(Value.string)
         case .businessRecipients: return LoomAppData.businessRecipients(value)
-        case .businessCategories: return LoomAppData.businessCategories(value).map { .list($0.map(Value.string)) }
         case .businessHours: return LoomAppData.businessHours(value)
-        case .coordinate: return LoomAppData.coordinate(value)
         case .optionalCoordinate: return LoomAppData.optionalCoordinate(value)
         case .entities: return LoomAppData.entities(value)
-        case .reaction: return LoomAppData.reaction(value)
         case .toneId: return LoomAppData.toneId(value) ? value : nil
         case .optionalToneId:
             guard case let .string(sound) = value, sound.isEmpty || LoomAppData.toneId(value) else { return nil }

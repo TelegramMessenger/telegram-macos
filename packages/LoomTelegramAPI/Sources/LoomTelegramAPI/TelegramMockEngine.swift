@@ -291,11 +291,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
                     authorTitle = "Member"
                 }
                 return TelegramAnalyticsSample(
-                    id: msg.id, peerId: msg.peerId, authorId: msg.authorId,
+                    authorId: msg.authorId,
                     authorTitle: authorTitle,
                     text: msg.text, timestamp: msg.timestamp,
-                    mediaKinds: msg.mediaKinds, hasLink: msg.linkUrl != nil,
-                    replyToMessageId: msg.replyToMessageId
+                    mediaKinds: msg.mediaKinds, hasLink: msg.linkUrl != nil
                 )
             }
             lock.unlock()

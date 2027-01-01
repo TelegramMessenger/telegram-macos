@@ -857,7 +857,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
             let count = 1 + i % 4
             counts[key] = count
             for j in 0..<count {
-                rows.append(TelegramAnalyticsSample(id: String(rows.count), peerId: "peer:2:42", authorId: key,
+                rows.append(TelegramAnalyticsSample(authorId: key,
                                                     authorTitle: j == 0 ? key : "Later", text: key.uppercased(), timestamp: j))
             }
         }
@@ -879,7 +879,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
     func testMessageStatsKeepUTCCountsWordTiesAndLatest180Days() {
         func sample(_ stamp: Int, _ text: String) -> TelegramAnalyticsSample {
-            TelegramAnalyticsSample(id: String(stamp), peerId: "peer:2:42", authorId: nil, authorTitle: "", text: text, timestamp: stamp)
+            TelegramAnalyticsSample(authorId: nil, authorTitle: "", text: text, timestamp: stamp)
         }
         let rows = [sample(0, "Zulu the Écho"), sample(-1, "ÉCHO zulu!"), sample(86_399, "📝 for it"),
                     sample(-86_400, "one"), sample(951_782_400, "Leap"), sample(951_782_401, "excluded")]
@@ -902,7 +902,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         var offMainThread = false
         let statsExp = expectation(description: "off-main stats")
         let samples = engine.messages(in: "peer:2:42").map {
-            TelegramAnalyticsSample(id: $0.id, peerId: $0.peerId, authorId: $0.authorId, authorTitle: $0.authorId == "peer:0:9" ? "Avery Chen" : "Sam Patel", text: $0.text, timestamp: $0.timestamp, mediaKinds: $0.mediaKinds, hasLink: $0.linkUrl != nil)
+            TelegramAnalyticsSample(authorId: $0.authorId, authorTitle: $0.authorId == "peer:0:9" ? "Avery Chen" : "Sam Patel", text: $0.text, timestamp: $0.timestamp, mediaKinds: $0.mediaKinds, hasLink: $0.linkUrl != nil)
         }
         var statsValue: Value?
         TelegramMessageAnalyticsEngine.computeAsync(peerId: "peer:2:42", samples: samples, maxMessages: 250, topWordsLimit: 10) { value in
