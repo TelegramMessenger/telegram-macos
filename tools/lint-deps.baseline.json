@@ -173,7 +173,7 @@
     "WidgetRenderXPC": ["LoomAssetWire", "WidgetSandbox", "WidgetSandboxProtocol"],
     "WidgetServiceServer": ["BoundedInflateNative", "WidgetRenderServer", "WidgetRenderXPC", "WidgetSandbox"],
     "loom-screens": ["LoomCompiler", "LoomCore"],
-    "loomc-telegram": ["LoomCommandLine", "LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomTelegram"]
+    "loomc-telegram": ["LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomTelegram"]
   },
   "hub_dependents": {
     "InAppSettings": 2,

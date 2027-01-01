@@ -39,7 +39,7 @@ Use `loom help` for commands and `loom tree settings.general` for a screen’s e
 | `packages/TelegramHost/` | The app for Linux and Windows: the start code and a thin start file for each system, over the same packages and documents ([README](../packages/TelegramHost/README.md)). |
 | `packages/Loom/` | The engine from the `TelegramMessenger/Loom` submodule, including `LoomCore`, `LoomCompiler`, `LoomUI`, `LoomTools`, `Loom2D`, `Loom3D`, `LoomAudio` and `loomc`. |
 | `packages/LoomTelegram/` | Telegram's host profile: `Resources/prelude.loom` and `Resources/families/*.loom` (Telegram components, split by contract family), `Resources/TelegramLibraries.json` (library declarations), `Plugins/LoomScreensPlugin` (compiles each package's `Loom/` folder at build time), and the flow tests. |
-| `packages/LoomTelegramCLI/` | The Swift host for Telegram profiles, skins, Loom Developer and Mac commands behind `tools/loom/loom`. |
+| `packages/LoomTelegramCLI/` | The Swift host for Telegram profiles, skins and Loom Developer behind `tools/loom/loom`. |
 | `packages/InputDataUI/` | Loom screen hosts and their infrastructure, including `LoomScreens.open`, `LoomScreenRegistry`, `LoomScreenController` (+ extensions), `LoomScreenModal`, and `LoomEmbeddedScreen`. |
 | `packages/FeatureNavigation/` | Typed navigation actions and shared feature hook contracts (`FeatureNavigationHooks`, file panels, hidden chats, peer avatars, scene effects, Lottie render hooks). |
 | `packages/LoomStore/` | `import store`: a document's own key-value data in the account database ([engine/storage.md](loom/engine/storage.md)). |
