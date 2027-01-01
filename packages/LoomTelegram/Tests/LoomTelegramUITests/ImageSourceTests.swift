@@ -4,7 +4,6 @@ import LoomTelegram
 @testable import LoomCompiler
 @testable import LoomCore
 @_spi(LoomTools) @testable import LoomUI
-@testable import LoomTools
 
 func uiFixture(_ name: String) throws -> String {
     try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../Fixtures/\(name).loom"), encoding: .utf8)
@@ -435,7 +434,7 @@ final class ScrollMarksTests: XCTestCase {
                 page.flushPendingSync()
                 view.scroll(scroll, toOffset: CGFloat(rows.count * 70 - 420), animated: false)
                 page.flushPendingSync()
-                let row = try XCTUnwrap(page.motionRow("m\(n)"))
+                let row = try XCTUnwrap(view.rowTarget([.string("motionRow"), .string("m\(n)"), .null]))
                 motion.end(LoomRowMotionPlan(slides: true, enterOffset: [n: 70]), view: view, rows: { [n: row] })
                 let moving = try XCTUnwrap(body())
                 let fade = moving.animation(forKey: "opacity") as? CABasicAnimation
