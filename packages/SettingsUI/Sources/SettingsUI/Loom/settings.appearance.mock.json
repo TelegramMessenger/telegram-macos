@@ -97,6 +97,7 @@
   },
   "libraries": {"ui.ask": {"value": {"ok": false}}},
   "scenarios": {
+    "silentEdit": {"state": {"data": {"accentBubbles": true, "activeCloud": "c7", "background": {"color": 4294967295}, "bubbled": true, "cloudThemes": [{"cached": true, "creator": true, "hasFile": true, "id": "c7", "title": "سمة المساء الطويلة جدًا لإعدادات المظهر — مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر "}], "dock": [{"fileName": "Default.icns", "local": true}], "fontSize": 11, "presentationTheme": {"cached": true, "creator": true, "hasFile": true, "id": "c7", "title": "سمة المساء الطويلة جدًا لإعدادات المظهر — مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر "}, "scheduled": true}}, "libraries": {"themes.editTheme": {"value": null, "delayMs": 45000}}},
     "slowTheme": {"libraries": {"themes.pickTheme": {"value": null, "delayMs": 45000}, "themes.accent": {"value": null, "delayMs": 45000}}},
     "dark": {
       "state": {
