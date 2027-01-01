@@ -222,6 +222,7 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
 const ALIASES: &[(&str, &str)] = &[
     ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
     ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
+    ("isin", "in"), ("exist", "exists"), ("empty", "emptyset"), ("sub", "subset"), ("sube", "subseteq"), ("supe", "supseteq"),
     ("lnot", "neg"), ("land", "wedge"), ("lor", "vee"), ("ne", "neq"), ("le", "leq"), ("ge", "geq"), ("lbrace", "{"),
     ("rbrace", "}"), ("Vert", "|"), ("gets", "leftarrow"), (":", ">"), ("to", "rightarrow"),
     ("iff", "Longleftrightarrow"), ("AA", "angstrom"), ("dots", "ldots"), ("dotsc", "ldots"), ("dotso", "ldots"),
@@ -552,7 +553,9 @@ static BOUNDARIES: Names<Delimiter, { DELIMITERS.len() + 1 }, 256> = Names::new(
 const NEGATED: &[(&str, char)] = &[
     ("equiv", '\u{2262}'),
     ("subset", '\u{2284}'),
+    ("sub", '\u{2284}'),
     ("in", '\u{2209}'),
+    ("isin", '\u{2209}'),
     ("approx", '\u{2249}'),
     ("supset", '\u{2285}'),
     ("=", '\u{2260}'),

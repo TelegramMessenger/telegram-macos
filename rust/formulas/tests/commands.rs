@@ -515,3 +515,12 @@ fn number_sets_have_blackboard_letters() {
         assert_same(&format!(r"x\in\{name}^n"), &format!(r"x\in\mathbb{{{letter}}}^n"));
     }
 }
+
+#[test]
+fn set_notation_keeps_the_kind_of_each_symbol() {
+    assert_same(r"\exist x\isin A", r"\exists x\in A");
+    assert_same(r"A\sub B\sube C\supe D", r"A\subset B\subseteq C\supseteq D");
+    assert_same(r"A\cap B=\empty", r"A\cap B=\emptyset");
+    assert_same(r"x\not\isin A", r"x\notin A");
+    assert_same(r"A\not\sub B", r"A\not\subset B");
+}
