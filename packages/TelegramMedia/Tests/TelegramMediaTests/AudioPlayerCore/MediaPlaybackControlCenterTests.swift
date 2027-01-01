@@ -1,5 +1,8 @@
 import Foundation
 import PlatformServices
+#if canImport(PlatformTestSupport)
+import PlatformTestSupport
+#endif
 import XCTest
 #if MEDIA_CONTROLS_ONLY
 import PlatformTestSupport
