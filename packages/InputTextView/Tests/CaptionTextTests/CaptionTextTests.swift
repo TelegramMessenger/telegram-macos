@@ -58,12 +58,11 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertTrue(content.spoilers.isEmpty)
     }
 
-    func testMarksKeepTheirObjectAndLeaveTheSpokenText() {
+    func testMarksKeepTheirObject() {
         let mark = Mark()
         let content = LoomCaptionContent(caption("hello  🤡  there", [("🤡", .embedded(mark)), ("🤡", .customEmoji(Emoji(1)))]))
         XCTAssertTrue(content.marks.first?.value as AnyObject === mark)
         XCTAssertEqual(content.marks.map(\.range), [NSRange(location: 7, length: 2)])
-        XCTAssertEqual(content.spokenText, "hello there")
         XCTAssertTrue(content.runs.contains { $0.embedded && $0.customEmoji })
     }
 

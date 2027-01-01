@@ -1,5 +1,4 @@
 import Foundation
-import FoundationUtils
 import LoomCore
 import LoomUI
 import TelegramRust
@@ -37,13 +36,6 @@ public struct LoomCaptionContent {
     public let quotes: [NSRange]
     public let spoilers: [NSRange]
     public let formattedDates: [(range: NSRange, date: TextViewFormattedDateData)]
-
-    public var spokenText: String {
-        guard !marks.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        let result = NSMutableString(string: text)
-        for mark in marks.reversed() { result.replaceExactly(in: mark.range, with: "") }
-        return spokenTextCleanup(result as String).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
 
     public func isEqual(to other: LoomCaptionContent) -> Bool {
         func same(_ a: [Any], _ b: [Any]) -> Bool {

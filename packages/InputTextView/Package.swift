@@ -15,7 +15,7 @@ let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")
 let layoutTargets: [Target] = [
     .target(name: "RichTextPasteCore", dependencies: [rust]),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    .target(name: "CaptionText", dependencies: loomText + [rust] + (standalone ? [.product(name: "FoundationUtils", package: "FoundationUtils")] : [.product(name: "SharedCore", package: "SharedCore")])),
+    .target(name: "CaptionText", dependencies: loomText + [rust]),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
     .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomApp", package: "Loom")]),
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
@@ -111,7 +111,7 @@ package = Package(
 } else {
 package = Package(
     name: "InputTextView",
-    dependencies: [.package(name: "FoundationUtils", path: "../FoundationUtils"), .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")],
     targets: layoutTargets
 )
 }

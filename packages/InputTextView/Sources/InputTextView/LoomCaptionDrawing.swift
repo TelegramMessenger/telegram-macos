@@ -1,12 +1,14 @@
 @_exported import CaptionText
 import Colors
 import Foundation
+import InputView
 import LoomUI
 import PlatformServices
 import TelegramTheme
 
 extension LoomCaptionContent {
     public var original: NSAttributedString { source.attributed }
+    public var spokenText: String { SpokenText.spokenText(text, embedded: marks.map { ($0.range, nil) }) }
 }
 
 extension LoomCaptionContent.Run {
