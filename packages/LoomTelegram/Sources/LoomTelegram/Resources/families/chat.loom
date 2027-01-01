@@ -293,7 +293,7 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
                     if badge.image {
                         Image(badge.image).tint(badge.tint ?? "").frame(width: badge.w, height: badge.h)
                     } else if badge.emoji {
-                        Media(startsWith(badge.emoji, "frames:") ? badge.emoji : "chat-reaction-emoji:" + badge.emoji).color(badge.color ?? "accent").frame(width: badge.w, height: badge.h)
+                        Media(badge.emoji).color(badge.color ?? "accent").frame(width: badge.w, height: badge.h)
                     } else if badge.fallback {
                         Text(badge.fallback).font(size: 10).lineLimit(1)
                     }
@@ -1350,7 +1350,7 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
             Image(chip.image).tint(chip.tint ? ink : "").frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
                 .id("reaction-icon-" + chip.id)
         } else if chip.emoji {
-            Media(startsWith(chip.emoji, "frames:") ? chip.emoji : "chat-reaction-emoji:" + chip.emoji).color(ink).frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
+            Media(chip.emoji).color(ink).frame(width: chip.iw, height: chip.iw).offset(x: chip.ix, y: iconY)
                 .id("reaction-icon-" + chip.id)
         } else {
             ZStack(alignment: .center) {

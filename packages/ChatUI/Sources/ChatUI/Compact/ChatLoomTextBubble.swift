@@ -165,8 +165,6 @@ struct ChatLoomImageResource {
 final class ChatLoomBubbleImages {
     private final class Entry {
         var image: LoomPixelImage?
-        var placeholder: (text: String, tint: PlatformColor?)?
-        var waiting: NSHashTable<PendingSticker>?
         let identity: ObjectIdentifier?
         var refs = 0
         var lastUse = 0
@@ -278,13 +276,10 @@ final class ChatLoomBubbleImages {
         }
     }
 
-    func sticker(_ file: TelegramMediaFile, account: Account, size: CGSize, message: EngineRawMessage? = nil, fallback: String = "", tint: PlatformColor? = nil) -> String? {
+    func sticker(_ file: TelegramMediaFile, account: Account, size: CGSize, message: EngineRawMessage? = nil) -> String? {
         let scale = System.backingScale
         let messageKey = message.map { ".\($0.id.peerId.toInt64()).\($0.id.namespace).\($0.id.id)" } ?? ""
-        var name = "\(prefix)sticker.\(file.fileId.id).\(file.resource.id.stringRepresentation)\(messageKey).\(size.width).\(size.height).\(scale)"
-        if !fallback.isEmpty {
-            name += ".\(fallback).\(tint.map(ChatLoomTextBubble.color) ?? "")"
-        }
+        let name = "\(prefix)sticker.\(file.fileId.id).\(file.resource.id.stringRepresentation)\(messageKey).\(size.width).\(size.height).\(scale)"
         if let index = entries.index(forKey: name) {
             let stored = entries.keys[index]
             retain(stored)
@@ -301,53 +296,7 @@ final class ChatLoomBubbleImages {
                                                 boundingSize: size, scale: scale)
         let resource = ChatLoomImageResource(signal: source.signal, arguments: arguments, cached: .single(nil), cache: { _ in }, fetch: nil)
         guard request(name: name, resource: resource) else { return nil }
-        if !fallback.isEmpty { entries[name]?.placeholder = (fallback, tint) }
         return name
-    }
-
-    func isPendingSticker(_ name: String) -> Bool {
-        guard let entry = entries[name] else { return false }
-        return entry.placeholder != nil && entry.image == nil
-    }
-
-    fileprivate func stickerLayer(_ id: String, size: CGSize) -> LoomHostedLayer? {
-        guard id.hasPrefix(prefix), let entry = entries[id], let placeholder = entry.placeholder else { return nil }
-        let sticker = PendingSticker(text: placeholder.text, size: size, tint: placeholder.tint)
-        if let image = entry.image { sticker.show(image) }
-        if !entry.complete {
-            if entry.waiting == nil { entry.waiting = NSHashTable.weakObjects() }
-            entry.waiting?.add(sticker)
-        }
-        return sticker
-    }
-
-    private final class PendingSticker: LoomSlotArtwork {
-        private let tint: PlatformColor?
-
-        init(text: String, size: CGSize, tint: PlatformColor?) {
-            self.tint = tint
-            super.init(playsMedia: false)
-            layer.masksToBounds = true
-            let label = LoomCoreTextBackend.Label(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black)
-            layer.contents = label.picture(size: size, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2), scale: System.backingScale)
-        }
-
-        func show(_ image: LoomPixelImage) {
-            if let tint {
-                let mask = layer.mask ?? SimpleLayer()
-                mask.frame = layer.bounds
-                mask.contents = image
-                layer.mask = mask
-                layer.contents = nil
-                layer.backgroundColor = tint.cgColor
-            } else {
-                layer.contents = image
-            }
-        }
-
-        override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-            layer.mask?.frame = size.bounds
-        }
     }
 
     @discardableResult
@@ -445,8 +394,6 @@ final class ChatLoomBubbleImages {
             guard let self, let entry, self.entries[name] === entry, entry.refs > 0, let result, let image = result.image else { return }
             entry.image = image
             entry.complete = result.highQuality
-            entry.waiting?.allObjects.forEach { $0.show(image) }
-            if entry.complete { entry.waiting = nil }
             resource.cache(result)
             LoomImageNames.invalidate([name])
         }))
@@ -1300,16 +1247,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     }
 
     static func hostsLayer(_ source: String) -> Bool {
-        source.hasPrefix(ChatLoomAvatarVideo.prefix) || source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
+        source.hasPrefix(ChatLoomAvatarVideo.prefix) || ChatLoomVisualStore.hostsLayer(source) || ChatLoomDrawnAudioLive.hostsLayer(source)
             || ChatLoomDrawnRich.hostsLayer(source) || ChatLoomDrawnSticker.hostsLayer(source) || ChatLoomDrawnCard.hostsLayer(source)
     }
 
     func hostedLayer(source: String, size: CGSize) -> LoomHostedLayer? {
         if source.hasPrefix(ChatLoomAvatarVideo.prefix) { return ChatLoomAvatarVideo.make(source) { rowItem?($0) as? any ChatFloatingAvatarRow } }
-        if source.hasPrefix(ChatLoomDrawnInlineEmoji.reactionPrefix) {
-            let id = String(source.dropFirst(ChatLoomDrawnInlineEmoji.reactionPrefix.count))
-            return images.stickerLayer(id, size: size)
-        }
         if let layer = visual.hostedLayer(source: source) { return layer }
         if let layer = ChatLoomDrawnAudioLive.live(for: self)?.hostedLayer(source: source, size: size) { return layer }
         if let layer = ChatLoomDrawnSticker.hostedLayer(owner: self, source: source) { return layer }

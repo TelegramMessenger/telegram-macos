@@ -360,12 +360,12 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
         let message = makeChatTestMessage(stableId: UInt32(id), id: EngineMessage.Id(peerId: peer.id, namespace: namespace, id: id), groupingKey: group.map { Int64($0.stableId) }, groupInfo: group, timestamp: timestamp, flags: flags, author: author, text: text, attributes: attributes, media: [image], peers: EngineSimpleDictionary(peers))
         return .MessageEntry(message, message.index, true, renderType, .Short(rank: nil, rankType: .none, header: .short), nil, .init())
     }
+}
 
-    func openAccount(at root: String) throws -> MediaModeTestContext {
-        let manager = OfflineAccount.manager(at: root), proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
-        _ = updateProxySettingsInteractively(accountManager: manager, { _ in ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false) }).start()
-        return MediaModeTestContext(account: try OfflineAccount.open(at: root, server: ReportingServer(), manager: manager).account, accountManager: manager)
-    }
+func openAccount(at root: String) throws -> MediaModeTestContext {
+    let manager = OfflineAccount.manager(at: root), proxy = ProxyServerSettings(host: "127.0.0.1", port: 9, connection: .socks5(username: nil, password: nil))
+    _ = updateProxySettingsInteractively(accountManager: manager, { _ in ProxySettings(enabled: true, servers: [proxy], activeServer: proxy, useForCalls: false) }).start()
+    return MediaModeTestContext(account: try OfflineAccount.open(at: root, server: ReportingServer(), manager: manager).account, accountManager: manager)
 }
 
 enum OfflineRequests {

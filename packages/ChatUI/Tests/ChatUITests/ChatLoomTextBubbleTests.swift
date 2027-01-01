@@ -358,7 +358,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         withExtendedLifetime((g1, g2, g3)) {}
     }
 
-    private final class StubFrameSource: FrameSourceProviding {
+    final class StubFrameSource: FrameSourceProviding {
         var descriptors: [FrameSourceDescriptor] = [], active = 0, cancelled = 0
         private var keys: [FrameSourceDescriptor: String] = [:]
         func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {

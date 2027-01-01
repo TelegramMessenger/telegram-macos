@@ -141,8 +141,8 @@ struct ChatLoomDrawnRowChrome {
                 if let artwork = ChatLoomDrawnInlineEmoji.bundleArtwork(file, side: 12, template: false),
                    let name = images.admit([artwork])?.first {
                     facts.image = name
-                } else if let image = account.flatMap({ images.sticker(file, account: $0, size: CGSize(width: 12, height: 12), fallback: fallback) }) {
-                    if images.isPendingSticker(image) { facts.emoji = image } else { facts.image = image }
+                } else {
+                    facts.emoji = images.frameSource(file.fileId.id, file: file, playback: .still)
                 }
                 facts.fallback = fallback
             }
