@@ -28,15 +28,6 @@ final class DrawnRowLease {
     init() {}
 }
 
-protocol ChatDrawnVideoAutoplayPlayer: AnyObject {
-    var status: Signal<MediaPlayerStatus, NoError> { get }
-    func attachPlayerSurface(_ surface: MediaPlayerSurface)
-    func setActionAtEnd(_ action: MediaPlayerActionAtEnd)
-    func play()
-    func pause()
-    func seek(timestamp: Double, play: Bool?)
-}
-
 extension ChatCompactTextItem {
     func richMedia(_ index: Int) -> InstantPageMedia? {
         richDocumentLayout.allMedias().first(where: { $0.index == index })

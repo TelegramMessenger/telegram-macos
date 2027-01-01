@@ -12,45 +12,7 @@ public protocol ChunkMediaPlayerSourceImpl: AnyObject {
     func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool)
 }
 
-private final class ChunkMediaPlayerExternalSourceImpl: ChunkMediaPlayerSourceImpl {
-    let partsState: Signal<ChunkMediaPlayerPartsState, NoError>
-    
-    init(partsState: Signal<ChunkMediaPlayerPartsState, NoError>) {
-        self.partsState = partsState
-    }
-    
-    func seek(id _: Int, position _: Double) {
-    }
-    
-    func updatePlaybackState(seekTimestamp _: Double, position _: Double, isPlaying _: Bool) {
-    }
-}
-
 public final class ChunkMediaPlayerV2 {
-    public enum SourceDescription {
-        public final class ResourceDescription {
-            public let account: Account
-            public let size: Int64
-            public let reference: MediaResourceReference
-            public let userLocation: MediaResourceUserLocation
-            public let userContentType: MediaResourceUserContentType
-            public let fetchAutomatically: Bool
-            
-            public init(account: Account, size: Int64, reference: MediaResourceReference, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, fetchAutomatically: Bool) {
-                self.account = account
-                self.size = size
-                self.reference = reference
-                self.userLocation = userLocation
-                self.userContentType = userContentType
-                self.fetchAutomatically = fetchAutomatically
-            }
-        }
-        
-        case externalParts(Signal<ChunkMediaPlayerPartsState, NoError>)
-        case directFetch(ResourceDescription)
-        case custom(ChunkMediaPlayerSourceImpl)
-    }
-    
     public struct MediaDataReaderParams {
         public var appliesContentFilter: Bool
         
@@ -151,7 +113,6 @@ public final class ChunkMediaPlayerV2 {
     
     private static let sharedDataQueue = Queue(name: "ChunkMediaPlayerV2-DataQueue")
     private let dataQueue: Queue
-    private var isolatedDirectPlayer: MediaPlayer?
     
     private let mediaDataReaderParams: MediaDataReaderParams
     private let onSeeked: (() -> Void)?
@@ -179,15 +140,10 @@ public final class ChunkMediaPlayerV2 {
     private var lastStatusEmitTimestamp: Double = 0.0
     private let statusPromise = ValuePromise<MediaPlayerStatus>()
     public var status: Signal<MediaPlayerStatus, NoError> {
-        return isolatedDirectPlayer?.status ?? self.statusPromise.get()
+        return self.statusPromise.get()
     }
 
-    public var actionAtEnd: MediaPlayerActionAtEnd = .stop {
-        didSet {
-            guard let player = isolatedDirectPlayer else { return }
-            player.actionAtEnd = actionAtEnd
-        }
-    }
+    public var actionAtEnd: MediaPlayerActionAtEnd = .stop
 
     private static let endTolerance: Double = 0.1
     
@@ -229,9 +185,7 @@ public final class ChunkMediaPlayerV2 {
     
     public init(
         params: MediaDataReaderParams,
-        source: SourceDescription,
-        video: Bool,
-        playAutomatically: Bool = false,
+        source: ChunkMediaPlayerSourceImpl,
         enableSound: Bool,
         baseRate: Double = 1.0,
         volume: Float = 1.0,
@@ -250,20 +204,8 @@ public final class ChunkMediaPlayerV2 {
         self.volume = volume
         self.baseRate = baseRate
 
-        switch source {
-        case let .externalParts(partsState):
-            self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
-        case let .directFetch(resource):
-            self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(engine: TelegramEngine(account: resource.account), userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: false, resourceSize: resource.size)
-            self.isolatedDirectPlayer = player
-            self.sampleSynchronizer = nil
-            player.attachPlayerSurface(playerNode)
-            return
-        case let .custom(source):
-            self.source = source
-        }
-        
+        self.source = source
+
         let sampleSynchronizer = makeSampleSynchronizer(playerNode.videoLayer)
         self.sampleSynchronizer = sampleSynchronizer
         sampleSynchronizer?.setRate(0.0, atSeconds: 0.0)
@@ -293,7 +235,6 @@ public final class ChunkMediaPlayerV2 {
     }
     
     deinit {
-        guard self.isolatedDirectPlayer == nil else { return }
         let _ = self.renderGeneration.swap(-1)
         self.sleepObservation?.cancel()
         self.partsStateDisposable?.dispose()
@@ -308,7 +249,6 @@ public final class ChunkMediaPlayerV2 {
 
     public func setVolume(volume: Float) {
         self.volume = volume
-        if let player = isolatedDirectPlayer { player.setVolume(volume); return }
         self.audioQueue?.volume = perceptualAudioGain(for: volume)
     }
 
@@ -321,7 +261,7 @@ public final class ChunkMediaPlayerV2 {
     }
 
     private func updateTimerState() {
-        guard isolatedDirectPlayer == nil, !hasFailed else { return }
+        guard !hasFailed else { return }
         let isFast = self.isPlaying || self.pendingSeekTimestamp != nil || !self.didSeekOnce || self.needsVideoFramePolling
         if isFast == self.updateTimerIsFast, self.updateTimer != nil {
             return
@@ -667,7 +607,6 @@ public final class ChunkMediaPlayerV2 {
     
     public func play() {
         guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer { player.play(); return }
         if self.stoppedAtEnd {
             self.seek(timestamp: 0.0, play: true)
             return
@@ -678,14 +617,12 @@ public final class ChunkMediaPlayerV2 {
     }
 
     public func pause() {
-        if let player = isolatedDirectPlayer { player.pause(); return }
         self.isPlaying = false
         self.updateInternalState()
     }
 
     public func togglePlayPause() {
         guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer { player.togglePlayPause(); return }
         if !self.isPlaying && self.stoppedAtEnd {
             self.seek(timestamp: 0.0, play: true)
             return
@@ -697,11 +634,6 @@ public final class ChunkMediaPlayerV2 {
     
     public func seek(timestamp: Double, play: Bool?) {
         guard !hasFailed else { return }
-        if let player = isolatedDirectPlayer {
-            player.seek(timestamp: timestamp, play: play)
-            self.onSeeked?()
-            return
-        }
         guard let sampleSynchronizer else { return }
         self.didSeekOnce = true
         let currentTimestampSeconds = self.pendingSeekTimestamp ?? self.synchronizerCurrentTimeSeconds()
@@ -773,7 +705,6 @@ public final class ChunkMediaPlayerV2 {
     }
 
     public func setBaseRate(_ baseRate: Double) {
-        if let player = isolatedDirectPlayer { player.setBaseRate(baseRate); return }
         self.baseRate = baseRate
         self.resetMediaDataStarvation()
         self.updateInternalState()

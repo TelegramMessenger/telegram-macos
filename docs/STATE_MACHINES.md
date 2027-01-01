@@ -803,7 +803,7 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 **Test infrastructure available:**
 - `packages/HLSPlayback/Tests`: a pure-Foundation simulated environment.
-- `packages/TelegramMedia/Tests/TelegramMediaTests/AudioPlayerCore`: XCTest that drives a real `ChunkMediaPlayerV2` with `.externalParts` and a generated mp4.
+- `packages/TelegramMedia/Tests/TelegramMediaTests/AudioPlayerCore`: XCTest that drives a real `ChunkMediaPlayerV2` with the parts given by the test and a generated mp4.
 - `packages/GalleryUI/Tests`: keyboard tests only.
 - `tools/tests/<name>/run.py`: harnesses that cut method bodies out of the sources into a temporary SwiftPM package with fakes. Examples:
   - `audio-playback-session` covers `APController`.
