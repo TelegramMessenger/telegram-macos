@@ -154,6 +154,9 @@ public struct ShortcutCatalog: Equatable {
             return ShortcutCommand(id: id, section: string(entry["section"]), title: string(entry["title"]), scope: string(entry["scope"]), menu: menu(entry["menu"]))
         }
         self.reserved = shortcuts(record["reserved"])
+        #if !os(macOS)
+        self.reserved.removeAll(where: Set(shortcuts(record["macReserved"])).contains)
+        #endif
     }
 
     public func action(_ id: String) -> ShortcutAction? {

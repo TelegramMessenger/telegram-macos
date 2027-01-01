@@ -4,7 +4,7 @@ meta swipeBackUsesDistanceThreshold = true
 meta priority = "medium"
 meta removeAfterDisappear = true
 meta abolishWhenNavigationSame = true
-meta shortcuts = ["actions": catalog.actions, "commands": catalog.commands, "reserved": catalog.system + catalog.taken]
+meta shortcuts = ["actions": catalog.actions, "commands": catalog.commands, "reserved": catalog.system + catalog.taken + catalog.macSystem + catalog.macTaken, "macReserved": catalog.macSystem + catalog.macTaken]
 
 import app
 import ui
@@ -216,19 +216,14 @@ func recorded(text) {
         let action = actionById(recording)
         let key = catalog.keyOf(text)
         let plain = count(catalog.modifiersOf(text)) == 0
-        if text == "" {
-            notice = l10n("ShortcutsController.Notice.Unsupported")
-        } else if plain && key == "Escape" {
+        let reason = refusal(text)
+        if plain && key == "Escape" {
             stopRecording()
         } else if plain && (key == "Delete" || key == "ForwardDelete") {
             stopRecording()
             assign(action.id, "", stored.overrides, stored.custom)
-        } else if catalog.isSystem(text) {
-            notice = l10n("ShortcutsController.Notice.System", catalog.label(text))
-        } else if catalog.isTaken(text) {
-            notice = l10n("ShortcutsController.Notice.Taken", catalog.label(text))
-        } else if catalog.needsModifier(text) {
-            notice = keyLabel(l10n("ShortcutsController.Notice.NeedsModifier"))
+        } else if reason != "" {
+            notice = reason
         } else if contains(keysOf(action), text) {
             stopRecording()
         } else {

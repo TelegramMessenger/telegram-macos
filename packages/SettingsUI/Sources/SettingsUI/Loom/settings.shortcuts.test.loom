@@ -123,6 +123,29 @@ test "Remove leaves a command reassigned under its menu alone" {
     expectCall("app.setShortcuts", count: 1)
 }
 
+test "the Mac screenshot keys follow the running keyboard when recording Quick Search" {
+    expect((refusal("shift+cmd+Three") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("shift+cmd+Four") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("shift+cmd+Five") != "") == (keyLabel("⌘K") == "⌘K"))
+    tap("quick_search")
+    set(pressed: ["key": "shift+cmd+Three"])
+    handle("change", args: ["pressed"])
+    expect(keyLabel("⌘K") == "⌘K" ? recording == "quick_search" && notice != "" : recording == "" && notice == "")
+    expectCall("app.setShortcuts", args: [[["id": "quick_search", "key": "shift+cmd+Three"]], []], count: keyLabel("⌘K") == "⌘K" ? 0 : 1)
+}
+
+test "Mac window and account keys leave common shortcuts reserved" {
+    expect((refusal("cmd+H") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("opt+cmd+H") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("cmd+Grave") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("opt+cmd+V") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("ctrl+cmd+Q") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("ctrl+cmd+F") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect((refusal("ctrl+One") != "") == (keyLabel("⌘K") == "⌘K"))
+    expect(refusal("cmd+One") != "" && refusal("cmd+W") != "" && refusal("cmd+Tab") != "" && refusal("ctrl+shift+Tab") != "")
+    expect(refusal("cmd+Space") != "" && refusal("ctrl+Space") != "")
+}
+
 test "plain paste cannot replace Quick Search" {
     tap("quick_search")
     set(pressed: ["key": "shift+cmd+V"])
