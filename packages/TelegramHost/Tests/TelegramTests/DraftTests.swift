@@ -98,9 +98,10 @@ final class DraftTests: XCTestCase {
             edits.restore(context.peerId, from: context.engine.loomWriteRestoredEdits)
             _ = read(context.engine.withStoredData { _ in })
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-            guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil else { return nil }
-            edits.forget(message.id, in: context.engine)
-            return edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText
+            guard edits.next(in: place, over: .init().withUpdatedInputState(.init(inputText: field))) != nil,
+                  let edit = edits.take(message.id, account: context.peerId) else { return nil }
+            edits.forget(edit, in: context.engine)
+            return edit.reopened(in: .init()).editState?.inputState.inputText
         }
         type("typed before the edit")
         edit("an open edit"); end()
