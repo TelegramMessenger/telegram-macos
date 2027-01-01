@@ -25,7 +25,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
 
-    private func sample(_ slug: String, backend: TelegramReadBackend, writes: TelegramMockEngine? = nil) throws -> LoomPluginRuntime {
+    private func sample(_ slug: String, backend: TelegramReadBackend, writes: PluginTestWrites? = nil) throws -> LoomPluginRuntime {
         let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)))
         return try pluginTestRuntime(package, consent: Set(package.manifest.permissions.map(\.id)), backend: { backend }, writeBackend: { writes })
     }
@@ -182,7 +182,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
     func testInboxZeroMarkAllReadReachesAReplyNewerThanTheMention() throws {
         let backend = TelegramReadMockBackend(mode: .loading)
-        let writes = TelegramMockEngine(preset: .standard)
+        let writes = PluginTestWrites()
         let runtime = try sample("inbox-zero", backend: backend, writes: writes)
         var readUpTo: String?
         runtime.confirmWrite = { proposal, authority, completion in
