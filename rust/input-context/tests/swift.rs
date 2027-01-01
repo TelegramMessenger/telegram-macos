@@ -101,3 +101,39 @@ fn a_long_name_or_hashtag_keeps_its_suggestions() {
     assert_eq!(query(&format!("@{word}😀{word}")), None);
     assert_eq!(query(&format!("mail@{word}")), None);
 }
+
+#[test]
+fn a_name_or_hashtag_at_the_start_keeps_its_suggestions_before_punctuation() {
+    use telegram_input_context::{HASHTAG, MENTION, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str, at| query_at(text, at..at, true, &platform).map(|found| (found.kinds, found.range));
+    for next in [",", ".", "!", "?", ":", ")", "”", "…", "—", "，", "。", "、", "،", "؟", "😀"] {
+        for start in ["", "hi "] {
+            let at = start.len() + 3;
+            let name = start.len() + 1..at;
+            assert_eq!(query(&format!("{start}@jo{next} hello"), at), Some((MENTION, name.clone())), "{start:?} {next}");
+            assert_eq!(query(&format!("{start}#jo{next} hello"), at), Some((HASHTAG, name)), "{start:?} {next}");
+        }
+    }
+    for text in ["@john", "#john", "@jo_hn", "#joжук", "@jo1", ":jo, hello", "/jo, hello"] {
+        assert_eq!(query(text, 3), None, "{text}");
+    }
+}
+
+#[test]
+fn a_catalan_hashtag_keeps_its_suggestions_after_the_middle_dot() {
+    use telegram_input_context::{HASHTAG, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str| query_at(text, text.len()..text.len(), true, &platform);
+    for start in ["", "hola "] {
+        for tag in ["col·", "col·l", "col·lecció", "paral·lel"] {
+            let text = format!("{start}#{tag}");
+            let found = query(&text).map(|found| (found.kinds, &text[found.range]));
+            assert_eq!(found, Some((HASHTAG, tag)), "{text}");
+        }
+    }
+    for text in ["@col·lecció", "hola @col·l", ":col·l", "col·lecció", "/col·l", "a#col·l", "#col•l", "·"] {
+        assert_eq!(query(text), None, "{text}");
+    }
+    assert_eq!(query_at("#col·lecció", 4..4, true, &platform), None);
+}
