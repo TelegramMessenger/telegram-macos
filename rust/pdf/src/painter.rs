@@ -122,6 +122,7 @@ pub(crate) struct Painter<'f, 'a> {
     hidden_groups: Option<HashSet<Reference>>,
     pub(crate) string: String,
     last: Option<text::Piece>,
+    actual: Option<text::Replacement>,
     units: usize,
 }
 
@@ -185,6 +186,7 @@ impl<'f, 'a> Painter<'f, 'a> {
             hidden_groups: None,
             string: String::new(),
             last: None,
+            actual: None,
             units: 0,
         }
     }
@@ -415,10 +417,26 @@ impl<'f, 'a> Painter<'f, 'a> {
                 };
                 Rc::make_mut(&mut self.marks).push(off);
                 self.hidden += usize::from(off);
+                if self.text_only && word == "BDC" && self.actual.is_none() {
+                    let details = match v.last() {
+                        Some(Object::Name(_)) => named(self.file, resources, "Properties", v.last()),
+                        other => other.cloned(),
+                    };
+                    let text = self.file.dictionary(details.as_ref()).and_then(|d| {
+                        let value = self.file.resolve(d.get("ActualText"));
+                        value.string().map(text::Replacement::decode)
+                    });
+                    if self.file.budget.spend(text.as_ref().map_or(0, |t| t.text.len())) {
+                        self.actual = text.map(|t| t.at(self.marks.len()));
+                    }
+                }
             }
             "EMC" => {
                 if !self.marks.is_empty() && Rc::make_mut(&mut self.marks).pop() == Some(true) {
                     self.hidden -= 1;
+                }
+                if self.actual.as_ref().is_some_and(|actual| actual.depth > self.marks.len()) {
+                    self.actual = None;
                 }
             }
             "d1" => self.inked = true,

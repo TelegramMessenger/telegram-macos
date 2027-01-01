@@ -14,6 +14,37 @@ pub(super) struct Piece {
     direction: Point,
 }
 
+/// The `ActualText` of the marked content being read: shown once in place of its glyphs.
+pub(super) struct Replacement {
+    pub(super) text: String,
+    pub(super) depth: usize,
+    shown: bool,
+}
+
+impl Replacement {
+    pub(super) fn decode(bytes: &[u8]) -> Self {
+        let text = if let Some(rest) = bytes.strip_prefix(&[0xfe, 0xff]) {
+            String::from_utf16_lossy(
+                &rest.as_chunks::<2>().0.iter().map(|&pair| u16::from_be_bytes(pair)).collect::<Vec<_>>(),
+            )
+        } else if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
+            String::from_utf16_lossy(
+                &rest.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect::<Vec<_>>(),
+            )
+        } else if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+            String::from_utf8_lossy(rest).into_owned()
+        } else {
+            bytes.iter().map(|&byte| char::from(byte)).collect()
+        };
+        Self { text, depth: 0, shown: false }
+    }
+
+    pub(super) fn at(mut self, depth: usize) -> Self {
+        self.depth = depth;
+        self
+    }
+}
+
 fn shift(x: f64, y: f64) -> Matrix {
     Matrix([1., 0., 0., 1., x, y])
 }
@@ -184,11 +215,14 @@ impl<'a> Painter<'_, 'a> {
     }
 
     fn add(&mut self, letter: &Letter, place: Matrix) {
-        let Some(value) = letter.text.as_deref().filter(|s| !s.is_empty()) else { return };
-        if self.units >= 1 << 20 {
-            return;
-        }
-        self.units += value.encode_utf16().count();
+        let (shown, replacement) = match &mut self.actual {
+            Some(actual) if actual.shown => (true, None),
+            Some(actual) => {
+                actual.shown = true;
+                (false, Some(actual.text.clone()))
+            }
+            None => (false, None),
+        };
         let [a, b, c, d, x, y] = place.0;
         let width = a.hypot(b).max(0.1);
         let piece = Piece {
@@ -197,6 +231,15 @@ impl<'a> Painter<'_, 'a> {
             width,
             direction: [a / width, b / width],
         };
+        if shown {
+            self.last = Some(piece);
+            return;
+        }
+        let Some(value) = replacement.as_deref().or(letter.text.as_deref()).filter(|s| !s.is_empty()) else { return };
+        if self.units >= 1 << 20 {
+            return;
+        }
+        self.units += value.encode_utf16().count();
         if let Some(last) = &self.last {
             let (dx, dy) = (x - last.end[0], y - last.end[1]);
             let along = dx * last.direction[0] + dy * last.direction[1];
