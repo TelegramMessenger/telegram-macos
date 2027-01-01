@@ -1,8 +1,7 @@
-import InlineStickerLayer
+import InputDataUI
 import Foundation
 import TelegramTheme
-import LoomCore
-import LoomUI
+import LoomApp
 import NewsRules
 import TelegramCore
 
@@ -101,15 +100,6 @@ extension NewsPostRowItem {
         return NewsRowImages.image(account: context.account, message: message, media: media, size: size)
     }
 
-    var statusBadge: (emoji: Int64?, kind: String?, size: CGSize)? {
-        guard let size = statusSize else { return nil }
-        let peer = badgePeer
-        if peer.emojiStatus != nil, !peer.isScam, !peer.isFake {
-            return (peer.id.toInt64(), nil, size)
-        }
-        return PremiumStatusControl.badge(peer._asPeer()).map { (nil, $0.rawValue, size) }
-    }
-
     var imageSpecs: [String: NewsRowImages.Spec] {
         currentRecordParts.imageSpecs
     }
@@ -127,15 +117,14 @@ extension NewsPostRowItem {
     }
 
     func headerFields(showsSelection: Bool = true) -> [String: Value] {
-        let status = statusBadge
+        let peer = post.peer
         var fields = [String: Value](minimumCapacity: 14)
         fields["identity"] = .string(post.identity)
         fields["name"] = .string(nameText)
         fields["date"] = .int(Int(post.message.timestamp))
-        fields["statusEmoji"] = status?.emoji.map { .int(Int($0)) } ?? .null
-        fields["statusKind"] = status?.kind.map(Value.string) ?? .null
-        fields["statusW"] = .double(Double(status?.size.width ?? 0))
-        fields["statusH"] = .double(Double(status?.size.height ?? 0))
+        fields["marks"] = .record(LoomPeerRecord.marks(peer._asPeer()))
+        if case .channel = peer { fields["isChannel"] = .bool(true) }
+        fields["statusPeer"] = .string(String(peer.id.toInt64()))
         fields["selected"] = .bool(showsSelection && isActive)
         fields["active"] = .bool(showsSelection && usesSelectedForeground)
         if post.timestamp != post.message.timestamp {
@@ -176,7 +165,7 @@ extension NewsPostRowItem {
         fields["cardMatch"] = isReader ? .string(NewsPostFeedbackRowItem.cardMatch(post.identity)) : .null
         let gallery = (expandedMode || hasThumbnail) ? post.galleryItems : []
         let expanded = expandedMode ? measure.expandedLayout.map { layout in
-            expandedParts(layout, gallery: gallery, statusWidth: fields["statusW"] ?? .null, nameHeight: measure.nameHeight, specs: &specs)
+            expandedParts(layout, gallery: gallery, nameHeight: measure.nameHeight, specs: &specs)
         } : nil
         let sharesMedia: Bool
         if isReader {
@@ -190,13 +179,12 @@ extension NewsPostRowItem {
                                    fields: fields, sharesMedia: sharesMedia, expanded: expanded)
     }
 
-    private func expandedParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], statusWidth: Value, nameHeight: CGFloat, specs: inout [String: NewsRowImages.Spec]) -> NewsPostExpandedParts {
+    private func expandedParts(_ layout: NewsExpandedPostLayout, gallery: [(EngineMessage, EngineMedia)], nameHeight: CGFloat, specs: inout [String: NewsRowImages.Spec]) -> NewsPostExpandedParts {
         var fields: [String: Value] = [:]
         fields["nameH"] = .double(Double(nameHeight))
         fields["columnW"] = .double(Double(layout.columnWidth))
         fields["hasMore"] = .bool(layout.hasMore)
         fields["moreY"] = .double(Double(layout.bodyFrame.maxY))
-        fields["statusW"] = statusWidth
         fields["galleryY"] = .double(Double(layout.galleryY))
         fields["galleryH"] = .double(Double(layout.gallerySize.height))
         fields["galleryW"] = .double(Double(layout.gallerySize.width))

@@ -4,9 +4,8 @@ import PlatformServices; import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
-import InlineStickerLayer
 import LoomUI; import NewsRules
-import LoomCore
+import LoomApp
 import InputDataUI
 
 private let newsCompactTextLimit = 1000
@@ -187,7 +186,6 @@ final class NewsPostRowItem: NewsRow {
     let hidesSeparator: Bool
     let arguments: NewsArguments
     let feedback: NewsPostRowFeedback?
-    let badgePeer: EnginePeer
     var galleryOffset: CGFloat = 0
     private var measuredHeight: CGFloat = 24
     private var measuredWidth: CGFloat?
@@ -218,14 +216,13 @@ final class NewsPostRowItem: NewsRow {
     var isExpanded: Bool { post.displayMode == .expanded }
     var isReader: Bool { isExpanded && post.locksDisplayMode }
 
-    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, badgePeer: EnginePeer, name: String, body: NewsCompactBodyContent?) {
+    private init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments, name: String, body: NewsCompactBodyContent?) {
         self.context = context
         self.post = post
         self.isActive = isActive
         self.hidesSeparator = hidesSeparator
         self.feedback = feedback
         self.arguments = arguments
-        self.badgePeer = badgePeer
         self.usesSelectedForeground = NewsPostRowItem.usesSelectedForeground(isActive: isActive, post: post)
         self.nameText = name
         self.compactBodyStorage = body
@@ -233,15 +230,9 @@ final class NewsPostRowItem: NewsRow {
     }
 
     convenience init(_ initialSize: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, post: NewsPost, isActive: Bool, hidesSeparator: Bool, feedback: NewsPostRowFeedback?, arguments: NewsArguments) {
-        let badgePeer: EnginePeer
-        if case let .channel(channel) = post.peer, channel.emojiStatus != nil {
-            badgePeer = .channel(channel.withUpdatedEmojiStatus(nil))
-        } else {
-            badgePeer = post.peer
-        }
         let name = post.channelTitle
         let body = post.displayMode == .expanded ? nil : NewsPostRowItem.makeCompactBody(post)
-        self.init(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, name: name, body: body)
+        self.init(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, name: name, body: body)
     }
 
     private static func makeCompactBody(_ post: NewsPost) -> NewsCompactBodyContent {
@@ -258,7 +249,7 @@ final class NewsPostRowItem: NewsRow {
         guard NewsPostRowItem.usesSelectedForeground(isActive: isActive, post: post) == usesSelectedForeground else {
             return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments)
         }
-        return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, badgePeer: badgePeer, name: nameText, body: cachedCompactBody)
+        return NewsPostRowItem(initialSize, stableId: stableId, context: context, post: post, isActive: isActive, hidesSeparator: hidesSeparator, feedback: feedback, arguments: arguments, name: nameText, body: cachedCompactBody)
     }
 
     var hasThumbnail: Bool {
@@ -278,10 +269,6 @@ final class NewsPostRowItem: NewsRow {
             return
         }
         arguments.swipeAction(post, action)
-    }
-
-    var statusSize: NSSize? {
-        return PremiumStatusControl.controlSize(badgePeer._asPeer(), false, left: false)
     }
 
     var link: String? {

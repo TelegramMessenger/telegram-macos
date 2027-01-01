@@ -426,7 +426,7 @@ test "Pending join ignores repeated menu choices" {
 
 test "compact verified channel keeps the unread label until reading starts" {
     set(width: 258, height: 410, data: ["mode": 0, "hasReader": true, "readerMode": 1], rows0: [
-        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Telegram News Channel", "time": "1h", "statusKind": "verified"],
+        ["key": 1, "kind": "post", "identity": "a1", "avatar": "peer:10", "name": "Telegram News Channel", "time": "1h", "marks": ["isVerified": true, "hasEmojiStatus": true], "isChannel": true, "statusPeer": "10"],
         ["key": 2, "kind": "post", "identity": "a2", "avatar": "peer:10", "name": "Telegram News Channel", "time": "2h"]
     ])
     handle("change", args: ["data"])
