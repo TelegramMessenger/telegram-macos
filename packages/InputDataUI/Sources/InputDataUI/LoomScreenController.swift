@@ -878,7 +878,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "stories.viewers",
         "calls.groupcall",
         "stories.stream.messages",
-        "stories.viewer.recording",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()
