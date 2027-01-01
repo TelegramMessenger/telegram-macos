@@ -23,6 +23,23 @@ test "a typed code finds its country" {
     expect(state("country").id == "RU")
 }
 
+test "a unique prefix keeps the focus until the country code is complete" {
+    set(data: ["ready": true, "locked": false, "error": "", "region": "", "external": "", "countries": [
+        ["id": "US", "codes": [["code": "1", "patterns": [], "prefixes": []]]],
+        ["id": "GU", "codes": [["code": "1671", "patterns": [], "prefixes": []]]],
+        ["id": "AS", "codes": [["code": "1684", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneCode", "1")
+    type("phoneCode", "6")
+    type("phoneCode", "8")
+    expectCall("ui.focus", count: 0)
+    type("phoneCode", "4")
+    expectCall("ui.focus", args: ["phoneNumber", true])
+    type("phoneNumber", "5")
+    expect(state("country").id == "AS" && state("code") == "+1684" && state("number") == "5")
+}
+
 test "a pasted number is split into its code and number" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [

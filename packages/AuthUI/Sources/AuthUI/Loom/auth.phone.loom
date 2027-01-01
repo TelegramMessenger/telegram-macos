@@ -113,7 +113,7 @@ func processCode() {
         code = "+" + entered
         let found = entered == "" ? nil : match(entered, entered)
         changeCountry(found?.country, found?.code)
-        if opensCode(entered) { ui.focus("phoneNumber", true) }
+        if found != nil && opensCode(entered) { ui.focus("phoneNumber", true) }
     }
 }
 
