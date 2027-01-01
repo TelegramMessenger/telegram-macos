@@ -49,10 +49,10 @@ final class ImageCanvasHost: LoomBoundLibrary {
         guard let surface = LoomEmbeddedScreen(.bundled(id: "avatar.editimage.crop", bundle: .module), environment: environment,
                                                account: account, frame: .zero, state: state, rendersInitially: false) else { return nil }
         self.surface = surface
-        surface.view.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
+        surface.platformView.images = LoomClosureImageSource(prefix: "canvas:") { [weak self] key in
             key.hasPrefix("canvas:photo:") ? self?.preview : self?.data.layers[String(key.dropFirst("canvas:item:".count))]?.image
         }
-        surface.view.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
+        surface.platformView.onFrameSizeChange = { [weak surface] _, size in _ = surface?.handle("canvasSize", [.double(size.width), .double(size.height)]) }
         render()
     }
 
@@ -62,8 +62,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
         let choice = saves.choose()
         if data.angle == 0 && !data.isHorizontalFlipped && data.paintings.isEmpty && data.entities.isEmpty {
             preview = image
-            surface.view.set("photo", "canvas:photo:0")
-            surface.view.updateNow()
+            surface.set("photo", "canvas:photo:0")
+            surface.platformView.updateNow()
             return
         }
         ImageDecodeClient.synchronousQueue.async { [weak self, data, image] in
@@ -72,8 +72,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 guard let self, self.saves.isCurrent(choice) else { return }
                 guard let result else { self.fail(); return }
                 self.preview = result
-                self.surface.view.set("photo", .string("canvas:photo:\(choice.number)"))
-                self.surface.view.updateNow()
+                self.surface.set("photo", .string("canvas:photo:\(choice.number)"))
+                self.surface.platformView.updateNow()
             }
         }
     }
@@ -117,7 +117,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
                 let editor: ModalPresentable?
                 if operation == "openDraw" {
                     editor = makeImageCanvas(bitmap, context: context, actions: data.drawing.strokes, entities: data.drawing.entities,
-                        options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.view.value(of: $0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
+                        options: EditImageCanvasOptions(analyticsContext: analytics), keeps: ["avatar", "story"].allSatisfy { self.surface.slotValue($0)?.isTruthy != true }, closed: restore) { [weak self] strokes, entities in
                         self?.data.drawing = (strokes, entities)
                         self?.paintChanged()
                     } as? ModalPresentable
@@ -131,7 +131,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
     }
 
-    private var revision: Value? { surface.view.value(of: "revision") }
+    private var revision: Value? { surface.slotValue("revision") }
 
     private func export(_ rect: CGRect, _ size: CGSize) {
         status(["isExporting": true])
@@ -206,7 +206,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
             guard let self, element.style.image == "editImage.canvas" else { return nil }
-            return LoomHostedControl(self.surface.view) { [weak self] element in self?.surface.view.set("hidden", .bool(element.style.hidden)); self?.surface.view.updateNow() }
+            return LoomHostedControl(self.surface.platformView) { [weak self] element in self?.surface.set("hidden", .bool(element.style.hidden)); self?.surface.platformView.updateNow() }
         }
     }
 
@@ -229,7 +229,7 @@ final class ImageCanvasHost: LoomBoundLibrary {
             default: break
             }
         }
-        surface.view.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
+        surface.platformView.onWindowChange = { [weak self] change in if case let .attachment(window) = change { self?.attach(window as? HandlerWindow) } }
     }
 
     func close() {
