@@ -9,6 +9,12 @@ fn common_labels_use_the_syntax_of_their_language() {
     for (labels, canonical, code) in [
         (&["objective-c", "Obj-C", "objective-c++", "obj-c++", "objc++"][..], "objectivec", "@interface A : NSObject\n@end\n"),
         (&["h++"], "cpp", "class A { int b = 1; };\n"),
+        (&["shell-script"], "shell", "echo \"$USER\"\n"),
+        (&["cperl"], "perl", "my $a = 'b';\n"),
+        (&["Rscript"], "r", "a <- function(b) b + 1\n"),
+        (&["osascript"], "applescript", "tell application \"Finder\"\nend tell\n"),
+        (&["ahk"], "autohotkey", "a::Send b\n"),
+        (&["pandoc"], "markdown", "# a\n"),
         (&["jsonc"], "json5", "// note\n{\"a\": 1,}\n"),
         (&["jsonl", "ndjson"], "json", "{\"a\": 1}\n{\"a\": 2}\n"),
         (&["pwsh", "posh"], "powershell", "$a = Get-Item \"b\"\n"),
