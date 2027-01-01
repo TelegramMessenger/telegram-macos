@@ -61,8 +61,3 @@ open class StandInAccessibilitySource: StandInSource<DesktopAccessibilityState> 
 public final class StandInAccessibility: StandInAccessibilitySource, DesktopAccessibilitySource {
     public func currentState() -> DesktopAccessibilityState { read() }
 }
-
-open class StandInDisplaySource<Monitor>: StandInSource<[Monitor]> {
-    public func currentMonitors() -> [Monitor] { read() }
-    public func observeDisplayChanges(_ handler: @escaping () -> Void) -> PlatformObservation { observe(handler) }
-}

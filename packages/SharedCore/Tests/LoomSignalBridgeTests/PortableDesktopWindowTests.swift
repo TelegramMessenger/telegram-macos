@@ -338,7 +338,7 @@ final class PortableDesktopWindowTests: XCTestCase {
         let above = PlatformScreen(displayID: 2, frame: CGRect(x: 0, y: 1080, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 1128, width: 1920, height: 992), backingScaleFactor: 1)
         let below = PlatformScreen(displayID: 3, frame: CGRect(x: 0, y: -1440, width: 2560, height: 1440), visibleFrame: CGRect(x: 0, y: -1392, width: 2560, height: 1392), backingScaleFactor: 1)
         let displays = [primary, above, below], previous = Platform.current, window = PortableWindow(size: .zero)
-        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: displays, readLayout: { displays }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        Platform.install(Platform.headless(screens: HeadlessScreens(displays)))
         defer { Platform.install(previous) }
         for (frame, expected) in [
             (CGRect(x: 100, y: 140, width: 900, height: 600), CGRect(x: 0, y: 0, width: 1920, height: 1032)),
