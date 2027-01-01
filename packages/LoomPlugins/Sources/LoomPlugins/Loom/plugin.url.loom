@@ -6,12 +6,21 @@ meta button = "Plugins.SignedFile"
 meta width = 420
 meta fixedHeight = 400
 
+import ui
+
 state query = ""
 state results = []
 state loading = true
 state offline = false
 
 on primary() { emit("file") }
+
+on key(name) {
+    if name == "escape" && query != "" {
+        query = ""
+        emit("search", "")
+    } else { ui.pass() }
+}
 
 component ResultIcon(entry) {
     PluginTile(kind: .result).accessibility(role: "none")
