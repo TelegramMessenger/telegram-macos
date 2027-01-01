@@ -47,7 +47,6 @@ public protocol HostProvider: AnyObject {
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject?
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
     func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter?

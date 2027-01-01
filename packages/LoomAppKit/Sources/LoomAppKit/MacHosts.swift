@@ -139,7 +139,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { HoverTooltip(rects, in: view, text: text) }
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         let session = DragSession { _, _ in ended() }
