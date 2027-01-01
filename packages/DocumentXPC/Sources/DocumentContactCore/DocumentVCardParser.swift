@@ -12,7 +12,7 @@ public enum DocumentVCardParser {
             guard let present = reader.u8(), let value = reader.count() else { return nil }
             return present == 1 ? value : nil
         }
-        guard let count = reader.count() else { return nil }
+        guard let count = reader.items(of: 33) else { return nil }
         var result: [DocumentContactSource] = []
         result.reserveCapacity(count)
         for _ in 0 ..< count {
@@ -40,7 +40,7 @@ public enum DocumentVCardParser {
                 birthday.day = optionalInt()
                 source.birthday = birthday
             }
-            guard let fieldCount = reader.count() else { return nil }
+            guard let fieldCount = reader.items(of: 10) else { return nil }
             for _ in 0 ..< fieldCount {
                 guard let kind = reader.u8(), let hasLabel = reader.u8() else { return nil }
                 let label: String?

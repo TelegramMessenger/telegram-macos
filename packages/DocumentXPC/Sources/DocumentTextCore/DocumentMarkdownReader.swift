@@ -13,7 +13,7 @@ public enum DocumentMarkdownReader {
         var reader = TelegramRustReader(raw)
         guard var tag = reader.u8(), var steps = reader.u64().flatMap(Int.init(exactly:)) else { return (nil, 0) }
         if tag == 1 {
-            guard let count = reader.count() else { return (nil, steps) }
+            guard let count = reader.items(of: 4) else { return (nil, steps) }
             var second: [UInt8] = []
             second.append(littleEndian: UInt32(count))
             for _ in 0 ..< count {
@@ -39,7 +39,7 @@ public enum DocumentMarkdownReader {
               let textBytes = reader.slice(),
               let stringsBytes = reader.slice(),
               let columnsBytes = reader.slice(),
-              let componentCount = reader.count() else { return (nil, steps) }
+              let componentCount = reader.items(of: 26) else { return (nil, steps) }
         var paths: [[DocumentMarkdownText.Component]] = [[]]
         paths.reserveCapacity(componentCount + 1)
         let columnsBase = columnsBytes.startIndex
@@ -59,7 +59,7 @@ public enum DocumentMarkdownReader {
             path.append(contentsOf: paths[parent])
             paths.append(path)
         }
-        guard let runCount = reader.count() else { return (nil, steps) }
+        guard let runCount = reader.items(of: 32) else { return (nil, steps) }
         var runs: [DocumentMarkdownText.Run] = []
         runs.reserveCapacity(runCount)
         for _ in 0 ..< runCount {

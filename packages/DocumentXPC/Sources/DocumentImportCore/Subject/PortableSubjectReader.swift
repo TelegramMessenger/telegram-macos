@@ -42,7 +42,8 @@ public final class PortableSubjectReader: DocumentSubjectReader {
         if status == 2 { throw CocoaError(.userCancelled) }
         var reader = TelegramRustReader(bytes)
         reader.offset = 1
-        guard status == 1, let gridWidth = reader.count(), let gridHeight = reader.count() else { return nil }
+        guard status == 1, let gridWidth = reader.count(), let gridHeight = reader.count(),
+              gridHeight == 0 || gridWidth <= bytes.count / gridHeight else { return nil }
         let count = gridWidth * gridHeight
         guard bytes.count == 9 + count * 4 else { return nil }
         var labels = [Int](repeating: 0, count: count)

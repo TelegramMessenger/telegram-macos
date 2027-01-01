@@ -30,7 +30,7 @@ public enum DocumentRTFParser {
         guard let measured = reader.u64(), let count = Int(exactly: measured) else { return nil }
         work = count
         guard let text = reader.slice(), let fonts = reader.strings(), let links = reader.strings(),
-              let runCount = reader.count(), runCount <= DocumentLimits.maximumRuns else { return nil }
+              let runCount = reader.items(of: 30), runCount <= DocumentLimits.maximumRuns else { return nil }
         var runs: [DocumentTextRun] = []
         runs.reserveCapacity(runCount)
         for _ in 0 ..< runCount {
@@ -62,7 +62,7 @@ public enum DocumentRTFParser {
 
 private extension TelegramRustReader {
     mutating func strings() -> [String]? {
-        guard let count = count() else { return nil }
+        guard let count = items(of: 4) else { return nil }
         var values: [String] = []
         for _ in 0 ..< count {
             guard let value = string() else { return nil }

@@ -42,6 +42,10 @@ public struct TelegramRustReader {
     @inlinable public mutating func f64() -> Double? { u64().map(Double.init(bitPattern:)) }
     @inlinable public mutating func count() -> Int? { u32().map(Int.init) }
 
+    @inlinable public mutating func items(of size: Int) -> Int? {
+        count().flatMap { $0 <= (bytes.count - offset) / size ? $0 : nil }
+    }
+
     @inlinable public mutating func slice() -> ArraySlice<UInt8>? {
         guard let length = count(), bytes.count - offset >= length else { return nil }
         defer { offset += length }

@@ -11,7 +11,7 @@ public enum DocumentHTMLParser {
         var reader = TelegramRustReader(raw)
         guard var tag = reader.u8() else { return nil }
         if tag == 1 {
-            guard let count = reader.count() else { return nil }
+            guard let count = reader.items(of: 4) else { return nil }
             var second: [UInt8] = []
             second.append(littleEndian: UInt32(count))
             for _ in 0 ..< count {
@@ -30,7 +30,7 @@ public enum DocumentHTMLParser {
         guard tag == 0,
               let textBytes = reader.slice(),
               let linksBytes = reader.slice(),
-              let runCount = reader.count() else { return nil }
+              let runCount = reader.items(of: 18) else { return nil }
         var runs: [DocumentTextRun] = []
         runs.reserveCapacity(runCount)
         for _ in 0 ..< runCount {
