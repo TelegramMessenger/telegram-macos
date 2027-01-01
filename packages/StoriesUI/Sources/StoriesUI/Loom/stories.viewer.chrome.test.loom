@@ -115,21 +115,21 @@ test "caption follows the viewport without a new media measurement" {
 }
 
 test "repost0 retains the native layout" {
-    set(cap: ["on": true, "revealed": false, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": true, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": true, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 80, "textWidth": 100, "textHeight": 16, "tall": true, "ix": 0, "iy": 0]])
+    set(height: 640, cap: ["on": true, "revealed": false, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": true, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": true, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 80, "textWidth": 100, "textHeight": 16, "tall": true, "ix": 0, "iy": 0]])
     expect(element("captionRepost").frame.width == 113)
     expect(element("captionRepost").frame.height == 36)
     expect(element("captionRepost").frame.y == 504)
 }
 
 test "repost1 retains the native layout" {
-    set(cap: ["on": true, "revealed": true, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": true, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": true, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 100, "textWidth": 75, "textHeight": 12, "tall": true, "ix": 0, "iy": 0]])
+    set(height: 640, cap: ["on": true, "revealed": true, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": true, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": true, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 100, "textWidth": 75, "textHeight": 12, "tall": true, "ix": 0, "iy": 0]])
     expect(element("captionRepost").frame.width == 111)
     expect(element("captionRepost").frame.height == 36)
     expect(element("captionRepost").frame.y == 494)
 }
 
 test "repost2 retains the native layout" {
-    set(cap: ["on": true, "revealed": true, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": false, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": false, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 56, "textWidth": 100, "textHeight": 16, "tall": false, "ix": 0, "iy": 0]])
+    set(height: 640, cap: ["on": true, "revealed": true, "animated": false, "h": 100, "textW": 336, "textH": 80, "text": [], "headers": [], "more": nil, "overflows": false, "serial": 0, "appear": false, "spoken": "", "repost": ["on": true, "border": false, "dash": "dash", "icon": "icon", "iw": 14, "ih": 14, "nameSpans": [["text": "Channel"]], "textOn": false, "textSpans": [["text": "Forwarded Story"]], "label": "Channel", "nameWidth": 56, "textWidth": 100, "textHeight": 16, "tall": false, "ix": 0, "iy": 0]])
     expect(element("captionRepost").frame.width == 113)
     expect(element("captionRepost").frame.height == 20)
     expect(element("captionRepost").frame.y == 510)
