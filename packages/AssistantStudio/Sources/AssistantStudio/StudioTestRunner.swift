@@ -19,7 +19,7 @@ enum StudioTestRunner {
         var results: [[String: Any]] = []
         for fixture in fixtures {
             let name = String(fixture.dropFirst("tests/".count).dropLast(".test.loom".count))
-            guard let document = package.document(name), let source = package.manifest.documents[name].flatMap({ files[$0] }).flatMap({ String(data: $0, encoding: .utf8) }) else {
+            guard let document = package.document(name), let path = package.manifest.documents[name], let source = files[path].flatMap({ String(data: $0, encoding: .utf8) }) else {
                 results.append(["file": fixture, "name": fixture, "passed": false, "error": "no document \"\(name)\" in plugin.json documents; name the test after a document id"])
                 continue
             }
@@ -34,9 +34,9 @@ enum StudioTestRunner {
             var state = mock["state"] as? [String: Any] ?? [:]
             if state["context"] == nil, document.state.contains(where: { $0.name == "context" }) { state["context"] = context }
             mock["state"] = state
-            let fixtureURL = scratch.appendingPathComponent(name + ".test.loom")
+            let folder = scratch.appendingPathComponent(path).deletingLastPathComponent(), fixtureURL = folder.appendingPathComponent(name + ".test.loom")
             try files[fixture]!.write(to: fixtureURL)
-            try StudioJSON.data(mock).write(to: scratch.appendingPathComponent(name + ".mock.json"))
+            try StudioJSON.data(mock).write(to: folder.appendingPathComponent(name + ".mock.json"))
             let invoke = entry.map { _ in StudioJSON.value(state["context"] ?? context) }
             do {
                 let message = messageDocuments.contains(name)
