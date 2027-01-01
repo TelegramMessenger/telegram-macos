@@ -938,7 +938,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         mount.followPageScroll { [weak self] scroll in
             guard let self else { return }
-            if (scroll as? Element).map({ $0 === self.loomView?.firstScroll() }) != false { self.pageHost?.screenDidScroll(self) }
+            if self.loomView == nil || scroll === self.loomView?.pageScroll { self.pageHost?.screenDidScroll(self) }
             self.onScroll?(scroll.scrollOffset.y, scroll.frame.height)
             self.syncScrollState(scroll)
             self.checkScrollEnd(scroll)
@@ -1124,7 +1124,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var listHeight: CGFloat {
         if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { application?.value(of: $0) }
-        guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return application?.listHeight(measureOutside: measure) ?? 0 }
+        guard let loomView, let scroll = loomView.pageScroll else { return application?.listHeight(measureOutside: measure) ?? 0 }
         return (measure?.isTruthy == true ? loomView.heightOutside(scroll) : 0) + scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom
     }
     open override func viewDidResized(_ size: NSSize) {
@@ -1193,7 +1193,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard platformView != nil else { return nil }
         if nextPageScrollObserver == 0, let view = embeddedScrollView ?? loomView {
             view.addScrollObserver { [weak self, weak view] element in
-                if let self, !self.pageScrollObservers.isEmpty, element === view?.firstScroll() { self.notifyPageScrolled() }
+                if let self, !self.pageScrollObservers.isEmpty, element === view?.pageScroll { self.notifyPageScrolled() }
             }
         }
         nextPageScrollObserver += 1

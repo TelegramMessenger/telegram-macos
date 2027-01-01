@@ -260,7 +260,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         messageEmojiPicker = nil
         publish()
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isComposerOpen, let view = self.originView, view.element(id: "reactions-list") == nil else { return }
+            guard let self, !self.isComposerOpen, let view = self.originView, view.visualStyle(ofElement: "reactions-list") == nil else { return }
             view.childDocuments[Self.reactionStripId] = nil
         }
     }
