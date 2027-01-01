@@ -50,20 +50,16 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         initial.totalDeviceBytes = (try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())[.systemSize] as? UInt64) ?? 0
         current = Atomic(value: initial)
         states.set(.single(initial))
-        let engine = context.engine, resources = engine.resources, data = engine.data
+        let engine = context.engine, resources = engine.resources
         let settings = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.cacheStorageSettings]) |> map {
             $0.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? .defaultSettings
         }
-        let exceptions = data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.accountSpecificCacheStorageSettings)) |> mapToSignal { entry in
-            let ids = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions.map(\.key)
-            return data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { peers in ids.compactMap { peers[$0].flatMap { $0?._asPeer() } } }
-        }
         let stats = storageStats(changes: Self.statsChanges) { engine.messages.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
         let appearance = appearanceSignal |> map { ObjectIdentifier($0.presentation).hashValue }
-        disposables.add(combineLatest(settings, exceptions, stats, appearance, HiddenChatsContext.context(for: context.account).visibility).start(next: { [weak self] settings, exceptions, stats, appearance, visibility in
+        disposables.add(combineLatest(settings, storageTimeoutExceptions(engine.data), stats, appearance, HiddenChatsContext.context(for: context.account).visibility).start(next: { [weak self] settings, exceptions, stats, appearance, visibility in
             self?.update { s in
                 (s.isVisible, s.cacheSettings, s.allStats, s.appearanceHash) = ({ visibility.isVisible($0) }, settings, stats, appearance)
-                s.exceptions = exceptions.filter { visibility.isVisible($0.id) }
+                s.exceptions = exceptions.compactMap { peer, _ in visibility.isVisible(peer.id) ? peer._asPeer() : nil }
                 if let stats {
                     s.selectedPeers.formIntersection(stats.peers.keys)
                     s.stats = s.peerId.map { s.peers[$0]?.stats } ?? stats.totalStats

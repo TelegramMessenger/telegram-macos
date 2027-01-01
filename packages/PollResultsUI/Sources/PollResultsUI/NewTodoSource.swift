@@ -3,14 +3,13 @@ import Foundation
 import InputDataUI
 import InputView
 import LoomApp
-import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 
 public final class ChecklistScreen: LoomBoundLibrary {
     private let interaction: any PollChatInteraction
     private let original: LoomRecord?, messageId: EngineMessage.Id?, opened: LoomRecord, appends: Bool
-    private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
+    private let rewrite = PollRewrite()
     struct Draft: Hashable { let message: EngineMessage.Id, appends: Bool }
     typealias Refused = [Draft: (fields: LoomRecord, opened: LoomRecord)]
 
@@ -37,7 +36,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
                 "tasks": .list(tasks), "othersCanComplete": .bool(media.flags.contains(.othersCanComplete)), "othersCanAdd": .bool(media.flags.contains(.othersCanAppend))]
     }
 
-    deinit { cancel() }
+    deinit { rewrite.cancel() }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         if let original { screen.state["original"] = .record(original) }
@@ -47,8 +46,8 @@ public final class ChecklistScreen: LoomBoundLibrary {
         guard original == nil else { return }
         screen.onPublish = { [weak self, weak screen] value in
             guard let self, let screen else { return }
-            guard case let .record(draft) = value else { return cancel() }
-            if draft["send"] == true { send(draft, screen) } else { run(draft, screen: screen) }
+            guard case let .record(draft) = value else { return rewrite.cancel() }
+            if draft["send"] == true { send(draft, screen) } else { rewrite.start(payload(draft), interaction: interaction, screen: screen, checklist: true) }
         }
     }
 
@@ -104,47 +103,15 @@ public final class ChecklistScreen: LoomBoundLibrary {
         return TelegramMediaTodo(flags: flags, text: title, textEntities: ChatTextRecords.messageEntities(title, fields["titleEntities"]), items: items, completions: completions.filter { done in items.contains { $0.id == done.id } })
     }
 
-    private func cancel() {
-        guard let pending else { return }
-        self.pending = nil
-        pending.request.dispose(); pending.removeGlow?()
-    }
-
-    private func run(_ data: LoomRecord, screen: LoomScreenController) {
-        cancel()
-        let reply: (Value) -> Void = { [weak screen] result in
-            DispatchQueue.main.async { [weak screen] in _ = screen?.handle("rewriteFinished", [result]) }
-        }
+    private func payload(_ data: LoomRecord) -> PollAgentPayload? {
         guard let title = data["title"]?.asString, let tasks = data["tasks"]?.asList,
-              ChatTextRecords.messageEntities(title, data["titleEntities"]).isEmpty else { return reply(.null) }
+              ChatTextRecords.messageEntities(title, data["titleEntities"]).isEmpty else { return nil }
         let options = tasks.compactMap { task -> String? in
             guard case let .record(fields) = task, let text = fields["text"]?.asString,
                   ChatTextRecords.messageEntities(text, fields["entities"]).isEmpty else { return nil }
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        let payload = PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
-        guard options.count == tasks.count, let encoded = payload.encoded,
-              let signal = PollResultsHooks.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else {
-            reply(.null)
-            return
-        }
-
-        let id = UUID(), request = MetaDisposable()
-        let removeGlow: (() -> Void)?
-        if let view = screen.platformView, let rect = view.pageRect(id: "titleCard"), rect.width > 0, view.visibleRect.contains(rect) {
-            removeGlow = PollResultsHooks.agentGlow?(view, rect, 10)
-        } else {
-            removeGlow = nil
-        }
-        pending = (id, request, removeGlow)
-        let finish: (Value) -> Void = { [weak self] result in
-            guard let self, self.pending?.id == id else { return }
-            self.cancel()
-            reply(result)
-        }
-        request.set((signal |> take(1) |> deliverOnMainQueue).start(next: { text in
-            guard text != encoded, let rewritten = payload.decode(text) else { return finish(.null) }
-            finish(.record(["title": .string(rewritten.question), "tasks": .list(rewritten.options.map(Value.string))]))
-        }, completed: { finish(.null) }))
+        guard options.count == tasks.count else { return nil }
+        return PollAgentPayload(kind: "checklist", question: title.trimmingCharacters(in: .whitespacesAndNewlines), options: options, questionLimit: data["titleLimit"]?.asInt ?? 32, optionLimit: data["taskTextLimit"]?.asInt ?? 64)
     }
 }

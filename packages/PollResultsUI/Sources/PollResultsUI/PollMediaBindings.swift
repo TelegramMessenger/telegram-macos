@@ -18,6 +18,44 @@ import LoomTelegramAPI
 import LoomUI
 import TelegramEngineBackend
 
+final class PollRewrite {
+    private var pending: (request: MetaDisposable, removeGlow: (() -> Void)?)?
+
+    func cancel() {
+        guard let pending else { return }
+        self.pending = nil
+        pending.request.dispose()
+        pending.removeGlow?()
+    }
+
+    func start(_ payload: PollAgentPayload?, interaction: any PollChatInteraction, screen: LoomScreenController?, checklist: Bool) {
+        cancel()
+        let request = MetaDisposable()
+        pending = (request, nil)
+        let finish: (Value?) -> Void = { [weak self, weak request, weak screen] result in
+            guard let self, let request, self.pending?.request === request else { return }
+            self.cancel()
+            if let result { _ = screen?.handle("rewriteFinished", [result]) }
+        }
+        let reply: (Value?) -> Void = { result in
+            if checklist { DispatchQueue.main.async { finish(result) } } else { finish(result) }
+        }
+        guard let payload, let encoded = payload.encoded,
+              let signal = PollResultsHooks.agentRewrite?(interaction.interactionContext.peerId.toInt64(), interaction.peerId, encoded) else { return reply(.null) }
+        if let view = screen?.platformView, let rect = view.pageRect(id: checklist ? "titleCard" : "questionCard"),
+           rect.width > 0, (checklist ? view.visibleRect : view.bounds).contains(rect) {
+            pending?.removeGlow = PollResultsHooks.agentGlow?(view, rect, 10)
+        }
+        request.set((signal |> take(1) |> deliverOnMainQueue).start(next: { text in
+            guard text != encoded, let rewritten = payload.decode(text) else { return reply(.null) }
+            reply(.record([
+                (checklist ? "title" : "question"): .string(rewritten.question),
+                (checklist ? "tasks" : "options"): .list(rewritten.options.map(Value.string))
+            ]))
+        }, completed: { reply(checklist ? .null : nil) }))
+    }
+}
+
 public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private static let maxKeptPolls = 8
     private static var takenIds = Set<EngineMediaResource.Id>()
@@ -36,7 +74,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private let attachments = ValuePromise<Value>(.record([:]))
     private weak var screen: LoomScreenController?
     private var stickersController: LoomScreenController?
-    private var agentPending: (disposable: MetaDisposable, finish: (() -> Void)?)?
+    private let rewrite = PollRewrite()
     private var pickedFiles: [String: KeptPoll.PickedFile] = [:]
     private var keptId: EngineMediaResource.Id?
     private var restoredPoll: Data?
@@ -148,7 +186,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     public func close() {
         uploadDisposables.dispose()
         mapRequests.removeAll()
-        cancelRewrite()
+        rewrite.cancel()
     }
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -158,8 +196,10 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     public func perform(_ action: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
-        case let .rewritePoll(draft): rewrite(draft) { [weak screen] in _ = screen?.handle("rewriteFinished", [$0]) }
-        case .cancelPollRewrite: cancelRewrite()
+        case let .rewritePoll(draft):
+            let state = NewPollState(draft: draft, media: mediaBySlot).forSending(isPremium: context.isPremium)
+            rewrite.start(state.agentPayload, interaction: chatInteraction, screen: screen, checklist: false)
+        case .cancelPollRewrite: rewrite.cancel()
         case let .sendPoll(draft): send(draft)
         case let .addPollOption(option): addOption(option)
         case let .removePollMedia(slot): replaceMedia(slot, with: nil)
@@ -341,39 +381,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
             if visible.height == frame.height { return optionId }
         }
         return ""
-    }
-
-    private func cancelRewrite() {
-        guard let pending = agentPending else { return }
-        agentPending = nil
-        pending.disposable.dispose()
-        pending.finish?()
-    }
-
-    private func rewrite(_ draft: LoomRecord, reply: @escaping (Value) -> Void) {
-        let state = NewPollState(draft: draft, media: mediaBySlot).forSending(isPremium: context.isPremium)
-        guard let payload = state.agentPayload,
-              let encoded = payload.encoded,
-              let signal = PollResultsHooks.agentRewrite?(chatInteraction.interactionContext.peerId.toInt64(), chatInteraction.peerId, encoded) else {
-            reply(.null)
-            return
-        }
-        cancelRewrite()
-        let disposable = MetaDisposable()
-        var finish: (() -> Void)?
-        if let view = screen?.platformView, let rect = view.pageRect(id: "questionCard"), rect.width > 0, view.bounds.contains(rect) {
-            finish = PollResultsHooks.agentGlow?(view, rect, 10)
-        }
-        agentPending = (disposable, finish)
-        disposable.set((signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] text in
-            guard let self, self.agentPending?.disposable === disposable else { return }
-            self.cancelRewrite()
-            if text != encoded, let rewritten = payload.decode(text) {
-                reply(.record(["question": .string(rewritten.question), "options": .list(rewritten.options.map(Value.string))]))
-            } else {
-                reply(.null)
-            }
-        }))
     }
 
     private func send(_ draft: LoomRecord) {

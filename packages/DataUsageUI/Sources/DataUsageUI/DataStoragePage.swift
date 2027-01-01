@@ -11,6 +11,15 @@ import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramUtils
 
+func storageTimeoutExceptions(_ data: TelegramEngine.EngineData) -> Signal<[(EnginePeer, Int32)], NoError> {
+    data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.accountSpecificCacheStorageSettings)) |> mapToSignal { entry in
+        let exceptions = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions
+        return data.get(EngineDataMap(exceptions.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.key) })) |> map { peers in
+            exceptions.compactMap { item in peers[item.key].flatMap { $0 }.map { ($0, item.value) } }
+        }
+    }
+}
+
 protocol SpeechControls: AnyObject {
     func settings() -> Signal<SpeechSettingsSnapshot, NoError>
     func refresh()
@@ -214,12 +223,7 @@ final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend 
     }
 
     private func exceptions(_ visibility: Signal<LoomTelegramReadVisibility, NoError>) -> Signal<LoomAppDataUpdate, NoError> {
-        let data = context.engine.data
-        let peers = data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.accountSpecificCacheStorageSettings)) |> mapToSignal { entry in
-            let exceptions = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions
-            return data.get(EngineDataMap(exceptions.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.key) })) |> map { peers in exceptions.compactMap { item in peers[item.key].flatMap { $0 }.map { ($0, item.value) } } }
-        }
-        return combineLatest(peers, visibility) |> map { [own = context.peerId] peers, visibility in
+        return combineLatest(storageTimeoutExceptions(context.engine.data), visibility) |> map { [own = context.peerId] peers, visibility in
             let shown = peers.filter { visibility.isVisible($0.0.id) }
             return LoomAppDataUpdate(["ready": true, "items": .list(shown.map { peer, timeout in
                 var item = peer.id == own ? ["title": .string(peer._asPeer().chatTitle(for: own))] : LoomPeerRecord.name(peer)
