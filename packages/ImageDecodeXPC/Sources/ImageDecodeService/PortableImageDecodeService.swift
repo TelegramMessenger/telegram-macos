@@ -55,13 +55,13 @@ enum PortableImageDecodeService {
                 guard options.format == .automatic, !options.gifSession, !options.webPSession else { return nil }
                 try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: AppleIcon.type))
                 guard let icon = AppleIcon(request.source),
-                      ImageDecodeLimits.validFrame(options.frameIndex, count: icon.frameCount),
-                      let size = icon.size(of: options.frameIndex),
-                      ImageDecodeLimits.thumbnailMaximum(width: size.width, height: size.height, requested: options.maxPixelSize) != nil else { return nil }
-                let reply = ImageDecodeReply.described(type: AppleIcon.type, width: size.width, height: size.height, count: icon.frameCount)
+                      ImageDecodeLimits.validFrame(options.frameIndex, count: icon.pictures.count) else { return nil }
+                let picture = icon.pictures[options.frameIndex]
+                guard ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) != nil else { return nil }
+                let reply = ImageDecodeReply.described(type: AppleIcon.type, width: picture.width, height: picture.height, count: icon.pictures.count)
                 if options.probeOnly { return reply }
-                guard let image = try icon.decode(frame: options.frameIndex, maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
-                return raster(image, reply: reply, opaque: !icon.hasAlpha(at: options.frameIndex), options: options)
+                guard let image = try icon.decode(picture, maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
+                return raster(image, reply: reply, opaque: !picture.hasAlpha, options: options)
             }
             if request.source.starts(with: PortableIcon.icoSignature) {
                 return try icon(request, workingSet: workingSet, isCancelled: isCancelled)
