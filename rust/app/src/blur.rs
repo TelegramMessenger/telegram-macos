@@ -15,13 +15,13 @@ fn i64s(input: &[u8]) -> Option<Vec<i64>> {
     Some(chunks.iter().map(|&c| i64::from_ne_bytes(c)).collect())
 }
 
-pub fn plan(kind: u64, input: &[u8], output: &mut [u8]) -> bool {
+pub fn plan(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some(v) = i64s(input) else {
         return false;
     };
-    match kind {
-        0 => box_size(&v, output),
-        1 => thumbnail_layers(&v, output),
+    match v.split_first() {
+        Some((&BOX_SIZE, facts)) => box_size(facts, output),
+        Some((&THUMBNAIL_LAYERS, facts)) => thumbnail_layers(facts, output),
         _ => false,
     }
 }
@@ -37,6 +37,9 @@ fn box_size(v: &[i64], output: &mut [u8]) -> bool {
     output.copy_from_slice(&(built.box_size() as u64).to_ne_bytes());
     true
 }
+
+const BOX_SIZE: i64 = 0;
+const THUMBNAIL_LAYERS: i64 = 1;
 
 const FILL: f64 = 1.0;
 const THUMBNAIL: f64 = 2.0;
@@ -121,10 +124,10 @@ mod tests {
     #[test]
     fn invalid_plans_and_buffers_are_refused() {
         let mut out = [0u8; 8];
-        assert!(!plan(0, &i64_bytes(&[f64::NAN.to_bits() as i64, 1]), &mut out));
-        assert!(!plan(0, &i64_bytes(&[0, -1]), &mut out));
-        assert!(!plan(0, &i64_bytes(&[15.0f64.to_bits() as i64, 1]), &mut [0; 7]));
-        assert!(plan(0, &i64_bytes(&[7.9f64.to_bits() as i64, 1]), &mut out));
+        assert!(!plan(0, &i64_bytes(&[BOX_SIZE, f64::NAN.to_bits() as i64, 1]), &mut out));
+        assert!(!plan(0, &i64_bytes(&[BOX_SIZE, 0, -1]), &mut out));
+        assert!(!plan(0, &i64_bytes(&[BOX_SIZE, 15.0f64.to_bits() as i64, 1]), &mut [0; 7]));
+        assert!(plan(0, &i64_bytes(&[BOX_SIZE, 7.9f64.to_bits() as i64, 1]), &mut out));
         assert_eq!(u64::from_ne_bytes(out), 7);
         assert!(id(open(2, &i64_bytes(&[1, 1, 4, 3, 1]))).is_none());
         for size in [-1, 0, 2, i64::MAX] {
@@ -139,7 +142,8 @@ mod tests {
 
     fn layers(facts: [f64; 8]) -> Vec<[f64; 6]> {
         let mut out = [7u8; 144];
-        assert!(plan(1, &i64_bytes(&facts.map(|v| v.to_bits() as i64)), &mut out));
+        let words = facts.map(|v| v.to_bits() as i64);
+        assert!(plan(0, &i64_bytes(&[&[THUMBNAIL_LAYERS][..], &words].concat()), &mut out));
         let values: Vec<f64> = out.as_chunks::<8>().0.iter().map(|&c| f64::from_ne_bytes(c)).collect();
         values.as_chunks::<6>().0.iter().copied().filter(|layer| layer[0] != 0.0).collect()
     }
@@ -162,11 +166,18 @@ mod tests {
 
     #[test]
     fn unknown_plans_and_wrong_sizes_are_refused() {
-        let facts = i64_bytes(&[0; 8]);
-        assert!(!plan(2, &facts, &mut [0; 144]));
-        assert!(!plan(1, &facts, &mut [0; 136]));
-        assert!(!plan(1, &facts[8..], &mut [0; 144]));
-        assert!(!plan(0, &facts, &mut [0; 8]));
+        let mut words = [0; 9];
+        for operation in [-1, 2, i64::MAX] {
+            words[0] = operation;
+            assert!(!plan(0, &i64_bytes(&words), &mut [0; 144]));
+        }
+        words[0] = THUMBNAIL_LAYERS;
+        assert!(plan(0, &i64_bytes(&words), &mut [0; 144]));
+        assert!(!plan(0, &i64_bytes(&words), &mut [0; 136]));
+        assert!(!plan(0, &i64_bytes(&words[..8]), &mut [0; 144]));
+        words[0] = BOX_SIZE;
+        assert!(!plan(0, &i64_bytes(&words), &mut [0; 8]));
+        assert!(!plan(0, &[], &mut [0; 8]));
     }
 
     #[test]
