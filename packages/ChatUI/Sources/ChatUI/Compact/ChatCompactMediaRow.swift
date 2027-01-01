@@ -250,7 +250,6 @@ protocol ChatCompactMediaHostedRow: ChatCompactMediaChromeRow, ChatCompactListRo
     var fullDate: String { get }
     var geometry: ChatCompactMediaGeometry { get }
     var statusLook: ChatHistoryStatus.Look { get }
-    var reactionsFrame: CGRect? { get }
 }
 
 extension ChatCompactMediaHostedRow {

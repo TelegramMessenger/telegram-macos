@@ -164,8 +164,6 @@ public final class ChatInputPartScreen {
         if let theme = document?.view.theme { changes(theme) }
         else { materialize()?.performPresentationUpdate(appearance: appearance, changes) }
     }
-
-    public func updateNow() { embedded?.platformView.updateNow() }
 }
 
 typealias ChatInputGlassPress = (GlassTransform?, LoomGlassPressMotion) -> Void

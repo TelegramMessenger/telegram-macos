@@ -287,10 +287,10 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             ("", []), ("all", .all), ("nope, status", .status), ("gradient,links", [.gradient, .links]), ("chrome", .chrome),
             ("sending,authorStatus", [.sending, .authorStatus]), ("rich", .rich), ("markup,poll", [.markup, .poll]),
             ("stickers,dice,bigEmoji", [.stickers, .dice, .bigEmoji]), ("files,music,voice,round", [.files, .music, .voice, .roundVideo]),
-            ("service", .service), ("richtext", .richText), ("webpage", .webpage), (ChatLoomBubbleFamilies.all.list, .all)
+            ("service", .service), ("richtext", .richText), ("webpage", .webpage)
         ]
         for (list, expected) in familyCases { XCTAssertTrue(ChatLoomBubbleFamilies(list: list) == expected && ChatLoomBubbleFamilies.all.isSuperset(of: expected), list) }
-        XCTAssertTrue(ChatLoomHostTextFeatures(list: "spoilers, emoji") == [.spoilers, .emoji] && ChatLoomHostTextFeatures(list: ChatLoomHostTextFeatures.all.list) == .all && ChatLoomHostTextFeatures(list: "nope") == [])
+        XCTAssertTrue(ChatLoomHostTextFeatures(list: "spoilers, emoji") == [.spoilers, .emoji] && ChatLoomHostTextFeatures(list: "nope") == [])
         XCTAssertTrue(ChatLoomDrawnAudio.Kind.allCases.allSatisfy { !$0.family.isEmpty })
 
         let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor.black.textValue]

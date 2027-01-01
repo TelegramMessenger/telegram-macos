@@ -33,9 +33,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     private var request: ChatLoomMediaArtwork.RenderInput?
     private lazy var artwork = ChatLoomMediaArtwork(owner: owner)
 
-    public var kind: Kind { request?.kind ?? .none }
     public var media: EngineRawMedia? { request?.media }
-    public var parent: EngineRawMessage? { request?.parent }
 
     public init?(frame frameRect: NSRect) {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))

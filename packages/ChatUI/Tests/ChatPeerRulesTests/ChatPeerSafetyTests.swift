@@ -65,17 +65,6 @@ final class ChatPeerSafetyTests: XCTestCase {
         }
     }
 
-    func testAnUnarchivedChatKeepsTheDetailsOfPeopleOnly() {
-        let status = PeerStatusSettings(flags: [.autoArchived, .canBlock, .canReport, .canAddContact], requestChatTitle: "Chat", registrationDate: "1.2020")
-        let user = unarchived(CachedUserData().withUpdatedPeerStatusSettings(status)) as? CachedUserData
-        let channel = unarchived(CachedChannelData().withUpdatedPeerStatusSettings(status)) as? CachedChannelData
-        let basic = unarchived(CachedGroupData().withUpdatedPeerStatusSettings(status)) as? CachedGroupData
-        XCTAssertEqual(user?.peerStatusSettings, PeerStatusSettings(flags: [.canAddContact], requestChatTitle: "Chat", registrationDate: "1.2020"))
-        XCTAssertEqual(channel?.peerStatusSettings, PeerStatusSettings(flags: [.canAddContact]))
-        XCTAssertEqual(basic?.peerStatusSettings, PeerStatusSettings(flags: [.canAddContact]))
-        XCTAssertNil(unarchived(nil))
-    }
-
     func testTheBarGetsNamesOfFlagsAndNoTexts() throws {
         let status = PeerStatusSettings(flags: [.canReport, .canBlock, .autoArchived], requestChatTitle: "Chat", botInviterId: person)
         let facts = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatPeerStatusFacts(status, addable: true))) as? NSDictionary

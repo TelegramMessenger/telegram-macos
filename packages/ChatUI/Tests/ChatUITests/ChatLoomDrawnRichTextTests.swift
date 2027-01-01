@@ -127,7 +127,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         XCTAssertTrue(codeBars.first?.images.isEmpty == true)
 
         let divider = try XCTUnwrap(content([.divider]))
-        XCTAssertTrue(!divider.hasText && divider.hasDrawable)
+        XCTAssertTrue(divider.hasDrawable)
         XCTAssertFalse(ChatLoomDrawnRichTextContent(theme: layout([]).1).hasDrawable)
 
         let codeBlocks: [InstantPageBlock] = [

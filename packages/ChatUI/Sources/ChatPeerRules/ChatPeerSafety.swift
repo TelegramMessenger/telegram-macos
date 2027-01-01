@@ -31,17 +31,3 @@ extension TelegramEngine {
         peers.returnFromArchive(peerId: chat, threadId: threadId)
     }
 }
-
-func unarchived(_ data: EngineCachedPeerData?) -> EngineCachedPeerData? {
-    func cleared(_ status: PeerStatusSettings?, keepDetails: Bool = false) -> PeerStatusSettings {
-        var result = keepDetails ? status ?? PeerStatusSettings() : PeerStatusSettings(flags: status?.flags ?? [], managingBot: nil)
-        result.flags.subtract([.autoArchived, .canBlock, .canReport])
-        return result
-    }
-    switch data {
-    case let user as CachedUserData: return user.withUpdatedPeerStatusSettings(cleared(user.peerStatusSettings, keepDetails: true))
-    case let channel as CachedChannelData: return channel.withUpdatedPeerStatusSettings(cleared(channel.peerStatusSettings))
-    case let group as CachedGroupData: return group.withUpdatedPeerStatusSettings(cleared(group.peerStatusSettings))
-    default: return data
-    }
-}

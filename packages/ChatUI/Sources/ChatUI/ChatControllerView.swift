@@ -77,7 +77,6 @@ public final class ChatControllerView: ChatInputDelegate {
     public let view: LoomView
     public var frame: NSRect { view.frame }
     var window: HandlerWindow? { view.handlerWindow }
-    var backingScaleFactor: CGFloat { view.backingScaleFactor }
 
     let history: ChatHistoryViewport
     let loomHistoryList: ChatLoomHistoryListHost

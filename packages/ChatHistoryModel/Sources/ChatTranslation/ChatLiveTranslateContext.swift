@@ -239,9 +239,6 @@ public final class ChatLiveTranslateContext {
         public enum TranscriptionResult: Equatable {
             case loading(toLang: String)
             case complete(toLang: String, text: String)
-            public var toLang: String {
-                switch self { case let .loading(toLang), let .complete(toLang, _): return toLang }
-            }
             public var text: String? {
                 if case let .complete(_, text) = self { return text }
                 return nil
@@ -251,9 +248,6 @@ public final class ChatLiveTranslateContext {
         public enum SummarizeResult: Equatable {
             case loading(toLang: String?)
             case complete(toLang: String?)
-            public var toLang: String? {
-                switch self { case let .loading(toLang), let .complete(toLang): return toLang }
-            }
         }
 
         public struct Key: Hashable {

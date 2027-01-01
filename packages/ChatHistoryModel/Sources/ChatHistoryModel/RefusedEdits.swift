@@ -170,8 +170,6 @@ public final class RefusedEdits {
         if submitted.draftId != nil || isNewest(submitted) { change(in: engine) { $0.filter { !$0.matches(submitted) } } }
     }
 
-    public func forget(_ message: EngineMessage.Id, in engine: TelegramEngine) { change(in: engine) { $0.filter { $0.message != message } } }
-
     private func change(in engine: TelegramEngine, _ change: @escaping ([UnsentEdit]) -> [UnsentEdit]) {
         _ = engine.preferences.update(id: ApplicationSpecificPreferencesKeys.unsentEdits) { entry in
             EnginePreferencesEntry(UnsentEdits(edits: change(entry?.get(UnsentEdits.self)?.edits ?? [])))

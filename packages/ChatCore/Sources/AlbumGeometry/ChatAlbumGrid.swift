@@ -5,29 +5,12 @@ public struct ChatAlbumGrid {
     public struct Corners: OptionSet, Hashable {
         public let rawValue: UInt
         public init(rawValue: UInt) { self.rawValue = rawValue }
-
-        public static let topLeft = Corners(rawValue: 1)
-        public static let topRight = Corners(rawValue: 2)
-        public static let bottomLeft = Corners(rawValue: 4)
-        public static let bottomRight = Corners(rawValue: 8)
     }
 
     public struct Cell {
         public let aspectRatio: CGFloat
         public var layoutFrame = CGRect()
         public var corners: Corners = []
-
-        public var imageFrame: CGRect {
-            let frame = layoutFrame.size
-            let dx: CGFloat = min(0, frame.width - frame.height * aspectRatio) / 2
-            let dy: CGFloat = min(0, frame.height - frame.width / aspectRatio) / 2
-            return CGRect(origin: CGPoint(x: dx, y: dy), size: CGSize(width: frame.width - 2 * dx, height: frame.height - 2 * dy))
-        }
-
-        public init(size: CGSize, preview: Bool) {
-            let ratio = size.width / size.height
-            aspectRatio = preview || !ratio.isFinite || ratio <= 0 ? 1 : ratio
-        }
 
         fileprivate init(aspectRatio: CGFloat, layoutFrame: CGRect, corners: Corners) {
             (self.aspectRatio, self.layoutFrame, self.corners) = (aspectRatio, layoutFrame, corners)

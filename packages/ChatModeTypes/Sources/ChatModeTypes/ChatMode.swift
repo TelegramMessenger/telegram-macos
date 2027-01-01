@@ -785,13 +785,4 @@ public enum ChatMode : ValueEquatable {
         if case .topic = threadMode { return true }
         return false
     }
-    
-    public var originId: EngineMessage.Id? {
-        switch self {
-        case let .thread(mode):
-            return mode.originId
-        default:
-            return nil
-        }
-    }
 }

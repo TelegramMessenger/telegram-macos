@@ -360,6 +360,5 @@ final class OutgoingChatTranslationTests: XCTestCase {
         XCTAssertEqual(ChatLiveTranslateContext.State.Result.loading(toLang: "es").toLang, "es")
         XCTAssertEqual(ChatLiveTranslateContext.State.TranscriptionResult.complete(toLang: "es", text: "hola").text, "hola")
         XCTAssertNil(ChatLiveTranslateContext.State.TranscriptionResult.loading(toLang: "es").text)
-        XCTAssertEqual(ChatLiveTranslateContext.State.SummarizeResult.complete(toLang: "es").toLang, "es")
     }
 }

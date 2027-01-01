@@ -227,17 +227,6 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         self.spoilersRevealed = spoilersRevealed
     }
 
-    var hasText: Bool {
-        func containsText(_ piece: Piece) -> Bool {
-            switch piece {
-            case .text: return true
-            case let .group(_, children): return children.contains(where: containsText)
-            default: return false
-            }
-        }
-        return pieces.contains(where: containsText)
-    }
-
     var hasDrawable: Bool {
         func containsDrawable(_ piece: Piece) -> Bool {
             switch piece {

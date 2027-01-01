@@ -163,11 +163,11 @@ extension ChatTextSpans {
         return (string, mapped, colors)
     }
 
-    private func projectedQuoteWords(withAnnotations: Bool) -> [UInt8]? {
+    private func projectedQuoteWords() -> [UInt8]? {
         let text = string as NSString, length = text.length
-        let sourceRuns = withAnnotations ? spans.rich.runs : [], sourceLinks = withAnnotations ? links : [], sourceEmojis = withAnnotations ? emojis : []
-        var words: [UInt32] = [UInt32(length), length > 0 && text.character(at: 0) == 0x0A ? 1 : 0, UInt32(sourceRuns.count), UInt32(marks.count), UInt32(sourceLinks.count), UInt32(sourceEmojis.count)]
-        words.reserveCapacity(6 + sourceRuns.count * 3 + marks.count * 3 + sourceLinks.count * 2 + sourceEmojis.count * 2)
+        let sourceRuns = spans.rich.runs
+        var words: [UInt32] = [UInt32(length), length > 0 && text.character(at: 0) == 0x0A ? 1 : 0, UInt32(sourceRuns.count), UInt32(marks.count), UInt32(links.count), UInt32(emojis.count)]
+        words.reserveCapacity(6 + sourceRuns.count * 3 + marks.count * 3 + links.count * 2 + emojis.count * 2)
         func startWord(_ value: Int) -> UInt32 { value < 0 ? UInt32.max : UInt32(clamping: value) }
         func lenWord(_ value: Int) -> UInt32 { value <= 0 ? 0 : UInt32(clamping: value) }
         for run in sourceRuns {
@@ -185,26 +185,13 @@ extension ChatTextSpans {
             default: words.append(0)
             }
         }
-        for link in sourceLinks { words.append(startWord(link.range.location)); words.append(lenWord(link.range.length)) }
-        for emoji in sourceEmojis { words.append(startWord(emoji.range.location)); words.append(lenWord(emoji.range.length)) }
+        for link in links { words.append(startWord(link.range.location)); words.append(lenWord(link.range.length)) }
+        for emoji in emojis { words.append(startWord(emoji.range.location)); words.append(lenWord(emoji.range.length)) }
         return telegram_quote_slices(0, words, words.count * 4).bytes
     }
 
-    public var quoteSplitRanges: [NSRange] {
-        guard let bytes = projectedQuoteWords(withAnnotations: false), bytes.count >= 4, bytes.count.isMultiple(of: 4) else { return [] }
-        var c = 0
-        func next() -> Int { let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24); c += 4; return Int(v) }
-        let count = next()
-        var ranges: [NSRange] = []; ranges.reserveCapacity(count)
-        for _ in 0 ..< count {
-            ranges.append(NSRange(location: next(), length: next()))
-            c += next() * 12; c += next() * 16; c += next() * 12; c += next() * 12
-        }
-        return ranges
-    }
-
     public var quoteSlices: [(range: NSRange, spans: ChatTextSpans)] {
-        guard let bytes = projectedQuoteWords(withAnnotations: true), bytes.count >= 4, bytes.count.isMultiple(of: 4) else { return [] }
+        guard let bytes = projectedQuoteWords(), bytes.count >= 4, bytes.count.isMultiple(of: 4) else { return [] }
         let text = string as NSString, sourceRuns = spans.rich.runs
         var c = 0
         func next() -> Int { let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24); c += 4; return Int(v) }

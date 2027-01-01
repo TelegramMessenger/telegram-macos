@@ -32,7 +32,6 @@ public protocol ChatInteractionProtocol: AnyObject {
     var appendAttributedText: (Updated_ChatTextInputState) -> Void { get }
     var showEmojiUseTooltip: () -> Void { get }
     func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: EngineItemCollectionId?)
-    @discardableResult func appendText(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?) -> Range<Int>
     @discardableResult func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>?, analyticsContext: AnalyticsContext) -> Range<Int>
     func sendFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, analyticsContext: AnalyticsContext)
     func sendCreatedSticker(_ file: TelegramMediaFile, analyticsContext: AnalyticsContext, request: AnalyticsStickerSendRequest?)

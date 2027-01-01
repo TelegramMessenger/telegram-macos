@@ -2,7 +2,6 @@ import Foundation
 
 public protocol ChatLoomNamedOptions: OptionSet where Element == Self {
     static var names: [(String, Self)] { get }
-    static var all: Self { get }
 }
 
 extension ChatLoomNamedOptions {
@@ -13,10 +12,6 @@ extension ChatLoomNamedOptions {
             if let match = Self.names.first(where: { $0.0 == name }) { value.formUnion(match.1) }
         }
         self = value
-    }
-
-    public var list: String {
-        Self.names.filter { $0.1 != .all && contains($0.1) }.map(\.0).joined(separator: ",")
     }
 }
 

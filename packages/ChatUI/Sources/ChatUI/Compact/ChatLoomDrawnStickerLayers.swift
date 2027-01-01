@@ -18,10 +18,6 @@ final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
     private var finished = false
     private let states = MetaDisposable()
 
-    convenience init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy) {
-        self.init(sticker: sticker, policy: policy, data: { sticker.data })
-    }
-
     init(sticker: LocalAnimatedSticker, policy: LottiePlayPolicy, data: @escaping () -> Data?, colors: [LottieColor] = [], onFinish: (() -> Void)? = nil) {
         (self.sticker, self.data, self.policy, self.colors, self.onFinish, player) = (sticker, data, policy, colors, onFinish, LottieLayerPlayer(frame: .zero))
         super.init(player.layer)

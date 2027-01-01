@@ -91,11 +91,6 @@ public final class ChatTextComposer {
         }
     }
 
-    public func setColor(_ color: PlatformColor, range: NSRange) {
-        guard let range = clamped(range) else { return }
-        for index in range.location ..< NSMaxRange(range) { cells[index].color = color }
-    }
-
     public func setFont(_ font: LoomFont, range: NSRange) {
         guard let range = clamped(range) else { return }
         for index in range.location ..< NSMaxRange(range) { cells[index].font = font }

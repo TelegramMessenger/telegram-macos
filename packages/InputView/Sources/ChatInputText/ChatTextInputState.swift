@@ -141,17 +141,6 @@ public extension ChatTextInputAttribute {
     internal var isAnimated: Bool { if case .animated = self { true } else { false } }
     internal var isExcluded: Bool { if case .analyticsExcluded = self { true } else { false } }
 
-    func isSameAttribute(_ rhs: ChatTextInputAttribute) -> Bool {
-        switch (self, rhs) {
-        case (.quote, _), (.animated, _):
-            false
-        case let (.url(_, left), .url(_, right)):
-            left.utf8.elementsEqual(right.utf8)
-        default:
-            updateRange(rhs.range) == rhs
-        }
-    }
-
     func updateRange(_ range: Range<Int>) -> ChatTextInputAttribute {
         switch self {
         case .bold, .italic, .code, .strikethrough, .spoiler, .underline, .analyticsExcluded:
@@ -522,17 +511,11 @@ private func mentionedPeer(_ id: Int64) -> EnginePeer.Id {
     EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
 }
 
-package func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute], in sourceRange: NSRange? = nil, reusing live: NSAttributedString? = nil) -> NSAttributedString {
-    let text = sourceRange.map { (inputText as NSString).substring(with: $0) } ?? inputText
-    let result = NSMutableAttributedString(string: text)
-    let reusable = live.flatMap { $0.string.utf8.elementsEqual(inputText.utf8) && sourceRange == nil ? $0 : nil }
+package func chatInputStateText(_ inputText: String, attributes: [ChatTextInputAttribute], reusing live: NSAttributedString? = nil) -> NSAttributedString {
+    let result = NSMutableAttributedString(string: inputText)
+    let reusable = live.flatMap { $0.string.utf8.elementsEqual(inputText.utf8) ? $0 : nil }
     for attribute in attributes {
-        var range = NSRange(attribute.range)
-        if let sourceRange {
-            range = NSIntersectionRange(range, sourceRange)
-            guard range.length > 0 else { continue }
-            range.location -= sourceRange.location
-        }
+        let range = NSRange(attribute.range)
         func add(_ key: NSAttributedString.Key, _ value: Any = true as NSNumber) {
             result.addAttribute(key, value: value, range: range)
         }
