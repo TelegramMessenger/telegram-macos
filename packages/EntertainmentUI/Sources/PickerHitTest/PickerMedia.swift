@@ -24,21 +24,6 @@ package enum StickerGridSource<File, Pending> {
     }
 }
 
-package struct StickerPlayback<Animation> {
-    package let animation: Animation
-    private let attached: [[Bool]]
-
-    package init?(animation: Animation, attached: [[Bool]]) {
-        guard attached.count == 2, attached.allSatisfy({ $0.count == 2 }) else { return nil }
-        self.animation = animation
-        self.attached = attached
-    }
-
-    package func allows(windowAttached: Bool, visible: Bool) -> Bool {
-        attached[windowAttached ? 1 : 0][visible ? 1 : 0]
-    }
-}
-
 package struct PickerPreviewPlan<Player> {
     package enum Reference: String {
         case savedGif, stickerPack, emojiOrStickerPack

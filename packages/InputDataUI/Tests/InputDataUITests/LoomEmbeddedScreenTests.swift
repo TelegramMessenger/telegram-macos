@@ -21,7 +21,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
     private func makeEnvironment(overrides: URL? = nil, direct: Bool = false) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { let context = LoomUIContext(theme: .light, localize: { $0 }); return direct ? context : context.onLoomView } }
-    private func bundled(_ document: Document) throws -> LoomScreenSource {
+    private func bundled(_ document: Document, id: String = "test.embedded") throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
     private func embed(_ source: LoomScreenSource, environment: LoomUIEnvironment? = nil, state: [String: Value] = [:], libraries: LoomLibraries? = nil, allowed: [String] = []) throws -> LoomEmbeddedScreen {
@@ -526,7 +526,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         weak var view: LoomPlatformView?
         try autoreleasepool {
             let feed = AppearanceFeed()
-            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document), environment: makeEnvironment(direct: true), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document, id: "entertainment.sidebar"), environment: makeEnvironment(direct: true), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
             (released, view) = (screen, screen.platformView)
             XCTAssertNil(screen.legacyView)
             screen.set("name", .string("b"))

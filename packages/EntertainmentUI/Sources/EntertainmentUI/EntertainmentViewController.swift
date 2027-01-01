@@ -116,7 +116,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     public func prepareForPresentation() {
         guard let panelScreen else { return }
         if panelScreen.isLoaded() {
-            selectedController.loomView?.dispatch("prepare", [])
+            selectedController.platformView?.dispatch("prepare", [])
             warmShellMaterial()
             return
         }
@@ -314,7 +314,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
         let controller = sections[index].controller
         prepare(controller)
-        let control = EntertainmentHostedPageControl(hosting: controller.view, scroll: controller.loomView)
+        let control = EntertainmentHostedPageControl(hosting: controller.view, scroll: controller.platformView)
         pageControls[index] = control
         return control
     }
@@ -404,11 +404,11 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func handlePagerWheel(_ event: PlatformInputEvent) -> KeyHandlerResult {
-        guard !premiumShown, sections.count > 1, let loomView = panelScreen?.loomView, loomView.window === event.hostWindow else { return .rejected }
+        guard !premiumShown, sections.count > 1, let panel = panelScreen?.platformView, panel.window === event.hostWindow else { return .rejected }
         if event.scrollPhase == .began || event.scrollPhase == .mayBegin {
-            pagerWheelRejected = !canPage(with: event, in: loomView)
+            pagerWheelRejected = !canPage(with: event, in: panel)
         }
-        return !pagerWheelRejected && loomView.pagerWheel(event) ? .invoked : .rejected
+        return !pagerWheelRejected && event.loomEvent.map(panel.pagerWheel) == true ? .invoked : .rejected
     }
 
     private func canPage(with event: PlatformInputEvent, in panel: any LoomPageView) -> Bool {

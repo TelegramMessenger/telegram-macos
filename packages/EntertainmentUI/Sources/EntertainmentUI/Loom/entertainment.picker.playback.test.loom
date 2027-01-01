@@ -1,35 +1,3 @@
-test "grid sticker and pack thumbnail only loop when attached and visible" {
-    handle("loadStickerPlayback")
-    expect(stickerPlaybackVariants[0].animation == "loop" && stickerPlaybackVariants[0].playable == [[false, false], [false, true]])
-    expect(stickerPlaybackVariants[1].animation == "loop" && stickerPlaybackVariants[1].playable == [[false, false], [false, true]])
-}
-
-test "sticker Lite Mode pauses playback for both emoji preferences" {
-    handle("loadStickerPlayback")
-    expect(stickerPlaybackVariants[2].animation == "loop" && stickerPlaybackVariants[2].playable == [[false, false], [false, false]])
-    expect(stickerPlaybackVariants[3].animation == "loop" && stickerPlaybackVariants[3].playable == [[false, false], [false, false]])
-}
-
-test "category icons use a one shot animation independently of sticker Lite Mode" {
-    handle("loadStickerPlayback")
-    expect(stickerPlaybackVariants[4].animation == "once" && stickerPlaybackVariants[4].playable == [[false, false], [false, true]])
-    expect(stickerPlaybackVariants[6].animation == "once" && stickerPlaybackVariants[6].playable == [[false, false], [false, true]])
-}
-
-test "category icons use the final frame under emoji Lite Mode" {
-    handle("loadStickerPlayback")
-    expect(stickerPlaybackVariants[5].animation == "last" && stickerPlaybackVariants[5].playable == [[false, false], [false, true]])
-    expect(stickerPlaybackVariants[7].animation == "last" && stickerPlaybackVariants[7].playable == [[false, false], [false, true]])
-}
-
-test "all native attachment and Lite Mode combinations have a playback plan" {
-    handle("loadStickerPlayback")
-    expect(count(stickerPlaybackVariants) == 8)
-    expect(count(where(stickerPlaybackVariants, "category", true)) == 4)
-    expect(count(where(stickerPlaybackVariants, "liteStickers", true)) == 4)
-    expect(count(where(stickerPlaybackVariants, "liteEmoji", true)) == 4)
-}
-
 test "emoji uses its animation preference while tab covers keep the first frame" {
     handle("loadEmojiPlayback", args: ["reactions"])
     expect(emojiPlaybackVariants[0].standard == "loop" && emojiPlaybackVariants[0].category == "once")

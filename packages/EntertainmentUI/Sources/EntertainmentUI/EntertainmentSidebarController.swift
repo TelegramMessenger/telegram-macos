@@ -67,6 +67,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
     public func splitPaneWillAppear(_ animated: Bool) {
         screen.viewWillAppear(animated)
         screen.handle("paneWillAppear", [.bool(animated)])
+        screen.platformView?.updateNow()
         screen.handle("paneMounted", [.bool(animated)])
     }
 

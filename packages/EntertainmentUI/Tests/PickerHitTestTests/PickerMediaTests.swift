@@ -22,14 +22,6 @@ final class PickerMediaTests: XCTestCase {
         XCTAssertEqual(requests, ["c/saved/9", "t/pack/5"])
     }
 
-    func testPlaybackUsesAttachmentAndVisibilityRows() throws {
-        XCTAssertNil(StickerPlayback(animation: "loop", attached: [[false], [true]]))
-        let plan = try XCTUnwrap(StickerPlayback(animation: "once", attached: [[false, false], [false, true]]))
-        XCTAssertFalse(plan.allows(windowAttached: false, visible: true))
-        XCTAssertFalse(plan.allows(windowAttached: true, visible: false))
-        XCTAssertTrue(plan.allows(windowAttached: true, visible: true))
-    }
-
     func testPressPreviewUsesPlayerTableAndPackPolicy() throws {
         typealias Plan = PickerPreviewPlan<Int>
         var players = (0..<32).map(Optional.some)
