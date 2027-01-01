@@ -31,6 +31,12 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testALinkOfATranslationToNobodyIsPlainText() throws {
+        for target in ["1", "7", "-1", "99999999999999999999"] {
+            try checkMembers(["Ada", "Bob"], ["Chat.Service.Group.AddedMembers1": "%1$@ [invited](\(target)) %2$@"], "Ada invited Bob", [("Ada", 11), ("Bob", 12)]) { .addedMembers(peerIds: [$0[1]]) }
+        }
+    }
+
     func testSimilarChannelsStandUnderTheJoinRowUntilTheyAreHidden() throws {
         applyMacEnglishStrings()
         try cardContext { context, _, _ in

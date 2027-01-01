@@ -110,9 +110,10 @@ public struct ChatServiceContent {
         for case let .record(run) in text?.asList ?? [] {
             let range = composer.append(string: run["text"]?.asString ?? "", color: grayTextColor, font: run["bold"]?.isTruthy == true ? .medium(size) : .normal(size))
             guard range.length > 0, let target = run["link"]?.asString else { continue }
-            if let peerId = target == "author" ? authorId : Int(target).map({ people[$0] }) {
+            let number = Int(target)
+            if let peerId = target == "author" ? authorId : number.flatMap({ people.indices.contains($0) ? people[$0] : nil }) {
                 linkPeer(peerId, range: range, openChat: openChat)
-            } else {
+            } else if number == nil {
                 link(target, range)
             }
         }
