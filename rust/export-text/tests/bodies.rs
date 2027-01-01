@@ -70,6 +70,18 @@ fn named_links_to_a_host_with_a_port_open_the_website() {
 }
 
 #[test]
+fn named_links_to_a_host_with_combining_signs_or_an_underscore_open_the_website() {
+    for target in ["हिन्दी.भारत/समाचार", "ผู้ซื้อ.ไทย", "cafe\u{301}.example", "my_shop.example.com/sale", "हिन्दी.भारत:8080"] {
+        let expected = format!(r#"<a href="https://{target}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&named_link(target)).unwrap()).unwrap(), expected);
+    }
+    for target in ["हिन्दी/समाचार.html", "../agenda.html", "./agenda.html"] {
+        let expected = format!(r#"<a href="{target}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&named_link(target)).unwrap()).unwrap(), expected);
+    }
+}
+
+#[test]
 fn named_links_keep_explicit_schemes_and_relative_targets() {
     for target in [
         "http://telegram.org/blog",

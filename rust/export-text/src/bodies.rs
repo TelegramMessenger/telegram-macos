@@ -4,7 +4,7 @@ use crate::{Marks, Node, escape, json::Writer};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::ops::Range;
-use telegram_characters::cluster_end;
+use telegram_characters::{cluster_end, joins_the_last};
 
 const MAX_PAGE: usize = 64 << 20;
 const MAX_MESSAGE: usize = 1 << 20;
@@ -447,7 +447,10 @@ fn named_link_target(href: &str) -> Cow<'_, str> {
         _ => address,
     };
     if host.contains('.')
-        && host.split('.').all(|label| !label.is_empty() && label.chars().all(|ch| ch.is_alphanumeric() || ch == '-'))
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_') || joins_the_last(ch))
+        })
     {
         Cow::Owned(format!("https://{href}"))
     } else {
