@@ -165,7 +165,7 @@ impl FileHeader {
             }
             if kind == 0x6558_4966 {
                 if header.exif_blocks.is_empty() {
-                    header.orientation = orientation(chunk);
+                    header.orientation = prefixed_orientation(chunk);
                 }
                 header.exif_blocks.push(chunk.position());
             }
@@ -231,11 +231,7 @@ impl FileHeader {
                     }
                     if kind == 0x4558_4946 && length > 0 {
                         if header.exif_blocks.is_empty() {
-                            let mut exif = chunk;
-                            if exif.integer(4) != Some(0x4578_6966) || exif.integer(2) != Some(0) {
-                                exif = chunk;
-                            }
-                            header.orientation = orientation(exif);
+                            header.orientation = prefixed_orientation(chunk);
                         }
                         header.exif_blocks.push(chunk.position());
                     }
@@ -270,6 +266,15 @@ fn lossless_header(mut bytes: Bytes) -> Option<(i64, i64, bool)> {
     }
     let fields = bytes.little(4)?;
     Some(((fields & 0x3fff) + 1, (fields >> 14 & 0x3fff) + 1, fields >> 28 & 1 != 0))
+}
+
+/// Some writers put the `Exif\0\0` marker of a JPEG in front of the TIFF data of a PNG or WebP block.
+fn prefixed_orientation(chunk: Bytes) -> i64 {
+    let mut exif = chunk;
+    if exif.integer(4) != Some(0x4578_6966) || exif.integer(2) != Some(0) {
+        exif = chunk;
+    }
+    orientation(exif)
 }
 
 fn orientation(mut bytes: Bytes) -> i64 {
