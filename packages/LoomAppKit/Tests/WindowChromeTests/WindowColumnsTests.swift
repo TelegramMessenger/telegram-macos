@@ -7,7 +7,7 @@ final class WindowColumnsTests: XCTestCase {
     private let list = LoomScreenHost(frame: .zero), empty = LoomScreenHost(frame: .zero)
     private lazy var content = LoomNavigationHost(LoomScreenHost(frame: .zero), nil)
     private lazy var columns = WindowColumns(frame: CGRect(x: 0, y: 0, width: 1000, height: 600), list: { [list] in list }, content: content, settings: .init(
-        width: { [unowned self] in width }, setWidth: { [unowned self] in width = $0 }, isNarrow: { [unowned self] in isNarrow }, setNarrow: { [unowned self] in isNarrow = $0 }), cursor: { _ in nil })
+        width: { [unowned self] in width }, setWidth: { [unowned self] in width = $0 }, isNarrow: { [unowned self] in isNarrow }, setNarrow: { [unowned self] in isNarrow = $0 }))
     private var split: LoomSplit { columns.split }
 
     private func start() {

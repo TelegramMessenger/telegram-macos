@@ -112,7 +112,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         }))
         windows[key] = chat
         show(chat)
-        chat.split.add(pane: chat.navigation, proportion: LoomSplitProportion(min: chat.split.bounds.width, max: .greatestFiniteMagnitude))
+        chat.split.insert(pane: chat.navigation, min: chat.split.bounds.width)
         chat.split.layoutSubtreeIfNeeded()
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in

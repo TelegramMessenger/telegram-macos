@@ -399,7 +399,7 @@ final class ChatWindowsTests: WiringTestCase {
 
     func testAccountShortcutsSkipMissingLogins() throws {
         try open(accounts: 1)
-        let main = parents[0], panes = MainPanes(main, frame: window.root.bounds, shell: AppShell(main), pages: navigation, cursor: { _ in nil })
+        let main = parents[0], panes = MainPanes(main, frame: window.root.bounds, shell: AppShell(main), pages: navigation)
         panes.installKeys(in: window)
         window.makeKeyAndOrderFront(nil)
         pressNumber(.Three, in: window, account: true)
