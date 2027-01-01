@@ -44,7 +44,6 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
     private var appeared = false
     private var invalidated = false
-    private var scrollObserver: Int?
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let (context, walletContext) = arguments.walletServices else { return nil }
@@ -57,7 +56,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         let images = LoomImagePipeline()
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         self.state = WalletHomeState()
-        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.loomView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
+        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.platformView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
             self?.openReceive(source)
         }, openCollectible: { [weak self] collectible, action in
             self?.openCollectible(collectible, action: action)
@@ -117,9 +116,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         invalidated = true
         actionsDisposable.dispose()
         gramTip.invalidate()
-        if let scrollObserver {
-            screen?.loomView?.removeScrollObserver(scrollObserver)
-        }
+        screen?.onScroll = nil
         media.grid.close()
         collectables.invalidate()
         flights.invalidate()
@@ -166,9 +163,9 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     func attach(_ call: LoomCall) {
         if screen == nil { screen = call.walletScreen }
-        if let view = call.origin as? LoomView {
+        if let view = call.origin as? any LoomPageView {
             gramTip.attach(view)
-            flights.attach(view)
+            (view as? LoomView).map(flights.attach)
             media.cardSession.install(in: view)
         }
     }
@@ -197,13 +194,12 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func willAppear() {
-        if scrollObserver == nil, let screen = modal?.screen, let loomView = screen.loomView {
-            self.screen = screen
-            gramTip.attach(loomView)
-            scrollObserver = loomView.addScrollObserver { [weak self] _ in
-                self?.media.grid.refreshVisibility()
-                self?.flights.track()
-            }
+        guard let screen = modal?.screen, let view = screen.platformView else { return }
+        self.screen = screen
+        gramTip.attach(view)
+        screen.onScroll = { [weak self] _, _ in
+            self?.media.grid.refreshVisibility()
+            self?.flights.track()
         }
     }
 
@@ -211,7 +207,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         let window = context.window
         let isVisible = !invalidated && modal != nil && Platform.current.application.windowState(window).isVisible
             && LoomModals.controllers(in: window).last === modal
-        _ = screen?.loomView?.handle("stakingVisibility", [.bool(isVisible)])
+        _ = screen?.handle("stakingVisibility", [.bool(isVisible)])
     }
 
     func didAppear() {
@@ -267,7 +263,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             let transaction = walletState.transactions.items.first { $0.presentationId == id }
             let record = transaction.map { ["history": .bool($0.isVisibleInWalletHistory), "status": LoomAppDataAccountBackend.walletStatus($0)] as Value } ?? .null
             guard let screen = self.screen, screen.handle("askTransferFlies", [record, .bool(source.map { $0.window == nil } ?? false)]),
-                  screen.loomView?.value(of: "transferFliesAnswer")?.isTruthy == true else { return false }
+                  screen.slotValue("transferFliesAnswer")?.isTruthy == true else { return false }
             if self.state.walletState != walletState { self.receive(walletState) }
             let now = PlatformClock.now
             let launched = source.map { self.flights.launch(id, $0, at: now) } == true
@@ -413,7 +409,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func morphSource(_ id: String, call: LoomCall) -> LoomModalSource? {
-        guard let view = call.origin as? LoomView else { return nil }
+        guard let view = call.origin as? any LoomPageView else { return nil }
         return .element(id, in: view)
     }
 

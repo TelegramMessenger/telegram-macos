@@ -77,10 +77,13 @@ func play(list) {
         motions[m.id] = mergeRecord(m, ["run": motionRun])
         if m.kind == "fadeOut" {
             let name = m.id
+            let run = motionRun
             after(0.2) {
-                surfaces = map(surfaces, surface => mergeRecord(surface, ["artwork": filter(surface.artwork, artwork => artwork.name != name),
-                    "effects": filter(surface.effects, effect => effect.name != name)]))
-                motions[name] = nil
+                if motions[name]?.run == run && motions[name]?.kind == "fadeOut" {
+                    surfaces = map(surfaces, surface => mergeRecord(surface, ["artwork": filter(surface.artwork, artwork => artwork.name != name),
+                        "effects": filter(surface.effects, effect => effect.name != name)]))
+                    motions[name] = nil
+                }
             }
         }
     }

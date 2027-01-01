@@ -9,14 +9,14 @@ import WalletContext
 @available(macOS 10.15, *)
 public struct WalletUIHooks {
     let walletContext: (any AccountContextProtocol) -> WalletContext?
-    let giftReviewHeader: (StarGift.UniqueGift, any AccountContextProtocol, @escaping () -> Void) -> ModalAlertData.LoomRegion
+    let giftReviewHeader: (StarGift.UniqueGift, any AccountContextProtocol, @escaping () -> Void) -> LoomAskRegion
     let onrampNavigation: (any AccountContextProtocol, String) -> (() -> Void)?
     let syncPasscodeCredential: (String, String) -> Void
     let authenticateBiometrics: (String, PasscodeSession.Lifetime, String, @escaping (PasscodeSession?) -> Void) -> Void
 
     public init(
         walletContext: @escaping (any AccountContextProtocol) -> WalletContext?,
-        giftReviewHeader: @escaping (StarGift.UniqueGift, any AccountContextProtocol, @escaping () -> Void) -> ModalAlertData.LoomRegion,
+        giftReviewHeader: @escaping (StarGift.UniqueGift, any AccountContextProtocol, @escaping () -> Void) -> LoomAskRegion,
         onrampNavigation: @escaping (any AccountContextProtocol, String) -> (() -> Void)?,
         syncPasscodeCredential: @escaping (String, String) -> Void,
         authenticateBiometrics: @escaping (String, PasscodeSession.Lifetime, String, @escaping (PasscodeSession?) -> Void) -> Void = { _, _, _, completion in completion(nil) }

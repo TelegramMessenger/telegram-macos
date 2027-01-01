@@ -21,14 +21,11 @@ final class LoomOverrideReloadTests: XCTestCase {
         savedCompile = LoomCompilation.compile
         let binary = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/InputDataUI/Loom/input.options.loomb")
         let base = try! Document(data: try LoomScreenBuild.binary(at: binary, profile: .telegram))
-        let compiles = self.compiles
-        let bundledSource = self.bundledSource
-        LoomCompilation.compile = { source, _, _, _ in
+        LoomCompilation.compile = { [compiles, bundledSource] source, _, _, _ in
+            guard source != bundledSource else { return (base, [:]) }
+            _ = compiles.modify { Thread.isMainThread ? ($0.main + 1, $0.background) : ($0.main, $0.background + 1) }
             var document = base
-            if source != bundledSource {
-                _ = compiles.modify { Thread.isMainThread ? ($0.main + 1, $0.background) : ($0.main, $0.background + 1) }
-                document.title = source
-            }
+            document.title = source
             return (document, [:])
         }
     }
@@ -56,8 +53,7 @@ final class LoomOverrideReloadTests: XCTestCase {
 
         let first = try LoomScreenController(.screen(id: "test.reload", bundled: bundledSource), environment: environment)
         let second = try LoomScreenController(.screen(id: "test.reload", bundled: bundledSource), environment: environment)
-        XCTAssertEqual(first.document.title, "first")
-        XCTAssertEqual(second.document.title, "first")
+        XCTAssertEqual([first, second].map(\.document.title), ["first", "first"])
         XCTAssertEqual(compiles.with { $0 }.main, 0, "opening screens with an unchanged override compiles nothing on the main thread")
         let defaultTemplatePath = directory.appendingPathComponent("test.reload.default.loom").path
         wait { FileManager.default.fileExists(atPath: defaultTemplatePath) }
@@ -65,15 +61,13 @@ final class LoomOverrideReloadTests: XCTestCase {
 
         _ = first.view
         let opened = try XCTUnwrap(first.platformView), slot = try XCTUnwrap(first.document.state.first).name
-        XCTAssertNil(first.loomView)
         first.set(slot, .string("kept"))
         try writeOverride("second")
         wait { first.document.title == "second" && second.document.title == "second" }
-        XCTAssertEqual(first.document.title, "second", "a loaded screen outside any navigation reloads")
-        XCTAssertEqual(second.document.title, "second", "a screen whose view never loaded reloads too")
-        XCTAssertNil(opened.superview, "a direct page is opened again with the changed document")
-        XCTAssertTrue(first.platformView?.superview === first.view)
+        XCTAssertTrue(first.loomView == nil && first.platformView === opened && opened.superview === first.view, "an open direct page takes the changed document")
+        XCTAssertEqual(opened.pageDocument?.title, "second")
         XCTAssertEqual(first.slotValue(slot), .string("kept"))
+        XCTAssertEqual([first, second].map(\.document.title), ["second", "second"], "a loaded screen outside any navigation and one whose view never loaded both reload")
         XCTAssertEqual(first.origin, .override(directory.appendingPathComponent("test.reload.loom")))
         XCTAssertEqual(compiles.with { $0 }.main, 0)
         XCTAssertEqual(compiles.with { $0 }.background, 2, "two screens share one compile of the new content")

@@ -84,18 +84,11 @@ public enum LoomInterfaceActions {
         }
         windowAction("ui.confirmTable") { window, args, call in
             guard args.count == 6 else { return }
-            let rows = (args[5].asList ?? []).compactMap { row -> ModalAlertData.TableRow? in
-                guard case let .record(fields) = row else { return nil }
-                let icon: ModalAlertData.TableRow.Icon?
-                switch fields["currency"]?.asString {
-                case "TON": icon = .init(key: "TON", image: themeImage(.iconTonCurrency).precomposed(), accessibilityLabel: "TON")
-                case "XTR": icon = .init(key: "XTR", image: themeImage(.iconStarCurrency).precomposed(), accessibilityLabel: translate(key: "VoiceOver.Common.Stars", []))
-                default: icon = nil
-                }
-                return .init(title: fields["label"]?.text ?? "", value: fields["value"]?.text ?? "", valueLineLimit: 1, icon: icon)
+            let rows = (args[5].asList ?? []).map { row -> Value in
+                let fields = recordFields(row)
+                return ["title": fields["label"] ?? "", "value": fields["value"] ?? "", "valueLines": 1, "currency": fields["currency"] ?? .null]
             }
-            let data = ModalAlertData(title: args[1].text, info: args[2].text, description: nil, ok: args[3].text, options: [], mode: .confirm(text: args[4].text, isThird: false), footer: ModalAlertData.Footer.table(id: "footer", rows: rows))
-            showModalAlert(for: window, data: data, completion: { _ in call.send(args[0].text, []) })
+            LoomAppUI.ask(spec: ["title": args[1], "text": args[2], "ok": args[3], "cancel": args[4], "table": .list(rows)], for: window) { if $0.ok { call.send(args[0].text, []) } }
         }
         windowAction("ui.choose") { window, args, call in runChoose(call, window, args, offset: 1, onSuccess: { call.send(args[0].text, [.int($0)]) }) }
         libraries.implementAsync("ui.choose") { args, call in
@@ -121,15 +114,15 @@ public enum LoomInterfaceActions {
             LoomAsk.present(for: window, spec: spec, appName: appName, images: screen?.images, host: host) { call.reply($0) }
         }
         libraries.implementAction("ui.askUpdate") { args, call in
-            if let spec = args.first, let owner = call.ownerScreen ?? call.origin { LoomAsk.update(owner: owner, spec: spec) }
+            if let spec = args.first, let owner = call.ownerScreen ?? call.origin { LoomQuestion.open(for: owner)?.update(spec) }
         }
         libraries.implementAction("ui.tooltip") { args, call in
             guard args.count >= 2, let view = call.origin as? any LoomPageView else { return }
             let id = args[0].text, options = args.count > 2 ? args[2] : .null
             func show(_ anchor: LoomPresentationHost) { LoomTooltipCall.show(at: .init(view: anchor, rect: anchor.bounds), text: args[1].text, options: options, call: call) }
             if let anchor = view.popoverAnchor(id: id) { show(anchor) }
-            else if let asked = LoomAsk.anchor(id, owner: call.ownerScreen ?? view) {
-                LoomTooltipCall.show(at: .init(view: asked.view, rect: asked.rect), text: args[1].text, options: options, call: call)
+            else if let asked = LoomQuestion.open(for: call.ownerScreen ?? view)?.anchor(id) {
+                LoomTooltipCall.show(at: asked, text: args[1].text, options: options, call: call)
             } else { DispatchQueue.main.async { [weak view] in if let anchor = view?.popoverAnchor(id: id) { show(anchor) } } }
         }
         libraries.implementAction("ui.confirmOption") { args, call in

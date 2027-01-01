@@ -1493,12 +1493,18 @@ test "A member under a profile that is being removed has no menu" {
 
 test "A member under a profile keeps the mark of a third-party verification" {
     set(rows: [], memberKey: "members", memberFacts: ["highlightAdmins": true, "rows": [
-        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false, "verificationIcon": true],
+        ["id": "4", "role": "admin", "title": "Bot", "botAccess": false,
+            "nameMarks": ["verificationIconId": "700", "emojiStatusId": "800", "liteEmoji": true]],
         ["id": "5", "role": "member", "title": "Other", "botAccess": false]
     ]])
     handle("change", args: ["memberFacts"])
     expect(element("sidebarVerification:4").frame.width == 16 && !element("sidebarVerification:5").exists)
     expect(element("sidebarVerification:4").frame.x == (element("sidebarMember:4").frame.height == 58 ? 79 : 87))
+    expect(element("sidebarVerification:4.frames").exists && element("sidebarStatus:4.frames").exists)
+    expect(element("sidebarVerification:4.frames").frame.x < element("sidebarStatus:4.frames").frame.x)
+    expect(memberNameMarks(memberFacts.rows[0], false).right.source == "frames:status.800:still:tint")
+    tap("sidebarMember:4")
+    expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]], count: 1)
 }
 
 test "Joined group presents mute leave and overflow at the profile layer width" {

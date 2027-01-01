@@ -46,21 +46,21 @@ final class SettingsRootActionTests: XCTestCase {
         let source = source()
         guard case .profile(inSettings: true)? = SettingsRootAction.resolve("myAccount", source: source) else { return XCTFail("My Account must push peer info in Settings") }
         guard case .profile(inSettings: false)? = SettingsRootAction.resolve("stories", source: source) else { return XCTFail("My Profile must keep root navigation") }
-        for id in ["filters", "premium", "business", "gift", "dictator"] {
+        for id in ["premium", "business", "gift", "dictator"] {
             XCTAssertEqual(actionName(SettingsRootAction.resolve(id, source: source)), id, id)
         }
     }
 
     func testRowsTheDocumentHandlesHaveNoAction() {
         let source = source()
-        for id in ["about", "wallet", "appearance"] {
+        for id in ["about", "wallet", "appearance", "info", "filters"] {
             XCTAssertNil(SettingsRootAction.resolve(id, source: source), id)
         }
     }
 
     func testRowsWithoutSourceDataDispatchNothing() {
         let source = source()
-        for id in ["info", "setStatus", "setProfileColor", "set2Fa", "showAccountLimit", "proxy", "passport", "stars", "ton", "account:42", "accountWindow:42", "accountLogout:42", "bot:7", "faq", "ask", "unknown", ""] {
+        for id in ["setStatus", "setProfileColor", "set2Fa", "showAccountLimit", "proxy", "passport", "stars", "ton", "account:42", "accountWindow:42", "accountLogout:42", "bot:7", "faq", "ask", "unknown", ""] {
             XCTAssertNil(SettingsRootAction.resolve(id, source: source), id)
         }
     }
@@ -88,9 +88,8 @@ final class SettingsRootActionTests: XCTestCase {
     func testDataBackedRowsResolveToTheirActions() {
         let user = user()
         let source = source(user: user, isPremium: true, twoStep: .notSet(pendingEmail: nil), passwordSetupRequested: true, proxy: (1, true, "online"), passport: true, stars: StarsAmount(value: 5, nanos: 0), ton: StarsAmount(value: 1, nanos: 0))
-        for id in ["info", "setStatus", "setProfileColor", "set2Fa", "addAccount", "proxy", "update", "stars", "ton"] {
-            let expected = id == "info" ? "editAccount" : id
-            XCTAssertEqual(actionName(SettingsRootAction.resolve(id, source: source)), expected, id)
+        for id in ["setStatus", "setProfileColor", "set2Fa", "addAccount", "proxy", "update", "stars", "ton"] {
+            XCTAssertEqual(actionName(SettingsRootAction.resolve(id, source: source)), id, id)
         }
         XCTAssertNil(SettingsRootAction.resolve("passport", source: source))
     }

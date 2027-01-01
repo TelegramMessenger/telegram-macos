@@ -63,7 +63,7 @@ extension ChatHistoryMediaModeTests {
         func point(at offset: CGFloat) throws {
             try compose(width: 480)
             let view = try XCTUnwrap(panel.overlayScreen?.presenter?.view), overlay = try XCTUnwrap(view.hostWindow)
-            let disc = view.convert(view.rect(of: try XCTUnwrap(view.element(id: "overlay.disc"))), to: nil)
+            let disc = view.convert(try XCTUnwrap(view.pageRect(id: "overlay.disc")), to: nil)
             let center = window.point(CGPoint(x: disc.midX, y: disc.midY), from: overlay)
             #if canImport(AppKit)
             let mouse = NSEvent.mouseLocation, target = window.convertPoint(toScreen: center)

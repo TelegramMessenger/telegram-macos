@@ -10,7 +10,7 @@ import LoomUI
 final class WalletHomeGramTip {
     private let context: any AccountContextProtocol
     private let countRequest = MetaDisposable()
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private var inputMonitor: PlatformObservation?
 
     init(context: any AccountContextProtocol) {
@@ -19,14 +19,14 @@ final class WalletHomeGramTip {
 
     deinit { invalidate() }
 
-    func attach(_ view: LoomView) {
+    func attach(_ view: any LoomPageView) {
         guard self.view !== view else { return }
         self.view = view
-        view.dispatch("gramTipAccount", [.int(Int(context.peerId.id._internalGetInt64Value()))])
+        view.publish("gramTipPeer", .int(Int(context.peerId.id._internalGetInt64Value())))
     }
 
     func visibilityChanged(_ visible: Bool) {
-        view?.dispatch("gramTipVisibility", [.bool(visible), .double(PlatformClock.now)])
+        view?.handleTaking("gramTipVisibility", [.bool(visible), .double(PlatformClock.now)])
     }
 
     func invalidate() {
@@ -41,7 +41,7 @@ final class WalletHomeGramTip {
             guard let request = arguments.first else { return }
             countRequest.set((ApplicationSpecificNotice.getWalletGramTooltip(accountManager: context.sharedContext.accountManager)
             |> deliverOnMainQueue).start(next: { [weak self] count in
-                self?.view?.handle("gramTipCount", [request, .int(Int(count))])
+                self?.view?.handleTaking("gramTipCount", [request, .int(Int(count))])
             }))
         case "gramTipPresented":
             _ = ApplicationSpecificNotice.incrementWalletGramTooltip(accountManager: context.sharedContext.accountManager).startStandalone()
@@ -58,7 +58,7 @@ final class WalletHomeGramTip {
         let window = view?.window
         inputMonitor = Platform.current.input.monitorLocal([.mouseDown, .rightMouseDown, .otherMouseDown, .scroll]) { [weak self, weak window] event in
             if let window, event.hostWindow === window {
-                self?.view?.handle("gramTipInput")
+                self?.view?.handleTaking("gramTipInput")
             }
             return event
         }

@@ -5,7 +5,7 @@ import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
 import PlatformServices
-import LoomApp; import LoomCore
+import LoomApp
 import SettingsState
 import LoomTelegramAPI
 import LoomTelegram
@@ -210,7 +210,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
     private var liveStarted = false
     private var pendingPurchase: SelectColorPendingPurchase?
     private var purchaseOffer: SelectColorPurchaseOffer?
-    private var purchaseHeader: ModalAlertData.LoomRegion?
+    private var purchaseHeader: LoomAskRegion?
 
     private let profile: SelectColorSession?
     private var opensPages = false
@@ -695,7 +695,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         })
     }
 
-    private static func offerRecord(_ offer: SelectColorPurchaseOffer, header: ModalAlertData.LoomRegion, isSelf: Bool) -> LoomRecord {
+    private static func offerRecord(_ offer: SelectColorPurchaseOffer, header: LoomAskRegion, isSelf: Bool) -> LoomRecord {
         let gift = offer.gift
         func amount(_ form: BotPaymentForm) -> Int64 { form.invoice.prices.first?.amount ?? 0 }
         let headerData = header.state["header"] ?? .null

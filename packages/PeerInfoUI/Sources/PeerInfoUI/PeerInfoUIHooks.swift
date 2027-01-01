@@ -22,7 +22,7 @@ public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
 
 public protocol PeerInfoGiftAlbums: AnyObject {
     func setAlbum(_ id: Int32)
-    func setProfileColors(_ card: LoomColor?, _ text: LoomColor?)
+    func setProfileColors(_ card: PlatformColor?, _ text: PlatformColor?)
     func menuItems() -> [ContextMenuItem]
 }
 

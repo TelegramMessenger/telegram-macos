@@ -182,12 +182,108 @@ test "a third action remains distinct from dismissal" {
 }
 
 test "only username confirmations reduce the title to avatar gap" {
-    set(data: [...data, "ready": true, "title": "Reassign username?", "headerId": "ask.username"])
+    set(ask: ["title": "Reassign username?", "text": "", "avatars": ["badge:username", "avatar:casey"]])
     handle("appear")
     expect(modalHeader && titleInset == 36)
-    set(data: [...data, "headerId": "ask.avatars"])
-    handle("appear")
+    set(ask: ["title": "Reassign username?", "text": "", "avatars": ["avatar:me", "avatar:casey"]])
     expect(modalHeader && titleInset == nil)
+}
+
+test "one picture keeps 20 points above it and nothing below" {
+    set(ask: ["text": "Leave?", "avatar": "avatar:casey"])
+    handle("appear")
+    expect(element("header").frame.height == 80)
+    expect(element("avatar").frame.y - element("header").frame.y == 20)
+    expect(element("avatar").frame.width == 60 && element("avatar").frame.height == 60)
+}
+
+test "two pictures take a band of 55 points, 20 lower unless the first is a username or a chat changes its owner" {
+    set(ask: ["text": "Send?", "avatars": ["avatar:me", "avatar:casey"]])
+    handle("appear")
+    expect(element("header").frame.height == 75)
+    expect(element("avatar.from").frame.y - element("header").frame.y == 25)
+    expect(element("avatar.to").frame.x > element("avatar.from").frame.x + 45)
+    set(ask: ["text": "Move?", "avatars": ["badge:username", "avatar:casey"]])
+    expect(element("header").frame.height == 77)
+    expect(element("avatar.from").frame.y - element("header").frame.y == 16)
+    set(ask: ["text": "Leave?", "avatars": ["avatar:me", "avatar:casey"], "transfer": [["title": "Me"], ["title": "Casey"]]])
+    expect(element("header").frame.height == 55)
+    expect(ownershipPeerTitle(data.transfer[0]) + " → " + ownershipPeerTitle(data.transfer[1]) == "Me → Casey")
+}
+
+test "a record of the app becomes a question with its buttons, tick and field" {
+    set(ask: ["title": "Delete Chat", "appTitle": false, "text": "Delete it?", "ok": "Delete", "cancel": "Keep", "option": "Also for Casey", "checked": true, "destructive": true])
+    handle("appear")
+    expect(data.confirm == ["text": "Keep", "isThird": false] && data.ok == "Delete" && !data.hasClose)
+    expect(selected == [true] && element("option.0").exists)
+    tap("primary")
+    expectCall("ui.done", args: [["action": "confirm", "selected": [true]]])
+}
+
+test "a third action takes the place of Cancel and of the tick" {
+    set(ask: ["text": "Save?", "ok": "Save", "third": "Discard", "option": "Never ask"])
+    handle("appear")
+    expect(data.confirm == ["text": "Discard", "isThird": true] && data.hasClose && count(data.options) == 0)
+}
+
+test "a question without words of its own takes the usual ones" {
+    set(ask: ["text": "Go on?"])
+    handle("appear")
+    expect(data.ok == l10n("Alert.OK") && data.confirm.text == l10n("Alert.Cancel") && data.title == nil)
+    set(ask: ["text": "Done", "single": true])
+    expect(data.confirm == nil && data.ok == l10n("Modal.OK"))
+}
+
+test "a tick that must be made keeps the action off" {
+    set(ask: ["text": "Terms", "option": "I agree", "mandatory": true, "single": true])
+    handle("appear")
+    expect(element("primary").disabled == true)
+    handle("toggleOption", args: [0])
+    expect(element("primary").disabled == false)
+}
+
+test "new words on an open question reset the tick, a new look doesn't" {
+    set(ask: ["title": "First", "text": "", "option": "Also"])
+    handle("appear")
+    handle("toggleOption", args: [0])
+    set(look: ["dark": true, "monochrome": false])
+    expect(data.dark && selected == [true])
+    set(ask: ["title": "Second", "text": "", "option": "Also"])
+    expect(modalTitle.text == "Second" && selected == [false])
+}
+
+test "a field answers with its text and an empty one keeps the question open" {
+    set(ask: ["text": "Name?", "field": ["placeholder": "Name", "limit": 12, "text": ""]])
+    handle("appear")
+    tap("primary")
+    expectCall("ui.done", count: 0)
+    set(fieldText: "Casey")
+    tap("primary")
+    expectCall("ui.done", args: [["action": "confirm", "selected": [], "fieldText": "Casey", "fieldEntities": []]])
+}
+
+test "a table draws the rows of the record and gives each its own height" {
+    set(width: 480, ask: ["text": "Pay?", "width": 440, "tableTitleColor": nil, "table": [["title": "Fee", "titleLines": 1, "value": "A long value that must wrap on narrow screens", "badge": "-10%", "badgeColor": "#f35b2380", "currency": "TON"]]])
+    handle("appear")
+    expect(data.tableInk == "text")
+    expect(tableRow(data.table[0]).reserve > 41)
+    expect(tableRow(data.table[0]).badgeBg == "#f35b2380@=0.2")
+    expect(element("row.0").frame.height > 0 && element("row.0").frame.height < 65)
+    set(width: 200)
+    expect(element("row.0").frame.height > 65)
+    set(width: 300, ask: ["text": "Pay?", "table": [["title": "Fee", "value": "10"], ["title": "A much longer title of a row", "titleLines": 1, "value": "10"]]])
+    expect(element("row.1").frame.height == element("row.0").frame.height)
+    expect(element("row.1").frame.y == element("row.0").frame.y + element("row.0").frame.height)
+    expect(tableColumn(data.table, 300) == 180 && tableColumn(data.table, 900) > 180)
+    expect(element("table").exists)
+    set(ask: ["text": "Pay?", "table": []])
+    expect(!element("table").exists)
+}
+
+test "only the four words and hex numbers colour a table" {
+    expect(tableInk("red") == "red" && tableInk("#0a84ff") == "#0a84ff" && tableInk("#0a84ff80") == "#0a84ff80")
+    expect(tableInk("#12") == nil && tableInk("purple") == nil && tableInk(nil) == nil)
+    expect(rowLines(400) == 100 && rowLines(-3) == 0 && rowLines(nil) == 0)
 }
 
 test "Return leaves a question alone that needs a press" {
@@ -256,4 +352,110 @@ test "the footer field's emoji button opens the picker at itself" {
         "richField": ["text": "", "entities": [], "placeholder": "", "placeholderKey": nil, "limit": 70, "transforms": false, "emoji": true]])
     tap("footer1Field.emoji")
     expectCall("ui.insertEmoji", args: ["footer1Field", "footer1Field.emoji", true], count: 1)
+}
+
+test "row spoken text fixtures 1" {
+    expect(rowSpoken("", "") == "")
+    expect(rowSpoken("", " ") == " ")
+    expect(rowSpoken("", "Fee") == "Fee")
+    expect(rowSpoken("", "Комиссия") == "Комиссия")
+    expect(rowSpoken("", "رسوم الخدمة") == "رسوم الخدمة")
+    expect(rowSpoken("", "😀👨‍👩‍👧") == "😀👨‍👩‍👧")
+    expect(rowSpoken("", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("", "a: b") == "a: b")
+    expect(rowSpoken("", "line\nbreak") == "line\nbreak")
+    expect(rowSpoken("", "é") == "é")
+    expect(rowSpoken(" ", "") == " ")
+    expect(rowSpoken(" ", " ") == " :  ")
+    expect(rowSpoken(" ", "Fee") == " : Fee")
+    expect(rowSpoken(" ", "Комиссия") == " : Комиссия")
+    expect(rowSpoken(" ", "رسوم الخدمة") == " : رسوم الخدمة")
+    expect(rowSpoken(" ", "😀👨‍👩‍👧") == " : 😀👨‍👩‍👧")
+    expect(rowSpoken(" ", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == " : Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken(" ", "a: b") == " : a: b")
+    expect(rowSpoken(" ", "line\nbreak") == " : line\nbreak")
+    expect(rowSpoken(" ", "é") == " : é")
+    expect(rowSpoken("Fee", "") == "Fee")
+    expect(rowSpoken("Fee", " ") == "Fee:  ")
+    expect(rowSpoken("Fee", "Fee") == "Fee: Fee")
+    expect(rowSpoken("Fee", "Комиссия") == "Fee: Комиссия")
+    expect(rowSpoken("Fee", "رسوم الخدمة") == "Fee: رسوم الخدمة")
+    expect(rowSpoken("Fee", "😀👨‍👩‍👧") == "Fee: 😀👨‍👩‍👧")
+    expect(rowSpoken("Fee", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "Fee: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("Fee", "a: b") == "Fee: a: b")
+    expect(rowSpoken("Fee", "line\nbreak") == "Fee: line\nbreak")
+    expect(rowSpoken("Fee", "é") == "Fee: é")
+    expect(rowSpoken("Комиссия", "") == "Комиссия")
+    expect(rowSpoken("Комиссия", " ") == "Комиссия:  ")
+    expect(rowSpoken("Комиссия", "Fee") == "Комиссия: Fee")
+    expect(rowSpoken("Комиссия", "Комиссия") == "Комиссия: Комиссия")
+    expect(rowSpoken("Комиссия", "رسوم الخدمة") == "Комиссия: رسوم الخدمة")
+    expect(rowSpoken("Комиссия", "😀👨‍👩‍👧") == "Комиссия: 😀👨‍👩‍👧")
+    expect(rowSpoken("Комиссия", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "Комиссия: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("Комиссия", "a: b") == "Комиссия: a: b")
+    expect(rowSpoken("Комиссия", "line\nbreak") == "Комиссия: line\nbreak")
+    expect(rowSpoken("Комиссия", "é") == "Комиссия: é")
+    expect(rowSpoken("رسوم الخدمة", "") == "رسوم الخدمة")
+    expect(rowSpoken("رسوم الخدمة", " ") == "رسوم الخدمة:  ")
+    expect(rowSpoken("رسوم الخدمة", "Fee") == "رسوم الخدمة: Fee")
+    expect(rowSpoken("رسوم الخدمة", "Комиссия") == "رسوم الخدمة: Комиссия")
+    expect(rowSpoken("رسوم الخدمة", "رسوم الخدمة") == "رسوم الخدمة: رسوم الخدمة")
+    expect(rowSpoken("رسوم الخدمة", "😀👨‍👩‍👧") == "رسوم الخدمة: 😀👨‍👩‍👧")
+    expect(rowSpoken("رسوم الخدمة", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "رسوم الخدمة: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("رسوم الخدمة", "a: b") == "رسوم الخدمة: a: b")
+    expect(rowSpoken("رسوم الخدمة", "line\nbreak") == "رسوم الخدمة: line\nbreak")
+    expect(rowSpoken("رسوم الخدمة", "é") == "رسوم الخدمة: é")
+}
+
+test "row spoken text fixtures 2" {
+    expect(rowSpoken("😀👨‍👩‍👧", "") == "😀👨‍👩‍👧")
+    expect(rowSpoken("😀👨‍👩‍👧", " ") == "😀👨‍👩‍👧:  ")
+    expect(rowSpoken("😀👨‍👩‍👧", "Fee") == "😀👨‍👩‍👧: Fee")
+    expect(rowSpoken("😀👨‍👩‍👧", "Комиссия") == "😀👨‍👩‍👧: Комиссия")
+    expect(rowSpoken("😀👨‍👩‍👧", "رسوم الخدمة") == "😀👨‍👩‍👧: رسوم الخدمة")
+    expect(rowSpoken("😀👨‍👩‍👧", "😀👨‍👩‍👧") == "😀👨‍👩‍👧: 😀👨‍👩‍👧")
+    expect(rowSpoken("😀👨‍👩‍👧", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "😀👨‍👩‍👧: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("😀👨‍👩‍👧", "a: b") == "😀👨‍👩‍👧: a: b")
+    expect(rowSpoken("😀👨‍👩‍👧", "line\nbreak") == "😀👨‍👩‍👧: line\nbreak")
+    expect(rowSpoken("😀👨‍👩‍👧", "é") == "😀👨‍👩‍👧: é")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", " ") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum :  ")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "Fee") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : Fee")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "Комиссия") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : Комиссия")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "رسوم الخدمة") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : رسوم الخدمة")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "😀👨‍👩‍👧") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : 😀👨‍👩‍👧")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "a: b") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : a: b")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "line\nbreak") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : line\nbreak")
+    expect(rowSpoken("Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ", "é") == "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum : é")
+    expect(rowSpoken("a: b", "") == "a: b")
+    expect(rowSpoken("a: b", " ") == "a: b:  ")
+    expect(rowSpoken("a: b", "Fee") == "a: b: Fee")
+    expect(rowSpoken("a: b", "Комиссия") == "a: b: Комиссия")
+    expect(rowSpoken("a: b", "رسوم الخدمة") == "a: b: رسوم الخدمة")
+    expect(rowSpoken("a: b", "😀👨‍👩‍👧") == "a: b: 😀👨‍👩‍👧")
+    expect(rowSpoken("a: b", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "a: b: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("a: b", "a: b") == "a: b: a: b")
+    expect(rowSpoken("a: b", "line\nbreak") == "a: b: line\nbreak")
+    expect(rowSpoken("a: b", "é") == "a: b: é")
+    expect(rowSpoken("line\nbreak", "") == "line\nbreak")
+    expect(rowSpoken("line\nbreak", " ") == "line\nbreak:  ")
+    expect(rowSpoken("line\nbreak", "Fee") == "line\nbreak: Fee")
+    expect(rowSpoken("line\nbreak", "Комиссия") == "line\nbreak: Комиссия")
+    expect(rowSpoken("line\nbreak", "رسوم الخدمة") == "line\nbreak: رسوم الخدمة")
+    expect(rowSpoken("line\nbreak", "😀👨‍👩‍👧") == "line\nbreak: 😀👨‍👩‍👧")
+    expect(rowSpoken("line\nbreak", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "line\nbreak: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("line\nbreak", "a: b") == "line\nbreak: a: b")
+    expect(rowSpoken("line\nbreak", "line\nbreak") == "line\nbreak: line\nbreak")
+    expect(rowSpoken("line\nbreak", "é") == "line\nbreak: é")
+    expect(rowSpoken("é", "") == "é")
+    expect(rowSpoken("é", " ") == "é:  ")
+    expect(rowSpoken("é", "Fee") == "é: Fee")
+    expect(rowSpoken("é", "Комиссия") == "é: Комиссия")
+    expect(rowSpoken("é", "رسوم الخدمة") == "é: رسوم الخدمة")
+    expect(rowSpoken("é", "😀👨‍👩‍👧") == "é: 😀👨‍👩‍👧")
+    expect(rowSpoken("é", "Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ") == "é: Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum Lorem ipsum ")
+    expect(rowSpoken("é", "a: b") == "é: a: b")
+    expect(rowSpoken("é", "line\nbreak") == "é: line\nbreak")
+    expect(rowSpoken("é", "é") == "é: é")
 }

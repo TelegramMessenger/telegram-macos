@@ -66,13 +66,14 @@ func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: Engi
 }
 
 public final class GiftSaleRequest: LoomScreenLibrary, LoomPageBackend {
+    public typealias Confirmation = (CurrencyAmount) -> (spec: Value, question: LoomQuestion)
     private let gift: StarGift.UniqueGift
     private let reference: StarGiftReference
     private let profile: ProfileGiftsContext?
     private let refresh: () -> Void
-    public let confirmation: ((CurrencyAmount) -> ModalAlertData)?
+    public let confirmation: Confirmation?
 
-    init(gift: StarGift.UniqueGift, reference: StarGiftReference, profile: ProfileGiftsContext?, refresh: @escaping () -> Void, confirmation: ((CurrencyAmount) -> ModalAlertData)?) {
+    init(gift: StarGift.UniqueGift, reference: StarGiftReference, profile: ProfileGiftsContext?, refresh: @escaping () -> Void, confirmation: Confirmation?) {
         (self.gift, self.reference, self.profile, self.refresh, self.confirmation) = (gift, reference, profile, refresh, confirmation)
     }
 

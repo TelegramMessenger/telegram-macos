@@ -15,7 +15,7 @@ extension Window: DocumentWindow, DialogWindow, CallWindow, FirstMouseWindow, Ma
         setFrame(frame, display: true)
         if let window { order(.below, relativeTo: window.windowNumber) } else { makeKeyAndOrderFront(nil) }
     }
-    public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { claimWindowDragHit(for: view, atLocal: point, within: rect) }
+    public func claimsDrag(_ view: any LoomPageView, at point: CGPoint, within rect: CGRect) -> Bool { claimWindowDragHit(for: view, atLocal: point, within: rect) }
 }
 
 extension PassThroughWindow: FloatingOverlayWindow {}
@@ -167,11 +167,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
-
-    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) {
-        guard let layer = view.attachmentLayer(id: id) else { return }
-        Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(layer.bounds.width), height: Double(layer.bounds.height)))
-    }
 
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
         view.hostAccessibilityActions = [

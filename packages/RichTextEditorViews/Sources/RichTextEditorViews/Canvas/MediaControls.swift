@@ -21,6 +21,7 @@ public struct MediaControlsContext: Equatable {
 struct HostedMediaControls {
     let view: LoomHost
     let context: MediaControlsContext
+    var owner: AnyObject?
 
     func matchesLayout(kind: MediaControlsKind, size: CGSize, tiles: [CGRect]) -> Bool {
         guard context.kind == kind, Int(context.areaSize.width) == Int(size.width),

@@ -265,7 +265,7 @@ final class ChatInputAttachModel {
         let region = morphRegion
         guard let anchor = region?.view ?? icon.menuView,
               let event = icon.pressEvent(rect: region?.rect ?? anchor.bounds, acceptsClick: acceptsCurrentClick) else { return }
-        if Platform.current.glass.enabled, icon.menuView?.element(id: "glass.attach") != nil {
+        if Platform.current.glass.enabled, icon.menuView?.pageRect(id: "glass.attach") != nil {
             menu.options.glassAnchor = "glass.attach"
             menu.options.bottomAnchor = true
         }

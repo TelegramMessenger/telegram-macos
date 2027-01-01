@@ -273,7 +273,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func dimControls(alpha: CGFloat, for owner: ObjectIdentifier) {}
     public func hideSheets() {}
     public func place(_ frame: CGRect, below window: LoomHostWindow?) { setFrame(frame, display: true) }
-    public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
+    public func claimsDrag(_ view: any LoomPageView, at point: CGPoint, within rect: CGRect) -> Bool { false }
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
         track(isShown ? .raised : .changed)
@@ -661,7 +661,6 @@ final class PortableHosts: HostProvider {
 
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {}
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool) { host.hostView?.preventsCapture = enabled }
-    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool) { view.protectFromCapture(element: id, enabled) }
     func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) { view.clipsContent(false) }
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) {}
     func dropAppearAnimations(_ view: LoomView) { view.dropAppearAnimations() }

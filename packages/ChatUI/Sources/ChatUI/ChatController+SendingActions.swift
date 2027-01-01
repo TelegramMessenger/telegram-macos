@@ -313,13 +313,13 @@ extension ChatController {
                         let deferredSendAction = ci.captureDeferredSendAction()
                         let fallback = secretChatRichTextFallback(from: outgoing)
                         let spec = ChatSendPresentation.output("secretRichText", fields: ["hasPlainText": .bool(fallback != nil)])
-                        ChatSendPresentation.present(spec, in: context, completion: { _ in
-                            guard let fallback else { return }
+                        ChatSendPresentation.present(spec, in: context) { answer in
+                            guard answer.ok, let fallback else { return }
                             ci.storePendingRichTextDraft?()
                             guard deferredSendAction.takeIfCurrent(onInvalidated: { submission?.discard() }) else { return }
                             let attributes = fallback.entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: fallback.entities)]
                             applyRichDraft(nil, nil, text: fallback.text, attributes: attributes)
-                        })
+                        }
                         return
                     }
                     let attributes: [EngineMessage.Attribute] = [RichTextMessageAttribute(instantPage: draft, fullInstantPage: nil)]
@@ -404,7 +404,7 @@ extension ChatController {
                                                             for index in 0 ... (hasText ? 1 : 0) { resultGroup?.complete(index: index, result: .rejected) }
                                                             let alertPresentation = forwardingContext.beginPresentation()
                                                             ChatSendPresentation.present(ChatSendPresentation.output("forwardPermission", fields: ["errors": .list(errors.map(Value.string))]),
-                                                                                         in: context, onDeinit: { alertPresentation.end() })
+                                                                                         in: context, closed: { alertPresentation.end() })
                                                             return .complete()
                                                         }
                                                         startSending(hasText || !messages.isEmpty)
@@ -1123,7 +1123,7 @@ extension ChatInteraction {
                 if isLost { RefusedEdits.shared.forget(submitted, in: engine) }
                 guard let isOpen = isLost ? false : RefusedEdits.shared.refuse(submitted, stored: stored), let window else { return }
                 if isOpen, let spec = ChatSendPresentation.output("editFailed") {
-                    showModalAlert(for: window, data: LoomAsk.data(spec, appName: appName, images: nil), completion: { _ in })
+                    LoomAppUI.ask(spec: spec, for: window)
                 } else {
                     LoomAppUI.toast(L.unscoped.unknownError, for: window)
                 }

@@ -71,7 +71,7 @@ final class ModelPreviewPayloadTests: XCTestCase {
             done.fulfill()
         }
         wait(for: [done], timeout: 1)
-        XCTAssertFalse(ModelPreviewRemote.isEmbedded(in: Bundle(for: ModelPreviewPayloadTests.self)))
+        XCTAssertEqual(ModelPreviewRemote.isEmbedded(in: Bundle(for: ModelPreviewPayloadTests.self)), false)
     }
 }
 

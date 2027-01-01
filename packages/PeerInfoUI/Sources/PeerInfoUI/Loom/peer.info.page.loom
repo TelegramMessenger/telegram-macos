@@ -1076,7 +1076,7 @@ ZStack(alignment: .topLeading) {
                 for participant in sidebarMembers key participant.id {
                     ZStack {
                         ProfileSectionSurface(part: "section", height: memberRowHeight)
-                        SidebarMember(row: participant, facts: memberFacts)
+                        SidebarMember(row: participant, facts: memberFacts, reduced: env.reduceMotion)
                     }.frame(height: memberRowHeight).fillWidth()
                 }
             }

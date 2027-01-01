@@ -294,16 +294,7 @@ extension NewsPostRowItem {
         let chips: [Value] = reactions.map { chip, prepared in
             var fields = prepared
             fields["concealed"] = .bool(state.concealedReaction == chip.id)
-            switch chip.reaction {
-            case .builtin:
-                if let icon = icons[chip.id] {
-                    fields["file"] = .string(icon)
-                }
-            case let .custom(fileId):
-                fields["file"] = .string(icons[chip.id] ?? "emoji:\(fileId)")
-            case .stars:
-                break
-            }
+            if let icon = icons[chip.id] { fields["file"] = .string(icon) }
             return .record(LoomRecord(fields))
         }
         return .record([

@@ -20,13 +20,15 @@ protocol PasscodeLockSession: LoomScreenLibrary {
 extension PasscodeLockSession {
     func ask(_ text: String, erase: String? = nil, confirmed: @escaping () -> Void = {}) {
         guard let window = screen?.window else { return }
-        var data = ModalAlertData(title: appName, info: text)
-        if let erase { (data.ok, data.mode, data.isDestructive, data.needsPress, data.usesExactWidePrimaryActionWidth) = (erase, .confirm(text: L.alert.cancel, isThird: false), true, true, true) }
+        let question = LoomQuestion(style: .alert.overlaid)
         dismissQuestion?()
-        dismissQuestion = showDismissableModalAlert(for: window, data: data, completion: { [weak self] _ in
+        dismissQuestion = question.dismiss
+        LoomAppUI.ask(spec: ["title": .string(appName), "text": .string(text), "ok": .optionalString(erase), "single": .bool(erase == nil),
+                             "destructive": .bool(erase != nil), "needsPress": .bool(erase != nil), "exactWidePrimary": .bool(erase != nil)], question: question, for: window) { [weak self] answer in
+            guard answer.ok else { return }
             self?.dismissQuestion = nil
             confirmed()
-        }, style: .alert.overlaid)
+        }
     }
 }
 

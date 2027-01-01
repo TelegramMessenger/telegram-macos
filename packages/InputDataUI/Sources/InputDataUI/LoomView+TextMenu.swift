@@ -27,11 +27,11 @@ public extension TextViewFormattedDateData {
     }
 }
 
-public extension LoomView {
-    func showTextMenu(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }) {
+public extension LoomPageView {
+    func showTextMenu(_ request: LoomTextMenu, nativeLink: (Any) -> Any = { $0 }, copyAttributed: LoomAttributedTextCopier? = nil) {
         guard let event = request.event.platformEvent else { return }
         let executor = LinkHooks.executor
-        let (text, attributed, copyAttributed) = (request.text, request.attributedText, copyAttributedText)
+        let (text, attributed) = (request.text, request.attributedText)
         let link = request.linkValue.map(nativeLink)
         let resolved = link.flatMap { executor?.resolveLink($0) ?? ($0 as? String) ?? ($0 as? LoomMarkdownLink)?.target }
         let title = link.map { executor?.copyTitle(of: $0, text: request.linkText ?? "") ?? localizedString("Text.Copy") }
@@ -46,7 +46,9 @@ public extension LoomView {
             else { LoomView.copyTextToPasteboard(text) }
         }
     }
+}
 
+public extension LoomView {
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
         if LinkHooks.executor?.copyAttributedString(NSAttributedString(string: text)) != true { copyPlainText(text) }

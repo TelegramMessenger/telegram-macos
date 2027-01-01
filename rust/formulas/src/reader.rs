@@ -798,7 +798,9 @@ impl<'a> Reader<'a> {
                         _ => {}
                     }
                 }
-                let is_drawn = self.keeps_spaces || sorts_within(cluster, '\u{410}', '\u{44F}');
+                let is_drawn = self.keeps_spaces
+                    || sorts_within(cluster, '\u{410}', '\u{44F}')
+                    || cluster.parse::<char>().is_ok_and(is_visible);
                 is_drawn.then(|| Atom::new(Kind::Ordinary, text))
             }
         }
@@ -1234,6 +1236,16 @@ impl<'a> Reader<'a> {
         self.formula.tables.push(table);
         Atom::new(Kind::Table, Content::Table(id))
     }
+}
+
+fn is_visible(character: char) -> bool {
+    !(character.is_whitespace()
+        || character.is_control()
+        || matches!(
+            character,
+            '\u{AD}' | '\u{61C}' | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}'
+                | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFF9}'..='\u{FFFD}' | '\u{E0000}'..='\u{E0FFF}'
+        ))
 }
 
 fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {

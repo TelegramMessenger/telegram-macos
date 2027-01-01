@@ -9,3 +9,32 @@ test "the live account controls the Premium offer" {
     set(premium: true)
     expect(!element("premium").exists)
 }
+
+test "recommendations place verification before the name and the emoji status after it" {
+    set(data: ["channels": [["id": "101", "title": "Mountain Weather", "avatar": "", "subscribers": 12400,
+        "nameMarks": ["verificationIconId": "700", "emojiStatusId": "9007199254740993", "isVerified": true]]]])
+    expect(element("101.verification.frames").frame.width == 16)
+    expect(element("101.status.frames").frame.width == 34)
+    expect(element("101.verification.frames").frame.x < element("101.status.frames").frame.x)
+    expect(element("101.status.icon").exists)
+    tap("101")
+    expectCall("ui.publish", args: ["101"], count: 1)
+
+    set(data: ["channels": [[...data.channels[0], "nameMarks": ["emojiStatusId": "9007199254740993", "isScam": true]]]])
+    expect(!element("101.verification.frames").exists && !element("101.status.frames").exists)
+    expect(element("101.status.icon").exists)
+}
+
+test "recommendation status plays twice at the normal tint and stays still in Lite Mode" {
+    set(data: ["channels": [["nameMarks": ["verificationIconId": "700", "emojiStatusId": "9007199254740993", "emojiStatusGiftColor": 1122867]]]])
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).left.source == "frames:status.700:once:count=2:end=first:tint")
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).right.source == "frames:status.9007199254740993:once:count=2:end=first:tint")
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).right.tint == "accent")
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).right.gift == "#112233")
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).right.playing)
+    expect(recommendationNameMarks(data.channels[0].nameMarks, true).right.source == "frames:status.9007199254740993:still:tint")
+    set(data: ["channels": [["nameMarks": [...data.channels[0].nameMarks, "liteEmoji": true]]]])
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).left.source == "frames:status.700:still:tint")
+    expect(recommendationNameMarks(data.channels[0].nameMarks, false).right.source == "frames:status.9007199254740993:still:tint")
+    expect(!recommendationNameMarks(data.channels[0].nameMarks, false).right.playing)
+}

@@ -133,7 +133,7 @@ private final class WalletPeerBalanceFlight {
 public func showWalletPeerBalance(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer, morphSource: (() -> LoomHost?)? = nil, analyticsContext: AnalyticsContext) {
     let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     guard let base = (context as? LoomUIContextProviding)?.loomUI else { return }
-    let card = WalletCardSession(account: context.account)
+    let card = WalletCardSession()
     let media = WalletCardMedia(card: card, context: context, wallet: walletContext, peer: peer)
     let libraries = LoomLibraries.walletNavigation(context: context, wallet: walletContext, peer: peer, media: media)
     let id = "wallet.peerBalance"

@@ -568,7 +568,7 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertEqual(chat.ids, [1, 2, 3])
         let player = APSingleResourceController(context: chat.context, wrapper: APSingleWrapper(resource: LocalFileMediaResource(fileId: 1), name: nil, performer: nil, duration: nil, id: 1), streamable: false), page = try XCTUnwrap(InstantVideoPIP(player, context: chat.context).loadPage()), film = page.view, content = try XCTUnwrap(chat.window.contentHost)
-        film.frame = content.bounds; content.attachSlot(film, below: nil); page.handle("show", [.bool(false)]); page.loomView?.updateNow()
+        film.frame = content.bounds; content.attachSlot(film, below: nil); page.handle("show", [.bool(false)]); page.platformView?.updateNow()
         XCTAssertEqual([CGPoint(x: 480, y: 230), CGPoint(x: 100, y: 500)].map { chat.window.host(at: film.convert($0, to: nil))?.isWithin(film) }, [true, false])
     }
 

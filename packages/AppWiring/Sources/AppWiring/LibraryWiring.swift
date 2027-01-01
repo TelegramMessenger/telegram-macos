@@ -603,7 +603,8 @@ public enum AppLibrary {
             guard args.count == 3, let amount = args[1].asInt, amount > 0, args[2] == "stars" || args[2] == "ton",
                   let sale: GiftSaleRequest = call.ownerScreen?.hostObject("giftSale"), let confirmation = sale.confirmation else { return }
             let price = CurrencyAmount(amount: .init(value: Int64(amount), nanos: 0), currency: args[2] == "ton" ? .ton : .stars)
-            showModalAlert(for: window(call) ?? context.window, data: confirmation(price), completion: { _ in call.send(args[0].text, [args[1], args[2]]) })
+            let (spec, question) = confirmation(price)
+            LoomAppUI.ask(spec: spec, question: question, for: window(call) ?? context.window) { if $0.ok { call.send(args[0].text, [args[1], args[2]]) } }
         }
         accountAction("navigate.support") { context, _, _ in
             _ = pendingToast(context.engine.peers.supportPeerId() |> take(1), for: context.window).start(next: { peerId in

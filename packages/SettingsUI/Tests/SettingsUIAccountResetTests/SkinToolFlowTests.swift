@@ -219,6 +219,33 @@ final class SkinToolFlowTests: XCTestCase {
         }
     }
 
+    func testTheFirstStartAfterAnUpdateShowsTheSkinOfTheLastOne() throws {
+        let savedStamp = TelegramSkins.launchStamp
+        defer { TelegramSkins.launchStamp = savedStamp }
+        let signer = LoomOverrideSigner { Data(repeating: 7, count: LoomOverrideSigner.keyLength) }
+        func started(build: Int, _ compiler: LoomCompilerClient) -> TelegramSkins {
+            TelegramSkins.launchStamp = { "build \(build)" }
+            let skins = TelegramSkins()
+            (skins.build, skins.compiler) = (build, compiler)
+            skins.install(LoomScreenResolver(directory: root.appendingPathComponent(profile, isDirectory: true), prelude: LoomPrelude.telegram, signer: signer))
+            return skins
+        }
+        let before = started(build: 1, skins.compiler), chosen = expectation(description: "chosen")
+        defer { before.launchFolder.map { try? FileManager.default.removeItem(at: $0) } }
+        before.load("tdesktop") { XCTAssertNil($0); chosen.fulfill() }
+        wait(for: [chosen], timeout: 60)
+        before.queue.sync {}
+        LoomScreenResolver.activeSkin = nil
+
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let refuse = { () -> Result<Data, IsolatedFailureCode> in gate.wait(); gate.signal(); return .failure(.cancelled) }
+        let busy = HeadlessIsolatedHelpers.service(.loomCompile) { _, _ in refuse() }
+        let after = started(build: 2, LoomCompilerClient { busy })
+        XCTAssertTrue(after.launch())
+        XCTAssertEqual(after.selected?.manifest.id, "tdesktop")
+    }
+
     func testLocalProjectAcceptsLiveEditsAndFallsBackToBuiltInOnDelete() throws {
         XCTAssertNil(loaded("builtin", action: "create", name: "Paper"))
         let skin = try XCTUnwrap(skins.selected), folder = try XCTUnwrap(skins.folder)

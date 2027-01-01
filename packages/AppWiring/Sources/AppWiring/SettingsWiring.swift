@@ -3,7 +3,6 @@ import ChatUI
 import FeatureNavigation
 import FeatureScreensUI
 import PeerInfoUI
-import PlatformServices
 import SettingsUI
 import TelegramContext
 import TelegramEngineBackend
@@ -12,7 +11,6 @@ import TelegramTheme
 extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 
 func installSettings() {
-    SettingsHooks.themePreviewPNG = { Platform.current.pngData(AppTheme.preview($0, wallpaper: $1, backgroundMode: $2)) }
     AppActions.register(.chatPreview) { ChatLoomAppearancePreview(context: $0, layout: $1) }
     SettingsHooks.install()
     registerAvatarAppActions()

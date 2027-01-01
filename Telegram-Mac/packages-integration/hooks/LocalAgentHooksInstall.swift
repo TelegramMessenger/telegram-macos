@@ -45,16 +45,7 @@ import ChatExportUI
 import NewsUI
 import ApiCredentials
 
-private func localAgentResetInfo(_ info: String) -> ModalAlertData.RichText {
-    let target = "dictator-telegram-permissions"
-    let text = info + "\n\n[" + L.aiAssistant.setupStageOpenDictator + "](" + target + ")"
-    return ModalAlertData.RichText(markdown: text, emphasis: "semibold", link: { contents in
-        guard contents == target else { return nil }
-        return inAppLink.callback(target, { _ in
-            AIAssistantService.openHarness(section: "telegram")
-        })
-    })
-}
+private let dictatorPermissions = "dictator-telegram-permissions"
 
 private func awaitAgentPhotoUpload(_ update: Signal<UpdatePeerPhotoStatus, UploadPeerPhotoError>) -> Signal<Bool, NoError> {
     let completed = update |> filter { if case .complete = $0 { return true }; return false } |> take(1)
@@ -313,18 +304,20 @@ private func localAgentConfirm(_ context: any AccountContextProtocol, confirmati
     LocalAgentRemoteConfirmation.prompt(LocalAgentPendingConfirmation(confirmation, timeout: 170), show: { decide in
         Platform.current.application.activate(ignoringOtherApps: true)
         let info = [confirmation.text, confirmation.oneTime?.text, confirmation.reset?.text].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n")
-        var data = ModalAlertData(title: confirmation.title, info: info, ok: confirmation.actionTitle, mode: .confirm(text: L.alert.cancel, isThird: false))
-        if confirmation.reset != nil { data.richInfo = localAgentResetInfo(info) }
-        if let always = confirmation.always { data.options = [ModalAlertData.Option(string: always.label, isSelected: false)] }
+        var spec: LoomRecord = ["title": .string(confirmation.title), "text": .string(info), "ok": .string(confirmation.actionTitle)]
+        if confirmation.reset != nil {
+            spec["text"] = .string(info + "\n\n[" + L.aiAssistant.setupStageOpenDictator + "](" + dictatorPermissions + ")")
+            spec["rich"] = ["markdown": true, "emphasis": "semibold"]
+        }
+        spec["option"] = confirmation.always.map { .string($0.label) }
+        let question = LoomQuestion(link: { target in
+            guard target == dictatorPermissions else { return nil }
+            return inAppLink.callback(target, { _ in AIAssistantService.openHarness(section: "telegram") })
+        })
         let window = LoomDocumentModal.windowRedirect?(context.window) ?? context.window
         if confirmation.draft != nil { window.makeKeyAndOrderFront(nil) }
-        return showDismissableModalAlert(for: window, data: data, completion: { result in
-            decide(true, confirmation.always != nil && result.selected[0] == true)
-        }, cancel: {
-            decide(false, false)
-        }, onDeinit: {
-            decide(false, false)
-        })
+        LoomAppUI.ask(spec: .record(spec), question: question, for: window) { decide($0.ok, $0.checked) }
+        return question.dismiss
     }, completion: answer)
 }
 

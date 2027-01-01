@@ -28,7 +28,8 @@ public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
         case "widget.appicon": visibleDockIcons = []
         default:
             if theme.colors.parent.isMonochrome { MonochromeThemeIntroStore.markTried() }
-            (screen.media, screen.mediaMeasure) = (preview.media, preview.measure)
+            let configuration = preview.configuration
+            (screen.media, screen.mediaMeasure) = (configuration.media, configuration.mediaMeasure)
         }
     }
 

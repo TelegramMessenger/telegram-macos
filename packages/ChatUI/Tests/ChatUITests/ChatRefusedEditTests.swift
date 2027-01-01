@@ -737,11 +737,12 @@ extension ChatHistoryMediaModeTests {
         let (chat, requests) = try submitAnEdit()
         let environment = AlertsLoomScreens.environment
         AlertsLoomScreens.environment = { _ in chat.context.chatEnvironment }
-        let cover = presentModalAlert(for: chat.window, data: ModalAlertData(info: "cover"), completion: { _ in }, cancel: {}, onDeinit: nil, presentation: theme, takeNewData: nil)
+        let cover = LoomQuestion()
+        LoomAppUI.ask("cover", question: cover, for: chat.window)
         AlertsLoomScreens.environment = environment
         XCTAssertTrue(chatHasCoveringModal(chat.context))
         chat.refuseWithToast(requests)
-        cover?.close()
+        cover.dismiss()
         XCTAssertTrue(chat.reach { chat.edited == "typed for ten minutes" })
     }
 

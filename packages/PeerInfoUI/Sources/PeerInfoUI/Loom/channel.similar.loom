@@ -9,6 +9,7 @@ meta priority = "medium"
 import peers
 import ui
 import account
+import peerStatus from "telegram:peerStatus"
 
 state transparent = false
 state peerId = ""
@@ -21,6 +22,7 @@ state data = nil from peers.recommendedChannels(peerId)
 on open(id) { ui.publish(id) }
 
 func subscribersText(count) = replace(l10nPlural("PeerMedia.Status.Subscribers", count), str(count), formatCompactNumber(count))
+func recommendationNameMarks(facts, reduced) = peerStatus.rowBadges(facts, false, reduced || facts.liteEmoji == true, false)
 
 ScrollPage(role: transparent ? "plain" : "page") {
     VStack(spacing: 0) {
@@ -32,12 +34,12 @@ ScrollPage(role: transparent ? "plain" : "page") {
                 SimilarChannelList(transparent: transparent, themed: themed) {
                     List(spacing: 0) {
                         for channel, i in data.channels key channel.id {
+                            let marks = recommendationNameMarks(channel.nameMarks, env.reduceMotion)
                             PeerRow(id: channel.id, avatar: channel.avatar, title: channel.title == "" ? " " : channel.title,
-                                status: subscribersText(channel.subscribers), mark: channel.markWidth != nil ? "peerStatus:" + channel.id : "", markWidth: channel.markWidth ?? 16,
-                                leftMark: channel.verificationIcon ? "peerStatus:" + channel.id + ":left" : "", trust: channel.trust)
+                                status: subscribersText(channel.subscribers), nameMarks: marks)
                             ZStack(alignment: .bottomLeading) {
                                 if allSeparators || i < lastIndex {
-                                    RowSeparator(inset: !channel.verificationIcon ? 46 : 64)
+                                    RowSeparator(inset: (marks.left.width ?? 0) > 0 ? 64 : 46)
                                 }
                             }.frame(height: 1).fillWidth()
                         }

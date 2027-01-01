@@ -1,7 +1,6 @@
 import XCTest
 import UITestSupport
 @testable import InputDataUI
-import LoomCore
 import LoomUI
 import LoomTelegram
 import LoomCompiler

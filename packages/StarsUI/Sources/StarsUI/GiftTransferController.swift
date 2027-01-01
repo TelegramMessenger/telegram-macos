@@ -1,10 +1,10 @@
 import PlatformServices
 import AppAnalytics
 import Foundation
-import LoomUI
 import TelegramUtils
 import HiddenChats
 import InputDataUI
+import LoomCore
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
@@ -157,8 +157,10 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
     }
     return (title: L.gift.transferSendViaBlockchain, icon: "ton", action: {
         let presentation = analyticsContext.beginPresentation()
-        let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: TransferUniqueGiftHeader.header(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
-        showModalAlert(for: window, data: data, completion: { _ in
+        let spec: Value = ["text": .string(L.gift.withdrawText(gift.title + " #\(gift.number)")), "ok": .string(L.gift.withdrawProceed), "single": true, "table": giftAttributeRows(gift), "width": 340, "closeButton": true]
+        let question = LoomQuestion(header: TransferUniqueGiftHeader.region(gift: gift, toPeer: context.myPeer.map(EnginePeer.init), context: context))
+        LoomAppUI.ask(spec: spec, question: question, for: window, closed: { presentation.end() }) { choice in
+            guard choice.ok else { return }
             let withdrawal = { (password: String?) in
                 context.engine.payments.requestStarGiftWithdrawalUrl(reference: reference, password: password)
                 |> mapToSignal { URL(string: $0)?.scheme?.lowercased() == "https" ? .single($0) : .fail(.generic) }
@@ -185,7 +187,7 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
                     }
                 }, analyticsContext: analyticsContext, floodText: L.login.floodWait)
             }))
-        }, onDeinit: { presentation.end() })
+        }
     })
 }
 

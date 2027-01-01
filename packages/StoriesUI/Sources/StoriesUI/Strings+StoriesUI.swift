@@ -42,10 +42,6 @@ enum L {
         static var notConfirmed: String { Localization.translate(key: "Story.NotConfirmed", hash: 0xfa10c9c0db9466e3) }
     }
 
-    enum storyItem {
-        static var textShowMore: String { Localization.translate(key: "StoryItem.Text.ShowMore", hash: 0x310fc9dc7e3e9d7a) }
-    }
-
     enum storyMedia {
         static var albumContextMenuAddFolder: String { Localization.translate(key: "StoryMedia.Album.ContextMenu.AddFolder", hash: 0x623de69ced687a82) }
     }

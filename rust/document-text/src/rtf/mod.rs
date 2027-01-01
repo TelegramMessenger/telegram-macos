@@ -300,6 +300,13 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         font.and_then(|f| f.page).unwrap_or(self.page)
     }
 
+    fn is_trail(&self, b: u8) -> bool {
+        let Some(&lead) = self.pending.last() else { return false };
+        let mut letter = Vec::new();
+        self.page().decode(&[lead, b], &mut letter);
+        !String::from_utf8_lossy(&letter).contains(char::REPLACEMENT_CHARACTER)
+    }
+
     fn character(&mut self, b: u8) -> Result<(), Refused> {
         if matches!(self.state.dest, Destination::Skip | Destination::Shape) {
             return Ok(());
@@ -522,6 +529,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     b'~' => self.append(160)?,
                     b'_' => self.append(0x2011)?,
                     10 | 13 => self.newline()?,
+                    b'\\' | b'{' | b'}' if self.pair && self.is_trail(b) => self.character(b)?,
                     b'\\' | b'{' | b'}' => self.append(b.into())?,
                     _ => {}
                 }

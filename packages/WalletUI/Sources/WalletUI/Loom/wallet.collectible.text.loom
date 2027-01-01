@@ -12,7 +12,7 @@ func collectibleFont(family, size, weight) {
 func collectibleMeasure(string, family, size, weight, width, lineLimit) = text.measure(string, collectibleFont(family, size, weight), max(width, 0.000001), lineLimit ?? 0)
 
 func collectibleMeasureRuns(runs, family, width, lineLimit) =
-    text.measure(map(runs, run => ["text": run.text, "font": collectibleFont(family, run.size, run.weight)]), nil, max(width, 0.000001), lineLimit)[1]
+    text.measure(map(runs, run => ["text": run.text, "font": collectibleFont(family, run.size, run.weight)]), collectibleFont(family, runs[0].size, runs[0].weight), max(width, 0.000001), lineLimit)[1]
 
 func collectibleSerial(name) {
     let suffix = regexExtract(name, "#[0-9]+$")

@@ -1,5 +1,5 @@
 import Foundation
-import LoomCore
+import LoomApp
 import Colors
 
 public struct EditImageCanvasWeather: Codable, Equatable, EditImageCanvasBadgeAppearance {

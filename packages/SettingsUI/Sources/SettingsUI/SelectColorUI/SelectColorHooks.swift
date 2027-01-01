@@ -11,7 +11,7 @@ public protocol SelectColorGiftCards: AnyObject {
 }
 
 public enum SelectColorHooks {
-    public typealias BuyGiftHeader = (StarGift.UniqueGift, EnginePeer, any AccountContextProtocol, Bool, CurrencyAmount.Currency) -> ModalAlertData.LoomRegion
+    public typealias BuyGiftHeader = (StarGift.UniqueGift, EnginePeer, any AccountContextProtocol, Bool, CurrencyAmount.Currency) -> LoomAskRegion
 
     public static var makeGiftCards: ((any AccountContextProtocol, LoomImageSource?) -> any SelectColorGiftCards)!
     public static var makeBuyGiftHeader: BuyGiftHeader!

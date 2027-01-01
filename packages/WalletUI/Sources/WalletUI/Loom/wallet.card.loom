@@ -675,13 +675,15 @@ on cancelEdit() {
 
 func playSticker(id, grow) {
     let t = stickerOf(id)
-    if t != nil && !t.hidden && t.playable && !transfer && !reduceMotion && size[0] > 0 && count(filter(players, p => p.id == id)) == 0 {
+    if t != nil && !t.hidden && t.model != nil && !transfer && !reduceMotion && size[0] > 0 && count(filter(players, p => p.id == id)) == 0 {
         playerRun += 1
         let run = playerRun
-        players = players + [["id": id, "grow": grow, "side": stickerSide(t), "run": run]]
+        players = players + [["id": id, "grow": grow, "side": stickerSide(t), "run": run, "model": t.model, "loaded": false]]
         after(8) { emit("stickerPlayed", run) }
     }
 }
+
+on stickerLoaded(run) { players = map(players, p => p.run == run ? [...p, "loaded": true] : p) }
 
 on stickerPlayed(run) { players = filter(players, p => p.run != run) }
 
@@ -986,13 +988,30 @@ func hintPath(h) = "M0 0 L0 0 " + join(map(h.points, (p, i) => (i == 0 ? "M" : "
 
 func artSide() = 100
 func cutSide() = 160
-component StickerArt(t, side) {
-    Picture(name: "walletCardStickerArt:\(stickerArtInset()):\(t.id)").contentMode("stretch").frame(width: side, height: side * t.aspect).pixelSnap(false)
+component StickerArt(t, side, plays = true, reports = false) {
+    let player = plays ? playerOf(t) : nil
+    ZStack(alignment: .topLeading) {
+        Picture(name: "walletCardStickerArt:\(stickerArtInset()):\(t.id)").contentMode("stretch").frame(width: side, height: side * t.aspect).pixelSnap(false)
+            .opacity(player?.loaded == true ? 0 : 1)
+        if player != nil {
+            let inset = side * stickerArtInset()
+            StickerFrames(player, t, reports).anchor(.topLeading).scale(side / cutSide()).offset(x: inset, y: inset * t.aspect)
+        }
+    }.frame(width: side, height: side * t.aspect, alignment: .topLeading).pixelSnap(false)
+}
+component StickerFrames(player, t, reports) {
+    let run = player.run
+    let box = cutSide() * (1 - 2 * stickerArtInset())
+    Media("frames:\(player.model):once:end=last").frame(width: box, height: box * t.aspect).pixelSnap(false).accessibility(role: "none")
+        .onChange {
+            if reports && newValue.event == "load" { emit("stickerLoaded", run) }
+            if reports && newValue.event == "end" { emit("stickerPlayed", run) }
+        }
 }
 component StickerCut(t, shadow = false) {
     WalletCardStickerCutFrame(width: artSide(), height: artSide() * t.aspect, shadow: shadow) {
         ZStack(alignment: .topLeading) {
-            StickerArt(t, side: cutSide())
+            StickerArt(t, side: cutSide(), plays: shadow)
         }.frame(width: cutSide(), height: cutSide() * t.aspect, alignment: .topLeading).pixelSnap(false)
             .alphaMorphology(radius: scale > 1 ? 5 : 6, blur: scale > 1 ? 0.6 : 1.8, threshold: scale > 1 ? 0.8 : 0.75, softness: 0.4, color: "#FFFFFF")
             .anchor(.topLeading).scale(artSide() / cutSide())
@@ -1012,7 +1031,7 @@ component StickerPin(t) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             StickerCut(t, shadow: true)
-            StickerArt(t, side: artSide())
+            StickerArt(t, side: artSide(), reports: true)
             ZStack(alignment: .topLeading) {
                 StickerGloss(t).keyframes(opacity: [0, 1], duration: 0.4, curve: "linear")
             }.frame(width: artSide(), height: artSide() * t.aspect, alignment: .topLeading).pixelSnap(false).opacity(playerOf(t) != nil ? 0 : 1)
@@ -1058,11 +1077,6 @@ component Stickers() {
             StickerPin(t)
         }
         StickerHint()
-        for p in slice(players, 0, 64) key p.run {
-            if count(filter(stickers, t => t.id == p.id && !t.hidden && stickerSide(t) == p.side)) > 0 {
-                Media("walletCardPlayer:\(p.id)", state: ["run": p.run, "side": p.side, "inset": stickerArtInset()]).frame(width: p.side, height: p.side).pixelSnap(false).accessibility(role: "none").id("player-\(p.run)")
-            }
-        }
     }.hitThrough()
 }
 

@@ -47,9 +47,15 @@ public final class LoomMediaPlayerLayer: LoomSlotLayer {
 }
 
 public final class GifPreviewPlaybackLayer: LoomSlotLayer {
-    public let nativeContent: LoomHostLayer = SimpleLayer()
+    public let content = SimpleLayer()
+    public var nativeContent: LoomHostLayer { content }
     public let playsMedia = true
     public let playbackVisibleAncestorID: String?
+    public var startDelay: TimeInterval = 0.05
+    private let needsKeyWindow: Bool
+    private struct Shown { weak var layer: GifPreviewPlaybackLayer? }
+    private static var shown: [ObjectIdentifier: Shown] = [:]
+    private var shownIn: ObjectIdentifier?
     private let thumbnail = LoomImageLoad()
     private let account: Account
     private let reference: FileMediaReference
@@ -69,13 +75,27 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
     public private(set) var labEnqueuedFrames = 0
     #endif
 
-    public init(account: Account, reference: FileMediaReference, playbackVisibleAncestorID: String? = nil) {
+    public init(account: Account, reference: FileMediaReference, playbackVisibleAncestorID: String? = nil, needsKeyWindow: Bool = true) {
+        self.needsKeyWindow = needsKeyWindow
         (self.account, self.reference, self.playbackVisibleAncestorID) = (account, reference, playbackVisibleAncestorID)
         if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
         layer.addSublayer(thumbnail.layer)
     }
 
-    deinit { start?.cancel(); release?.cancel(); clock?.invalidate(); fetch.dispose(); movie?.display.layer.removeFromSuperlayer() }
+    deinit {
+        start?.cancel(); release?.cancel(); clock?.invalidate(); fetch.dispose(); movie?.display.layer.removeFromSuperlayer()
+        if let shownIn, Self.shown[shownIn]?.layer == nil { Self.shown[shownIn] = nil }
+    }
+
+    public func offerSnapshot(for host: LoomHostLayer) {
+        shownIn = ObjectIdentifier(host)
+        Self.shown[ObjectIdentifier(host)] = Shown(layer: self)
+    }
+
+    public static func snapshot(for host: LoomHostLayer?) -> LoomPixelImage? {
+        guard let host, let player = shown[ObjectIdentifier(host)]?.layer else { return nil }
+        return player.movie?.display.picture(filling: player.size) ?? player.thumbnail.image ?? player.thumbnailImage
+    }
 
     public func attached(to view: LoomHost?) {
         host = view as? PlatformHost
@@ -91,27 +111,32 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
         thumbnail.layer.frame = bounds
         movie?.display.layer.frame = bounds
         let arguments = TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: (reference.media.dimensions?.size ?? size).aspectFilled(size), boundingSize: size)
-        if !didRender {
+        if !didRender || !needsKeyWindow {
             thumbnail.display(chatMessageVideo(account: account, fileReference: reference, scale: scale, autoFetchFullSize: true), arguments: arguments, cached: cachedMedia(media: reference.media, arguments: arguments, scale: scale), clear: self.size == .zero, cacheImage: { [reference] result in
-                cacheMedia(result, media: reference.media, arguments: arguments, scale: System.backingScale)
+                cacheMedia(result, media: reference.media, arguments: arguments, scale: scale)
             })
         }
         if self.size == .zero { fetch.set(TelegramEngine(account: account).resources.fetch(reference: reference.resourceReference(reference.media.resource), userLocation: reference.userLocation, userContentType: reference.userContentType, statsCategory: .file).start()) }
         (self.size, self.scale) = (size, scale)
     }
 
+    public func fit(_ bounds: CGRect) {
+        (layer.frame, thumbnail.layer.frame) = (bounds, bounds)
+        movie?.display.layer.frame = bounds
+    }
+
     public func setPlayable(_ playable: Bool) {
         isPlayable = playable
-        if playable, host?.hostWindow?.isKeyWindow == true {
+        if playable, canPlay {
             guard clock == nil, start == nil else { return }
             let start = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.start = nil
-                guard self.isPlayable, let host = self.host, host.hostWindow?.isKeyWindow == true, !host.exposedBounds.isEmpty else { return }
+                guard self.isPlayable, self.canPlay, !self.needsKeyWindow || self.host?.exposedBounds.isEmpty == false else { return }
                 self.startMovie()
             }
             self.start = start
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: start)
+            if startDelay > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + startDelay, execute: start) } else { start.perform() }
         } else {
             start?.cancel(); start = nil; clock?.invalidate(); clock = nil
             playbackClock.pause()
@@ -127,12 +152,17 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
         }
     }
 
+    private var canPlay: Bool {
+        guard let window = host?.hostWindow else { return false }
+        return !needsKeyWindow || window.isKeyWindow
+    }
+
     private func startMovie() {
         release?.cancel(); release = nil
         if movie == nil {
             let display = takeSampleBufferLayer()
             display.video?.gravity = .resizeAspectFill
-            (display.layer.backgroundColor, display.layer.frame) = (PlatformColor.clear.cgColor, CGRect(origin: .zero, size: size))
+            (display.layer.backgroundColor, display.layer.frame) = (PlatformColor.clear.cgColor, thumbnail.layer.frame)
             layer.addSublayer(display.layer)
             let manager = SoftwareVideoLayerFrameManager(account: account, fileReference: reference, layerHolder: display)
             movie = (manager, display)

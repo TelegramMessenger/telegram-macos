@@ -18,6 +18,21 @@ final class MacVideoMediaTests: XCTestCase {
         XCTAssertEqual([preview.width, preview.height], [128, 96])
     }
 
+    func testAPlanarFrameHasAPicture() throws {
+        var pixels: CVPixelBuffer?, format: CMVideoFormatDescription?, sample: CMSampleBuffer?, timing = CMSampleTimingInfo.invalid
+        XCTAssertEqual(CVPixelBufferCreate(nil, 16, 8, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, nil, &pixels), kCVReturnSuccess)
+        let buffer = try XCTUnwrap(pixels)
+        XCTAssertEqual(CVPixelBufferLockBaseAddress(buffer, []), kCVReturnSuccess)
+        for (plane, value) in [235, 128].enumerated() { memset(try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(buffer, plane)), Int32(value), CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane)) }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        XCTAssertEqual(CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: buffer, formatDescriptionOut: &format), noErr)
+        XCTAssertEqual(CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: buffer, formatDescription: try XCTUnwrap(format), sampleTiming: &timing, sampleBufferOut: &sample), noErr)
+
+        let image = try XCTUnwrap(MacVideoMedia().image(fromSampleBuffer: try XCTUnwrap(sample)))
+        XCTAssertEqual([image.width, image.height], [16, 8])
+        for value in try XCTUnwrap(image.pixels).premultipliedRGBA.prefix(4) { XCTAssertEqual(Int(value), 255, accuracy: 3) }
+    }
+
     func testEveryFrameOfAWrittenFilmIsReadBackAtItsIndex() throws {
         let media = MacVideoMedia(), side = 64, count = 20
         func level(_ index: Int) -> UInt8 { UInt8(20 + index * 10) }

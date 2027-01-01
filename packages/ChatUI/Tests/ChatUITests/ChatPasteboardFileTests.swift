@@ -139,7 +139,7 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount(), window = UITestBootstrap.window(), provider = LoomAsk.presentProvider; context.playbackWindow = window
         setMimeTypesFileURL((0 ..< 5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }.appendingPathComponent("Resources/data/mime-types.txt")); applyMacEnglishStrings()
         var refusals = 0, shown = ""
-        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in refusals += 1; shown = LoomAsk.data(spec, appName: "", images: nil).richInfo?.text ?? "" }
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in refusals += 1; shown = LoomAsk.bounded(spec)["text"]?.text ?? "" }
         let picture = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         try Data([1]).write(to: picture)
         defer {

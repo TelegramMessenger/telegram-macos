@@ -14,13 +14,11 @@ private func confirmAttachBot(_ bot: AttachMenuBot, peer: EnginePeer, context: a
     let installBot = !bot.flags.contains(.notActivated) && bot.peer._asPeer().botInfo?.flags.contains(.canBeAddedToAttachMenu) == true
         && !bot.flags.contains(.showInAttachMenu)
     let spec = ChatPresentationDocument.actions.record("attachDisclaimer", ["install": .bool(installBot), "bot": .string(bot.shortName)])
-    let options: [ModalAlertData.Option] = [.init(string: spec?["option"]?.asString ?? "", isSelected: false, mandatory: true)]
-    let description = spec?["description"]?.asString.map { ModalAlertData.Description(string: $0, onlyWhenEnabled: false) }
-    let data = ModalAlertData(title: spec?["title"]?.asString ?? "", info: spec?["info"]?.asString ?? "", description: description,
-                              ok: spec?["ok"]?.asString ?? "", options: options)
     let confirmation = AnalyticsDecision(context: origin)
-    showModalAlert(for: context.window, data: data, completion: { _ in
+    LoomAppUI.ask(spec: .record(spec ?? [:]), for: context.window, closed: { confirmation.dismissed() }) { answer in
+        guard !answer.dismissed else { return }
         confirmation.resolve {
+            guard answer.ok else { return }
             let target = peer._asPeer()
             _ = origin.preservingPresentation(context.engine.messages.acceptAttachMenuBotDisclaimer(botId: peer.id)).start()
             context.sayIfRefused(installAttachMenuBot(context: context, peer: target, analyticsContext: origin), answered: {
@@ -32,11 +30,7 @@ private func confirmAttachBot(_ bot: AttachMenuBot, peer: EnginePeer, context: a
                 if fromMenu { open() }
             })
         }
-    }, cancel: {
-        confirmation.resolve {}
-    }, onDeinit: {
-        confirmation.dismissed()
-    })
+    }
 }
 
 private func presentAttachBot(_ bot: AttachMenuBot?, peer: EnginePeer, context: any AccountContextProtocol, origin: AnalyticsContext,

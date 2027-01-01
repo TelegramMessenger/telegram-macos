@@ -5,6 +5,7 @@ use telegram_characters::{is_number, joins_the_last};
 use super::{
     element::Look,
     is_name_byte, is_space,
+    list::Marker,
     style::{BOLD, ITALIC, PREFORMATTED, STRIKETHROUGH, UNDERLINE},
 };
 use crate::letters::{contains, is_alone, letter_at};
@@ -21,6 +22,8 @@ enum Property {
     Slant,
     Decoration,
     Space,
+    ListMarker,
+    ListStyle,
 }
 
 struct Declaration {
@@ -37,9 +40,10 @@ pub(super) struct Css {
 }
 
 impl Css {
-    pub fn apply(&mut self, css: &[u8], look: &mut Look) -> Option<bool> {
+    pub fn apply(&mut self, css: &[u8], look: &mut Look, marker: &mut Option<Marker>) -> (Option<bool>, bool) {
         self.read(css);
         let mut is_hidden = None;
+        let mut makes_marker = true;
         for is_important in [false, true] {
             for declaration in &self.declarations {
                 if declaration.is_important != is_important {
@@ -49,13 +53,31 @@ impl Css {
                 match declaration.property {
                     Property::Display if is_display(values) => {
                         is_hidden = Some(is_only(values, b"none"));
+                        makes_marker = words(values).any(|word| {
+                            matches!(word, b"list-item" | b"revert" | b"revert-layer")
+                                || contains(word, b"var(--")
+                                || contains(word, b"env(")
+                        });
                     }
                     Property::Display => {}
+                    Property::ListMarker => {
+                        if let Some(value) = only(values).and_then(Marker::from_css) {
+                            *marker = Some(value);
+                        }
+                    }
+                    Property::ListStyle => {
+                        let kind = words(values).filter(|word| *word != b"none").find_map(Marker::from_css);
+                        if let Some(value) =
+                            kind.or_else(|| words(values).any(|word| word == b"none").then_some(Marker::None))
+                        {
+                            *marker = Some(value);
+                        }
+                    }
                     property => restyle(look, property, values),
                 }
             }
         }
-        is_hidden
+        (is_hidden, makes_marker)
     }
 
     fn read(&mut self, css: &[u8]) {
@@ -166,6 +188,8 @@ fn property(name: &[u8]) -> Option<Property> {
         b"font-weight" => Property::Weight,
         b"font-style" => Property::Slant,
         b"text-decoration" | b"text-decoration-line" => Property::Decoration,
+        b"list-style-type" => Property::ListMarker,
+        b"list-style" => Property::ListStyle,
         b"white-space" | b"white-space-collapse" => Property::Space,
         _ => return None,
     })
@@ -223,7 +247,7 @@ fn space(values: &[u8]) -> Option<Option<bool>> {
 
 fn restyle(look: &mut Look, property: Property, values: &[u8]) {
     match property {
-        Property::Display => {}
+        Property::Display | Property::ListMarker | Property::ListStyle => {}
         Property::Font => {
             if let Some((is_bold, is_italic)) = font(values) {
                 look.set(BOLD, is_bold);

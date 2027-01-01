@@ -545,8 +545,7 @@ func buildChatMenuItems(
         actions["adWhat"] = {
             let link = L.chat.messageAdUrl
             let info = L.chat.messageMenuItemsSponsoredInfo.replacingOccurrences(of: "[url]", with: "[\(link)](\(link))")
-            let data = ModalAlertData(title: L.chat.messageSponsoredWhat, info: info, alignment: .leading, width: 400, showCloseButton: true)
-            showModalAlert(for: context.window, data: data, completion: { _ in })
+            LoomAppUI.ask(spec: ["title": .string(L.chat.messageSponsoredWhat), "text": .string(info), "single": true, "alignment": "left", "width": 400, "closeButton": true], for: context.window)
         }
         actions["hideAd"] = { WPLayout.hideAd(message.adAttribute, context: context, chatInteraction: chatInteraction) }
     } else if mode.customChatContents?.kind != .welcomeMessages {
@@ -710,7 +709,8 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         actions["blockAuthor"] = {
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
             ChatSendPresentation.present(spec, in: context) { answer in
-                let report: Signal<Bool, NoError> = answer.selected[0] == true ? context.engine.peers.reportRepliesMessage(messageId: messageId, deleteMessage: false, deleteHistory: false, reportSpam: true) |> map { _ -> Bool in } : .complete()
+                guard answer.ok else { return }
+                let report: Signal<Bool, NoError> = answer.checked ? context.engine.peers.reportRepliesMessage(messageId: messageId, deleteMessage: false, deleteHistory: false, reportSpam: true) |> map { _ -> Bool in } : .complete()
                 _ = data.chatInteraction.messageWait(report |> then(context.setBlocked(author.id)), on: messageId)?.start()
             }
         }
@@ -782,8 +782,8 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         }
         actions["stopPoll"] = { [weak chatInteraction] in
             let spec = messageMenuPresentation(["kind": .string("stopPoll"), "quiz": .bool(poll.isQuiz)])
-            ChatSendPresentation.present(spec, in: context) { [weak chatInteraction] _ in
-                chatInteraction?.closePoll(messageId)
+            ChatSendPresentation.present(spec, in: context) { [weak chatInteraction] answer in
+                if answer.ok { chatInteraction?.closePoll(messageId) }
             }
         }
         actions["pollStats"] = {
@@ -1163,8 +1163,8 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
             return
         }
         ChatSendPresentation.present(plan["spec"], in: context) { response in
-            let key = response.selected[0] == true ? "checked" : "unchecked"
-            guard case let .record(choice)? = plan[key] else { return }
+            let key = response.checked ? "checked" : "unchecked"
+            guard response.ok, case let .record(choice)? = plan[key] else { return }
             data.chatInteraction.updatePinned(messageId, unpin, choice["silent"] == .bool(true), choice["peerOnly"] == .bool(true))
         }
     }

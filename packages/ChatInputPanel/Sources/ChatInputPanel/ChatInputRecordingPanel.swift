@@ -14,12 +14,12 @@ public struct ChatDictationButtonOrigin {
 struct ChatRecordingConvertTooltip {
     private var isHovering = false
 
-    mutating func update(at location: CGPoint, in source: PlatformWindow, presenter: LoomView?) {
-        guard let presenter, let button = presenter.element(id: "transcribe"), let window = presenter.handlerWindow else {
+    mutating func update(at location: CGPoint, in source: PlatformWindow, presenter: (any LoomPageView)?) {
+        guard let presenter, let frame = presenter.pageRect(id: "transcribe"), let window = presenter.window as? HandlerWindow else {
             isHovering = false
             return
         }
-        let frame = presenter.rect(of: button), isInside = frame.contains(presenter.convert(window.point(location, from: source), from: nil))
+        let isInside = frame.contains(presenter.convert(window.point(location, from: source), from: nil))
         guard isInside != isHovering else { return }
         isHovering = isInside
         if isInside { LoomTooltip.show(at: .init(view: presenter, rect: frame), text: L.chat.inputDictationStart, alignment: .leading) }
@@ -293,7 +293,7 @@ final class ChatInputRecordingPanel {
     }
 
     private func overlayControlVisible(_ name: String) -> Bool {
-        guard let presenter = overlayScreen?.presenter, presenter.view.element(id: presenter.prefix + name) != nil,
+        guard let presenter = overlayScreen?.presenter, presenter.view.pageRect(id: presenter.prefix + name) != nil,
               case let .record(fades)? = overlayScreen?.value(of: "f"), case let .record(fade)? = fades[name == "transcribe" ? "tr" : name] else { return false }
         return (fade["o"]?.asDouble ?? 0) > 0
     }
@@ -397,7 +397,7 @@ final class ChatInputRecordingPanel {
         guard let overlayWindow = Hosts.current.overlayWindow(over: window, margin: 120) else { return }
         self.overlayWindow = overlayWindow
         if let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI {
-            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: CGRect(origin: .zero, size: overlayWindow.frame.size), state: [:]) {
+            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: CGRect(origin: .zero, size: overlayWindow.frame.size)) {
                 screen.view.layer?.masksToBounds = false
                 screen.presenter?.view.tracksPointerInActiveApp = self.isVideoRecorder
                 overlayWindow.show(screen.view)

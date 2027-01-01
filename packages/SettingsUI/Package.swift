@@ -86,6 +86,7 @@ package = Package(
                 .product(name: "LoomTelegram", package: "LoomTelegram"),
                 .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomNavigation", package: "Loom"),
                 .product(name: "LoomCompiler", package: "Loom"),
                 .product(name: "LoomTools", package: "Loom"), .product(name: "LoomUpdates", package: "LoomStore"),
                 .product(name: "LoomAssetClient", package: "Loom"),

@@ -130,7 +130,7 @@ final class SoftwareVideoLayerFrameManager {
         self.resetTimeline()
         if self.hasRendered {
             self.hasRendered = false
-            self.layerHolder.video?.flushAndRemoveImage()
+            self.layerHolder.removeImage()
             DispatchQueue.main.async { [weak self] in
                 self?.onFailure?()
             }

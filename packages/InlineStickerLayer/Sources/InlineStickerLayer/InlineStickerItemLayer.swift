@@ -9,10 +9,6 @@ import LoomApp; import LoomUI; import PlatformServices; import Colors
 import LoomCore
 import LottiePlayer
 import TelegramMediaResources
-#if SHARE
-import InlineStickersShare
-#else
-#endif
 
 public enum InlineStickerResourceState {
     private static let lock = NSLock()

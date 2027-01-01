@@ -11,17 +11,14 @@
           "avatar": "",
           "title": "Weather Bot",
           "users": 1200000,
-          "trust": "",
-          "verificationIcon": false
+          "nameMarks": {}
         },
         {
           "id": "b2",
           "user": true,
           "avatar": "",
           "title": "Translate",
-          "trust": "",
-          "verificationIcon": false,
-          "markWidth": 16
+          "nameMarks": {"isPremium": true}
         },
         {
           "id": "b3",
@@ -29,8 +26,7 @@
           "avatar": "",
           "title": "Music Finder",
           "users": 18000,
-          "trust": "",
-          "verificationIcon": false
+          "nameMarks": {}
         }
       ]
     },
@@ -52,16 +48,14 @@
               "avatar": "",
               "title": "Weather Bot",
               "users": 1200000,
-              "trust": "",
-              "verificationIcon": false
+              "nameMarks": {}
             },
             {
               "id": "b3",
               "user": true,
               "avatar": "",
               "title": "Music Finder",
-              "trust": "",
-              "verificationIcon": false
+              "nameMarks": {}
             }
           ]
         },
@@ -88,8 +82,7 @@
               "avatar": "",
               "title": "Weather Bot",
               "users": 1200000,
-              "trust": "",
-              "verificationIcon": false
+              "nameMarks": {}
             }
           ]
         },

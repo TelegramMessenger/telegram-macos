@@ -62,8 +62,10 @@ class ChatHistoryMessageItem: HostedRowItem {
                      isSelected: chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(message.id) }, fullDate: fullDate)
     }
 
+    func activateMedia() -> Bool { ChatLoomDrawnAudioLive.press(self) }
+
     override func accessibilityPerformPress() -> Bool {
-        (self as? ChatHistoryMessageRow)?.performSelectionPress() ?? super.accessibilityPerformPress()
+        chatInteraction.presentation.selectionState == nil && activateMedia() || (self as? ChatHistoryMessageRow)?.performSelectionPress() ?? super.accessibilityPerformPress()
     }
 
     override var menuAdditionView: Signal<PlatformWindow?, NoError> {

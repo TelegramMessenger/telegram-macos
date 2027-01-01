@@ -28,7 +28,6 @@ struct WalletCollectibleDetailsState: Equatable {
     }
     var card: Card?
     var backdropRevision: Int = 0
-    var heroModelShown: String?
     var heroDeparted: String?
     var themeRevision: Int = 0
     var backingScale: CGFloat?
@@ -56,9 +55,6 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     private(set) var artwork = WalletCollectibleArtwork()
     var colorCollectionGifts: [String: StarGift.Gift] = [:]
     weak var modal: LoomScreenModal?
-    private weak var giftModel: WalletCollectibleModelHost?
-    private var giftModelAddress: String?
-    private var artworkAddress: String?
     weak var lottiePlayer: WalletCollectibleLottieLayer?
 
     init?(_ arguments: LoomScreenArguments) {
@@ -131,7 +127,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
                     "minted": .bool(gift?.giftAddress != nil), "mintedFirst": .bool(context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false)),
                     "revision": .int(artwork.revision),
                     "hasBackdrop": .bool(artwork.styleSource != nil), "hasArt": .bool(artwork.art != nil),
-                    "modelAddress": state.heroModelShown.map(Value.string) ?? .null, "departedAddress": state.heroDeparted.map(Value.string) ?? .null,
+                    "model": .optionalString(artwork.model?.key), "departedAddress": state.heroDeparted.map(Value.string) ?? .null,
                     "hasPhoto": .bool(state.collectible.map { walletCollectibleWebFile($0.image) != nil } ?? false),
                     "style": ((try? LoomValueEncoder.encode(artwork.shades)) ?? .null), "contentFilter": ((try? LoomValueEncoder.encode(theme.contentFilter)) ?? .null),
                     "tradingRestricted": .bool(walletRestrictsTrading), "scale": .double(Double(scale)),
@@ -150,7 +146,6 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
             if $0.currentAddress != item.address {
                 $0.usernameInfo = nil
                 $0.assignedTitle = nil
-                $0.heroModelShown = nil
                 $0.heroDeparted = nil
             }
             $0.collectible = item
@@ -203,17 +198,12 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     private func fetchArtwork() {
         artworkDisposable.set(nil)
         artwork = WalletCollectibleArtwork()
-        artworkAddress = nil
         if let gift = selected {
             let address = gift.address
             artworkDisposable.set((WalletCollectibleArtworks.shared.artwork(gift, context: context)
             |> deliverOnMainQueue).start(next: { [weak self] artwork in
                 guard let self, self.selected?.address == address else { return }
                 self.artwork = artwork
-                self.artworkAddress = address
-                if self.giftModelAddress == address, let data = artwork.modelFile, let file = walletDecodedMediaFile(data) {
-                    self.giftModel?.set(file)
-                }
                 self.updateState { $0.backdropRevision += 1 }
                 self.refreshCardActions()
             }))
@@ -296,35 +286,12 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
         LoomScreens.present(LoomScreens.modal("stars.marketplace", context: context, native: ["gift": gift]), for: context.window)
     }
 
-    func makeGiftModel(address: String) -> WalletCollectibleModelHost? {
-        guard let collectible = selected, collectible.kind == .gift, collectible.address == address else { return nil }
-        let model = WalletCollectibleModelHost(account: context.account, preservesPlaybackOnResize: true)
-        model.contentShown = { [weak self] model in
-            guard let self, self.giftModel === model else { return }
-            self.updateState { state in
-                if state.currentAddress == address { state.heroModelShown = address }
-            }
-        }
-        giftModel = model
-        giftModelAddress = address
-        if artworkAddress == address { model.set(artwork.modelFile.flatMap(walletDecodedMediaFile)) }
-        return model
-    }
-
-    func replayGiftModel(address: String) {
-        if giftModelAddress == address { giftModel?.replay() }
-    }
-
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let images = LoomImagePipeline()
         let item: (String) -> WalletContext.Collectible? = { [weak self] address in self?.selected.flatMap { $0.address == address ? $0 : nil } }
         WalletCollectibleImages.register(images, context: context, item: item)
 
         let layers: LoomHostedLayerFactory = { [weak self] element in
-            let prefix = "walletCollectible:model:"
-            if element.style.image.hasPrefix(prefix) {
-                return self?.makeGiftModel(address: String(element.style.image.dropFirst(prefix.count)))
-            }
             guard let self, let host = WalletCollectibleImages.lottie(element, context: context, synchronous: true, item: item) else { return nil }
             lottiePlayer = host
             return host
@@ -344,7 +311,6 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
                     if let values = result.asList { screen?.handle("refreshAssignment", values) }
                 })
             }
-            if event == "replayCollectibleGift", let address = args.first?.text { self?.replayGiftModel(address: address) }
             if event == "replayCollectibleLottie" { self?.lottiePlayer?.replay() }
         }
         modal?.onAppear = { [weak self] in self?.updateBackingScale(from: $0.modal?.window) }

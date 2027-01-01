@@ -433,7 +433,7 @@ enum ChatLoomDrawnStickerActions {
         return true
     }
 
-    private static func list(for item: ChatCompactStickerItem) -> ChatLoomHistoryList? {
+    static func list(for item: ChatHistoryMessageItem) -> ChatLoomHistoryList? {
         ((item.owner as? ChatLoomHistoryModel)?.surface as? ChatLoomHistoryListHost)?.list
     }
 

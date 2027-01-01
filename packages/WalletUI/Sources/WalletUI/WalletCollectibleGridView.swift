@@ -4,6 +4,7 @@ import ColorPalette
 import TelegramTheme
 import SwiftSignalKit
 import TelegramContext
+import InputDataUI
 import WalletContext
 import LoomCore
 import LoomTelegram
@@ -40,7 +41,7 @@ final class WalletCollectablesGrid {
     private let context: any AccountContextProtocol
     private let stage: WalletCollectablesStage
     private let open: (WalletContext.Collectible, String) -> Void
-    private let host: () -> LoomView?
+    private let host: () -> (any LoomPageView)?
     private(set) var items: [String: WalletContext.Collectible] = [:]
     private var order: [String] = []
     private var observations: [String: Disposable] = [:]
@@ -51,7 +52,7 @@ final class WalletCollectablesGrid {
     private var published: Value?
     private let appearance = MetaDisposable()
 
-    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> LoomView?, open: @escaping (WalletContext.Collectible, String) -> Void) {
+    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> (any LoomPageView)?, open: @escaping (WalletContext.Collectible, String) -> Void) {
         (self.context, self.stage, self.host, self.open) = (context, stage, host, open)
         appearance.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in self?.publish() }))
     }
@@ -68,11 +69,11 @@ final class WalletCollectablesGrid {
         stage.detach(grid: self)
     }
 
-    var coordinateView: LoomView? { closed ? nil : host() }
+    var coordinateView: (any LoomPageView)? { closed ? nil : host() }
 
     static func elementId(_ id: String) -> String { "collectible_" + id }
 
-    private func frame(_ id: String, in view: LoomView) -> CGRect? {
+    private func frame(_ id: String, in view: any LoomPageView) -> CGRect? {
         view.pageRect(id: Self.elementId(id)).flatMap { $0.width > 0 ? $0 : nil }
     }
 
@@ -134,7 +135,7 @@ final class WalletCollectablesGrid {
     }
 
     func animate(_ handler: String, _ id: String, since: TimeInterval?) {
-        _ = coordinateView?.handle(handler, [.string(id), since.loomValue])
+        _ = coordinateView?.handleTaking(handler, [.string(id), since.loomValue])
     }
 
     func tileFrame(_ id: String, in target: PlatformHost) -> CGRect? {
@@ -142,11 +143,10 @@ final class WalletCollectablesGrid {
         return place(id, in: view).map { target.rect($0, fromHost: view) }
     }
 
-    private func place(_ id: String, in view: LoomView) -> CGRect? {
+    private func place(_ id: String, in view: any LoomPageView) -> CGRect? {
         if let frame = frame(id, in: view) { return frame }
-        guard let tiles = view.element(id: "collectibles"), view.handle("placeTile", [.string(id)]),
-              let place = view.value(of: "placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else { return nil }
-        let origin = view.rect(of: tiles).origin
+        guard let origin = view.pageRect(id: "collectibles")?.origin, view.handleTaking("placeTile", [.string(id)]),
+              let place = LoomScreenController.owner(of: view)?.slotValue("placedTile")?.asList?.compactMap(\.asDouble), place.count == 3 else { return nil }
         return CGRect(x: origin.x + place[0], y: origin.y + place[1], width: place[2], height: place[2])
     }
 

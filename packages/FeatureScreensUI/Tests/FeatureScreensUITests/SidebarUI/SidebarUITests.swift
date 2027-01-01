@@ -79,27 +79,30 @@ final class SidebarUITests: XCTestCase {
         context.libraries = LoomTelegramLibraries.registry()
         let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context })
         screen._frameRect = CGRect(x: 0, y: 0, width: 80, height: 700); screen.loadViewIfNeeded()
-        let view = try XCTUnwrap(screen.loomView)
+        let view = try XCTUnwrap(screen.platformView), window = FeatureTestWindow(CGSize(width: 80, height: 700))
+        view.structuralAnimation = 0
+        window.contentView = screen.view
+        defer { window.close() }
         let session = LeftSidebarSession(), work = filter(2), shared = filter(3, shared: true)
         func check(_ tabs: [ChatListFilter], _ selected: String, _ expected: ChatListFilter?) throws {
             session.state = SidebarState(tabs: tabs, selectedFilterId: -1)
             let rows: [Value] = tabs.map { tab in
-                .record(["id": .string(String(tab.folderId)), "title": .string("Folder"), "icon": .string(""), "all": .bool(tab.isAllChats),
+                .record(["id": .string(String(tab.folderId)), "title": .string("Folder"), "spans": [["text": "Folder"]], "icon": .string(""), "all": .bool(tab.isAllChats),
                          "shared": .bool(tab.data?.isShared == true), "iw": .int(36), "ih": .int(30), "unread": .int(0)])
             }
-            XCTAssertTrue(view.handle("update", [["rows": .list(rows), "selectedId": .string(selected), "scale": .int(2), "premium": .bool(true)]]))
+            XCTAssertTrue(screen.handle("update", [["rows": .list(rows), "selectedId": .string(selected), "scale": .int(2), "premium": .bool(true)]]))
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            let frame = session.selectedFolderFrame(in: view)
+            let frame = session.selectedFolderFrame(in: screen)
             XCTAssertEqual(frame?.0, expected)
             if let expected {
-                let row = try XCTUnwrap(view.element(id: "folder.\(expected.folderId)"))
-                XCTAssertEqual(frame?.1, view.convert(view.renderedFrame(row), to: nil))
+                let row = try XCTUnwrap(view.pageRect(id: "folder.\(expected.folderId)"))
+                XCTAssertEqual(frame?.1, view.convert(row, to: nil))
             }
             let targets = session.folderDropTargets(in: view)
             XCTAssertEqual(targets.map { $0.1 }, tabs.map { "folder.\($0.folderId)" })
             for (tab, id, parts) in targets {
-                let icon = try XCTUnwrap(view.renderedImage(ofElement: parts[0], scale: 2)?.image)
-                let title = try XCTUnwrap(view.renderedImage(ofElement: parts[2], scale: 2)?.image)
+                let icon = try XCTUnwrap(view.snapshot(id: parts[0], scale: 2))
+                let title = try XCTUnwrap(view.snapshot(id: parts[2], scale: 2))
                 let art = try XCTUnwrap(SidebarFolderDropArtwork(id: id, screen: screen) { [icon, nil, title] })
                 XCTAssertEqual(art.selected, tab == expected)
                 XCTAssertNotNil(art.images[0].0)
@@ -114,7 +117,7 @@ final class SidebarUITests: XCTestCase {
         try check([.allChats, work, shared], "2", work)
         try check([.allChats, shared, work], "2", work)
         try check([.allChats, shared], "2", nil)
-        let snapshot = try XCTUnwrap(view.renderedImage(ofElement: "folder.icon.-1", scale: 2)?.image)
+        let snapshot = try XCTUnwrap(view.snapshot(id: "folder.icon.-1", scale: 2))
         XCTAssertNil(SidebarFolderDropArtwork(id: "folder.2", screen: screen) { [snapshot, nil, snapshot] })
         try check([.allChats, shared], "3", shared)
     }
@@ -130,7 +133,7 @@ final class SidebarUITests: XCTestCase {
             reported.append(selected)
             session.select(id, alreadyOpen: selected)
         }
-        let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context })
+        let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context }, hostTextRegistry: LoomHostText())
         let session = screen.hostObject("foldersSidebar") { LeftSidebarSession(environment: navigation) }
         screen._frameRect = CGRect(x: 0, y: 0, width: 80, height: 700); screen.loadViewIfNeeded()
         let view = try XCTUnwrap(screen.loomView)
@@ -157,10 +160,10 @@ final class SidebarUITests: XCTestCase {
         XCTAssertEqual(view.focused?.style.id, "folder.2")
         #endif
         XCTAssertEqual(session.folderDropTargets(in: view).map { $0.1 }, ["folder.-1", "folder.3", "folder.2"])
-        XCTAssertEqual(session.selectedFolderFrame(in: view)?.0, work)
+        XCTAssertEqual(session.selectedFolderFrame(in: screen)?.0, work)
         try tap(2, alreadyOpen: true)
         show([.allChats, shared], selected: 2)
-        XCTAssertNil(session.selectedFolderFrame(in: view))
+        XCTAssertNil(session.selectedFolderFrame(in: screen))
         try tap(-1, alreadyOpen: false); try tap(3, alreadyOpen: false)
         show([.allChats, shared], selected: 3)
         try tap(3, alreadyOpen: true)

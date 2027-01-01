@@ -181,7 +181,7 @@ extension ChatListLoomRows {
         return .avatar(points < 47 ? 19.5 : 22)
     }
 
-    static func openStory(_ item: ChatListRowItem, key: String, view: LoomView?, loading: @escaping (Bool) -> Void, unavailable: @escaping () -> Void) {
+    static func openStory(_ item: ChatListRowItem, key: String, view: (any LoomPageView)?, loading: @escaping (Bool) -> Void, unavailable: @escaping () -> Void) {
         let archive = item.peerId == nil
         guard let peerId = item.peerId ?? item.storyState?.items.first?.peer.id else { return }
         item.openStory(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak view] _, _, _ in

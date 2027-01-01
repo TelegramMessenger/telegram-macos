@@ -1,10 +1,9 @@
 import ChatModeTypes
 import HiddenChats
 import InputDataUI
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -63,8 +62,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     let giftCards: GiftCardsLoom
     private weak var presentedGiftModal: ModalPresentable?
     private weak var screen: LoomScreenController?
-    private var surface: LoomColor?
-    private var label: LoomColor?
+    private var surface, label: PlatformColor?
     private var menu: Value = .null
     private var session: GiftAlbums?
     var album: Int32 = -1
@@ -83,7 +81,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         session?.select(id)
     }
 
-    public func setProfileColors(_ card: LoomColor?, _ text: LoomColor?) {
+    public func setProfileColors(_ card: PlatformColor?, _ text: PlatformColor?) {
         surface = card
         label = text
         session?.publish()
@@ -102,9 +100,9 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         chipImages.update(collections: items)
         giftCards.keep(keys)
         return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
-                "profileCardColor": surface.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
-                "profileLabelColor": label.map { LoomColorComponents.rgbaRecord(PlatformColor($0).sRGB) } ?? .null,
-                "cardInk": LoomColorComponents.rgbaRecord((surface.map { PlatformColor($0) } ?? theme.colors.accent).readableInk)]
+                "profileCardColor": surface.map { LoomColorComponents.rgbaRecord($0.sRGB) } ?? .null,
+                "profileLabelColor": label.map { LoomColorComponents.rgbaRecord($0.sRGB) } ?? .null,
+                "cardInk": LoomColorComponents.rgbaRecord((surface ?? theme.colors.accent).readableInk)]
     }
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -124,7 +122,7 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
 
     private struct GiftCardInput: Equatable {
         let gift: ProfileGiftsContext.State.StarGift
-        let surface: LoomColor?
+        let surface: PlatformColor?
     }
 
     func card(_ gift: Gift, _ key: String) -> Value {

@@ -10,7 +10,6 @@ import InputDataUI
 import LoomApp
 
 enum SettingsRootAction {
-    case editAccount
     case setStatus
     case setProfileColor(EnginePeer)
     case set2Fa(TwoStepVeriticationAccessConfiguration?)
@@ -23,7 +22,6 @@ enum SettingsRootAction {
     case bot(AttachMenuBot)
     case proxy
     case privacy(AccountPrivacySettings?, TwoStepVeriticationAccessConfiguration?)
-    case filters
     case update
     case premium
     case business
@@ -34,7 +32,6 @@ enum SettingsRootAction {
 
     static func resolve(_ id: String, source: SettingsRootSource) -> SettingsRootAction? {
         switch id {
-        case "info": return source.user != nil ? .editAccount : nil
         case "setStatus": return source.showsStatus ? .setStatus : nil
         case "setProfileColor": return source.peer.map { .setProfileColor($0) }
         case "set2Fa": return source.passwordSetupRequested && source.passwordNotConfigured ? .set2Fa(source.twoStep) : nil
@@ -50,7 +47,6 @@ enum SettingsRootAction {
         case "stories", "myAccount": return .profile(inSettings: id == "myAccount")
         case "proxy": return source.proxy.servers > 0 ? .proxy : nil
         case "privacy": return .privacy(source.privacy, source.twoStep)
-        case "filters": return .filters
         case "update": return source.accountPicker.support ? nil : .update
         case "premium": return source.showsPremium ? .premium : nil
         case "business": return source.showsPremium ? .business : nil
@@ -129,8 +125,6 @@ extension SettingsRootLoom {
     func perform(_ action: SettingsRootAction, focus: String = "") {
         let context = self.context
         switch action {
-        case .editAccount:
-            presentScreen("settings.editAccountInfo")
         case .setStatus:
             showStatusPopover()
         case let .setProfileColor(peer):
@@ -166,8 +160,6 @@ extension SettingsRootLoom {
             presentScreen("proxy.list", native: ["pushController": push])
         case let .privacy(privacySettings, twoStep):
             presentScreen("settings.privacy", state: ["focus": .string(focus)], native: ["initialSettings": privacySettings as Any, "twoStep": twoStep as Any])
-        case .filters:
-            presentScreen("settings.folders", native: ["environment": context])
         case .update:
             presentScreen("settings.appupdate")
         case .premium, .business:

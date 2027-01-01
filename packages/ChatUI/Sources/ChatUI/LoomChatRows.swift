@@ -191,7 +191,7 @@ extension LoomChatRows: ChatSelectTextSource {
         return NSPointInRect(view.convert(windowPoint, from: nil), view.bounds)
     }
 
-    func selectionOwns(_ hitView: PlatformHost?) -> Bool {
+    func selectionOwns(_ hitView: PlatformHost?, at windowPoint: CGPoint) -> Bool {
         guard let view else { return false }
         return hitView?.isWithin(view) == true
     }

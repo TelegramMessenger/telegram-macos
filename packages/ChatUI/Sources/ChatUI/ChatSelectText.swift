@@ -268,7 +268,7 @@ protocol ChatSelectTextSource: AnyObject {
     func selectionItem(at row: Int) -> HostedRowItem?
     func selectionCanMultiselect(at row: Int, location: NSPoint) -> Bool
     func selectionContains(windowPoint: NSPoint) -> Bool
-    func selectionOwns(_ hitView: PlatformHost?) -> Bool
+    func selectionOwns(_ hitView: PlatformHost?, at windowPoint: CGPoint) -> Bool
     func selectionMouseInside() -> Bool
     func selectionAddScrollListener(_ listener: @escaping () -> Void) -> AnyObject
     func selectionRemoveScrollListener(_ token: AnyObject)
@@ -366,7 +366,7 @@ final class ChatSelectText {
             let point = event.locationInWindow
             locationInWindow = point
             granularity = ChatTextSelectionGranularity(clickCount: event.clickCount)
-            pressedOnHistory = table.selectionOwns(window.host(at: point))
+            pressedOnHistory = table.selectionOwns(window.host(at: point), at: point)
             guard let coordinates = table.selectionCoordinates else { return .invokeNext }
             let documentPoint = coordinates.point(fromWindow: point)
             let row = table.selectionRow(at: documentPoint)

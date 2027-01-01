@@ -1,4 +1,4 @@
-use telegram_svg::is_acceptable;
+use telegram_svg::{color::ColorPicture, is_acceptable};
 
 #[test]
 fn utf8_passes_with_and_without_a_header() {
@@ -11,6 +11,24 @@ fn utf8_passes_with_and_without_a_header() {
         "<?xml version=\"1.0\" encoding=\"US-ASCII\"?>",
     ] {
         assert!(is_acceptable(format!("{header}<svg/>").as_bytes(), false), "{header}");
+    }
+}
+
+#[test]
+fn ascii_artwork_with_illustrator_encoding_declarations_renders() {
+    for encoding in ["windows-1252", "iso-8859-1"] {
+        let header = format!(r#"<?xml version="1.0" encoding="{encoding}"?>"#);
+        let artwork = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2">
+            <rect width="3" height="2" fill="red"/>
+            </svg>"#;
+        let file = format!("{header}\n{artwork}").into_bytes();
+        assert!(is_acceptable(&file, true), "{encoding}");
+        let image = ColorPicture::read(file).unwrap().image(1.0).unwrap();
+        assert_eq!((image.width, image.height), (3, 2));
+        assert_eq!(image.pixels, [0, 0, 255, 255].repeat(6));
+
+        let file = format!("{header}\n<!-- café -->\n{artwork}");
+        assert!(!is_acceptable(file.as_bytes(), true), "{encoding}");
     }
 }
 

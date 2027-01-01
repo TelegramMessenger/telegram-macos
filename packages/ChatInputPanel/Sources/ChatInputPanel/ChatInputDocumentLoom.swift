@@ -78,13 +78,13 @@ public final class ChatInputPartScreen {
         if !canAttach, materialize() == nil { return nil }
     }
 
-    public var view: LoomView {
+    public var view: any LoomPageView {
         if let documentHost { return documentHost.view }
-        return materialize()!.view
+        return materialize()!.platformView
     }
 
-    public var standaloneView: LoomView? { embedded?.view }
-    public var theme: LoomTheme? { embedded?.view.theme ?? document?.view.theme }
+    public var standaloneView: (any LoomPageView)? { embedded?.platformView }
+    public var theme: LoomTheme? { embedded?.platformView.theme ?? document?.view.theme }
 
     public func updateStandaloneFrame(_ frame: NSRect) {
         standaloneFrame = frame
@@ -97,7 +97,7 @@ public final class ChatInputPartScreen {
         guard document == nil, let screen = make?(state, standaloneFrame) else { return nil }
         embedded = screen
         screen.onEvent = onEvent
-        screen.view.onUpdate = { [weak self] _ in self?.onRender?() }
+        screen.platformView.onUpdate = { [weak self] _ in self?.onRender?() }
         awaitsRender = false
         onRender?()
         return screen
@@ -116,8 +116,8 @@ public final class ChatInputPartScreen {
         return embedded?.handle(name, arguments) ?? (changed != nil)
     }
 
-    public func value(of name: String) -> Value? { embedded?.view.value(of: name) ?? state[name] }
-    public var menuView: LoomView? { embedded?.view ?? document?.view }
+    public func value(of name: String) -> Value? { embedded?.slotValue(name) ?? state[name] }
+    public var menuView: (any LoomPageView)? { embedded?.platformView ?? document?.view }
     public var menuEvent: PlatformInputEvent? { menuView?.menuEvent?.platformEvent }
     public func attach(to document: ChatInputDocumentHost, role: String, frame: NSRect? = nil, animated: Bool = false) {
         guard canAttach else { return }
@@ -136,30 +136,29 @@ public final class ChatInputPartScreen {
     func elementRegion(_ id: String, requireWindow: Bool = false, skipHidden: Bool = false) -> InteractionContentAnchor.Region? {
         guard let (view, prefix) = presenter, !requireWindow || view.window != nil else { return nil }
         let name = prefix + id
-        let rect = skipHidden ? view.element(id: name).flatMap { $0.style.hidden ? nil : view.rect(of: $0) } : view.frame(ofElement: name)
-        guard let rect, rect.intersects(view.visibleRect) else { return nil }
+        guard let rect = view.pageRect(id: name, skipHidden: skipHidden), rect.intersects(view.visibleRect) else { return nil }
         return InteractionContentAnchor.Region(view: view, rect: rect)
     }
 
     func tooltip(_ text: String, at id: String) {
         guard let (view, prefix) = presenter else { return }
-        view.handle("showInputTooltip", [.string(prefix + id), .string(text)])
+        view.handleTaking("showInputTooltip", [.string(prefix + id), .string(text)])
     }
 
     public var partRegion: InteractionContentAnchor.Region? {
-        if let embedded { return InteractionContentAnchor.Region(view: embedded.view, rect: embedded.view.bounds) }
+        if let embedded { return InteractionContentAnchor.Region(view: embedded.platformView, rect: embedded.platformView.bounds) }
         return document?.region(for: self)
     }
 
     public func buttonMorphRegion(circular: Bool = false, onHold: ((Bool) -> Void)? = nil) -> ModalMorphRegion? {
         guard let presenter, presenter.view.window != nil, !presenter.view.isHiddenOrHasHiddenAncestor,
-              let rect = presenter.view.frame(ofElement: presenter.prefix + "button"), !rect.isEmpty else { return nil }
+              let rect = presenter.view.pageRect(id: presenter.prefix + "button"), !rect.isEmpty else { return nil }
         let radius = circular ? min(rect.width, rect.height) / 2 : 0
         return ModalMorphRegion(view: presenter.view, rect: rect, cornerRadius: radius, onHold: onHold)
     }
 
-    public var presenter: (view: LoomView, prefix: String)? {
-        if let embedded { return (embedded.view, "") }
+    public var presenter: (view: any LoomPageView, prefix: String)? {
+        if let embedded { return (embedded.platformView, "") }
         return document.map { ($0.view, prefix) }
     }
 
@@ -168,7 +167,7 @@ public final class ChatInputPartScreen {
         else { materialize()?.performPresentationUpdate(appearance: appearance, changes) }
     }
 
-    public func updateNow() { embedded?.view.updateNow() }
+    public func updateNow() { embedded?.platformView.updateNow() }
 }
 
 typealias ChatInputGlassPress = (GlassTransform?, LoomGlassPressMotion) -> Void

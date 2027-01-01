@@ -500,7 +500,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let controller = try LoomScreenController(source, environment: makeEnvironment(direct: true))
         XCTAssertTrue(controller.view === controller.platformView?.superview)
         XCTAssertTrue(LoomCall(origin: controller.platformView, send: { _, _ in }).ownerScreen === controller)
-        if #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] ?? id == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
+        if ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] ?? id == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
         let window = UITestBootstrap.window(frame.width, frame.height); defer { window.close() }
         var attached = false, seen: [[Value]] = []
         screen.platformView.onWindowChange = { if case let .attachment(host) = $0 { attached = host === window } }
@@ -517,9 +517,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(seen, [[.int(1), .int(2)], [.int(1), .int(3)]])
     }
     func testAnEmbeddedPageOpensDirectlyUnlessItIsListed() throws {
-        guard #available(macOS 14, *), ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
         let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")"), listed = root.appendingPathComponent("Listed.bundle")
-        let old = LoomScreenSource.bundled(id: "chatlist.header", bundle: try LoomTestFixtures.bundle(at: listed, id: "chatlist.header", binary: document.encoded(), source: bundledSource))
+        let old = LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: try LoomTestFixtures.bundle(at: listed, id: "chat.history.list.drawn", binary: document.encoded(), source: bundledSource))
         XCTAssertNotNil(LoomEmbeddedScreen(old, environment: makeEnvironment(direct: true), account: nil, frame: frame)?.legacyView)
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
         weak var released: LoomEmbeddedScreen?

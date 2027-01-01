@@ -11,10 +11,6 @@ enum L {
         static var setupStageOpenDictator: String { Localization.translate(key: "AIAssistant.SetupStage.OpenDictator", hash: 0x8d538508fd8d2c55) }
     }
 
-    enum alert {
-        static var cancel: String { Localization.translate(key: "Alert.Cancel", hash: 0x3ba0fae77bb80253) }
-    }
-
     enum app {
         static var menuServices: String { Localization.translate(key: "App.Menu.Services", hash: 0x1dd09e05d566acf4) }
     }

@@ -105,6 +105,27 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(try frame().midX - before.midX, 70, accuracy: 1)
     }
 
+    func testAProtectedChatKeepsWhatFloatsOverItOutOfCaptures() throws {
+        let headers = try headers()
+        for isProtected in [true, false] {
+            headers.host.pins.protect(isProtected)
+            for id in ["screen.pins", "screen.empty"] { XCTAssertEqual(headers.overlay.visualStyle(ofElement: id)?.preventsCapture, isProtected, id) }
+        }
+    }
+
+    func testAPressOnAFloatingDateOrPhotoCountsAsAPressOnTheHistory() throws {
+        let headers = try headers(photos: true), overlay = headers.overlay, pins = headers.host.pins
+        headers.view.scrollByUser(try XCTUnwrap(headers.host.list.scrollElement), by: 2)
+        overlay.updateNow()
+        for prefix in ["topic-press", "photo:"] {
+            let shown = overlay.elements(in: "screen.pins", where: { $0.style.id.hasPrefix(prefix) }).compactMap { overlay.pageRect(id: $0.style.id) }
+            let frame = try XCTUnwrap(shown.first { overlay.bounds.contains(CGPoint(x: $0.midX, y: $0.midY)) }, prefix)
+            XCTAssertTrue(pins.owns(overlay, at: overlay.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)), prefix)
+        }
+        XCTAssertFalse(pins.owns(overlay, at: overlay.convert(CGPoint(x: 10, y: 10), to: nil)))
+        XCTAssertFalse(pins.owns(headers.view, at: .zero))
+    }
+
     func testSenderPhotosStayAndAppearAtOnceWhenOlderMessagesLoad() throws {
         let headers = try headers(photos: true)
         let overlay = headers.overlay

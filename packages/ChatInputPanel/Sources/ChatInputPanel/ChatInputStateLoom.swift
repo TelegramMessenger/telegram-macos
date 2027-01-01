@@ -157,7 +157,7 @@ final class ChatInputStateProvider {
         guard let panel, let chatInteraction, let presenter = panel.presenter else { return }
         guard let data = additions.first(where: { $0.0 == side })?.1, !data.showsHelp else { return }
         let id = "addition.\(side).\(data.icon)"
-        guard presenter.view.element(id: presenter.prefix + id) != nil else { return }
+        guard presenter.view.pageRect(id: presenter.prefix + id) != nil else { return }
         data.action(chatInteraction) { [weak self, weak panel, weak view = presenter.view] in
             guard let panel, self?.panel === panel, let region = panel.elementRegion(id, skipHidden: true), region.view === view else { return nil }
             return ModalMorphRegion(view: region.view, rect: region.rect)

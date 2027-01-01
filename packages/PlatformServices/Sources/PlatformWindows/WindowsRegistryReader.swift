@@ -32,14 +32,6 @@ struct WindowsRegistryReader {
         return (type, bytes.prefix(Int(size)))
     }
 
-    func string(_ name: String, at path: String) -> String? {
-        guard let (type, bytes) = value(name, at: path),
-              type == DWORD(REG_SZ) || type == DWORD(REG_EXPAND_SZ),
-              bytes.count >= 2 else { return nil }
-        let units = stride(from: 0, to: bytes.count - 1, by: 2).map { UInt16(bytes.littleEndian(at: $0, count: 2)) }
-        return String(decoding: units.prefix { $0 != 0 }, as: UTF16.self)
-    }
-
     func number(_ name: String, at path: String) -> UInt32? {
         guard let (type, bytes) = value(name, at: path),
               type == DWORD(REG_DWORD), bytes.count >= 4 else { return nil }
