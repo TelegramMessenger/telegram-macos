@@ -63,6 +63,7 @@ struct Instance {
     measure: Measure,
     asked: Vec<Color>,
     applied: Vec<Color>,
+    shown: Vec<Color>,
     repaint: bool,
     drawn_by: Option<u64>,
     holders: usize,
@@ -156,6 +157,11 @@ impl Helper {
         let size = || std::thread::available_parallelism().map_or(1, usize::from).min(MOST_WORKERS);
         let pool = self.pool.get_or_init(|| Pool::new(size())).as_ref()?;
         Picture::open(pool, key, json.to_vec())
+    }
+
+    fn painted(&self, key: u64, json: &str, colors: &[Color]) -> Result<Option<Picture>, Failure> {
+        let painted = guarded(|| paint(json, colors))?;
+        Ok(painted.and_then(|painted| self.picture(key, &painted)))
     }
 
     pub fn instances(&self) -> usize {
@@ -333,6 +339,7 @@ impl Helper {
             measure,
             asked: Vec::new(),
             applied: Vec::new(),
+            shown: Vec::new(),
             repaint: false,
             drawn_by: None,
             holders: 0,
@@ -378,15 +385,22 @@ impl Helper {
             }
             let drawing = gate.drawing(key).ok_or(Failure::InternalError)?;
             let picture = drawing.picture.take().filter(|_| !instance.repaint);
-            let painted = picture.is_none().then(|| (instance.json.clone(), instance.applied.clone()));
+            let painted = picture.is_none().then(|| {
+                let wanted = if instance.repaint { &instance.applied } else { &instance.shown };
+                (instance.json.clone(), wanted.clone(), instance.shown.clone())
+            });
             (key, picture, painted)
         };
-        if let Some((json, colors)) = painted {
-            let painted = guarded(|| paint(&json, &colors))?;
-            picture = self.picture(token, &painted);
+        if let Some((json, mut colors, shown)) = painted {
+            picture = self.painted(token, &json, &colors)?;
+            if picture.is_none() {
+                colors = shown;
+                picture = self.painted(token, &json, &colors)?;
+            }
             if picture.is_some()
                 && let Some(instance) = self.lock().0.instances.get_mut(&key)
             {
+                instance.shown = colors;
                 instance.repaint = false;
             }
         }
@@ -436,12 +450,12 @@ fn apply(instance: &mut Instance, colors: Vec<Color>) {
     instance.asked = colors;
 }
 
-fn paint(json: &str, colors: &[Color]) -> Vec<u8> {
+fn paint(json: &str, colors: &[Color]) -> Option<Vec<u8>> {
     if colors.is_empty() {
-        return json.as_bytes().to_vec();
+        return Some(json.as_bytes().to_vec());
     }
     let colors: Vec<_> = colors.iter().map(|(key_path, rgb)| KeyPathColor { key_path, rgb: *rgb }).collect();
-    paint_key_paths(json.as_bytes(), &colors).unwrap_or_else(|| json.as_bytes().to_vec())
+    paint_key_paths(json.as_bytes(), &colors)
 }
 
 fn forget_closed(state: &mut State, gate: &mut Gate, key: u64) {

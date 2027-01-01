@@ -425,6 +425,37 @@ fn later_colors_paint_over_earlier_ones_which_stay() {
 }
 
 #[test]
+fn a_recoloured_file_that_does_not_open_is_drawn_in_its_old_colors() {
+    let mut input = sticker();
+    input.push_str(&" ".repeat(16 * MIB - 16 - input.len()));
+    let size = input.len();
+    let helper = helper(Limits { memory: 15 * size, opening: 1, ..Limits::default() });
+    let options = r#"{"maximumOutputSize":33554432}"#;
+    let id = open_with(&helper, input.as_bytes(), options).unwrap().id;
+    let at = (16 * 64 + 16) * 4;
+    let pixel = |id, colors| frames(&helper, id, 0, 1, colors).map(|frame| frame[at..at + 4].to_vec());
+    assert_eq!(pixel(id, vec![color("**", 0.123456789, 0.987654321)]), Ok(vec![0, 0, 255, 255]));
+    assert_eq!(pixel(id, vec![color("**", 0.0, 1.0)]), Ok(vec![0, 255, 0, 255]));
+    assert_eq!(pixel(id, vec![color("**", 0.123456789, 0.987654321)]), Ok(vec![0, 255, 0, 255]));
+    let other = open_with(&helper, input.as_bytes(), options).unwrap().id;
+    assert!(pixel(other, vec![]).is_ok());
+    assert_eq!(helper.usage().0, 1);
+    assert_eq!(pixel(id, vec![color("**", 0.123456789, 0.987654321)]), Ok(vec![0, 255, 0, 255]));
+    assert_eq!(pixel(id, vec![color("**", 1.0, 1.0)]), Ok(vec![0, 255, 255, 255]));
+}
+
+#[test]
+fn a_file_the_painter_refuses_keeps_its_colors() {
+    let helper = plain();
+    let input = sticker().replacen(r#""layers""#, r#""assets":[{"id":"é","layers":[]}],"layers""#, 1);
+    let id = open(&helper, &input).unwrap().id;
+    let plain_frame = frames(&helper, id, 0, 1, vec![]).unwrap();
+    for _ in 0..2 {
+        assert_eq!(frames(&helper, id, 0, 1, vec![color("**", 0.0, 1.0)]), Ok(plain_frame.clone()));
+    }
+}
+
+#[test]
 fn as_many_colors_as_the_request_may_carry_are_painted() {
     let helper = plain();
     let id = open(&helper, &sticker()).unwrap().id;
