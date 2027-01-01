@@ -370,3 +370,27 @@ test "the preview plays the chosen gift once" {
     expect(previewSticker(["kind": "star"]) == "")
     expect(previewSticker(["kind": "premium", "premiumMonths": 6]) == "frames:app.premium_gift_6:once")
 }
+
+test "the quantity menu offers no more gifts than the buyer can still send" {
+    set(live: ["kind": "starGift", "giftStars": 50, "peerTitle": "Alex", "perUserRemains": 3, "availability": ["remains": 420, "total": 1000]])
+    handle("rightButton")
+    expectCall("ui.menu", args: ["countPicked", [["title": "1x", "id": 1, "checked": true], ["title": "2x", "id": 2, "checked": false], ["title": "3x", "id": 3, "checked": false]]], count: 1)
+    handle("countPicked", args: [10])
+    expect(count == 1)
+    handle("countPicked", args: [3])
+    expect(count == 3)
+}
+
+test "the quantity menu offers no more gifts than are left" {
+    set(live: ["kind": "starGift", "giftStars": 50, "peerTitle": "Alex", "availability": ["remains": 2, "total": 1000]])
+    handle("countPicked", args: [5])
+    expect(count == 1)
+    handle("countPicked", args: [2])
+    expect(count == 2)
+}
+
+test "the last gift has no quantity menu" {
+    expect(!makeCountButton(["kind": "starGift", "perUserRemains": 5, "availability": ["remains": 420, "total": 1000]], 1).hidden)
+    expect(makeCountButton(["kind": "starGift", "perUserRemains": 1, "availability": ["remains": 420, "total": 1000]], 1).hidden)
+    expect(makeCountButton(["kind": "starGift", "perUserRemains": 5, "availability": ["remains": 1, "total": 1000]], 1).hidden)
+}

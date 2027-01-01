@@ -94,7 +94,9 @@ func auctionInfoSpans(description, label) {
 func isSelf(s) = s.peerId != nil && s.peerId == s.myPeerId
 func hideName() = anonymous ?? recipientIsAccount
 func isLimited(s) = s.availability != nil && !s.isAuction
-func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
+func mostGifts(s) = min(s.perUserRemains ?? 10, s.availability.remains ?? 10)
+func quantities(s) = filter([1, 2, 3, 4, 5, 10], n => n == 1 || n <= mostGifts(s))
+func canMultiBuy(s) = isLimited(s) && !s.requiresPremium && mostGifts(s) > 1
 func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
 func canComment(s) = s.kind == "premium" || fee == nil
 func outgoingWish() = canComment(live) && trim(messageText) != ""
@@ -472,20 +474,13 @@ on input(id, raw, list) {
 
 on rightButton() {
     if canMultiBuy(live) && !sending {
-        ui.menu("countPicked", [
-            ["title": "1x", "id": 1, "checked": count == 1],
-            ["title": "2x", "id": 2, "checked": count == 2],
-            ["title": "3x", "id": 3, "checked": count == 3],
-            ["title": "4x", "id": 4, "checked": count == 4],
-            ["title": "5x", "id": 5, "checked": count == 5],
-            ["title": "10x", "id": 10, "checked": count == 10],
-        ])
+        ui.menu("countPicked", map(quantities(live), n => ["title": str(n) + "x", "id": n, "checked": count == n]))
     }
 }
 
 on countPicked(n) {
     if sending {
-    } else if n == 1 || n == 2 || n == 3 || n == 4 || n == 5 || n == 10 {
+    } else if contains(quantities(live), n) {
         count = n
         button = shownButton()
         countButton = makeCountButton(live, count)
