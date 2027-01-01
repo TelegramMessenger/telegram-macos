@@ -147,10 +147,11 @@ func repostLayout(r, w) {
     let limit = max(1, w - 35)
     let image = r.channel ? "Icon_Reply_Channel" : r.group ? "Icon_Reply_Group" : "Icon_Reply_User"
     let name = storyText([["text": "🤡", "image": "theme:" + image + ":white"], storyRun(r.name, 13, 1, "regular")], 13, limit, 1, "end")
-    let body = storyText([storyRun(r.text, 13, 0.8, "regular")], 13, limit, 1, "end")
-    return ["on": true, "border": r.textVisible, "tall": r.textVisible, "label": trim(r.name),
+    let body = storyText([storyRun(r.loaded ?? l10n("VoiceOver.Common.Story"), 13, 0.8, "regular")], 13, limit, 1, "end")
+    let quoted = r.loads || (r.loaded ?? "") != ""
+    return ["on": true, "border": quoted, "tall": quoted, "label": trim(r.name),
         "nameWidth": name.w, "nameSpans": name.spans, "textHeight": body.h, "textWidth": body.w, "limit": limit,
-        "textOn": r.textVisible, "textSpans": body.spans]
+        "textOn": quoted, "textSpans": body.spans]
 }
 
 func captionInk() = ["color": "text"]

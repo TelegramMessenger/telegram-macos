@@ -77,44 +77,13 @@ func storyEntities(_ text: String, _ entities: [MessageTextEntity]) -> Value {
     return .list((LoomInputRichText.displayRecords(entities).asList ?? []) + colors)
 }
 
-struct StoryCaptionRepost {
-    let name: String
-    let channel: Bool
-    let group: Bool
-    private(set) var text: String
-    private(set) var textVisible: Bool
-
-    init(name: String, channel: Bool, group: Bool, placeholder: String, loadsText: Bool) {
-        self.name = name
-        self.channel = channel
-        self.group = group
-        text = placeholder
-        textVisible = loadsText
-    }
-
-    mutating func load(_ loaded: String?) {
-        if let loaded { text = loaded }
-        textVisible = loaded?.isEmpty == false
-    }
-
-    var record: Value {
-        .record([
-            "name": .string(name),
-            "channel": .bool(channel),
-            "group": .bool(group),
-            "text": .string(text),
-            "textVisible": .bool(textVisible)
-        ])
-    }
-}
-
 final class StoryChromeCaptionState {
     var value: ChatTextSpans?
     var fields: LoomRecord?
     var emojis: [FrameSourceRegistration] = []
     var width: CGFloat = -1
     var interactions = TextViewInteractions()
-    var repost: StoryCaptionRepost?
+    var repost: [String: Value]?
     var repostContent: StoryChromeRepostContent?
     let repostDisposable = MetaDisposable()
 
@@ -193,7 +162,7 @@ extension StoryChromeView {
         let state = captionState
         state.width = bounds.width
         var fields = state.fields ?? ["on": .bool(false), "animated": .bool(false)]
-        fields["repost"] = state.repost?.record ?? .null
+        fields["repost"] = state.repost.map { .record(LoomRecord($0)) } ?? .null
         handle("setCaption", [.record(fields), .double(bounds.width)])
     }
 
@@ -258,13 +227,14 @@ extension StoryChromeView {
         guard content != state.repostContent else { return }
         state.repostContent = content
         state.repost = content.map {
-            StoryCaptionRepost(name: $0.name, channel: $0.channel, group: $0.group, placeholder: L.voiceOver.commonStory, loadsText: $0.storyId != nil && arguments != nil)
+            ["name": .string($0.name), "channel": .bool($0.channel), "group": .bool($0.group), "loads": .bool($0.storyId != nil && arguments != nil)]
         }
         state.repostDisposable.set(nil)
         if let storyId = content?.storyId, let arguments {
             state.repostDisposable.set(((arguments.actions?.loadForward(storyId) ?? Promise(nil)).get() |> deliverOnMainQueue).start(next: { [weak self] item in
                 guard let self else { return }
-                self.captionState.repost?.load(item?.text)
+                self.captionState.repost?["loads"] = .bool(false)
+                self.captionState.repost?["loaded"] = item.map { .string($0.text) } ?? .null
                 self.layoutCaption()
             }))
         }
