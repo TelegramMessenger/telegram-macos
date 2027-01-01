@@ -50,6 +50,35 @@ final class PluginTests: PluginExampleTestCase {
         return try LoomPluginPackage(files: members)
     }
 
+    func testEventReadsDeliverEveryRecordInOrder() throws {
+        let source = "import telegram\nstate typing = nil from telegram.events.onTyping(\"peer:2:42\")\n"
+            + "state chats = nil from telegram.events.onChatListChange()\nText(\"events\")"
+        let package = try LoomPluginPackage(files: files(source: source, grants: ["chats.read"]))
+        let backend = EventBackend()
+        let runtime = try pluginTestRuntime(package, backend: { backend })
+        let session = try runtime.open(.settings)
+        let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 180)))
+        func typing(_ activity: String) -> Value {
+            TelegramEventRecords.typing(timestamp: 1, peerId: "peer:2:42",
+                                        activities: [TelegramEventRecords.typingActivity(peerId: "peer:0:9", activity: activity)])
+        }
+        func chats(_ peers: [String]) -> Value {
+            TelegramEventRecords.chatListChange(timestamp: 1, folder: "root", changeKind: "updated", peerIds: peers)
+        }
+        func check(_ state: String, _ source: TelegramReadSource, _ records: [Value], line: UInt = #line) throws {
+            let emit = try XCTUnwrap(backend.emitters[source], line: line)
+            for (index, record) in records.enumerated() {
+                emit(record)
+                guard case var .record(expected) = record else { return XCTFail("record", line: line) }
+                expected["seq"] = .int(index + 1)
+                XCTAssertEqual(view.runtime.value(of: state), .record(expected), line: line)
+            }
+        }
+        try check("typing", .eventsOnTyping, [typing("typing"), typing("recording"), typing("recording"), typing("uploading")])
+        try check("chats", .eventsOnChatListChange, [chats(["peer:2:42"]), chats(["peer:2:88"]), chats(["peer:2:88"]), chats([])])
+        session.cancel()
+    }
+
     func testInstalledPackagesPersistOnlySourcesAndQuarantineCorruptOrLegacyBytecode() throws {
         let original = try LoomPluginPackage(files: files())
         let root = try scratch(), store = LoomStore(backend: LoomStoreMemoryBackend()), id = original.manifest.id
@@ -1197,6 +1226,16 @@ private final class ReadBackend: TelegramReadBackend {
         reads.append(source)
         emit(reply)
         return { [weak self] in self?.cancels += 1 }
+    }
+}
+
+private final class EventBackend: TelegramReadBackend {
+    var emitters: [TelegramReadSource: (Value) -> Void] = [:]
+
+    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
+               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+        emitters[source] = emit
+        return { [weak self] in self?.emitters[source] = nil }
     }
 }
 
