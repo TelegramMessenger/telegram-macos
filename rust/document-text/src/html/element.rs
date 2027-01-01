@@ -63,6 +63,8 @@ pub(super) const PART: u16 = 1 << 10;
 pub(super) const HEADING: u16 = 1 << 11;
 pub(super) const CONTAINER: u16 = 1 << 12;
 pub(super) const IN_HEAD: u16 = 1 << 13;
+pub(super) const LINE: u16 = 1 << 14;
+pub(super) const ITEMS: u16 = 1 << 15;
 
 const BLOCK: u16 = BREAKING | SPECIAL;
 const ROW: u16 = BLOCK | ENDING | GRID | PART | CONTAINER;
