@@ -36,7 +36,7 @@ struct ServiceTextContext {
     func text(for action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         switch action {
         case .joinedViaCommunity, .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .groupCreatorChange, .groupCreated:
-            let sentence = ChatServicePresentation.members(action, in: message, by: authorName, byAccount: authorId == accountPeerId) { ids in
+            let sentence = ChatServicePresentation.members(action, in: message, by: authorName, byAccount: authorId == accountPeerId, plain: true) { ids in
                 let people = ids.compactMap { message.peers[$0] }
                 if case .removedMembers = action { return people.map(\.compactDisplayTitle) }
                 return people.map(\.displayTitle)

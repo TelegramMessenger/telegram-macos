@@ -237,8 +237,10 @@ on openAcquired(id) {
     if opening == "" {
         opening = id
         try {
-            let items = await gifts.acquired(data.giftId)
-            if count(items) > 0 {
+            let items = await race(gifts.acquired(data.giftId), time.sleep(saveReplyTimeout))
+            if items == true {
+                ui.toast(refusal("timeout"))
+            } else if count(items) > 0 {
                 let gift = ["title": data.giftTitle, "perRound": data.dropSize, "sticker": data.sticker]
                 ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.sticker]])
             } else { ui.toast(l10n("UnknownError")) }

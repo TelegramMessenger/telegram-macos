@@ -250,8 +250,16 @@ pub fn landing(
                     scale = larger(1.0, smaller(scale, room));
                     growth.push(content.width * (scale - 1.0));
                 } else {
-                    let room = (primary.max_x() - viewport.x) / larger(1.0, primary.width);
-                    scale = larger(1.0, smaller(scale, room));
+                    let pivot = primary.max_x();
+                    for part in row.parts.iter().take(2).filter(|part| !part.is_empty()) {
+                        if part.x < pivot {
+                            scale = smaller(scale, (pivot - viewport.x) / (pivot - part.x));
+                        }
+                        if part.max_x() > pivot {
+                            scale = smaller(scale, (viewport.max_x() - pivot) / (part.max_x() - pivot));
+                        }
+                    }
+                    scale = larger(1.0, scale);
                     growth.push(primary.height * (scale - 1.0));
                 }
             }

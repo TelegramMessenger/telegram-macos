@@ -22,7 +22,6 @@ extension LoomHostTooling {
         ]),
         repositoryMarker: "packages/Loom/Package.swift",
         themeDirectory: "tools/loom/theme", fuzzCorpusDirectory: "tools/loom/fuzz-corpus",
-        docSearchPaths: ["docs/START_HERE.md", "docs/loom"],
         exampleScreenID: "settings.archive",
         completion: .telegram)
 }

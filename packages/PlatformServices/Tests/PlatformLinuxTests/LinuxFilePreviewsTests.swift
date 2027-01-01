@@ -128,7 +128,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
     }
 }
 
-private final class PreviewerBus: SilentPortalWorkspaceBus, LinuxPreviewerBus {
+private final class PreviewerBus: LinuxPreviewerBus {
     var hides = 0
     var supportsHiding = true
     func hidePreview() -> Bool {

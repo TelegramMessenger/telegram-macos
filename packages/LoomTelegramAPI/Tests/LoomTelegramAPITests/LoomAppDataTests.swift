@@ -933,34 +933,6 @@ final class LoomAppDataTests: XCTestCase {
         }
         screens.forEach { $0.stopSources() }
         XCTAssertEqual(backend.cancelled.count, backend.started.count)
-
-        let document = try LoomCompiler.compile(loomFixture("MediaHistorySubscriptionsAreSeparateForEachScreen"), libraries: LoomTelegramLibraries.registry(), trust: .app)
-        func make(_ backend: FakeBackend) -> LoomRustSession {
-            let libraries = LoomTelegramLibraries.registry()
-            LoomAppData.install(libraries, backend: { _, scope in scope == .account ? backend : nil })
-            let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
-            runtime.activateSources()
-            _ = runtime.flush()
-            return runtime
-        }
-        let first = FakeBackend(), second = FakeBackend()
-        first.values[.mediaPolls] = ["rows": [3]]
-        second.values[.mediaSavedMessages] = ["rows": [8]]
-        let polls = make(first), saved = make(second)
-        XCTAssertEqual(polls.value(of: "polls"), ["rows": [3]])
-        XCTAssertEqual(saved.value(of: "saved"), ["rows": [8]])
-        XCTAssertTrue(polls.handle("vote", []))
-        XCTAssertTrue(saved.handle("page", []))
-        XCTAssertTrue(saved.handle("search", []))
-        second.emitters["peerMediaSavedMessages.state"]?(LoomAppDataUpdate(["rows": [9]]))
-        _ = saved.flush()
-        XCTAssertEqual(saved.value(of: "saved"), ["rows": [9]])
-        XCTAssertEqual(first.performed.count, 1)
-        XCTAssertEqual(second.performed, ["peerMediaSavedMessages.page|older", "peerMediaSavedMessages.search|story"])
-        polls.stopSources()
-        XCTAssertTrue(second.cancelled.isEmpty)
-        saved.stopSources()
-        XCTAssertEqual(second.cancelled.count, 2)
     }
 
     func testPasslockAndOnrampLifecycle() throws {
@@ -1192,10 +1164,19 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomMediaCommand.decode("stickerPanel.dragMedia", [.string(String(repeating: "x", count: 1025)), true]))
 
         XCTAssertNil(LoomCardCommand.decode("app.panCard", [.double(.nan), 2, true]))
-        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send"]))
-        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["share"]))
-        XCTAssertNotNil(LoomCardCommand.decode("app.setCardLink", ["https://t.me/contact/example"]))
-        XCTAssertNil(LoomCardCommand.decode("app.setCardLink", ["url", -1]))
+        let card: [String: Value] = ["ink": "#050506", "shape": ["M0 0H12V12H0Z"], "logo": 50, "line": ["text": "DUROV", "size": 24]]
+        let cardLink: Value = "https://t.me/durov"
+        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["share", cardLink, .record(card)]))
+        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["copy", cardLink, .record(card.merging(["line": .null]) { $1 })]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["copy", "", .record(card)]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send", cardLink, .record(card)]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["share", .string(String(repeating: "x", count: 8193)), .record(card)]))
+        let long = Value.string(String(repeating: "0", count: 70_000))
+        for wrong: [String: Value] in [["logo": 201], ["logo": .double(.nan)], ["ink": long], ["shape": []], ["shape": [""]], ["shape": [long]],
+                                       ["shape": .list(Array(repeating: "M0 0", count: 17))],
+                                       ["line": ["text": long]], ["line": ["size": 5000]], ["line": "DUROV"]] {
+            XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["share", cardLink, .record(card.merging(wrong) { $1 })]), "\(wrong.keys)")
+        }
 
         XCTAssertNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", false]]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", "b"]]))
@@ -1219,9 +1200,6 @@ final class LoomAppDataTests: XCTestCase {
         for (expires, now, attempt, expected): (Int, Int, Int, Double) in [(1300, 1000, 0, 300), (1005, 1000, 0, 5), (900, 1000, 0, 1), (1000, 1000, 3, 8), (900, 1000, 10, 15)] {
             XCTAssertEqual(LoomContactLink.delay(expires: expires, now: now, attempt: attempt), expected)
         }
-        XCTAssertEqual(LoomAppData.pollOptions(["AQI=", "AwQ="]), [Data([1, 2]), Data([3, 4])])
-        XCTAssertEqual(LoomAppData.pollOptions([]), [])
-        XCTAssertNil(LoomAppData.pollOptions(["AQI=", "!!!not-base64!!!"]))
         XCTAssertEqual(LoomAppData.reaction(["custom": "9007199254740993"]), ["custom": 9007199254740993])
         XCTAssertNil(LoomAppData.reaction(["custom": "0"]))
         XCTAssertNil(LoomAppData.reaction(["custom": "bad"]))
@@ -1467,7 +1445,7 @@ final class LoomAppDataTests: XCTestCase {
         let valid: [(LoomAppDataAction, [Value], [Value])] = [
             (.sendAttachments, ["sent", false, "online", true, "sendMenu"], ["sent", false, "online", true, "sendMenu"]),
             (.searchGifs, ["page", "trending", "", "", 0, 0], ["page", "trending", "", "", 0, 0]),
-            (.submitPayment, [.double(200), true], [200, true]), (.savedVote, [1, [], true], [1, [], true]),
+            (.submitPayment, [.double(200), true], [200, true]),
             (.mediaSetPinned, ["pinned", [3, 1], [1]], ["pinned", [3, 1], [1]]),
             (.mediaSetPinned, ["unpinned", [], []], ["unpinned", [], []]),
             (.mediaPrepareDeleteStories, [[4, 5]], [[4, 5]]),
@@ -1586,7 +1564,7 @@ final class LoomAppDataTests: XCTestCase {
             (.loadPollVoters, [42, 0, "AQ=="]), (.copyPollText, [42, 9, ""]), (.loadCommonGroups, ["invalid"]),
             (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]),
             (.cancelSharedMedia, ["files", "m1", 1]), (.fetchSharedMedia, ["files", ""]), (.enableSensitiveMedia, [""]),
-            (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]), (.submitAlbumStories, [["1"], ["1"]]),
+            (.submitAlbumStories, [["1"], ["1"]]),
             (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),
             (.mediaDeleteStories, [[], token]), (.mediaDeleteStories, [[4, .int(Int.max)], token]),
             (.mediaSetPinned, ["pinned", [1, "3"], []]),

@@ -17,7 +17,7 @@ extension ServiceTextContext {
             if let gift = gift.generic {
                 text = ChatServicePresentation.plain(ChatServicePresentation.starGift(
                     EngineMessage(message), authorName: authorName, accountPeerId: accountPeerId, price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade,
-                    upgradeSeparate: upgradeSeparate, auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, chat: false
+                    upgradeSeparate: upgradeSeparate, auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, chat: false, plain: true
                 )) ?? ""
             }
         case let .starGiftUnique(gift, isUpgrade, isTransferred, _, _, _, _, isPrepaidUpgrade, _, senderId, _, _, _, _, _, _, _, _, isCrafted, giftText, _, _):
@@ -30,14 +30,14 @@ extension ServiceTextContext {
                 } else if isCrafted || isTransferred || isUpgrade {
                     text = ChatServicePresentation.text("uniqueGift", [
                         "name": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "crafted": .bool(isCrafted), "transferred": .bool(isTransferred),
-                        "upgrade": .bool(isUpgrade && !isTransferred), "prepaid": .bool(isPrepaidUpgrade), "sent": .bool(senderId != nil)
+                        "upgrade": .bool(isUpgrade && !isTransferred), "prepaid": .bool(isPrepaidUpgrade), "sent": .bool(senderId != nil), "plain": true
                     ]) ?? ""
                 } else {
                     text = L.chatList.textUniqueGift(gift.title + " #\(gift.number)")
                 }
             }
         case .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined:
-            text = ChatServicePresentation.plain(ChatServicePresentation.giftOffer(action, in: message, byAccount: authorId == accountPeerId)) ?? ""
+            text = ChatServicePresentation.plain(ChatServicePresentation.giftOffer(action, in: message, byAccount: authorId == accountPeerId, plain: true)) ?? ""
         default:
             break
         }

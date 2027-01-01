@@ -192,7 +192,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 13: everything else (75 documents, 2,087 raw)
 - **Contracts (1):** `ChartCard` (`StatsChart`, revenue and boost charts).
-- **Screens:** `AIAssistantUI`, `AssistantStudio`, `NewsUI`, `StatisticsUI`, `QrStudioUI`, `developer.*`. The highest counts are `developer.workspace` (643), `news.post` (201), `studio.bubble` (128). 25 documents have no raw uses.
+- **Screens:** `AIAssistantUI`, `AssistantStudio`, `NewsUI`, `StatisticsUI`, `qr.studio`, `developer.*`. The highest counts are `developer.workspace` (643), `news.post` (201), `studio.bubble` (128). 25 documents have no raw uses.
 - **Avoid:** `ai.sidebar*` (sidebar work), `ai.*.menu` (menus).
 - **Third pass B (2026-12-17):** 298 raw down to 170. The editor and input ink layers, the inline sticker shimmer, the floating assistant, Loom Studio's panes and the plain fields of the developer workspace and Studio are on contracts (the editor family, `InkRect`, `InkPath`, `InkClip`, `StatusEmoji`, the assistant and studio families, `PlainTextInput`, `TintedMedia`, `SheetIconButton`). Left: `developer.workspace`, `qr.studio`, `ai.sidebar`, `chat.article.preview`, the News feed and the remaining statistics, chat presentation and HTML bubble pieces.
 

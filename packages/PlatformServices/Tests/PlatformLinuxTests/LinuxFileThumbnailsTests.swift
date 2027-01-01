@@ -344,7 +344,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
     }
 }
 
-private final class ThumbnailBus: SilentPortalWorkspaceBus, LinuxThumbnailBus {
+private final class ThumbnailBus: LinuxThumbnailBus {
     var mime = "application/pdf"
     var mimeNames: [String] = []
     var pictures: [String: LinuxThumbnailPicture] = [:]

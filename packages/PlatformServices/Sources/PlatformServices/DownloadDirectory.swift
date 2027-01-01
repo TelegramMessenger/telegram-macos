@@ -2,7 +2,6 @@ import Foundation
 
 public extension PlatformWorkspace {
     var defaultDownloadDirectory: String { DownloadDirectory.current }
-    var revealsFiles: Bool { true }
 }
 
 enum DownloadDirectory {

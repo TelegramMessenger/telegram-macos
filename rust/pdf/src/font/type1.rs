@@ -19,6 +19,7 @@ struct Glyph {
 #[derive(Default)]
 struct Programs {
     glyphs: HashMap<String, Glyph>,
+    order: Vec<String>,
     subroutines: HashMap<i64, Box<[u8]>>,
 }
 
@@ -127,12 +128,12 @@ fn read_programs(body: &[u8]) -> Programs {
                 bytes.into_boxed_slice()
             };
             if let Some(name) = previous.name() {
-                programs
-                    .glyphs
-                    .entry(name.to_owned())
-                    .or_insert_with(|| Glyph { bytes: plain(), width: Cell::new(None) });
+                programs.glyphs.entry(name.to_owned()).or_insert_with(|| {
+                    programs.order.push(name.to_owned());
+                    Glyph { bytes: plain(), width: Cell::new(None) }
+                });
             } else if !inside && let Some(index) = previous.integer() {
-                programs.subroutines.insert(index, plain());
+                programs.subroutines.entry(index).or_insert_with(plain);
             }
             lexer.at = end;
             previous = Object::Null;
@@ -149,6 +150,9 @@ fn read_programs(body: &[u8]) -> Programs {
         }
         previous = last;
         last = value;
+    }
+    if let Some(missing) = programs.order.iter().position(|name| name == ".notdef") {
+        programs.order.swap(0, missing);
     }
     programs
 }
@@ -177,6 +181,10 @@ impl Type1 {
         let glyphs: usize = programs.glyphs.values().map(|g| g.bytes.len() + 160).sum();
         let subroutines: usize = programs.subroutines.values().map(|b| b.len() + 96).sum();
         Some(Self { codes, programs, matrix, _hold: budget.hold(glyphs + subroutines)? })
+    }
+
+    pub fn keyed(&self, key: usize) -> Option<&str> {
+        self.programs.order.get(key).map(String::as_str)
     }
 
     pub fn advance(&self, name: &str, budget: &mut Budget<'_>) -> Option<f64> {
@@ -411,6 +419,47 @@ mod tests {
             let mut short = Budget::new(bytes.len() * 16, &|| false);
             assert!(Type1::new(&bytes, &mut short).is_none());
         }
+    }
+
+    #[test]
+    fn the_first_list_of_subroutines_stays() {
+        let head = b"%!PS /Encoding StandardEncoding def eexec ";
+        let mut body = b"/lenIV -1 def dup 0 3 RD ".to_vec();
+        body.extend([149, 6, 11]);
+        body.extend_from_slice(b" NP dup 0 1 RD ");
+        body.push(11);
+        body.extend_from_slice(b" NP /CharStrings 1 dict /A 3 RD ");
+        body.extend([139, 10, 14]);
+        body.extend_from_slice(b" ND");
+        let mut bytes = head.to_vec();
+        bytes.extend(encrypted(&body));
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let face = Type1::new(&bytes, &mut budget).unwrap();
+        assert_eq!(face.outline("A", &mut budget).points().last(), Some(&[0.01, 0.0]));
+    }
+
+    #[test]
+    fn a_composite_font_takes_the_letters_of_a_type_1_file_in_their_order() {
+        let mut body = b"/lenIV -1 def /CharStrings 3 dict".to_vec();
+        for (name, step) in [("afii10017", 149), (".notdef", 139), ("afii10018", 159)] {
+            body.extend(format!(" ND /{name} 3 RD ").into_bytes());
+            body.extend([step, 6, 14]);
+        }
+        let font = [b"%!PS eexec ".to_vec(), encrypted(&body)].concat();
+        let mut pdf = b"%PDF-1.7\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length ".to_vec();
+        pdf.extend(format!("{}>>stream\n", font.len()).into_bytes());
+        pdf.extend(font);
+        pdf.extend_from_slice(b"\nendstream endobj");
+        let mut file = crate::File::open(&pdf).expect("file");
+        let dict = b"<</Subtype/Type0/Encoding/Identity-H/DescendantFonts[<</FontDescriptor<</FontFile 2 0 R>>>>]>>";
+        let Some(Object::Dictionary(dict)) = Lexer::new(dict, true).next() else { panic!() };
+        let mut font = crate::font::Font::read(&dict, &mut file, &mut crate::font::Fonts::new(&())).expect("font");
+        for (code, last) in [(1, [0.01, 0.0]), (2, [0.02, 0.0])] {
+            let letter = font.letter(&[0, code], &mut 0, &mut file.budget).expect("letter");
+            assert_eq!(font.outline(letter.code, &mut file.budget).points().last(), Some(&last));
+        }
+        let letter = font.letter(&[0, 3], &mut 0, &mut file.budget).expect("letter");
+        assert!(font.outline(letter.code, &mut file.budget).is_empty());
     }
 
     #[test]

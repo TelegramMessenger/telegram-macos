@@ -39,7 +39,6 @@ import TelegramTheme
 import AVFoundation
 import StarsUI
 import GalleryUI
-import QrStudioUI
 import OnDeviceSpeech
 import ChatExportUI
 import NewsUI

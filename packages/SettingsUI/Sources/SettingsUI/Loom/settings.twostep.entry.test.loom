@@ -50,3 +50,28 @@ test "whitespace-only optional email during setup still offers Skip" {
     expectCall("account.twoStepSetPassword", count: 0)
     expectCall("ui.confirm", count: 1)
 }
+
+test "a save that gets no answer gives Next back after 30 seconds" {
+    set(mode: "setupEmail", stage: "email", value: "user@example.com")
+    handle("input", args: ["value", "user@example.com"])
+    handle("done")
+    expectCall("account.twoStepSetEmail", args: ["saved", "user@example.com"], count: 1)
+    expect(state("updating") == true)
+    advance(29999)
+    expect(state("updating") == true)
+    advance(1)
+    expect(state("updating") == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("account.twoStepSetEmail", count: 2)
+}
+
+test "an answer that comes in time keeps the timeout quiet" {
+    set(mode: "setupEmail", stage: "email", value: "user@example.com")
+    handle("input", args: ["value", "user@example.com"])
+    handle("done")
+    advance(10000)
+    handle("saved", args: [["error": "invalidEmail"]])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+}

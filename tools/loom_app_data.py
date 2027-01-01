@@ -21,7 +21,7 @@ SIMPLE_STEPS = {
     "notificationCategory", "notificationToggle", "businessMessageKind", "businessRecipients",
     "businessHours", "optionalCoordinate", "entities",
     "toneId", "optionalToneId", "toneTarget", "proxyServer", "adminRights", "truthy",
-    "pollOptions", "shareStyle", "uuid", "animatedEmojiKey",
+    "shareStyle", "uuid", "animatedEmojiKey",
 }
 
 

@@ -40,6 +40,7 @@ impl Lines {
                 pen.take(0.0, self)?;
                 continue;
             }
+            let is_dot = IS_STRICT && !pen.has_closed() && self.holds_one_point();
             pen.start::<IS_STRICT>(command);
             match command | 32 {
                 b'm' => {
@@ -48,6 +49,9 @@ impl Lines {
                 b'z' => {
                     if let Some(first) = self.first() {
                         pen.jump(first);
+                        if is_dot {
+                            self.line_to(first.0, first.1)?;
+                        }
                     }
                     self.end_path(matrix, true)?;
                     let (x, y) = pen.place();

@@ -53,18 +53,6 @@ open class DesktopWorkspace: PlatformWorkspace {
         return !url.path.isEmpty && !url.path.utf8.contains(0) && !url.absoluteString.contains("%00")
     }
 
-    public static func groupFileViewerItems(_ urls: [URL], item: (URL) -> String?, folder: (String) -> String?,
-                                            key: (String) -> [UInt16] = { Array($0.utf16) }) -> [(folder: String, items: [String])] {
-        var order: [[UInt16]] = [], folders: [[UInt16]: String] = [:], items: [[UInt16]: [String]] = [:], seen: [[UInt16]: Set<[UInt16]>] = [:]
-        for url in urls {
-            guard let path = item(url), let parent = folder(path) else { continue }
-            let folderKey = key(parent)
-            if folders[folderKey] == nil { folders[folderKey] = parent; order.append(folderKey) }
-            if seen[folderKey, default: []].insert(key(path)).inserted { items[folderKey, default: []].append(path) }
-        }
-        return order.compactMap { k in folders[k].flatMap { p in items[k].map { (folder: p, items: $0) } } }
-    }
-
     @discardableResult public final func open(_ url: URL) -> Bool {
         url.isFileURL ? openLocalFile(url) : Self.validExternalURI(from: url).map(openURI) ?? false
     }

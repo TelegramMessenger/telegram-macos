@@ -82,6 +82,7 @@ public final class ChatHistoryPositionBridge {
     var windowEdges = WindowEdges.whole
     public var onLoadWindow: ((WindowTarget) -> Bool)?
     public var composerInset: Atomic<CGFloat>?
+    public var sectionGap: CGFloat = 0
     public var openingTarget: ((HostedRowItem) -> Bool)?
     private var awaitingWindow: (id: IntentId, target: WindowTarget)?
     private var displayed: (sequence: UInt64, hold: (item: HostedRowItem, rowTop: CGFloat))?
@@ -120,9 +121,9 @@ public final class ChatHistoryPositionBridge {
     }
 
     func currentLines() -> Lines {
-        let scale = self.scale, height = Double(model.frame.height), top = Double(model.contentInsets.top)
+        let scale = self.scale, height = Double(model.frame.height), top = Double(model.contentInsets.top + sectionGap)
         let composer = Double(composerInset?.with { $0 } ?? bottomSpacer?.composerInset ?? 0)
-        let bottom = height - Double(model.contentInsets.bottom) - composer
+        let bottom = height - Double(model.contentInsets.bottom + sectionGap) - composer
         return Lines(viewportPx: scale.px(height), topPx: scale.px(top), bottomPx: scale.px(max(top, bottom)), restGapPx: 0, topClearancePx: 0, scale: scale)
     }
 

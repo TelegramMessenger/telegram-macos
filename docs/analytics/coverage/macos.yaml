@@ -47,7 +47,7 @@ items:
   "class:ChannelSettingsUI/GroupStickerSetController": peer_info.sticker_set
   "class:ChatListUI/CommunityListController": community.chats
   "class:ChatListUI/SearchTabsController": {ignore: container, note: "Hosts search pages in SectionViewController; the selected child owns search visibility."}
-  "class:ChatUI/ChatController": [chat, chat.thread, chat.pinned, chat.scheduled, settings.business.greeting.messages, settings.business.away.messages, settings.business.quick_replies.messages, settings.business.links.message, peer_info.welcome_messages, search.hashtag, chat.preview, chat.saved_chat]
+  "class:ChatUI/ChatController": [chat, chat.thread, chat.pinned, chat.scheduled, settings.business.greeting.messages, settings.business.away.messages, settings.business.quick_replies.messages, settings.business.links.message, peer_info.welcome_messages, search.hashtag, chat.preview, chat.saved_chat, peer_info.media.polls, peer_info.media.saved]
   "class:ChatUI/ChatRecorderOverlayWindow": {ignore: helper, note: "overlay for voice/video message recording"}
   "class:ChatUI/ChatThemeSelectorController": chat.theme
   "class:ChatUI/InputContextViewController": {ignore: transient, note: "autocomplete above the input"}
@@ -106,7 +106,7 @@ items:
   "class:PremiumUI/PremiumLockModalController": {ignore: transient, note: "lock overlay during a purchase"}
   "class:PreviewSenderUI/PreviewSenderController": chat.media_composer
   "class:PrivateCallScreen/PeerCallScreen": [call.active, call.conference_incoming]
-  "class:QrStudioUI/QrStudioController": app.qr_studio
+  "class:SettingsUI/QrStudioController": app.qr_studio
   "class:ChatListUI/AltTabSwitcherController": macos.chat_switcher
   "class:ChatListUI/QuickSwitcherModalController": [macos.quick_switcher, macos.account_switcher]
   "class:SettingsUI/SelectColorParentController": {ignore: container, note: "hosts the settings.account.color profile and name tabs"}
@@ -298,8 +298,6 @@ items:
   "inputdata:PeerInfoUI/SimilarBotsController": peer_info.media.similar_bots
   "inputdata:PeerInfoUI/SimilarChannelsController": peer_info.media.similar_channels
   "inputdata:PeerInfoUI/UserInfoPhotoConfirmController": peer_info.photo_suggestion
-  "inputdata:PeerMediaUI/PeerMediaPollsController": peer_info.media.polls
-  "inputdata:PeerMediaUI/PeerMediaSavedMessagesController": peer_info.media.saved
   "inputdata:PeerMediaUI/SendAudioModalController": chat.attach.audio
   "inputdata:PeerModerationUI/ChannelParticipantController": peer_info.member
   "inputdata:PeerModerationUI/RestrictedModalController": peer_info.permissions.exception

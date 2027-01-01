@@ -235,6 +235,21 @@ test "feature preserves the chosen offer until Back or Escape" {
     expectCall("ui.done", count: 1)
 }
 
+test "a feature slides in from the trailing side and leaves to it" {
+    set(feature: ["animated": true])
+    expect(pageMotion() == "slideRight/0.4/spring|slideRight/0.4/spring")
+    set(feature: ["animated": false])
+    expect(pageMotion() == "none|slideRight/0.4/spring")
+}
+
+test "right to left a feature slides in from the left and leaves to it" {
+    scenario("rtl")
+    set(feature: ["animated": true])
+    expect(pageMotion() == "slideLeft/0.4/spring|slideLeft/0.4/spring")
+    set(feature: ["animated": false])
+    expect(pageMotion() == "none|slideLeft/0.4/spring")
+}
+
 test "a directly opened feature keeps the displayed period when offers reorder" {
     set(data: ["source": "stories__viewers", "isPremium": false, "canPay": true,
         "periods": [["months": 12, "amount": 3600, "currency": "USD"], ["months": 1, "amount": 499, "currency": "USD"]]])

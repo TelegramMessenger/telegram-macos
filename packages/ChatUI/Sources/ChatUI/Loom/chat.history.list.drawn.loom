@@ -22,6 +22,7 @@ meta table = ["margin": 0.125, "keep": 1, "padViewport": true, "suppressRowMotio
 
 state menuMotion = nil
 state rows = []
+state profileTab = false
 state chromeHover = -1
 state senderLoading = nil
 state ix = [:]
@@ -135,7 +136,7 @@ func mediaFlight(l) {
 func historyRowMorph(updated) = updated == true ? ["duration": 0.2, "curve": "easeOut"] : nil
 
 ZStack(alignment: .topLeading) {
-ScrollView(anchor: .bottom) {
+ScrollView(anchor: profileTab ? .top : .bottom) {
     List(spacing: 0) {
         for row in rows key (row.k ?? row % 4294967296) {
             let height = historyRowHeight(row)
@@ -209,7 +210,7 @@ ScrollView(anchor: .bottom) {
                 Spacer().frame(height: height).fillWidth().id("m\(row.k ?? row % 4294967296)")
             }
         }.rowHeight(historyRowHeight(row))
-    }
+    }.padding(v: profileTab && count(rows) > 0 ? sectionGap : 0)
 }.fillWidth().fillHeight().id("history.rows")
 
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).id("history")

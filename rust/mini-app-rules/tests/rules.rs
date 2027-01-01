@@ -26,8 +26,8 @@ fn deep_nesting_ends_at_the_limit() {
 }
 
 #[test]
-fn an_avif_download_uses_the_photo_notice() {
-    for name in ["photo.avif", "Фото.AviF", "صورة.AVIF"] {
+fn photo_downloads_use_the_photo_notice() {
+    for name in ["photo.avif", "Фото.AviF", "صورة.AVIF", "photo.JFIF", "photo.jpe", "drawing.BmP"] {
         let url = "https://example.com/photo";
         let data = payload(&format!(r#"{{"url":"{url}","file_name":"{name}"}}"#));
         assert_eq!(
@@ -35,7 +35,9 @@ fn an_avif_download_uses_the_photo_notice() {
             Some(rules::Download::File { url, file_name: name.to_owned(), kind: rules::DownloadKind::Photo })
         );
     }
-    assert_eq!(rules::download_kind("photo.avif.zip"), rules::DownloadKind::File);
+    for name in ["photo.avif.zip", "photo.jfif.zip", "notjpe", "drawing.bmp.txt"] {
+        assert_eq!(rules::download_kind(name), rules::DownloadKind::File);
+    }
 }
 
 #[test]
