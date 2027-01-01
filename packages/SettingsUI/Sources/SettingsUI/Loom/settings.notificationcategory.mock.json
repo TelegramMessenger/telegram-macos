@@ -1,5 +1,6 @@
 {
   "height": 900,
+  "libraries": {"app.locale": {"value": {"language": "en"}}},
   "state": {
     "settings": {"ready": true, "loaded": true, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "tone": "default", "appTone": "modern.1", "defaultCloud": "", "file": null, "now": 1000,
       "exceptions": [
