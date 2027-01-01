@@ -219,7 +219,7 @@ extension StoryChromeView {
             return
         }
         if let event, event.kind == .mouseUp, let window = view.window,
-           let hit = (view as? LoomView)?.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
+           let hit = view.link(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
             LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
         }

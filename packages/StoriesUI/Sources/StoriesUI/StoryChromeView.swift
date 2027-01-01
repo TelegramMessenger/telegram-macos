@@ -69,8 +69,8 @@ final class StoryChromeView {
             guard let self, hit === self.screen.platformView, let yieldsSurface = self.yieldsSurface, self.surfaceTakes(point), yieldsSurface(point) else { return hit }
             return nil
         }
-        (screen.platformView as? LoomView)?.onHostMagnify = { [weak self] event in
-            guard let self, let magnifyTarget = self.magnifyTarget, let event = (event as LoomInputEvent).platformEvent, self.surfaceTakes(event: event) else { return false }
+        screen.platformView.onHostMagnify = { [weak self] event in
+            guard let self, let magnifyTarget = self.magnifyTarget, let event = event.platformEvent, self.surfaceTakes(event: event) else { return false }
             magnifyTarget.deliver(event)
             return true
         }
