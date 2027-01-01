@@ -77,9 +77,19 @@
     "channelAdmin.joinRequests": {"value": null, "delayMs": 3600000},
     "channelAdmin.addGroupAdmin": {"value": null, "delayMs": 3600000},
     "channelAdmin.removeGroupAdmin": {"value": null, "delayMs": 3600000},
-    "channelAdmin.upgrade": {"value": null, "delayMs": 3600000}
+    "channelAdmin.upgrade": {"value": null, "delayMs": 3600000},
+    "channelAdmin.checkTransfer": {"value": null, "delayMs": 3600000}
   },
   "scenarios": {
+    "transferLateError": {"libraries": {
+      "channelAdmin.checkTransfer": {"sequence": [{"error": "failed", "delayMs": 31000}, {"value": null, "delayMs": 3600000}]}
+    }},
+    "transferFirstLast": {"libraries": {
+      "channelAdmin.checkTransfer": {"sequence": [{"value": null, "delayMs": 31000}, {"value": null, "delayMs": 100}]}
+    }},
+    "transferChecks": {"libraries": {
+      "channelAdmin.checkTransfer": {"sequence": [{"value": null, "delayMs": 100}, {"value": null, "delayMs": 31000}, {"value": null, "delayMs": 3600000}]}
+    }},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "late": {"libraries": {
       "ui.ask": {"value": {"ok": true}},
