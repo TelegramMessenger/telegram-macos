@@ -21,9 +21,8 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     private static let document = try? LoomScreenSource.bundled(id: "chat.inputcontext.placement", bundle: ChatInputPanelBundle.bundle).bundledDocument()
     private let viewport = InputContextLoomMedia.document.map(LoomSuggestionViewport.init)
     private var rows = InputContextLoomRows(value: .null, kind: "", entries: [:], peers: [])
-    private var flightRequest: EmojiFirstFrameRequest?
-    private var offset: Value { view?.firstScroll().map { loomD($0.scrollOffset.y) } ?? .null }
-    weak var view: LoomView?
+    private var offset: Value { view?.pageScroll.map { loomD($0.scrollOffset.y) } ?? .null }
+    weak var view: (any LoomPageView)?
     weak var helper: InputContextHelper?
     private weak var chatInteraction: ChatInteraction?
     private let widgetHeights: InputContextLoomWidgetHeights
@@ -39,7 +38,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     deinit {
-        flightRequest?.cancel()
         transfers.close()
     }
 
@@ -57,8 +55,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     func finishPlacement() { viewport?.finish(offset: offset, heights: view?.value(of: "paginationHeights") ?? .null) }
 
     func clear() {
-        flightRequest?.cancel()
-        flightRequest = nil
         viewport?.clear()
         rows = .init(value: .null, kind: "", entries: [:], peers: [])
         widgetHeights.clear()
@@ -69,9 +65,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     private func showSlowModeTooltip(_ id: String, slowMode: SlowMode) -> Bool {
-        guard let view, let row = view.element(id: id), let scroll = view.firstScroll() else { return false }
-        let rect = view.rect(of: row)
-        guard rect.intersects(view.rect(of: scroll).intersection(view.bounds)) else { return false }
+        guard let view, let rect = view.pageRect(id: id), mediaViewport?.intersects(rect) == true else { return false }
         showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: rect))
         return true
     }
@@ -83,36 +77,12 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     var mediaViewport: CGRect? {
-        guard let view, let scroll = view.firstScroll() else { return nil }
-        return view.visibleRect.intersection(view.rect(of: scroll))
+        view.flatMap { view in view.pageRect(id: "suggestions-scroll").map(view.visibleRect.intersection) }
     }
 
-    func mediaArtwork(_ key: String, forFlight: Bool = false) -> (view: LoomView, rect: CGRect, layer: LoomHostLayer?)? {
-        guard let view, let artwork = view.element(id: key + ".artwork") ?? view.element(id: key),
-              artwork.kind == .media,
-              Self.key(artwork.style.image) == key || Self.frameArtworkKey(artwork) == key else { return nil }
-        let frameKey = Self.frameSourceKey(artwork.style.image)
-        if frameKey == nil, !LoomElementBacking(artwork, in: view).isAttached { return nil }
-        let rect = view.rect(of: artwork)
-        guard !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
-        var layer: LoomHostLayer?
-        if forFlight {
-            if let attached = view.attachmentLayer(for: artwork) {
-                layer = attached
-            } else if let frameKey {
-                let scale = System.backingScale
-                let flightLayer = SimpleLayer()
-                flightLayer.frame = CGRect(origin: .zero, size: rect.size)
-                flightLayer.contentsScale = scale
-                flightRequest?.cancel()
-                flightRequest = EmojiFrames.firstFrame(key: frameKey, size: rect.size, scale: scale) { [weak flightLayer] image in
-                    guard let image else { return }
-                    DispatchQueue.main.async { flightLayer?.contents = image }
-                }
-                layer = flightLayer
-            }
-        }
-        return (view, rect, layer)
+    func mediaArtwork(_ key: String) -> (view: any LoomPageView, rect: CGRect)? {
+        guard let view, let rect = view.pageRect(id: key + ".artwork"), !rect.isEmpty, mediaViewport?.intersects(rect) == true else { return nil }
+        return (view, rect)
     }
 
     func widget(for id: String, result: ChatContextResult) -> TelegramMediaWidget? {
@@ -156,7 +126,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 
     func peek() {
-        guard let view, let window = view.handlerWindow, let context = chatInteraction?.context else { return }
+        guard let view, let window = view.window as? HandlerWindow, let context = chatInteraction?.context else { return }
         startModalPreviewHandle(InputContextLoomPressPreview(view: view, session: self), window: window, context: context)
     }
 
@@ -253,7 +223,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
         switch entry {
         case let .sticker(row) where row.results.indices.contains(cell):
             let file = row.results[cell].file
-            if !silent && !schedule, let artwork = mediaArtwork(key, forFlight: true) { helper?.launchSendFlight?(artwork.view, artwork.rect, artwork.layer, file.fileId) }
+            if !silent && !schedule, let artwork = mediaArtwork(key) { helper?.launchSendFlight?(artwork.view, artwork.rect, artwork.view.attachmentLayer(id: key + ".artwork"), file.fileId) }
             chatInteraction.sendAppFile(file, silent, nil, schedule, nil, nil, nil)
             chatInteraction.clearInput()
         case let .contextMediaResult(_, collection?, row) where !silent && !schedule && row.results.indices.contains(cell):
@@ -272,20 +242,6 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     static func key(_ name: String) -> String? {
         guard name.hasPrefix(prefix) else { return nil }
         return name.dropFirst(prefix.count).split(separator: "@", maxSplits: 1).first.map(String.init)
-    }
-
-
-    static func frameSourceKey(_ source: String) -> String? {
-        guard source.hasPrefix("frames:") else { return nil }
-        let rest = source.dropFirst("frames:".count)
-        guard let colon = rest.firstIndex(of: ":"), colon > rest.startIndex else { return nil }
-        return String(rest[..<colon])
-    }
-
-    static func frameArtworkKey(_ element: Element) -> String? {
-        guard frameSourceKey(element.style.image) != nil else { return nil }
-        let id = element.style.id
-        return id.hasSuffix(".artwork") ? String(id.dropLast(".artwork".count)) : (id.isEmpty ? nil : id)
     }
 
     static func layers(session: InputContextLoomMedia, context: any AccountContextProtocol) -> LoomHostedLayerFactory {
@@ -383,7 +339,7 @@ final class InputContextThumbnailLayer: LoomSlotArtwork {
 }
 
 private struct InputContextLoomPressPreview: QuickPreviewSource {
-    weak var view: LoomView?
+    weak var view: (any LoomPageView)?
     weak var session: InputContextLoomMedia?
 
     func previewTarget(atWindowPoint point: NSPoint) -> QuickPreviewTarget? {
@@ -391,7 +347,6 @@ private struct InputContextLoomPressPreview: QuickPreviewSource {
         let location = view.convert(point, from: nil)
         guard let viewport = session.mediaViewport, viewport.contains(location) else { return nil }
 
-        return view.elements(where: { $0.kind == .media && (InputContextLoomMedia.key($0.style.image) != nil || InputContextLoomMedia.frameArtworkKey($0) != nil) && view.rect(of: $0).contains(location) }, limit: 1)
-            .first.flatMap { InputContextLoomMedia.key($0.style.image) ?? InputContextLoomMedia.frameArtworkKey($0) }.flatMap(session.preview)
+        return view.hitID(at: location, where: { $0.hasSuffix(".artwork") }).flatMap { session.preview(String($0.dropLast(".artwork".count))) }
     }
 }

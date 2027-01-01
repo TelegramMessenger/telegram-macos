@@ -29,24 +29,24 @@ final class InputContextLoomHost {
         self.screen = screen
         self.session = session
         self.images = images
-        session.view = screen.view
-        screen.view.keepsLayoutOnResize = true
-        screen.view.passesThroughUnpainted = true
-        if #available(macOS 14.0, *) { screen.view.clipsToBounds = false }
-        screen.view.layer?.masksToBounds = false
-        screen.view.onScroll = { [weak session] scroll in
+        let view = screen.platformView
+        session.view = view
+        view.passesThroughUnpainted = true
+        if #available(macOS 14.0, *) { view.clipsToBounds = false }
+        view.layer?.masksToBounds = false
+        view.followPageScroll { [weak session] scroll in
             let rect = CGRect(origin: CGPoint(x: scroll.scrollOffset.x, y: scroll.scrollOffset.y + scroll.frame.height), size: scroll.contentSize)
-            session?.didScroll(y: scroll.scrollOffset.y, rect: rect, allowsPagination: session?.view?.isPlacingMinimalReveal != true)
+            session?.didScroll(y: scroll.scrollOffset.y, rect: rect, allowsPagination: session?.view?.isScrolledByReveal != true)
         }
         session.onWidgetHeight = { [weak screen] id, height in screen?.handle("widgetHeight", [.string(id), .double(Double(height))]) }
     }
 
-    var resultKind: String? { screen.view.value(of: "kind")?.asString }
+    var resultKind: String? { screen.slotValue("kind")?.asString }
 
     func place(in viewport: CGRect, field: CGRect, height: CGFloat?, inset: CGFloat?, above: Bool, motion: Value) {
         screen.handle("place", [ChatInputRootPlanner.rectValue(viewport), ChatInputRootPlanner.rectValue(field), height.map(loomD) ?? .null,
                                       inset.map(loomD) ?? .null, .bool(above), motion])
-        if let stage = ChatInputRootPlanner.rect(screen.view.value(of: "stage")), screen.platformView.frame != stage { screen.platformView.frame = stage }
+        if let stage = ChatInputRootPlanner.rect(screen.slotValue("stage")), screen.platformView.frame != stage { screen.platformView.frame = stage }
     }
 
     func leave() { screen.handle("leave") }
@@ -65,13 +65,13 @@ final class InputContextLoomHost {
     }
 
     func placed() {
-        if screen.view.value(of: "pendingTop")?.isTruthy == true || screen.view.value(of: "pendingCenter")?.asString?.isEmpty == false {
+        if screen.slotValue("pendingTop")?.isTruthy == true || screen.slotValue("pendingCenter")?.asString?.isEmpty == false {
             screen.handle("placed")
         }
         session.finishPlacement()
     }
 
-    func navKey(_ name: String) -> Bool { screen.view.handleTaking("navKey", [.string(name), .string(name == "escape" ? session.inputText : "")]) }
+    func navKey(_ name: String) -> Bool { screen.platformView.handleTaking("navKey", [.string(name), .string(name == "escape" ? session.inputText : "")]) }
 
     func clear() {
         session.clear()
