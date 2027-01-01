@@ -120,7 +120,7 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertNotNil(view.raisedView)
 
         XCTAssertTrue(view.runtime.handle("hide")); view.updateNow()
-        XCTAssertTrue(view.renderer.raised.isEmpty && view.attachmentLayers(id: "chip").isEmpty)
+        XCTAssertTrue(view.attachmentLayers(id: "chip").isEmpty)
         waitRaisedGone(view)
 
         let fade = try makeView("state up = true\nZStack(alignment: .bottom) { Media(\"video\").fillWidth().fillHeight(); if up { Rect().frame(height: 40).fillWidth().background(.accent).id(\"chip\").transition(.fade).animation(duration: 0.3, curve: \"easeOut\").aboveNatives() } }")
