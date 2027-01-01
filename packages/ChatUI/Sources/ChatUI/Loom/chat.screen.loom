@@ -540,17 +540,18 @@ func screenFrame(x, y, w, h) = [x, y, max(0, w), max(0, h)]
 func floatingButton(id, x, y, count, fadesIn) = ["id": id, "x": x, "y": y, "count": count, "scrollerFadesIn": fadesIn]
 
 func floatingPlacement(g) {
-    let x = g.w - 64 - (g.assistant ? 44 : 0)
+    let x = g.w - 53 - (g.edgeRight ?? 11) - (g.assistant ? 44 : 0)
     let navigationInset = g.recording ? 12 : 0
     let inputHeight = g.composer == false ? 0 : g.inputHeight
-    let bottom = g.h - inputHeight - 70 - navigationInset
+    let bottom = g.h - inputHeight - 53 - (g.edgeBottom ?? 17) - navigationInset
     let mentions = g.badges.mentions > 0
     let reactions = g.badges.reactions > 0
     let votes = g.badges.pollVotes > 0
     let scrollerBadge = g.badges.messages > 0
-    let mentionsY = bottom - (g.scrollerHidden ? 0 : scrollerBadge ? 56 : 50)
-    let reactionsY = mentionsY - (mentions ? 56 : 0)
-    let votesY = reactionsY - (reactions ? 56 : 0)
+    let step = g.step ?? 56
+    let mentionsY = bottom - (g.scrollerHidden ? 0 : scrollerBadge ? step : g.step ?? 50)
+    let reactionsY = mentionsY - (mentions ? step : 0)
+    let votesY = reactionsY - (reactions ? step : 0)
     let top = votes ? votesY : reactions ? reactionsY : mentions ? mentionsY : g.scrollerHidden ? nil : bottom
     let badge = votes || reactions || mentions || scrollerBadge
     return [
@@ -627,7 +628,8 @@ func screenPlacement(g) {
     let listTop = barBottom + panelsH
     let topExtend = max(100, g.inset)
     let shadowWidth = max(g.w, g.shadowWidth)
-    let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH])
+    let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH, "edgeRight": headerTokens(stripMetrics).scrollButtonRight,
+        "edgeBottom": headerTokens(stripMetrics).scrollButtonBottom, "step": headerTokens(stripMetrics).scrollButtonStep])
     let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
     return [
         "input": screenFrame(0, g.barSearch != nil && !g.themeSelector ? g.h - inputH : inputY, g.w, inputH),

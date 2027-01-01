@@ -108,6 +108,8 @@ test "the intro contour separates drawing dimensions from the interactive pill" 
     expect(output.w == 239 && output.h == 30)
     expect(output.contours[0].w == 200 && output.contours[0].h == 21)
     expect(count(output.contours) == 2 && output.contours[1].h == 10.5 && output.contours[1].y == 0)
+    handle("introPillLayout", args: [["inset": 12, "label": ["w": 219], "lines": [["y": 12, "w": 180, "h": 16]]]])
+    expect(output.w == 243 && output.textX == 12 && output.contours[0].w == 204 && output.contours[0].h == 21)
 }
 
 test "bold markup splits parts into strong pieces and leaves an unpaired marker plain" {

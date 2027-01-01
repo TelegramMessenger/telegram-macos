@@ -211,6 +211,8 @@ The integer keys in `style.tokens` follow these ranges.
 | chatListSearchHeight, chatListSearchInset, chatListSearchLead | 24–48, 0–24, 30–80 | The one-row search field's height, its side margins, and its leading edge when the drawer button shares the row (38, 12 and 48 by default) |
 | headerTitleLeading, archiveSearch | 0–1 | 1 puts the chat list title at the leading edge after the back button; 0 removes the archive's search field |
 | scrollButtonDistance | 80–1000 | How far above the last message the button that returns to it appears, 80 by default |
+| scrollButtonRight, scrollButtonBottom | 0–40 | From the circle of that button to the right edge and to the composer, 11 and 17 by default |
+| scrollButtonStep | 44–80 | From one of the round buttons (mentions, reactions, votes) to the one above it. Without it they stand 50 and 56 apart |
 | topicColumnWidth | 56–120 | Width of the vertical topic column beside a forum or monoforum chat, 80 by default; each tab comes from the `MonoforumTab` contract |
 | composerHeight | 40–80 | Height of the composer bar with one line of text when `composer.layout` is bar, 52 by default; the buttons stay centred in it |
 | composerEdge | 0–24 | Space between the window side and the attach and send buttons, 2 in a bar and 12 otherwise |
@@ -239,7 +241,7 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |
 | avatarColumn | 28–56 | Space the author's userpic reserves before a bubble, 36 by default |
 | servicePill | 0–1 | 1 keeps the pill behind service messages and light text on dates when the chat has no wallpaper or one plain color. 0 by default |
-| servicePillHorizontalInset | 4–20 | Space before and after the text of date pills and the comments separator in the message history, 8 by default |
+| servicePillHorizontalInset | 4–20 | Space before and after the text of date pills, service messages and the comments separator in the message history; by default 10 in service messages and 8 in the others |
 | dateRowHeight | 24–48 | Height of a date separator row in the message history and of the floating date, 30 by default |
 | datePillBottomInset | 0–20 | Padding below the date text. Defaults to the vertical service text inset. |
 | datePillTop | 0–20 | Distance from the top of that row to its date pill; 0 by default centres the pill |
@@ -255,6 +257,9 @@ The integer keys in `style.tokens` follow these ranges.
 | reactionAvatarStep | 8–20 | From one avatar to the next in a chip that shows who reacted; with it the avatars stand 1 from the emoji and from the end. Without it they step by 12 |
 | reactionOutset | 0–8 | How far to the left of the text the chips inside a bubble begin, 0 by default |
 | servicePhotoSize | 60–240 | Side of the picture under a message that the photo of a chat changed, 200 by default |
+| serviceTopMargin | 0–20 | Empty space above a service message, added to its own margins, 0 by default |
+| inlineButtonHeight | 28–44 | Height of a button under a message of a bot, 34 by default |
+| inlineButtonInset | 2–16 | Least space at both sides of the text of such a button, 4 by default |
 | historyWideWidth | 0–1600 | History width from which the wide layout applies: every bubble, outgoing too, sits on the leading side with its tail there. 0, the default, never |
 | historyColumn | 0–1200 | Width of the wide layout's column, anchored at the leading edge: date pills, the unread bar and comment separators centre in it. 0 uses the whole width |
 | bubbleGap, bubbleGroupGap | 2–16, 2–32 | Space between two bubbles of one author's group, and between the last bubble of a group and the next row; 4 and 4 by default |

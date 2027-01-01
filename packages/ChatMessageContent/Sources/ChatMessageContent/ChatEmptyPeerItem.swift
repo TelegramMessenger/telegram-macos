@@ -62,7 +62,8 @@ public class ChatEmptyPeerItem: ChatHistoryEmptyCard {
     }
 
     public static func connectedPill(lines: Value, width: CGFloat) -> LoomRecord? {
-        ChatEmptyPeerPresentation.record("introPillLayout", ["lines": lines, "label": .record(["w": .double(width)])])
+        ChatEmptyPeerPresentation.record("introPillLayout", ["lines": lines, "label": .record(["w": .double(width)]),
+                                                             "inset": .double(ChatHistoryMetrics.current.servicePillInset)])
     }
 
     public let kind = "profile"

@@ -17,6 +17,8 @@ public struct ChatHistoryMetrics: Equatable {
     public let reactionFileTint: CGFloat
     public let reactionLayout: Value
     public let servicePhotoSize: CGFloat
+    public let inlineButtonHeight, inlineButtonInset: CGFloat
+    public let servicePillInset: CGFloat
     public let bubbleGap, bubbleGroupGap: CGFloat
     public let avatarSize: CGFloat
     public let avatarLeft, avatarLift: CGFloat
@@ -145,6 +147,9 @@ public struct ChatHistoryMetrics: Equatable {
         for (key, value) in overrides where key.hasPrefix("reaction") { reaction[key] = value }
         reactionLayout = .record(reaction)
         servicePhotoSize = try measure("servicePhotoSize")
+        servicePillInset = try overrides["servicePillHorizontalInset"] == nil ? 10 : measure("servicePillHorizontalInset")
+        inlineButtonHeight = try measure("inlineButtonHeight")
+        inlineButtonInset = try measure("inlineButtonInset")
         bubbleGap = try measure("bubbleGap")
         bubbleGroupGap = try measure("bubbleGroupGap")
         avatarSize = try measure("avatarSize")
@@ -219,7 +224,7 @@ public struct ChatHistoryMetrics: Equatable {
         var service = LoomRecord()
         for name in ["historyInset", "historyWideWidth", "historyColumn", "avatarColumn", "bubbleMaxWidth", "serviceBubbleInset",
                      "serviceActionInset", "serviceListInset", "serviceProfileInset", "serviceTopicInset", "serviceListWidth",
-                     "serviceVerticalTopicOffset", "serviceReactionWidth", "serviceTextTop", "serviceWalletOverlap", "serviceWalletBottom"] {
+                     "serviceVerticalTopicOffset", "serviceReactionWidth", "serviceTextTop", "serviceTopMargin", "serviceWalletOverlap", "serviceWalletBottom"] {
             service[name] = .double(try measure(name))
         }
         self.service = .record(service)

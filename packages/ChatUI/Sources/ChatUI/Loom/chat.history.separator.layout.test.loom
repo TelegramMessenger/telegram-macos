@@ -193,6 +193,8 @@ test "Service text and wallet attachments use the measured row and skin column" 
     handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42], ["serviceTextTop": 9]])
     expect(state("layout").height == 60 && state("layout").text == [120, 9, 220, 42])
     expect(state("layout").wallet == nil)
+    handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42], ["serviceTextTop": 9, "serviceTopMargin": 7]])
+    expect(state("layout").height == 67 && state("layout").text == [120, 16, 220, 42] && state("layout").position == ["x": 120, "y": 16])
     handle("service", args: [["w": 459, "text": ["w": 220, "h": 42], "measured": 42, "bubbled": true,
         "reactions": ["w": 200, "h": 22]], ["historyColumn": 542, "historyWideWidth": 880, "serviceTextTop": 6, "serviceVerticalTopicOffset": 40,
         "serviceWalletOverlap": 4, "serviceWalletBottom": 6]])

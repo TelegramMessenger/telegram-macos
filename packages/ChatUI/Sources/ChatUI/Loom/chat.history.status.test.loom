@@ -650,6 +650,14 @@ test "Keyboard buttons share a row on whole pixels and the last one takes the re
     expect(plan.rows[1][2].leading == 5 && plan.rows[1][2].trailing == 12 && plan.rows[1][2].icon == nil)
 }
 
+test "A skin sets the height of the buttons under a message and the space at the sides of their text" {
+    handle("keyboardText", args: [["width": 281, "scale": 2, "rows": [1, 3], "keyHeight": 36, "keyInset": 10]])
+    expect(plan == ["height": 74, "widths": [261, 72]])
+    handle("keyboard", args: [["box": mediaRect(40, 10, 287, 90), "above": [nil], "gap": 4, "leading": true, "list": false, "width": 281, "scale": 2, "keyHeight": 36,
+        "rows": [[["text": [50, 16]]], [["text": [40, 16]]]]]])
+    expect(plan.rows[0][0].frame == mediaRect(46, 104, 281, 36) && plan.rows[0][0].text == [116, 10] && plan.rows[1][0].frame == mediaRect(46, 142, 281, 36))
+}
+
 test "A keyboard starts under everything above it" {
     expect(keyboardOrigin(["box": mediaRect(40, 10, 287, 90), "above": [nil, mediaRect(50, 104, 80, 22)], "gap": 4, "leading": false, "list": false]) == [40, 130])
     expect(keyboardOrigin(["box": mediaRect(59, 26, 200, 40), "above": [mediaRect(59, 73, 90, 32), nil], "gap": 7, "leading": false, "list": true]) == [59, 112])
