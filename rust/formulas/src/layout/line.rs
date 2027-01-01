@@ -342,7 +342,11 @@ impl Typesetter<'_> {
             descent = most(descent, node.descent - node.at.y);
         }
         let [ascent, descent] = match self.nodes[first].part {
-            Part::Fraction { .. } | Part::Radical { .. } | Part::Boxed { .. } | Part::Crossed { .. } => return,
+            Part::Fraction { .. }
+            | Part::Radical { .. }
+            | Part::Boxed { .. }
+            | Part::Crossed { .. }
+            | Part::Bar { .. } => return,
             Part::Limits { .. } => return self.nodes[first].width = width,
             Part::Sign { size_stretch_shift, .. } => {
                 let [_, _, shift] = self.nodes.kept(size_stretch_shift);
