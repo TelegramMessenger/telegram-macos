@@ -1,0 +1,25 @@
+test "places the landing target at the status rect" {
+    handle("start", args: ["42", "star", nil, [100, 40, 24, 24], true])
+    expect(element("target").frame.x == 100 && element("target").frame.y == 40)
+    expect(element("target").frame.width == 24 && element("target").frame.height == 24)
+    expectEvent("landed", count: 1)
+}
+
+test "reports the end of the effect" {
+    handle("faded")
+    expectEvent("finished", count: 1)
+}
+
+test "the flying status shows its first frame in the status colour, lands once and bursts" {
+    handle("start", args: ["42", "star", [10, 300, 32, 32], [100, 40, 24, 24], true])
+    expectCall("effects.fly", args: ["frames:star:still", [10, 300, 32, 32], "target", ["tint": "accent", "then": "flown"]], count: 1)
+    expectEvent("landed", count: 1)
+    expectCall("effects.play", args: ["effect:42", "target", ["size": 160, "duration": 10, "then": "faded"]], count: 1)
+}
+
+test "a flight without its own burst ends where it lands" {
+    handle("start", args: ["42", "star", [10, 300, 32, 32], [100, 40, 20, 20], false])
+    expectEvent("landed", count: 1)
+    expectEvent("finished", count: 1)
+    expectCall("effects.play", count: 0)
+}

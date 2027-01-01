@@ -1,8 +1,11 @@
 import Foundation
+import InputDataUI
+import LoomCore
 import PlatformServices
 import SceneEffects
 import LoomUI
 import TelegramContext
+import TelegramUtils
 
 public enum FeatureSceneEffectsHooks {
     public static func playConfetti(for window: PlatformWindow, stars: Bool = false) {
@@ -17,6 +20,23 @@ public enum FeatureSceneEffectsHooks {
 
     public static func reactionOverlay(_ fileId: Int64, size: CGSize, over host: any LoomPageView, context: any AccountContextProtocol) -> LoomOverlayEffect? {
         SlotOverlay(over: host) { reactionSlot(frame: CGRect(origin: .zero, size: size), context: context, fileId: fileId, onFinish: $0) }
+    }
+
+    @discardableResult
+    public static func flyStatus(_ fileId: Int64, from origin: CGRect?, in source: (any LoomPageView)? = nil, to element: String, of page: any LoomPageView,
+                                 bursts: Bool, context: any AccountContextProtocol, landed: @escaping () -> Void) -> LoomWindowOverlay? {
+        guard let document = try? LoomScreenSource.bundled(id: "status.flight", bundle: .module).bundledDocument(),
+              let overlay = page.presentWindowOverlay(document, trust: .app) else { landed(); return nil }
+        guard let target = overlay.rect(ofElement: element, in: page) else { overlay.close(); landed(); return nil }
+        let frames = EmojiFrames.register(fileId: fileId, context: context)
+        overlay.view.overlayEffects = { [weak host = overlay.view] _, size in host.flatMap { reactionOverlay(fileId, size: size, over: $0, context: context) } }
+        overlay.view.onEmit = { [weak overlay] name, _ in
+            if name == "landed" { landed() }
+            if name == "finished" { frames?.cancel(); overlay?.close() }
+        }
+        let value: (CGRect) -> Value = { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) }
+        _ = overlay.view.handle("start", [.string(String(fileId)), .string(frames?.key ?? ""), origin.map { value(overlay.view.rect($0, fromHost: source)) } ?? .null, value(target), .bool(bursts)])
+        return overlay
     }
 
     @discardableResult
