@@ -52,22 +52,6 @@ func starsBestGiftStickerFile(tonAmount: Int64) -> TelegramMediaFile {
     starsBundleStickerFile(tonAmount <= 10_000_000_000 ? "ton_gift_green" : tonAmount <= 50_000_000_000 ? "ton_gift_blue" : "ton_gift_red")
 }
 
-extension TelegramMediaFile {
-    var accessibilityEmoji: String? {
-        for attribute in attributes {
-            switch attribute {
-            case let .Sticker(displayText, _, _) where !displayText.isEmpty:
-                return displayText
-            case let .CustomEmoji(_, _, alt, _) where !alt.isEmpty:
-                return alt
-            default:
-                continue
-            }
-        }
-        return nil
-    }
-}
-
 public struct GiftCardAsset: Equatable {
     let file: TelegramMediaFile?
     var peer: EnginePeer?

@@ -17,7 +17,9 @@
   },
   "scenarios": {
     "joinRefused": {"libraries": {"stars.fulfilSubscription": {"error": "failed", "delayMs": 20}}},
+    "waiting": {"state": {"waiting": true}},
     "noAnswer": {"libraries": {"stars.fulfilSubscription": {"value": null, "delayMs": 45000}}},
+    "lateError": {"libraries": {"stars.fulfilSubscription": {"error": "failed", "delayMs": 45000}}},
     "joinCancelled": {"libraries": {"stars.fulfilSubscription": {"error": "cancelled", "delayMs": 20}}},
     "german": {"strings": {"Wallet.TransactionController.Expires": "Läuft ab", "AIAssistant.ChatContents.Expired": "Abgelaufen"}}
   }
