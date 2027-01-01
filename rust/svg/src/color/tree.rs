@@ -333,6 +333,34 @@ impl<'a> Builder<'a> {
         &mut self.elements[end as usize - 1]
     }
 
+    fn show_first_frame(&mut self, attributes: &[Attribute<'a>], end: usize) {
+        let value = |key: &[u8]| attributes.iter().find(|attribute| attribute.name == key).map(Attribute::decoded);
+        let starts_at_once = value(b"begin")
+            .is_none_or(|begin| matches!(trimmed(&begin).1, b"0" | b"0s") || trimmed(&begin).1.starts_with(b"-"));
+        if !starts_at_once || value(b"attributeName").is_none_or(|name| *name != *b"d") {
+            return;
+        }
+        let Some(&parent) = self.open.last() else {
+            return;
+        };
+        let parent = &self.elements[parent as usize];
+        if parent.kind != Kind::Path {
+            return;
+        }
+        let own = parent.first as usize..parent.style.first as usize;
+        let animation = self.elements.last().map_or(end, |element| element.first as usize);
+        let frames = self.declarations[animation..end].iter().find(|declaration| declaration.name == Name::Values);
+        let Some(frames) = frames.map(Declaration::value) else {
+            return;
+        };
+        let text = self.texts.get(frames);
+        let first = frames.part(0, &text[..find_byte(text, 0, b';').unwrap_or(text.len())]);
+        let mut outlines = self.declarations[own].iter_mut();
+        if let Some(outline) = outlines.find(|outline| outline.name == Name::D && outline.value().length() == 0) {
+            *outline = Declaration::new(Name::D, first);
+        }
+    }
+
     fn add_style(&mut self, style: Span) -> Declarations {
         let mut place = style;
         let text = self.texts.get(style);
@@ -372,6 +400,7 @@ impl<'a> Visitor<'a> for Builder<'a> {
         }
         let name = name.strip_prefix(self.prefix).filter(|name| !name.contains(&b':')).unwrap_or(&name[..0]);
         let kind = Kind::of(name).unwrap_or(Kind::Unknown);
+        let is_animation = name == b"animate";
         let index = self.elements.len() as u32;
         let mut cost = cost(name.len());
         let mut style = None;
@@ -410,6 +439,9 @@ impl<'a> Visitor<'a> for Builder<'a> {
             Some(style) => self.add_style(style),
             None => Declarations { first: end, urgent: end, end },
         };
+        if is_animation {
+            self.show_first_frame(attributes, end as usize);
+        }
         let element = &mut self.elements[index as usize];
         (element.is_conditional, element.cost, element.style) = (is_conditional, cost as u32, style);
         element.is_xhtml = is_xhtml;
