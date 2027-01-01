@@ -33,11 +33,12 @@ func onMap() {
     return point.lat != nil && point.lon != nil
 }
 on change(name) {
-    if name == "loc" && loc != nil && !addressLoaded {
-        addressLoaded = true
+    if name == "loc" && loc != nil && !changed && saving?.loading != true {
         time.cancelAwaits()
         editedPoint = nil
-        if address == "" { address = savedAddress() ?? "" }
+        automaticAddress = false
+        if addressLoaded || address == "" { address = savedAddress() ?? "" }
+        addressLoaded = true
     }
 }
 on edited() {
