@@ -203,9 +203,8 @@ on toggle(id) {
 }
 
 on shakeFields(ids) {
-    if count(ids) > 0 {
-        ui.shake(ids[0])
-        emit("shakeFields", slice(ids, 1, count(ids)))
+    for id in ids {
+        ui.shake(id)
     }
 }
 
