@@ -780,7 +780,6 @@ public final class AIFloatingAssistant {
         theme.images = { [weak self] name in AIDuckChatBubbleRenderer.imageOwner(name).flatMap { self?.avatarCache[$0] } }
         let slot = LoomView(document: content.pageDocument, theme: theme,
                             initialState: ["chatSurface": .bool(true)], frame: fullSpace,
-                            layers: { $0.image == "bubble.core" ? AIAssistantActivityLayer() : nil },
                             trust: content.trust, startsSources: false)
         slot.backgroundToken = "clear"
         slot.acceptsFocus = false

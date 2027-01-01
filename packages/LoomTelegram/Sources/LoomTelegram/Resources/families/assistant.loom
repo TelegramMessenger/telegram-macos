@@ -6,7 +6,7 @@ component AssistantBubbleDisc() {
     Circle().frame(width: 56, height: 56)
         .background("card@0.96").border("separator@0.5", 0.5)
 }
-component AssistantSoapBubble(s) {
+component AssistantSoapBubble(s, playing = true) {
     let m = s.membrane
     ZStack(alignment: .topLeading) {
         if m != nil {
@@ -18,7 +18,7 @@ component AssistantSoapBubble(s) {
                 .id("soap.film")
         }
         if s.core != nil {
-            Media("bubble.core").color("#9eccff").frame(width: 62, height: 62)
+            AssistantActivity(size: 62, ink: "#9eccff", playing: playing)
                 .opacity(s.core.o)
                 .offset(x: s.core.x - 31, y: s.core.y - 31)
                 .id("soap.core")

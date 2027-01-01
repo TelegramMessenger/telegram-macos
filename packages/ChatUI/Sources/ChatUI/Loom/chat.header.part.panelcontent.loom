@@ -138,7 +138,7 @@ component PinnedContent(p, width, ns, flat = false, textSize = 0, inset = 24) {
             }
         }.frame(width: contentWidth, height: 40).clip().preventsCapture(p.protect == true).margin(leading: inset)
         if p.tasks {
-            TintedMedia(name: "pinned:tasks", ink: .text).frame(width: 34, height: 34).margin(leading: width - 7 - 34, top: 3)
+            AssistantActivity(size: 34, ink: "text", playing: !p.reduceMotion).margin(leading: width - 7 - 34, top: 3)
                 .hitThrough().accessibility(role: "none").id(ns + "pinned-tasks")
         }
     }

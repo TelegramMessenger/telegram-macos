@@ -1,0 +1,281 @@
+shader activityLight """
+LOOM_INSTANCE(activityLight) {
+    float2 p = (instance.uv - 0.5) * instance.args.x;
+    float radius = instance.args.y;
+    float width = instance.args.z;
+    float intensity = instance.args.w;
+    float kind = instance.cellBox.x;
+    float light = 0.0;
+    if (kind < 0.5) {
+        float d = length(p);
+        float aa = 0.6 / u.scale;
+        light = 1.0 - smoothstep(radius - aa, radius + aa, d) + 0.3 * exp(-d * d / (2.5 * radius * radius));
+    } else if (kind < 1.5) {
+        light = exp(-dot(p, p) / (radius * radius));
+    } else if (kind > 3.5) {
+        float2 q = abs(p) / radius;
+        light = exp(-dot(q, q) * 0.6) + exp(-min(q.x, q.y) * 3.0 - max(q.x, q.y) * 0.5);
+    } else {
+        float d = 0.0;
+        if (kind < 2.5) {
+            d = length(float2(max(0.0, abs(p.x) - radius), p.y));
+        } else {
+            float angle = atan2(p.y, p.x);
+            float seed = instance.cellBox.y;
+            float bend = 0.08 * sin(5.0 * angle + 6.3 * seed) + 0.05 * sin(9.0 * angle - 11.0 * seed + 0.4 * radius);
+            float arc = 0.6 * sin(3.0 * angle + 13.0 * seed) + 0.4 * sin(7.0 * angle - 5.0 * seed);
+            intensity *= 0.25 + 0.75 * smoothstep(-0.3, 0.9, arc);
+            d = length(p) - radius * (1.0 + bend);
+        }
+        float q = d / width;
+        light = exp(-q * q) * 0.36 + exp(-q * q * 14.0);
+    }
+    float edge = 1.0 - smoothstep(0.78, 1.0, length(position - u.size * 0.5) * (2.0 / u.args[1].x));
+    return loom_color(u.args[0]) * half((1.0 - exp(-light * intensity * 1.05)) * edge);
+}
+"""
+
+shader activityTiles """
+float2 tileHome(float2 p) {
+    float row = floor(p.y);
+    float shift = fract(row * 0.5);
+    return float2(floor(p.x - shift) + shift + 0.5, row + 0.5);
+}
+
+float tileGroup(float2 home) {
+    float index = floor(home.x + 17.0 * home.y + 137.5);
+    return dot(home, home) < 7.2 * 7.2 ? fmod(fmod(index * (index + 85.0), 257.0), 9.0) : 5.0;
+}
+
+constant float3 tileFlights[5] = {
+    float3(0, 2, 4), float3(0, 2, 3), float3(0, 1, 3), float3(1, 3, 4), float3(1, 2, 4)
+};
+
+LOOM_LAYER_EFFECT(activityTiles) {
+    float cell = u.size.x * 0.46 / 8.0;
+    float2 center = u.size * 0.5;
+    float2 p = (position - center) / cell;
+    float t = u.time + u.args[0].x;
+    float motion = 1.0 - smoothstep(0.0, 0.6, u.time) * u.args[0].y;
+    float2 home = tileHome(p);
+    float group = tileGroup(home);
+    float phase = fract(t * 0.12 + 0.03);
+    float3 groups = tileFlights[int(phase * 5.0)];
+    float3 cycles = fract(t * 0.12 + groups * 0.618);
+    float3 lifts = smoothstep(float3(0.06), float3(0.2), cycles) * (1.0 - smoothstep(float3(0.42), float3(0.56), cycles)) * motion;
+    float raised = group == groups.x ? lifts.x : group == groups.y ? lifts.y : group == groups.z ? lifts.z : 0.0;
+    float vacancy = smoothstep(0.0, 0.25, raised);
+    float4 color = float4(layer.sample(center + home * (u.size.x / 16.0)));
+    float luma = dot(color.rgb, float3(0.299, 0.587, 0.114));
+    float depth = sqrt(max(0.0, 1.0 - dot(home, home) / 64.0));
+    float r = (0.2 + 0.2 * sqrt(luma)) * (0.7 + 0.3 * depth);
+    float aa = 0.7 / (u.scale * cell);
+    float alpha = (1.0 - smoothstep(r - aa, r + aa, length(p - home))) * (1.0 - smoothstep(7.36, 8.0, length(home))) * (1.0 - vacancy);
+    float4 result = float4(color.rgb * (0.6 + 0.4 * smoothstep(0.5, 0.95, luma)), color.a) * alpha;
+    for (int k = 0; k < 3; k++) {
+        float key = groups[k];
+        float lift = lifts[k];
+        if (lift > 0.01) {
+            float angle = (t * (0.35 + key * 0.16) + key * 2.4);
+            float a = lift * (1.4 * sin(angle) + key - 2.0);
+            float2 q = p - float2(cos(angle), sin(angle * 1.3)) * (lift * 1.6);
+            float scale = 1.0 - lift * (0.28 + 0.14 * sin(angle * 0.7));
+            if (dot(q, q) < 64.0 * scale * scale) {
+                float2 local = (q * cos(a) + float2(q.y, -q.x) * sin(a)) / scale;
+                float2 tile = tileHome(local);
+                if (tileGroup(tile) == key) {
+                    float4 fly = float4(layer.sample(center + tile * (u.size.x / 16.0)));
+                    float radius = (0.22 + 0.2 * sqrt(dot(fly.rgb, float3(0.299, 0.587, 0.114)))) * (1.0 + 0.4 * lift);
+                    float distance = length(local - tile) * scale;
+                    float cover = 1.0 - smoothstep(radius - aa, radius + aa, distance);
+                    float shine = 0.25 * lift * exp(-distance * distance / (6.0 * radius * radius));
+                    float amount = max(cover, shine) * smoothstep(0.0, 0.2, lift) * fly.a;
+                    result = mix(result, float4(saturate(fly.rgb * 1.25 + 0.1), 1.0), amount);
+                }
+            }
+        }
+    }
+    return half4(result);
+}
+"""
+
+shader activityOrbit """
+float activityRandom(float index) {
+    uint seed = uint(index + 1.0);
+    seed ^= seed >> 16; seed *= 0x7feb352du;
+    seed ^= seed >> 15; seed *= 0x846ca68bu;
+    seed ^= seed >> 16;
+    return float(seed & 0x00ffffffu) / 16777216.0;
+}
+
+float4 activityPoint(float i, float t, float radius) {
+    float y = 1.0 - (i + 0.5) / 45.0;
+    float ring = sqrt(1.0 - y * y);
+    float seed = i * 11.0;
+    float slot = fmod(i, 15.0);
+    bool neuron = slot == 3.0 || slot == 10.0;
+    float depth = activityRandom(seed + 1.0);
+    float3 p = float3(ring * cos(i * 2.399963), y, ring * sin(i * 2.399963));
+    p *= neuron ? 0.45 + 0.35 * depth : 0.05 + 0.95 * pow(depth, 0.45);
+    float phase = activityRandom(seed + 2.0) * 6.283185;
+    float3 axis = normalize(float3(activityRandom(seed + 3.0) - 0.5, 1.6 + activityRandom(seed + 4.0), activityRandom(seed + 5.0) - 0.5));
+    float a = phase + t * (0.35 + 0.75 * activityRandom(seed + 6.0)) * (neuron ? 0.55 : 1.0);
+    float c = cos(a);
+    p = p * c + cross(axis, p) * sin(a) + axis * dot(axis, p) * (1.0 - c);
+    float wobble = 0.9 * t + phase;
+    p += 0.035 * float3(sin(wobble * 1.3), cos(wobble * 1.1), sin(wobble * 0.7));
+    float tilt = 0.35 + 0.15 * sin(t * 0.31);
+    float2 turn = float2(sin(tilt), cos(tilt));
+    float z = p.y * turn.x + p.z * turn.y;
+    float2 xy = float2(p.x, p.z * turn.x - p.y * turn.y) * radius / (1.0 - z * 0.25);
+    return float4(xy, (z + 1.0) * 0.5, neuron ? -1.0 : phase);
+}
+
+LOOM_PLACE(activityOrbit) {
+    float i = instance.index;
+    float side = u.args[1].x;
+    float phase = u.args[1].y;
+    float still = u.args[2].x;
+    float t = still > 0.0 ? still : u.time + max(0.0, phase);
+    float elapsed = phase < 0.0 ? 0.0 : u.time * 1.08;
+    if (u.args[1].w > 0.5) { i += 91.0; }
+    float expand = smoothstep(0.0, 0.28, elapsed);
+    float ignite = smoothstep(0.0, 0.16, elapsed);
+    float flash = ignite * (1.0 - smoothstep(0.18, 0.75, elapsed));
+    float badge = u.args[1].z;
+    if (i >= 98.0) {
+        float phase = activityRandom(i + 203.0);
+        float variation = activityRandom(i + 303.0);
+        float age = elapsed - (i < 114.0 ? phase * 0.22 : 0.28 + phase * 2.25);
+        float life = 0.55 + variation * 0.65;
+        if (age <= 0.0 || age >= life) { return float4x4(0.0); }
+        float angle = activityRandom(i + 403.0) * 6.283185 + sin(age * 1.6 + phase * 6.0) * 0.035;
+        float reach = badge * (0.18 + (0.78 + activityRandom(i + 503.0) * 0.34) * expand + sin(age * 2.2 + phase * 8.0) * 0.025);
+        float2 at = u.size * 0.5 + float2(cos(angle), sin(angle)) * reach;
+        float r = badge * (0.023 + variation * 0.04);
+        float wave = 0.5 + 0.5 * sin(age * (10.0 + variation * 7.0) + phase * 12.0);
+        float light = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(life * 0.4, life, age)) * (1.0 - smoothstep(2.65, 3.2, elapsed));
+        light *= (0.28 + 0.72 * wave * wave) * (0.65 + phase * 0.85);
+        return float4x4(float4(at, r * 9.0, angle), float4(r * 9.0, r, 0, light), float4(4, 0, 0, 0), float4(1, 0, 0, 0));
+    }
+    if (i == 90.0 && elapsed > 0.0) {
+        float glow = (1.0 - smoothstep(0.7, 3.15, elapsed)) * ignite;
+        float r = max(0.01, badge * (0.5 + flash * 0.95));
+        float span = min(side, 8.0 * r);
+        return float4x4(float4(u.size * 0.5, span, 0), float4(span, r, 0, flash * 1.7 + glow * 0.25), float4(1, 0, 0, 0), float4(1, 0, 0, 0));
+    }
+    if (elapsed >= 0.65) { return float4x4(0.0); }
+    float unit = sqrt(side / 20.0);
+    float beat = floor((t - 0.25) / 0.57);
+    float delay = beat <= 0.0 ? 0.0 : activityRandom(beat + 71.0) * 0.24;
+    if (t - 0.25 - beat * 0.57 < delay) {
+        beat -= 1.0;
+        delay = beat <= 0.0 ? 0.0 : activityRandom(beat + 71.0) * 0.24;
+    }
+    float age = t - 0.25 - beat * 0.57 - delay;
+    float start = floor(activityRandom(beat + 101.0) * 12.0);
+    float source = floor(3.0 + start * 7.5);
+    float target = floor(3.0 + fmod(start + 1.0 + floor(activityRandom(beat + 131.0) * 11.0), 12.0) * 7.5);
+    float kick = beat < 0.0 ? 0.0 : 0.6 * exp(-3.6 * age);
+    float pulse = sin(t * 4.48799);
+    float gather = beat < 0.0 ? 0.0 : smoothstep(0.08, 0.35, age) * (1.0 - smoothstep(0.36, 0.55, age));
+    float radius = side * 0.36 * (1.0 + pulse * 0.06 + kick * 0.08 - gather * 0.22);
+    float2 at = u.size * 0.5;
+    float rotation = 0.0;
+    float r = side * 0.3;
+    float span = side;
+    float width = 0.0;
+    float kind = 1.0;
+    float light = 0.05 + 0.025 * pulse + kick * 0.1 + gather * 0.07;
+    float ripple = 0.0;
+    if (i < 90.0) {
+        float4 dot = activityPoint(i, t, radius);
+        at += dot.xy * (1.0 + 0.2 * sin(expand * 3.141593));
+        float charge = i == source || (i == target && age >= 0.045) ? kick * 1.65 : 0.0;
+        float breath = 0.9 + 0.1 * pulse + 0.25 * kick;
+        r = (dot.w < 0.0 ? 0.3 + 0.2 * dot.z + 0.3 * charge : (0.15 + 0.17 * dot.z) * (0.65 + 0.7 * activityRandom(i * 11.0 + 7.0))) * unit;
+        light = dot.w < 0.0 ? (0.45 + dot.z * 0.45) * breath + 1.2 * charge : (0.2 + 0.55 * dot.z) * (0.7 + 0.3 * sin(t * 3.3 + dot.w * 3.0)) * breath;
+        r *= 1.0 + 0.8 * ignite;
+        light *= (1.0 + 2.2 * ignite) * (1.0 - smoothstep(0.12, 0.65, elapsed));
+        span = max(6.0 * r, 2.0 / u.scale);
+        kind = 0.0;
+    } else if (i > 90.0) {
+        if (elapsed >= 0.26 || beat < 0.0 || (i < 97.0 && age > 0.36)) { return float4x4(0.0); }
+        if (i == 97.0 && (age < 0.045 || age >= 0.745)) { return float4x4(0.0); }
+        float2 end = activityPoint(target, t, radius).xy;
+        if (i == 97.0) {
+            at += end * (1.0 - 0.35 * smoothstep(0.0, 0.4, age));
+            r = max(0.0, age - 0.045) * 2.4 * radius;
+            width = 0.92 * unit;
+            ripple = activityRandom(target * 11.0 + 2.0);
+            span = 2.3 * r + 4.0 * width;
+            light = 0.18 * pow(max(0.0, 1.0 - (age - 0.045) / 0.7), 2.0);
+            kind = 3.0;
+        } else {
+            float2 begin = activityPoint(source, t, radius).xy;
+            float2 normal = float2(begin.y - end.y, end.x - begin.x) * 0.19;
+            float seed = floor(t * 22.0) * 7.0 + i;
+            float2 a = mix(begin, end, (i - 91.0) / 6.0) + normal * (i == 91.0 ? 0.0 : activityRandom(seed) - 0.5);
+            float2 b = mix(begin, end, (i - 90.0) / 6.0) + normal * (i == 96.0 ? 0.0 : activityRandom(seed + 1.0) - 0.5);
+            at += (a + b) * 0.5;
+            rotation = atan2(b.y - a.y, b.x - a.x);
+            r = 0.5 * length(b - a);
+            width = 0.85 * unit;
+            span = 2.0 * r + 3.0 * width;
+            light = smoothstep(0.0, 0.03, age) * exp(-age * 3.2 / 0.36);
+            kind = 2.0;
+        }
+        light *= 1.0 - smoothstep(0.0, 0.26, elapsed);
+    }
+    return float4x4(float4(at, span, rotation), float4(span, r, width, light), float4(kind, ripple, 0, 0), float4(1, 0, 0, 0));
+}
+"""
+
+let activityMorphDuration = 3.01
+
+component ActivityCloud(size, ink, side, mark, clock, phase) {
+    let moving = clock != nil
+    let finishing = moving && mark != ""
+    let disc = finishing && mark != "sparkles"
+    ZStack(alignment: .center) {
+        MetalView("activityLight", ink, [side > 0 ? side : size, phase, disc ? 10 : 0.01, 0], moving ? 0 : 1.6,
+                  instances: disc ? 150 : 98, place: "activityOrbit", animated: moving, fps: 60, clock: clock)
+            .frame(width: size, height: size)
+            .id("cloud")
+        if finishing {
+            ZStack(alignment: .center) {
+                if disc { Circle().frame(width: 20, height: 20).background(ink) }
+                SymbolIcon(name: mark, ink: disc ? "background" : ink, size: disc ? 9 : 22, weight: disc ? "bold" : "semibold")
+                    .keyframes(opacity: [0, 1], duration: 0.26, curve: "easeInOut")
+            }.frame(width: disc ? 20 : size, height: disc ? 20 : size)
+                .keyframes(opacity: [0, 1, 1, 1, 1, 1, 1], scale: [0.12, 0.56, 1.17, 0.93, 1.03, 0.99, 1], times: [0, 0.09, 0.2, 0.36, 0.52, 0.68, 1], duration: 1.53, curve: "easeInOut")
+                .id("activityBadge")
+        }
+    }.frame(width: size, height: size)
+}
+
+let activitySettleDuration = 0.65
+
+component ActivityMosaic(size, picture, clock, phase) {
+    ZStack(alignment: .center) {
+        Image(picture).frame(width: size, height: size)
+            .layerEffect("activityTiles", [max(0, phase), phase < 0 ? 0 : 1], animated: true, fps: 60, clock: clock)
+            .id("mosaic")
+        MetalView("activityLight", "white", [size, phase, 0, 1], instances: 6, place: "activityOrbit", animated: true, fps: 60, clock: clock)
+            .frame(width: size, height: size)
+    }.frame(width: size, height: size)
+}
+
+component AssistantActivity(size, ink, playing = true, side = nil, mark = "", picture = "", since = 0, finish = nil) {
+    ZStack(alignment: .center) {
+        if size > 0 {
+            let clock = playing ? ["since": finish ?? since] : nil
+            let phase = !playing || finish == nil ? -1 : max(0, finish - since)
+            if playing && picture != "" {
+                ActivityMosaic(size: size, picture: picture, clock: clock, phase: phase)
+            } else {
+                ActivityCloud(size: size, ink: ink, side: side, mark: mark, clock: clock, phase: phase)
+            }
+        }
+    }.frame(width: max(0, size), height: max(0, size))
+}

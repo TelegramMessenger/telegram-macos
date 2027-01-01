@@ -185,3 +185,11 @@ test "a hook without a name shows its event once" {
     scenario("mixed")
     expect(element("row:hooks:2").text == state("data").sections.hooks[0].title)
 }
+
+test "a busy sidebar chat keeps its cloud with Reduce Motion" {
+    scenario("reduced")
+    set(data: ["sections": ["recents": [["id": 7, "title": "Chat", "busy": true]]]])
+    expect(element("cloud").exists && element("cloud").frame.width == 18)
+    set(data: ["sections": ["recents": [["id": 7, "title": "Chat", "busy": false]]]])
+    expect(!element("cloud").exists)
+}

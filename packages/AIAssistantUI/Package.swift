@@ -50,7 +50,6 @@ let deps: [(String, String)] = [
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("LoomWidgets", "../LoomWidgets"),
-    ("NeuralActivityViews", "../NeuralActivityViews"),
     ("TelegramCoreBackend", "../TelegramCoreBackend"),
 ]
 

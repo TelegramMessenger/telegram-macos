@@ -70,7 +70,6 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     }
 
     func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
-        if element.image == "sidebar:busy" { return AIAssistantActivityLayer() }
         let prefix = "sidebar:avatar:", img = element.image
         guard img.hasPrefix(prefix), let (av, file) = animatedAvatars[String(img.dropFirst(prefix.count))] else { return nil }
         let key = String(img.dropFirst(prefix.count))
