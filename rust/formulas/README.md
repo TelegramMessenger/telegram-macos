@@ -73,6 +73,10 @@ Swift gave `\overrightarrow{v}` the width of the `v`, so the picture cut off bot
 
 Swift placed an accent over another accent by the combining sign instead of the letter, so the dots of `\ddot{\vec{r}}` and the hat of `\hat{\bar{x}}` stood left of the letter, mostly outside the picture. The crate places them above the letter, and above the middle of several letters or an arrow. `compare.py` makes the same change in the old Swift. This changes 381 of the 42,595 entries in `tests/layout.hashes`, all with an accent in an accent.
 
+## Signs past the edge
+
+Swift made the picture as wide as the letters advance. A hat over a narrow letter, the tail of a `p` and the index of an integral reach further, so at the edge of a formula they were cut off: `\vec{i}` lost 2 points on each side at a size of 20 points. The crate adds the missing room to the picture, and only when a letter or a sign is cut by more than 0.05 points. Lines, such as a fraction bar or a frame, are not counted. Nothing moves inside the formula. `compare.py` makes the same change in the old Swift. This changes 592 of the 42,595 entries in `tests/layout.hashes`.
+
 ## Degrees of roots
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.

@@ -809,6 +809,53 @@ def build_swift(out, revision):
                             "self.degree = degree\n        let higher = max(ascent, raise + degree.ascent)\n        topKern += higher - ascent\n        ascent = higher\n")
             text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
                             "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
+        if path.endswith("/MTMathRenderer.swift"):
+            text = replaced(text, "private static func render(mathList", '''private static func ink(_ marks: [PlatformFormulaMark], _ font: MTFont) -> [CGFloat] {
+        var left = CGFloat(0), right = CGFloat(0), top = CGFloat(0), bottom = CGFloat(0)
+        func cover(_ at: CGPoint, _ from: CGFloat, _ to: CGFloat, _ above: CGFloat, _ below: CGFloat) {
+            left = min(left, at.x + from)
+            right = max(right, at.x + to)
+            top = max(top, at.y + above)
+            bottom = min(bottom, at.y + below)
+        }
+        for mark in marks {
+            switch mark {
+            case let .glyphs(glyphs, offsets, size, stretch, at):
+                for (glyph, offset) in zip(glyphs, offsets) {
+                    let bounds = font.typeface.metrics(of: glyph, size: size).bounds
+                    cover(CGPoint(x: at.x, y: at.y + offset.y), NSMinX(bounds) * stretch, NSMaxX(bounds) * stretch, NSMaxY(bounds), NSMinY(bounds))
+                }
+            case let .text(text, size, at, origin):
+                guard !text.isEmpty else { continue }
+                let (advance, bounds) = { ($0.advance, $0.bounds) }(font.typeface.metrics(of: text, size: size))
+                cover(CGPoint(x: origin.x + at.x, y: origin.y + at.y), NSMinX(bounds), max(advance, NSMaxX(bounds)),
+                      max(0, NSMaxY(bounds)), min(0, NSMinY(bounds)))
+            case .line: break
+            }
+        }
+        return [left, right, top, bottom]
+    }
+
+    private static func render(mathList''')
+            text = replaced(text, """        let width = max(1.0, ceil(displayList.width))
+        let height""", """        var marks: [PlatformFormulaMark] = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: 0, y: displayList.descent))
+        let drawn = ink(marks, font)
+        let (shownWidth, shownHeight) = (max(1.0, ceil(displayList.width)), max(1.0, ceil(displayList.ascent + displayList.descent)))
+        var start = CGFloat(0)
+        if max(-drawn[0], drawn[1] - shownWidth, drawn[2] - shownHeight, -drawn[3]) > 0.05 {
+            start = -drawn[0]
+            displayList.width = max(displayList.width, drawn[1]) - drawn[0]
+            displayList.ascent = max(displayList.ascent, drawn[2] - displayList.descent)
+            displayList.descent = max(displayList.descent, displayList.descent - drawn[3])
+        }
+        let width = max(1.0, ceil(displayList.width))
+        let height""")
+            text = replaced(text, """        var marks: [PlatformFormulaMark] = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: 0, y: displayList.descent))
+        let drawing""", """        marks = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: start, y: displayList.descent))
+        let drawing""")
         if path.endswith("/MTTypesetter+Line.swift"):
             text = replaced(text, "        case .largeOperator:\n            guard let op",
                             "        case .largeOperator, .relation where atom is MTLargeOperator:\n            guard let op")

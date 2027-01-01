@@ -5,11 +5,16 @@ const FONT: &str = "/../../packages/SwiftMath/Sources/SwiftMath/Resources/latinm
 fn signs(latex: &str) -> Vec<f64> {
     let font = Font::read(&std::fs::read(format!("{}{FONT}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap();
     let layout = render(latex, &font, 20.0, Mode::Display, &[]).unwrap_or_else(|error| panic!("{latex}: {error:?}"));
+    let shapes = layout.drawing.unwrap().shapes;
+    let letter = shapes.iter().find_map(|shape| match shape {
+        Shape::Text { at, .. } => Some(at.x),
+        _ => None,
+    });
     let place = |shape: &Shape| match shape {
-        Shape::Sign { at, .. } => Some((at.x * 100.0).round() / 100.0),
+        Shape::Sign { at, .. } => Some(((at.x - letter.unwrap()) * 100.0).round() / 100.0),
         _ => None,
     };
-    layout.drawing.unwrap().shapes.iter().filter_map(place).collect()
+    shapes.iter().filter_map(place).collect()
 }
 
 #[test]
@@ -27,5 +32,5 @@ fn an_accent_over_an_accent_stands_above_the_letter() {
 #[test]
 fn an_accent_over_several_letters_or_an_arrow_stands_in_the_middle() {
     assert_eq!(signs(r"\dot{\bar{xy}}")[1], signs(r"\dot{xy}")[0]);
-    assert_eq!(signs(r"\dot{\overrightarrow{v}}"), [0.0, 15.3]);
+    assert_eq!(signs(r"\dot{\overrightarrow{v}}"), [-5.15, 10.15]);
 }

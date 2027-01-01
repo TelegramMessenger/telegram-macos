@@ -42,8 +42,8 @@ final class FormulaReadingTests: XCTestCase {
     func testCenteredLimitsKeepTheAccentAlignedWithTheOperator() throws {
         let fonts = Platform.headless().formulaFonts
         let sum = try XCTUnwrap(MTMathRenderer.render(latex: #"\hat{\sum_i}"#, fontSize: 20, fonts: fonts))
-        guard case let .glyphs(_, _, _, _, point) = sum.drawing.marks.last else { return XCTFail() }
-        XCTAssertEqual(point.x, -2.64, accuracy: 0.001)
+        guard case let .glyphs(_, _, _, _, hat) = sum.drawing.marks.last, case let .glyphs(_, _, _, _, sign) = sum.drawing.marks.dropLast().last else { return XCTFail() }
+        XCTAssertEqual(hat.x - sign.x, -2.64, accuracy: 0.001)
     }
 
     func testSpaceAloneMakesAnEmptyLineButStyleAloneDoesNot() throws {
