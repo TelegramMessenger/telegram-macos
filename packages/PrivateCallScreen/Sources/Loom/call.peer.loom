@@ -249,9 +249,12 @@ func smallPreview() {
         "height": size.height
     ]
 }
-func actionTransition(slot) = reduced ? "none" : chromeDuration() > 0
-    ? "softGrow@0.01/0.2/spring+x\(round((data.width - 50) / 2) - slot)|shrink@0.01/0.2/easeOut"
-    : "|shrink@0.01/0.2/easeOut"
+func actionTransition(slot) {
+    let inward = round((data.width - 50) / 2) - slot
+    return reduced ? "none" : chromeDuration() > 0
+        ? "softGrow@0.01/0.2/spring+x\(env.rtl ? -inward : inward)|shrink@0.01/0.2/easeOut"
+        : "|shrink@0.01/0.2/easeOut"
+}
 func avatarTransition() = chromeDuration() > 0 ? "softGrow@0.01/0.2/spring+y28|shrink@0.01" : "none"
 
 func toggleKey() {
