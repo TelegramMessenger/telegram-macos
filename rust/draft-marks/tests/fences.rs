@@ -150,3 +150,11 @@ fn inline_code_beside_zero_width_word_breaks() {
         assert_eq!(actual, [(Code, full)], "{input:?}");
     }
 }
+
+#[test]
+fn typing_inside_a_wider_fence_is_in_code() {
+    for text in ["````md\n```\ncurl --", "````md\n```\n- demo"] {
+        assert!(telegram_draft_marks::ends_in_code(text.encode_utf16().collect()), "{text}");
+    }
+    assert!(!telegram_draft_marks::ends_in_code("````\nx\n````\nafter".encode_utf16().collect()));
+}
