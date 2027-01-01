@@ -33,7 +33,9 @@ func onMap() {
     return point.lat != nil && point.lon != nil
 }
 on change(name) {
-    if name == "loc" && loc != nil && !changed && saving?.loading != true {
+    if name == "loc" && loc != nil && saving?.loading != true {
+        if changed { emit("edited") }
+        if changed { return }
         time.cancelAwaits()
         editedPoint = nil
         automaticAddress = false
