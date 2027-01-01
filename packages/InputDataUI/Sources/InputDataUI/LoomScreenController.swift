@@ -910,7 +910,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "chat.history.content-fallback", "chat.history.list.drawn",
         "chat.html.bubble", "chat.html.passive-preview",
         "hiddenchats.revealcover", "gallery.recognition",
-        "gallery.image.progress", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.premium.particles", "scene.premium.star",
+        "gallery.image.progress", "chat.reactions.bar", "media.preview_effect", "scene.reaction.effect", "stars.gift_model_builder", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.premium.particles", "scene.premium.star",
         "auth.code", "auth.email", "auth.password", "auth.word", "settings.network_usage", "media.emoji", "peer.status.badge", "input.text",
     ]
     open override func viewDidLoad() {
