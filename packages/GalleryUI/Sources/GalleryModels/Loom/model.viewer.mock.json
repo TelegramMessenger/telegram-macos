@@ -1,0 +1,5 @@
+{
+  "width": 860,
+  "height": 640,
+  "libraries": { "app.theme": { "value": { "dark": false } } }
+}
