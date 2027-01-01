@@ -26,7 +26,6 @@
 		C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */ = {isa = PBXBuildFile; productRef = C21D16A00100000000000002 /* OnDeviceSpeech */; };
 		97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */ = {isa = PBXBuildFile; productRef = 72E3134846D7B74BE912DE59 /* LocalAgent */; };
 		845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */ = {isa = PBXBuildFile; productRef = 337B8F898B89579A4DB315C4 /* AIAssistantUI */; };
-		EC7505F8D03842C3897CA5D8 /* NeuralActivityViews in Frameworks */ = {isa = PBXBuildFile; productRef = CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */; };
 		2A390AFA8E0D523EDB2E6319 /* AgentScripting.swift in Sources */ = {isa = PBXBuildFile; fileRef = F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */; };
 		6F8DA2D846E96CEBED63EB62 /* LocalAgentHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */; };
 		179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */; };
@@ -1029,7 +1028,6 @@
 		C21D16A00100000000000003 /* OnDeviceSpeech */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OnDeviceSpeech; path = packages/OnDeviceSpeech; sourceTree = "<group>"; };
 		43165C1C9716E3F7453CD00B /* LocalAgent */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LocalAgent; path = tools/agent-harness/Packages/LocalAgent; sourceTree = "<group>"; };
 		5228676EF97EF9D093A0894B /* AIAssistantUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AIAssistantUI; path = packages/AIAssistantUI; sourceTree = "<group>"; };
-		395468E70D8D46A19DF937ED /* NeuralActivityViews */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeuralActivityViews; path = packages/NeuralActivityViews; sourceTree = "<group>"; };
 		F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentScripting.swift; sourceTree = "<group>"; };
 		4B04BB44A47007D52799F477 /* LocalAgentHooksInstall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAgentHooksInstall.swift; sourceTree = "<group>"; };
 		FD784E303A88B94212763B13 /* MTProtoRustEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MTProtoRustEngine; path = "submodules/telegram-ios/submodules/MTProtoRustEngine"; sourceTree = "<group>"; };
@@ -1929,7 +1927,6 @@
 				C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */,
 				97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */,
 				845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */,
-				EC7505F8D03842C3897CA5D8 /* NeuralActivityViews in Frameworks */,
 				5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */,
 				CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */,
 				A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */,
@@ -2583,7 +2580,6 @@
 				C21D16A00100000000000003 /* OnDeviceSpeech */,
 				43165C1C9716E3F7453CD00B /* LocalAgent */,
 				5228676EF97EF9D093A0894B /* AIAssistantUI */,
-				395468E70D8D46A19DF937ED /* NeuralActivityViews */,
 				3735CDD1DC42418CBDF358F5 /* QrStudioUI */,
 				F8E0981226904E24BA172FF8 /* NewsUI */,
 				A1A11A1A0000000000000002 /* AppAnalytics */,
@@ -3597,7 +3593,6 @@
 				C21D16A00100000000000002 /* OnDeviceSpeech */,
 				72E3134846D7B74BE912DE59 /* LocalAgent */,
 				337B8F898B89579A4DB315C4 /* AIAssistantUI */,
-				CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */,
 				019B2BAFB79C48F1A4A5666E /* QrStudioUI */,
 				0CE0935947C44FDC8D1C5C6D /* NewsUI */,
 				A1A11A1A0000000000000003 /* AppAnalytics */,
@@ -7128,10 +7123,6 @@
 		337B8F898B89579A4DB315C4 /* AIAssistantUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AIAssistantUI;
-		};
-		CDAAD7BCD6B849959E019F07 /* NeuralActivityViews */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = NeuralActivityViews;
 		};
 		65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */ = {
 			isa = XCSwiftPackageProductDependency;

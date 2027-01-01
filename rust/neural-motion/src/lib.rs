@@ -2,14 +2,12 @@
 
 mod cloud;
 mod math;
-mod mosaic;
 mod near;
 mod raster;
 mod threads;
 
 pub use cloud::{ChatNeuralCloud, ChatNeuralFrame};
-pub use mosaic::{NeuralMosaic, NeuralPixels};
-pub use raster::{ChatNeuralMask, NeuralRaster, NeuralRasterOutput};
+pub use raster::{NeuralPixels, NeuralRaster, NeuralRasterOutput};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Size {

@@ -4,13 +4,12 @@ use std::ops::Range;
 use crate::cloud::ChatNeuralFrame;
 use crate::math::{
     canvas_dim, ceil_i64, covered_square, floor_i64, quantize_clamped, quantize_unit, segment_row_range, smoothstep, swift_max_f32,
-    swift_max_f64, swift_min_f32, swift_min_f64,
+    swift_min_f32,
 };
-use crate::mosaic::{NeuralMosaic, NeuralPixels};
 use crate::near::{Exact, Exponent, LANES, Near, near_pixel, near_power};
 use crate::{Rect, Size};
 
-const CUTOFF: f32 = NeuralMosaic::CUTOFF;
+const CUTOFF: f32 = 1e-4;
 const FULL_LIMIT: i64 = 160 * 160;
 const RASTER_STRIP: usize = 16;
 const PIXELS_PER_THREAD: usize = 131_072;
@@ -36,171 +35,20 @@ const TONE_MARGIN: f32 = 5e-4;
 const TONE_RATE: f32 = 1.05 * Near::UNIT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChatNeuralMask {
-    width: usize,
-    height: usize,
-    bytes: Vec<u8>,
+pub struct NeuralPixels {
+    pub bytes: Vec<u8>,
+    pub width: usize,
+    pub height: usize,
 }
 
-impl ChatNeuralMask {
-    pub fn new(width: usize, height: usize, bytes: Vec<u8>) -> Option<Self> {
-        let count = width.checked_mul(height)?;
-        if width == 0 || height == 0 || bytes.len() != count {
+impl NeuralPixels {
+    pub fn new(bytes: Vec<u8>, width: usize, height: usize) -> Option<Self> {
+        let expected = width.checked_mul(height)?.checked_mul(4)?;
+        if width == 0 || height == 0 || bytes.len() != expected {
             return None;
         }
-        Some(Self { width, height, bytes })
+        Some(Self { bytes, width, height })
     }
-
-    pub fn from_coverage(
-        coverage: &[u8],
-        width: usize,
-        height: usize,
-        target: Rect,
-        canvas_width: usize,
-        canvas_height: usize,
-    ) -> Option<Self> {
-        let src_count = width.checked_mul(height)?;
-        let dst_count = canvas_width.checked_mul(canvas_height)?;
-        if width == 0
-            || height == 0
-            || coverage.len() != src_count
-            || !(target.width > 0.0 && target.height > 0.0)
-            || canvas_width == 0
-            || canvas_height == 0
-        {
-            return None;
-        }
-        let columns = Self::spans(width, target.x, target.width, canvas_width);
-        let rows = Self::spans(height, target.y, target.height, canvas_height);
-        let mut bytes = vec![0u8; dst_count];
-        for (y, row) in &rows {
-            for (x, column) in &columns {
-                let mut sum = 0.0_f64;
-                for &(ly, lw) in row {
-                    for &(cx, cw) in column {
-                        sum += lw * cw * f64::from(coverage[ly * width + cx]);
-                    }
-                }
-                let rounded = sum.round();
-                let clamped = swift_min_f64(255.0, rounded);
-                bytes[y * canvas_width + x] = clamped as u8;
-            }
-        }
-        Self::new(canvas_width, canvas_height, bytes)
-    }
-
-    fn spans(source: usize, origin: f64, length: f64, canvas: usize) -> Vec<(usize, Vec<(usize, f64)>)> {
-        let step = source as f64 / length;
-        let limit = canvas as f64;
-        let first = swift_min_f64(limit, swift_max_f64(0.0, origin.floor())) as usize;
-        let last = swift_min_f64(limit, swift_max_f64(0.0, (origin + length).ceil())) as usize;
-        let end_pixel = first.max(last);
-        let mut out = Vec::with_capacity(end_pixel - first);
-        for pixel in first..end_pixel {
-            let start = swift_max_f64(0.0, (pixel as f64 - origin) * step);
-            let end = swift_min_f64(source as f64, ((pixel + 1) as f64 - origin) * step);
-            if !(start < end) {
-                out.push((pixel, Vec::new()));
-                continue;
-            }
-            let i0 = start as usize;
-            let i1 = source.min(end.ceil() as usize);
-            let mut weights = Vec::with_capacity(i1.saturating_sub(i0));
-            for i in i0..i1 {
-                let w = (swift_min_f64(end, (i + 1) as f64) - swift_max_f64(start, i as f64)) / step;
-                weights.push((i, w));
-            }
-            out.push((pixel, weights));
-        }
-        out
-    }
-
-    pub fn width(&self) -> usize {
-        self.width
-    }
-
-    pub fn height(&self) -> usize {
-        self.height
-    }
-
-    pub fn sample(&self, x: f32, y: f32) -> f32 {
-        let row = self.sample_row(y);
-        if !row.valid {
-            return 0.0;
-        }
-        self.sample_at(x, row.y0, row.ty)
-    }
-
-    #[inline(always)]
-    fn sample_row(&self, y: f32) -> MaskRow {
-        let v = y - 0.5;
-        if !(v >= -1.0 && v < self.height as f32) {
-            return MaskRow { y0: 0, ty: 0.0, valid: false };
-        }
-        let fy = v.floor();
-        MaskRow { y0: fy as i64, ty: v - fy, valid: true }
-    }
-
-    fn inked_columns(&self, y0: i64) -> Range<i64> {
-        let mut inked = self.width as i64..0;
-        for y in [y0, y0.saturating_add(1)] {
-            if y >= 0 && y < self.height as i64 {
-                let row = &self.bytes[y as usize * self.width..][..self.width];
-                if let Some(first) = row.iter().position(|&byte| byte != 0) {
-                    let last = row.iter().rposition(|&byte| byte != 0).unwrap_or(first);
-                    inked = inked.start.min(first as i64)..inked.end.max(last as i64 + 1);
-                }
-            }
-        }
-        inked
-    }
-
-    #[inline(always)]
-    fn sample_at(&self, x: f32, y0: i64, ty: f32) -> f32 {
-        let u = x - 0.5;
-        if !(u >= -1.0 && u < self.width as f32) {
-            return 0.0;
-        }
-        let x0 = floor_i64(u);
-        let tx = u - x0 as f32;
-        let w = self.width as i64;
-        let h = self.height as i64;
-        if x0 >= 0 && y0 >= 0 && x0 + 1 < w && y0 + 1 < h {
-            let r0 = y0 as usize * self.width + x0 as usize;
-            let r1 = r0 + self.width;
-            let ba = self.bytes[r0];
-            let bb = self.bytes[r0 + 1];
-            let bc = self.bytes[r1];
-            let bd = self.bytes[r1 + 1];
-            if (ba | bb | bc | bd) == 0 {
-                return 0.0;
-            }
-            let a = f32::from(ba) / 255.0;
-            let b = f32::from(bb) / 255.0;
-            let c = f32::from(bc) / 255.0;
-            let d = f32::from(bd) / 255.0;
-            let top = a + (b - a) * tx;
-            let bottom = c + (d - c) * tx;
-            return top + (bottom - top) * ty;
-        }
-        let get = |cx: i64, cy: i64| -> f32 {
-            if cx >= 0 && cy >= 0 && cx < w && cy < h { f32::from(self.bytes[cy as usize * self.width + cx as usize]) / 255.0 } else { 0.0 }
-        };
-        let t0 = get(x0, y0);
-        let t1 = get(x0 + 1, y0);
-        let b0 = get(x0, y0 + 1);
-        let b1 = get(x0 + 1, y0 + 1);
-        let top = t0 + (t1 - t0) * tx;
-        let bottom = b0 + (b1 - b0) * tx;
-        top + (bottom - top) * ty
-    }
-}
-
-#[derive(Clone, Copy)]
-struct MaskRow {
-    y0: i64,
-    ty: f32,
-    valid: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -494,9 +342,6 @@ struct MorphRow {
     act_hi: usize,
     solid_lo: usize,
     solid_hi: usize,
-    row_needs_fbm: bool,
-    row_reveal: f32,
-    mask_row: MaskRow,
 }
 
 #[derive(Default)]
@@ -601,14 +446,8 @@ struct RasterContext<'a> {
     spectral: bool,
     near: bool,
     disk: [f32; 4],
-    mark: [f32; 4],
     flare: [f32; 4],
     radius: f32,
-    mark_scale: f32,
-    center_pixel_x: f32,
-    center_pixel_y: f32,
-    has_flare: bool,
-    elapsed: f32,
     has_star: bool,
     halo_denom: f32,
     phi1: f32,
@@ -623,8 +462,6 @@ struct RasterContext<'a> {
     solid_disk_sq: f32,
     active_outer_sq: f32,
     halo_inner_sq: f32,
-    reveal_gate: f32,
-    mask: Option<&'a ChatNeuralMask>,
 }
 
 impl RasterContext<'_> {
@@ -896,35 +733,6 @@ impl RasterContext<'_> {
         Some(NeuralRaster::put(red, green, blue, alpha))
     }
 
-    #[inline(always)]
-    fn is_mask_seen(&self, row: &MorphRow) -> bool {
-        self.mask.is_some() && row.mask_row.valid && (row.row_needs_fbm || row.row_reveal != 0.0)
-    }
-
-    #[inline(always)]
-    fn cut(&self, row: &MorphRow, x: usize) -> f32 {
-        let Some(mask) = self.mask.filter(|_| self.is_mask_seen(row)) else {
-            return 1.0;
-        };
-        let ink = mask.sample_at(
-            self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale,
-            row.mask_row.y0,
-            row.mask_row.ty,
-        );
-        if ink == 0.0 {
-            return 1.0;
-        }
-        let reveal = if row.row_needs_fbm {
-            let vx = self.grid.place(x) - self.disk[0];
-            let grain = NeuralRaster::fbm(vx / self.radius * 6.0, row.vy / self.radius * 6.0 + self.elapsed * 0.12);
-            let front = self.mark[0] * 1.6 - 0.8 + row.vy / self.radius + (grain - 0.5) * 0.36;
-            smoothstep(-0.22, 0.22, front) * self.reveal_gate
-        } else {
-            row.row_reveal
-        };
-        1.0 - ink * reveal
-    }
-
     fn draw_rim(&self, span: &RowSpan, row: &MorphRow, range: Range<usize>, light: &Light<'_>, margin: Margin, out: &mut [[u8; 4]]) {
         if !self.near {
             for (x, dst) in range.zip(out) {
@@ -993,7 +801,6 @@ impl RasterContext<'_> {
         let mut pixels = [0; TONE_CHUNK];
         let mut alphas = [0.0_f32; TONE_CHUNK];
         let mut fills = [0.0_f32; TONE_CHUNK];
-        let mut cuts = [1.0_f32; TONE_CHUNK];
         let mut gaps = [0.0_f32; TONE_CHUNK];
         let [(sin5, cos5), (sin9, cos9), (sin_green, cos_green), (sin_blue, cos_blue)] = self.turns;
         let mut outlines = [self.radius; TONE_CHUNK];
@@ -1006,7 +813,6 @@ impl RasterContext<'_> {
                 }
             }
         }
-        let mut filled = 0;
         for i in 0..count {
             let vx = places[i] - self.disk[0];
             let dist_sq = vx * vx + row.vy2;
@@ -1053,19 +859,11 @@ impl RasterContext<'_> {
             let fill = if around <= low { 1.0 } else { 1.0 - smoothstep(low, high, around) };
             let fill = if around >= high { 0.0 } else { fill };
             fills[i] = if dist_sq <= self.disk_outer_sq { fill * self.disk[3] * edge } else { 0.0 };
-            filled |= u32::from(fills[i] > 0.0);
-        }
-        if filled != 0 && self.is_mask_seen(row) {
-            for i in 0..out.len() {
-                if fills[i] > 0.0 {
-                    cuts[i] = self.cut(row, start + i);
-                }
-            }
         }
         let [cx, cy, cz, cw] = self.color;
         let mut any = 0;
         for i in 0..count {
-            let alpha = (alphas[i] * (1.0 - fills[i]) + fills[i] * cuts[i]) * cw;
+            let alpha = (alphas[i] * (1.0 - fills[i]) + fills[i]) * cw;
             let mut gap = gaps[i] + TONE_MARGIN;
             let (mut red, mut green, mut blue) = (cx, cy, cz);
             if SPECTRAL {
@@ -1159,7 +957,7 @@ impl RasterContext<'_> {
         let mut alpha = if total != 0.0 { 1.0 - (-total * 1.05).exp() } else { 0.0 } * e;
         fill *= e;
         if fill > 0.0 {
-            alpha = alpha * (1.0 - fill) + fill * self.cut(row, x);
+            alpha = alpha * (1.0 - fill) + fill;
         }
         let out_alpha = alpha * opacity;
         if out_alpha <= 0.0 && self.non_neg_color {
@@ -1169,79 +967,6 @@ impl RasterContext<'_> {
             NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, pr, pg, pb, 1.0 - fill);
         }
         Some(NeuralRaster::put(red, green, blue, out_alpha))
-    }
-
-    #[inline(always)]
-    fn first_column(columns: Range<usize>, is_reached: impl Fn(usize) -> bool) -> usize {
-        let Range { mut start, mut end } = columns;
-        while start < end {
-            let middle = start + (end - start) / 2;
-            if is_reached(middle) {
-                end = middle;
-            } else {
-                start = middle + 1;
-            }
-        }
-        start
-    }
-
-    fn draw_solid(&self, row: &MorphRow, out: &mut [[u8; 4]]) {
-        let Some(mask) = self.mask.filter(|_| self.is_mask_seen(row)) else {
-            out.fill(self.solid_pixel);
-            return;
-        };
-        let [red, green, blue, opacity] = self.color;
-        let ink_at = |x: usize| {
-            mask.sample_at(
-                self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale,
-                row.mask_row.y0,
-                row.mask_row.ty,
-            )
-        };
-        let inked = mask.inked_columns(row.mask_row.y0);
-        let column_at = |x: usize| floor_i64(self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale - 0.5);
-        let first = Self::first_column(row.solid_lo..row.solid_hi, |x| column_at(x).saturating_add(1) >= inked.start);
-        let last = Self::first_column(first..row.solid_hi, |x| column_at(x) >= inked.end);
-        let vy_term = row.vy / self.radius;
-        let vy_fbm = [vy_term * 6.0 + self.elapsed * 0.12; 4];
-        for (start, part) in (row.solid_lo..row.solid_hi).step_by(4).zip(out.chunks_mut(4)) {
-            if start + part.len() <= first || start >= last {
-                part.fill(self.solid_pixel);
-                continue;
-            }
-            if part.len() < 4 {
-                for (x, dst) in (start..row.solid_hi).zip(part) {
-                    let alpha = self.cut(row, x) * opacity;
-                    if !self.non_neg_color || alpha > 0.0 {
-                        *dst = NeuralRaster::put(red, green, blue, alpha);
-                    }
-                }
-                break;
-            }
-            let inks = [ink_at(start), ink_at(start + 1), ink_at(start + 2), ink_at(start + 3)];
-            if inks == [0.0; 4] {
-                part.fill(self.solid_pixel);
-                continue;
-            }
-            let reveals = if row.row_needs_fbm {
-                let vx_fbm = std::array::from_fn(|k| (((start + k) as f32 + 0.5) * self.px - self.disk[0]) / self.radius * 6.0);
-                let grain = NeuralRaster::fbm4(vx_fbm, vy_fbm);
-                let front = std::array::from_fn(|k| self.mark[0] * 1.6 - 0.8 + vy_term + (grain[k] - 0.5) * 0.36);
-                NeuralRaster::smoothstep4(-0.22, 0.22, front).map(|reveal| reveal * self.reveal_gate)
-            } else {
-                [row.row_reveal; 4]
-            };
-            for ((dst, ink), reveal) in part.iter_mut().zip(inks).zip(reveals) {
-                if ink == 0.0 {
-                    *dst = self.solid_pixel;
-                } else {
-                    let alpha = (1.0 - ink * reveal) * opacity;
-                    if !self.non_neg_color || alpha > 0.0 {
-                        *dst = NeuralRaster::put(red, green, blue, alpha);
-                    }
-                }
-            }
-        }
     }
 
     fn draw_row(&self, y: usize, scratch: &mut RasterScratch, out: &mut [[u8; 4]]) {
@@ -1273,10 +998,8 @@ impl RasterContext<'_> {
             draw(lo.max(act_lo)..hi.min(act_hi), true);
             draw(lo.max(act_hi)..hi, false);
         }
-        if let Some(row) = morph
-            && solid_lo < solid_hi
-        {
-            self.draw_solid(&row, &mut out[solid_lo - self.area_min_x..solid_hi - self.area_min_x]);
+        if solid_lo < solid_hi {
+            out[solid_lo - self.area_min_x..solid_hi - self.area_min_x].fill(self.solid_pixel);
         }
     }
 
@@ -1302,26 +1025,6 @@ impl RasterContext<'_> {
     fn plan_morph_row(&self, span: &RowSpan) -> MorphRow {
         let vy = self.grid.place(span.y) - self.disk[1];
         let vy2 = vy * vy;
-        let my = self.center_pixel_y + ((span.y as f32 + 0.5) - self.center_pixel_y) * self.mark_scale;
-        let mask_row = self.mask.map_or(MaskRow { y0: 0, ty: 0.0, valid: false }, |m| m.sample_row(my));
-        let (row_needs_fbm, row_reveal) = if self.mask.is_none() || !mask_row.valid {
-            (false, 0.0)
-        } else if !self.has_flare {
-            (false, self.mark[0])
-        } else if self.mark[0] >= 1.0 {
-            (false, 1.0)
-        } else if self.reveal_gate == 0.0 {
-            (false, 0.0)
-        } else {
-            let base_front = self.mark[0] * 1.6 - 0.8 + vy / self.radius;
-            if base_front >= 0.4001 {
-                (false, self.reveal_gate)
-            } else if base_front <= -0.4001 {
-                (false, 0.0)
-            } else {
-                (true, 0.0)
-            }
-        };
         let (act_lo, act_hi) = if vy2 <= self.active_outer_sq {
             let r = NeuralRaster::circle_row_range(self.disk[0], vy2, self.active_outer_sq, self.grid.scale, span.lo, span.hi);
             (r.start, r.end)
@@ -1372,7 +1075,7 @@ impl RasterContext<'_> {
                 }
             }
         }
-        MorphRow { vy, vy2, act_lo, act_hi, solid_lo, solid_hi, row_needs_fbm, row_reveal, mask_row }
+        MorphRow { vy, vy2, act_lo, act_hi, solid_lo, solid_hi }
     }
 }
 
@@ -1513,126 +1216,6 @@ impl NeuralRaster {
     fn reach(amount: f32) -> f32 {
         let ratio = amount / CUTOFF;
         if ratio > 1.0 { ratio.ln().sqrt() } else { 0.0 }
-    }
-
-    #[inline(always)]
-    fn hash(x: f32, y: f32) -> f32 {
-        let mut px = x * 123.34;
-        let mut py = y * 456.21;
-        px -= px.floor();
-        py -= py.floor();
-        let shift = px * (px + 45.32) + py * (py + 45.32);
-        px += shift;
-        py += shift;
-        let value = px * py;
-        value - value.floor()
-    }
-
-    #[inline(always)]
-    fn noise(x: f32, y: f32) -> f32 {
-        let ix = x.floor();
-        let iy = y.floor();
-        let fx = x - ix;
-        let fy = y - iy;
-        let wx = fx * fx * (3.0 - 2.0 * fx);
-        let wy = fy * fy * (3.0 - 2.0 * fy);
-        let a = Self::hash(ix, iy);
-        let b = Self::hash(ix + 1.0, iy);
-        let c = Self::hash(ix, iy + 1.0);
-        let d = Self::hash(ix + 1.0, iy + 1.0);
-        let top = a + (b - a) * wx;
-        let bottom = c + (d - c) * wx;
-        top + (bottom - top) * wy
-    }
-
-    #[inline(always)]
-    fn fbm(x: f32, y: f32) -> f32 {
-        let mut value = 0.0_f32;
-        let mut amplitude = 0.5_f32;
-        let mut px = x;
-        let mut py = y;
-        for _ in 0..5 {
-            value += amplitude * Self::noise(px, py);
-            px = px * 2.03 + 17.1;
-            py = py * 2.03 + 9.7;
-            amplitude *= 0.5;
-        }
-        value
-    }
-
-    #[inline(always)]
-    fn floor4(x: [f32; 4]) -> [f32; 4] {
-        let magic = 12_582_912.0_f32;
-        std::array::from_fn(|i| {
-            let r = (x[i] + magic) - magic;
-            r - if r > x[i] { 1.0 } else { 0.0 }
-        })
-    }
-
-    #[inline(always)]
-    fn smoothstep4(edge0: f32, edge1: f32, x: [f32; 4]) -> [f32; 4] {
-        let inv = edge1 - edge0;
-        std::array::from_fn(|i| {
-            let t = ((x[i] - edge0) / inv).max(0.0).min(1.0);
-            t * t * (3.0 - 2.0 * t)
-        })
-    }
-
-    #[inline(always)]
-    fn hash4(x: [f32; 4], y: [f32; 4]) -> [f32; 4] {
-        let mut px = std::array::from_fn(|i| x[i] * 123.34);
-        let mut py = std::array::from_fn(|i| y[i] * 456.21);
-        let fpx = Self::floor4(px);
-        let fpy = Self::floor4(py);
-        for i in 0..4 {
-            px[i] -= fpx[i];
-            py[i] -= fpy[i];
-            let shift = px[i] * (px[i] + 45.32) + py[i] * (py[i] + 45.32);
-            px[i] += shift;
-            py[i] += shift;
-        }
-        let value = std::array::from_fn(|i| px[i] * py[i]);
-        let fv = Self::floor4(value);
-        std::array::from_fn(|i| value[i] - fv[i])
-    }
-
-    #[inline(always)]
-    fn noise4(x: [f32; 4], y: [f32; 4]) -> [f32; 4] {
-        let ix = Self::floor4(x);
-        let iy = Self::floor4(y);
-        let fx: [f32; 4] = std::array::from_fn(|i| x[i] - ix[i]);
-        let fy: [f32; 4] = std::array::from_fn(|i| y[i] - iy[i]);
-        let wx: [f32; 4] = std::array::from_fn(|i| fx[i] * fx[i] * (3.0 - 2.0 * fx[i]));
-        let wy: [f32; 4] = std::array::from_fn(|i| fy[i] * fy[i] * (3.0 - 2.0 * fy[i]));
-        let ix1 = std::array::from_fn(|i| ix[i] + 1.0);
-        let iy1 = std::array::from_fn(|i| iy[i] + 1.0);
-        let a = Self::hash4(ix, iy);
-        let b = Self::hash4(ix1, iy);
-        let c = Self::hash4(ix, iy1);
-        let d = Self::hash4(ix1, iy1);
-        std::array::from_fn(|i| {
-            let top = a[i] + (b[i] - a[i]) * wx[i];
-            let bottom = c[i] + (d[i] - c[i]) * wx[i];
-            top + (bottom - top) * wy[i]
-        })
-    }
-
-    #[inline(always)]
-    fn fbm4(x: [f32; 4], y: [f32; 4]) -> [f32; 4] {
-        let mut value = [0.0_f32; 4];
-        let mut amplitude = 0.5_f32;
-        let mut px = x;
-        let mut py = y;
-        for _ in 0..5 {
-            let n = Self::noise4(px, py);
-            for i in 0..4 {
-                value[i] += amplitude * n[i];
-                px[i] = px[i] * 2.03 + 17.1;
-                py[i] = py[i] * 2.03 + 9.7;
-            }
-            amplitude *= 0.5;
-        }
-        value
     }
 
     #[inline(always)]
@@ -2009,17 +1592,9 @@ impl NeuralRaster {
         most.min(MOST_THREADS).min(std::thread::available_parallelism().map_or(1, usize::from))
     }
 
-    pub fn render(
-        &mut self,
-        frame: &ChatNeuralFrame,
-        components: [f32; 4],
-        srgb: [f32; 4],
-        size: Size,
-        scale: f64,
-        mask: Option<&ChatNeuralMask>,
-    ) -> NeuralRasterOutput {
+    pub fn render(&mut self, frame: &ChatNeuralFrame, components: [f32; 4], srgb: [f32; 4], size: Size, scale: f64) -> NeuralRasterOutput {
         let mut bytes = Vec::new();
-        let (dims, rect, uses_srgb) = self.render_into(frame, components, srgb, size, scale, mask, &mut bytes);
+        let (dims, rect, uses_srgb) = self.render_into(frame, components, srgb, size, scale, &mut bytes);
         let pixels = dims.and_then(|(w, h)| NeuralPixels::new(bytes, w, h));
         NeuralRasterOutput { pixels, rect, uses_srgb }
     }
@@ -2032,7 +1607,6 @@ impl NeuralRaster {
         srgb: [f32; 4],
         size: Size,
         scale: f64,
-        mask: Option<&ChatNeuralMask>,
         out: &mut Vec<u8>,
     ) -> (Option<(usize, usize)>, Rect, bool) {
         let Some(width) = canvas_dim(size.width, scale) else {
@@ -2274,10 +1848,8 @@ impl NeuralRaster {
             && color[3] <= 1.0;
 
         let disk = frame.disk;
-        let mark = frame.mark;
         let flare = frame.flare;
         let radius = swift_max_f32(disk[2], 0.001);
-        let mark_scale = 1.0 / swift_max_f32(mark[2], 0.01);
         let has_flare = flare[3] > 0.0;
         let elapsed = flare[3] - 1.0;
         let has_star = flare[1] != 0.0;
@@ -2297,7 +1869,6 @@ impl NeuralRaster {
         let halo_cut = if has_halo { (halo_limit_pow * halo_denom).sqrt() } else { 0.0 };
         let active_outer = if has_halo { swift_max_f32(disk_outer, max_outline + halo_cut) } else { disk_outer };
         let halo_inner = swift_max_f32(0.0, min_outline - halo_cut);
-        let reveal_gate = if has_flare { if mark[0] >= 1.0 { 1.0 } else { smoothstep(0.0, 0.14, mark[0]) } } else { mark[0] };
         let non_neg_color = color[0] >= 0.0 && color[1] >= 0.0 && color[2] >= 0.0 && color[3] >= 0.0;
 
         let near = !self.always_exact
@@ -2346,14 +1917,8 @@ impl NeuralRaster {
             spectral,
             near,
             disk,
-            mark,
             flare,
             radius,
-            mark_scale,
-            center_pixel_x: disk[0] * s,
-            center_pixel_y: disk[1] * s,
-            has_flare,
-            elapsed,
             has_star,
             halo_denom,
             phi1: elapsed * 1.7,
@@ -2368,8 +1933,6 @@ impl NeuralRaster {
             solid_disk_sq: if disk[3] == 1.0 && solid_disk > 0.0 { solid_disk * solid_disk } else { -1.0 },
             active_outer_sq: active_outer * active_outer,
             halo_inner_sq: halo_inner * halo_inner,
-            reveal_gate,
-            mask,
         };
 
         let threads = Self::thread_count(rw, rh, morphing, self.rings.len(), near);
@@ -2455,11 +2018,11 @@ mod tests {
             Self { near: NeuralRaster::new(), exact, pictures: [Vec::new(), Vec::new()], lit: 0 }
         }
 
-        fn check(&mut self, frame: &ChatNeuralFrame, colors: [[f32; 4]; 2], size: Size, scale: f64, mask: Option<&ChatNeuralMask>) {
+        fn check(&mut self, frame: &ChatNeuralFrame, colors: [[f32; 4]; 2], size: Size, scale: f64) {
             let [near, exact] = &mut self.pictures;
             let [components, srgb] = colors;
-            let (near_dims, ..) = self.near.render_into(frame, components, srgb, size, scale, mask, near);
-            let (exact_dims, ..) = self.exact.render_into(frame, components, srgb, size, scale, mask, exact);
+            let (near_dims, ..) = self.near.render_into(frame, components, srgb, size, scale, near);
+            let (exact_dims, ..) = self.exact.render_into(frame, components, srgb, size, scale, exact);
             assert_eq!(near_dims, exact_dims);
             assert_eq!(near.len(), exact.len());
             for (index, (near, exact)) in near.chunks(4).zip(exact.chunks(4)).enumerate() {
@@ -2467,13 +2030,6 @@ mod tests {
                 self.lit += usize::from(exact[3] != 0);
             }
         }
-    }
-
-    fn random_mask(random: &mut Random, size: Size, scale: f64) -> Option<ChatNeuralMask> {
-        let width = canvas_dim(size.width, scale)?;
-        let height = canvas_dim(size.height, scale)?;
-        let step = random.below(200) + 1;
-        ChatNeuralMask::new(width, height, (0..width * height).map(|index| (index * step / 7) as u8 & 0xfc).collect())
     }
 
     fn damage(frame: &mut ChatNeuralFrame, random: &mut Random) {
@@ -2536,8 +2092,7 @@ mod tests {
                 }
                 let light = [random.between(0.0, 1.0), random.between(0.0, 1.0), random.between(0.0, 1.0), 1.0];
                 let srgb = if shot % 2 == 0 { light } else { [0.9, 0.95, 1.0, 1.0] };
-                let mask = random_mask(&mut random, size, scale).filter(|_| shot % 3 != 0);
-                pair.check(&frame, [light, srgb], size, scale, mask.as_ref());
+                pair.check(&frame, [light, srgb], size, scale);
             }
         }
         assert!(pair.lit > 1_000_000);

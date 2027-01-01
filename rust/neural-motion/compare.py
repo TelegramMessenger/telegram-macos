@@ -1,6 +1,5 @@
 """Compare with the last Swift-only neural motion sources. Requires a12b576316 in local Git history."""
 
-import math
 import os
 import struct
 import shutil
@@ -60,12 +59,6 @@ final class IO {
         for _ in 0 ..< n { out.append(rVec4()) }
         return out
     }
-    func rBytes() -> [UInt8] {
-        let n = Int(rU32())
-        let slice = Array(inBuf[inPos ..< inPos + n])
-        inPos += n
-        return slice
-    }
     func rFrame() -> ChatNeuralFrame {
         var f = ChatNeuralFrame()
         f.particles = rVec4s()
@@ -96,7 +89,6 @@ final class IO {
     func wU64(_ v: UInt64) { wU32(UInt32(v & 0xFFFF_FFFF)); wU32(UInt32(v >> 32)) }
     func wF32(_ v: Float) { wU32(v.bitPattern) }
     func wF64(_ v: Double) { wU64(v.bitPattern) }
-    func wVec2(_ v: SIMD2<Float>) { wF32(v.x); wF32(v.y) }
     func wVec4(_ v: SIMD4<Float>) { wF32(v.x); wF32(v.y); wF32(v.z); wF32(v.w) }
     func wVec4s(_ arr: [SIMD4<Float>]) {
         wU32(UInt32(arr.count))
@@ -144,8 +136,6 @@ let outPath = CommandLine.arguments[2]
 let io = IO(data: try Data(contentsOf: URL(fileURLWithPath: inPath)))
 
 let raster = NeuralRaster()
-let mosaic = NeuralMosaic()
-var masks: [ChatNeuralMask?] = []
 var frames: [ChatNeuralFrame] = []
 var clouds: [ChatNeuralCloud] = []
 
@@ -217,37 +207,6 @@ while io.hasMore {
         }
         clouds.append(cloud)
 
-    case 2:
-        let w = Int(Int32(bitPattern: io.rU32()))
-        let h = Int(Int32(bitPattern: io.rU32()))
-        let bytes = io.rBytes()
-        let mask = ChatNeuralMask(width: w, height: h, bytes: bytes)
-        io.wBool(mask != nil)
-        let nPts = Int(io.rU32())
-        for _ in 0 ..< nPts {
-            let x = io.rF32(), y = io.rF32()
-            if let mask { io.wF32(mask.sample(x, y)) }
-        }
-        masks.append(mask)
-
-    case 3:
-        let w = Int(Int32(bitPattern: io.rU32()))
-        let h = Int(Int32(bitPattern: io.rU32()))
-        let bytes = io.rBytes()
-        let rect = CGRect(x: io.rF64(), y: io.rF64(), width: io.rF64(), height: io.rF64())
-        let cw = Int(Int32(bitPattern: io.rU32()))
-        let ch = Int(Int32(bitPattern: io.rU32()))
-        let mask = ChatNeuralMask(coverage: bytes, width: w, height: h, in: rect, canvas: (cw, ch))
-        io.wBool(mask != nil)
-        if let mask {
-            for y in 0 ..< mask.height {
-                for x in 0 ..< mask.width {
-                    io.wF32(mask.sample(Float(x) + 0.5, Float(y) + 0.5))
-                }
-            }
-        }
-        masks.append(mask)
-
     case 4:
         let useSaved = io.rBool()
         let frame = useSaved ? frames[Int(io.rU32())] : io.rFrame()
@@ -255,48 +214,8 @@ while io.hasMore {
         let srgb = io.rVec4()
         let size = CGSize(width: io.rF64(), height: io.rF64())
         let scale = CGFloat(io.rF64())
-        let maskIdx = Int(Int32(bitPattern: io.rU32()))
-        let mask = maskIdx >= 0 ? masks[maskIdx] : nil
-        let out = raster.render(frame, components: comp, srgb: srgb, size: size, scale: scale, mask: mask)
+        let out = raster.render(frame, components: comp, srgb: srgb, size: size, scale: scale, mask: nil)
         io.wRasterOut(out)
-
-    case 5:
-        let n = Int(io.rU32())
-        for _ in 0 ..< n {
-            io.wF32(NeuralMosaic.smoothstep(io.rF32(), io.rF32(), io.rF32()))
-        }
-
-    case 6:
-        let size = CGSize(width: io.rF64(), height: io.rF64())
-        let radius = io.rF32(), cell = io.rF32()
-        let homes = NeuralMosaic.homes(size: size, radius: radius, cell: cell)
-        io.wU32(UInt32(homes.count))
-        for h in homes { io.wVec2(h) }
-
-    case 7:
-        if io.rBool() {
-            let w = Int(Int32(bitPattern: io.rU32()))
-            let h = Int(Int32(bitPattern: io.rU32()))
-            let bytes = io.rBytes()
-            mosaic.source = NeuralPixels(bytes: bytes, width: w, height: h)
-        } else {
-            mosaic.source = nil
-        }
-
-    case 8:
-        let useSaved = io.rBool()
-        let frame = useSaved ? frames[Int(io.rU32())] : io.rFrame()
-        let nHomes = Int(io.rU32())
-        var homes: [SIMD2<Float>] = []
-        homes.reserveCapacity(nHomes)
-        for _ in 0 ..< nHomes { homes.append(io.rVec2()) }
-        let time = io.rF32(), settling = io.rF32()
-        let center = io.rVec2()
-        let radius = io.rF32(), cell = io.rF32()
-        let size = CGSize(width: io.rF64(), height: io.rF64())
-        let scale = CGFloat(io.rF64())
-        let out = mosaic.render(frame, homes: homes, time: time, settling: settling, center: center, radius: radius, cell: cell, size: size, scale: scale)
-        io.wPixels(out)
 
     case 9:
         frames.removeAll(keepingCapacity: true)
@@ -353,10 +272,6 @@ class Writer:
         self.u32(len(arr))
         for item in arr:
             self.vec4(*item)
-
-    def bytes(self, b):
-        self.u32(len(b))
-        self.buf.extend(b)
 
     def frame(self, particles=(), segments=(), segment_info=(), rings=(), ring_info=(),
               core=(0, 0, 0, 0), disk=(0, 0, 0, 0), mark=(0, 0, 0, 0), flare=(0, 0, 0, 0),
@@ -595,42 +510,8 @@ def run_batch(name, w, checks):
                 sv, rv = sr.u32(), rr.u32()
                 if sv != rv:
                     fail(seed, frame_no, place, fmt_f32(sv), fmt_f32(rv))
-        elif kind == "f32_n":
-            for idx in range(frame_no):
-                sv, rv = sr.u32(), rr.u32()
-                if sv != rv:
-                    fail(seed, idx, place, fmt_f32(sv), fmt_f32(rv))
-        elif kind == "mask_new":
-            sv, rv = sr.bool(), rr.bool()
-            if sv != rv:
-                fail(seed, 0, f"{place}.valid", sv, rv)
-            if sv:
-                for idx in range(frame_no):
-                    sa, rb = sr.u32(), rr.u32()
-                    if sa != rb:
-                        fail(seed, idx, f"{place}.sample[{idx}]", fmt_f32(sa), fmt_f32(rb))
-        elif kind == "mask_cov":
-            sv, rv = sr.bool(), rr.bool()
-            if sv != rv:
-                fail(seed, 0, f"{place}.valid", sv, rv)
-            if sv:
-                for idx in range(frame_no):
-                    sa, rb = sr.u32(), rr.u32()
-                    if sa != rb:
-                        fail(seed, idx, f"{place}.cell[{idx}]", fmt_f32(sa), fmt_f32(rb))
         elif kind == "raster":
             cmp_raster(seed, frame_no, place, sr, rr)
-        elif kind == "homes":
-            sn, rn = sr.u32(), rr.u32()
-            if sn != rn:
-                fail(seed, 0, f"{place}.len", sn, rn)
-            for idx in range(sn):
-                sx, sy = sr.u32(), sr.u32()
-                rx, ry = rr.u32(), rr.u32()
-                if (sx, sy) != (rx, ry):
-                    fail(seed, idx, f"{place}[{idx}]", (fmt_f32(sx), fmt_f32(sy)), (fmt_f32(rx), fmt_f32(ry)))
-        elif kind == "mosaic":
-            cmp_pixels(seed, frame_no, place, sr.pixels(), rr.pixels())
     if sr.pos != len(sd) or rr.pos != len(rd):
         fail(name, -1, "trailing bytes", (sr.pos, len(sd)), (rr.pos, len(rd)))
     fail(name, -1, "raw buffer differed without logical mismatch", len(sd), len(rd))
@@ -757,22 +638,6 @@ def emit_cloud_run(w, checks, seed, size, n_frames, scenario, save_at=(), quiet=
             w.f32(ev[2])
 
 
-def make_homes_py(size, radius, cell):
-    if not (cell > 0.0 and radius > 0.0):
-        return []
-    cx, cy = float(struct.unpack("<f", struct.pack("<f", size[0] / 2.0))[0]), float(struct.unpack("<f", struct.pack("<f", size[1] / 2.0))[0])
-    span = math.ceil(radius / cell) + 1
-    out = []
-    for row in range(-span, span + 1):
-        shift = 0.5 if abs(row) % 2 == 1 else 0.0
-        for col in range(-span - 1, span + 2):
-            lx = (col + 0.5 + shift) * cell
-            ly = (row + 0.5) * cell
-            if math.sqrt(lx * lx + ly * ly) < radius * 0.9:
-                out.append((cx + lx, cy + ly))
-    return out
-
-
 def main():
     t0 = time.time()
     build_both()
@@ -797,11 +662,6 @@ def main():
         (10, (40.0, 40.0), "morph", False, None, None, (18.0, 22.0)),
         (11, (62.0, 48.0), "grab_release", False, 40.0, 60.0, (25.0, 25.0)),
     ]
-    mbytes = bytes(((x * 7 + y * 13) % 256 if (x - 32) ** 2 + (y - 32) ** 2 < 20 ** 2 else 0) for y in range(64) for x in range(64))
-    w.u8(2); w.i32(64); w.i32(64); w.bytes(mbytes); w.u32(0)
-    checks.append(("mask_new", 0, 0, "mask0"))
-    src16 = bytes([((i * 19 + 40) & 255, (i * 37 + 90) & 255, (i * 71 + 130) & 255, 255)[c] for i in range(256) for c in range(4)])
-    w.u8(7); w.bool(True); w.i32(16); w.i32(16); w.bytes(src16)
 
     saved_idx = 0
     for seed, sz, scen, quiet, side, reach, anchor in small_specs:
@@ -809,23 +669,13 @@ def main():
         emit_cloud_run(w, checks, seed, sz, 600, scen, save_at=save_at, quiet=quiet, side=side, reach=reach, anchor=anchor, emit_all=True)
         total_runs += 1
         total_frames += 600
-        homes = make_homes_py(sz, max(1.0, min(sz) * 0.46), max(0.5, min(sz) * 0.46 / 8.0))
         for k, fno in enumerate(save_at):
             sc = (1.0, 2.0, 3.0)[(seed + k) % 3]
             comp = (0.2, 0.4, 0.8, 0.5)
             srgb = (1.0, 0.9, 0.8, 0.9) if (k % 2 == 0) else (0.2, 0.3, 0.4, 0.8)
-            w.u8(4); w.bool(True); w.u32(saved_idx); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc); w.i32(0 if k % 3 == 0 else -1)
+            w.u8(4); w.bool(True); w.u32(saved_idx); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
             checks.append(("raster", seed, fno, f"small600_raster({sz},s={sc})"))
             total_renders += 1
-            if homes and sz[0] >= 18.0:
-                w.u8(8); w.bool(True); w.u32(saved_idx); w.u32(len(homes))
-                for hx, hy in homes:
-                    w.vec2(hx, hy)
-                w.f32(fno / 60.0); w.f32(1.0 if k % 2 == 0 else 0.0)
-                w.vec2(sz[0] * 0.5, sz[1] * 0.5); w.f32(min(sz) * 0.46); w.f32(min(sz) * 0.46 / 8.0)
-                w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
-                checks.append(("mosaic", seed, fno, f"small600_mosaic({sz},s={sc})"))
-                total_renders += 1
             saved_idx += 1
     total_bytes += run_batch("small_600_frames", w, checks)
     print(f"[OK] Batch 1 (12 x 600-frame small runs, all states/scales): {total_frames} frames, {total_renders} renders")
@@ -844,9 +694,6 @@ def main():
         chunk = all_seeds[batch_i:batch_i + 40]
         w = Writer()
         checks = []
-        w.u8(2); w.i32(64); w.i32(64); w.bytes(mbytes); w.u32(0)
-        checks.append(("mask_new", batch_i, 0, "mask0"))
-        w.u8(7); w.bool(True); w.i32(16); w.i32(16); w.bytes(src16)
         saved_idx = 0
         for seed in chunk:
             sz = rng.choice(size_pool)
@@ -866,123 +713,46 @@ def main():
             comp = (rng.unit(), rng.unit(), rng.unit(), 0.2 + rng.unit() * 0.8)
             srgb = (rng.unit(), rng.unit(), rng.unit(), 0.2 + rng.unit() * 0.8)
             for k, fno in enumerate(save_at):
-                w.u8(4); w.bool(True); w.u32(saved_idx); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc); w.i32(0 if (k == 2 and scen == "morph") else -1)
+                w.u8(4); w.bool(True); w.u32(saved_idx); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
                 checks.append(("raster", seed, fno, f"rand_raster({sz},s={sc},{scen})"))
                 total_renders += 1
-                if k == 2 and max(sz) <= 160 and min(sz) >= 8:
-                    rad = min(sz) * 0.45
-                    cell = max(1.0, rad / 8.0)
-                    homes = make_homes_py(sz, rad, cell)
-                    if homes:
-                        w.u8(8); w.bool(True); w.u32(saved_idx); w.u32(len(homes))
-                        for hx, hy in homes:
-                            w.vec2(hx, hy)
-                        w.f32(fno / 60.0); w.f32(rng.unit())
-                        w.vec2(sz[0] * 0.5, sz[1] * 0.5); w.f32(rad); w.f32(cell)
-                        w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
-                        checks.append(("mosaic", seed, fno, f"rand_mosaic({sz},s={sc})"))
-                        total_renders += 1
                 saved_idx += 1
         total_bytes += run_batch(f"seeded_{batch_i}", w, checks)
         print(f"[OK] Seeded batch {batch_i // 40 + 1}/5 ({len(chunk)} seeds)")
 
     w = Writer()
     checks = []
-    w.u8(7); w.bool(True); w.i32(16); w.i32(16); w.bytes(src16)
     large_specs = [
-        (301, (500.0, 500.0), 1.0, False, True),
-        (302, (500.0, 500.0), 2.0, False, False),
-        (303, (1000.0, 1000.0), 1.0, False, True),
-        (304, (1000.0, 1000.0), 1.0, True, False),
-        (305, (667.0, 667.0), 3.0, False, False),
-        (306, (2000.0, 2000.0), 1.0, False, True),
-        (307, (2000.0, 2000.0), 1.0, True, False),
-        (308, (2000.0, 2000.0), 2.0, False, False),
-        (309, (2000.0, 2000.0), 3.0, False, False),
+        (301, (500.0, 500.0), 1.0, False),
+        (302, (500.0, 500.0), 2.0, False),
+        (303, (1000.0, 1000.0), 1.0, False),
+        (304, (1000.0, 1000.0), 1.0, True),
+        (305, (667.0, 667.0), 3.0, False),
+        (306, (2000.0, 2000.0), 1.0, False),
+        (307, (2000.0, 2000.0), 1.0, True),
+        (308, (2000.0, 2000.0), 2.0, False),
+        (309, (2000.0, 2000.0), 3.0, False),
     ]
     saved_idx = 0
-    for seed, sz, sc, do_morph, do_mosaic in large_specs:
+    for seed, sz, sc, do_morph in large_specs:
         side = 62.0 if (sz[0] >= 1000 and sc > 1.0) else None
         scen = "morph" if do_morph else "burst_full"
         emit_cloud_run(w, checks, seed, sz, 40, scen, save_at=(39,), side=side, emit_all=False)
         total_runs += 1
         total_frames += 40
         w.u8(4); w.bool(True); w.u32(saved_idx); w.vec4(0.2, 0.4, 0.8, 0.7); w.vec4(1.0, 0.9, 0.8, 0.9)
-        w.f64(sz[0]); w.f64(sz[1]); w.f64(sc); w.i32(-1)
+        w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
         checks.append(("raster", seed, 39, f"large_raster({sz},s={sc},morph={do_morph})"))
         total_renders += 1
-        if do_mosaic:
-            rad = min(sz) * 0.46
-            cell = rad / 8.0
-            homes = make_homes_py(sz, rad, cell)
-            w.u8(8); w.bool(True); w.u32(saved_idx); w.u32(len(homes))
-            for hx, hy in homes:
-                w.vec2(hx, hy)
-            w.f32(1.5); w.f32(0.8); w.vec2(sz[0] * 0.5, sz[1] * 0.5); w.f32(rad); w.f32(cell)
-            w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
-            checks.append(("mosaic", seed, 39, f"large_mosaic({sz},s={sc})"))
-            total_renders += 1
         saved_idx += 1
     total_bytes += run_batch("large_up_to_2000x2000", w, checks)
     print(f"[OK] Batch 7 (large sizes 500x500..2000x2000, scales 1/2/3)")
 
     w = Writer()
     checks = []
-    ss_vals = [
-        (0.0, 1.0, -1e30), (0.0, 1.0, -0.0), (0.0, 1.0, 0.0), (0.0, 1.0, 0.5), (0.0, 1.0, 1.0), (0.0, 1.0, 1e30),
-        (1.0, 1.0, 0.5), (1.0, 1.0, 1.0), (1.0, 1.0, 1.5), (2.0, 1.0, 1.5),
-        (0.0, 1.0, float("nan")), (0.0, 1.0, float("inf")), (0.0, 1.0, float("-inf")),
-        (float("nan"), 1.0, 0.5), (0.0, float("nan"), 0.5), (float("-inf"), float("inf"), 0.0),
-    ]
-    w.u8(5); w.u32(len(ss_vals))
-    for a, b, x in ss_vals:
-        w.f32(a); w.f32(b); w.f32(x)
-    checks.append(("f32_n", 400, len(ss_vals), "smoothstep_extremes"))
-
-    home_cases = [
-        ((40.0, 40.0), 16.0, 4.0), ((0.0, 0.0), 10.0, 3.0), ((-20.0, -20.0), 10.0, 3.0),
-        ((40.0, 40.0), 0.0, 4.0), ((40.0, 40.0), -5.0, 4.0), ((40.0, 40.0), 16.0, 0.0),
-        ((40.0, 40.0), 16.0, -2.0), ((40.0, 40.0), float("nan"), 4.0), ((40.0, 40.0), 16.0, float("nan")),
-    ]
-    for ci, (sz, rad, cell) in enumerate(home_cases):
-        w.u8(6); w.f64(sz[0]); w.f64(sz[1]); w.f32(rad); w.f32(cell)
-        checks.append(("homes", 401, ci, f"homes[{ci}]"))
-
-    mask_pts = [
-        (0.5, 0.5), (1.5, 0.5), (1.0, 1.0), (2.0, 0.5), (3.0, 0.5),
-        (-0.5, -0.5), (-0.5001, 0.5), (2.4999, 2.4999), (2.5, 2.5),
-        (float("nan"), 0.5), (0.5, float("nan")), (float("inf"), 0.5), (float("-inf"), 0.5), (1e30, -1e30),
-    ]
-    w.u8(2); w.i32(2); w.i32(2); w.bytes(bytes([0, 255, 128, 64])); w.u32(len(mask_pts))
-    for x, y in mask_pts:
-        w.f32(x); w.f32(y)
-    checks.append(("mask_new", 402, len(mask_pts), "mask_sample_extremes"))
-    w.u8(2); w.i32(0); w.i32(2); w.bytes(b""); w.u32(0)
-    checks.append(("mask_new", 403, 0, "mask_zero_w"))
-    w.u8(2); w.i32(-2); w.i32(2); w.bytes(b""); w.u32(0)
-    checks.append(("mask_new", 404, 0, "mask_neg_w"))
-    w.u8(2); w.i32(2); w.i32(2); w.bytes(b"\x01"); w.u32(0)
-    checks.append(("mask_new", 405, 0, "mask_mismatch"))
-    cov_cases = [
-        (bytes([10, 20, 30, 40]), 2, 2, (1.0, 0.0, 2.0, 2.0), 3, 2),
-        (bytes([0, 100, 200, 100]), 2, 2, (0.0, 0.0, 1.0, 1.0), 1, 1),
-        (bytes([200]), 1, 1, (0.5, 0.0, 1.0, 1.0), 2, 1),
-        (bytes([10, 20, 30, 40]), 2, 2, (-1.0, -1.0, 2.0, 2.0), 1, 1),
-        (bytes([255]), 1, 1, (40.0, 40.0, 1.0, 1.0), 2, 1),
-        (bytes([255]), 1, 1, (0.0, 0.0, 0.0, 1.0), 2, 1),
-        (bytes([255]), 2, 1, (0.0, 0.0, 1.0, 1.0), 2, 1),
-        (bytes([255]), 1, 1, (0.0, 0.0, float("nan"), 1.0), 2, 1),
-    ]
-    for ci, (cov, mw, mh, rc, cw, ch) in enumerate(cov_cases):
-        w.u8(3); w.i32(mw); w.i32(mh); w.bytes(cov)
-        for v in rc:
-            w.f64(v)
-        w.i32(cw); w.i32(ch)
-        checks.append(("mask_cov", 406, cw * ch, f"mask_cov[{ci}]"))
-
     synth_frames = [
-        ("empty_1x1", dict(), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (1.0, 1.0), 1.0, -1),
-        ("empty_200x200", dict(), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (200.0, 200.0), 1.0, -1),
+        ("empty_1x1", dict(), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (1.0, 1.0), 1.0),
+        ("empty_200x200", dict(), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (200.0, 200.0), 1.0),
         ("zero_weight_in_region", dict(
             core=(100, 100, 0, 0),
             particles=[(100, 100, 4, 0)],
@@ -992,20 +762,20 @@ def main():
             ring_info=[(0.2, 0, 0, 0)],
             glints=[(105, 105, 3, 0)],
             glint_info=[(0.1, 0.2, 0, 0)],
-        ), (1, 1, 1, 1), (1, 1, 1, 1), (200.0, 200.0), 1.0, -1),
+        ), (1, 1, 1, 1), (1, 1, 1, 1), (200.0, 200.0), 1.0),
         ("weird_colors", dict(core=(8.5, 8.5, 3, 2.0), disk=(8.5, 8.5, 5, 1), mark=(-0.4, 0, 1, 0)),
-         (-0.3, 1.5, 0.6, 1.4), (-0.3, 1.5, 0.6, 1.4), (16.0, 16.0), 1.0, -1),
+         (-0.3, 1.5, 0.6, 1.4), (-0.3, 1.5, 0.6, 1.4), (16.0, 16.0), 1.0),
         ("neg_disk_w", dict(core=(12, 12, 3, 0.5), disk=(12, 12, 5, -0.5), mark=(0.5, 0, 1, 0)),
-         (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (24.0, 24.0), 2.0, 0),
+         (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (24.0, 24.0), 2.0),
         ("extreme_flare_1e11", dict(core=(19.5, 18.5, 3, 0), disk=(19.5, 18.5, 6, 1), mark=(0.5, 0, 1, 0), flare=(1e11, 0, 0, 1.4)),
-         (1, 1, 1, 1), (1, 1, 1, 1), (39.0, 37.0), 1.0, -1),
+         (1, 1, 1, 1), (1, 1, 1, 1), (39.0, 37.0), 1.0),
         ("neg_star_bound_solid", dict(core=(19.5, 18.5, 4, 0.4), disk=(19.5, 18.5, 13, 1), mark=(0.55, 0, 1, 0), flare=(0.3, -0.25, 0.4, 1.5), bound=9.5),
-         (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (39.0, 37.0), 2.0, 0),
+         (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (39.0, 37.0), 2.0),
         ("ring_center_and_radial", dict(
             core=(12.5, 12.5, 0, 0),
             rings=[(12.5, 12.5, 5, 0.8), (12.5, 12.5, 8, 1.2)],
             ring_info=[(0.37, 0, 0, 0), (0.1, 1, 0.7, 0)],
-        ), (1, 1, 1, 1), (1, 1, 1, 1), (25.0, 25.0), 1.0, -1),
+        ), (1, 1, 1, 1), (1, 1, 1, 1), (25.0, 25.0), 1.0),
         ("all_sprites_modes", dict(
             core=(30, 30, 0, 0),
             sprites=[
@@ -1016,13 +786,13 @@ def main():
                 (30, 30, 2.0, 0.9), (1.0, 0.0, 3.0, 2.0),
                 (30, 30, 2.0, 0.9), (0.0, 0.0, 3.0, 0.0),
             ],
-        ), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (60.0, 60.0), 2.0, -1),
-        ("neg_size_clamp", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (-5.0, 0.0), 1.0, -1),
-        ("nan_size_clamp", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (float("nan"), float("nan")), 1.0, -1),
-        ("neg_scale", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (10.0, 10.0), -1.0, -1),
+        ), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (60.0, 60.0), 2.0),
+        ("neg_size_clamp", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (-5.0, 0.0), 1.0),
+        ("nan_size_clamp", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (float("nan"), float("nan")), 1.0),
+        ("neg_scale", dict(core=(0.5, 0.5, 1, 1)), (0.2, 0.4, 0.8, 0.5), (1, 1, 1, 1), (10.0, 10.0), -1.0),
     ]
-    for ci, (label, fkw, comp, srgb, sz, sc, midx) in enumerate(synth_frames):
-        w.u8(4); w.bool(False); w.frame(**fkw); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc); w.i32(midx)
+    for ci, (label, fkw, comp, srgb, sz, sc) in enumerate(synth_frames):
+        w.u8(4); w.bool(False); w.frame(**fkw); w.vec4(*comp); w.vec4(*srgb); w.f64(sz[0]); w.f64(sz[1]); w.f64(sc)
         checks.append(("raster", 500 + ci, 0, f"synth_raster({label})"))
         total_renders += 1
 
@@ -1036,16 +806,6 @@ def main():
     w.u8(8); w.f64(2.0); w.f64(100.0); w.f64(100.0)
     checks.append(("cloud_step", 555, 1, "cloud_extreme_morph_r0"))
     checks.append(("frame", 555, 1, "cloud_extreme_morph_r0"))
-
-    w.u8(7); w.bool(False)
-    w.u8(8); w.bool(False); w.frame(); w.u32(1); w.vec2(20, 20); w.f32(1.0); w.f32(1.0); w.vec2(20, 20); w.f32(16); w.f32(4); w.f64(40); w.f64(40); w.f64(1)
-    checks.append(("mosaic", 600, 0, "mosaic_no_source"))
-    w.u8(7); w.bool(True); w.i32(16); w.i32(16); w.bytes(src16)
-    w.u8(8); w.bool(False); w.frame(); w.u32(0); w.f32(1.0); w.f32(1.0); w.vec2(20, 20); w.f32(16); w.f32(4); w.f64(40); w.f64(40); w.f64(1)
-    checks.append(("mosaic", 601, 0, "mosaic_empty_homes"))
-    w.u8(8); w.bool(False); w.frame(particles=[(20, 20, 2, -5.0)], segments=[(5, 5, 35, 35)], segment_info=[(-0.5, 0.5, 2.0, 0)])
-    w.u32(1); w.vec2(22, 22); w.f32(-3.5); w.f32(-0.5); w.vec2(20, 20); w.f32(16); w.f32(4); w.f64(40); w.f64(40); w.f64(2)
-    checks.append(("mosaic", 602, 0, "mosaic_neg_time_settling_weights"))
 
     total_bytes += run_batch("synthetic_and_extremes", w, checks)
     print(f"[OK] Batch 8 (synthetic primitives & non-trapping extremes)")
@@ -1062,7 +822,7 @@ def main():
     elapsed = time.time() - t0
     print(
         f"\nALL COMPARISONS PASSED WITH ZERO DIFFERENCES in {elapsed:.1f}s: "
-        f"{total_runs} seeded runs, {total_frames} cloud frames, {total_renders} raster/mosaic pictures, "
+        f"{total_runs} seeded runs, {total_frames} cloud frames, {total_renders} raster pictures, "
         f"{total_bytes / (1024 * 1024):.1f} MB exact output compared!"
     )
 

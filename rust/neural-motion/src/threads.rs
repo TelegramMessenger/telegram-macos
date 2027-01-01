@@ -35,7 +35,7 @@ pub(crate) mod tests {
 #[cfg(test)]
 mod pictures {
     use super::tests::with_threads;
-    use crate::{ChatNeuralFrame, NeuralMosaic, NeuralPixels, NeuralRaster, Size};
+    use crate::{ChatNeuralFrame, NeuralRaster, Size};
 
     const SIZE: Size = Size::new(1200.0, 900.0);
     const WHITE: [f32; 4] = [1.0; 4];
@@ -45,19 +45,11 @@ mod pictures {
         let mut frame = ChatNeuralFrame::new();
         frame.core = [600.0, 450.0, 300.0, 0.8];
         frame.disk = [600.0, 450.0, 400.0, 0.7];
-        let raster = || NeuralRaster::new().render(&frame, WHITE, WHITE, SIZE, 1.0, None).pixels.map(|p| p.bytes);
-        let homes = NeuralMosaic::homes(SIZE, 300.0, 8.0);
-        let mosaic = || {
-            let mut mosaic = NeuralMosaic::new();
-            mosaic.set_source(NeuralPixels::new(vec![200; 64 * 64 * 4], 64, 64));
-            let center = [600.0, 450.0];
-            mosaic.render(&frame, &homes, 2.0, 0.5, center, 300.0, 8.0, SIZE, 1.0).map(|p| p.bytes)
-        };
-        let (expected_raster, expected_mosaic) = (raster(), mosaic());
-        assert!(expected_raster.is_some() && expected_mosaic.is_some());
+        let raster = || NeuralRaster::new().render(&frame, WHITE, WHITE, SIZE, 1.0).pixels.map(|p| p.bytes);
+        let expected = raster();
+        assert!(expected.is_some());
         for given in [0, 1] {
-            assert!(with_threads(given, raster) == expected_raster, "raster, {given} threads");
-            assert!(with_threads(given, mosaic) == expected_mosaic, "mosaic, {given} threads");
+            assert!(with_threads(given, raster) == expected, "{given} threads");
         }
     }
 }
