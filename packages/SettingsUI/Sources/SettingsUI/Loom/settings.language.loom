@@ -115,6 +115,7 @@ on appear() {
 }
 on key(name, modifiers, repeated) {
     if name == "escape" && searchResponding {
+        mark = nil
         query = ""
         ui.unfocus()
     } else {
