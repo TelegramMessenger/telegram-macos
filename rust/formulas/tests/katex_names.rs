@@ -20,3 +20,8 @@ fn same(latex: &str, other: &str) {
 fn a_centred_colon_is_a_relation() {
     same(r"a\vcentcolon b", r"a:b");
 }
+
+#[test]
+fn old_blackboard_letters_are_blackboard_letters() {
+    same(r"\Bbb{R}^n", r"\mathbb{R}^n");
+}

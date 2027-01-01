@@ -227,7 +227,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
-    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"),
+    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"), ("Bbb", "mathbb"),
     ("operatornamewithlimits", "operatorname*"),
 ];
 
