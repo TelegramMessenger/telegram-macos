@@ -161,7 +161,11 @@ pub(crate) fn duration(text: &str) -> Option<i32> {
         let mut total = 0;
         for (unit, length) in [('h', 3600), ('m', 60), ('s', 1)] {
             let end = rest.bytes().take_while(u8::is_ascii_digit).count();
-            if let Some(tail) = rest[end..].strip_prefix(unit) {
+            let suffix = &rest[end..];
+            if unit == 's' && end > 0 && suffix.is_empty() {
+                total += part(rest)?;
+                rest = "";
+            } else if let Some(tail) = suffix.strip_prefix(|c: char| c.eq_ignore_ascii_case(&unit)) {
                 total += part(&rest[..end])? * length;
                 rest = tail;
             }

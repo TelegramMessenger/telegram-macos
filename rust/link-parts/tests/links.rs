@@ -27,6 +27,21 @@ fn a_web_link_names_its_target() {
 }
 
 #[test]
+fn message_links_seek_to_mixed_case_timecodes_and_implicit_seconds() {
+    for (time, seconds) in [("1m30", 90), ("1M30S", 90), ("1H2m3", 3723), ("1h5", 3605), ("10:23", 623)] {
+        let public = chat("alice", Some(42), Some(Action::OpenMedia(seconds)));
+        let private = chat("_private_123", Some(42), Some(Action::OpenMedia(seconds)));
+        assert_eq!(web(&format!("alice/42?t={time}")), public);
+        assert_eq!(web(&format!("c/123/42?t={time}")), private);
+        assert_eq!(scheme_link(&format!("tg://resolve?domain=alice&post=42&t={time}"), ALL), public);
+        assert_eq!(scheme_link(&format!("tg://privatepost?channel=123&post=42&t={time}"), ALL), private);
+    }
+    for time in ["1m30x", "1s2", "1m-5", "596523H14m8", "1:234"] {
+        assert_eq!(web(&format!("alice/42?t={time}")), chat("alice", Some(42), None), "{time}");
+    }
+}
+
+#[test]
 fn a_topic_link_keeps_the_requested_comment() {
     for name in ["alice", "book_club", "news2026"] {
         for (thread, comment) in [(5, 7), (42, 123), (1000, 12345)] {
