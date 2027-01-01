@@ -279,9 +279,9 @@ final class ChatEmptyPeerOverlay {
                 switch action.reply.asString {
                 case "copy":
                     if let address {
-                        LoomView.copyPlainText(address)
+                        LoomPlatformView.copyPlainText(address)
                     } else if interactions.copy?() != true, let selected, !interactions.copyValue(label.value, selected), let text = label.value.substring(selected) {
-                        LoomView.copyPlainText(text)
+                        LoomPlatformView.copyPlainText(text)
                     }
                 case "translate":
                     translation?.handler?()

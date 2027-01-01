@@ -114,7 +114,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     public func handleKey(_ event: LoomPlatformEvent) -> Bool {
-        guard LoomView.keyName(event) == "return" else { return false }
+        guard LoomPlatformView.keyName(event) == "return" else { return false }
         insertReturn(leavingBlock: event.eventModifiers.contains(.shift))
         return true
     }

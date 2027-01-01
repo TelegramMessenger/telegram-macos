@@ -645,8 +645,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         appUpdateLayout = appUpdate?.layout(width: blockWidth)
         if let appUpdateLayout {
             body = nil
-            content = .init(size: appUpdateLayout.size, lastLine: appUpdateLayout.toggle == nil && !LoomView.interfaceRightToLeft ? (appUpdateLayout.tailMaxX, false) : nil,
-                            forcesLine: appUpdateLayout.toggle != nil || LoomView.interfaceRightToLeft)
+            content = .init(size: appUpdateLayout.size, lastLine: appUpdateLayout.toggle == nil && !LoomPlatformView.interfaceRightToLeft ? (appUpdateLayout.tailMaxX, false) : nil,
+                            forcesLine: appUpdateLayout.toggle != nil || LoomPlatformView.interfaceRightToLeft)
         } else if let news = newsText(width: blockWidth) {
             content = .init(size: news.layoutSize, lastLine: nil, forcesLine: false)
         } else if let richPage, let richTheme {
@@ -691,7 +691,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 }
                 let separate = !isList && last == nil && dateText != nil
                 richContent = .init(size: CGSize(width: layout.contentSize.width, height: layout.contentSize.height + (separate ? 0 : ChatHistoryMetrics.defaultContentInnerInset)),
-                                    lastLine: LoomView.interfaceRightToLeft ? nil : last.map { ($0.maxX, lines <= 1) }, forcesLine: last == nil || LoomView.interfaceRightToLeft)
+                                    lastLine: LoomPlatformView.interfaceRightToLeft ? nil : last.map { ($0.maxX, lines <= 1) }, forcesLine: last == nil || LoomPlatformView.interfaceRightToLeft)
             }
             richTrailingTextTop = nil
             if hasRichTrailingText {

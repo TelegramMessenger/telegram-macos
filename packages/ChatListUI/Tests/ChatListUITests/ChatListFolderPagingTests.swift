@@ -29,7 +29,7 @@ final class ChatListFolderPagingTests: XCTestCase {
         var time = PlatformClock.now
         func scroll(_ delta: CGFloat, phase: PlatformScrollPhase) {
             time += 0.02
-            XCTAssertTrue(section.handleScrollEvent(TestWheel.event(x: LoomView.isScrollInverted ? delta : -delta, phase: phase, timestamp: time)))
+            XCTAssertTrue(section.handleScrollEvent(TestWheel.event(x: LoomPlatformView.isScrollInverted ? delta : -delta, phase: phase, timestamp: time)))
         }
 
         scroll(-20, phase: .began)

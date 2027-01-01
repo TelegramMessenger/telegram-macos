@@ -14,7 +14,7 @@ public final class WindowInput: DesktopInputHost {
 
     public static func start() -> PlatformInput {
         let host = WindowInput(), input = DesktopInput(host: host)
-        monitor = LoomView.input.monitor([
+        monitor = LoomPlatformView.input.monitor([
             .primaryDown, .primaryDragged, .primaryUp, .secondaryDown, .secondaryDragged, .secondaryUp, .otherDown, .otherDragged, .otherUp,
             .moved, .scroll, .magnify, .rotate, .swipe, .keyDown, .keyUp, .modifiersChanged,
         ]) { event in
@@ -55,7 +55,7 @@ public final class WindowInput: DesktopInputHost {
     public var pressedMouseButtons: Int { trackedMouseButtons | LoomHostPointerButtons.pressed }
     public let keyboardSelectionDidChange = Notification.Name("WindowInputKeyboardSelectionDidChange")
     private var lastPress: DesktopInputEvent?
-    public var currentEvent: DesktopInputEvent? { LoomView.input.currentEvent.map(Self.event) ?? lastPress }
-    public var mouseLocation: CGPoint { LoomView.input.pointer }
+    public var currentEvent: DesktopInputEvent? { LoomPlatformView.input.currentEvent.map(Self.event) ?? lastPress }
+    public var mouseLocation: CGPoint { LoomPlatformView.input.pointer }
     public func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }

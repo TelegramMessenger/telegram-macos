@@ -79,9 +79,9 @@ public enum LoomSkinHost {
         get { tokenStore.with { $0 } }
         set {
             tokenStore.swap(newValue)
-            LoomView.buttonPointer = newValue["buttonPointer"] == 1
-            LoomView.buttonFeedback = newValue["buttonFeedback"] == 1
-            LoomView.buttonHoverFallback = newValue["buttonHoverFallback"] != 0
+            LoomPlatformView.buttonPointer = newValue["buttonPointer"] == 1
+            LoomPlatformView.buttonFeedback = newValue["buttonFeedback"] == 1
+            LoomPlatformView.buttonHoverFallback = newValue["buttonHoverFallback"] != 0
             LoomView.allowsPressScaling = newValue["buttonPressScale"] != 0
         }
     }
@@ -270,9 +270,9 @@ public enum LoomSkinHost {
         LoomArtwork.install(resolver, isDark: { presentation.colors.isDark }) { apply($1, id: $0, document: $2, origin: $3) }
         TelegramThemeInk.refresh(resolver, contracts: implemented); chromeChanged?()
         let watcher = resolver.directory.map(LoomOverrideWatcher.shared)
-        if LoomView.isReplacingAppearance { watcher?.reloadAll() }
+        if LoomPlatformView.isReplacingAppearance { watcher?.reloadAll() }
         NotificationCenter.default.post(name: changed, object: nil)
-        if let watcher, !LoomView.isReplacingAppearance { watcher.notify(watcher.subscribedIDs) }
+        if let watcher, !LoomPlatformView.isReplacingAppearance { watcher.notify(watcher.subscribedIDs) }
     }
     static func apply(_ context: LoomUIContext, id: String?, document: Document, origin: LoomScreenOrigin) -> LoomUIContext {
         guard let style, let id else { return context }

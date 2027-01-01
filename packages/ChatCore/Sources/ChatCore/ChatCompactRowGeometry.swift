@@ -190,7 +190,7 @@ public struct ChatCompactRowGeometry: Equatable {
 
     public static let listAuthorInset: CGFloat = 2
 
-    public static func rightFrames(_ right: Right, isIncoming: Bool, isList: Bool = false, leading: CGFloat = 0, rightToLeft: Bool = LoomView.interfaceRightToLeft) -> RightFrames {
+    public static func rightFrames(_ right: Right, isIncoming: Bool, isList: Bool = false, leading: CGFloat = 0, rightToLeft: Bool = LoomPlatformView.interfaceRightToLeft) -> RightFrames {
         let facts: Value = [
             "date": ChatHistoryStatus.size(right.date), "state": ChatHistoryStatus.size(right.state), "read": ChatHistoryStatus.size(right.read),
             "sending": .bool(right.sending), "failed": ChatHistoryStatus.size(right.failed),
@@ -206,7 +206,7 @@ public struct ChatCompactRowGeometry: Equatable {
     }
 
     public static func timeFollows(lineIsRTL: Bool) -> Bool {
-        lineIsRTL == LoomView.interfaceRightToLeft
+        lineIsRTL == LoomPlatformView.interfaceRightToLeft
     }
 
     public static func textColumn(width: CGFloat, incoming: Bool, list: Bool, avatarColumn: Bool, vertical: Bool, webpage: Bool,

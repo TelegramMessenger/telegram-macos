@@ -596,7 +596,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         profileKeyWindow = window
         window?.set(.Tab, nil, with: self, priority: .modal) { [weak self] event in
             guard let view = self?.screenProvider()?.platformView else { return .rejected }
-            return view.handleTaking("key", [.string("tab"), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
+            return view.handleTaking("key", [.string("tab"), LoomPlatformView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
         }
     }
 

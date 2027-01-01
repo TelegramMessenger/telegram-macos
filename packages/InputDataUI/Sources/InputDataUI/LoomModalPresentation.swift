@@ -372,8 +372,8 @@ public extension ModalPresentable {
         return traits
     }
     func modalChrome(bounds: NSSize) -> LoomDocumentModal.Chrome {
-        LoomView.busyLoadingText = localizedString("VoiceOver.Common.Loading")
-        LoomView.busyDoneText = localizedString("VoiceOver.Common.Done")
+        LoomPlatformView.busyLoadingText = localizedString("VoiceOver.Common.Loading")
+        LoomPlatformView.busyDoneText = localizedString("VoiceOver.Common.Done")
         guard let document = LoomModals.document(for: chromeScreenId) else { fatalError("modal.chrome.loomb is missing from InputDataUI's resources") }
         return LoomDocumentModal.Chrome(document: document, state: chromeGeometry(bounds, size: modalSize), context: LoomModals.baseContext(self), footerView: (self as? LoomScreenModal)?.footerView)
     }

@@ -417,7 +417,7 @@ final class LoomWidgetsTests: XCTestCase {
                 let theme: LoomTheme = dark ? .dark : .light
                 let session = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
                 let height = session.height(for: 360, fixed: 0)
-                let png = try XCTUnwrap(LoomView.withSoftwareSnapshot { () -> Data? in
+                let png = try XCTUnwrap(LoomPlatformView.withSoftwareSnapshot { () -> Data? in
                     let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: 360, height: height))
                     view.setPlaybackActive(true)
                     if let physics = view.plugin(LoomPhysicsPlugin.self) { for _ in 0..<20 { physics.tick(1.0 / 30) } }

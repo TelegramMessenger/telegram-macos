@@ -97,7 +97,7 @@ final class StudioSandbox {
             throw StudioError(notice() ?? "the extension is disabled")
         }
         let session = try runtime.open(item, context: context, gesture: runtime.userGesture(plugin: item.pluginID))
-        let made = LoomView.withSoftwareSnapshot { session.makeView(theme: dark ? .dark : .light, frame: CGRect(origin: .zero, size: size)) }
+        let made = LoomPlatformView.withSoftwareSnapshot { session.makeView(theme: dark ? .dark : .light, frame: CGRect(origin: .zero, size: size)) }
         guard let view = made else {
             pump(0.02)
             throw StudioError.budget(notice() ?? "the extension stopped while opening")
@@ -184,7 +184,7 @@ final class StudioSandbox {
 
 enum StudioCapture {
     static func describe(_ view: LoomView, directory: URL, name: String, events: [[String: Any]] = []) throws -> [String: Any] {
-        let png = LoomView.withSoftwareSnapshot { view.snapshotPNG(scale: 2) }
+        let png = LoomPlatformView.withSoftwareSnapshot { view.snapshotPNG(scale: 2) }
         guard let png else { throw StudioError("capture failed") }
         let url = directory.appendingPathComponent(name + "-" + String(UUID().uuidString.prefix(8)) + ".png")
         try DraftStore.writeAtomically(png, to: url)

@@ -184,7 +184,7 @@ open class WPLayout: Equatable {
 
     public func measureText(width: CGFloat, cutout: NSSize? = nil) {
         let width = width == 0 ? textWidth : width
-        let cutouts: TelegramTextLayout.Cutouts = LoomView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
+        let cutouts: TelegramTextLayout.Cutouts = LoomPlatformView.interfaceRightToLeft ? .init(topLeading: cutout) : .init(topTrailing: cutout)
         guard hasText, textLayout == nil || textWidth != width || textCutout != cutout || textLayout?.cutouts.topLeading != cutouts.topLeading || textLayout?.cutouts.topTrailing != cutouts.topTrailing else { return }
         textWidth = width
         textCutout = cutout

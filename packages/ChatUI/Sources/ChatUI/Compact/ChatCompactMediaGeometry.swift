@@ -87,7 +87,7 @@ struct ChatCompactMediaGeometry: Equatable {
             "comments": dimensions(comments), "reactions": dimensions(reactions), "inside": .bool(reactionsInside),
             "date": dimensions(date), "state": dimensions(state), "read": dimensions(read), "failed": dimensions(failed),
             "sending": .bool(sending), "leading": .double(chrome.rightLead), "left": .bool(overlayOnLeft),
-            "rtl": .bool(LoomView.interfaceRightToLeft), "retina": .bool(System.backingScale > 1),
+            "rtl": .bool(LoomPlatformView.interfaceRightToLeft), "retina": .bool(System.backingScale > 1),
             "height": .double(ChatCompactRowGeometry.rightHeight)
         ]
         let plan = ChatHistoryStatus.plan("mediaRow", facts) ?? LoomRecord()
@@ -130,7 +130,7 @@ struct ChatCompactMediaGeometry: Equatable {
             "reactions": dimensions(reactions), "comments": dimensions(comments), "date": dimensions(date),
             "state": dimensions(state), "read": dimensions(read), "failed": dimensions(failed), "sending": .bool(sending),
             "leading": .double(chrome.rightLead), "height": .double(ChatCompactRowGeometry.rightHeight),
-            "rtl": .bool(LoomView.interfaceRightToLeft), "retina": .bool(System.backingScale > 1)
+            "rtl": .bool(LoomPlatformView.interfaceRightToLeft), "retina": .bool(System.backingScale > 1)
         ]
         var plan = ChatHistoryStatus.plan("audioRow", .record(facts)) ?? LoomRecord()
         if let reply, let media = ChatHistoryStatus.rect(plan["media"]) {

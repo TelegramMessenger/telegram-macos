@@ -65,7 +65,7 @@ final class ChatListMiniAppMenu {
     private var selection: (button: String, caption: String, word: String)?
     private let copy: (String) -> Void
 
-    init(copy: @escaping (String) -> Void = LoomView.copyPlainText) {
+    init(copy: @escaping (String) -> Void = LoomPlatformView.copyPlainText) {
         self.copy = copy
     }
 

@@ -51,7 +51,7 @@ public enum LoomPopovers {
         }
         open.first { $0.closing === controller }?.finishClose()
         window.guardNavigationSwipe { has(in: $0) || LoomMenuPresenter.isShown }
-        LoomView.protectOpeningPress(in: window)
+        LoomPlatformView.protectOpeningPress(in: window)
         let handle = LoomPopoverHandle(controller, window, control, anchor, region)
         open.append(handle)
         controller.dismissPopover = { [weak handle] in handle?.close() }

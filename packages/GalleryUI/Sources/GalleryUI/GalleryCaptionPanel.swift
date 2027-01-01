@@ -252,10 +252,10 @@ final class GalleryCaptionPanel {
         let interactions = section.interactions
         showCopyMenu(title, event: event) {
             if let resolved {
-                LoomView.copyPlainText(resolved)
+                LoomPlatformView.copyPlainText(resolved)
             } else if let selected, interactions.copy?() != true {
                 let text = section.content.original.attributedSubstring(from: selected)
-                if !DeviceSettings.enableRTF || !interactions.copyAttributedString(text) { LoomView.copyPlainText(text.string) }
+                if !DeviceSettings.enableRTF || !interactions.copyAttributedString(text) { LoomPlatformView.copyPlainText(text.string) }
             }
         }
     }

@@ -172,12 +172,12 @@ final class PortablePageStrip: PageStrip {
         guard event.eventPhase == .began, LoomSwipeTracker.begins(scrollingDeltaX: event.scrollingDeltaX, scrollingDeltaY: event.scrollingDeltaY) else { return false }
         let turn = begin()
         follow(LoomSwipeTracker(fingerDelta: Self.fingers(event), at: event.timestamp), in: turn, turned: true)
-        turn.scrolls = LoomView.input.monitor([.scroll]) { [weak self] in self?.tracksSwipe($0) == true }
+        turn.scrolls = LoomPlatformView.input.monitor([.scroll]) { [weak self] in self?.tracksSwipe($0) == true }
         return true
     }
 
     private static func fingers(_ event: LoomInputEvent) -> CGFloat {
-        LoomSwipeTracker.fingerDelta(scrollingDeltaX: event.scrollingDeltaX, inverted: LoomView.isScrollInverted, rightToLeft: false)
+        LoomSwipeTracker.fingerDelta(scrollingDeltaX: event.scrollingDeltaX, inverted: LoomPlatformView.isScrollInverted, rightToLeft: false)
     }
 
     private func tracksSwipe(_ event: LoomInputEvent) -> Bool {

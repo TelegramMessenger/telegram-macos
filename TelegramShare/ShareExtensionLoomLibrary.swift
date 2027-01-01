@@ -363,7 +363,7 @@ final class ShareExtensionLoomLibrary {
     }
 
     private func takesReturn(_ event: NSEvent) -> Bool {
-        guard LoomView.keyName(event) == "return", event.window === loomView?.window, let editor = commentEditor else { return false }
+        guard LoomPlatformView.keyName(event) == "return", event.window === loomView?.window, let editor = commentEditor else { return false }
         return loomView?.handleTaking("returnPressed", [.bool(editor.hasMarkedText()), .bool(event.modifierFlags.contains(.command))]) == true
     }
 

@@ -54,6 +54,11 @@ public extension EmptyAvatartType {
     }
 }
 
+public extension LoomPlatformView {
+    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.keyPress.flatMap { LoomKeyNames.navigation($0) } }
+    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
+}
+
 public extension LoomView {
     func scroll(_ event: PlatformInputEvent, in scroll: Element) {
         #if os(macOS) && !LOOM_PORTABLE
@@ -65,20 +70,7 @@ public extension LoomView {
         if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
         #endif
     }
-    @_disfavoredOverload static func keyName(_ event: PlatformInputEvent) -> String? { event.keyPress.flatMap { LoomKeyNames.navigation($0) } }
     @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
-    static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
-}
-
-public extension LoomColorSpace {
-    #if os(macOS) && !LOOM_PORTABLE
-    static let device = CGColorSpaceCreateDeviceRGB()
-    #else
-    static let device = LoomColorSpace(name: LoomColorSpace.sRGB)!
-    #endif
-}
-
-public extension LoomView {
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE
         event.native().map { handleRevealScrollWheel($0, at: point) } == true
@@ -88,6 +80,14 @@ public extension LoomView {
         return true
         #endif
     }
+}
+
+public extension LoomColorSpace {
+    #if os(macOS) && !LOOM_PORTABLE
+    static let device = CGColorSpaceCreateDeviceRGB()
+    #else
+    static let device = LoomColorSpace(name: LoomColorSpace.sRGB)!
+    #endif
 }
 
 public extension LoomSections {

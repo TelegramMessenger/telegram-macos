@@ -1533,7 +1533,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertEqual(names(), ["Clock"])
 
         let click = try XCTUnwrap(DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: XCTUnwrap(context.window as? PortableWindow), clickCount: 1, location: .zero).loomEvent)
-        LoomView.input.handling(click) { question.handlePrimary(directInput: true) }
+        LoomPlatformView.input.handling(click) { question.handlePrimary(directInput: true) }
         XCTAssertTrue(Self.wait { names() == [] && sheet("plugin.details") == nil })
         XCTAssertNil(account.runtime.registry.record("test.clock"))
     }

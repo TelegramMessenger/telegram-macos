@@ -86,7 +86,7 @@ extension LoomDesignReview {
                 let view = LoomView(document: document, context: offline, initialState: initialState,
                                     frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
                 view.updateNow()
-                guard let png = LoomView.withSoftwareSnapshot({ view.snapshotPNG(scale: scale) }) else {
+                guard let png = LoomPlatformView.withSoftwareSnapshot({ view.snapshotPNG(scale: scale) }) else {
                     errors.append("\(name) \(width) pt could not be captured")
                     continue
                 }

@@ -226,8 +226,8 @@ extension ChatHistoryMediaModeTests {
 
     func testSmallPicturePreviewMirrorsWithoutOverlap() throws {
         try cardContext { context, peer, interaction in
-            let wasRTL = LoomView.interfaceRightToLeft
-            defer { LoomView.setInterfaceRightToLeft(wasRTL) }
+            let wasRTL = LoomPlatformView.interfaceRightToLeft
+            defer { LoomPlatformView.setInterfaceRightToLeft(wasRTL) }
             let pres = WPLayoutPresentation(text: theme.colors.text, activity: .init(main: theme.colors.accent), link: theme.colors.link, selectText: theme.colors.selectText, renderType: .bubble, pattern: nil)
             func page(_ site: String, _ title: String, _ body: String, large: Bool = false, parent: EngineRawMessage? = nil) -> WPArticleLayout {
                 let c = TelegramMediaWebpageLoadedContent(url: "https://example.org", displayUrl: "example.org", hash: 0, type: large ? "photo" : "article", websiteName: site, title: title, text: body, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: large, imageIsVideoCover: false, image: localTestPhoto(77), file: nil, story: nil, attributes: [], instantPage: nil)
@@ -236,7 +236,7 @@ extension ChatHistoryMediaModeTests {
                 return wp
             }
             for (rtl, site, title, body) in [(false, "Example", "How the rig works", "Short preview text."), (true, "Example", "How the rig works", "Short preview text."), (false, "مثال", "كيف يعمل", "نص قصير عن الجهاز وعيناته."), (true, "مثال", "كيف يعمل", "نص قصير عن الجهاز وعيناته.")] {
-                LoomView.setInterfaceRightToLeft(rtl)
+                LoomPlatformView.setInterfaceRightToLeft(rtl)
                 let wp = page(site, title, body), size = try XCTUnwrap(wp.imageArguments?.boundingSize)
                 let origin = ChatLoomDrawnWebpage.imageOrigin(wp, size: size), text = try XCTUnwrap(wp.textLayout), cutout = try XCTUnwrap(wp.textCutout)
                 XCTAssertEqual(origin.x, wp.contentRect.width - size.width)
@@ -251,7 +251,7 @@ extension ChatHistoryMediaModeTests {
             var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 314, height: 100)), content: CGRect(x: 0, y: 0, width: 314, height: 100), stamp: .zero, time: nil, state: nil, read: nil, fillMode: "none", families: [])
             XCTAssertTrue(ChatLoomDrawnWebpageMedia.addWhatThis(adLayout, container: adLayout.contentRect, textOrigin: .zero, to: &chrome))
             XCTAssertEqual(try XCTUnwrap(chrome.extras.anchors.first { $0.id == "webpage:whatThis" }?.frame.minX), try adLayout.contentRect.minX + XCTUnwrap(adLayout.textLayout?.lines.first?.frame.width) + 5)
-            LoomView.setInterfaceRightToLeft(false)
+            LoomPlatformView.setInterfaceRightToLeft(false)
             adLayout.measureText(width: adLayout.contentRect.width, cutout: adLayout.textCutout)
             XCTAssertEqual(adLayout.textLayout?.cutouts.topTrailing, adLayout.textCutout)
         }

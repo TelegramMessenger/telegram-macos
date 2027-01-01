@@ -21,7 +21,7 @@ final class PortableDrag {
         (self.token, self.window, self.size) = (token, window, size)
         (self.moved, self.ended, offset) = (moved, ended, CGPoint(x: origin.x - start.x, y: origin.y - start.y))
         picture = PortableFloatingPicture(image, frame: place(at: window.convertPoint(toScreen: start)), in: window)
-        monitor = LoomView.input.monitor([.primaryDragged, .primaryUp, .keyDown]) { [weak self] in self?.follow($0) == true }
+        monitor = LoomPlatformView.input.monitor([.primaryDragged, .primaryUp, .keyDown]) { [weak self] in self?.follow($0) == true }
     }
 
     private func follow(_ event: LoomInputEvent) -> Bool {

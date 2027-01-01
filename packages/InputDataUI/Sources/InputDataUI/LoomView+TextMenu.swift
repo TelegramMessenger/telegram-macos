@@ -41,14 +41,14 @@ public extension LoomPageView {
         LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: .module, data: facts, event: event, for: self) { id in
             if id == "translate" { translate?() }
             guard id == "copy", !request.selectionOnly || request.selectionRange != nil else { return }
-            if let resolved { LoomView.copyPlainText(resolved) }
+            if let resolved { LoomPlatformView.copyPlainText(resolved) }
             else if let attributed, copyAttributed?(attributed) == true { return }
-            else { LoomView.copyTextToPasteboard(text) }
+            else { LoomPlatformView.copyTextToPasteboard(text) }
         }
     }
 }
 
-public extension LoomView {
+public extension LoomPlatformView {
     @discardableResult
     static func copyTextToPasteboard(_ text: String) -> Bool {
         if LinkHooks.executor?.copyAttributedString(NSAttributedString(string: text)) != true { copyPlainText(text) }

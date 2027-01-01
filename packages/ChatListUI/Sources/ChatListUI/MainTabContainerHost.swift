@@ -246,7 +246,7 @@ public final class MainTabContainerHost {
         }
         cancelPendingShow?()
         cancelPendingShow = nil
-        let animated = current != nil && !LoomView.isReplacingAppearance
+        let animated = current != nil && !LoomPlatformView.isReplacingAppearance
         controller._frameRect = self.controller.bounds
         controller.updateContainerContentInsets(contentInsets)
         let mount: () -> Void = { [weak self, weak controller] in

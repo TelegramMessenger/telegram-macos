@@ -103,7 +103,7 @@ public struct ChatAccessoryPlate: Equatable {
     var radius: CGFloat { values["radius"]?.asFiniteDouble ?? 0 }
     var cutout: TextSystem.AttributedParagraphOptions.Cutouts {
         let size = CGSize(width: mediaInset, height: values["cutoutHeight"]?.asFiniteDouble ?? 0)
-        return LoomView.interfaceRightToLeft ? .init(topTrailing: size) : .init(topLeading: size)
+        return LoomPlatformView.interfaceRightToLeft ? .init(topTrailing: size) : .init(topLeading: size)
     }
 }
 

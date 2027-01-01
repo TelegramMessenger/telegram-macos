@@ -24,7 +24,7 @@ enum AppleChip {
 enum SceneOverlay {
     static var isAvailable: Bool {
         #if !canImport(Darwin)
-        return !Platform.current.accessibility.reduceMotion && LoomShaders.isAvailable && !LoomView.input.reducesTransparency
+        return !Platform.current.accessibility.reduceMotion && LoomShaders.isAvailable && !LoomPlatformView.input.reducesTransparency
         #elseif arch(arm64)
         return !Platform.current.accessibility.reduceMotion && LoomShaders.isAvailable
         #else

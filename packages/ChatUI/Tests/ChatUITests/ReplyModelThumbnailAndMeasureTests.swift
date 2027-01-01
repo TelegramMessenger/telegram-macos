@@ -82,15 +82,15 @@ extension ChatHistoryMediaModeTests {
             }
         }
 
-        let wasRTL = LoomView.interfaceRightToLeft
-        defer { LoomView.setInterfaceRightToLeft(wasRTL) }
-        LoomView.setInterfaceRightToLeft(false)
+        let wasRTL = LoomPlatformView.interfaceRightToLeft
+        defer { LoomPlatformView.setInterfaceRightToLeft(wasRTL) }
+        LoomPlatformView.setInterfaceRightToLeft(false)
         let arabicMsg = makeMsg(901, "صورة من التجربة", media: [makePhoto(id: 509)])
         let rtlModel = ReplyModel(message: parent, replyMessageId: arabicMsg.id, context: context, replyMessage: arabicMsg, presentation: presentation)
         rtlModel.measureSize(260, sizeToFit: true)
         let ltr = try XCTUnwrap(rtlModel.measuredHistoryMessage?.layout)
         XCTAssertTrue(ltr.cutouts.topLeading == CGSize(width: 36, height: 18) && ltr.cutouts.topTrailing == nil)
-        LoomView.setInterfaceRightToLeft(true)
+        LoomPlatformView.setInterfaceRightToLeft(true)
         rtlModel.measureSize(260, sizeToFit: true)
         let rtl = try XCTUnwrap(rtlModel.measuredHistoryMessage?.layout), rtlX = try XCTUnwrap(rtl.glyphOrigins().first?.x)
         XCTAssertTrue(rtl.cutouts.topTrailing == CGSize(width: 36, height: 18) && rtl.cutouts.topLeading == nil)

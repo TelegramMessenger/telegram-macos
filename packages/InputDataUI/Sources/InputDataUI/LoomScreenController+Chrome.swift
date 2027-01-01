@@ -158,7 +158,7 @@ extension LoomScreenController {
         guard takesKeys, let view = platformView else { return false }
         if view.fieldKey(name, send: send) { return true }
         let event = Platform.current.input.currentEvent
-        return view.handleTaking("key", [.string(name), LoomView.keyModifiers(event?.modifiers ?? []), .bool(event?.isARepeat ?? false)])
+        return view.handleTaking("key", [.string(name), LoomPlatformView.keyModifiers(event?.modifiers ?? []), .bool(event?.isARepeat ?? false)])
     }
     func installSwipeHandler() {
         guard takesSwipes, let window else { return }

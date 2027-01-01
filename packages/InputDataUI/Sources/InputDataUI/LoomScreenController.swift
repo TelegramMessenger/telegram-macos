@@ -1060,7 +1060,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard doc != document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
         skinGeneration = LoomSkinHost.generation
         #if DEBUG
-        if !LoomView.isReplacingAppearance, reopenForLiveMeta(doc) { return }
+        if !LoomPlatformView.isReplacingAppearance, reopenForLiveMeta(doc) { return }
         let previousMeta = document.meta
         if doneTitleKey == previousMeta["done"]?.asString { doneTitleKey = doc.meta["done"]?.asString }
         #endif

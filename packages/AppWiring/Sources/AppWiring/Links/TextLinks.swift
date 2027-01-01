@@ -139,7 +139,7 @@ public extension LoomUIContext {
         }
         let copy: LoomAttributedTextCopier = { copyWithFormat($0) { (native($0) as? inAppLink)?.copied } }
         textMenu = { view, menu in view.showTextMenu(menu, nativeLink: native, copyAttributed: copy) }
-        copyText = { LoomView.copyTextToPasteboard($0) }
+        copyText = { LoomPlatformView.copyTextToPasteboard($0) }
         copyAttributedText = copy
     }
 }

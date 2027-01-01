@@ -67,7 +67,7 @@ private extension LoomDocumentTextInput {
     func type(_ event: LoomInputEvent) {
         let unmarked = NSRange(location: NSNotFound, length: 0)
         guard markedRange.location != NSNotFound else { return _ = handleKey(event) }
-        switch LoomView.keyName(event) {
+        switch LoomPlatformView.keyName(event) {
         case "return": unmark()
         case "delete", "escape": mark("", selecting: unmarked, replacing: unmarked)
         default: break
@@ -646,7 +646,7 @@ final class PortableHosts: HostProvider {
     }
 
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) {
-        focusedEvents = LoomView.input.monitor([.keyDown, .keyUp, .primaryDown, .secondaryDown, .moved, .primaryDragged, .secondaryDragged, .otherDragged, .scroll, .swipe, .magnify, .rotate]) { event in
+        focusedEvents = LoomPlatformView.input.monitor([.keyDown, .keyUp, .primaryDown, .secondaryDown, .moved, .primaryDragged, .secondaryDragged, .otherDragged, .scroll, .swipe, .magnify, .rotate]) { event in
             guard let view = (event.eventWindow as? LoomViewWindow)?.focusTarget as? LoomView, let event = event.platformEvent else { return false }
             return route(view)(event)
         }

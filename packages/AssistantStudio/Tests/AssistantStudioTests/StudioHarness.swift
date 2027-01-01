@@ -25,10 +25,10 @@ enum StudioLabEnvironment {
 enum StudioCaptureSupport {
     static let hasSoftwareSnapshot: Bool = {
         guard let document = try? LoomCompiler.compile("Text(\"x\")", libraries: LoomWidgetProfile.libraries, trust: .untrusted) else { return false }
-        let view = LoomView.withSoftwareSnapshot {
+        let view = LoomPlatformView.withSoftwareSnapshot {
             LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         }
-        return LoomView.withSoftwareSnapshot { view.snapshotPNG(scale: 1) } != nil
+        return LoomPlatformView.withSoftwareSnapshot { view.snapshotPNG(scale: 1) } != nil
     }()
 }
 
@@ -122,7 +122,7 @@ final class TestPresenter: AssistantStudioPresenter {
     @discardableResult
     func present(_ item: LoomPluginContribution, context: LoomPluginContext, locale: Locale = .current) -> LoomView? {
         guard let session = try? runtime.open(item, context: context),
-              let view = LoomView.withSoftwareSnapshot({ session.makeView(theme: .light, locale: locale, frame: CGRect(x: 0, y: 0, width: 360, height: 480)) }) else { return nil }
+              let view = LoomPlatformView.withSoftwareSnapshot({ session.makeView(theme: .light, locale: locale, frame: CGRect(x: 0, y: 0, width: 360, height: 480)) }) else { return nil }
         view.updateNow()
         panels.append(Panel(item: item, context: context, session: session, view: view))
         return view

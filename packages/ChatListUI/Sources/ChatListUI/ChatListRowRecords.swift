@@ -305,7 +305,7 @@ enum ChatListLoomRows {
 
         if !remaining.isEmpty, width - firstLine.width > 40 {
             var more = LoomInlinePreview()
-            let chipMark = LoomView.interfaceRightToLeft ? "\u{200F}" : ""
+            let chipMark = LoomPlatformView.interfaceRightToLeft ? "\u{200F}" : ""
             more.append(chipMark)
             for topic in remaining {
                 let icon: Void? = topicEmojiID(topic, message: message, avatarDecrease: 5, emoji: emoji).map { more.append(clown, emoji: $0) }

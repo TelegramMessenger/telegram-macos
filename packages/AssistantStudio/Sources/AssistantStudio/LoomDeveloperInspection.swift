@@ -10,7 +10,7 @@ public enum LoomDeveloperInspection {
         let rendering = try sandbox.render(entryID: nil, dark: false, size: CGSize(width: 360, height: 480))
         defer { rendering.session.cancel() }
         if screenshot {
-            guard let png = LoomView.withSoftwareSnapshot({ rendering.view.snapshotPNG(scale: 2) }), png.count <= DeveloperWire.fileLimit else {
+            guard let png = LoomPlatformView.withSoftwareSnapshot({ rendering.view.snapshotPNG(scale: 2) }), png.count <= DeveloperWire.fileLimit else {
                 throw StudioError("The preview could not be captured within 4 MiB")
             }
             return ["mimeType": "image/png", "base64": png.base64EncodedString()]

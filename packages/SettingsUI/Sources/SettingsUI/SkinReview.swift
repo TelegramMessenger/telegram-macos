@@ -117,7 +117,7 @@ struct SkinReview {
                     let view = LoomView(document: sample.document, context: offline, initialState: state, frame: frame,
                                         trust: sample.restricted ? .user : .app, startsSources: false)
                     view.updateNow()
-                    guard let data = LoomView.withSoftwareSnapshot({ view.snapshotPNG(scale: 2) }), data.count <= remaining else {
+                    guard let data = LoomPlatformView.withSoftwareSnapshot({ view.snapshotPNG(scale: 2) }), data.count <= remaining else {
                         throw LoomOverrideError("Cannot capture \(sample.id) within 4 MiB. Request fewer screens.")
                     }
                     remaining -= data.count

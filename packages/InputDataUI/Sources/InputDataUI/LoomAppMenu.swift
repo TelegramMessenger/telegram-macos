@@ -129,7 +129,7 @@ public final class LoomAppMenu {
         if let offset = surface == nil || options.glassFrame != nil ? options.trailingAnchor : .zero {
             let above = surface != nil && options.bottomAnchor
             let inset = above ? view.bounds.width - 18 + LoomMenuSurface.inset : measuredWidth() + LoomMenuSurface.inset - 18 - offset.x
-            let x = LoomView.interfaceRightToLeft ? view.bounds.minX + inset : view.bounds.maxX - inset
+            let x = LoomPlatformView.interfaceRightToLeft ? view.bounds.minX + inset : view.bounds.maxX - inset
             let point = view.point(CGPoint(x: x, y: above ? view.bounds.maxY : view.bounds.minY + offset.y), toHost: nil)
             trigger = Platform.current.input.pointerEvent(.mouseDown, at: point, in: window) ?? event
             presenter.staysAtTrigger = true

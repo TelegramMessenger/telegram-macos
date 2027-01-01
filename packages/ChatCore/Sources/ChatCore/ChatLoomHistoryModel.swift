@@ -1101,7 +1101,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if ChatHistoryPositionBridge.traces {
             ChatHistoryTrace.log("engine.merge state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) opening=\(opening.map { "\($0.id)" } ?? "-") remainder=\(remainder) opens=\(opensHistory) intents=\(intents.map { $0.kind }) updated=\(transition.updated.prefix(6).map { "\($0.1.stableId)" }) prompt=\(promptRole == nil ? "no" : "yes")")
         }
-        if ChatHistoryTrace.enabled, LoomView.glideActive {
+        if ChatHistoryTrace.enabled, LoomPlatformView.glideActive {
             ChatHistoryTrace.log("merge during glide state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) anchor=\(intents.map { $0.kind }) opening=\(opening.map { "\($0.id)" } ?? "-") remainder=\(remainder)")
         }
         #endif
@@ -1193,7 +1193,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         #if DEBUG
         if ChatHistoryTrace.enabled {
             ChatHistoryTrace.log("engine.present rows=\(list.count) hold=\(hold.map { "\($0.item.stableId)@\($0.rowTop)" } ?? "-") inserted=\(inserted.count) morphing=\(morphing.count) clip=\(clipY) engine=\(positionBridge.engine.offsetPx)")
-            if LoomView.glideActive {
+            if LoomPlatformView.glideActive {
                 ChatHistoryTrace.log("present during glide rows=\(list.count) hold=\(hold.map { "\($0.item.stableId)@\($0.rowTop)" } ?? "-") inserted=\(inserted.count) morphing=\(morphing.count) engine=\(positionBridge.engine.offsetPx)")
             }
         }

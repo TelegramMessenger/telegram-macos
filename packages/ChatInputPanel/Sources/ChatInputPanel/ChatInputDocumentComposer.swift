@@ -254,7 +254,7 @@ final class ChatInputDocumentComposer {
         accessory.updateLayout(field.inputFrame("accessory").size)
         if let pluginAccessory { LoomViewSlot(pluginAccessory.slot.view).move(to: field.inputFrame("plugin"), curve: curve) }
 
-        textView.view.rightToLeftInterface = LoomView.interfaceRightToLeft
+        textView.view.rightToLeftInterface = LoomPlatformView.interfaceRightToLeft
         let preview = ChatInputRootPlanner.rect(field["preview"])
         textView.scrollView.isHidden = preview != nil
         if let preview, let view = richDraftPreview?.screen.platformView {
