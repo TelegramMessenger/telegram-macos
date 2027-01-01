@@ -93,7 +93,7 @@ extension ChatHistoryMediaModeTests {
         let emptySession = EditorSession(context: context, initialDocument: nil, initialDraft: nil)
         let preview = try XCTUnwrap(ChatRichDraftEditorMount())
         let page = InstantPage(blocks: [.paragraph(.plain("Draft"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        let root = preview.screen.view
+        let root = preview.screen.platformView
         root.frame = CGRect(x: 0, y: 0, width: 320, height: preview.update(instantPage: page, width: 320, chatInteraction: nil, theme: theme))
         root.layoutSubtreeIfNeeded()
         let canvas = try XCTUnwrap(preview.editorResponder as? LoomView)
@@ -112,7 +112,7 @@ extension ChatHistoryMediaModeTests {
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let mediaPreview = try XCTUnwrap(ChatRichDraftEditorMount())
         mediaPreview.maxContentHeight = { 700 }
-        let mediaCanvas = try XCTUnwrap(mediaPreview.editorResponder as? LoomView), mediaRoot = mediaPreview.screen.view
+        let mediaCanvas = try XCTUnwrap(mediaPreview.editorResponder as? LoomView), mediaRoot = mediaPreview.screen.platformView
         let window = UITestBootstrap.window(size: CGSize(width: 420, height: 700), deferred: false)
         defer { window.close() }
         window.mount(mediaRoot)
@@ -246,8 +246,7 @@ extension ChatHistoryMediaModeTests {
 
     @available(macOS 12, *)
     private func mountedEditorView(in preview: ChatRichDraftEditorMount) throws -> LoomView {
-        let root = preview.screen.view
-        return try XCTUnwrap(root.nativeView(for: try XCTUnwrap(root.element(id: "rich-draft-editor"))) as? LoomView)
+        return try XCTUnwrap(preview.screen.platformView.nativeView(id: "rich-draft-editor") as? LoomView)
     }
 
     private func editableTiles(in view: LoomPlatformView) -> [LoomView] {

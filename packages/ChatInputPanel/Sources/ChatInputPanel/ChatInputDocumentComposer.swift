@@ -215,16 +215,16 @@ final class ChatInputDocumentComposer {
                     self.updateLayout(motion: .null)
                 }
                 richDraftPreview = current
-                document?.fieldView.addSubview(current.screen.view)
+                document?.fieldView.addSubview(current.screen.platformView)
             }
             let width = draftWidth
             richDraftPreviewHeight = current.update(instantPage: instantPage, width: width, chatInteraction: chatInteraction, theme: presentationTheme)
             if isNew {
                 let draft = ChatInputRootPlanner.shared.resolve("initialDraft", [.record(facts(width: size.width)), loomD(width)], document: document, cache: false)
-                current.screen.view.frame = ChatInputRootPlanner.rect(draft["frame"]) ?? .zero
+                current.screen.platformView.frame = ChatInputRootPlanner.rect(draft["frame"]) ?? .zero
             }
         } else if let view = richDraftPreview {
-            view.screen.view.removeFromSuperview()
+            view.screen.platformView.removeFromSuperview()
             richDraftPreview = nil
             richDraftPreviewHeight = 0
         }
@@ -257,7 +257,7 @@ final class ChatInputDocumentComposer {
         textView.view.rightToLeftInterface = LoomView.interfaceRightToLeft
         let preview = ChatInputRootPlanner.rect(field["preview"])
         textView.scrollView.isHidden = preview != nil
-        if let preview, let view = richDraftPreview?.screen.view {
+        if let preview, let view = richDraftPreview?.screen.platformView {
             LoomViewSlot(view).move(to: preview, curve: curve)
         } else {
             textView.textAnchorHeight = field["textAnchor"]?.asDouble.map { CGFloat($0) }

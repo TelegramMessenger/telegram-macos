@@ -19,7 +19,7 @@ class ChatRichDraftMount {
     private var publishedViewport: Value = .null
 
     var maxContentHeight: () -> CGFloat = { 180 }
-    var richDraftVInset: CGFloat { CGFloat(screen.view.value(of: "verticalInset")?.asDouble ?? 0) }
+    var richDraftVInset: CGFloat { CGFloat(screen.platformView.value(of: "verticalInset")?.asDouble ?? 0) }
     var onSend: (() -> Void)?
     var onEditorHeightChange: (() -> Void)?
     var onEditorContentChange: (() -> Void)?
@@ -37,7 +37,7 @@ class ChatRichDraftMount {
     func publish(_ viewport: Value) {
         guard viewport != publishedViewport else { return }
         publishedViewport = viewport
-        screen.view.updateNow()
+        screen.platformView.updateNow()
     }
 }
 
@@ -52,8 +52,7 @@ final class ChatReadOnlyRichDraftMount: ChatRichDraftMount, ChatInputRichDraftPr
         pageView.view.allowsHitTest = { _ in false }
         self.pageView = pageView
         super.init("chat.input.rich-draft.readonly", showing: "chat.rich-draft.readonly.page", LoomHostedControl(pageView.view))
-        screen.view.usesAppKitAccessibility = true
-        screen.view.updateNow()
+        screen.platformView.updateNow()
     }
 
     func currentOutgoing() -> [RichTextOutgoingBlock]? { nil }
@@ -89,17 +88,17 @@ final class ChatReadOnlyRichDraftMount: ChatRichDraftMount, ChatInputRichDraftPr
         screen.presentationOverride = presentationTheme
         pageView.context = chatInteraction?.interactionContext
         pageView.mediaContentConfig = chatInteraction.map { self.makeMediaConfig($0, presentationTheme) }
-        guard screen.view.dispatch("measureDraft", [.double(width)]),
-              let widths = screen.view.value(of: "widths")?.asList, widths.count == 2,
+        guard screen.platformView.dispatch("measureDraft", [.double(width)]),
+              let widths = screen.platformView.value(of: "widths")?.asList, widths.count == 2,
               let fullWidth = widths[0].asFiniteDouble, let reservedWidth = widths[1].asFiniteDouble else { return 0 }
         let webpage = TelegramMediaWebpage(page: instantPage)
         let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentationTheme, isIncoming: true, isBubbled: false)
         func measure(_ pageWidth: CGFloat, reservesScroller: Bool) -> (InstantPageV2Layout, Value)? {
             let layout = layoutInstantPageV2(webpage: webpage, instantPage: instantPage, boundingWidth: pageWidth, horizontalInset: 0, theme: ipTheme)
             let bottom = layout.items.map { $0.frame.maxY }.max() ?? layout.contentSize.height
-            guard screen.view.dispatch("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
+            guard screen.platformView.dispatch("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
                                               .double(maxContentHeight()), .bool(reservesScroller)]),
-                  let viewport = screen.view.value(of: "viewport") else { return nil }
+                  let viewport = screen.platformView.value(of: "viewport") else { return nil }
             return (layout, viewport)
         }
         guard var (layout, viewport) = measure(fullWidth, reservesScroller: false),
