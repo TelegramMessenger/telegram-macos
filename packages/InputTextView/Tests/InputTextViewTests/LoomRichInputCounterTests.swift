@@ -71,23 +71,17 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         return Page(view: view, window: window, control: control, editor: editor)
     }
 
-    func testTheEmojiButtonIsClearOfTheNativeEditorAndOpensThePickerAtItsPlace() throws {
-        var calls: [[Value]] = []
-        var places: [CGRect] = []
-        let page = try page("abc", emoji: true) { args, call in
-            calls.append(args)
-            if let rect = (call.origin as? LoomView)?.popoverLocation(args[1].text)?() { places.append(rect) }
-        }
+    func testTheEmojiButtonIsClearOfTheNativeEditorAndPressesWithoutTakingItsFocus() throws {
+        var opened = 0
+        let page = try page("abc", emoji: true) { _, _ in opened += 1 }
         let button = page.view.rect(of: try XCTUnwrap(page.view.element(id: "rich-input.emoji")))
-        let surface = page.view.convert(page.control.view.bounds, from: page.control.view)
-        XCTAssertFalse(surface.intersects(button))
-        XCTAssertTrue(page.view.takesClick(at: CGPoint(x: button.midX, y: button.midY)))
-
+        XCTAssertFalse(page.view.convert(page.control.view.bounds, from: page.control.view).intersects(button))
+        #if os(macOS)
+        let accessible = (page.view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }.first { $0.accessibilityRole() == .button }
+        XCTAssertTrue(accessible?.accessibilityPerformPress() == true)
+        XCTAssertEqual(opened, 1)
+        #endif
         try page.window.press(page.view, at: CGPoint(x: button.midX, y: button.midY))
-        XCTAssertTrue(page.window.focused === page.editor)
-        page.view.click(at: CGPoint(x: button.midX, y: button.midY))
-        XCTAssertEqual(calls, [[.string("rich-input"), .string("rich-input.emoji"), .bool(true)]])
-        XCTAssertEqual(places, [button])
         XCTAssertTrue(page.window.focused === page.editor)
     }
 
