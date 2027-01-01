@@ -10,9 +10,7 @@ final class ChatListFolderLoomSurface {
     private let location: () -> (frame: CGRect, visible: CGRect)?
     private var reveal: (() -> Void)?
 
-    convenience init?(view: LoomView, element: Element) { self.init(view: view, id: element.style.id, element: element) }
-
-    init?(view page: any LoomPageView, id: String, element: Element? = nil) {
+    init?(view page: any LoomPageView, id: String) {
         self.view = page
         self.id = id
         guard let view = page as? LoomView, !view.showsRustRows else {
@@ -33,7 +31,7 @@ final class ChatListFolderLoomSurface {
             }
             return
         }
-        guard let item = element ?? view.element(id: id) else { return nil }
+        guard let item = view.element(id: id) else { return nil }
         let source = LoomElementBacking(item, in: view)
         backing = source
         let path = sequence(first: item, next: \.parent).map { (ObjectIdentifier($0), $0.style.id, $0.key) }

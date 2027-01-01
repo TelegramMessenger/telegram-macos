@@ -38,8 +38,8 @@ extension LoomPageView {
         let visible = visibleRect
         guard window != nil, visible.contains(local) else { return nil }
         let frame: CGRect, key: String
-        if let view = self as? LoomView, let row = view.deepestElement(at: local, where: { item($0.style.id) != nil }) {
-            (frame, key) = (view.rect(of: row), row.style.id)
+        if let view = self as? LoomView, let id = view.hitID(at: local, where: { item($0) != nil }), let rect = view.pageRect(id: id) {
+            (frame, key) = (rect, id)
         } else if let row = renderedRow(at: local), let id = row.key.asString {
             (frame, key) = (row.rect, id)
         } else { return nil }

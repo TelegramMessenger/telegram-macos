@@ -9,7 +9,7 @@ final class DragSurfaceMacTests: XCTestCase {
         let view = try makeFolderDragView("Rect().frame(width: 50, height: 50).background(.accent).opacity(0.7).id(\"avatar\")")
         let element = try XCTUnwrap(view.element(id: "avatar"))
         let layer = try XCTUnwrap(view.attachmentLayer(id: element.style.id))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: element.style.id))
         let image = try XCTUnwrap(surface.snapshot(scale: 2))
         XCTAssertEqual(image.width, Int(layer.bounds.width * 2))
         XCTAssertEqual(image.height, Int(layer.bounds.height * 2))
@@ -30,8 +30,8 @@ final class DragSurfaceMacTests: XCTestCase {
         let view = try makeFolderDragView("Rect().frame(width: 50, height: 50).background(.accent).id(\"avatar\")")
         let element = try XCTUnwrap(view.element(id: "avatar"))
         let layer = try XCTUnwrap(view.attachmentLayer(id: element.style.id))
-        let old = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
-        let next = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
+        let old = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: element.style.id))
+        let next = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: element.style.id))
         old.hide()
         next.hide()
         old.restore()
@@ -60,7 +60,7 @@ final class DragSurfaceMacTests: XCTestCase {
         }.id("list")
         """, size: CGSize(width: 200, height: 100))
         let element = try XCTUnwrap(view.element(id: "a"))
-        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: element))
+        let surface = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: element.style.id))
         let plugin = ChatListFolderLoomPointer()
         plugin.candidate = { _ in .init(avatar: surface, decorations: [], eligible: { true }, begin: { _, _ in nil }) }
         let point = CGPoint(x: 20, y: 20)
@@ -83,7 +83,7 @@ final class DragSurfaceMacTests: XCTestCase {
         XCTAssertEqual(view.displayedPart(id: "icon-1")?.frame, try XCTUnwrap(view.displayedPart(id: "ink-1")).frame)
         XCTAssertTrue(view.attachmentLayers(id: "icon-1").isEmpty && !view.attachmentLayers(id: "ink-1").isEmpty)
         XCTAssertNil(element.renderObject)
-        XCTAssertNil(ChatListFolderLoomSurface(view: view, element: element))
+        XCTAssertNil(ChatListFolderLoomSurface(view: view, id: element.style.id))
     }
 
     func testThePicturesOfATargetKeepTheShapeOfItsElements() throws {

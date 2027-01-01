@@ -13,8 +13,8 @@ final class DragMotionMacTests: XCTestCase {
         view.updateNow()
         let avatarElement = try XCTUnwrap(view.element(id: "avatar"))
         let markElement = try XCTUnwrap(view.element(id: "mark"))
-        let avatar = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: avatarElement))
-        let mark = try XCTUnwrap(ChatListFolderLoomSurface(view: view, element: markElement))
+        let avatar = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: avatarElement.style.id))
+        let mark = try XCTUnwrap(ChatListFolderLoomSurface(view: view, id: markElement.style.id))
         let presentation = try XCTUnwrap(ChatListFolderDragPresentation(origin: avatar, decorations: [mark], ink: PlatformColor.black.cgColor))
         XCTAssertEqual(presentation.imageSize, NSSize(width: 66, height: 66))
         let layers = try [avatarElement, markElement].map { try XCTUnwrap(view.attachmentLayer(id: $0.style.id)) }
