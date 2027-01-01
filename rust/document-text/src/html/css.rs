@@ -6,7 +6,7 @@ use super::{
     element::Look,
     is_name_byte, is_space,
     list::Marker,
-    style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE},
+    style::{BOLD, INVISIBLE, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE},
 };
 use crate::letters::{contains, is_alone, letter_at};
 
@@ -17,6 +17,7 @@ const ADDRESS_END: u8 = 0;
 #[derive(Clone, Copy)]
 enum Property {
     Display,
+    Visibility,
     Font,
     Weight,
     Slant,
@@ -196,6 +197,7 @@ fn starts_with_quote(css: &[u8]) -> bool {
 fn property(name: &[u8]) -> Option<Property> {
     Some(match only(name)? {
         b"display" => Property::Display,
+        b"visibility" => Property::Visibility,
         b"font" => Property::Font,
         b"font-weight" => Property::Weight,
         b"font-style" => Property::Slant,
@@ -273,6 +275,12 @@ fn space(values: &[u8], shorthand: bool) -> Option<Option<bool>> {
 fn restyle(look: &mut Look, property: Property, values: &[u8]) {
     match property {
         Property::Display | Property::ListMarker | Property::ListStyle => {}
+        Property::Visibility => match only(values) {
+            Some(b"hidden" | b"collapse") => look.set(INVISIBLE, Some(true)),
+            Some(b"visible" | b"initial") => look.set(INVISIBLE, Some(false)),
+            Some(b"inherit" | b"unset") => look.set(INVISIBLE, None),
+            _ => {}
+        },
         Property::Font => {
             if let Some((is_bold, is_italic)) = font(values) {
                 look.set(BOLD, is_bold);

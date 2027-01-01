@@ -6,6 +6,7 @@ use super::{
     element::{Element, HIDDEN, IN_HEAD, Look, Name, kind},
     is_name_byte, is_space,
     list::Marker,
+    style,
 };
 use crate::{
     Span,
@@ -58,6 +59,10 @@ impl Tag<'_> {
         reversed: false,
         makes_marker: true,
     };
+
+    pub fn flags(&self, outside: u8) -> u8 {
+        self.look.change(outside) | if self.is_hidden { style::NOT_DISPLAYED } else { 0 }
+    }
 
     pub fn has(&self, traits: u16) -> bool {
         self.traits & traits != 0

@@ -25,8 +25,10 @@ pub mod style {
     pub const STRIKETHROUGH: u8 = 0x8;
     pub(super) const LASTING: u8 = 0xf;
     pub(super) const PREFORMATTED: u8 = 0x10;
-    pub(super) const HIDDEN: u8 = 0x20;
+    pub(super) const NOT_DISPLAYED: u8 = 0x20;
     pub(super) const PRE_LINE: u8 = 0x40;
+    pub(super) const INVISIBLE: u8 = 0x80;
+    pub(super) const HIDDEN: u8 = NOT_DISPLAYED | INVISIBLE;
 }
 
 pub struct Run {
@@ -153,14 +155,14 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if tag.has(DROPPED) {
             if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
-                self.emoji(&decoded(alt))?;
+                self.emoji(&decoded(alt), &tag)?;
             }
             return Ok(end);
         }
         if element == Element::Br {
             tree.leave_grid()?;
             tree.reopen()?;
-            if !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+            if tag.flags(tree.style.flags) & style::HIDDEN == 0 {
                 tree.flush_marker()?;
                 let is_copied =
                     self.bytes[start..end].windows(COPIED_LINE_BREAK.len()).any(|part| part == COPIED_LINE_BREAK);
@@ -192,7 +194,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tag.traits &= !BREAKING;
         }
         tag.traits |= tree.display_traits(&tag);
-        if tag.has(BREAKING | LINE) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+        if tag.has(BREAKING | LINE) && tag.flags(tree.style.flags) & style::HIDDEN == 0 {
             if matches!(element, Element::Ol | Element::Ul) {
                 tree.flush_marker()?;
             }
@@ -224,7 +226,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
     }
 
-    fn emoji(&mut self, alt: &[u8]) -> Result<(), Refused> {
+    fn emoji(&mut self, alt: &[u8], tag: &tags::Tag<'_>) -> Result<(), Refused> {
         let Ok(alt) = str::from_utf8(alt) else { return Ok(()) };
         if !is_emoji_sequence(alt) {
             return Ok(());
@@ -236,10 +238,13 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tree.has_unfinished() {
             tree.reopen()?;
         }
-        if !tree.style.has(style::HIDDEN) {
-            tree.flush_marker()?;
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 {
+            return Ok(());
         }
-        tree.output.push(tree.style, alt.as_bytes(), true)
+        tree.flush_marker()?;
+        let mut visible = tree.style;
+        visible.flags &= !style::INVISIBLE;
+        tree.output.push(visible, alt.as_bytes(), true)
     }
 
     fn text(&mut self, first: u8, start: usize) -> Result<usize, Refused> {

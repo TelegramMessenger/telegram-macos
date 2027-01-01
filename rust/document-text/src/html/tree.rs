@@ -7,7 +7,7 @@ use super::{
     },
     list::Marker,
     output::{Output, Style},
-    style::{HIDDEN, PREFORMATTED},
+    style::{HIDDEN, INVISIBLE, NOT_DISPLAYED, PREFORMATTED},
     tags::{Tag, Target},
 };
 use crate::Refused;
@@ -116,7 +116,7 @@ impl<'a, 'b> Tree<'a, 'b> {
         let outside = self.style;
         let tag = entered.tag;
         self.stack.push(Frame { outside, ..entered });
-        self.style.flags = tag.look.change(outside.flags) | if tag.is_hidden { HIDDEN } else { 0 };
+        self.style.flags = tag.flags(outside.flags);
         if let Target::To(link) = tag.target {
             self.style.link = link;
         }
@@ -131,7 +131,7 @@ impl<'a, 'b> Tree<'a, 'b> {
             return Err(Refused);
         }
         self.open_deeper(tag)?;
-        if tag.name.element == Element::Li && tag.makes_marker && !self.style.has(HIDDEN) {
+        if tag.name.element == Element::Li && tag.makes_marker && !self.style.has(NOT_DISPLAYED) {
             self.start_marker(tag);
         }
         Ok(())
@@ -159,7 +159,9 @@ impl<'a, 'b> Tree<'a, 'b> {
         let marker = item.marker.or(list.tag.marker).unwrap_or(default);
         let ordinal = item.ordinal.or(list.ordinal);
         list.ordinal = ordinal.map(|number| number.saturating_add(if list.tag.reversed { -1 } else { 1 }));
-        self.marker = marker.label(ordinal, depth.saturating_sub(1) * 2);
+        if !self.style.has(INVISIBLE) {
+            self.marker = marker.label(ordinal, depth.saturating_sub(1) * 2);
+        }
     }
 
     pub fn flush_marker(&mut self) -> Result<(), Refused> {

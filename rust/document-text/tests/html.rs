@@ -493,9 +493,27 @@ fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
 }
 
 #[test]
+fn hidden_text_can_have_visible_children_but_display_none_cannot() {
+    let source = concat!(
+        "Price: <span style='visibility:hidden'>30<b>0</b><span style='visibility:visible'>20</span>0</span> EUR",
+        "<span style='display:none'><span style='visibility:visible'>99</span></span>",
+        "<br style='visibility:hidden'><span style='visibility:hidden'><img style='visibility:visible' alt='😀'></span>"
+    );
+    for sanitized in [false, true] {
+        let doc = html::read(source.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, "Price: 20 EUR😀".as_bytes());
+        let price = b"Price: <span style='visibility:hidden'>30</span>20 EUR";
+        assert_eq!(html::read(price, sanitized, |_| false).unwrap().text, b"Price: 20 EUR");
+        let list = b"<ol reversed><li>A<li style='visibility:hidden'>B<li>C</ol>";
+        assert_eq!(html::read(list, sanitized, |_| false).unwrap().text, b"3. A\n1. C\n");
+    }
+}
+
+#[test]
 fn a_hidden_emoji_picture_is_not_pasted() {
     for (attributes, text) in [
         ("style='display:none'", "AB\n"),
+        ("style='visibility:hidden'", "AB\n"),
         ("hidden", "AB\n"),
         ("hidden style='display:inline'", "A\u{1f600}B\n"),
         ("hidden='until-found'", "A\u{1f600}B\n"),
