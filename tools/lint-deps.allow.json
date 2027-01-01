@@ -558,7 +558,6 @@
   "InstantPageRendering -> SwiftMath": "Draws the formulas of an article itself instead of through a closure of the app",
   "RichTextEditorViews -> SwiftMath": "Draws the formulas of the editor itself instead of through a closure of the app",
   "StoryContent -> ChatPermissions": "Whether boosts lift the limits of a group is answered by the shared rights of groups; stories had two own answers",
-  "ChatListUI -> HTMLBubbles": "Lists and opens the demo chats itself instead of through four closures that ChatUI set",
   "ChatHistoryModel -> HiddenChats": "Leaves the messages of hidden chats out of a hashtag search.",
   "ChatHistoryModel -> LocalAnimations": "Shows the bundled animation in a reply to an expired story.",
   "ChatHistoryModel -> TelegramMedia": "Applies the media rules of Lockdown Mode to the history entries.",
