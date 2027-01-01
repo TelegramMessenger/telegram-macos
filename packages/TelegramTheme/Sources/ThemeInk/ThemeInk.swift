@@ -56,8 +56,8 @@ public enum ThemeInk: String, CaseIterable {
         return renderIfPossible(state: state, theme: theme, images: ["source": source]) { $0.renderedImage(scale: 1, colorSpace: space) }
     }
 
-    package func image(state: [String: Value], theme: LoomTheme, scale: CGFloat, space: LoomColorSpace) -> LoomPixelImage {
-        render(state: state, theme: theme) { $0.renderedImage(scale: scale, colorSpace: space) }
+    public func image(state: [String: Value], theme: LoomTheme, images: [String: LoomPixelImage] = [:], scale: CGFloat) -> LoomPixelImage? {
+        renderIfPossible(state: state, theme: theme, images: images) { $0.renderedImage(scale: scale, colorSpace: deviceColorSpace) }
     }
 
     package func render<Result>(state: [String: Value], theme: LoomTheme, _ make: (LoomContextInk) -> Result?) -> Result {

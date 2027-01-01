@@ -218,7 +218,7 @@ public final class TelegramChatColors {
             theme.colors["textBubble_incoming"] = palette.textBubble_incoming.cgColor
             theme.colors["textBubble_outgoing"] = palette.textBubble_outgoing.cgColor
             return ThemeInk.poll.image(state: ["percent": .int(value), "incoming": .bool(variant == .incomingBubbled), "bubbled": .bool(variant != .plain)],
-                                       theme: theme, scale: System.backingScale, space: deviceColorSpace)
+                                       theme: theme, scale: System.backingScale)!
         }
     }
 
