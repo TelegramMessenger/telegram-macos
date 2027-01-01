@@ -77,3 +77,27 @@ fn copied_keycaps_trigger_emoji_suggestions_with_or_without_the_selector() {
         assert_eq!(emoji_flags, 0, "{input:?}");
     }
 }
+
+#[test]
+fn a_long_name_or_hashtag_keeps_its_suggestions() {
+    use telegram_input_context::{EMOJI_FAST, HASHTAG, MENTION, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str| query_at(text, text.len()..text.len(), false, &platform);
+    let reach = |sign: &str, letter: &str, count: usize| {
+        let text = format!("hi {sign}{}", letter.repeat(count));
+        query(&text).map(|found| (found.kinds, text[found.range].chars().count()))
+    };
+    for count in [19, 20, 32, 63, 64] {
+        assert_eq!(reach("@", "a", count), Some((MENTION, count)), "{count}");
+        for letter in ["a", "ж", "中"] {
+            assert_eq!(reach("#", letter, count), Some((HASHTAG, count)), "{count} {letter}");
+        }
+    }
+    assert_eq!(reach("@", "a", 65), None);
+    assert_eq!(reach("#", "ж", 65), None);
+    let word = "a".repeat(40);
+    assert_eq!(query(&word).map(|found| (found.kinds, found.range)), Some((EMOJI_FAST, 19..40)));
+    assert_eq!(query(&format!(":{word}")), None);
+    assert_eq!(query(&format!("@{word}😀{word}")), None);
+    assert_eq!(query(&format!("mail@{word}")), None);
+}
