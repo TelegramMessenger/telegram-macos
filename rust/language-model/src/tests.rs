@@ -180,6 +180,19 @@ fn double_exclamation_and_question_marks_end_a_sentence() {
 }
 
 #[test]
+fn an_emoji_after_the_mark_does_not_join_two_sentences() {
+    assert!(!hides_a_language("See you tomorrow at the station!😀 Давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow!😀 ", "Давайте встретимся."],
+        &["See you tomorrow.👍🏽❤️ ", "Давайте встретимся?🇺🇦 ", "Yes!👨‍👩‍👧"],
+        &["(See you!)😀\n", "Да"],
+        &["go?🙂界"],
+        &["See you.😀 tomorrow"],
+        &["你好。", "😀 Да"],
+    ]);
+}
+
+#[test]
 fn fast_tables_agree_with_unicode() {
     let fixture: std::collections::HashMap<_, _> = include_str!("../tests/classification.txt")
         .lines()

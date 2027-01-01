@@ -49,6 +49,9 @@ fn mark(c: char) -> bool {
 fn closing(c: char) -> bool {
     "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
 }
+fn emoji(c: char) -> bool {
+    matches!(c, '\u{2600}'..='\u{27bf}' | '\u{1f1e6}'..='\u{1f1ff}' | '\u{1f300}'..='\u{1faff}')
+}
 fn line(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
@@ -98,6 +101,15 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
                     break;
                 }
                 i += 1;
+            }
+            if spaced(c) {
+                let mut after = i;
+                while after < count && emoji(first(after)) {
+                    after += 1;
+                }
+                if after == count || first(after).is_whitespace() {
+                    i = after;
+                }
             }
         }
         let end = i;
