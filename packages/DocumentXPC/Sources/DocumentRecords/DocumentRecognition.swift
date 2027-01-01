@@ -71,7 +71,7 @@ public extension DocumentSubject {
         var reader = TelegramRustReader(raw)
         guard let width = reader.count(), let height = reader.count(),
               let x = reader.f64(), let y = reader.f64(), let rectWidth = reader.f64(), let rectHeight = reader.f64() else { return nil }
-        let subject = DocumentSubject(width: width, height: height, rect: CGRect(x: x, y: y, width: rectWidth, height: rectHeight))
+        let subject = DocumentSubject(width: width, height: height, rect: CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: rectWidth, height: rectHeight)))
         return (subject, Data(raw[40...]))
     }
 }
