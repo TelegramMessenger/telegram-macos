@@ -28,7 +28,7 @@ component CommentsBar(f, m = null) {
                     Spinner().color(f.c).frame(width: 16, height: 16).margin(trailing: 4)
                 } else {
                     Svg("""<svg viewBox="0 0 24 24"><path d="M10.6 6.4L16.2 12L10.6 17.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>""")
-                        .color(f.c).frame(width: 24, height: 24).accessibility(role: "none")
+                        .color(f.c).frame(width: 24, height: 24).flipsForRightToLeft().accessibility(role: "none")
                 }
             }.padding(leading: 9, trailing: 8).frame(width: f.w - f.l - f.tr, height: f.h).offset(x: f.x + f.l, y: f.y).animation(m)
         } else {

@@ -24,7 +24,7 @@ component SecretIcon(active) { Icon(name: active ? "icon.chatListSecretActive" :
 
 component TopicArrow(active) {
     ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }
-        .frame(width: 8, height: 18).accessibility(role: "none")
+        .frame(width: 8, height: 18).flipsForRightToLeft().accessibility(role: "none")
 }
 
 component StoryReplyMark(active) {

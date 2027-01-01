@@ -132,7 +132,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
             if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 13).color("secondary").lineLimit(1).offset(y: 2).padding(leading: 10) }
             if plain.submenu == true {
                 Spacer().frame(width: 13)
-                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 32)
+                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 32).flipsForRightToLeft()
             }
         } else { content }
     }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 11 : 17, trailing: speed ? 13 : simple && plain.submenu == true ? 2 : 17, top: wrap > 0 ? 8 : 0, bottom: wrap > 0 ? 8 : 0).frame(height: wrap > 0 ? nil : rowHeight, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 162 : 156, minHeight: rowHeight).fillWidth()

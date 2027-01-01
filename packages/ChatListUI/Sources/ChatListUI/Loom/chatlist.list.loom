@@ -775,7 +775,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
                                                 if !chat.hidden {
                                                     let media = slice(chat.mediaPreviews ?? [], 0, 3)
                                                     if chat.forwarded {
-                                                        SymbolIcon(name: "arrowshape.turn.up.right.fill", ink: active ? "listSelectionGray" : "chatListPreview", size: 11).frame(width: 16, height: 16)
+                                                        SymbolIcon(name: "arrowshape.turn.up.right.fill", ink: active ? "listSelectionGray" : "chatListPreview", size: 11).frame(width: 16, height: 16).flipsForRightToLeft()
                                                             .margin(trailing: count(media) > 0 ? 2 : 1).accessibility(role: "none").id("forwarded-" + chat.id)
                                                     }
                                                     if count(media) > 0 {

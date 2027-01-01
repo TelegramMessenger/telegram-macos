@@ -21,7 +21,7 @@ component NavigationBarContent(bar, width, height, leading = 0) {
                     if bar.back.kind == "close" {
                         Path("M3 3 L13 13 M13 3 L3 13").border(iconInk, 1.5).lineCap("round").frame(width: 16, height: 16)
                     } else {
-                        Path("M15 8 L1.5 8 M8 1.5 L1.5 8 L8 14.5").border(iconInk, 1.4).lineCap("round").lineJoin("round").frame(width: 16, height: 16)
+                        Path("M15 8 L1.5 8 M8 1.5 L1.5 8 L8 14.5").border(iconInk, 1.4).lineCap("round").lineJoin("round").frame(width: 16, height: 16).flipsForRightToLeft()
                     }
                 }.justify(.center).pixelCenter("round").frame(width: 40, height: 40).cornerRadius(20)
                     .hoverColor(buttonHover).ripple(buttonRipple).pressScale(1).pressOpacity(1)

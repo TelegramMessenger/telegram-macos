@@ -296,7 +296,7 @@ component NewsPostActionItem(row, x, id, icon, count, active, color, label, tapp
     ZStack(alignment: .topLeading) {
         HStack(spacing: 4, alignment: .center) {
             ZStack(alignment: .center) {
-                Picture(name: newsActionIcon(icon, active, color)).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
+                Picture(name: newsActionIcon(icon, active, color)).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2).flipsForRightToLeft(id == "forward")
                     .keyframes(scale: newsBurstPop(burst, id), rotation: newsBurstShake(burst, id), duration: 0.5, since: burst ? x.bar.burst.at : 0, curve: "easeOut")
             }.frame(width: 17, height: 30)
             if count != nil {
