@@ -77,6 +77,7 @@ on primary() {
         ui.done()
     } else {
         setSaving(true)
+        var limit = nil
         try {
             if styleId != "" {
                 let late = await race(aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId), time.sleep(saveReplyTimeout))
@@ -85,13 +86,14 @@ on primary() {
                     ui.done(["saved": true])
                 }
             } else {
-                let id = await race(aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit()), time.sleep(saveReplyTimeout))
-                if id == true { unanswered() } else {
-                    closed = true
-                    ui.done(["saved": true, "id": id])
-                }
+                limit = after(saveReplyTimeout / 1000) { ui.alert(refusal("timeout")) }
+                let id = await aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit())
+                limit.cancel()
+                closed = true
+                ui.done(["saved": true, "id": id])
             }
         } catch err {
+            if limit != nil { limit.cancel() }
             setSaving(false)
             if err != "cancelled" {
                 if err == "savedLimit" {
