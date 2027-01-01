@@ -447,7 +447,7 @@
     },
     "MenuRowFrame": {
       "family": "menu", "version": 1, "protected": false,
-      "summary": "The optional plain record supplies animation, image, column, submenu, arrowSpace, shortcut, destructive, ink and iconInk for simple entries. An optional folderMark carries a sidebar icon name and optional numeric tag color. Rich entries use the original content. The pressable frame of a menu item around the caller's icon, title and accessories: side padding, row height (open height when wrap is positive), the selected fill, hover and press feedback and the corner shape. Taps emit menuPick(pick) when pick is not negative; the item reads as a menu item titled title with the accessibility value value.",
+      "summary": "The optional plain record supplies animation, template (the animation is a still template image), image, column, submenu, arrowSpace, shortcut, destructive, ink and iconInk for simple entries. An optional folderMark carries a sidebar icon name and optional numeric tag color. Rich entries use the original content. The pressable frame of a menu item around the caller's icon, title and accessories: side padding, row height (open height when wrap is positive), the selected fill, hover and press feedback and the corner shape. Taps emit menuPick(pick) when pick is not negative; the item reads as a menu item titled title with the accessibility value value.",
       "parameters": ["title", "pick = -1", "enabled = true", "selected = false", "height = 26", "wrap = 0", "value = \"\"", "plain = nil"],
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
