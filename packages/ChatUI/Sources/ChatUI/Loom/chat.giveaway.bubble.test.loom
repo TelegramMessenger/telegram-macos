@@ -1,15 +1,15 @@
 test "active Premium prizes include a second line, sponsor country join, and selection title" {
-    handle("present", args: [["months": 6, "quantity": 3, "newSubscribers": true, "description": "Plus a prize",
+    handle("present", args: [["months": 6, "quantity": 3, "newSubscribers": true, "description": "Plus a prize", "until": "2 May",
         "countries": ["🇨🇦Canada", "🇩🇪Germany", "🇧🇷Brazil"]]])
-    expect(state("plan").header == "Giveaway Prizes")
+    expect(state("plan").header == [["text": "Giveaway Prizes"]])
     expect(state("plan").sticker == "premium_gift_6")
     expect(state("plan").badge == "X3")
     expect(state("plan").premium)
     expect(state("plan").prize == [["text": "3", "bold": true], ["text": " Telegram Premium Subscriptions\n"], ["text": "6", "bold": true], ["text": " months"]])
-    expect(state("plan").description == "**3** Plus a prize")
-    expect(state("plan").participants == "All users who join this channel after this announcement:")
+    expect(state("plan").description == [["text": "3", "bold": true], ["text": " Plus a prize"]])
+    expect(state("plan").participants == [["text": "All users who join this channel after this announcement:"]])
     expect(state("plan").country == "from 🇨🇦Canada, 🇩🇪Germany and 🇧🇷Brazil")
-    expect(state("plan").winner == "Winners Selection Date")
+    expect(state("plan").winner == [["text": "Winners Selection Date", "bold": true], ["text": "\n2 May"]])
 }
 
 test "active Stars prize chooses the sticker threshold and one country has no delimiter" {
@@ -19,7 +19,7 @@ test "active Stars prize chooses the sticker threshold and one country has no de
     expect(!state("plan").premium)
     expect(state("plan").prize == [["text": formatNumber(1000), "bold": true], ["text": " Stars will be distributed\namong "], ["text": "2", "bold": true], ["text": " winners."]])
     expect(state("plan").country == "from Canada")
-    expect(state("plan").participants == "All subscribers of this channel:")
+    expect(state("plan").participants == [["text": "All subscribers of this channel:"]])
     handle("present", args: [["quantity": 2, "stars": 1001, "countries": ["Canada", "Brazil"]]])
     expect(state("plan").sticker == "premium_gift_6")
     expect(state("plan").country == "from Canada and Brazil")
@@ -31,30 +31,31 @@ test "active Stars prize chooses the sticker threshold and one country has no de
 test "results preserve the Giveaway link and distinguish Premium and Stars winner summaries" {
     handle("present", args: [["results": true, "quantity": 2, "months": 12]])
     expect(state("plan").badge == "X2")
-    expect(state("plan").header == "Winners Selected!")
+    expect(state("plan").header == [["text": "Winners Selected!"]])
     expect(state("plan").prize == [["text": "2", "bold": true], ["text": " winners of the "], ["text": "Giveaway", "color": "link", "link": ""], ["text": " were randomly selected by Telegram."]])
-    expect(state("plan").winner == "All winners received gift links in private messages.")
+    expect(state("plan").winner == [["text": "All winners received gift links in private messages."]])
     expect(state("plan").participants == nil)
     handle("present", args: [["results": true, "quantity": 2, "stars": 2300]])
     expect(state("plan").badge == formatNumber(2300))
-    expect(state("plan").winner == "All winners received a total of **" + formatNumber(2300) + "** Stars.")
+    expect(state("plan").winner == [["text": "All winners received a total of "], ["text": formatNumber(2300), "bold": true], ["text": " Stars."]])
 }
 
 test "gift code, unclaimed giveaway, and Stars prize retain their distinct actions" {
     handle("presentGift", args: [["days": 1, "incoming": true, "blur": true]])
-    expect(state("plan").header == "**Gift**")
-    expect(state("plan").description == "You received **Telegram Premium** subscription for **3** months.")
+    expect(state("plan").header == [["text": "Gift", "bold": true]])
+    expect(state("plan").description == [["text": "You received "], ["text": "Telegram Premium", "bold": true], ["text": " subscription for "], ["text": "3", "bold": true], ["text": " months."]])
     expect(state("plan").action == "View")
     expect(state("plan").blur)
     handle("presentGift", args: [["days": 165, "giveaway": true, "unclaimed": true, "link": true, "channel": "Example", "blur": true]])
-    expect(state("plan").header == "**Unclaimed Prize**")
-    expect(state("plan").description == "You have an unclaimed prize from a giveaway by **Example**.\n\nThis prize is a **Telegram Premium** subscription for **6** months.")
+    expect(state("plan").header == [["text": "Unclaimed Prize", "bold": true]])
+    expect(state("plan").description == [["text": "You have an unclaimed prize from a giveaway by "], ["text": "Example", "bold": true], ["text": ".\n\nThis prize is a "], ["text": "Telegram Premium", "bold": true], ["text": " subscription for "], ["text": "6", "bold": true], ["text": " months."]])
     expect(state("plan").action == "Open Gift Link")
     expect(state("plan").sticker == "premium_gift_6")
     expect(!state("plan").blur)
-    handle("presentGift", args: [["days": 0, "giveaway": true, "stars": 2500, "formattedStars": "2 500", "channel": "Example"]])
-    expect(state("plan").header == "**Congratulations!**")
-    expect(contains(state("plan").description, "You won a prize in a giveaway organized by"))
+    handle("presentGift", args: [["days": 0, "giveaway": true, "stars": 2500, "formattedStars": "2.5K", "channel": "**[a](b)**"]])
+    expect(state("plan").header == [["text": "Congratulations!", "bold": true]])
+    expect(state("plan").description[0] == ["text": "You won a prize in a giveaway organized by "])
+    expect(count(where(state("plan").description, "bold", true)) == 2)
     expect(state("plan").action == "Open")
     expect(state("plan").sticker == "premium_gift_3")
 }
@@ -97,7 +98,7 @@ test "the Stars and winners of a giveaway have a separator from a thousand on" {
     handle("present", args: [["quantity": 1500, "stars": 25000, "description": "Mugs", "countries": []]])
     expect(state("plan").badge == formatNumber(25000) && count(state("plan").badge) > 5)
     expect(state("plan").prize[0].text == formatNumber(25000) && state("plan").prize[2].text == formatNumber(1500))
-    expect(state("plan").description == "**" + formatNumber(1500) + "** Mugs")
+    expect(state("plan").description == [["text": formatNumber(1500), "bold": true], ["text": " Mugs"]])
     handle("present", args: [["results": true, "quantity": 1500, "months": 12]])
     expect(state("plan").badge == "X" + formatNumber(1500) && state("plan").prize[0].text == formatNumber(1500))
 }

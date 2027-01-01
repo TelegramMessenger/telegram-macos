@@ -4,7 +4,6 @@ import Foundation
 import LoomUI; import PlatformServices
 import TelegramCore
 import ChatHistoryModel
-import Localization
 import ChatModeTypes
 import TelegramContext
 import TelegramMedia
@@ -27,7 +26,6 @@ public struct ChatServiceContent {
     let authorName: String
     let isIncoming: Bool
     let composer: ChatTextComposer
-    let recorder: LocalizedTextRecorder?
 
     public internal(set) var imageArguments: TransformImageArguments?
     public internal(set) var giftData: ChatServicePayloads.GiftData?
@@ -46,18 +44,12 @@ public struct ChatServiceContent {
         let linkColor = theme.controllerBackgroundMode.hasWallpaper ? color : (bubbled ? theme.chat.bubble(true, true).link : theme.colors.link)
         let authorId = message.author?.id
         let authorName = message.author?.displayTitle ?? ""
-        let recorder = authorId != nil && !authorName.isEmpty ? LocalizedTextRecorder(value: authorName) : nil
-        var content = Self(message: message, peer: peer, chatInteraction: interaction, context: context, entry: entry, theme: theme, linkColor: linkColor, grayTextColor: color, authorId: authorId, authorName: authorName, isIncoming: message.isIncoming(context.account, bubbled), composer: text, recorder: recorder)
+        var content = Self(message: message, peer: peer, chatInteraction: interaction, context: context, entry: entry, theme: theme, linkColor: linkColor, grayTextColor: color, authorId: authorId, authorName: authorName, isIncoming: message.isIncoming(context.account, bubbled), composer: text)
         content.build(media.action)
         return content
     }
 
     mutating func build(_ action: TelegramMediaActionType) {
-        guard let recorder else { return dispatch(action) }
-        LocalizedArguments.record(recorder) { dispatch(action) }
-    }
-
-    private mutating func dispatch(_ action: TelegramMediaActionType) {
         switch action {
         case .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .joinedViaCommunity, .communityChanged, .groupCreatorChange, .groupCreated:
             memberText(action)
@@ -71,16 +63,12 @@ public struct ChatServiceContent {
             topicText(action)
         case .paymentSent, .paymentRefunded, .giftPremium, .giveawayLaunched, .giveawayResults, .boostsApplied, .giftStars, .giftTon, .paidMessagesRefunded, .paidMessagesPriceEdited, .suggestedPostSuccess, .suggestedPostRefund, .noPaidMessagesTokenUsed:
             paymentText(action)
-            readMarks()
         case .starGift, .starGiftUnique, .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
             giftText(action)
-            readMarks()
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
-            readMarks()
         case .phoneNumberRequest, .suggestedPostApprovalStatus:
             composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
-            readMarks()
         case let .suggestedBirthday(birthday):
             append(ChatServicePresentation.resolve("suggestedBirthday", [
                 "author": .string(authorName), "byAccount": .bool(authorId == context.peerId), "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
@@ -99,12 +87,6 @@ public struct ChatServiceContent {
         chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
     }
 
-    private func readMarks() {
-        if composer.string.contains("**") {
-            composer.detectBoldColorInString(with: .medium(.text))
-        }
-    }
-
     func append(_ text: Value?, size: CGFloat? = nil, people: [EnginePeer.Id] = [], openChat: Bool = false, link: (String, NSRange) -> Void = { _, _ in }) {
         let size = size ?? theme.fontSize
         for case let .record(run) in text?.asList ?? [] {
@@ -117,20 +99,6 @@ public struct ChatServiceContent {
                 link(target, range)
             }
         }
-    }
-
-    func appendLinkingAuthor(_ text: String, color: PlatformColor, font: LoomFont) {
-        let appended = composer.append(string: text, color: color, font: font)
-        guard let authorId = authorId else {
-            return
-        }
-        let range: NSRange
-        if let inserted = recorder?.range(in: text) {
-            range = NSRange(location: appended.location + inserted.location, length: inserted.length)
-        } else {
-            range = composer.string.nsstring.range(of: authorName)
-        }
-        linkPeer(authorId, range: range)
     }
 
     func linkAuthorName() {

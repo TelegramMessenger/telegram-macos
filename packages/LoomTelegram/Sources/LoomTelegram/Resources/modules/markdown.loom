@@ -76,7 +76,13 @@ func spans(text, style) = bold(links(text ?? ""), style)
 func filledText(text, values, i) =
     i >= count(values) ? text : join(map(split(text, "{{\(i)}}"), part => filledText(part, values, i + 1)), str(values[i]))
 
-func filled(template, values, style) = map(spans(template, style), run => run.link == nil
+func paired(text) {
+    let parts = split(text, "**")
+    let last = count(parts) - 1
+    return last % 2 == 0 ? text : join(slice(parts, 0, last), "**") + parts[last]
+}
+
+func filled(template, values, style) = map(spans(paired(template), style), run => run.link == nil
     ? [...run, "text": filledText(run.text, values, 0)]
     : [...run, "text": filledText(run.text, values, 0), "link": filledText(run.link, values, 0)])
 

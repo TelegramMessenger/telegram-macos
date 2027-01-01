@@ -73,7 +73,7 @@ extension ServiceTextContext {
                 text = dappName.map { L.chat.serviceWalletRequestFrom($0) } ?? L.chat.serviceWalletRequest
             }
         case .suggestedPostSuccess, .suggestedPostRefund:
-            text = ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId) ?? ""
+            text = ChatServicePresentation.plain(ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId)) ?? ""
         case .noPaidMessagesTokenUsed:
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
             let serviceText = noPaidMessagesTokenUsedText(peerName: peerName, isAuthor: authorId == accountPeerId)

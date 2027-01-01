@@ -31,10 +31,7 @@ extension ChatServiceContent {
                 "hasInvoice": .bool(invoice != nil), "title": invoice.map { .string($0.title) } ?? .null,
                 "recurringInit": .bool(isRecurringInit), "recurringUsed": .bool(isRecurringUsed)
             ])
-            if let text = plan?["text"]?.asString {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-                composer.detectBoldColorInString(with: .medium(theme.fontSize))
-            }
+            append(plan?["text"])
             if plan?["linkReceipt"]?.isTruthy == true, let media = invoice, let peer = invoicePeer {
                 composer.add(link:inAppLink.callback("", { _ in
                     if currency == XTR {
@@ -62,8 +59,7 @@ extension ChatServiceContent {
                 "amount": currency == XTR ? .null : .string(formatCurrencyAmount(amount, currency: currency)),
                 "note": note.map(Value.string) ?? .null, "author": .string(authorName), "byAccount": .bool(authorId == context.peerId)
             ])
-            guard let heading = plan?["heading"]?.asString else { return }
-            let header = ChatTextComposer(boldMarked: heading, color: grayTextColor, font: .normal(theme.fontSize), bold: .medium(theme.fontSize))
+            let header = ChatTextComposer(runs: plan?["heading"], color: grayTextColor, font: .normal(theme.fontSize), bold: .medium(theme.fontSize))
             var info: ChatTextSpans?
             if plan?["useNote"]?.isTruthy == true, let note {
                 info = giftNote(note, entities: entities, textColor: grayTextColor, linkColor: theme.colors.link)
@@ -71,32 +67,26 @@ extension ChatServiceContent {
                 info = ChatTextSpans(text, color: grayTextColor, font: .normal(.text))
             }
             self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header.label, info: info.flatMap { $0.string.isEmpty ? nil : $0 }, infoLineLimit: 4, source: .premium(days: days), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: nil, author: nil, isPrepaidUpgrade: false, spoilersRevealed: spoilersRevealed)
-            if let text = plan?["text"]?.asString {
-                appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-            }
+            append(plan?["text"])
         case let .giveawayLaunched(stars):
-            appendPaymentNotice("giveawayStarted", ["author": .string(authorName), "stars": stars.map { .int(Int($0)) } ?? .null])
+            append(ChatServicePresentation.resolve("giveawayStarted", ["author": .string(authorName), "stars": stars.map { .int(Int($0)) } ?? .null]))
         case let .giveawayResults(winners, unclaimed, stars):
-            guard let text = ChatServicePresentation.text("giveawayResults", [
+            append(ChatServicePresentation.resolve("giveawayResults", [
                 "winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars)
-            ]) else { return }
-            composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
-            composer.detectBoldColorInString(with: .medium(theme.fontSize))
+            ]))
             if let messageId = message.replyAttribute?.messageId {
                 composer.add(link: inAppLink.callback("", { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: messageId, string: nil), .CenterEmpty)
                 }), for: composer.range, color: grayTextColor)
             }
         case let .boostsApplied(boosts):
-            appendPaymentNotice("boostsApplied", [
+            append(ChatServicePresentation.resolve("boostsApplied", [
                 "count": .int(Int(boosts)), "sender": .string(message.author?.compactDisplayTitle ?? ""), "byAccount": .bool(authorId == context.peerId)
-            ])
+            ]))
         case let .paymentRefunded(_, _, totalAmount, _, transactionId):
             let peerName = message.author?.compactDisplayTitle ?? ""
 
-            if let text = ChatServicePresentation.text("refund", ["author": .string(peerName), "marker": .string(clown_space), "amount": .string(String(totalAmount))]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-            }
+            append(ChatServicePresentation.resolve("refund", ["author": .string(peerName), "marker": .string(clown_space), "amount": .string(String(totalAmount))]))
             composer.insertEmbedded(.bundled(name: XTR_ICON, color: grayTextColor, resize: false), for: clown)
             
             if let peer = message.author {
@@ -113,15 +103,15 @@ extension ChatServiceContent {
             applyCurrencyGift(plan, source: .stars(amount: isIncoming ? count : -count, date: message.timestamp, transactionId: transactionId, peer: currencyGiftPeer))
         case let .paidMessagesRefunded(_, stars):
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? authorName
-            appendPaymentNotice("paidMessage", [
+            append(ChatServicePresentation.resolve("paidMessage", [
                 "stars": .int(Int(stars)), "peer": .string(peerName), "author": .string(authorName),
                 "byAccount": .bool(authorId == context.peerId), "refund": .bool(true)
-            ])
+            ]))
         case let .paidMessagesPriceEdited(stars, _):
-            appendPaymentNotice("paidMessage", [
+            append(ChatServicePresentation.resolve("paidMessage", [
                 "stars": .int(Int(stars)), "author": .string(authorName),
                 "byAccount": .bool(authorId == context.peerId), "refund": .bool(false)
-            ])
+            ]))
         case let .giftTon(currency, amount, cryptoCurrency, cryptoAmount, transactionId):
             let crypto = cryptoAmount ?? 0
             let plan = currencyGiftPlan([
@@ -131,20 +121,10 @@ extension ChatServiceContent {
             ])
             applyCurrencyGift(plan, source: .ton(amount: isIncoming ? crypto : -crypto, date: message.timestamp, transactionId: transactionId, peer: currencyGiftPeer))
         case .suggestedPostSuccess, .suggestedPostRefund:
-            if let text = ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: context.peerId) {
-                composer.append(string: text, color: grayTextColor, font: .normal(.text))
-            }
+            append(ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: context.peerId), size: .text)
         case .noPaidMessagesTokenUsed:
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-            let plan = ChatServicePresentation.record("noPaidMessages", ["peer": .string(peerName), "byAccount": .bool(authorId == context.peerId)])
-            guard let text = plan?["text"]?.asString else { return }
-            composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-            if let start = plan?["start"]?.asInt, let length = plan?["length"]?.asInt, length > 0 {
-                let range = NSRange(location: start, length: length)
-                let link = inAppLink.peerInfo(link: "", peerId: message.id.peerId, action: nil, openChat: false, postId: nil, callback: chatInteraction.openInfo)
-                composer.add(link: link, for: range, color: grayTextColor)
-                composer.setFont(LoomFont.medium(theme.fontSize), range: range)
-            }
+            append(ChatServicePresentation.resolve("noPaidMessages", ["peer": .string(peerName), "byAccount": .bool(authorId == context.peerId)]), people: [message.id.peerId])
         default:
             break
         }
@@ -155,9 +135,9 @@ extension ChatServiceContent {
         return peer.flatMap(EnginePeer.init)
     }
 
-    private func currencyGift(heading: String, info: String, source: ChatServicePayloads.GiftData.Source) -> ChatServicePayloads.GiftData {
+    private func currencyGift(heading: String, info: Value?, source: ChatServicePayloads.GiftData.Source) -> ChatServicePayloads.GiftData {
         let header = LoomCoreTextBackend.Label(heading, font: .medium(theme.fontSize + 1), color: grayTextColor.cgColor)
-        let description = ChatTextComposer(boldMarked: info, color: grayTextColor, font: .normal(theme.fontSize), bold: .medium(theme.fontSize))
+        let description = ChatTextComposer(runs: info, color: grayTextColor, font: .normal(theme.fontSize), bold: .medium(theme.fontSize))
         return .init(from: authorId ?? message.id.peerId, to: message.id.peerId,
                      text: header, info: description.spans(color: grayTextColor),
                      source: source, ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: nil, author: nil, isPrepaidUpgrade: false)
@@ -172,17 +152,9 @@ extension ChatServiceContent {
     }
 
     private mutating func applyCurrencyGift(_ plan: LoomRecord?, source: ChatServicePayloads.GiftData.Source) {
-        if let heading = plan?["heading"]?.asString, let info = plan?["info"]?.asString {
-            giftData = currencyGift(heading: heading, info: info, source: source)
+        if let heading = plan?["heading"]?.asString {
+            giftData = currencyGift(heading: heading, info: plan?["info"], source: source)
         }
-        if let text = plan?["text"]?.asString {
-            appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-        }
-    }
-
-    private func appendPaymentNotice(_ handler: String, _ facts: [String: Value]) {
-        if let text = ChatServicePresentation.text(handler, facts) {
-            appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-        }
+        append(plan?["text"])
     }
 }

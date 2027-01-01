@@ -76,15 +76,10 @@ extension ChatServiceContent {
             
             self.giftData = .init(from: authorId ?? message.id.peerId, to: toPeer?.id ?? message.id.peerId, text: header, info: info.flatMap { $0.string.isEmpty ? nil : $0 }, infoLineLimit: 4, source: .starGift(amount: isIncoming ? gift.price : -gift.price, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: ribbon, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: (upgradeStars ?? 0) > 0 && !upgraded, spoilersRevealed: spoilersRevealed)
             
-            let text = genericStarGiftServiceText(
-                EngineMessage(message), authorName: authorName, accountPeerId: context.peerId, authoredByAccount: authorId == context.peerId,
-                price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
-                auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .chat(recipient: toPeer)
-            )
-            let _ =  composer.append(string: text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
-            composer.detectBoldColorInString(with: .medium(theme.fontSize))
-            
-            linkAuthorName()
+            append(ChatServicePresentation.starGift(
+                EngineMessage(message), authorName: authorName, accountPeerId: context.peerId, price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade,
+                upgradeSeparate: upgradeSeparate, auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, chat: true, recipient: toPeer
+            ))
         case let .starGiftUnique(gift, isUpgrade, isTransferred, savedToProfile, canExportDate, transferStars, refunded, isPrepaidUpgrade, _, senderId, saverId, resaleAmount, canTransferDate, canResaleDate, dropOriginalDetailsStars, assigned, fromOffer, canCraftAt, isCrafted, giftText, giftEntities, nameHidden):
 
 
@@ -100,40 +95,22 @@ extension ChatServiceContent {
                     ? (explicitSender ?? context.myPeer)
                     : (explicitSender ?? message.author)
                 let senderPeer = sender.flatMap(EnginePeer.init)
-                var text: String = ""
                 if let messagePeer = message.peers[message.id.peerId] {
-                    let peerName = senderId.flatMap { message.peers[$0]?.displayTitle } ?? messagePeer.compactDisplayTitle
-                    let byAccount = message.author?.id == context.account.peerId
-                    if isCrafted {
-                        text = L.chatService.craftedUniqueCollectible
-                    } else if let resaleAmount {
-                        let giftString = "\(gift.title) #\(gift.number)"
-
-                        if isSavedOnchainPurchase || isDirectOnchainGift {
-                            let price = walletGramsUnitText(formatTonAmountText(resaleAmount.amount.value, maxDecimalPositions: nil))
-                            text = isSavedOnchainPurchase ? L.notification.starsGiftBoughtForYouself(price) : isIncoming
-                                ? L.chat.serviceResale(sender?.displayTitle ?? peerName, giftString, price) : L.chat.serviceResaleYou(giftString, price, messagePeer.compactDisplayTitle)
-                        } else if fromOffer {
-                            text = (byAccount ? L.chat.serviceOfferSoldGift : L.chat.serviceOfferBoughtGift)(giftString, peerName, resaleAmount.fullyFormatted)
-                        } else if byAccount {
-                            text = message.id.peerId == context.account.peerId ? L.notification.starsGiftBoughtForYouself(resaleAmount.fullyFormatted) : L.chat.serviceResaleYou(giftString, resaleAmount.fullyFormatted, peerName)
-                        } else {
-                            text = L.chat.serviceResale(peerName, giftString, resaleAmount.fullyFormatted)
-                        }
-                    } else if isUpgrade {
-                        text = uniqueGiftUpgradeServiceText(peerName: peerName, authoredByAccount: byAccount, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
-                    } else if isSavedAssignment {
-                        let number = gift.number > 9999 ? gift.number.formattedWithSeparator : "\(gift.number)"
-                        text = L.notification.starsGiftAssigned("**\(gift.title) #\(number)**")
-                    } else if isTransferred {
-                        text = uniqueGiftTransferServiceText(peerName: peerName, authoredByAccount: byAccount)
+                    let byAccount = isDirectOnchainGift ? !isIncoming : message.author?.id == context.account.peerId
+                    let named = isDirectOnchainGift ? (isIncoming ? sender : nil) : explicitSender
+                    let price = resaleAmount.map { amount in
+                        isSavedOnchainPurchase || isDirectOnchainGift ? walletGramsUnitText(formatTonAmountText(amount.amount.value, maxDecimalPositions: nil)) : amount.fullyFormatted
                     }
+                    let number = price == nil && gift.number > 9999 ? gift.number.formattedWithSeparator : "\(gift.number)"
+                    append(ChatServicePresentation.resolve("uniqueGift", [
+                        "name": .string(named?.displayTitle ?? messagePeer.compactDisplayTitle), "named": .bool((named ?? messagePeer).id == authorId),
+                        "gift": .string("\(gift.title) #\(number)"), "price": price.map(Value.string) ?? .null, "byAccount": .bool(byAccount),
+                        "bought": .bool(isSavedOnchainPurchase || (byAccount && !fromOffer && message.id.peerId == context.account.peerId)), "offer": .bool(fromOffer),
+                        "crafted": .bool(isCrafted), "upgrade": .bool(isUpgrade), "prepaid": .bool(isPrepaidUpgrade), "sent": .bool(senderId != nil),
+                        "assigned": .bool(isSavedAssignment), "transferred": .bool(isTransferred)
+                    ]))
                 }
-                
-                
-                appendLinkingAuthor(text, color: grayTextColor, font: LoomFont.normal(theme.fontSize))
-                composer.detectBoldColorInString(with: .medium(.text))
-                
+
                 let details = Star_TransactionPurpose.GiftDetails(
                     gift: .unique(gift),
                     text: giftText,
@@ -212,7 +189,7 @@ extension ChatServiceContent {
                 self.giftData = .init(from: authorId ?? message.id.peerId, to: message.id.peerId, text: header, info: info, infoLineLimit: 4, source: .starGift(amount: 0, date: message.timestamp, from: senderId.flatMap { message.peers[$0].flatMap(EnginePeer.init)} ?? message.author.flatMap { .init($0) }, to: toPeer, details: details), ribbon: nil, uniqueAttributes: nil, giftMessage: nil, authorTitle: authorTitle, author: authorPeer, isPrepaidUpgrade: false)
             }
         case .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined:
-            composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(.text))
+            append(ChatServicePresentation.giftOffer(action, in: message, byAccount: authorId == context.peerId), size: .text)
         case let .starGiftOnchainOffer(offer):
             let originalMessageId = StarGiftOnchainOfferCard(message: message)?.originalMessageId
             if let originalMessageId, !offer.flags.contains([.buyer, .accepted]) {
@@ -228,12 +205,11 @@ extension ChatServiceContent {
             }
             let price = walletGramsUnitText(formatTonAmountText(offer.amount, maxDecimalPositions: nil))
             guard let gift = offer.gift.unique else {
-                composer.append(string: L.chat.serviceItemOnChainGiftOffer(price), color: grayTextColor, font: .normal(.text))
+                append(ChatServicePresentation.resolve("onchainOffer", ["price": .string(price)]), size: .text)
                 break
             }
-            let giftName = "\(gift.title) #\(gift.number)"
             if originalMessageId != nil, offer.flags.contains([.buyer, .accepted]) {
-                composer.append(string: L.chat.serviceItemOfferAccepted(price, giftName), color: grayTextColor, font: .normal(.text))
+                append(ChatServicePresentation.resolve("onchainOffer", ["accepted": .bool(true), "price": .string(price), "gift": .string("\(gift.title) #\(gift.number)")]), size: .text)
 
                 let heading = LoomCoreTextBackend.Label(spans: [.init(gift.title, font: .medium(.header), color: .white),
                                                                 .init("\n#\(gift.number)", font: .medium(.text), color: PlatformColor.white.withAlphaComponent(0.65).cgColor)], color: nil)

@@ -1,5 +1,6 @@
 import amounts from "telegram:amounts"
 import dates from "telegram:dates"
+import markdown from "telegram:markdown"
 meta background = "clear"
 meta acceptsFocus = false
 
@@ -48,7 +49,7 @@ func suggestedTexts(f) = suggestPublish(f.currency == nil ? f : mergeRecord(f, [
 ]))
 
 func suggestedHeader(sender, value, timestamp, currency) = [
-    "title": sender == nil ? l10n("Chat.Service.SuggestPost.Header.Title.You") : l10n("Chat.Service.SuggestPost.Header.Title", sender),
+    "title": join(map(markdown.filled(sender == nil ? l10n("Chat.Service.SuggestPost.Header.Title.You") : l10n("Chat.Service.SuggestPost.Header.Title", "{{0}}"), [sender], [:]), run => run.text), ""),
     "price": l10n("Chat.Service.SuggestPost.Header.Label.Price"),
     "priceValue": value > 0 ? (currency == "TON" ? formatUnits(value, 9) + " TON" : l10nPlural("Star.List.Item.Count", value)) : l10n("Chat.Service.SuggestPost.Header.Price.Free"),
     "time": l10n("Chat.Service.SuggestPost.Header.Label.Time"),

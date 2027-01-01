@@ -83,19 +83,19 @@ struct ChatCompactGiftCodeCard {
             "giveaway": .bool(fromGiveaway), "unclaimed": .bool(unclaimed), "link": .bool(slug != nil), "incoming": .bool(isIncoming),
             "blur": .bool(!context.isLite(.blur) && presentation.shouldBlurService)
         ])], slot: "plan"),
-              let headerText = plan["header"]?.asString, let infoText = plan["description"]?.asString,
+              let header = plan["header"], let info = plan["description"],
               let sticker = plan["sticker"]?.asString.flatMap(LocalAnimatedSticker.init(rawValue:)),
               let actionTitle = plan["action"]?.asString else { return nil }
         let textColor = fromGiveaway ? presentation.chat.bubble(isIncoming, isBubbled).text : presentation.chatServiceItemTextColor
-        func styled(_ text: String) -> ChatTextSpans {
-            ChatTextSpans(boldMarked: text, color: textColor, font: .normal(.text), bold: .medium(.text))
+        func styled(_ runs: Value) -> ChatTextSpans {
+            ChatTextComposer(runs: runs, font: .normal(.text), bold: .medium(.text)).spans(color: textColor)
         }
         let blur = plan["blur"]?.isTruthy == true
         let activity = presentation.chat.webPreviewActivity(context.peerNameColors, message: message._asMessage(), account: context.account, bubbled: isBubbled)
         let actionColor = blur ? textColor : activity.main
         guard let action = text(ChatTextSpans(actionTitle, color: actionColor, font: .medium(.text)), maxWidth: 10_000), action.host.lines.count == 1 else { return nil }
         let background = presentation.colors.chatBackground == presentation.colors.background ? presentation.colors.listBackground : presentation.colors.background
-        return Source(action: media, slug: slug, fromGiveaway: fromGiveaway, unclaimed: unclaimed, days: days, header: styled(headerText), info: styled(infoText), sticker: sticker,
+        return Source(action: media, slug: slug, fromGiveaway: fromGiveaway, unclaimed: unclaimed, days: days, header: styled(header), info: styled(info), sticker: sticker,
                       blur: blur, background: background, blurColor: presentation.blurServiceColor, actionTitle: action, actionColor: actionColor)
     }
 

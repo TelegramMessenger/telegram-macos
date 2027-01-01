@@ -342,26 +342,75 @@ on pollOption(f) {
     output = said(f.added ? l10n("ChatService.PollOptionAppended", author, link) : l10n("ChatService.PollOptionDeleted", author, link), [f.author, option])
 }
 
-func paymentReceiptText(f, recipient, title) =
-    title != nil
-        ? f.recurringInit ? l10n("Chat.Service.PaymentSentRecurringInit", f.amount, recipient, title)
-        : f.recurringUsed ? l10n("Chat.Service.PaymentSentRecurringUsed", f.amount, recipient, title)
-        : l10n("Chat.Service.PaymentSent1", f.amount, recipient, title)
-    : f.recurringInit ? l10n("Chat.Service.PaymentSentRecurringInitNoTitle", f.amount, recipient)
-    : f.recurringUsed ? l10n("Chat.Service.PaymentSentRecurringUsedNoTitle", f.amount, recipient)
-    : l10n("Chat.Service.PaymentSent1NoTitle", f.amount, recipient)
+func starGiftPrice(stars) = l10nPlural("Star.List.Item.Count", stars)
+
+func ownStarGiftText(f, price, upgrade) =
+    f.own ? l10n("Notification.StarsGift.Self.Bought", price)
+    : !f.chat ? upgrade != nil ? l10n("Chat.StarsGift.UpgradeSent", upgrade) : l10n("Chat.StarsGift.SentYou", price)
+    : upgrade == nil || f.recipient == nil ? l10n("Chat.Service.StarGift.SentYou", price)
+    : f.sender == nil ? l10n("Notification.StarsGift.UpgradeGeneric", upgrade, "{{1}}")
+    : f.senderIsAccount ? l10n("Notification.StarsGift.UpgradeToSelf", upgrade, "{{1}}")
+    : l10n("Notification.StarsGift.UpgradeFromOther", upgrade, "{{1}}", "{{2}}")
+
+func otherStarGiftText(f, price, upgrade) =
+    f.auction ? l10n("Notification.StarsGift.Self.AuctionBought", starGiftPrice(f.price))
+    : upgrade != nil ? !f.chat ? l10n("Chat.StarsGift.UpgradeSentBy", author, upgrade)
+        : f.sender != nil && !f.senderIsAccount ? l10n("Chat.StarsGift.Upgrade.Other", author, upgrade, "{{2}}")
+        : l10n("Chat.StarsGift.Upgrade.Self", author, upgrade)
+    : f.sender != nil && f.channel != nil ? l10n("Chat.Service.StarGift.ChannelSelt", f.senderIsAuthor ? "[{{3}}](author)" : "{{3}}", "{{4}}", price)
+    : l10n("Chat.Service.StarGift.Sent", author, price)
+
+on starGift(f) {
+    let price = starGiftPrice(f.price + (f.separate ? 0 : f.upgradeStars ?? 0))
+    let upgrade = f.prepaid && f.upgradeStars != nil ? starGiftPrice(f.upgradeStars) : nil
+    output = said(f.byAccount ? ownStarGiftText(f, price, upgrade) : otherStarGiftText(f, price, upgrade), [f.author, f.recipient, f.sender, f.senderTitle, f.channel])
+}
+
+func uniqueGiftText(f, name) =
+    f.crafted ? l10n("ChatService.CraftedUniqueCollectible")
+    : f.price != nil ? f.bought ? l10n("Notification.StarsGift.BoughtForYouself", "{{2}}")
+        : f.offer ? f.byAccount ? l10n("Chat.Service.Offer.SoldGift", "{{1}}", name, "{{2}}") : l10n("Chat.Service.Offer.BoughtGift", "{{1}}", name, "{{2}}")
+        : f.byAccount ? l10n("Chat.Service.Resale.You", "{{1}}", "{{2}}", name) : l10n("Chat.Service.Resale", name, "{{1}}", "{{2}}")
+    : f.upgrade ? f.byAccount ? f.prepaid ? l10n("Notification.StarsGift.UpgradePrepaidYou", name) : l10n("Notification.StarsGift.UpgradeYou", name)
+        : f.prepaid ? l10n("Notification.StarsGift.UpgradePrepaid", name)
+        : f.sent ? l10n("Notification.StarsGift.Upgrade.Channel", name) : l10n("Notification.StarsGift.Upgrade", name)
+    : f.assigned ? l10n("Notification.StarsGift.Assigned", "**{{1}}**")
+    : f.transferred ? f.byAccount ? l10n("Notification.StarsGift.TransferYou") : l10n("Notification.StarsGift.Transfer", name)
+    : ""
+
+on uniqueGift(f) { output = said(uniqueGiftText(f, f.named ? author : "{{0}}"), [f.name, f.gift, f.price]) }
+
+func giftOfferText(f) =
+    f.expired ? f.byAccount ? l10n("Chat.Service.Offer.ExpiredYou", "{{0}}", "{{1}}", "{{2}}") : l10n("Chat.Service.Offer.ExpiredOther", "{{0}}", "{{1}}", "{{2}}")
+    : f.declined ? f.byAccount ? l10n("Chat.Service.Offer.RejectedYou", "{{0}}", "{{1}}", "{{2}}") : l10n("Chat.Service.Offer.RejectedOther", "{{0}}", "{{1}}", "{{2}}")
+    : f.byAccount ? l10n("Chat.Service.Offer.SentOffer", "{{2}}", "{{0}}", "{{1}}") : l10n("Chat.Service.Offer.ReceivedOffer", "{{0}}", "{{2}}", "{{1}}")
+
+on giftOffer(f) { output = said(giftOfferText(f), [f.peer, f.gift, f.price]) }
+
+on onchainOffer(f) {
+    output = said(f.accepted ? l10n("Chat.ServiceItem.OfferAccepted", "{{0}}", "{{1}}") : l10n("Chat.ServiceItem.OnChainGiftOffer", "{{0}}"), [f.price, f.gift])
+}
+
+func paymentReceiptText(f, titled) =
+    titled
+        ? f.recurringInit ? l10n("Chat.Service.PaymentSentRecurringInit", "{{0}}", "{{1}}", "{{2}}")
+        : f.recurringUsed ? l10n("Chat.Service.PaymentSentRecurringUsed", "{{0}}", "{{1}}", "{{2}}")
+        : l10n("Chat.Service.PaymentSent1", "{{0}}", "{{1}}", "{{2}}")
+    : f.recurringInit ? l10n("Chat.Service.PaymentSentRecurringInitNoTitle", "{{0}}", "{{1}}")
+    : f.recurringUsed ? l10n("Chat.Service.PaymentSentRecurringUsedNoTitle", "{{0}}", "{{1}}")
+    : l10n("Chat.Service.PaymentSent1NoTitle", "{{0}}", "{{1}}")
 
 on paymentSent(f) {
     let invoice = f.invoicePeer != nil && f.hasInvoice
     let recipient = invoice ? f.invoicePeer : f.peer
     output = [
-        "text": recipient != nil ? paymentReceiptText(f, recipient, invoice ? f.title : nil) : nil,
+        "text": recipient != nil ? said(paymentReceiptText(f, invoice && f.title != nil), [f.amount, recipient, f.title]) : nil,
         "linkReceipt": invoice, "embedStars": f.currency == "XTR"
     ]
 }
 
 on refund(f) {
-    output = l10n("Chat.Service.Refund", f.author, f.marker + f.amount)
+    output = said(l10n("Chat.Service.Refund", "{{0}}", "{{1}}"), [f.author, f.marker + f.amount])
 }
 
 func premiumDuration(days) =
@@ -371,18 +420,16 @@ func premiumDuration(days) =
     : days < 360 ? l10nPlural("Timer.Months", floor(days / 30))
     : l10nPlural("Timer.Years", max(1, floor(days / 365)))
 
-
-func giftNotice(byAccount, sender, amount) =
-    byAccount ? l10n("Chat.Service.PremiumGift.SentYou", amount)
-    : l10n("Chat.Service.PremiumGift.Sent", sender, amount)
+func giftNotice(byAccount, name, sender, amount) =
+    said(byAccount ? l10n("Chat.Service.PremiumGift.SentYou", "{{1}}") : l10n("Chat.Service.PremiumGift.Sent", name, "{{1}}"), [sender, amount])
 
 on premiumGift(f) {
     let amount = f.currency == "XTR" ? amounts.starsLabel(f.stars) : f.amount
     let note = f.note != nil && f.note != ""
     output = [
-        "heading": l10n("Gift.Premium.Header", premiumDuration(f.days)),
+        "heading": said(l10n("Gift.Premium.Header", "{{0}}"), [premiumDuration(f.days)]),
         "useNote": note, "info": note ? nil : l10n("Gift.Premium.Text"),
-        "text": giftNotice(f.byAccount, f.author, amount)
+        "text": giftNotice(f.byAccount, author, f.author, amount)
     ]
 }
 
@@ -391,14 +438,14 @@ on currencyGift(f) {
     let heading = ton ? f.cryptoCurrency != nil ? f.cryptoAmount + " " + f.cryptoCurrency : f.amount : amounts.starsLabel(f.stars)
     let sender = f.servicePeer ? l10n("Chat.Service.Premium.Unknown") : f.author
     output = [
-        "heading": heading, "info": ton ? l10n("Chat.Service.TonGift.Info") : l10n("Stars.Gift.ServiceInfo"),
-        "text": giftNotice(f.byAccount, sender, f.amount)
+        "heading": heading, "info": said(ton ? l10n("Chat.Service.TonGift.Info") : l10n("Stars.Gift.ServiceInfo"), []),
+        "text": giftNotice(f.byAccount, f.servicePeer ? "{{0}}" : author, sender, f.amount)
     ]
 }
 
 on giveawayStarted(f) {
-    output = f.stars == nil ? l10n("Chat.Service.GiveawayStarted", f.author)
-        : replace(counts.grouped(l10n("Chat.Service.GiveawayStarted.Stars_other", "{author}", f.stars), f.stars), "{author}", f.author)
+    output = said(f.stars == nil ? l10n("Chat.Service.GiveawayStarted", author)
+        : counts.grouped(l10n("Chat.Service.GiveawayStarted.Stars_other", author, f.stars), f.stars), [f.author])
 }
 
 func groupedPlural(key, n) = counts.grouped(l10nPlural(key, n), n)
@@ -412,33 +459,33 @@ func mixedGiveawayResults(f) {
 }
 
 on giveawayResults(f) {
-    output = f.winners == 0 ? f.stars ? groupedPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
+    output = said(f.winners == 0 ? f.stars ? groupedPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
         : groupedPlural("ChatService.GiveawayResultsNoWinners", f.unclaimed)
         : f.unclaimed > 0 ? mixedGiveawayResults(f)
         : f.stars ? groupedPlural("ChatService.GiveawayResults.Stars", f.winners)
-        : groupedPlural("ChatService.GiveawayResults", f.winners)
+        : groupedPlural("ChatService.GiveawayResults", f.winners), [])
 }
 
 on boostsApplied(f) {
     let countLabel = f.count == 1 ? nil : l10nPlural("Notification.Boost.Times", f.count, str(f.count))
-    output = f.count == 1 ? f.byAccount ? l10n("Notification.Boost.SingleYou") : l10n("Notification.Boost.Single", f.sender)
-        : f.byAccount ? l10n("Notification.Boost.MultipleYou", countLabel) : l10n("Notification.Boost.Multiple", f.sender, countLabel)
+    output = said(f.count == 1 ? f.byAccount ? l10n("Notification.Boost.SingleYou") : l10n("Notification.Boost.Single", author)
+        : f.byAccount ? l10n("Notification.Boost.MultipleYou", countLabel) : l10n("Notification.Boost.Multiple", author, countLabel), [f.sender])
 }
 
 on paidMessage(f) {
     let countLabel = amounts.starsLabel(f.stars)
-    output = f.refund ? f.byAccount ? l10n("Notification.PaidMessageRefundYou", countLabel, f.peer)
-        : l10n("Notification.PaidMessageRefund", f.author, countLabel)
+    output = said(f.refund ? f.byAccount ? l10n("Notification.PaidMessageRefundYou", countLabel, "{{1}}")
+        : l10n("Notification.PaidMessageRefund", author, countLabel)
         : f.byAccount ? l10n("Notification.PaidMessagePriceChangedYou", countLabel)
-        : l10n("Notification.PaidMessagePriceChanged", f.author, countLabel)
+        : l10n("Notification.PaidMessagePriceChanged", author, countLabel), [f.author, f.peer])
 }
 
-on suggestedPostSuccess(f) { output = l10n("Chat.Service.SuggestPost.Success.Received", f.channel, f.amount) }
+on suggestedPostSuccess(f) { output = said(l10n("Chat.Service.SuggestPost.Success.Received", "{{0}}", "{{1}}"), [f.channel, f.amount]) }
 
 on suggestedPostRefund(f) {
-    output = !f.userInitiated ? l10n("Chat.Service.SuggestPost.Refunded.Deleted")
+    output = said(!f.userInitiated ? l10n("Chat.Service.SuggestPost.Refunded.Deleted")
         : f.monoforum && f.canManageLinked ? l10n("Chat.Service.SuggestPost.Refunded.Other")
-        : l10n("Chat.Service.SuggestPost.Refunded.User")
+        : l10n("Chat.Service.SuggestPost.Refunded.User"), [])
 }
 
 func postDate(timestamp) = dates.dateWithoutYear(timestamp)
@@ -470,9 +517,9 @@ func unpaidPostText(f) = f.canManage
 func rejectedPostText(f) {
     let comment = trim(f.comment ?? "")
     return f.incoming
-        ? comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.WithComment", f.peer, comment)
+        ? comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.WithComment", f.peer, "{{2}}")
             : l10n("Chat.Service.SuggestPost.Status.Rejected.Incoming.NoComment", f.peer)
-        : comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.WithComment", comment)
+        : comment != "" ? l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.WithComment", "{{2}}")
             : l10n("Chat.Service.SuggestPost.Status.Rejected.Outgoing.NoComment")
 }
 
@@ -480,38 +527,37 @@ on suggestedPostStatus(f) {
     let title = f.approved ? l10n("Chat.Service.SuggestPost.Status.Title")
         : f.lowBalance ? l10n("Chat.Service.SuggestPost.Status.Rejected.LowBalanceTitle")
         : l10n("Chat.Service.SuggestPost.Status.Rejected.Title")
-    let text = f.approved ? approvedPostText(f) : f.lowBalance ? unpaidPostText(f) : rejectedPostText(f)
-    output = "**" + title + "**" + (text != "" ? "\n\n" + text : "")
+    let named = [...f, "peer": "{{0}}", "amount": f.amount == nil ? nil : "{{1}}"]
+    let text = f.approved ? approvedPostText(named) : f.lowBalance ? unpaidPostText(named) : rejectedPostText(named)
+    output = markdown.filled(title, [], ["base": ["bold": true]]) + (text != "" ? said("\n\n" + text, [f.peer, f.amount, trim(f.comment ?? "")]) : [])
 }
 
 on noPaidMessages(f) {
-    let marker = "￼"
-    let template = f.byAccount ? l10n("Notification.NoPaidMessagesTokenUsedYou", marker) : l10n("Notification.NoPaidMessagesTokenUsed", marker)
-    let index = indexOf(template, marker)
-    output = ["text": replaceServiceToken(template, marker, f.peer),
-        "start": index >= 0 ? utf16(substring(template, 0, index)) : nil,
-        "length": index >= 0 ? utf16(f.peer) : 0]
+    let peer = "[{{0}}](0)"
+    output = said(f.byAccount ? l10n("Notification.NoPaidMessagesTokenUsedYou", peer) : l10n("Notification.NoPaidMessagesTokenUsed", peer), [f.peer])
 }
 
 on walletRequest(f) {
     let declined = floor(f.flags / 8) % 2 != 0
     let accepted = floor(f.flags / 4) % 2 != 0
-    output = declined ? f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFromDeclined", f.dapp) : l10n("Chat.ServiceItem.WalletRequestDeclined")
-        : accepted ? f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFromAccepted", f.dapp) : l10n("Chat.ServiceItem.WalletRequestAccepted")
-        : f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFrom", f.dapp) : l10n("Chat.ServiceItem.WalletRequest")
+    output = said(declined ? f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFromDeclined", "{{0}}") : l10n("Chat.ServiceItem.WalletRequestDeclined")
+        : accepted ? f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFromAccepted", "{{0}}") : l10n("Chat.ServiceItem.WalletRequestAccepted")
+        : f.dapp != nil ? l10n("Chat.ServiceItem.WalletRequestFrom", "{{0}}") : l10n("Chat.ServiceItem.WalletRequest"), [f.dapp])
 }
 
 on gramTransfer(f) {
     let provider = f.incoming && f.provider != nil && f.provider != "" ? f.provider : nil
     let comment = f.comment != nil ? trim(f.comment) : ""
-    let text = provider != nil ? l10n("Chat.ServiceItem.BoughtViaProvider", f.amount, provider)
-        : !f.incoming ? l10n("Chat.ServiceItem.GramTransferYou", f.peer, f.amount)
-        : f.unknown ? l10n("Chat.ServiceItem.GramTransferUnknown", f.amount)
-        : l10n("Chat.ServiceItem.GramTransfer", f.peer, f.amount)
-    output = ["text": text, "provider": provider, "comment": comment != "" ? comment : nil,
+    let peer = "[{{0}}](0)"
+    let amount = "[{{1}}](strong)"
+    let text = provider != nil ? l10n("Chat.ServiceItem.BoughtViaProvider", amount, "[{{2}}](strong)")
+        : !f.incoming ? l10n("Chat.ServiceItem.GramTransferYou", peer, amount)
+        : f.unknown ? l10n("Chat.ServiceItem.GramTransferUnknown", amount)
+        : l10n("Chat.ServiceItem.GramTransfer", peer, amount)
+    output = ["text": said(text, [f.peer, f.amount, provider]), "comment": comment != "" ? comment : nil,
         "name": f.unknown ? l10n("Chat.ServiceItem.UnknownUser") : f.peer]
 }
 
-on gramFiat(f) { output = l10n("Chat.ServiceItem.GramTransferFiat", f.value) }
+on gramFiat(f) { output = said(l10n("Chat.ServiceItem.GramTransferFiat", "{{0}}"), [f.value]) }
 
 VStack {}

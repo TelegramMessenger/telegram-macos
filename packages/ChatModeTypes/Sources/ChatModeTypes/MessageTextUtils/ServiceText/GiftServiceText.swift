@@ -1,3 +1,4 @@
+import LoomApp
 import TelegramCore
 import CurrencyFormat
 
@@ -14,11 +15,10 @@ extension ServiceTextContext {
             }
         case let .starGift(gift, _, _, _, _, _, _, _, _, upgradeStars, _, isPrepaidUpgrade, _, peerId, senderId, _, _, _, upgradeSeparate, auctionAcquired, _, _):
             if let gift = gift.generic {
-                text = genericStarGiftServiceText(
-                    EngineMessage(message), authorName: authorName, accountPeerId: accountPeerId, authoredByAccount: authorId == accountPeerId,
-                    price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade, upgradeSeparate: upgradeSeparate,
-                    auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, style: .preview
-                )
+                text = ChatServicePresentation.plain(ChatServicePresentation.starGift(
+                    EngineMessage(message), authorName: authorName, accountPeerId: accountPeerId, price: gift.price, upgradeStars: upgradeStars, prepaid: isPrepaidUpgrade,
+                    upgradeSeparate: upgradeSeparate, auctionAcquired: auctionAcquired, senderId: senderId, peerId: peerId, chat: false
+                )) ?? ""
             }
         case let .starGiftUnique(gift, isUpgrade, isTransferred, _, _, _, _, isPrepaidUpgrade, _, senderId, _, _, _, _, _, _, _, _, isCrafted, giftText, _, _):
 
@@ -27,120 +27,20 @@ extension ServiceTextContext {
             if case let .unique(gift) = gift {
                 if let giftText, !giftText.isEmpty {
                     text = giftText
-                } else if isCrafted {
-                    text = L.chatService.craftedUniqueCollectible
-                } else if isTransferred {
-                    text = uniqueGiftTransferServiceText(peerName: authorName, authoredByAccount: authorId == accountPeerId)
-                } else if isUpgrade {
-                    text = uniqueGiftUpgradeServiceText(peerName: authorName, authoredByAccount: authorId == accountPeerId, isPrepaid: isPrepaidUpgrade, hasSender: senderId != nil)
+                } else if isCrafted || isTransferred || isUpgrade {
+                    text = ChatServicePresentation.text("uniqueGift", [
+                        "name": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "crafted": .bool(isCrafted), "transferred": .bool(isTransferred),
+                        "upgrade": .bool(isUpgrade && !isTransferred), "prepaid": .bool(isPrepaidUpgrade), "sent": .bool(senderId != nil)
+                    ]) ?? ""
                 } else {
                     text = L.chatList.textUniqueGift(gift.title + " #\(gift.number)")
                 }
             }
-        case let .starGiftPurchaseOfferDeclined(gift, amount, hasExpired):
-            if let gift = gift.unique {
-                let giftString = "\(gift.title) #\(gift.number)"
-                let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-                if hasExpired {
-                    if authorId == accountPeerId {
-                        text = L.chat.serviceOfferExpiredYou(peerName, giftString, amount.fullyFormatted)
-                    } else {
-                        text = L.chat.serviceOfferExpiredOther(peerName, giftString, amount.fullyFormatted)
-                    }
-                } else {
-                    if authorId == accountPeerId {
-                        text = L.chat.serviceOfferRejectedYou(peerName, giftString, amount.fullyFormatted)
-                    } else {
-                        text = L.chat.serviceOfferRejectedOther(peerName, giftString, amount.fullyFormatted)
-                    }
-                }
-            }
-        case let .starGiftPurchaseOffer(gift, amount, _, _, _):
-            if let gift = gift.unique {
-                let giftString = "\(gift.title) #\(gift.number)"
-                let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-                if authorId != accountPeerId {
-                    text = L.chat.serviceOfferReceivedOffer(peerName, amount.fullyFormatted, giftString)
-                } else {
-                    text = L.chat.serviceOfferSentOffer(amount.fullyFormatted, peerName, giftString)
-                }
-            }
+        case .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined:
+            text = ChatServicePresentation.plain(ChatServicePresentation.giftOffer(action, in: message, byAccount: authorId == accountPeerId)) ?? ""
         default:
             break
         }
         return (text, [])
     }
-}
-
-
-public func uniqueGiftTransferServiceText(peerName: String, authoredByAccount: Bool) -> String {
-    return authoredByAccount ? L.notification.starsGiftTransferYou : L.notification.starsGiftTransfer(peerName)
-}
-
-public func uniqueGiftUpgradeServiceText(peerName: String, authoredByAccount: Bool, isPrepaid: Bool, hasSender: Bool) -> String {
-    switch (authoredByAccount, isPrepaid, hasSender) {
-    case (true, true, _): return L.notification.starsGiftUpgradePrepaidYou(peerName)
-    case (true, false, _): return L.notification.starsGiftUpgradeYou(peerName)
-    case (false, true, _): return L.notification.starsGiftUpgradePrepaid(peerName)
-    case (false, false, true): return L.notification.starsGiftUpgradeChannel(peerName)
-    case (false, false, false): return L.notification.starsGiftUpgrade(peerName)
-    }
-}
-
-public enum StarGiftServiceTextStyle {
-    case preview
-    case chat(recipient: EnginePeer?)
-}
-
-public func genericStarGiftServiceText(
-    _ message: EngineMessage, authorName: String, accountPeerId: EnginePeer.Id, authoredByAccount: Bool,
-    price: Int64, upgradeStars: Int64?, prepaid: Bool, upgradeSeparate: Bool,
-    auctionAcquired: Bool, senderId: EnginePeer.Id?, peerId: EnginePeer.Id?, style: StarGiftServiceTextStyle
-) -> String {
-    let finalPrice = price + (upgradeSeparate ? 0 : upgradeStars ?? 0)
-    if authoredByAccount {
-        if message.id.peerId == accountPeerId {
-            return L.notification.starsGiftSelfBought(L.star.listItemCount(Int(finalPrice)))
-        }
-        switch style {
-        case .preview:
-            if prepaid, let upgradeStars {
-                return L.chat.starsGiftUpgradeSent(L.star.listItemCount(Int(upgradeStars)))
-            }
-            return L.chat.starsGiftSentYou(L.star.listItemCount(Int(finalPrice)))
-        case let .chat(recipient):
-            if prepaid, let upgradeStars, let recipient {
-                let giftValue = L.star.listItemCount(Int(upgradeStars))
-                let recipientName = recipient._asPeer().compactDisplayTitle
-                if let senderId, let sender = message.peers[senderId] {
-                    return senderId == accountPeerId
-                        ? L.notification.starsGiftUpgradeToSelf(giftValue, recipientName)
-                        : L.notification.starsGiftUpgradeFromOther(giftValue, recipientName, sender.compactDisplayTitle)
-                }
-                return L.notification.starsGiftUpgradeGeneric(giftValue, recipientName)
-            }
-            return L.chat.serviceStarGiftSentYou(L.star.listItemCount(Int(finalPrice)))
-        }
-    }
-
-    if auctionAcquired {
-        return L.notification.starsGiftSelfAuctionBought(L.star.listItemCount(Int(price)))
-    }
-    if prepaid, let upgradeStars {
-        let stars = L.star.listItemCount(Int(upgradeStars))
-        switch style {
-        case .preview:
-            return L.chat.starsGiftUpgradeSentBy(authorName, stars)
-        case .chat:
-            if let senderId, senderId != accountPeerId, let sender = message.peers[senderId] {
-                return L.chat.starsGiftUpgradeOther(authorName, stars, sender.compactDisplayTitle)
-            }
-            return L.chat.starsGiftUpgradeSelf(authorName, stars)
-        }
-    }
-    let stars = L.star.listItemCount(Int(finalPrice))
-    if let senderId, let sender = message.peers[senderId], let peerId, let recipient = message.peers[peerId] {
-        return L.chat.serviceStarGiftChannelSelt(sender.displayTitle, recipient.displayTitle, stars)
-    }
-    return L.chat.serviceStarGiftSent(authorName, stars)
 }

@@ -12,14 +12,14 @@ extension ChatServiceContent {
     mutating func walletText(_ action: TelegramMediaActionType) {
         switch action {
         case let .walletTonConnectRequest(flags, sessionId, _, _, _, dappName):
-            guard let text = ChatServicePresentation.text("walletRequest", [
+            let request = ChatServicePresentation.resolve("walletRequest", [
                 "flags": .int(Int(flags)), "dapp": dappName.map(Value.string) ?? .null
-            ]) else { return }
-            let _ = composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+            ])
+            append(request)
             let servicePeerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000))
             let messageId = message.id
             if #available(macOS 10.15, *), messageId.namespace == Namespaces.Message.Cloud, messageId.peerId == servicePeerId, message.author?.id == servicePeerId, isIncoming {
-                let link = inAppLink.code(text, { [context] _ in
+                let link = inAppLink.code(ChatServicePresentation.plain(request) ?? "", { [context] _ in
                     let hooks = ChatHistoryUIHooks.walletHooks
                     hooks.withWalletAvailability(context) { [weak context] available in
                         guard let context else { return }
@@ -41,20 +41,9 @@ extension ChatServiceContent {
                 "amount": .string(amountText), "incoming": .bool(isIncoming), "unknown": .bool(isUnknownSender), "peer": .string(peerName),
                 "provider": onrampProviderName.map(Value.string) ?? .null, "comment": comment.map(Value.string) ?? .null
             ])
-            guard let text = plan?["text"]?.asString, let name = plan?["name"]?.asString else { return }
-            let _ = composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-            if let conversationPeer {
-                linkPeer(conversationPeer.id, range: composer.string.nsstring.range(of: peerName))
-            }
-            let amountRange = composer.string.nsstring.range(of: amountText, options: .backwards)
-            if amountRange.location != NSNotFound {
-                composer.setFont(.medium(theme.fontSize), range: amountRange)
-            }
-            if let provider = plan?["provider"]?.asString {
-                let providerRange = composer.string.nsstring.range(of: provider, options: .backwards)
-                if providerRange.location != NSNotFound {
-                    composer.setFont(.medium(theme.fontSize), range: providerRange)
-                }
+            guard let name = plan?["name"]?.asString else { return }
+            append(plan?["text"], people: [message.id.peerId]) { _, range in
+                composer.setFont(.medium(theme.fontSize), range: range)
             }
             let fiatText: String?
             if let fiat = entry.additionalData.walletFiatRate {
@@ -66,8 +55,8 @@ extension ChatServiceContent {
             } else {
                 fiatText = nil
             }
-            if let fiatText, let text = ChatServicePresentation.text("gramFiat", ["value": .string(fiatText)]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+            if let fiatText {
+                append(ChatServicePresentation.resolve("gramFiat", ["value": .string(fiatText)]))
             }
             let pendingAttribute = message.attributes.first { $0 is PendingWalletTransferMessageAttribute } as? PendingWalletTransferMessageAttribute
             self.walletTransferData = WalletTransferData(
