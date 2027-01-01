@@ -51,6 +51,17 @@ fn libreoffice_clipboard_keeps_list_labels_and_levels() {
 }
 
 #[test]
+fn reversed_lists_start_at_their_own_item_count() {
+    let data = b"<ol reversed><li>Third<!-- <li> -->\
+        <ol reversed><li>Inner<li>Last</ol><li hidden>Hidden<li>Second<li value='7'>Reset</ol>\
+        <ol reversed start='4'><li>Four<li>Three</ol>";
+    let expected = b"3. Third\n  2. Inner\n  1. Last\n2. Second\n7. Reset\n4. Four\n3. Three\n";
+    for sanitized in [false, true] {
+        assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, expected);
+    }
+}
+
+#[test]
 fn clipboard_lists_keep_explicit_numbers_and_plain_markers() {
     let data = br#"<ol start="2"><li><p><b>Read the chart</b></p></li><li value="4">Next</li><li hidden>Hidden</li><li style="display:block">Aside</li><li>Last</li></ol><ul><li style="list-style:none">Plain</li><li style="list-style-type:circle">Circle</li></ul>"#;
     let result = html::read(data, true, |_| false).unwrap();

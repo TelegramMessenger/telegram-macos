@@ -65,6 +65,7 @@ pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> 
         tags: Tags::new(bytes, is_sanitized, ask),
         tree: Tree::new(Output::new(limits, bytes.len())),
         count: 0,
+        reversed: None,
     };
     let html = reader.read().and_then(|()| reader.finish()).ok()?;
     let is_accepted = html.runs.len() <= MOST_RUNS && !(is_sanitized && contains(&html.text, OBJECT));
@@ -113,6 +114,7 @@ struct Reader<'a, Ask> {
     tags: Tags<'a, Ask>,
     tree: Tree<'a, 'static>,
     count: usize,
+    reversed: Option<std::collections::BTreeMap<usize, i32>>,
 }
 
 impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
@@ -194,6 +196,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if tag.has(VOID) {
             return Ok(end);
+        }
+        if tag.reversed && tag.ordinal.is_none() {
+            let counts = self.reversed.get_or_insert_with(|| list::reversed_counts(self.bytes, start));
+            tag.ordinal = counts.get(&start).copied();
         }
         tree.open(tag)?;
         Ok(match element {

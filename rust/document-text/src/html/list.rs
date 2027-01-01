@@ -1,3 +1,54 @@
+use std::collections::BTreeMap;
+
+use super::{Element, HIDDEN, MOST_TAGS, Tags, VOID};
+use crate::scan::find_byte;
+
+pub(super) fn reversed_counts(bytes: &[u8], mut cursor: usize) -> BTreeMap<usize, i32> {
+    let mut tags = Tags::new(bytes, false, |_| false);
+    let mut counts = BTreeMap::new();
+    let mut lists = Vec::new();
+    let mut links = Vec::new();
+    let mut remaining = MOST_TAGS;
+    while tags.can_close && remaining > 0 {
+        let Some(start) = find_byte(bytes, cursor, b'<') else { break };
+        if let Some(end) = tags.markup_end(start) {
+            cursor = end;
+            continue;
+        }
+        links.clear();
+        let Some(found) = tags.read(start, &mut links) else {
+            cursor = start + 1;
+            continue;
+        };
+        remaining -= 1;
+        cursor = found.end;
+        let tag = found.tag;
+        if tag.has(HIDDEN) && !found.is_closing && !tag.has(VOID) {
+            cursor = tags.hidden_end(&tag, cursor, &mut links);
+            continue;
+        }
+        match tag.name.element {
+            Element::Ol | Element::Ul if found.is_closing => {
+                lists.pop();
+            }
+            Element::Ol | Element::Ul => {
+                let reversed = tag.reversed && tag.ordinal.is_none();
+                if reversed {
+                    counts.insert(start, 0);
+                }
+                lists.push(reversed.then_some(start));
+            }
+            Element::Li if !found.is_closing && tag.makes_marker && !tag.is_hidden => {
+                if let Some(Some(owner)) = lists.last() {
+                    *counts.entry(*owner).or_default() += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    counts
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum Marker {
     Disc,
