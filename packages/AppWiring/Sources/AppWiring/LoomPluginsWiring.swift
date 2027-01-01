@@ -220,7 +220,7 @@ public enum TelegramLoomPlugins {
             existing(context)?.runtime.contributions(.sidePanel(pluginPeer(peer))).isEmpty == false
         } : nil
         ChatPluginHooks.toggleSidePanel = { context, peer, view, id in
-            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: view.interactionView(id: id, capturesSnapshot: false) ?? view)
+            existing(context)?.toggleSidePanel(pluginPeer(peer), anchor: view.interactionView(id: id) ?? view)
         }
         ChatPluginHooks.inputAccessory = points.contains(.chatInputAccessory) ? { context, peer, prefix in
             existing(context)?.interface.inputAccessory(for: pluginPeer(peer), prefix: prefix).map { (LoomViewSlot($0.view), $0.updatePrefix, $0.isActive, $0.close) }

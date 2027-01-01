@@ -76,7 +76,7 @@ public struct LoomMenuOptions {
     public var blocksParentInput = false, allowsNestedPresentation = false
     public weak var anchor: PlatformHost?
     public var trailingAnchor: CGPoint?
-    public weak var glassSource: LoomView?
+    public weak var glassSource: (any LoomPageView)?
     public var glassAnchor: String?
     public var glassFrame: CGRect?
     public var onShow: (() -> Void)?, onClose: (() -> Void)?
