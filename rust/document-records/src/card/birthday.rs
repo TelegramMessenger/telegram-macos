@@ -23,13 +23,13 @@ fn numbers<const COUNT: usize>(parts: [&str; COUNT]) -> Option<[i64; COUNT]> {
 }
 
 fn date(text: &str) -> Option<(Option<i64>, i64, i64)> {
+    let text = split_once(text, b'T').map_or(text, |(date, _)| date);
     if let Some(rest) = text.strip_prefix("--") {
         let rest = rest.replace('-', "");
         let (month, day) = rest.split_at_checked(2).filter(|_| rest.len() == 4)?;
         let [month, day] = numbers([month, day])?;
         return Some((None, month, day));
     }
-    let text = split_once(text, b'T').map_or(text, |(date, _)| date);
     let sign = ['-', '/'].into_iter().find(|&sign| text.contains(sign));
     let parts = match sign {
         Some(sign) => {
