@@ -605,12 +605,12 @@ test "list paging, native file drops and menu actions retain their target" {
 }
 
 test "forum rail avatars stay in the exposed column and topics retain individual actions" {
-    set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatTopicRowHeight": 68, "chatTopicIcon": 22, "chatTopicTextLeading": 44])
+    set(tokens: ["forumRailWidth": 76, "chatRowHeight": 62, "chatRowAvatar": 46, "chatTopicRowHeight": 54, "chatTopicIcon": 20, "chatTopicTextLeading": 39])
     set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
-    expect(element("avatar-rail").frame.x == 12 && element("avatar-rail").frame.width == 51)
-    expect(element("rail").frame.height == 68)
+    expect(element("avatar-rail").frame.x == 15 && element("avatar-rail").frame.width == 46)
+    expect(element("rail").frame.height == 62)
     set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
-    expect(element("topic").frame.height == 68)
+    expect(element("topic").frame.height == 54)
     expect(topicDate(["topicYMD": [2026, 3, 2]], "3/2/26") == "02/03/26")
     expect(topicDate(["topicYMD": [2026, 3, 2]], "Tue") == "Tue")
     tap("topic")

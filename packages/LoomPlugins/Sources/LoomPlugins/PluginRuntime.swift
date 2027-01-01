@@ -1702,7 +1702,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             self.writeConfirmer = confirmer
             libraries = libraries.merged(with: TelegramReadLibrary.make(
                 backend: PluginReadBackend(self, owner: owner), writeBackend: owner?.writeBackend(), confirmer: confirmer,
-                eventBus: nil, sharedHub: nil, memoryTracker: tracker, journal: owner?.writeJournal ?? TelegramWriteJournal(),
+                memoryTracker: tracker, journal: owner?.writeJournal ?? TelegramWriteJournal(),
                 pluginId: id, pluginName: manifest.name, isBackground: context.point.background,
                 isPeerVisible: { [weak self] peerId in self?.canSeePeer(peerId.string) ?? false },
                 scheduledMutePolicy: { [weak self] peerId, operation, until in
@@ -1767,7 +1767,7 @@ private final class PluginWriteConfirmer: TelegramWriteConfirmer {
     }
 }
 
-private final class PluginSharedUpstreamBackend: TelegramIncrementalBackend {
+private final class PluginSharedUpstreamBackend: TelegramReadBackend {
     private weak var owner: LoomPluginRuntime?
 
     init(owner: LoomPluginRuntime) {
@@ -1783,24 +1783,9 @@ private final class PluginSharedUpstreamBackend: TelegramIncrementalBackend {
         }
         return backend.start(source, arguments: arguments, emit: emit, complete: complete)
     }
-
-    func startIncremental(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-                          emitSnapshot: @escaping (Value) -> Void,
-                          emitDelta: @escaping (TelegramListDelta) -> Void,
-                          complete: @escaping () -> Void) -> () -> Void {
-        guard let backend = owner?.backend() else {
-            emitSnapshot(.null)
-            complete()
-            return {}
-        }
-        if let incremental = backend as? TelegramIncrementalBackend {
-            return incremental.startIncremental(source, arguments: arguments, emitSnapshot: emitSnapshot, emitDelta: emitDelta, complete: complete)
-        }
-        return backend.start(source, arguments: arguments, emit: emitSnapshot, complete: complete)
-    }
 }
 
-private final class PluginReadBackend: TelegramIncrementalBackend {
+private final class PluginReadBackend: TelegramReadBackend {
     weak var session: LoomPluginSession?
     weak var owner: LoomPluginRuntime?
 
@@ -1811,25 +1796,18 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
 
     func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void,
                complete: @escaping () -> Void) -> () -> Void {
-        startIncremental(source, arguments: arguments, emitSnapshot: emit, emitDelta: { _ in }, complete: complete)
-    }
-
-    func startIncremental(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-                          emitSnapshot: @escaping (Value) -> Void,
-                          emitDelta: @escaping (TelegramListDelta) -> Void,
-                          complete: @escaping () -> Void) -> () -> Void {
-        func empty() -> () -> Void { emitSnapshot(.null); complete(); return {} }
+        func empty() -> () -> Void { emit(.null); complete(); return {} }
         func deliver(_ value: Value, session: LoomPluginSession?, grant: String, emitNull: Bool, end token: UUID? = nil) {
             onMain { [weak session] in
                 guard let session, session.allows(grant) else { return }
                 guard LoomRuntimeLimits.fitsValueBudget([value], maximum: LoomPluginSession.maxTelegramResponseBytes) else {
                     session.dropOversized(source.rawValue)
-                    if emitNull { emitSnapshot(.null) }
+                    if emitNull { emit(.null) }
                     session.endRead(token)
                     return
                 }
-                if let filtered = Self.visible(value, canSeePeer: session.canSeePeer) { emitSnapshot(filtered) }
-                else if emitNull { emitSnapshot(.null) }
+                if let filtered = Self.visible(value, canSeePeer: session.canSeePeer) { emit(filtered) }
+                else if emitNull { emit(.null) }
                 session.endRead(token)
             }
         }
@@ -1850,7 +1828,7 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
                                 peerId: fields["peerId"]?.asString.flatMap(TelegramReadPeerID.init), payload: value,
                                 metadata: TelegramEventMetadata(folder: fields["folder"]?.asString)
                             ))
-                        }, onDelta: { _ in }, onComplete: {}
+                        }, onComplete: {}
                     )
                 } : nil
             return owner.eventBus.subscribe(
@@ -1864,17 +1842,11 @@ private final class PluginReadBackend: TelegramIncrementalBackend {
         let deliverSnapshot: (Value) -> Void = { [weak session] value in
             deliver(value, session: session, grant: grant, emitNull: true, end: token)
         }
-        let deliverDelta: (TelegramListDelta) -> Void = { [weak session] delta in
-            onMain { [weak session] in
-                guard let session, session.allows(grant), let snapshot = delta.fallbackSnapshot else { return }
-                deliverSnapshot(snapshot())
-            }
-        }
         let finish: () -> Void = { [weak session] in onMain { complete(); session?.endRead(token) } }
         let cancel = source.isLive
             ? owner.sharedHub.subscribe(source: source, rawArgs: arguments.rawValues, arguments: arguments,
                                         visibilityScope: "v\(owner.privacyGeneration)", backend: owner.sharedUpstream,
-                                        onSnapshot: deliverSnapshot, onDelta: deliverDelta, onComplete: finish)
+                                        onSnapshot: deliverSnapshot, onComplete: finish)
             : backend.start(source, arguments: arguments, emit: deliverSnapshot, complete: finish)
         return { [weak session] in cancel(); session?.endRead(token) }
     }

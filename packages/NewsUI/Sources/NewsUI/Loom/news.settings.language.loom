@@ -71,7 +71,7 @@ func found() {
 on key(name, modifiers, repeated) {
     let hit = searchField.pressResult(name, modifiers, repeated, map(slice(found(), 0, 150), "id"), mark, query)
     if hit == nil {
-        ui.pass()
+        if name == "escape" && query != "" { query = "" } else { ui.pass() }
     } else if hit.open != nil {
         emit("open", hit.open)
     } else if hit.mark != nil {

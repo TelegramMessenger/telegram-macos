@@ -89,7 +89,7 @@ public enum LoomAppDataAIAssistant {
         return LocalAgentCustomAgent(id: id, name: name, instructions: f["instructions"]?.asString ?? "", speed: f["speed"]?.asString ?? "auto", created: f["created"]?.asDouble.map { Date(timeIntervalSince1970: $0) }, avatar: f["avatar"].flatMap(avatarFrom), role: f["role"]?.asString ?? "", routines: f["routines"]?.asInt ?? 0)
     }
     static func chatIds(_ v: Value) -> [Int64]? { v.asList?.compactMap { if case let .record(f) = $0 { return f["id"]?.asInt.map(Int64.init) }; return $0.asInt.map(Int64.init) } }
-    static func routineValue(_ r: LocalAgentRoutine) -> Value {
+    public static func routineValue(_ r: LocalAgentRoutine) -> Value {
         switch r {
         case let .automation(a): return .record(["kind": .string(a.kind.rawValue), "id": .int(a.id), "title": .string(a.title), "instructions": .string(a.instructions), "everyMinutes": .int(a.everyMinutes), "paused": .bool(a.paused), "nextRun": a.nextRun.map { .double($0.timeIntervalSince1970) } ?? .null, "lastResult": a.lastResult.map(Value.string) ?? .null, "chatKey": .string(a.chatKey), "agent": a.agent.map(Value.int) ?? .null])
         case let .hook(h): return .record(["kind": .string("hook"), "id": .int(h.id), "event": .string(h.event), "title": .string(h.title), "instructions": .string(h.instructions), "chats": h.chats.map { .list($0.map { .int(Int($0)) }) } ?? .null, "paused": .bool(h.paused), "runs": .int(h.runs), "agent": h.agent.map(Value.int) ?? .null, "lastRun": h.lastRun.map { .double($0.timeIntervalSince1970) } ?? .null])

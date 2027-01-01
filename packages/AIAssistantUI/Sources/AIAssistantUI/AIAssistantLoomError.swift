@@ -1,17 +1,7 @@
 import Foundation
 import LocalAgent
 import LoomApp
-
-extension LocalAgentError {
-    var loomValue: Value {
-        switch self {
-        case .unavailable: return .record(["kind": .string("unavailable")])
-        case .stopped: return .record(["kind": .string("stopped")])
-        case let .transport(message): return .record(["kind": .string("transport"), "message": .string(message)])
-        case let .agent(message): return .record(["kind": .string("agent"), "message": .string(message)])
-        }
-    }
-}
+import TelegramCoreBackend
 
 extension LocalAgentTask {
     var loomValue: Value {
@@ -30,28 +20,12 @@ extension LocalAgentAutomation {
 }
 
 extension LocalAgentRoutine {
-    static func chatIds(_ value: Value) -> [Int64]? {
-        value.asList?.compactMap { if case let .record(f) = $0 { return f["id"]?.asInt.map(Int64.init) }; return $0.asInt.map(Int64.init) }
-    }
     func loomState(titles: [Int64: String]) -> [String: Value] {
-        var state: [String: Value] = ["routine": loomValue, "name": .string(title)]
+        var state: [String: Value] = ["routine": LoomAppDataAIAssistant.routineValue(self), "name": .string(title)]
         switch self {
         case let .automation(a): state["instructions"] = .string(a.instructions); state["everyMinutes"] = .int(a.everyMinutes); state["nextRun"] = .double(a.nextRun?.timeIntervalSince1970 ?? 0)
         case let .hook(h): state["instructions"] = .string(h.instructions); state["chats"] = .list((h.chats ?? []).map { .record(["id": .int(Int($0)), "title": .string(titles[$0] ?? "")]) })
         }
         return state
-    }
-    var loomValue: Value {
-        switch self {
-        case let .automation(a): return .record(["kind": .string(a.kind.rawValue), "id": .int(a.id), "title": .string(a.title), "instructions": .string(a.instructions), "everyMinutes": .int(a.everyMinutes), "paused": .bool(a.paused), "nextRun": a.nextRun.map { .double($0.timeIntervalSince1970) } ?? .null, "lastResult": a.lastResult.map(Value.string) ?? .null, "chatKey": .string(a.chatKey), "agent": a.agent.map(Value.int) ?? .null])
-        case let .hook(h): return .record(["kind": .string("hook"), "id": .int(h.id), "event": .string(h.event), "title": .string(h.title), "instructions": .string(h.instructions), "chats": h.chats.map { .list($0.map { .int(Int($0)) }) } ?? .null, "paused": .bool(h.paused), "runs": .int(h.runs), "agent": h.agent.map(Value.int) ?? .null, "lastRun": h.lastRun.map { .double($0.timeIntervalSince1970) } ?? .null])
-        }
-    }
-    init?(loom value: Value) {
-        guard case let .record(f) = value, let id = f["id"]?.asInt, let kind = f["kind"]?.asString else { return nil }
-        let agent = f["agent"]?.asInt, date: (String) -> Date? = { f[$0]?.asDouble.map { Date(timeIntervalSince1970: $0) } }
-        if kind == "hook" { self = .hook(LocalAgentHook(id: id, event: f["event"]?.asString ?? "", title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", chats: Self.chatIds(f["chats"] ?? .null), paused: f["paused"]?.isTruthy ?? false, runs: f["runs"]?.asInt ?? 0, agent: agent, lastRun: date("lastRun"))) }
-        else if let kind = LocalAgentAutomation.Kind(rawValue: kind) { self = .automation(LocalAgentAutomation(id: id, kind: kind, title: f["title"]?.asString ?? "", instructions: f["instructions"]?.asString ?? "", everyMinutes: f["everyMinutes"]?.asInt ?? 0, paused: f["paused"]?.isTruthy ?? false, nextRun: date("nextRun"), lastResult: f["lastResult"]?.asString, chatKey: f["chatKey"]?.asString ?? "", agent: agent)) }
-        else { return nil }
     }
 }

@@ -4,6 +4,7 @@ pub(crate) use records::write_packed_message;
 
 use super::{Input, MAX_MESSAGE, MAX_PAGE, allowed};
 use crate::{Marks, Template, escape, userpic};
+use std::collections::HashMap;
 use std::fmt::Write;
 use telegram_characters::{is_same, joins_the_next};
 
@@ -523,8 +524,29 @@ pub fn chat_media(data: &[u8]) -> Option<Vec<u8>> {
     input.0.is_empty().then_some(out)
 }
 
+struct StreamPlacement<'a> {
+    stream: &'a ChatStream,
+    author: Option<i64>,
+    timestamp: i32,
+    day: &'a str,
+    starts_group: bool,
+}
+
+struct Rendered<'a> {
+    bytes: Vec<u8>,
+    id: i32,
+    bot: Option<&'a str>,
+}
+
 pub fn chat_message(data: &[u8], page: u64, joined: bool) -> Option<Vec<u8>> {
-    if data.len() > MAX_PAGE {
+    Some(render_chat_message(data, page, joined, None)?.bytes)
+}
+
+fn render_chat_message<'a>(
+    data: &'a [u8], page: u64, mut joined: bool, stream: Option<StreamPlacement<'_>>,
+) -> Option<Rendered<'a>> {
+    let extra = stream.as_ref().map_or(0, |s| s.day.len() + 2);
+    if data.len().checked_add(extra)? > MAX_PAGE {
         return None;
     }
     let mut input = Input(data);
@@ -538,6 +560,21 @@ pub fn chat_message(data: &[u8], page: u64, joined: bool) -> Option<Vec<u8>> {
     let edited = input.optional()?;
     let bot = input.optional()?;
     let forwarded = input.optional()?;
+    let date_title;
+    let date = if let Some(s) = &stream {
+        let same_bot = match (s.stream.bot.as_deref(), bot) {
+            (Some(a), Some(b)) => is_same(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        joined = !s.starts_group && s.author.is_some() && s.author == s.stream.author && same_bot
+            && i64::from(s.timestamp) - i64::from(s.stream.timestamp) < 15 * 60;
+        date_title = format!("{}, {date}", s.day);
+        if date_title.len() > MAX_MESSAGE { return None; }
+        &date_title
+    } else {
+        date
+    };
     let mut body = Vec::new();
     let mut photo = Vec::new();
     if !joined {
@@ -568,7 +605,13 @@ pub fn chat_message(data: &[u8], page: u64, joined: bool) -> Option<Vec<u8>> {
         1 => body.extend_from_slice(b"<div class=\"reply_to details\">In reply to a message in another chat</div>\n"),
         2 => {
             let reply = input.int()?;
-            let other = u64::from(u32::from_le_bytes(input.take()?));
+            let other = if let Some(s) = &stream {
+                // In the Swift writer the current id was entered before resolving replies.
+                if data.len().checked_add(extra)?.checked_add(4)? > MAX_PAGE { return None; }
+                if reply == id { page } else { s.stream.pages.get(&reply).copied().map(u64::from).unwrap_or(page) }
+            } else {
+                u64::from(u32::from_le_bytes(input.take()?))
+            };
             let attrs = if other != page {
                 format!("href=\"{}#go_to_message{reply}\"", page_name(other))
             } else {
@@ -627,5 +670,92 @@ pub fn chat_message(data: &[u8], page: u64, joined: bool) -> Option<Vec<u8>> {
         "body" => out.extend_from_slice(&body),
         _ => {}
     });
-    Some(out)
+    Some(Rendered { bytes: out, id, bot })
+}
+
+// A single exported chat, with page-local grouping and a cross-page reply index.
+// File handles and localized date formatting remain in the host.
+pub struct ChatStream {
+    header: Vec<u8>,
+    limit: u64,
+    page: u32,
+    count: u64,
+    pages: HashMap<i32, u32>,
+    day: String,
+    author: Option<i64>,
+    bot: Option<String>,
+    timestamp: i32,
+}
+
+impl ChatStream {
+    pub fn open(data: &[u8]) -> Option<Self> {
+        let mut input = Input(data);
+        let limit = u64::from_le_bytes(input.take()?).max(1);
+        // Same fields and acceptance as run_chat's original header operation.
+        let title = input.text()?;
+        let avatar = if input.bit()? { Some(input.text()?) } else { None };
+        let color = input.long()?;
+        let initials = input.text()?;
+        let subtitle = if input.bit()? { Some(input.text()?) } else { None };
+        if !input.0.is_empty() { return None; }
+        Some(Self {
+            header: chat_header(title, avatar, color, initials, subtitle),
+            limit, page: 0, count: 0, pages: HashMap::new(), day: String::new(),
+            author: None, bot: None, timestamp: 0,
+        })
+    }
+
+    pub fn step(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        let mut input = Input(data);
+        let op = input.tag()?;
+        match op {
+            0 => return input.0.is_empty().then(|| self.header.clone()),
+            3 => return input.0.is_empty().then(|| chat_footer(u64::from(self.page), false)),
+            1 | 2 => {},
+            _ => return None,
+        }
+        let timestamp = input.int()?;
+        let day = input.text()?;
+        let rollover = self.count >= self.limit;
+        let page = if rollover { self.page.checked_add(1)? } else { self.page };
+        let old_day = if rollover { "" } else { &self.day };
+        let new_day = !is_same(old_day, day);
+        let effective_day = if new_day { day } else { old_day };
+        let (row, id, author, bot) = if op == 1 {
+            let id = if input.bit()? { Some(input.int()?) } else { None };
+            let html = input.text()?;
+            if !input.0.is_empty() { return None; }
+            (chat_service(id, html), id, None, self.bot.clone())
+        } else {
+            let author = input.optional_long()?;
+            let result = render_chat_message(input.0, u64::from(page), false, Some(StreamPlacement {
+                stream: self, author, timestamp, day: effective_day, starts_group: rollover || new_day,
+            }))?;
+            (result.bytes, Some(result.id), author, result.bot.map(str::to_owned))
+        };
+
+        // Normal rows are raw HTML. Only a rollover has a NUL frame prefix,
+        // followed by the new page index and the old page's footer.
+        let mut out = Vec::new();
+        if rollover {
+            out.push(0);
+            let footer = chat_footer(u64::from(self.page), true);
+            out.extend(page.to_le_bytes());
+            out.extend(u32::try_from(footer.len()).ok()?.to_le_bytes());
+            out.extend(footer);
+            out.extend(&self.header);
+        }
+        if new_day {
+            service(None, &escaped(day), &mut out);
+        }
+        let out = if out.is_empty() { row } else { out.extend(row); out };
+        self.page = page;
+        self.count = if rollover { 1 } else { self.count.checked_add(1)? };
+        if rollover || new_day { self.day = effective_day.to_owned(); }
+        if let Some(id) = id { self.pages.insert(id, page); }
+        self.author = author;
+        self.bot = bot;
+        self.timestamp = timestamp;
+        Some(out)
+    }
 }

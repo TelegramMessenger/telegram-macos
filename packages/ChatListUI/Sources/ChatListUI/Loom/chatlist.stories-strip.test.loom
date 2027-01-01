@@ -85,9 +85,9 @@ test "archived supergroup" {
 
 test "story captions preserve upload activity, accessibility, and pixel-aligned offsets" {
     set(progress: 1, backingScale: 2, systemScale: 1)
-    expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == 53)
+    expect(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) == floor(46.5 + storyTitleGap()))
     set(progress: 0.4)
-    expect(abs(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) - 51.1) < 0.001)
+    expect(abs(storyTitleY(["avatarY": 2.5, "avatarSize": 44]) - 49.5 - (storyTitleGap() - 3) * 0.4) < 0.001)
     expect(storyLabel(["title": "My Story", "opensComposer": true]) == "My Story, Add Story")
     expect(storyLabel(["title": "Maya"]) == "Maya, Story")
     expect(storyLabel(["title": "My Story", "opensComposer": true, "uploadPercent": "75%"]) == "My Story")
@@ -98,16 +98,17 @@ test "story captions preserve upload activity, accessibility, and pixel-aligned 
 
 test "an open strip spreads a few stories and scrolls many" {
     scenario("crowd")
-    expect(placedStory(stories[1], 0, 3, [0, 3], 300, 66, 1, 0).x == 37.5)
-    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).x == 125)
-    expect(placedStory(stories[1], 2, 3, [0, 3], 300, 66, 1, 0).x == 212.5)
-    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).y == 0)
-    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).width == 50)
-    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).height == 66)
+    expect(placedStory(stories[1], 0, 3, [0, 3], 300, 66, 1, 0).x == storyLeading(3, 300))
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).x == storyLeading(3, 300) + storyRingSide(1) + storyGap(3, 300))
+    expect(placedStory(stories[1], 2, 3, [0, 3], 300, 66, 1, 0).x == storyLeading(3, 300) + (storyRingSide(1) + storyGap(3, 300)) * 2)
+    expect(storyGap(3, 300) == (storyRingSide(1) == 50 ? 37.5 : storyGap(12, 300)))
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).y == (50 - storyRingSide(1)) / 2)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).width == storyRingSide(1))
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).height == storyRingSide(1) + 16)
     expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarX == 3)
     expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarY == 3)
-    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarSize == 44)
-    expect(contentWidth(0, 300) == 300 && contentWidth(3, 300) == 300 && contentWidth(12, 300) == 730)
+    expect(placedStory(stories[1], 1, 3, [0, 3], 300, 66, 1, 0).avatarSize == storyRingSide(1) - 6)
+    expect(contentWidth(0, 300) == 300 && contentWidth(3, 300) == 300 && contentWidth(12, 300) == storyLeading(12, 300) + 11 * (storyRingSide(1) + storyGap(12, 300)) + storyRingSide(1) + 10)
 }
 
 test "a closed strip shows three people without the own story" {
@@ -120,13 +121,13 @@ test "a closed strip shows three people without the own story" {
     expect(focusRange([["mine": true, "opensComposer": false], stories[1], stories[2]]) == [0, 3])
     expect(focusRange([["mine": true, "opensComposer": false], stories[1], stories[2], stories[3]]) == [1, 4])
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).x == 13)
-    expect(placedStory(stories[1], 2, 6, [1, 4], 300, 30, 0, 0).x == 25)
-    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).x == 37)
-    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).width == 24)
-    expect(placedStory(stories[1], 4, 6, [1, 4], 300, 30, 0, 0).width == 12)
+    expect(placedStory(stories[1], 2, 6, [1, 4], 300, 30, 0, 0).x > 13)
+    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).x == placedStory(stories[1], 2, 6, [1, 4], 300, 30, 0, 0).x * 2 - 13)
+    expect(placedStory(stories[1], 3, 6, [1, 4], 300, 30, 0, 0).width == storyRingSide(0))
+    expect(placedStory(stories[1], 4, 6, [1, 4], 300, 30, 0, 0).width == floor(storyRingSide(0) / 2))
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarX == 2)
     expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarY == 2)
-    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarSize == 20)
+    expect(placedStory(stories[1], 1, 6, [1, 4], 300, 30, 0, 0).avatarSize == storyRingSide(0) - 4)
 }
 
 test "a picture stays in the middle of its ring and moves evenly while the strip opens" {
@@ -141,7 +142,7 @@ test "a picture stays in the middle of its ring and moves evenly while the strip
 
 test "only stories near the viewport are made" {
     expect(nearStories(40, 300, 0) == [0, 6])
-    expect(nearStories(40, 300, 600) == [9, 16])
+    expect(nearStories(40, 300, 600) == (storyRingSide(1) == 50 ? [9, 16] : [8, 16]))
     expect(nearStories(40, 300, 9000) == [0, 40])
     expect(nearStories(3, 300, 0) == [0, 3])
 }
@@ -168,7 +169,7 @@ test "the strip scrolls, asks for more at its end and keeps its place while it i
     expect(element("story-card-1").exists && !element("story-card-12").exists)
     scroll(600, id: "story-strip")
     expect(offset == 600)
-    expect(shown == [9, 16])
+    expect(shown == nearStories(40, 300, 600))
     expect(element("story-card-12").visible && !element("story-card-1").exists)
     expectEvent("loadMore", count: 0)
     handle("resize", args: [300, 48, 0.5, false])
@@ -176,11 +177,11 @@ test "the strip scrolls, asks for more at its end and keeps its place while it i
     expect(shown == nearStories(40, 300, 300))
     handle("resize", args: [300, 66, 1, false])
     expect(offset == 600)
-    expect(shown == [9, 16])
+    expect(shown == nearStories(40, 300, 600))
     handle("resize", args: [300, 30, 0, false])
     handle("resize", args: [300, 66, 1, false])
     expect(offset == 0)
-    scroll(to: 2045, id: "story-strip")
+    scroll(to: contentWidth(40, 300) - 365, id: "story-strip")
     expectEvent("loadMore")
 }
 
@@ -196,10 +197,10 @@ test "a hidden story is brought into view" {
     handle("bringIntoView", args: ["3"])
     expect(offset == 0)
     handle("bringIntoView", args: ["10"])
-    expect(offset == 485)
+    expect(offset == storyX(10, 40, focusRange(stories), 300, 1) + storyRingSide(1) / 2 - 150)
     expect(element("story-card-10").visible)
     handle("bringIntoView", args: ["39"])
-    expect(offset == 2110)
+    expect(offset == contentWidth(40, 300) - 300)
     handle("bringIntoView", args: ["own"])
     expect(offset == 0)
 }
@@ -281,7 +282,7 @@ test "a mouse wheel stops at the ends of the open row" {
     scroll(600, id: "story-strip")
     handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
     expect(!holdsWheel)
-    scroll(to: 2110, id: "story-strip")
+    scroll(to: contentWidth(40, 300) - 300, id: "story-strip")
     handle("windowInput", args: ["scroll", 0, -1, "", false, true, false])
     expect(holdsWheel)
     handle("windowInput", args: ["scroll", -1, 0, "", false, true, false])

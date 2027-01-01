@@ -12,7 +12,7 @@ final class AIDuckRigStore {
     static let stillsChanged = Notification.Name("AIDuckRigStoreStillsChanged")
     static let stillSide = 256
 
-    private var available = false
+    private(set) var isAvailable = false
     private var settledStamp: String?
     private var loadingStamp: String?
     private var waiting: [() -> Void] = []
@@ -25,12 +25,8 @@ final class AIDuckRigStore {
     private var probing = false
     private(set) var generation = 0
 
-    var isAvailable: Bool {
-        return available
-    }
-
     var isDrawing: Bool {
-        return available && drawing
+        return isAvailable && drawing
     }
 
     func note(_ event: AIDuckRemote.Event) {
@@ -63,7 +59,7 @@ final class AIDuckRigStore {
     }
 
     func probe(_ style: AIDuckStyle) {
-        guard available, !drawing, !probing, let name = AIDuckRigStore.poseName(clip: AIDuckPose.rest.key(style)) else {
+        guard isAvailable, !drawing, !probing, let name = AIDuckRigStore.poseName(clip: AIDuckPose.rest.key(style)) else {
             return
         }
         probing = true
@@ -138,7 +134,7 @@ final class AIDuckRigStore {
     }
 
     private func finish(_ stamp: String, _ supported: Bool) {
-        available = supported
+        isAvailable = supported
         settledStamp = stamp
         loadingStamp = nil
         generation += 1
@@ -179,7 +175,7 @@ final class AIDuckRigStore {
         if let image = stills[key] {
             return image
         }
-        guard available, let name = AIDuckRigStore.poseName(clip: key) else {
+        guard isAvailable, let name = AIDuckRigStore.poseName(clip: key) else {
             return nil
         }
         if stillInFlight != key, !wantedStills.contains(where: { $0.key == key }) {

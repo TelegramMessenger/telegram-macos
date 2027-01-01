@@ -14,7 +14,7 @@ state ranked = nil from telegram.search.ranked(query: "release", count: 20)
 state tree = nil from telegram.messages.threadTree(peerId: peerId, rootMessageId: "message:2:42:0:7", maxDepth: 4, maxNodes: 100)
 ```
 
-This inventory covers explicitly public functions in the authorized and unauthorized engine façades, plus Round 3 event streams, app-confirmed write operations, off-main power queries, shared subscriptions, and incremental list updates (**247 functions total: 216 sources + 31 confirmed async writes**). The checked-in inventory uses the TelegramEngine sources pinned by this repository's `submodules/telegram-ios` gitlink.
+This inventory covers explicitly public functions in the authorized and unauthorized engine façades, plus Round 3 event streams, app-confirmed write operations, off-main power queries and shared subscriptions (**247 functions total: 216 sources + 31 confirmed async writes**). The checked-in inventory uses the TelegramEngine sources pinned by this repository's `submodules/telegram-ios` gitlink.
 
 The classification is conservative. Every read and event source is strictly read-only and non-sensitive; every write operation (`telegram.write.*`) requires explicit user approval in an app-rendered confirmation sheet (`trust: .app`) and a write permission (`messages.write`, `chats.write`, `contacts.write` or a narrower grant such as `drafts.write`, `messages.markRead` or `chats.mute`). Plugins remain untrusted `.loom` source only (no external `.loomb` bytecode), and nothing reaches native code, local files, or processes. Secret-chat peers and message namespaces, phone numbers, raw media bytes, file paths, access hashes, wallet/TON keys, payment forms, billing credentials, and gift ownership blockchain addresses are never exposed. Message text remains gated behind `messages.read` (never leaked into `chats.read`). Statistics endpoints (`stats.read`) are gated on `CachedChannelData.flags.contains(.canViewStats)` before constructing any stats context.
 
@@ -24,7 +24,7 @@ The classification is conservative. Every read and event source is strictly read
 
 | Protocol | Serves | TelegramCore implementation (`packages/TelegramCoreBackend`) |
 |---|---|---|
-| `TelegramReadBackend`, `TelegramIncrementalBackend` | `telegram.*` reads and events for add-ons, gated by read permissions | `LoomTelegramEngineReadBackend` (`LoomTelegramReadBackend*.swift`, the generated switch included) |
+| `TelegramReadBackend` | `telegram.*` reads and events for add-ons, gated by read permissions | `LoomTelegramEngineReadBackend` (`LoomTelegramReadBackend*.swift`, the generated switch included) |
 | `TelegramWriteBackend` | `telegram.write.*`, each confirmed by the user through `TelegramWriteConfirmer` before it runs | `LoomTelegramEngineWriteBackend` |
 | `LoomAppDataBackend` | the first-party screen layer: `account.*`, `peers.*`, `chats.*`, `contacts.*`, `messages.get`, `settings.*`, `app.*` reads, actions and writes ([app-data.md](../screens/app-data.md)), at `app` trust only | `LoomAppDataAccountBackend`, `LoomAppDataAppBackend` |
 
@@ -603,8 +603,7 @@ Write safety guarantees:
 
 ### Performance architecture
 
-- **Shared subscription hub (`TelegramSharedSubscriptionHub`)**: deduplicates identical live `(source, rawArgs, visibilityScope)` subscriptions across plugins and screens (`upstreamStartCount == 1` for N subscribers), replays the latest snapshot to late joiners via lazy delta materialization (avoiding O(N) CoW copies on active streams), and disposes upstream when the last subscriber cancels.
-- **Direct incremental keyed list ops (`LoomCall.applyListOps` / `TelegramIncrementalBackend`)**: delivers `.insert`, `.patch`, `.update`, `.remove`, `.move` `[LoomListOp]` deltas directly into `LoomRuntime.applyListOps` for trusted app documents. Plugin sessions use filtered, size-checked snapshots.
+- **Shared subscription hub (`TelegramSharedSubscriptionHub`)**: deduplicates identical live `(source, rawArgs, visibilityScope)` subscriptions across plugins and screens (`upstreamStartCount == 1` for N subscribers), replays the latest snapshot to late joiners, and disposes upstream when the last subscriber cancels.
 - **Per-plugin memory caps (`TelegramPluginMemoryTracker` + `TelegramValueSizer`)**: early-abort bounded byte estimation enforcing both `maxPayloadBytes` (256 KiB per emission) and `maxRetainedBytes` (512 KiB per plugin session), failing with `ERR_MEMORY_CAP_EXCEEDED` and quarantining misbehaving plugins.
 
 ### Developer ergonomics
@@ -638,13 +637,8 @@ Measured on Round 3 (`LoomTelegramAPITests` + `LoomTelegramRound3Tests`, 220 fun
 | Library registration (220 functions, cold) | 1.010 ms | 0.470 ms |
 | Library registration (warm mean ×1,000) | 0.082 ms | 0.054 ms |
 | 10k-message live view: full-snapshot append 1 | 0.928 ms / 9.51M insns | 0.590 ms / 2.49M insns |
-| 10k-message live view: incremental `LoomListOp` `.insert` (steady) | 0.445 ms / 6.24M insns | 0.222 ms / 2.18M insns |
 | 10k-message live view: full-snapshot edit 1 | 0.520 ms / 6.47M insns | 0.391 ms / 2.47M insns |
-| 10k-message live view: incremental `LoomListOp` `.patch` | **0.181 ms / 1.43M insns** | **0.097 ms / 0.37M insns** |
 | 10k-message live view: full-snapshot delete 1 | 0.504 ms / 7.61M insns | 0.170 ms / 1.66M insns |
-| 10k-message live view: incremental `LoomListOp` `.remove` | 0.348 ms / 5.20M insns | 0.157 ms / 1.82M insns |
-| 10k-message live view: incremental `LoomListOp` `.move` | 0.212 ms / 3.59M insns | 0.127 ms / 1.69M insns |
-| `phys_footprint` delta across 5 incremental ops on 10k view | +480.0 KB | +480.0 KB |
 | Shared hub dedupe (10 plugins on identical live query) | 1 upstream (`dedupeHits = 9`) | 1 upstream (`dedupeHits = 9`) |
 | Non-`import telegram` document | 0 registrations | 0 registrations |
 

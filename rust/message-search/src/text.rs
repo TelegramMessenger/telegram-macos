@@ -91,6 +91,10 @@ pub(crate) struct Body<'a> {
     original: Option<String>,
 }
 
+pub(crate) fn ranking_words(text: &str) -> impl Iterator<Item = &str> {
+    words(text).map(|word| word.trim_start_matches(['\u{fe0e}', '\u{fe0f}'])).filter(|word| !word.is_empty())
+}
+
 pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
     let mut key = normalized(text);
     if key.contains('ς') {
@@ -119,7 +123,7 @@ impl<'a> Body<'a> {
     }
 
     pub fn word_keys(&self) -> impl Iterator<Item = Cow<'_, str>> {
-        words(self.original.as_deref().unwrap_or(&self.text)).map(|word| {
+        ranking_words(self.original.as_deref().unwrap_or(&self.text)).map(|word| {
             if self.original.is_some() { ranking_key(word) } else { Cow::Borrowed(word) }
         })
     }

@@ -18,12 +18,6 @@ public struct TelegramReadVisibility: Equatable {
         self.isPrivate = isPrivate
     }
 
-    public var scopeKey: String {
-        if isPrivate { return "private" }
-        if hiddenPeerIds.isEmpty { return "open" }
-        return "hidden:" + hiddenPeerIds.sorted().joined(separator: ",")
-    }
-
     public func hidesPeer(_ id: String) -> Bool {
         if id.hasPrefix("peer:3:") { return true }
         return hiddenPeerIds.contains(id)

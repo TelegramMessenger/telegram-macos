@@ -16,10 +16,9 @@ final class LoomTelegramRound3Tests: XCTestCase {
         }
     }
 
-    private final class TenKDirectBackend: TelegramIncrementalBackend {
+    private final class TenKDirectBackend: TelegramReadBackend {
         let messages: [Value]
         private var emitSnapshot: ((Value) -> Void)?
-        private var emitDelta: ((TelegramListDelta) -> Void)?
 
         init(count: Int) {
             var list: [Value] = []
@@ -43,30 +42,12 @@ final class LoomTelegramRound3Tests: XCTestCase {
             return { [weak self] in self?.emitSnapshot = nil }
         }
 
-        func startIncremental(_ source: TelegramReadSource, arguments: TelegramReadArguments, emitSnapshot: @escaping (Value) -> Void, emitDelta: @escaping (TelegramListDelta) -> Void, complete: @escaping () -> Void) -> () -> Void {
-            self.emitSnapshot = emitSnapshot
-            self.emitDelta = emitDelta
-            emitSnapshot(.list(messages))
-            return { [weak self] in
-                self?.emitSnapshot = nil
-                self?.emitDelta = nil
-            }
-        }
-
         func pushSnapshot(_ list: [Value]) {
             emitSnapshot?(.list(list))
         }
 
         func pushPage(_ page: Value) {
             emitSnapshot?(page)
-        }
-
-        func pushField(_ field: String, _ ops: [LoomListOp]) {
-            emitDelta?(TelegramListDelta(field: field, ops: ops))
-        }
-
-        func pushOps(_ ops: [LoomListOp], fallback: (() -> Value)? = nil) {
-            emitDelta?(TelegramListDelta(field: nil, ops: ops, fallbackSnapshot: fallback))
         }
     }
 
@@ -980,22 +961,21 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertEqual(recordField(redactedSim, "commonChatCount"), .null)
     }
 
-    func testPerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps() throws {
+    func testPerformanceSharedHubListsPaginationAndMemoryCaps() throws {
         let engine = TelegramMockFixtures.standard()
-        let docSource = try loomFixture("PerformanceSharedHubIncrementalOpsPaginationAndMemoryCaps")
-        var runtimes: [LoomRustSession] = []
+        let hub = TelegramSharedSubscriptionHub()
+        let raw: [Value] = ["peer:2:42", 20]
+        let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, raw))
+        var lists = Array(repeating: [Value](), count: 10)
+        var cancels: [() -> Void] = []
         for i in 0..<10 {
-            let libs = engine.makeLibraries(pluginId: "org.example.sub\(i)", useSharedHub: true)
-            let doc = try LoomCompiler.compile(docSource, libraries: libs, trust: .user)
-            let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
-            rt.activateSources()
-            _ = rt.flush()
-            runtimes.append(rt)
+            cancels.append(hub.subscribe(source: .chatsLastMessages, rawArgs: raw, arguments: arguments, backend: engine,
+                                         onSnapshot: { lists[i] = $0.asList ?? [] }, onComplete: {}))
         }
         XCTAssertEqual(engine.upstreamStartCount, 1)
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 1)
-        XCTAssertEqual(engine.sharedHub.metrics.activeSubscriberCount, 10)
-        XCTAssertEqual(engine.sharedHub.metrics.dedupeHits, 9)
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 1)
+        XCTAssertEqual(hub.metrics.activeSubscriberCount, 10)
+        XCTAssertEqual(hub.metrics.dedupeHits, 9)
 
         let newMsg = TelegramMockEngine.StoredMessage(
             id: "message:2:42:0:999", peerId: "peer:2:42", authorId: "peer:0:9",
@@ -1004,26 +984,22 @@ final class LoomTelegramRound3Tests: XCTestCase {
         )
         engine.pushIncrementalInsert(peerId: "peer:2:42", message: newMsg, at: 0)
         engine.pushIncrementalPatch(peerId: "peer:2:42", messageId: "message:2:42:0:999", fields: ["text": .string("Incremental patched!")])
-        for rt in runtimes {
-            _ = rt.flush()
-            let first = rt.value(of: "messages")?.asList?.first
+        for list in lists {
+            let first = list.first
             XCTAssertEqual(recordField(first, "id"), .string("message:2:42:0:999"))
             XCTAssertEqual(recordField(first, "text"), .string("Incremental patched!"))
         }
-        XCTAssertGreaterThanOrEqual(engine.sharedHub.metrics.incrementalOpsDelivered, 2)
-
         engine.pushIncrementalMove(peerId: "peer:2:42", messageId: "message:2:42:0:999", to: 2)
         engine.pushIncrementalRemove(peerId: "peer:2:42", messageId: "message:2:42:0:999")
-        for rt in runtimes {
-            _ = rt.flush()
-            let ids = (rt.value(of: "messages")?.asList ?? []).compactMap { recordField($0, "id")?.asString }
+        for list in lists {
+            let ids = list.compactMap { recordField($0, "id")?.asString }
             XCTAssertFalse(ids.contains("message:2:42:0:999"))
         }
 
-        for i in 0..<9 { runtimes[i].stopSources() }
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 1)
-        runtimes[9].stopSources()
-        XCTAssertEqual(engine.sharedHub.metrics.activeUpstreamCount, 0)
+        for i in 0..<9 { cancels[i]() }
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 1)
+        cancels[9]()
+        XCTAssertEqual(hub.metrics.activeUpstreamCount, 0)
 
         var exceededError: TelegramAPIError?
         let tracker = TelegramPluginMemoryTracker(maxPayloadBytes: 4 * 1024, maxRetainedBytes: 6 * 1024)
@@ -1039,7 +1015,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testSharedReadCancellationInsideDeliverySkipsRemainingCallbacks() throws {
-        for mode in ["snapshot", "automatic", "incremental"] {
+        for mode in ["emptied", "edited"] {
             let backend = TenKDirectBackend(count: 0)
             let hub = TelegramSharedSubscriptionHub()
             let arguments = try XCTUnwrap(TelegramReadArguments([], []))
@@ -1054,62 +1030,21 @@ final class LoomTelegramRound3Tests: XCTestCase {
             for _ in 0..<2 {
                 cancellations.append(hub.subscribe(
                     source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                    onSnapshot: { _ in receive() }, onDelta: { _ in receive() }, onComplete: {}
+                    onSnapshot: { _ in receive() }, onComplete: {}
                 ))
             }
             backend.pushSnapshot([["id": 1], ["id": 2]])
             let before = hub.metrics
             armed = true
-            switch mode {
-            case "snapshot":
-                backend.pushSnapshot([])
-            case "automatic":
-                backend.pushSnapshot([["id": 1], ["id": 2, "name": "new"]])
-            default:
-                backend.pushOps([.remove(key: 2, at: 1)])
-            }
+            backend.pushSnapshot(mode == "emptied" ? [] : [["id": 1], ["id": 2, "name": "new"]])
             XCTAssertEqual(callbacks, 1, mode)
             XCTAssertEqual(hub.metrics.activeUpstreamCount, 0, mode)
             XCTAssertEqual(hub.metrics.activeSubscriberCount, 0, mode)
-            XCTAssertEqual(hub.metrics.fullSnapshotsDelivered - before.fullSnapshotsDelivered, mode == "snapshot" ? 1 : 0, mode)
-            XCTAssertEqual(hub.metrics.incrementalOpsDelivered - before.incrementalOpsDelivered, mode == "snapshot" ? 0 : 1, mode)
+            XCTAssertEqual(hub.metrics.fullSnapshotsDelivered - before.fullSnapshotsDelivered, 1, mode)
         }
     }
 
-    func testSharedListKeysAreRevalidatedAfterDuplicateSnapshotsAndBackendEdits() throws {
-        let backend = TenKDirectBackend(count: 0)
-        let hub = TelegramSharedSubscriptionHub()
-        let arguments = try XCTUnwrap(TelegramReadArguments([], []))
-        var snapshots: [Value] = []
-        var deltas: [TelegramListDelta] = []
-        let cancel = hub.subscribe(source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                                   onSnapshot: { snapshots.append($0) }, onDelta: { deltas.append($0) }, onComplete: {})
-        defer { cancel() }
-        let a: Value = ["id": 1, "name": "A"]
-        let b: Value = ["id": 2, "name": "B"]
-        let c: Value = ["id": 3, "name": "C"]
-        let edit: Value = ["id": 1, "name": "Edited"]
-        backend.pushSnapshot([a, b, c])
-        backend.pushSnapshot([edit, b, c])
-        backend.pushSnapshot([edit, b, c])
-        backend.pushSnapshot([a, b, c])
-        XCTAssertEqual(deltas.count, 2)
-        XCTAssertEqual(deltas.last?.ops, [.update(key: 1, record: a, at: 0)])
-        backend.pushOps([.insert(at: 3, record: b)])
-        backend.pushSnapshot([edit, b, c, b])
-        backend.pushSnapshot([a, b, c, b])
-        XCTAssertEqual(deltas.count, 3)
-        XCTAssertEqual(snapshots.suffix(2), [[edit, b, c, b], [a, b, c, b]])
-        backend.pushPage(["items": [a, b, c], "more": true])
-        backend.pushPage(["items": [edit, b, c], "more": true])
-        XCTAssertEqual(deltas.last?.field, "items")
-        backend.pushPage(["items": [edit, b, b], "more": false])
-        backend.pushPage(["items": [a, b, b], "more": false])
-        XCTAssertEqual(deltas.count, 4)
-        XCTAssertEqual(snapshots.last, ["items": [a, b, b], "more": false])
-    }
-
-    func testSharedReadReplaysOperationsWithoutKeepingFallbackCaptures() throws {
+    func testLateSharedSubscriberGetsTheLatestList() throws {
         let backend = TenKDirectBackend(count: 0)
         let hub = TelegramSharedSubscriptionHub()
         let arguments = try XCTUnwrap(TelegramReadArguments([], []))
@@ -1117,51 +1052,20 @@ final class LoomTelegramRound3Tests: XCTestCase {
         var received = 0
         func subscribe() -> () -> Void {
             hub.subscribe(source: .contactsList, rawArgs: [], arguments: arguments, backend: backend,
-                          onSnapshot: { last = $0 }, onDelta: { _ in received += 1 }, onComplete: {})
+                          onSnapshot: { last = $0; received += 1 }, onComplete: {})
         }
         let cancel = subscribe()
         defer { cancel() }
-        backend.pushSnapshot([["id": 1, "n": 0], ["id": 2]])
-        weak var retained: NSObject?
-        func push(_ index: Int) {
-            let payload = NSObject()
-            retained = payload
-            backend.pushOps([.patch(key: 1, fields: ["n": .int(index)], at: 0)]) {
-                withExtendedLifetime(payload) { .null }
-            }
-        }
-        for i in 1...255 { push(i) }
-        XCTAssertNil(retained)
-        XCTAssertEqual(received, 255)
-        push(256)
-        backend.pushOps([.move(key: 2, to: 0, from: 1)])
-        backend.pushOps([.remove(key: 2, at: 0), .insert(at: 1, record: ["id": 3])])
+        for i in 1...300 { backend.pushSnapshot([["id": 1, "n": .int(i)], ["id": 2]]) }
+        XCTAssertEqual(received, 301)
+        backend.pushSnapshot([["id": 1, "n": 300], ["id": 3]])
         let stop = subscribe()
-        XCTAssertEqual(last, [["id": 1, "n": 256], ["id": 3]])
+        XCTAssertEqual(last, [["id": 1, "n": 300], ["id": 3]])
         stop()
-        backend.pushPage(["items": [["id": 4]], "extra": [["id": 5]], "cursor": "x"])
-        backend.pushField("items", [.patch(key: 4, fields: ["n": 1], at: 0)])
-        backend.pushField("extra", [.insert(at: 1, record: ["id": 7])])
-        backend.pushField("items", [.patch(key: 4, fields: ["n": 2], at: 0)])
+        backend.pushPage(["items": [["id": 4, "n": 2]], "extra": [["id": 5], ["id": 7]], "cursor": "x"])
         let stopPage = subscribe()
         XCTAssertEqual(last, ["items": [["id": 4, "n": 2]], "extra": [["id": 5], ["id": 7]], "cursor": "x"])
         stopPage()
-    }
-
-    func testTrackedIncrementalFallbackUsesTheAdmittedUpdate() throws {
-        let backend = TenKDirectBackend(count: 2)
-        let limits = TelegramReadLimits(updateBurst: 2, updatesPerSecond: 0.01, maxPayloadBytes: 16384)
-        let libraries = TelegramReadLibrary.make(backend: backend, limits: limits, now: { 0 }, clockNow: { 0 })
-        let document = try LoomCompiler.compile(loomFixture("TrackedIncrementalFallbackUsesTheAdmittedUpdate"), libraries: libraries, trust: .app)
-        let view = LoomRustSession(document: document, libraries: libraries, trust: .app)
-        view.activateSources()
-        XCTAssertEqual(view.value(of: "messages"), .list(backend.messages))
-        let second = Value.list([backend.messages[1]])
-        backend.pushOps([.remove(key: .string("message:2:42:0:1"), at: 0)]) { second }
-        XCTAssertEqual(view.value(of: "messages"), second)
-        backend.pushSnapshot(backend.messages)
-        XCTAssertEqual(view.value(of: "messages"), second)
-        view.stopSources()
     }
 
     func testDeveloperErgonomicsCatalogAutocompleteErrorCodesAndFixtures() throws {

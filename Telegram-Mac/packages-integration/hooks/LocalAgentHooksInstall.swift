@@ -638,7 +638,7 @@ func openAIAssistantChat(_ context: AccountContext, contents selected: AIAssista
     navigation.replacing { navigation.push(controller, animated, clearStack: true) }
     watchAIAssistantPush(navigation, controller: controller, conversation: contents.conversationId)
     DispatchQueue.main.async {
-        AIAssistantChats.updateSidebar?(context, false)
+        appDelegate?.enumerateApplicationContexts { $0.panes.updateTrailing(animated: false) }
     }
 }
 
@@ -1551,9 +1551,6 @@ func installAIAssistantHooks() {
     AIAssistantChats.installProject = { context, files in
         guard let context = context as? AccountContext else { return }
         TelegramLoomPlugins.installBubble(files, context: context)
-    }
-    AIAssistantChats.updateSidebar = { _, animated in
-        appDelegate?.enumerateApplicationContexts { $0.panes.updateTrailing(animated: animated) }
     }
     func whenAssistantEnabled<T, R: Equatable>(_ context: any AccountContextProtocol, _ source: @escaping (AIAssistantChats) -> Signal<T, NoError>, empty: R, transform: @escaping (T) -> R) -> Signal<R, NoError> {
         (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ in
