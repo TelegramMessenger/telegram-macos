@@ -1,7 +1,7 @@
-use super::nodes::{Id, Part, Run};
+use super::nodes::{Chain, Id, Part, Run};
 use super::{MAXIMUM_SIDE, Piece, Typesetter};
 use crate::font::{self, Constant, Font};
-use crate::numbers::least;
+use crate::numbers::{Point, least, most};
 
 const TALLEST_ASSEMBLY: f64 = 64.0;
 const MAXIMUM_REPEATS: u32 = 1 << 12;
@@ -11,6 +11,19 @@ pub(super) struct TallGlyph {
     pub ascent: f64,
     pub descent: f64,
     pub width: f64,
+}
+
+pub(super) struct WideSign {
+    pub signs: Id,
+    pub width: f64,
+    pub bottom: f64,
+    pub top: f64,
+}
+
+struct Stretch {
+    glyph: u16,
+    from: f64,
+    to: f64,
 }
 
 struct Assembly<'a> {
@@ -92,6 +105,27 @@ impl Assembly<'_> {
         }
         Some(if is_stretched { f64::from(at) + self.points(last.advance) } else { reach.smallest })
     }
+
+    fn stretched(&self, target: f64) -> Option<(Vec<Stretch>, f64)> {
+        let (repeats, reach) = self.reaching(target)?;
+        let missing = target - reach.smallest;
+        let gap = if missing > 0.0 { missing / f64::from(reach.count - 1) } else { 0.0 };
+        let (mut previous, mut at) = (None, 0.0);
+        let mut stretches = Vec::with_capacity(self.parts.len());
+        for part in self.parts.iter().filter(|part| !part.repeats || repeats > 0) {
+            if let Some(previous) = previous {
+                at += self.step(previous, part) + gap;
+            }
+            let from = at;
+            if part.repeats {
+                at += f64::from(repeats - 1) * (self.step(part, part) + gap);
+            }
+            stretches.push(Stretch { glyph: part.glyph, from, to: at });
+            previous = Some(part);
+        }
+        let length = at + self.points(previous?.advance);
+        Some((stretches, if missing > 0.0 { target } else { length }))
+    }
 }
 
 impl Typesetter<'_> {
@@ -140,20 +174,36 @@ impl Typesetter<'_> {
         Some(TallGlyph { pieces: Run { start, end: self.pieces.len() as u32 }, ascent, descent: 0.0, width })
     }
 
-    pub(super) fn wide_pieces(&self, base: u16, width: f64, size: f64) -> (Vec<(u16, f64)>, f64) {
+    pub(super) fn wide_sign(&mut self, base: u16, width: f64, size: f64) -> WideSign {
+        let (parts, width) = self.wide_parts(base, width, size);
+        let mut signs = Chain::default();
+        let (mut bottom, mut top) = (f64::MAX, f64::MIN);
+        for Stretch { glyph, from, to } in parts {
+            let (advance, bounds) = self.metrics(glyph, size);
+            (bottom, top) = (least(bottom, bounds.y), most(top, bounds.top()));
+            let stretch = if bounds.width > 0.0 { 1.0 + (to - from) / bounds.width } else { 1.0 };
+            let pieces = self.single_piece(glyph);
+            let size_stretch_shift = self.nodes.keep([size, stretch, 0.0]);
+            let part = Part::Sign { pieces, size_stretch_shift };
+            let sign = self.nodes.add(part, [bounds.top(), -bounds.y, to - from + advance]);
+            self.nodes.append(&mut signs, sign, Point { x: from + bounds.x * (1.0 - stretch), y: 0.0 });
+        }
+        let signs = self.nodes.list(signs);
+        self.nodes[signs].width = width;
+        WideSign { signs, width, bottom, top }
+    }
+
+    fn wide_parts(&self, base: u16, width: f64, size: f64) -> (Vec<Stretch>, f64) {
         let variants = self.font.wider_or_same(&base);
         let advance = |glyph: u16| self.metrics(glyph, size).0;
-        if let Some(variant) = variants.iter().find(|variant| advance(**variant) >= width) {
-            return (vec![(*variant, 0.0)], advance(*variant));
-        }
+        let width = most(width, advance(base));
+        let fitting = variants.iter().find(|variant| advance(**variant) >= width);
+        let single = fitting.or(variants.last()).copied().unwrap_or(base);
         let assembly = Assembly { parts: self.font.wide_parts(base), size, font: self.font };
-        let mut pieces = Vec::new();
-        match assembly.place(least(width, MAXIMUM_SIDE), |glyph, along| pieces.push((glyph, along.into()))) {
-            Some(length) => (pieces, length),
-            None => {
-                let widest = variants.last().copied().unwrap_or(base);
-                (vec![(widest, 0.0)], advance(widest))
-            }
+        let assembled = if fitting == Some(&base) { None } else { assembly.stretched(least(width, MAXIMUM_SIDE)) };
+        match assembled {
+            Some((parts, length)) if fitting.is_none_or(|glyph| length < advance(*glyph)) => (parts, length),
+            _ => (vec![Stretch { glyph: single, from: 0.0, to: 0.0 }], advance(single)),
         }
     }
 }

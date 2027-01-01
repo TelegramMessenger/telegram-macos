@@ -36,7 +36,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\argmin`, `\argmax`, `\injlim` and `\projlim` use upright words separated by one sixth of an em. `\mathop` keeps the formula in its argument, and `\operatornamewithlimits` reads like `\operatorname*`. Named operators such as `\lim` stack their default limits in display style. An explicit `\limits` stacks scripts in inline style too. `\plim` has explicit limits by default, and `\varlimsup` and `\varliminf` draw the bar above or below `lim`.
 - Text commands such as `\textsterling`, `\textdegree`, `\textbackslash` and `\textemdash` and letter accents such as `\'{e}` are read inside `\text`. A control word consumes its following separator space. `\(...\)` inside text switches back to inline math for the delimited part.
 - Size declarations from `\tiny` to `\Huge` use the KaTeX multipliers, from 0.5 to 2.488 of the formula size. A group restores the preceding size and font after its closing brace. The old font declarations `\it`, `\sf` and `\tt` also apply to the remainder of their group.
-- The labeled arrows and long equals sign draw the matching Latin Modern Math glyph. They repeat the font's horizontal extenders when a label is long, while keeping the glyph ends at their original scale. Optional labels go below the shaft and the required labels go above it.
+- The labeled arrows and long equals sign draw the matching Latin Modern Math glyph. They stretch the font's horizontal extender when a label is long, while keeping the glyph ends at their original scale. Optional labels go below the shaft and the required labels go above it.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
@@ -65,9 +65,23 @@ Swift raised an exponent and lowered an index only beside a single large sign. B
 
 Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Modern Math, so both commands stretched an empty glyph. For `\widehat` and `\widetilde`, the crate and the Swift reference in `compare.py` now choose a horizontal variant of U+0302 or U+0303 from the MATH table by the width of the base. The combining glyph has no advance, so a narrow base gets the first variant with a width. The mark fits the base exactly, so the bitmap keeps both ends. This changes 595 of the 42,515 entries in `tests/layout.hashes`, all with one of these commands.
 
+## Arrows above letters
+
+Swift gave `\overrightarrow{v}` the width of the `v`, so the picture cut off both ends of a wider arrow, and in `u\overrightarrow{v}w` the arrow reached over the neighbours. Over a long base it stretched the whole arrow, with its head. As in amsmath, the crate takes the wider of the arrow and the base, centers the base and lengthens only the shaft of a long arrow. An exponent stands beside both, as high as beside a letter. The shaft is one stretched sign: made of repeated pieces, an arrow 2,000 points wide took more than 600 of them. Braces and labeled arrows are drawn the same way. A short one is built from parts too when that is narrower than the next ready sign, so `\xhookrightarrow{i}` at 20 points is 33 points wide instead of 41. This changes 1,387 of the 42,595 entries in `tests/layout.hashes`, all with one of the three arrows or a labeled one. `compare.py` leaves the three arrows out, and `tests/arrows_above.rs` checks them instead.
+
+## Accents over accents
+
+Swift placed an accent over another accent by the combining sign instead of the letter, so the dots of `\ddot{\vec{r}}` and the hat of `\hat{\bar{x}}` stood left of the letter, mostly outside the picture. The crate places them above the letter, and above the middle of several letters or an arrow. `compare.py` makes the same change in the old Swift. This changes 381 of the 42,595 entries in `tests/layout.hashes`, all with an accent in an accent.
+
+## Signs past the edge
+
+Swift made the picture as wide as the letters advance. A hat over a narrow letter, the tail of a `p` and the index of an integral reach further, so at the edge of a formula they were cut off: `\vec{i}` lost 2 points on each side at a size of 20 points. The crate adds the missing room to the picture, and only when a letter or a sign is cut by more than 0.05 points. Lines, such as a fraction bar or a frame, are not counted. Nothing moves inside the formula. `compare.py` makes the same change in the old Swift. This changes 592 of the 42,595 entries in `tests/layout.hashes`.
+
 ## Degrees of roots
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.
+
+Swift also drew a degree as large as the text under the root, and did not count its height, so the picture cut off the 3 of `\sqrt[3]{8}`. The crate draws a degree at half the size of the text around the root, which is the size TeX takes in the main line, and makes room for a tall one. `compare.py` makes the same change in the old Swift. This changes 422 of the 42,595 entries in `tests/layout.hashes`, all with a degree.
 
 ## Pasted maths signs
 

@@ -200,8 +200,13 @@ impl Typesetter<'_> {
             Content::Underline(list) => self.underline(list, line),
             Content::Boxed(list) => self.boxed(list, line),
             Content::Rule { width, height, raise } => self.bar([width, height, raise], atom.scaled_size),
-            Content::Accent { mark, list } => self.accent(index, mark, list, line),
-            Content::Brace { list, is_above } => self.brace(list, is_above, line),
+            Content::Accent { mark, list } => match mark.arrow() {
+                Some(arrow) => self.spanned(list, arrow, true, line),
+                None => self.accent(index, mark, list, line),
+            },
+            Content::Brace { list, is_above } => {
+                self.spanned(list, if is_above { '\u{23DE}' } else { '\u{23DF}' }, is_above, line)
+            }
             Content::Phantom { list, has_width, has_height } => self.phantom(list, has_width, has_height, line),
             Content::Crossed { list, rises, falls } => self.crossed(list, rises, falls, line),
             Content::Resized { list, left_halves, has_width, has_ascent, has_descent } => {
@@ -251,12 +256,14 @@ impl Typesetter<'_> {
         }
     }
 
+    pub(super) fn smaller(&self, line: Line, style: LineStyle) -> Line {
+        Line { size: self.scaled(line.size, style), nominal: self.scaled(line.nominal, style), style, ..line }
+    }
+
     pub(super) fn scripts(&mut self, index: usize, line: Line) -> [Option<Id>; 2] {
         let atom = self.formula.atoms[index];
-        let style = style_for_scripts(line.style);
         let is_final = line.is_final && !matches!(atom.content, Content::Overline(_));
-        let line =
-            Line { size: self.scaled(line.size, style), nominal: self.scaled(line.nominal, style), style, is_final };
+        let line = Line { is_final, ..self.smaller(line, style_for_scripts(line.style)) };
         [atom.superscript, atom.subscript].map(|list| list.and_then(|list| self.line(list, line)))
     }
 
@@ -278,7 +285,8 @@ impl Typesetter<'_> {
             Some(before) => self.nodes[before].next,
             None => row.chain.first,
         };
-        let shifts = self.shifts(base, scripts, row);
+        let is_arrow = matches!(atom.content, Content::Accent { mark, .. } if mark.arrow().is_some());
+        let shifts = self.shifts(base.filter(|_| !is_arrow), scripts, row);
         let x = row.x + base_width.unwrap_or(0.0);
         let places = [Point { x: x + shifts.correction, y: shifts.up }, Point { x, y: -shifts.down }];
         for (list, at) in lists.into_iter().zip(places) {

@@ -415,6 +415,29 @@ fn a_web_address_keeps_its_dollars() {
 }
 
 #[test]
+fn an_invoice_link_does_not_take_a_dollar_sign_from_the_price() {
+    for link in [
+        "[Pay](https://t.me/$Ab_12-z)",
+        "[Pay]( https://t.me/$Ab_12-z )",
+        "<https://t.me/$Ab_12-z>",
+        "[Pay](<HTTPS://T.ME/$Ab_12-z>)",
+    ] {
+        let source = format!("{link} for US$ 10");
+        let prepared = markdown::prepare(source.as_bytes()).unwrap();
+        assert_eq!(&*prepared.text, source.as_bytes(), "{link}");
+        assert!(prepared.formulas.is_empty());
+        let source = format!("{link} ($x$)");
+        let prepared = markdown::prepare(source.as_bytes()).unwrap();
+        assert_eq!(prepared.formulas.len(), 1);
+        assert_eq!(prepared.formulas[0].latex, b"x");
+    }
+    let source = markdown::prepare(b"[Pay](https://t.me/$Ab_12-z) for US$ 10").unwrap();
+    let page = markdown::read(&source.text, |_| None).0.unwrap();
+    assert_eq!(page.text, b"Pay for US$ 10");
+    assert_eq!(&page.strings[page.runs[0].link.unwrap().range()], b"https://t.me/$Ab_12-z");
+}
+
+#[test]
 fn a_formula_glued_to_a_bare_address_is_read() {
     let cases: &[(&str, &[&str])] = &[
         ("https://e.org/=$x$", &["x"]),

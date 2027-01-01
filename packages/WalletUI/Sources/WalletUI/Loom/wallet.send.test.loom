@@ -247,6 +247,13 @@ test "the amount intro runs once on appear and typing finishes it" {
     expect(opening == "done")
 }
 
+test "return in the amount while the transfer is being sent does not send it again" {
+    set(data: [...data, "isSending": true])
+    handle("submit", args: ["amount"])
+    handle("primary")
+    expectCall("payments.submitTransfer", count: 0)
+}
+
 test "return in the amount submits" {
     handle("submit", args: ["amount"])
     expectCall("payments.submitTransfer", args: [])

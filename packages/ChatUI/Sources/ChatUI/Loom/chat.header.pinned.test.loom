@@ -161,6 +161,14 @@ test "Long RTL button replaces the dismiss control" {
     expectEvent("activatePinnedButton", args: [""])
 }
 
+test "A skin makes the button a pill with a short label" {
+    expect(pinnedButtonLayout(["width": 600, "markupTitle": "Take part in the large winter giveaway", "pill": 30]).buttonWidth == 150 && pinnedButtonLayout(["width": 600, "markupTitle": "Take part in the large winter giveaway", "pill": 30]).buttonHeight == 30)
+    expect(pinnedButtonLayout(["width": 600, "markupTitle": "Take part in the large winter giveaway", "pill": 30]).previewWidth == 410)
+    expect(pinnedButtonLayout(["width": 600, "markupTitle": "Open", "pill": 30]).buttonInset == 15 && pinnedButtonLayout(["width": 600, "markupTitle": "Open"]).buttonInset == 2)
+    expect(pinnedButtonLayout(["width": 600, "markupTitle": "Open", "pill": 30]).buttonWidth > 40 && pinnedButtonLayout(["width": 600, "markupTitle": "Open", "pill": 30]).buttonWidth < 90)
+    expect(pinnedButtonLayout(["width": 600, "markupTitle": "Take part in the large winter giveaway"]).buttonWidth > 200)
+}
+
 test "An empty markup title hides both controls" {
     set(width: 380, panel: [
         "totalCount": 1, "scale": 2, "previewWidth": 334,

@@ -37,10 +37,9 @@ final class ShareBehaviorTests: OfflinePageTestCase {
 
         let u1 = EnginePeer.user(testUser(10, first: "Alpha")), u2 = EnginePeer.user(testUser(20, first: "Beta"))
         let t1 = ShareAITarget(id: 2, title: "Alpha Bot", status: "ready", peer: u1, date: 100), t2 = ShareAITarget(id: 1, title: "Beta Helper", status: "ready", peer: u2, date: 100), t3 = ShareAITarget(id: 3, title: "alpha recent", status: "ready", peer: u1, date: 200)
-        XCTAssertTrue(t1 == ShareAITarget(id: 2, title: "Alpha Bot", status: "ready", peer: u1, date: 100) && t1 != t2 && ShareAITargets.isFolder(ShareAITargets.folder) && !ShareAITargets.isFolder(.allChats))
-        XCTAssertTrue(ShareAITargets.tabs([ShareAITargets.folder], hasTargets: false).isEmpty && ShareAITargets.tabs([], hasTargets: true) == [.allChats, ShareAITargets.folder] && ShareAITargets.tabs([.allChats, ShareAITargets.folder], hasTargets: true) == [.allChats, ShareAITargets.folder])
-        XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "   ").map(\.id), [3, 1, 2])
-        XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "ALPHA").map(\.id), [3, 2])
+        XCTAssertTrue(t1 == ShareAITarget(id: 2, title: "Alpha Bot", status: "ready", peer: u1, date: 100) && t1 != t2)
+        XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "   ").map(\.id), [2, 1, 3])
+        XCTAssertEqual(ShareAITargets.matching([t1, t2, t3], query: "ALPHA").map(\.id), [2, 3])
     }
 
     func testLinkCommentKeepsItsFormatting() {

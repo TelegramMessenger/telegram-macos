@@ -18,8 +18,8 @@ enum StartChatWindows {
             guard let window = chat.context.hostWindow as? PortableWindow else { return }
             window.rootController = chat.navigation
             window.root.addSubview(chat.split.view)
-            chat.subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak window, weak navigation = chat.navigation] in
-                window?.root.backgroundColor = $0.presentation.colors.background.cgColor
+            chat.subscriptions.add(StartTheme.colorTitleBar(of: window))
+            chat.subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak navigation = chat.navigation] in
                 navigation?.applyAppearance($0.presentation)
             }))
         }, account: StartContext.current(for:))

@@ -298,7 +298,7 @@ final class GallerySavingTests: XCTestCase {
             XCTAssertTrue(waits { running == 2 })
             finishDownload()
             var files: [Data]? { try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil).compactMap { try? Data(contentsOf: $0) }.sorted { $0.lexicographicallyPrecedes($1) } }
-            XCTAssertEqual(waits(isWritable ? 5 : 0.5) { LoomDocumentModal.presented.contains { $0.presentingWindow === viewer.window } }, isWritable)
+            XCTAssertEqual(waits(isWritable ? 5 : 0.5) { LoomModals.sheets.contains { $0.window === viewer.window } }, isWritable)
             XCTAssertTrue(waits { notices.filter { $0 == translate(key: "UnknownError", []) }.count == (isWritable ? 0 : 2) }, "\(notices)")
             XCTAssertTrue(waits { copy.flatMap { try? Data(contentsOf: $0) } == bytes(loading[1]) })
             XCTAssertTrue(waits { files == (isWritable ? loading.map(bytes) : nil) })

@@ -500,7 +500,9 @@ impl Formulas {
             match byte {
                 b':' if address.is_none() && text[next..].starts_with(b"//") => {
                     address = Some(0);
-                    is_kept = false;
+                    let scheme = text[..index].iter().rev().take_while(|byte| byte.is_ascii_alphabetic()).count();
+                    let before = &text[..index - scheme];
+                    is_kept = before.ends_with(b"<") || before.trim_ascii_end().ends_with(b"](");
                 }
                 b'(' | b'[' => address = address.map(|depth| depth + 1),
                 b')' | b']' => address = address.and_then(|depth| depth.checked_sub(1)),

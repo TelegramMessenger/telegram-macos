@@ -32,3 +32,30 @@ test "the next run is written in the words of the app" {
     set(now: 1765602000)
     expect(nextRunText() == "Dec " + str(dateParts(1765861200).day) + ", 2025 at " + shortTime(dateParts(1765861200).hour, dateParts(1765861200).minute))
 }
+
+test "a pause that gets no answer gives the rows back after 30 seconds" {
+    tap("pause")
+    expectCall("ai.setAutomationPaused", count: 1)
+    advance(29999)
+    expect(state("pending"))
+    advance(1)
+    expect(!state("pending"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("pause")
+    expectCall("ai.setAutomationPaused", count: 2)
+    handle("pauseResult", args: ["", true])
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "a deletion that gets no answer can be confirmed again after 30 seconds" {
+    handle("deleteConfirmed")
+    expectCall("ai.deleteAutomation", count: 1)
+    handle("deleteConfirmed")
+    expectCall("ai.deleteAutomation", count: 1)
+    advance(30000)
+    expect(!state("pending"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("deleteConfirmed")
+    expectCall("ai.deleteAutomation", count: 2)
+}

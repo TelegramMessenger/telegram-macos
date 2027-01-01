@@ -92,7 +92,7 @@ public enum QuickPreviewPlayback {
         LoomModals.controllers(in: window).reversed().lazy.compactMap { $0 as? LoomScreenModal }.first { $0.screen.screenId == screen.screenId }?.close()
         let responder = window.focusTarget
         LoomScreens.present(modal, for: window, style: style)
-        if let presentation = modal.modal { window.removeAllHandlers(for: presentation) }
+        if let sheet = modal.modal?.view { window.removeAllHandlers(for: sheet) }
         if window.focusTarget !== responder { window.makeFirstResponder(responder) }
         return true
     }
@@ -134,7 +134,7 @@ public enum QuickPreviewPlayback {
                 guard let self else { return .rejected }
                 self.stop()
                 if let anchor = self.targetAtPointer()?.anchor,
-                   let background = self.modal?.modal?.containerView.superview {
+                   let background = self.modal?.modal?.view {
                     self.releaseRect = anchor.rect(in: background)
                 }
                 send("previewReleased", [.bool(self.releaseRect != nil)])
@@ -148,8 +148,16 @@ public enum QuickPreviewPlayback {
             guard scaleToTarget, let releaseRect, let modal, let root = modal.screen.platformView,
                   let name = preview?.activeArtwork, let frame = root.pageRect(id: name),
                   let layer = preview?.artwork(named: name)?.layer ?? root.attachmentLayer(id: name),
-                  layer.superlayer != nil, !layer.bounds.isEmpty else { modal?.close(); return }
-            modal.close(animationType: .scaleLayerToRect(releaseRect, layer, root, frame))
+                  let sheet = modal.modal, let page = sheet.view, layer.superlayer != nil, !layer.bounds.isEmpty else { modal?.close(); return }
+            let source = root.convert(frame, to: page)
+            modal.close(animationType: .noMorph)
+            guard sheet.isClosing, !source.isEmpty else { return }
+            Platform.current.compositor.batch(animated: false) {
+                layer.removeFromSuperlayer()
+                (layer.anchorPoint, layer.frame) = (.zero, source)
+                page.layer?.addSublayer(layer)
+                LoomKeyframePlayer.host.play("fly", [source, releaseRect].map { .list([$0.midX, $0.midY, $0.width, $0.height].map { .double(Double($0)) }) } + [LoomDocumentModal.metrics["dismiss"] ?? .null], [.hold("fly", on: layer)])
+            }
         }
     }
 

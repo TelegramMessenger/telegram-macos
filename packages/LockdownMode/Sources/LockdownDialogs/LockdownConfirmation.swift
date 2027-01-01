@@ -63,7 +63,7 @@ final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
         if !confirmed { slider.stopParticles() }
         guard let callback = completion else { return }
         completion = nil
-        screen?.hostModal?.closeDirectly(animationType: confirmed ? .noneDelayed(duration: 0) : .common)
+        screen?.hostModal?.closeDirectly(animationType: confirmed ? .none : .common)
         callback(confirmed)
     }
 

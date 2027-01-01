@@ -12,10 +12,12 @@ import time
 import dates from "telegram:dates"
 import navigate
 import ui
+import "telegram:refusals"
 
 state automation = ["id": 0, "kind": "schedule", "title": "", "everyMinutes": 0, "nextRun": nil, "instructions": "", "lastResult": ""]
 state paused = false
 state pending = false
+state attempt = 0
 state revision = 0
 state heading = "AIAssistant.AutomationController.Automation"
 state now = 0 from time.now(60000)
@@ -30,12 +32,26 @@ func repeats(minutes) = minutes <= 0 ? l10n("AIAssistant.AutomationController.On
     : minutes % 60 == 0 ? l10n("AIAssistant.AutomationController.EveryHours_other", minutes / 60)
     : l10n("AIAssistant.AutomationController.EveryMinutes_other", minutes)
 
+func awaitReply() {
+    attempt += 1
+    let asked = attempt
+    after(saveReplyTimeout / 1000) { emit("overdue", asked) }
+}
+on overdue(asked) {
+    if pending && asked == attempt {
+        attempt += 1
+        pending = false
+        ui.info(refusal("timeout"))
+    }
+}
+
 on appear() { heading = automation.kind == "watch" ? "AIAssistant.AutomationController.Watch" : "AIAssistant.AutomationController.Automation" }
 on primary() { ui.done() }
 on open(id) {
     if !pending {
         if id == "pause" {
             pending = true
+            awaitReply()
             ai.setAutomationPaused("pauseResult", automation.id, !paused)
         } else if id == "delete" {
             ui.confirm("deleteConfirmed", l10n("AIAssistant.AutomationController.DeleteAutomation"), l10n("AIAssistant.AutomationController.StopRunning", automationTitle()), l10n("AIAssistant.AutomationController.Delete"))
@@ -43,6 +59,7 @@ on open(id) {
     }
 }
 on pauseResult(error, value) {
+    attempt += 1
     pending = false
     let message = assistantErrorText(error)
     if message == "" {
@@ -55,10 +72,12 @@ on pauseResult(error, value) {
 on deleteConfirmed() {
     if !pending {
         pending = true
+        awaitReply()
         ai.deleteAutomation("deleteResult", automation.id)
     }
 }
 on deleteResult(error) {
+    attempt += 1
     pending = false
     let message = assistantErrorText(error)
     if message == "" { ui.done("deleted") } else { ui.info(message) }

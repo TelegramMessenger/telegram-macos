@@ -48,6 +48,14 @@ test "The menu side grows from its top corner next to the menu" {
     expect(menuSide(state("side")).opacity[60] == 0)
 }
 
+test "A layer flies its centre to another place and scales to its size" {
+    expect(!element("fly").exists)
+    handle("fly", args: [[50, 25, 100, 50], [225, 150, 50, 100], 0.25])
+    expect(element("fly").exists)
+    expect(flown(state("flight")).x[0] == 0 && flown(state("flight")).x[60] == 175 && flown(state("flight")).y[60] == 125)
+    expect(flown(state("flight")).scaleX[0] == 1 && flown(state("flight")).scaleX[60] == 0.5 && flown(state("flight")).scaleY[60] == 2)
+}
+
 test "A dissolve lifts, fades and defocuses the old draft" {
     expect(!element("dissolve").exists)
     handle("dissolve")

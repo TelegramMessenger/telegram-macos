@@ -1157,7 +1157,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testTheAvatarConstructorOpensFromTheProfilePhotoAction() throws {
         let (context, window) = profilePhotoContext()
-        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        defer { LoomModals.sheets.forEach { $0.close() } }
         XCTAssertFalse(LoomModals.has(in: window))
         XCTAssertNotNil(AppActions.perform(.featureShowAvatarConstructor, context, (window, { _ in }, { _ in })))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) })
@@ -1165,7 +1165,7 @@ final class AccountMediaTests: XCTestCase {
 
     func testAFilmForTheProfilePhotoIsCutInAnEditorAndAMissingOneEndsWithAnError() throws {
         let (context, window) = profilePhotoContext()
-        defer { LoomDocumentModal.presented.forEach { $0.close() } }
+        defer { LoomModals.sheets.forEach { $0.close() } }
         var states: [VideoAvatarState] = [], subscriptions = DisposableSet()
         defer { subscriptions.dispose() }
         let listen: (Signal<VideoAvatarState, NoError>) -> Void = { subscriptions.add($0.start(next: { states.append($0) })) }

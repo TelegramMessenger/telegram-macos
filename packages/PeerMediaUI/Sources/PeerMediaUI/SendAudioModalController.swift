@@ -31,14 +31,14 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let images = LoomImagePipeline(), prefix = "send-audio-artwork:"
-        LoomMessageImages.register(images, prefix: prefix) { [weak self, context] name, scale in
+        images.register(prefix, baking: LoomMessageImages.loader { [weak self, context] name, scale in
             guard let id = name.dropFirst(prefix.count).split(separator: ":", maxSplits: 1).first,
                   let message = self?.message(String(id)),
                   let file = message.media.first as? TelegramMediaFile,
                   let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
             let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
             return .single(LoomMessageImages.file(account: context.account, reference: reference, scale: scale))
-        }
+        })
         screen.images = images
         screen.state["source"] = .string("audio")
     }
