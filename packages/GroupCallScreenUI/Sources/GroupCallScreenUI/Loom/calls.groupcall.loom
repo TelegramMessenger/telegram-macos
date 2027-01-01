@@ -1905,11 +1905,9 @@ ZStack(alignment: .topLeading) {
         }
     }
 }.fillWidth().fillHeight().geometry($windowGeometry)
-    // The geometry event supplies the first size; later changes compare the complete pair.
     .onChange { if !data.ready && validWindowGeometry(newValue) { refreshCall() } }
     .onChange(of: windowGeometry) {
         if !validWindowGeometry(newValue) {
-            // A zero-size host used to keep the last valid pair. Restore this same slot.
             if validWindowGeometry(oldValue) { windowGeometry = oldValue }
         } else if validWindowGeometry(oldValue) && (newValue.width != oldValue.width || newValue.height != oldValue.height) {
             refreshCall()
