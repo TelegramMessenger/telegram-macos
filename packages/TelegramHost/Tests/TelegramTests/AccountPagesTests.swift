@@ -413,6 +413,19 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(shell.tabController.tabBarHidden && shell.tabController.current === shell.navigation)
     }
 
+    func testTheTitleBarTakesTheColourOfTheSkin() throws {
+        let window = Self.start.window, bar = LoomSkinHost.titlebar, day = LoomColor(red: 1, green: 0, blue: 0, alpha: 1), night = LoomColor(red: 0, green: 0, blue: 1, alpha: 1)
+        func wear(_ look: (text: String, day: LoomColor?, night: LoomColor?, unread: Bool)?) {
+            LoomSkinHost.titlebar = look
+            NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
+        }
+        defer { wear(bar) }
+        wear(("Telegram", day, night, true))
+        XCTAssertTrue(Self.wait { window.root.backgroundColor == (theme.colors.isDark ? night : day) })
+        wear(nil)
+        XCTAssertTrue(Self.wait { window.root.backgroundColor == theme.colors.background.cgColor })
+    }
+
     func testTheListKeepsTheWidthAPersonGaveItInALookWithAWidthOfItsOwn() throws {
         let context = try context, window = Self.start.window, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())), split = LoomSkinHost.split
         func wear(_ look: LoomRecord?) {

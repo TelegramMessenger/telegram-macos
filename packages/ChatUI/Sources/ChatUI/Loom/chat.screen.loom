@@ -1274,7 +1274,7 @@ on pinnedRows(f) {
 }
 
 on pinnedLayout(f) {
-    emit("headerResult", pinnedButtonLayout(f))
+    emit("headerResult", pinnedButtonLayout([...f, "pill": headerTokens(stripMetrics).pinnedButtonHeight]))
 }
 
 on searchRowPlan(f) {

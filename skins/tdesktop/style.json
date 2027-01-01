@@ -122,6 +122,7 @@
     "allChatsUnread": 1,
     "chatListBarHeight": 54,
     "pinnedPanelHeight": 49,
+    "pinnedButtonHeight": 30,
     "callPanelHeight": 49,
     "requestsPanelHeight": 33,
     "translatePanelHeight": 36,
