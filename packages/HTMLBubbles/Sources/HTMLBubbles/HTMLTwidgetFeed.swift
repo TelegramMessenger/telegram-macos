@@ -160,7 +160,6 @@ final class TwidgetUnavailableRenderer: Renderer, ParsedMessageRenderer, Twidget
     var selectedText: String? { return nil }
     var onTextSelectionChange: ((Bool) -> Void)?
     func setSelectionColor(_ color: PlatformColor) {}
-    var stats: (frames: Int, update: Double, draw: Double, composited: Int) { return (0, 0, 0, 0) }
 
     private let screen: LoomEmbeddedScreen?
     let view: PlatformView
@@ -232,7 +231,6 @@ protocol TwidgetRendering: AnyObject {
     var onTextSelectionChange: ((Bool) -> Void)? { get set }
     func setSelectionColor(_ color: PlatformColor)
     var colorMatrix: [Double]? { get set }
-    var stats: (frames: Int, update: Double, draw: Double, composited: Int) { get }
     func setVisible(_ visible: Bool)
     func clearTextSelection()
     func containsHorizontalScrollRegion(at point: CGPoint) -> Bool
@@ -241,9 +239,6 @@ protocol TwidgetRendering: AnyObject {
 
 extension RemoteWidgetRenderer: TwidgetRendering {
     func setSelectionColor(_ color: PlatformColor) { selectionColor = color }
-    var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
-        return (framesShown, 0, 0, 0)
-    }
 
     func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
         snapshot().flatMap { HTMLTwidgetSnapshot(image: $0, size: $0.size, bytesPerRow: $0.width * 4) }.map { ($0, $0.byteCount) }

@@ -191,6 +191,28 @@ fn cyrillic_letter_names_of_the_glyph_list_are_read() {
 }
 
 #[test]
+fn punctuation_and_money_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/euro/figuredash/horizontalbar/overline/zerosuperior/twoinferior/lira/peseta/sheqel/dong/numero/onethird/enspace/afii299/afii301]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=206).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{20ac}\u{2012}\u{2015}\u{203e}\u{2070}\u{2082}\u{20a4}\u{20a7}\u{20aa}\u{20ab}\u{2116}\u{2153}\u{2002}\u{200e}\u{200d}");
+}
+
+#[test]
+fn arrow_and_math_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Twelveroman/arrowupright/carriagereturn/arrowleftdbl/forall/thereexists/nabla/notelementof/parallel/approximatelyequal/notidentical/subsetorequal/pluscircle/ellipsisvertical]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{216b}\u{2197}\u{21b5}\u{21d0}\u{2200}\u{2203}\u{2207}\u{2209}\u{2225}\u{2245}\u{2262}\u{2286}\u{2295}\u{22ee}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

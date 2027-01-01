@@ -162,7 +162,6 @@ public final class HTMLBubbleState {
         return L.htmlBubble.stateWidgetStopped
     }
     private var bubbleStorageGeneration = 0
-    public var showsStats: Bool = true
     public weak var visibility: HTMLBubbleVisibility?
 
     private let lock = NSLock()
@@ -346,10 +345,6 @@ public final class HTMLBubbleState {
         lock.lock()
         defer { lock.unlock() }
         return attachedWidgetContext
-    }
-
-    public var statsReservedHeight: CGFloat {
-        return HTMLBubbleStatsOverlay.reservedHeight(self)
     }
 
     public var contentVersion: Int {
@@ -1209,16 +1204,8 @@ public final class HTMLBubbleState {
         callbacks.forEach { $0() }
     }
 
-    var twidgetSandboxStats: SandboxStats? {
-        return twidgetBubble?.host?.diagnostics.stats
-    }
-
     private var usesRemoteRenderer: Bool {
         return engine == .twidget && TwidgetRemoteRendering.inProcess == nil
-    }
-
-    var twidgetRendererStats: (frames: Int, update: Double, draw: Double, composited: Int)? {
-        return twidgetRenderer?.stats
     }
 
     private func twidgetChanged(height: CGFloat) {

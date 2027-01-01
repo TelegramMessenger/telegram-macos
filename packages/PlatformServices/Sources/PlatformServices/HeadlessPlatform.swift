@@ -246,10 +246,12 @@ open class MemoryPasteboard: PlatformPasteboard {
     open func copyImage(_ image: PlatformImage) -> Bool { false }
 }
 
-private final class HeadlessScreens: PlatformScreens {
-    var main: PlatformScreen? { return nil }
-    var all: [PlatformScreen] { return [] }
-    func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+public final class HeadlessScreens: PlatformScreens {
+    public let all: [PlatformScreen]
+    public var main: PlatformScreen? { all.first }
+
+    public init(_ all: [PlatformScreen] = []) { self.all = all }
+    public func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
 }
 
 private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
@@ -445,7 +447,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func terminate() {}
     var restartArguments: [String] = []
     func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
-    var deviceModelName: String { SystemDeviceModel.current?.name ?? "" }
+    var deviceModelName: String { "PC" }
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }

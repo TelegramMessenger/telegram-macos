@@ -10,8 +10,8 @@ func previewAvailableWidth(width) = floor(max(width - 2 * horizontalInset, 40))
 func previewRenderWidth(width, declared, minimum) = declared > 0
     ? min(previewAvailableWidth(width), max(declared, minimum))
     : previewAvailableWidth(width)
-func previewWidgetHeight(width, height, renderWidth, scrollInset, stats) =
-    max(height + (width > renderWidth + 0.5 ? scrollInset : 0) + stats, 1)
+func previewWidgetHeight(width, height, renderWidth, scrollInset) =
+    max(height + (width > renderWidth + 0.5 ? scrollInset : 0), 1)
 func previewHeight(content) = [content, content + 2 * verticalInset]
 func previewWidgetFrame(width, height, contentWidth, contentHeight, incoming, bubbled, flipped) = [
     incoming || !bubbled ? horizontalInset : width - horizontalInset - contentWidth,
@@ -20,8 +20,8 @@ func previewWidgetFrame(width, height, contentWidth, contentHeight, incoming, bu
 ]
 
 on measureWidth(width, declared, minimum) { output = previewRenderWidth(width, declared, minimum) }
-on measureHeight(width, height, renderWidth, scrollInset, stats) {
-    output = previewHeight(previewWidgetHeight(width, height, renderWidth, scrollInset, stats))
+on measureHeight(width, height, renderWidth, scrollInset) {
+    output = previewHeight(previewWidgetHeight(width, height, renderWidth, scrollInset))
 }
 on place(width, height, contentWidth, contentHeight, incoming, bubbled, flipped) {
     output = previewWidgetFrame(width, height, contentWidth, contentHeight, incoming, bubbled, flipped)

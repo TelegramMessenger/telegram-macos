@@ -332,3 +332,15 @@ test "Escape without date selection still closes the calendar" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "the calendar header selects and cancels with words" {
+    set(showHeader: true, canSelectInitially: false, calendar: ["canSelect": true, "previews": [:]])
+    handle("change", args: ["calendar"])
+    expect(selectButton.title == l10n("MessageCalendar.Select"))
+    expect((selectButton.image ?? "") == "")
+    handle("rightButton")
+    expect(selectButton.title == l10n("Modal.Cancel"))
+    expect((selectButton.image ?? "") == "")
+    handle("rightButton")
+    expect(selectButton.title == l10n("MessageCalendar.Select"))
+}
