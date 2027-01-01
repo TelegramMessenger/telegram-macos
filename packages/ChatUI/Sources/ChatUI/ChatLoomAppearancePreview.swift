@@ -256,13 +256,13 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                 }
                 return .record(values)
             }
-            context.theme = drawingTheme
-            page.update(context: context, themeOnly: true)
             loom.setFrameSize(size)
             var state: [String: Value] = ["rows": .list(values)]
             if preview.layout == .editor { state["editorY"] = editor.map { .double($0.y) } ?? .null }
             if preview.offersSampleMenus && reload { state["sampleMenuRow"] = .null }
             page.set(state)
+            context.theme = drawingTheme
+            page.update(context: context, themeOnly: true)
             loom.updateNow()
             if reload, let bottom = loom.rowViewport(in: "preview-scroll")?.limit { loom.scrollRows(in: "preview-scroll", to: bottom, animated: false) }
         }
