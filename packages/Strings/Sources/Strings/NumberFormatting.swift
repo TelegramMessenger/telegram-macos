@@ -1,12 +1,6 @@
 import Foundation
 import PlatformServices
 
-public extension Int32 {
-    var decemial: Double {
-        return Double(self) / 10
-    }
-}
-
 public extension Double {
     var string: String {
         return self.truncatingRemainder(dividingBy: 1) == 0 ? String(format: "%.0f", self) : String(self)

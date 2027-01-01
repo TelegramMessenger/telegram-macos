@@ -1,3 +1,6 @@
+#if os(macOS)
+import AppKit
+#endif
 import InputView
 import LoomCompiler
 import LoomCore
@@ -61,6 +64,40 @@ final class LoomInputFactoryTests: XCTestCase {
         view.updateNow()
         XCTAssertEqual(view.element(id: "about")?.frame.height, 160)
     }
+
+    #if os(macOS)
+    func testAClickMovesTheCaretBetweenFormattedFieldsOfADirectPage() throws {
+        final class KeyWindow: NSWindow {
+            override var isKeyWindow: Bool { true }
+            override var canBecomeKey: Bool { true }
+        }
+        UITestBootstrap.install()
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.hostTextFields()
+        let app = LoomApplicationPage(id: "test.form", document: try LoomCompiler.compile(form), context: context, initialState: [:], frame: CGRect(x: 0, y: 0, width: 300, height: 400), trust: .app)
+        let page = try XCTUnwrap(app.platformView)
+        XCTAssertNil(app.view)
+        let host = KeyWindow(contentRect: page.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        host.isReleasedWhenClosed = false
+        defer { host.close() }
+        host.contentView?.addSubview(page)
+        app.startSources()
+        page.updateNow()
+        for name in ["title", "about", "plain", "about", "title"] {
+            let rect = try XCTUnwrap(page.pageRect(id: name)), point = page.convert(CGPoint(x: rect.maxX - 4, y: rect.midY), to: nil)
+            let hit = try XCTUnwrap(host.contentView?.hitTest(point))
+            func event(_ kind: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: 1, windowNumber: host.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            }
+            hit.mouseDown(with: try event(.leftMouseDown))
+            hit.mouseUp(with: try event(.leftMouseUp))
+            page.updateNow()
+            (host.firstResponder as? NSTextInputClient)?.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
+            page.updateNow()
+        }
+        XCTAssertEqual(["title", "about", "plain"].map { app.value(of: $0)?.asString }, ["abxx", "onexx", "cdx"])
+    }
+    #endif
 
     func testAPlainFieldStaysWithTheEngineWhereThePlatformHasNoFieldOfItsOwn() throws {
         let view = try show(), plain = try XCTUnwrap(view.element(id: "plain"))

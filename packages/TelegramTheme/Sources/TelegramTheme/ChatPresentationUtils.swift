@@ -171,7 +171,6 @@ public enum ChatServiceIcon: Hashable {
 public final class TelegramChatColors {
 
     private enum ImageKey: Hashable {
-        case premium(LoomColor, CGFloat)
         case service(ChatServiceIcon)
         case percentage(BubbleVariant, Int, Int)
     }
@@ -209,10 +208,6 @@ public final class TelegramChatColors {
         }
         images[key] = image
         return image
-    }
-
-    public func premiumBadge(_ color: PlatformColor) -> LoomPixelImage {
-        cachedImage(.premium(color.cgColor, System.backingScale)) { generatePremium(false, color: color, small: true) }
     }
 
     func percentageImage(_ variant: BubbleVariant, value: Int) -> LoomPixelImage {

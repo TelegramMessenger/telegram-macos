@@ -896,7 +896,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         slots.updateCenter = { center.set("navigation", $0) }
         return slots
     }
-    static let formattedPages: Set<String> = ["poll.new", "poll.newtodo"]
     static let pagesOnLoomView: Set<String> = [
         "audio.playerbar", "call.peer",
         "channel.eventlog",
@@ -911,6 +910,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "hiddenchats.revealcover", "gallery.recognition",
         "gallery.image.progress", "chat.reactions.bar", "media.preview_effect", "scene.reaction.effect", "stars.gift_model_builder", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.premium.particles", "scene.premium.star",
         "auth.code", "auth.email", "auth.password", "auth.word", "settings.network_usage", "input.text",
+        "ai.style.edit", "chat.rich_editor.ai_compose", "stars.gift.add_message", "stars.gift.preview", "stars.gift_offer", "stories.privacy", "wallet.transaction",
     ]
     open override func viewDidLoad() {
         super.viewDidLoad()
@@ -1387,7 +1387,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
 }
 extension LoomScreenSource {
     func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
-        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: (!document.uses(.rich) || LoomScreenController.formattedPages.contains(id ?? "")) && !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
+        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
         guard page.platformView != nil, page.view != nil || page.page != nil else { return nil }
         page.view?.hostedViewsFollowScroll = true
         return page

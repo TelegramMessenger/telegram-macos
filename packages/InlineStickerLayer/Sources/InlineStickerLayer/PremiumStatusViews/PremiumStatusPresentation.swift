@@ -12,17 +12,6 @@ struct PremiumStatusPresentation {
     enum Label: String {
         case none = ""
         case scam, fake, verified, emojiStatus, premium
-
-        var localized: String? {
-            switch self {
-            case .none: return nil
-            case .scam: return L.voiceOver.commonScam
-            case .fake: return L.voiceOver.commonFake
-            case .verified: return L.voiceOver.commonVerified
-            case .emojiStatus: return L.voiceOver.commonEmojiStatus
-            case .premium: return L.voiceOver.commonPremium
-            }
-        }
     }
 
     let shown: Bool

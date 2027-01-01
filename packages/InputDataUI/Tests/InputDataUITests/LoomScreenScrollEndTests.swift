@@ -47,15 +47,15 @@ final class LoomScreenScrollEndTests: XCTestCase {
     }
 
     #if os(macOS)
-    func testAClickMovesTheCaretBetweenFieldsAndFormattedFieldsStayOnTheLoomView() throws {
+    func testAClickMovesTheCaretBetweenFields() throws {
         func fields(_ style: String, id: String = "test.fields") throws -> LoomScreenController {
             let inputs = ["first", "second"].map { "TextField(\"\", text: $\($0))\(style).id(\"\($0)\").frame(width: 300, height: 40)" }.joined(separator: "\n")
             let screen = try open(id, "state first = \"\"\nstate second = \"\"\nVStack(spacing: 0) {\n\(inputs)\nSpacer()\n}.fillWidth().fillHeight()")
             screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 200))
             return screen
         }
-        XCTAssertNotNil(try fields(".rich([\"entities\": []])").loomView)
-        XCTAssertNotNil(try fields("", id: "media.emoji").loomView)
+        XCTAssertNil(try fields(".rich([\"entities\": []])").loomView)
+        XCTAssertNotNil(try fields("", id: "channel.eventlog").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
         XCTAssertNil(screen.loomView)
