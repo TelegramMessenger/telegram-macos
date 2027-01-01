@@ -48,18 +48,27 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
         ordered.to_mut().sort_unstable_by_key(|r| r.start);
     }
     let mut pending = ordered.iter().filter(|r| !r.is_empty()).peekable();
+    let mut next_chapter = None;
     let mut active: Option<Range<usize>> = None;
     for (i, &unit) in text.iter().chain([&32]).enumerate() {
         if matches!(unit, 48..=58) {
             if let Some(range) = &mut active {
                 range.end = i + 1;
-            } else if i == 0 || valid_before_timecode(text[i - 1]) {
+            } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
         } else if (surrogate(unit) || delimiter(unit, punctuation))
             && let Some(range) = active.take()
         {
-            let Some(seconds) = parse_timecode(&text[range.clone()]) else { continue };
+            let candidate = &text[range.clone()];
+            let quoted = range.start > 0 && text[range.start - 1] == 34;
+            if (quoted || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
+                continue;
+            }
+            let Some(seconds) = parse_timecode(candidate) else { continue };
+            if matches!(unit, 44 | 45) {
+                next_chapter = Some(i + 1);
+            }
             if f64::from(seconds) > duration {
                 continue;
             }
@@ -108,7 +117,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
 }
 
 fn valid_before_timecode(unit: u16) -> bool {
-    matches!(unit, 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
+    matches!(unit, 34 | 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
 }
 
 fn surrogate(unit: u16) -> bool {
