@@ -452,28 +452,31 @@ impl Session {
     }
 
     fn new_position(&self, vertical_only: bool) -> Point {
-        let width = self.viewport.image[0];
+        let side = self.viewport.image[0] * 0.1;
         let center = self.visible_center();
-        let shift = [if vertical_only { 0.0 } else { width * 0.1 }, width * 0.1];
-        let place = |step: f64| [center[0] + shift[0] * step, center[1] + shift[1] * step];
+        let across = if vertical_only { 0.0 } else { side };
+        let shift = self.free_shift(center, 0, &[[across, side], [-across, -side]]).unwrap_or([across, side]);
+        [center[0] + shift[0], center[1] + shift[1]]
+    }
+
+    fn free_shift(&self, from: Point, first: usize, ways: &[Point]) -> Option<Point> {
         let Frame { origin, size } = self.viewport.frame();
-        let free = |place: &Point| {
+        let free = |shift: &Point| {
+            let place = [from[0] + shift[0], from[1] + shift[1]];
             let shown = |axis: usize| {
-                let (low, high) = (larger(0.0, origin[axis]), smaller(self.viewport.size[axis], origin[axis] + size[axis]));
-                (low - 1.0..=high + 1.0).contains(&self.viewport.canvas(*place)[axis])
+                let low = larger(0.0, origin[axis]);
+                let high = smaller(self.viewport.size[axis], origin[axis] + size[axis]);
+                (low - 1.0..=high + 1.0).contains(&self.viewport.canvas(place)[axis])
             };
             let near = |item: &Item| {
-                let at = match &item.content {
-                    Content::Vector(vector) => [0, 1].map(|axis| (vector.start[axis] + vector.end[axis]) / 2.0),
-                    _ => item.position,
-                };
-                (at[0] - place[0]).hypot(at[1] - place[1]) < width * 0.05
+                let at = item.middle();
+                (at[0] - place[0]).hypot(at[1] - place[1]) < self.viewport.image[0] * 0.05
             };
             shown(0) && shown(1) && !self.editing.entities.iter().any(near)
         };
         let count = self.editing.entities.len();
-        let steps = (0..=count).map(|step| step as f64).chain((1..=count).map(|step| -(step as f64)));
-        steps.map(place).find(free).unwrap_or(place(1.0))
+        let steps = |way: &Point| (first..=count).map(|step| way.map(|side| side * step as f64)).collect::<Vec<_>>();
+        ways.iter().flat_map(steps).find(free)
     }
 
     fn item(&self, id: i64, position: Point, scale: f64, content: Content) -> Item {
@@ -931,8 +934,10 @@ impl Session {
             return;
         }
         copy.id = new;
-        let offset = copy.reference[0] * 0.1;
-        let shifted = |point: Point| [point[0] + offset, point[1] + offset];
+        let side = copy.reference[0] * 0.1;
+        let ways = [[side, side], [-side, -side], [side, -side], [-side, side]];
+        let offset = self.free_shift(copy.middle(), 1, &ways).unwrap_or([side, side]);
+        let shifted = |point: Point| [point[0] + offset[0], point[1] + offset[1]];
         if let Content::Vector(vector) = &mut copy.content {
             vector.start = shifted(vector.start);
             vector.end = shifted(vector.end);
