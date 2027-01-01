@@ -1,30 +1,6 @@
 import TelegramCore
 
 package extension PresentationGroupCallState {
-    static func initialValue(myPeerId: EnginePeer.Id, title: String?, scheduledTimestamp: Int32?, subscribedToScheduled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, isMuted: Bool, messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?) -> PresentationGroupCallState {
-        return PresentationGroupCallState(
-            myPeerId: myPeerId,
-            networkState: .connecting,
-            canManageCall: false,
-            adminIds: Set(),
-            muteState: isMuted ? GroupCallParticipantsContext.Participant.MuteState(canUnmute: true, mutedByYou: false) : nil,
-            defaultParticipantMuteState: nil,
-            messagesEnabled: messagesEnabled,
-            recordingStartTimestamp: nil,
-            title: title,
-            raisedHand: false,
-            scheduleTimestamp: scheduledTimestamp,
-            subscribedToScheduled: subscribedToScheduled,
-            isVideoEnabled: false,
-            isStream: isStream,
-            isChannel: isChannel,
-            isConference: isConference,
-            defaultSendAs: nil,
-            sendPaidMessageStars: nil,
-            sendAs: []
-        )
-    }
-
     mutating func applyGroupCallState(
         _ state: GroupCallParticipantsContext.State,
         adminIds: Set<EnginePeer.Id>?,
