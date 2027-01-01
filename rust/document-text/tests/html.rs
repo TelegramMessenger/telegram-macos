@@ -530,6 +530,18 @@ fn inherited_font_properties_use_the_parent_instead_of_the_tag_or_an_earlier_dec
 }
 
 #[test]
+fn fractional_font_weights_use_the_same_bold_threshold() {
+    let source = b"<span style='font-weight:750.5'>Total</span><b style='font-weight:599.5'> tax</b>\
+                   <span style='font:600.0 16px Arial'> due</span>";
+    for sanitized in [false, true] {
+        let doc = html::read(source, sanitized, |_| false).unwrap();
+        assert_eq!(doc.text, b"Total tax due");
+        let runs: Vec<_> = doc.runs.iter().map(|r| (r.location, r.length, r.style)).collect();
+        assert_eq!(runs, [(0, 5, style::BOLD), (5, 4, 0), (9, 4, style::BOLD)]);
+    }
+}
+
+#[test]
 fn font_resets_must_stand_alone() {
     let source = b"<b style='font-weight:initial bold'>A</b><i style='font:unset 12px Arial'>B</i>";
     for sanitized in [false, true] {

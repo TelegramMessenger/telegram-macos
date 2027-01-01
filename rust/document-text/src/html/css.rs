@@ -10,7 +10,7 @@ use super::{
 };
 use crate::letters::{contains, is_alone, letter_at};
 
-const HEAVY: i64 = 600;
+const HEAVY: f64 = 600.0;
 const UNKNOWN: u8 = 0x7f;
 const ADDRESS_END: u8 = 0;
 
@@ -222,15 +222,23 @@ fn is_only(values: &[u8], word: &[u8]) -> bool {
     only(values) == Some(word)
 }
 
-fn number(word: &[u8]) -> Option<i64> {
+fn number(word: &[u8]) -> Option<f64> {
+    if word.ends_with(b".") {
+        return None;
+    }
     str::from_utf8(word).ok()?.parse().ok()
 }
 
-fn weight(word: &[u8]) -> Option<i64> {
+fn weight(word: &[u8]) -> Option<f64> {
     match word {
-        b"normal" | b"lighter" => Some(400),
-        b"bold" | b"bolder" => Some(700),
-        _ => number(word),
+        b"normal" | b"lighter" => Some(400.0),
+        b"bold" | b"bolder" => Some(700.0),
+        _ => str::from_utf8(word)
+            .ok()?
+            .parse::<i64>()
+            .map(|value| value as f64)
+            .ok()
+            .or_else(|| number(word).filter(|value| (1.0..=1000.0).contains(value))),
     }
 }
 
@@ -358,10 +366,7 @@ fn font(values: &[u8]) -> Option<(Option<bool>, Option<bool>)> {
         };
     }
     let is_leading = |word: &&[u8]| {
-        slant(word).is_some()
-            || is_width(word)
-            || matches!(*word, b"lighter" | b"bold" | b"bolder")
-            || number(word).is_some_and(|number| (1..=1000).contains(&number))
+        slant(word).is_some() || is_width(word) || weight(word).is_some_and(|value| (1.0..=1000.0).contains(&value))
     };
     let count = words(values).take_while(is_leading).count();
     let special = || words(values).take(count).filter(|word| *word != b"normal");
