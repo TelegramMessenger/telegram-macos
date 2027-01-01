@@ -13,7 +13,9 @@ meta host = "FeatureScreensUI.AIStylePage"
 import account
 import aiStyles
 import navigate
+import time
 import ui
+import "telegram:refusals"
 
 state name = ""
 state instructions = ""
@@ -48,6 +50,12 @@ func setSaving(active) {
     button["loading"] = active
 }
 
+func unanswered() {
+    deleting = false
+    setSaving(false)
+    ui.alert(refusal("timeout"))
+}
+
 on appear() {
     if opened == nil { opened = fields() }
     titleKey = isEditing ? "AIStyleModal.EditStyleTitle" : "AIStyleModal.NewStyleTitle"
@@ -71,13 +79,17 @@ on primary() {
         setSaving(true)
         try {
             if styleId != "" {
-                await aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId)
-                closed = true
-                ui.done(["saved": true])
+                let late = await race(aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId), time.sleep(saveReplyTimeout))
+                if late == true { unanswered() } else {
+                    closed = true
+                    ui.done(["saved": true])
+                }
             } else {
-                let id = await aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit())
-                closed = true
-                ui.done(["saved": true, "id": id])
+                let id = await race(aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit()), time.sleep(saveReplyTimeout))
+                if id == true { unanswered() } else {
+                    closed = true
+                    ui.done(["saved": true, "id": id])
+                }
             }
         } catch err {
             setSaving(false)
@@ -115,9 +127,11 @@ on deleteConfirmed(forAll) {
     deleting = true
     setSaving(true)
     try {
-        await aiStyles.delete(styleId, accessHash, forAll)
-        closed = true
-        ui.done(["saved": true, "deleted": true])
+        let late = await race(aiStyles.delete(styleId, accessHash, forAll), time.sleep(saveReplyTimeout))
+        if late == true { unanswered() } else {
+            closed = true
+            ui.done(["saved": true, "deleted": true])
+        }
     } catch err {
         deleting = false
         setSaving(false)

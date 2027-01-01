@@ -247,3 +247,40 @@ test "spaces added around the name or the instructions of a style are not an uns
     expectCall("aiStyles.edit", count: 0)
     expectCall("ui.done", args: [], count: 1)
 }
+
+test "a new style that gets no answer keeps its text and can be created again after 30 seconds" {
+    scenario("noAnswer")
+    set(isEditing: false, styleId: "")
+    handle("primary")
+    advance(29999)
+    expect(saving && button.loading)
+    advance(1)
+    expect(!saving && !button.loading && name == "Pirate" && instructions == "Arr")
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("aiStyles.create", count: 2)
+}
+
+test "an edited style that gets no answer can be saved again after 30 seconds" {
+    scenario("noAnswer")
+    handle("appear")
+    set(instructions: "Arr!")
+    handle("primary")
+    advance(30000)
+    expect(!saving && !button.loading && instructions == "Arr!" && hasDraft())
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("aiStyles.edit", args: ["11", "22", "Pirate", "Arr!", true, "5"], count: 2)
+}
+
+test "a style whose deletion gets no answer stays and can be deleted again after 30 seconds" {
+    scenario("noAnswer")
+    handle("deleteConfirmed", args: [true])
+    advance(30000)
+    expect(!saving && !deleting && !button.loading)
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("deleteConfirmed", args: [true])
+    expectCall("aiStyles.delete", args: ["11", "22", true], count: 2)
+}

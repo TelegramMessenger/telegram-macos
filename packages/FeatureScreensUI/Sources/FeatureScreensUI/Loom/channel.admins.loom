@@ -7,7 +7,9 @@ meta ready = "data"
 meta analytics = "peer_info.admins"
 
 import channelAdmins
+import time
 import ui
+import "telegram:refusals"
 import removals from "telegram:removals"
 import "./channel.admin.errors.loom"
 
@@ -73,7 +75,12 @@ async func saveSignatures(sign, show) {
     localShow = show
     signBusy = true
     try {
-        await channelAdmins.setSignatures(peerId, sign, show)
+        let late = await race(channelAdmins.setSignatures(peerId, sign, show), time.sleep(saveReplyTimeout))
+        if late == true {
+            localSign = nil
+            localShow = nil
+            ui.info(refusal("timeout"))
+        }
     } catch err {
         localSign = nil
         localShow = nil
@@ -87,7 +94,11 @@ on toggle(id) {
         localAntispam = next
         antispamBusy = true
         try {
-            await channelAdmins.toggleAntispam(peerId, next)
+            let late = await race(channelAdmins.toggleAntispam(peerId, next), time.sleep(saveReplyTimeout))
+            if late == true {
+                localAntispam = nil
+                ui.info(refusal("timeout"))
+            }
         } catch err {
             localAntispam = nil
             if err != "cancelled" { ui.info(l10n("UnknownError")) }

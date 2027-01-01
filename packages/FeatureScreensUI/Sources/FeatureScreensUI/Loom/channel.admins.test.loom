@@ -243,3 +243,29 @@ test "Return is left to the page while editing" {
     expect(editing)
     expectCall("ui.pass", count: 1)
 }
+
+test "a signature switch that gets no answer goes back after 30 seconds and says so" {
+    scenario("noAnswer")
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
+    handle("toggle", args: ["sign"])
+    advance(29999)
+    expect(signed() && signBusy)
+    advance(1)
+    expect(!signed() && !signBusy)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("toggle", args: ["sign"])
+    expectCall("channelAdmins.setSignatures", args: ["10", true, false], count: 2)
+}
+
+test "an anti-spam switch that gets no answer goes back after 30 seconds and says so" {
+    scenario("noAnswer")
+    set(peerId: "10")
+    handle("toggle", args: ["antispam"])
+    advance(29999)
+    expect(localAntispam == false && antispamBusy)
+    advance(1)
+    expect(localAntispam == nil && !antispamBusy)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("toggle", args: ["antispam"])
+    expectCall("channelAdmins.toggleAntispam", args: ["10", false], count: 2)
+}
