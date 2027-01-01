@@ -73,7 +73,7 @@ on key(name, modifiers, repeated) {
         let ids = searchingPacks() && !searchLoading() ? map(results.items, "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
         if hit == nil {
-            ui.pass()
+            if name == "escape" && searching && query != "" { emit("search", "") } else { ui.pass() }
         } else if hit.open != nil {
             emit("open", hit.open)
         } else if hit.mark != nil {
