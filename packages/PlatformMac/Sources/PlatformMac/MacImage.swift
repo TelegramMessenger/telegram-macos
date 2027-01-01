@@ -36,31 +36,6 @@ struct MacBitmapRepresentation {
 }
 
 public extension MacPlatform {
-    static func rasterRows(of image: CGImage, in rect: CGRect, width: Int, height: Int, channels: Int, scale: CGFloat = 1, space: CGColorSpace, alpha: CGImageAlphaInfo) -> [UInt8]? {
-        let row = width.multipliedReportingOverflow(by: channels)
-        guard width > 0, height > 0, (channels == 1 || channels == 4), scale.isFinite, scale > 0, !row.overflow,
-              !row.partialValue.multipliedReportingOverflow(by: height).overflow else { return nil }
-        let rowLength = row.partialValue
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: rowLength, space: space, bitmapInfo: alpha.rawValue), context.height == height else {
-            return nil
-        }
-        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        context.scaleBy(x: scale, y: scale)
-        context.draw(image, in: rect)
-        let rowBytes = context.bytesPerRow
-        let count = rowBytes.multipliedReportingOverflow(by: height)
-        guard let data = context.data, rowBytes >= rowLength, !count.overflow else { return nil }
-        let source = [UInt8](Data(bytes: data, count: count.partialValue))
-        if rowBytes == rowLength {
-            return source
-        }
-        var packed = [UInt8](repeating: 0, count: rowLength * height)
-        for row in 0 ..< height {
-            packed[row * rowLength ..< (row + 1) * rowLength] = source[row * rowBytes ..< row * rowBytes + rowLength]
-        }
-        return packed
-    }
-
     func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.tiff") }
     func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.png") }
 
