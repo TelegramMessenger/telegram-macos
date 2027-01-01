@@ -41,7 +41,6 @@ state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
 state saving = false
-state createRun = 0
 state submitted = nil
 state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
@@ -237,23 +236,13 @@ on done() {
                 let sent = submitted
                 let title = typedName.title(sent.name)
                 if isNew {
-                    createRun = createRun + 1
-                    let run = createRun
                     let color = icon.color
-                    let limit = after(saveReplyTimeout / 1000) {
-                        if createRun == run && saving {
-                            createRun = createRun + 1
-                            setSaving(false)
-                            if visible { ui.info(refusal("timeout")) }
-                        }
-                    }
+                    let limit = after(saveReplyTimeout / 1000) { if visible { ui.info(refusal("timeout")) } }
                     var made = nil
                     var failure = nil
                     try { made = await peers.createForumTopic(peer, title, sent.icon, icon.kind == "letter" ? color : nil) } catch err { failure = err }
                     limit.cancel()
-                    if createRun != run {
-                        if failure != nil || saving || purpose != "create" { return }
-                    } else if failure != nil {
+                    if failure != nil {
                         setSaving(false)
                         if visible && failure != "cancelled" { ui.info(l10n("UnknownError")) }
                         return

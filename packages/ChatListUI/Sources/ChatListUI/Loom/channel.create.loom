@@ -86,19 +86,16 @@ on done() {
             submitted = ["name": name, "about": about, "username": username]
             creating = true
             bar = ["loading": true]
+            let limit = after(saveReplyTimeout / 1000) { if visible { ui.alert(refusal("timeout")) } }
             try {
-                let peerId = await race(peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : ""), time.sleep(saveReplyTimeout))
-                if peerId == true {
-                    creating = false
-                    bar = ["loading": false]
-                    if visible { ui.alert(refusal("timeout")) }
-                } else {
-                    created = true
-                    if !visible { return }
-                    if photo != "" { ui.publish([peerId, photo]) }
-                    ui.done(peerId)
-                }
+                let peerId = await peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : "")
+                limit.cancel()
+                created = true
+                if !visible { return }
+                if photo != "" { ui.publish([peerId, photo]) }
+                ui.done(peerId)
             } catch err {
+                limit.cancel()
                 creating = false
                 bar = ["loading": false]
                 if !visible { return }

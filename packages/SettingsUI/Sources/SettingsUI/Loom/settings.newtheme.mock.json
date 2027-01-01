@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "silentFails": {"state": {"name": "Frozen Jet", "initialized": true}, "libraries": {"themes.create": {"error": "failed", "delayMs": 45000}}},
     "silent": {"state": {"name": "Frozen Jet", "initialized": true}, "libraries": {"themes.create": {"value": null, "delayMs": 45000}}},
     "named": {"state": {"name": "Frozen Jet", "initialized": true}},
     "invalid": {"state": {"name": "", "invalid": true, "initialized": true}},

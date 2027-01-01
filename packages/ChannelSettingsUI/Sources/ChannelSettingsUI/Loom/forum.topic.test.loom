@@ -460,17 +460,17 @@ test "the focus ring of the color circle has no outer space" {
     expect(element("nextColor").frame.height == 30)
 }
 
-test "a new topic that gets no answer gives Create back after 30 seconds and keeps the name" {
+test "a new topic with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silentCreate")
     set(name: "News")
     handle("done")
     advance(29999)
-    expect(saving)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!saving && name == "News")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("done")
-    expectCall("peers.createForumTopic", count: 2)
+    expectCall("peers.createForumTopic", count: 1)
+    expect(saving && name == "News")
 }
 
 test "a topic that is created after the message opens it" {
@@ -481,4 +481,30 @@ test "a topic that is created after the message opens it" {
     expect(purpose == "edit" && threadId == "9" && !saving)
     expectCall("navigate.openTopic", count: 1)
     expectCall("ui.info", count: 1)
+}
+
+test "a failure after the message gives Create back and a second press sends again" {
+    scenario("silentCreateFails")
+    set(name: "News")
+    handle("done")
+    advance(45000)
+    expect(purpose == "create" && name == "News" && !saving)
+    expectCall("ui.info", count: 2)
+    handle("done")
+    expectCall("peers.createForumTopic", count: 2)
+}
+
+test "a window closed and opened again still does not send a second time" {
+    scenario("silentCreate")
+    set(name: "News")
+    handle("done")
+    handle("willDisappear")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createForumTopic", count: 1)
+    advance(15000)
+    expect(purpose == "edit" && threadId == "9" && !saving)
+    expectCall("navigate.openTopic", count: 1)
 }

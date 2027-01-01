@@ -281,16 +281,14 @@ on primary() {
             submitted = trim(name)
             creating = true
             button = ["loading": true]
+            let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
             try {
-                if await race(themes.create(submitted), time.sleep(saveReplyTimeout)) == true {
-                    creating = false
-                    button = ["loading": false]
-                    ui.info(refusal("timeout"))
-                } else {
-                    app.exportTheme(submitted)
-                    created = true
-                }
+                await themes.create(submitted)
+                limit.cancel()
+                app.exportTheme(submitted)
+                created = true
             } catch err {
+                limit.cancel()
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 creating = false
                 button = ["loading": false]
