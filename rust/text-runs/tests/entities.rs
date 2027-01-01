@@ -101,6 +101,19 @@ fn video_chapters_without_spaces() {
 }
 
 #[test]
+fn video_chapters_in_double_quotes() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        let text: Vec<_> = "🎬 \"1:30\"".encode_utf16().collect();
+        assert_eq!(timecodes(&text, &[], 90.0, punctuation), [Timecode { range: 4..8, seconds: 90 }]);
+        assert!(timecodes(&text, &[], 89.0, punctuation).is_empty());
+        let text: Vec<_> = "\"16:9\" \"12:60\" \"1:60:00\"".encode_utf16().collect();
+        assert!(timecodes(&text, &[], 86400.0, punctuation).is_empty());
+        let text: Vec<_> = "12:34:56".encode_utf16().collect();
+        assert_eq!(timecodes(&text, &[], 86400.0, punctuation), [Timecode { range: 0..8, seconds: 45296 }]);
+    }
+}
+
+#[test]
 fn long_components_and_unpaired_surrogates() {
     let mut text = vec![48; 100_000];
     text.extend([58, 53, 57]);
