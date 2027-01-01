@@ -291,6 +291,23 @@ fn block_spacing(block: Block) -> Spacing {
     result
 }
 
+/// The gap between two blocks inside one item of a list, as on iOS: what both blocks add, without
+/// the base gap. The first block of an item starts at its top.
+pub fn item_spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
+    let (Some(upper), Some(lower)) = (upper, lower) else {
+        return 0.0;
+    };
+    if upper == Block::Unsupported || lower == Block::Unsupported {
+        return 4.0;
+    }
+    let above = block_spacing(upper);
+    let below = block_spacing(lower);
+    if above.raw_media && below.raw_media {
+        return 1.0;
+    }
+    above.padding + if above.credit { 2.0 } else { 0.0 } + below.padding
+}
+
 /// The gap between two blocks; `None` is the edge of the page.
 pub fn spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
     use Block::{ButtonRow, Details, Heading, List, Paragraph, Thinking, Unsupported};

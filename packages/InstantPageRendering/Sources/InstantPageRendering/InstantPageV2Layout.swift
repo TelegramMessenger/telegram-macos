@@ -455,10 +455,10 @@ private func richRowsBlockCode(_ block: InstantPageBlock?) -> UInt8 {
     }
 }
 
-func instantPageV2Spacing(upper: InstantPageBlock?, lower: InstantPageBlock?) -> CGFloat {
+func instantPageV2Spacing(upper: InstantPageBlock?, lower: InstantPageBlock?, inListItem: Bool = false) -> CGFloat {
     var pair = (richRowsBlockCode(upper), richRowsBlockCode(lower))
     var value: Double = 0
-    guard telegram_rich_rows_spacing(0, &pair, 2, &value, MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else {
+    guard telegram_rich_rows_spacing(inListItem ? 1 : 0, &pair, 2, &value, MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else {
         return 0
     }
     return CGFloat(value)
@@ -1435,10 +1435,6 @@ private func instantPageFirstStrongDirectionIsRTL(of item: InstantPageListItem) 
     return instantPageFirstStrongDirectionIsRTL(text.plainText) ?? instantPageFirstStrongDirectionIsRTL(in: blocks)
 }
 
-private func instantPageV2IsList(_ block: InstantPageBlock?) -> Bool {
-    if case .list = block { true } else { false }
-}
-
 private extension InstantPageListItem {
     var number: String? {
         switch self {
@@ -1554,14 +1550,7 @@ private func layoutListV2(
                 )
                 let effectiveSubBlock = effectiveBlockV2(subBlock, items: subItems)
                 let subLocalMaxY: CGFloat = subItems.map { $0.frame.maxY }.max() ?? 0.0
-                let spacing: CGFloat
-                if previousSubBlock == nil || subLocalMaxY <= 0.0 {
-                    spacing = 0.0
-                } else if context.fitToWidth, instantPageV2IsList(previousSubBlock) || instantPageV2IsList(effectiveSubBlock) {
-                    spacing = 4.0
-                } else {
-                    spacing = spacingBetweenBlocks(upper: previousSubBlock, lower: effectiveSubBlock)
-                }
+                let spacing = subLocalMaxY <= 0.0 ? 0.0 : instantPageV2Spacing(upper: previousSubBlock, lower: effectiveSubBlock, inListItem: true)
                 let offsetY = subContentHeight + spacing
                 subContentHeight = offsetY
                 let start = blockItems.count
