@@ -582,34 +582,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private let statePublisher = Atomic<((String, Value) -> Void)?>(value: nil)
     public var onEvent: ((String, [Value]) -> Void)?
     public var images: LoomImageSource? { didSet { application?.platformView?.images = images } }
-    public var media: LoomNativeControlFactory? { didSet { application?.platformView?.media = viewMedia } }
+    public var media: LoomNativeControlFactory? { didSet { application?.platformView?.media = media } }
     public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
     public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
-    public var layers: LoomHostedLayerFactory? {
-        didSet { application?.platformView?.hostedLayers = viewLayers }
-    }
-    public struct DefaultLayers {
-        public let claims: (any LoomMediaSlot) -> Bool
-        public let make: (any LoomMediaSlot, LoomScreenController) -> LoomHostedLayer?
-        public init(claims: @escaping (any LoomMediaSlot) -> Bool, make: @escaping (any LoomMediaSlot, LoomScreenController) -> LoomHostedLayer?) {
-            self.claims = claims
-            self.make = make
-        }
-    }
-    public static var defaultLayers: DefaultLayers?
-    private var viewLayers: LoomHostedLayerFactory? {
-        guard let defaults = Self.defaultLayers else { return layers }
-        let own = layers
-        return { [weak self] element in
-            if let layer = own?(element) { return layer }
-            guard let self, defaults.claims(element) else { return nil }
-            return defaults.make(element, self)
-        }
-    }
-    private var viewMedia: LoomNativeControlFactory? {
-        guard let media, let claims = Self.defaultLayers?.claims else { return media }
-        return { element, changed in claims(element) ? nil : media(element, changed) }
-    }
+    public var layers: LoomHostedLayerFactory? { didSet { application?.platformView?.hostedLayers = layers } }
     var aboveNativesInScrolls = false
     public var scrollElasticity: LoomScrollElasticity = .automatic { didSet { application?.platformView?.scrollElasticity = scrollElasticity } }
     private let source: LoomScreenSource
@@ -913,7 +889,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: viewMedia, mediaMeasure: mediaMeasure, layers: viewLayers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
+        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
         (application, loomView) = (hosted, hosted.view)
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)

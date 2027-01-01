@@ -18,7 +18,7 @@ let deps: [(String, String)] = [
     ("InstantPageUI", "../InstantPageUI"), ("PreviewSenderUI", "../PreviewSenderUI"), ("StoriesUI", "../StoriesUI"), ("TelegramLinks", "../TelegramLinks"), ("WebAppUI", "../WebAppUI"),
     ("TelegramCallsCore", "../TelegramCallsCore"), ("GroupCallScreenUI", "../GroupCallScreenUI"), ("CallsUI", "../CallsUI"), ("CallVideoLayer", "../CallVideoLayer"), ("PrivateCallScreen", "../PrivateCallScreen"),
     ("LottiePlayer", "../LottiePlayer"), ("LocalAnimations", "../LocalAnimations"),
-    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InlineStickerLayer", "../InlineStickerLayer"), ("InputDataUI", "../InputDataUI"), ("PollResultsUI", "../PollResultsUI"),
+    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InputDataUI", "../InputDataUI"), ("PollResultsUI", "../PollResultsUI"),
     ("LoomPlugins", "../LoomPlugins"), ("LoomStore", "../LoomStore"), ("LoomTelegram", "../LoomTelegram"), ("LoomTelegramAPI", "../LoomTelegramAPI"), ("MediaRecorder", "../MediaRecorder"), ("NewsUI", "../NewsUI"), ("PeerMediaUI", "../PeerMediaUI"), ("PeerModerationUI", "../PeerModerationUI"), ("PlatformServices", "../PlatformServices"),
     ("PremiumUI", "../PremiumUI"), ("QrStudioUI", "../QrStudioUI"), ("SceneEffects", "../SceneEffects"), ("SettingsUI", "../SettingsUI"), ("SharedCore", "../SharedCore"), ("StarsUI", "../StarsUI"), ("StatisticsUI", "../StatisticsUI"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"),
@@ -30,7 +30,7 @@ let package = Package(
     name: "AppWiring",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "AppWiring", targets: ["AppWiring"])],
-    dependencies: (portableOnly ? [.package(name: "BoundedInflate", path: "../BoundedInflate")] : []) + [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "LoomApps", path: "../LoomApps"), .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"), .package(name: "TelegramXPC", path: "../TelegramXPC")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: (portableOnly ? [.package(name: "BoundedInflate", path: "../BoundedInflate")] : []) + [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "LoomApps", path: "../LoomApps"), .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"), .package(name: "TelegramXPC", path: "../TelegramXPC")] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppWiring", dependencies: [
             .product(name: "WindowChrome", package: "LoomAppKit"),
