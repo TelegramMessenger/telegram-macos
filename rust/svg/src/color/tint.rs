@@ -10,12 +10,32 @@ pub const CLEAR: Tint = [0.0; 4];
 const LONGEST: usize = 64;
 
 pub fn numbers(text: &[u8]) -> impl Iterator<Item = (f64, bool)> {
+    components(text, None)
+}
+
+fn components(text: &[u8], hue_channel: Option<usize>) -> impl Iterator<Item = (f64, bool)> {
     let mut index = 0;
-    std::iter::from_fn(move || {
+    (0..).map_while(move |channel| {
         index += text.get(index..)?.iter().position(|&byte| starts_number(byte))?;
-        let value = number(next_number(text, &mut index));
+        let mut value = number(next_number(text, &mut index));
+        if hue_channel == Some(channel) {
+            value = degrees(value, &text[index..]);
+        }
         Some((value, byte(text, index) == b'%'))
     })
+}
+
+fn degrees(value: f64, rest: &[u8]) -> f64 {
+    let unit = rest.split(|byte| !byte.is_ascii_alphabetic()).next().unwrap_or_default();
+    if unit.eq_ignore_ascii_case(b"turn") {
+        value * 360.0
+    } else if unit.eq_ignore_ascii_case(b"grad") {
+        value * 0.9
+    } else if unit.eq_ignore_ascii_case(b"rad") {
+        value.to_degrees()
+    } else {
+        value
+    }
 }
 
 pub fn fraction(text: &[u8]) -> Option<f32> {
@@ -41,20 +61,20 @@ pub fn parse(text: &[u8]) -> Option<Tint> {
     }
     let is_one_of = |names: [&str; 2]| names.iter().any(|name| word.eq_ignore_ascii_case(name.as_bytes()));
     if is_one_of(["rgb", "rgba"]) {
-        return of_values(text, |values| {
+        return of_values(text, None, |values| {
             values.map(|(value, is_percent)| part(value / if is_percent { 100.0 } else { 255.0 }))
         });
     }
     if is_one_of(["hsl", "hsla"]) {
-        return of_values(text, |values| of_a_turn(values.map(|(value, _)| value)));
+        return of_values(text, Some(0), |values| of_a_turn(values.map(|(value, _)| value)));
     }
     if word.eq_ignore_ascii_case(b"oklab") {
-        return of_values(text, |[light, green_red, blue_yellow]| {
+        return of_values(text, None, |[light, green_red, blue_yellow]| {
             of_oklab(share(light, 1.0), share(green_red, 0.4), share(blue_yellow, 0.4))
         });
     }
     if word.eq_ignore_ascii_case(b"oklch") {
-        return of_values(text, |[light, chroma, hue]| {
+        return of_values(text, Some(2), |[light, chroma, hue]| {
             let (sine, cosine) = hue.0.to_radians().sin_cos();
             let chroma = larger(0.0, share(chroma, 0.4));
             of_oklab(share(light, 1.0), chroma * cosine, chroma * sine)
@@ -85,8 +105,8 @@ fn of_digits(digits: &[u8]) -> Option<Tint> {
     Some([level(2), level(1), level(0), if digits.len() / size > 3 { level(3) } else { 1.0 }])
 }
 
-fn of_values(text: &[u8], color: impl Fn([(f64, bool); 3]) -> [f32; 3]) -> Option<Tint> {
-    let mut values = numbers(text);
+fn of_values(text: &[u8], hue_channel: Option<usize>, color: impl Fn([(f64, bool); 3]) -> [f32; 3]) -> Option<Tint> {
+    let mut values = components(text, hue_channel);
     let first = [values.next()?, values.next()?, values.next()?];
     let alpha = values.next().map_or(1.0, |(value, is_percent)| part(if is_percent { value / 100.0 } else { value }));
     if values.next().is_some() {
