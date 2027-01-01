@@ -26,6 +26,7 @@ pub mod style {
     pub(super) const LASTING: u8 = 0xf;
     pub(super) const PREFORMATTED: u8 = 0x10;
     pub(super) const HIDDEN: u8 = 0x20;
+    pub(super) const PRE_LINE: u8 = 0x40;
 }
 
 pub struct Run {
@@ -187,6 +188,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if !tag.has(SPECIAL) || matches!(element, Element::Button | Element::Select) {
             tree.reopen()?;
         }
+        if tag.display == css::Display::InlineFlow && !is_part && element != Element::Table {
+            tag.traits &= !BREAKING;
+        }
         tag.traits |= tree.display_traits(&tag);
         if tag.has(BREAKING | LINE) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
             if matches!(element, Element::Ol | Element::Ul) {
@@ -247,17 +251,23 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tree.leave_grid()?;
             is_pre = tree.style.has(style::PREFORMATTED);
         }
-        if tree.has_unfinished() && (is_pre || !is_blank) {
+        let preserved_break = !is_in_container && tree.style.has(style::PRE_LINE) && matches!(first, b'\r' | b'\n');
+        if tree.has_unfinished() && (is_pre || preserved_break || !is_blank) {
             tree.reopen()?;
             is_pre = tree.style.has(style::PREFORMATTED);
         }
-        if (is_pre || !is_blank) && !tree.style.has(style::HIDDEN) {
+        if (is_pre || preserved_break || !is_blank) && !tree.style.has(style::HIDDEN) {
             tree.flush_marker()?;
+        }
+        let pre_line = !is_pre && !is_in_container && tree.style.has(style::PRE_LINE);
+        if pre_line && matches!(first, b'\r' | b'\n') {
+            tree.output.push(tree.style, b"\n", true)?;
+            return Ok(if first == b'\r' { after_cr(self.bytes, start) } else { start + 1 });
         }
         if first == b'&'
             && let Some((decoded, end)) = long_reference(self.bytes, start)
         {
-            if !is_pre && decoded.bytes().all(is_space) {
+            if !is_pre && !(pre_line && decoded == "\n") && decoded.bytes().all(is_space) {
                 tree.output.push_space(tree.style);
             } else {
                 tree.output.push(tree.style, decoded.as_bytes(), true)?;
@@ -267,7 +277,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if first == b'&'
             && let Some((letter, end)) = reference(self.bytes, start, Place::Text)
         {
-            if !is_pre && u8::try_from(letter).is_ok_and(is_space) {
+            if pre_line && letter == '\n' {
+                tree.output.push(tree.style, b"\n", true)?;
+            } else if !is_pre && u8::try_from(letter).is_ok_and(is_space) {
                 tree.output.push_space(tree.style);
             } else {
                 tree.output.push(tree.style, letter.encode_utf8(&mut [0; 4]).as_bytes(), true)?;

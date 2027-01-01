@@ -7,10 +7,48 @@ use source::{Source, addresses};
 use telegram_document_text::html::{self, Html, style};
 
 #[test]
+fn inline_containers_keep_item_and_row_breaks() {
+    for (data, expected) in [
+        ("x<ul style='display:inline'><li>A<li>B</ul>c", "x\n• A\n• B\nc"),
+        ("<table><tr style='display:inline'><td>1<td>2<tr style='display:inline'><td>3<td>4</table>b", "1\t2\n3\t4\nb"),
+        ("a<table style='display:inline'><tr><td>1<td>2<tr><td>3<td>4</table>b", "a\n1\t2\n3\t4\nb"),
+    ] {
+        for sanitized in [false, true] {
+            let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            assert_eq!(String::from_utf8(result.text).unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn inline_div_stays_on_the_surrounding_line() {
+    for sanitized in [false, true] {
+        let data = b"Page <div style='display:inline'><b>1</b></div> of 64<div>Next</div>";
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"Page 1 of 64\nNext\n");
+    }
+}
+
+#[test]
 fn chromium_editable_text_keeps_adjacent_spaces() {
     let data = br#"<div id="edit" contenteditable="true" style="white-space: break-spaces;">SKU  42</div>"#;
     for sanitized in [false, true] {
         assert_eq!(html::read(data, sanitized, |_| false).unwrap().text, b"SKU  42\n");
+    }
+}
+
+#[test]
+fn pre_line_collapses_spaces_but_keeps_line_breaks() {
+    let data = b"<span style='white-space:pre-line'>Room  \t1  \r\n  Floor   2&#10;&NewLine;Desk <b>A   B</b></span>";
+    for sanitized in [false, true] {
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"Room 1\nFloor 2\n\nDesk A B");
+        let list = b"<ul><li style='white-space:pre-line'>\n  One\n</li><li style='white-space:pre-line'>\n  Two\n</li></ul>";
+        let result = html::read(list, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "•\nOne\n•\nTwo\n".as_bytes());
+        let table = b"<div style='white-space:pre-line'><table><tr><td>\n  One\n</td><td>\n  Two\n</td></tr></table></div>";
+        let result = html::read(table, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, b"One\tTwo\n");
     }
 }
 
