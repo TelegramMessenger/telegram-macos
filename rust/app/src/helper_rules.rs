@@ -63,6 +63,11 @@ mod tests {
         assert!(contains("other", "swift", 901.));
         assert!(!contains("other", "c", 901.));
         assert!(!contains("other", "swift", 902.));
+        let near = open();
+        for (name, time) in [("a", 0.), ("b", 1.), ("c", 599.75)] {
+            send(near, 1, name, "swift", time);
+        }
+        assert!(send(near, 0, "other", "swift", 599.75));
         for delay in [0.25, 0.5, 1., 2., 4., 8., 16., 30., 30.] {
             send(id, 2, "a", "", 10.);
             assert!(contains("a", "c", 10. + delay - 0.01));

@@ -61,10 +61,8 @@ TELEGRAM_RUST_FILL(telegram_plain_picture_decode);
 
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_open);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_tokenize);
-TELEGRAM_RUST_ANSWER(telegram_code_highlight_languages);
 TELEGRAM_RUST_ANSWER(telegram_helper_rules);
 TELEGRAM_RUST_FILL(telegram_code_highlight_request);
-TELEGRAM_RUST_FILL(telegram_code_highlight_validate);
 TELEGRAM_RUST_FILL(telegram_code_highlight_language);
 TELEGRAM_RUST_ANSWER(telegram_sound_pages_open);
 uint32_t telegram_sound_pages_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);

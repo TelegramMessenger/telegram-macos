@@ -157,7 +157,6 @@ loom_bridge::border! {
     answer telegram_qr_codes = qr::codes;
     answer telegram_code_highlight_open = code_highlight::open;
     answer telegram_code_highlight_tokenize = code_highlight::tokenize;
-    answer telegram_code_highlight_languages = code_highlight::languages;
     answer telegram_helper_rules = helper_rules::rules;
     answer telegram_images_file_header = images::file_header;
     answer telegram_images_icns_elements = images::icns_elements;
@@ -253,7 +252,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_code_highlight_request = code_highlight::request;
-    fill telegram_code_highlight_validate = code_highlight::validate;
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
