@@ -15,7 +15,7 @@ pub fn request(body: &[u8]) -> Option<Vec<u8>> {
     for data in [request.words, request.strings, request.canvas] {
         row.optional(data, Row::bytes);
     }
-    Some(row.words)
+    row.finish()
 }
 
 pub fn reply(body: &[u8]) -> Option<Vec<u8>> {
@@ -29,7 +29,7 @@ pub fn reply(body: &[u8]) -> Option<Vec<u8>> {
         row.optional(numbers, |row, numbers| row.list(&numbers, |row, &number| row.integer(number)));
     }
     row.list(&reply.diagnostics, |row, fields| row.list(fields, |row, field| row.text(field)));
-    Some(row.words)
+    row.finish()
 }
 
 pub fn open_options(body: &[u8]) -> Option<Vec<u8>> {
@@ -41,5 +41,6 @@ pub fn open_options(body: &[u8]) -> Option<Vec<u8>> {
     row.text(theme);
     row.flag(shared);
     row.flag(icons);
-    reader.end(row.words)
+    reader.end(())?;
+    row.finish()
 }

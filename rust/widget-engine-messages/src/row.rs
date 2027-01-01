@@ -81,7 +81,7 @@ pub fn input(body: &[u8]) -> Option<Vec<u8>> {
             row.optional(*failure, Row::text);
         }
     }
-    Some(row.words)
+    row.finish()
 }
 
 pub fn event(message: &[u8]) -> Option<Vec<u8>> {
@@ -127,7 +127,7 @@ pub fn event(message: &[u8]) -> Option<Vec<u8>> {
         Event::Storage(data) | Event::Stats(data) => row.bytes(data),
         Event::WatchesPublicData(on) => row.flag(on),
     }
-    Some(row.words)
+    row.finish()
 }
 
 pub fn reply(message: &[u8]) -> Option<Vec<u8>> {
@@ -148,5 +148,5 @@ pub fn reply(message: &[u8]) -> Option<Vec<u8>> {
             row.optional(binary, Row::bytes);
         }
     }
-    Some(row.words)
+    row.finish()
 }

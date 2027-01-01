@@ -26,7 +26,7 @@ fn request_rows() {
         canvas: None,
     };
     let bytes = request.encode().unwrap();
-    assert_eq!(row::request(&bytes), Some(words(&[4, 3, 1, 12, 2, 1, 2, 23, 1, 28, 0, 1, 1, 1, 35, 4, 1, 44, 0, 0])));
+    assert_eq!(row::request(&bytes), Some(words(&[4, 3, 1, 12, 2, 1, 2, 23, 1, 0, 0, 1, 1, 1, 35, 4, 1, 0, 0, 0])));
     refuses_every_cut(&bytes, row::request);
     assert_eq!(row::request(&[0, 0, 0, 3, b'o', b'p', b't', 0, 0, 0, 0, 0, 0]), None);
 }
@@ -50,6 +50,12 @@ fn reply_rows() {
     refuses_every_cut(&bytes, row::reply);
     let marked = encode(&Reply { text: Some("\u{feff}x"), ..Reply::default() });
     assert_eq!(row::reply(&marked).unwrap()[16..28], words(&[1, 27, 1]));
+}
+
+#[test]
+fn a_reply_text_that_is_only_a_byte_order_mark_is_empty() {
+    let marked = encode(&Reply { text: Some("\u{feff}"), stopped: Some(""), ..Reply::default() });
+    assert_eq!(row::reply(&marked).unwrap()[16..40], words(&[1, 0, 0, 1, 0, 0]));
 }
 
 #[test]

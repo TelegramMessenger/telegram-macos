@@ -66,3 +66,17 @@ fn unknown_and_empty_messages_have_no_row() {
     assert_eq!(row::reply(&[]), None);
     assert_eq!(reply(3, &[1]), None);
 }
+
+#[test]
+fn empty_texts_and_byte_order_marks_have_places_a_reader_can_slice() {
+    let first = [11, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, b'p'];
+    assert_eq!(row::input(&first), Some(words(&[11, 1, 0, 0, 1, 11, 1])));
+    let last = [11, 1, 0, 0, 0, 1, b'c', 1, 0, 0, 0, 0];
+    assert_eq!(row::input(&last), Some(words(&[11, 1, 6, 1, 1, 0, 0])));
+    let after_mark = [11, 1, 0, 0, 0, 3, 0xef, 0xbb, 0xbf, 1, 0, 0, 0, 0];
+    assert_eq!(row::input(&after_mark), Some(words(&[11, 1, 6, 3, 1, 0, 0])));
+    let only_mark = [4, 0, 0, 0, 3, 0xef, 0xbb, 0xbf];
+    assert_eq!(row::input(&only_mark), Some(words(&[4, 5, 3])));
+    assert_eq!(row::reply(&[1, 1, 0, 0, 0, 0]), Some(words(&[1, 0, 0])));
+    assert_eq!(event(9, &[0, 0, 0, 0, 0, 0, 0, 0]), Some(words(&[9, 0, 0, 0, 0])));
+}
