@@ -83,6 +83,23 @@ fn nested_manifest() {
 }
 
 #[test]
+fn an_empty_utf16_theme_packs_like_an_empty_utf8_theme() {
+    let versions = Versions::new();
+    let pack_theme = |theme: &str| {
+        let files = Files::from([
+            ("manifest.json".into(), r#"{"id":"plain"}"#.into()),
+            ("theme.json".into(), theme.into()),
+        ]);
+        pack(&files, &versions)
+    };
+    let expected = pack_theme("{}").unwrap();
+    for theme in ["{\0}\0", "\0{\0}"] {
+        assert_eq!(pack_theme(theme).unwrap(), expected);
+        assert!(pack_theme(&theme[..3]).is_err());
+    }
+}
+
+#[test]
 fn json_encodings() {
     let versions = Versions::new();
     let text = r#"{"x":1}"#;
