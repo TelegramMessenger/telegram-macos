@@ -7,7 +7,7 @@ import HiddenChats
 import InputDataUI
 import LoomCore
 import LoomTools
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import SettingsUI
 import TelegramCore
 
@@ -204,11 +204,11 @@ enum DevInspector {
         let limit = min(max(request.int("limit") ?? 2000, 1), 20000)
         let views = DevInspectorTree.loomViews(in: content)
         let ids = LoomScreenController.visible.reduce(into: [ObjectIdentifier: String]()) { ids, controller in
-            if let view = controller.loomView, let id = controller.screenId { ids[ObjectIdentifier(view)] = id }
+            if let view = controller.platformView, let id = controller.screenId { ids[ObjectIdentifier(view)] = id }
         }
         let screens = views.map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
-        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && ($0 as? LoomView)?.firstScroll() != nil }) {
+        if stressEnabled, let view = views.compactMap({ $0 as? LoomView }).last(where: { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil }) {
             out["offset"] = view.enclosingChatHistoryModel?.documentOffset.y
             out["dark"] = view.theme.isDark
             if case let .record(flights)? = view.value(of: "flights") {
@@ -223,10 +223,7 @@ enum DevInspector {
 
     private static func elementRect(_ id: String, in window: NSWindow) -> CGRect? {
         guard let content = window.contentView else { return nil }
-        for view in DevInspectorTree.loomViews(in: content).reversed() {
-            if let rect = DevInspectorTree.element(id, in: view) { return DevInspectorTree.windowRect(rect, in: view) }
-        }
-        return LoomScreenController.visible.lazy.compactMap(\.platformView).filter { $0.window === window }.compactMap { page in page.pageRect(id: id).map { DevInspectorTree.windowRect($0, in: page) } }.first
+        return DevInspectorTree.loomViews(in: content).reversed().lazy.compactMap { view in DevInspectorTree.element(id, in: view).map { DevInspectorTree.windowRect($0, in: view) } }.first
     }
 
     private static func rect(_ request: DevInspectorRequest, in window: NSWindow) throws -> CGRect? {
@@ -274,10 +271,8 @@ enum DevInspector {
             guard !hiddenChatOnScreen(), let content = window.contentView else { return false }
             if let id, elementRect(id, in: window) == nil { return false }
             guard let text else { return true }
-            return DevInspectorTree.loomViews(in: content).contains { page in
-                guard let view = page as? LoomView else { return (DevInspectorTree.loom(page, screen: nil, depth: 256, limit: 20000)["elements"] as? [[String: Any]])?.contains { ($0["text"] as? String)?.contains(text) == true } == true }
-                if view.showsRustRows { return view.renderedTextSnapshot().segments.contains { $0.text.contains(text) } }
-                return view.elements(where: { !$0.style.secure && $0.style.text.contains(text) }, limit: 1).isEmpty == false
+            return DevInspectorTree.loomViews(in: content).contains { view in
+                view.inspectionRows().contains { ($0["text"] as? String)?.contains(text) == true }
             }
         }
         func poll() {
