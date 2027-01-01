@@ -99,7 +99,7 @@ final class SharePriceTests: OfflinePageTestCase {
             ("story", ShareStoryObject(context, media: story, hasLink: true, storyId: EngineStoryId(peerId: me.id, id: 1), additionTopItems: nil, repostAction: {}), true),
             ("picture", ShareImageObject(context, png: nil, caption: "", preview: nil, selected: nil), true),
             ("link", ShareLinkObject(context, link: "https://example.com"), true),
-            ("reply elsewhere", ReplyForwardMessageObject(context, message: message, subject: EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil)), true),
+            ("reply elsewhere", ReplyForwardMessageObject(context, subject: EngineMessageReplySubject(messageId: message.id, quote: nil, innerSubject: nil)), true),
             ("chosen chats", ShareCallbackObject(context, callback: nobody), true),
             ("chosen chats without it", ShareCallbackObject(context, excludePeerIds: [me.id], callback: nobody), false),
             ("members of a list", ChatSelection(context, .folder, chosen: chat), true),

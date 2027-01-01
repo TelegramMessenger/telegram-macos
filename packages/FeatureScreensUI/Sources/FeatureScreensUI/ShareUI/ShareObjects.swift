@@ -25,8 +25,8 @@ func shareObject(_ request: ShareRequest, context: any AccountContextProtocol, o
         share.onCopyLink = copied
         return share
     case let .forward(messages, lookup): return ForwardMessagesObject(context, messages: messages, getMessages: lookup, analyticsContext: origin)
-    case let .reply(message, subject, reset):
-        let share = ReplyForwardMessageObject(context, message: message, subject: subject)
+    case let .reply(_, subject, reset):
+        let share = ReplyForwardMessageObject(context, subject: subject)
         share.resetCurrent = reset
         return share
     case let .story(media, id, hasLink, repost):
@@ -252,9 +252,9 @@ public class ShareContactObject: ShareDeliveryObject {
 
 public class ShareCallbackObject: ShareObject {
     private let callback: ([EnginePeer.Id]) -> Signal<Never, NoError>
-    public init(_ context: any AccountContextProtocol, excludePeerIds: Set<EnginePeer.Id> = Set(), defaultSelectedIds: Set<EnginePeer.Id> = Set(), additionTopItems: ShareAdditionItems? = nil, limit: Int? = nil, callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>) {
+    public init(_ context: any AccountContextProtocol, excludePeerIds: Set<EnginePeer.Id> = Set(), callback: @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>) {
         self.callback = callback
-        super.init(context, excludePeerIds: excludePeerIds, defaultSelectedIds: defaultSelectedIds, additionTopItems: additionTopItems, limit: limit)
+        super.init(context, excludePeerIds: excludePeerIds)
     }
 
     public override func perform(to peerIds: [EnginePeer.Id], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [EnginePeer.Id: StarsAmount] = [:]) -> Signal<Never, String> {
@@ -369,10 +369,10 @@ public class ShareStoryObject: ShareObject {
 }
 
 public final class ReplyForwardMessageObject: ShareObject {
-    private let subject: EngineMessageReplySubject, message: EngineRawMessage
+    private let subject: EngineMessageReplySubject
     public var resetCurrent: (() -> Void)?
-    public init(_ context: any AccountContextProtocol, message: EngineRawMessage, subject: EngineMessageReplySubject) {
-        (self.subject, self.message) = (subject, message)
+    public init(_ context: any AccountContextProtocol, subject: EngineMessageReplySubject) {
+        self.subject = subject
         super.init(context)
     }
     public override var messagesCount: Int { 1 }

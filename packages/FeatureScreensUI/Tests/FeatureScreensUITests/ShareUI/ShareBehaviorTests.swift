@@ -147,7 +147,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         XCTAssertTrue(story.hasLink && !story.possibilityPerformTo(sc) && story.possibilityPerformTo(u))
 
         let msg = shareMessage(.channel(broadcast), text: "hi")._asMessage()
-        let msgObj = ShareMessageObject(context, msg), replyObj = ReplyForwardMessageObject(context, message: msg, subject: EngineMessageReplySubject(messageId: msg.id, quote: nil, innerSubject: nil))
+        let msgObj = ShareMessageObject(context, msg), replyObj = ReplyForwardMessageObject(context, subject: EngineMessageReplySubject(messageId: msg.id, quote: nil, innerSubject: nil))
         XCTAssertTrue(msgObj.link == "https://t.me/news/42" && msgObj.hasLink && msgObj.messagesCount == 1 && shareAIContent(msgObj) == .messages([msg.id]))
         XCTAssertTrue(!replyObj.multipleSelection && !replyObj.mutableSelection && replyObj.messagesCount == 1 && !replyObj.possibilityPerformTo(sc) && replyObj.possibilityPerformTo(u))
     }
@@ -163,7 +163,7 @@ final class ShareBehaviorTests: OfflinePageTestCase {
         for (media, chats) in [([.image(photo)], ["videos", "polls", "text"]), ([.story(story)], ["polls", "text"]), ([.todo(checklist)], ["photos", "videos", "text"]), ([], ["photos", "videos", "polls"])] as [([EngineMedia], [String])] {
             let message = shareMessage(.user(user), text: "", media: media)._asMessage()
             XCTAssertEqual(offered(ShareMessageObject(context, message)), chats)
-            XCTAssertEqual(offered(ReplyForwardMessageObject(context, message: message, subject: subject(message.id))), ["photos", "videos", "polls", "text"])
+            XCTAssertEqual(offered(ReplyForwardMessageObject(context, subject: subject(message.id))), ["photos", "videos", "polls", "text"])
         }
         XCTAssertEqual(offered(ShareStoryObject(context, media: story, hasLink: true, storyId: EngineStoryId(peerId: user.id, id: 1), additionTopItems: nil, repostAction: {})), ["polls", "text"])
         XCTAssertEqual(offered(ShareContactObject(context, user: user)), ["photos", "videos", "polls"])
