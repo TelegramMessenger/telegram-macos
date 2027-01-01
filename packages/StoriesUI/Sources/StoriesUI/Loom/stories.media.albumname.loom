@@ -109,7 +109,7 @@ InfoColumn(color: bgColor, blocks: [
 ]) {
     slot custom(b) {
         Card {
-            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"))
+            InputRow(text: $name, id: "name", placeholder: l10n(renaming ? "StoryMedia.Album.Update.Placeholder" : "StoryMedia.Album.New.Placeholder"), limit: 16, counter: true)
         }
     }
 }
