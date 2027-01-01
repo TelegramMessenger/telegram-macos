@@ -243,6 +243,7 @@ impl<'a> Painter<'_, 'a> {
         if self.units >= 1 << 20 {
             return;
         }
+        let value = &*super::forms::folded(value);
         self.units += value.encode_utf16().count();
         if let Some(last) = &self.last {
             let (dx, dy) = (x - last.end[0], y - last.end[1]);
