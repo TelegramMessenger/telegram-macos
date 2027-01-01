@@ -1,5 +1,5 @@
-use crate::letters::{Needle, words};
-use crate::text::{Body, lower, normalized, ranking_key, snippet};
+use crate::letters::Needle;
+use crate::text::{Body, lower, normalized, ranking_key, ranking_words, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -60,7 +60,7 @@ impl<'a> Batch<'a> {
         let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
         let query = ranking_key(&lower_query);
         let has_sigma = query.contains('σ');
-        let mut terms: Vec<_> = words(&lower_query).map(|word| (ranking_key(word), word)).collect();
+        let mut terms: Vec<_> = ranking_words(&lower_query).map(|word| (ranking_key(word), word)).collect();
         terms.sort_by(|a, b| a.0.cmp(&b.0));
         terms.dedup_by(|a, b| a.0 == b.0);
         if terms.is_empty() {
