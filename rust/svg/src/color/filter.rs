@@ -22,6 +22,14 @@ enum Spec<'a> {
 }
 
 impl<'a> Spec<'a> {
+    fn is_only_a_lost_link(text: &'a [u8], tree: &Tree) -> bool {
+        let text = trimmed(text).1;
+        let is_a_link = text.get(..4).is_some_and(|start| start.eq_ignore_ascii_case(b"url("));
+        is_a_link
+            && text.iter().position(|&byte| byte == b')') == Some(text.len() - 1)
+            && Self::read(text, tree).is_none()
+    }
+
     fn read(text: &'a [u8], tree: &Tree) -> Option<Vec<Self>> {
         let mut rest = trimmed(text).1;
         let mut specs = Vec::new();
@@ -90,6 +98,10 @@ impl<'a> Painter<'a> {
         };
         self.kept.paints_aside = true;
         let text = self.tree.text(span);
+        if Spec::is_only_a_lost_link(text, self.tree) {
+            self.paint_all(part);
+            return;
+        }
         if let Some(pictured) = self.pictured(text) {
             self.paint_pictured(part, &pictured);
             return;

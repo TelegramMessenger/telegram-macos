@@ -84,6 +84,7 @@ pub struct LetterLook {
     pub keeps_spaces: bool,
     pub is_right_to_left: bool,
     pub is_vertical: bool,
+    pub lines: u8,
 }
 
 impl LetterLook {
@@ -102,6 +103,7 @@ impl LetterLook {
         keeps_spaces: false,
         is_right_to_left: false,
         is_vertical: false,
+        lines: 0,
     };
 
     pub fn read(&mut self, name: Name, value: &[u8], place: Span, font_size: f32) {
@@ -208,4 +210,18 @@ pub fn font_size(name: Name, value: &[u8], outer: f32) -> Option<f32> {
         Name::FontSize => known_size(value),
         _ => None,
     }
+}
+
+pub fn lines(value: &[u8]) -> Option<u8> {
+    let kinds: [&[u8]; 3] = [b"underline", b"overline", b"line-through"];
+    let none: [&[u8]; 3] = [b"none", b"initial", b"unset"];
+    let mut lines = None;
+    for word in value.split(u8::is_ascii_whitespace) {
+        if let Some(kind) = kinds.iter().position(|kind| word.eq_ignore_ascii_case(kind)) {
+            lines = Some(lines.unwrap_or(0) | 1 << kind);
+        } else if none.iter().any(|none| word.eq_ignore_ascii_case(none)) {
+            lines = Some(0);
+        }
+    }
+    lines
 }

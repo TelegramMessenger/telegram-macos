@@ -1,4 +1,4 @@
-use super::letters::{LetterLook, font_size};
+use super::letters::{LetterLook, font_size, lines};
 use super::paint::{Paint, Reference};
 use super::tint::{self, Tint, fraction, lowercased};
 use super::tree::{Declaration, Span, Tree};
@@ -6,6 +6,7 @@ use super::words::{Blend, Name};
 use crate::matrix::Matrix;
 use crate::number::{Reach, pixels, starts_number};
 use crate::scan::{byte, find_byte, is_separator, prefix, words};
+use std::f32::consts::PI;
 use std::sync::Arc;
 
 pub const FONT_SIZE: f32 = 16.0;
@@ -121,6 +122,8 @@ impl Look {
         }
         let mut looks = looks.filter(|&(index, it)| index >= starts[it.name as usize]).map(|(_, it)| it);
         let outer = self.font_size;
+        let mut moves = [None; 3];
+        let mut decoration = None;
         for declaration in looks.clone().filter(|it| matches!(it.name, Name::Font | Name::FontSize)) {
             let size = font_size(declaration.name, tree.text(declaration.value()), outer);
             self.font_size = size.unwrap_or(self.font_size);
@@ -128,11 +131,23 @@ impl Look {
         let diagonal = ((view[0] * view[0] + view[1] * view[1]) / 2.0).sqrt();
         for declaration in looks.clone() {
             let place = declaration.value();
-            if declaration.name == Name::TransformOrigin {
+            if let Name::CssTranslate | Name::CssRotate | Name::CssScale = declaration.name {
+                let step = declaration.name as usize - Name::CssTranslate as usize;
+                replace(&mut moves[step], one_move(declaration.name, tree.text(place), self.font_size).map(Some));
+            } else if declaration.name == Name::TextDecoration {
+                replace(&mut decoration, lines(tree.text(place)).map(Some));
+            } else if declaration.name == Name::TransformOrigin {
                 replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view));
             } else {
                 self.take(tree, declaration.name, tree.text(place), place, diagonal);
             }
+        }
+        self.letters.lines |= decoration.unwrap_or(0);
+        let animation = looks.clone().rfind(|it| matches!(it.name, Name::Animation | Name::AnimationName));
+        let is_animated = animation.is_some_and(|it| !tree.text(it.value()).eq_ignore_ascii_case(b"none"));
+        let [translate, rotate, scale] = if is_animated { [None; 3] } else { moves };
+        for step in [scale, rotate, translate].into_iter().flatten() {
+            self.own.matrix = Some(self.own.matrix.unwrap_or(Matrix::IDENTITY).followed_by(&step));
         }
         if self.own.opacity == 0.0 {
             let animation = looks.rfind(|it| it.name == Name::Animation);
@@ -209,6 +224,38 @@ impl Look {
             _ => self.letters.read(name, value, place, font_size),
         }
     }
+}
+
+fn one_move(name: Name, value: &[u8], font_size: f32) -> Option<Matrix> {
+    let mut parts = words(prefix(value, LONGEST_ORIGIN));
+    let (first, second, more) = (parts.next()?, parts.next(), parts.next());
+    if first.eq_ignore_ascii_case(b"none") {
+        return Some(Matrix::IDENTITY);
+    }
+    match name {
+        Name::CssTranslate if more.is_none() => {
+            let side = |word: &[u8]| length(word, font_size, 0.0).filter(|_| !word.ends_with(b"%"));
+            Some(Matrix::moved(side(first)?, second.map_or(Some(0.0), side)?))
+        }
+        Name::CssRotate if second.is_none() => {
+            let units: [(&[u8], f32); 4] = [(b"grad", 0.9), (b"turn", 360.0), (b"rad", 180.0 / PI), (b"deg", 1.0)];
+            let (number, size) = units.iter().find_map(|&(unit, size)| Some((first.strip_suffix(unit)?, size)))?;
+            Some(Matrix::rotation(plain(number)? * size))
+        }
+        Name::CssScale if more.is_none() => {
+            let side = |word: &[u8]| match word.strip_suffix(b"%") {
+                Some(part) => Some(plain(part)? / 100.0),
+                None => plain(word),
+            };
+            let x = side(first)?;
+            Some(Matrix::new(x, 0.0, 0.0, second.map_or(Some(x), side)?, 0.0, 0.0))
+        }
+        _ => None,
+    }
+}
+
+fn plain(word: &[u8]) -> Option<f32> {
+    std::str::from_utf8(word).ok()?.parse::<f32>().ok().filter(|value| value.is_finite())
 }
 
 fn replace<T>(known: &mut T, value: Option<T>) {

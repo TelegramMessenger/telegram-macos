@@ -72,7 +72,7 @@ impl Declarations {
             let Some(colon) = find_byte(part, 0, b':') else {
                 continue;
             };
-            let Some(name) = Name::of(trimmed(&part[..colon]).1) else {
+            let Some(name) = property(trimmed(&part[..colon]).1) else {
                 continue;
             };
             if !name.is_of_a_look() && !name.is_of_a_shape() {
@@ -103,6 +103,17 @@ impl Declarations {
 
     pub fn urgent<'a>(&self, all: &'a [Declaration]) -> &'a [Declaration] {
         &all[self.urgent as usize..self.end as usize]
+    }
+}
+
+fn property(word: &[u8]) -> Option<Name> {
+    let lower = word.iter().any(u8::is_ascii_uppercase).then(|| word.to_ascii_lowercase());
+    let word = lower.as_deref().unwrap_or(word);
+    match word {
+        b"translate" => Some(Name::CssTranslate),
+        b"rotate" => Some(Name::CssRotate),
+        b"scale" => Some(Name::CssScale),
+        _ => Name::of(word),
     }
 }
 
@@ -237,7 +248,7 @@ impl Tree {
         let rules = Rules::read(&texts, sheet, &mut declarations)?;
         ids.sort_by_key(|&(id, _)| texts.get(id));
         ids.dedup_by_key(|(id, _)| texts.get(*id));
-        show_end_shapes(&animations, &elements, &mut declarations, &texts, &ids);
+        show_end_shapes(&animations, &mut elements, &mut declarations, &texts, &ids);
         show_end_transforms(&animations, &mut elements, &mut declarations, &mut texts, &ids);
         texts.more.shrink_to_fit();
         elements.shrink_to_fit();

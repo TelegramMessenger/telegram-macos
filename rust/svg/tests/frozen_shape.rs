@@ -83,3 +83,21 @@ fn a_shape_that_starts_again_keeps_its_own_value() {
     let body = r#"<circle cx="20" cy="20" r="3"><animate id="a" fill="freeze" attributeName="r" begin="0;a.end" dur="1s" values="0;15"/></circle>"#;
     assert_eq!(alpha(body, 20, 30), 0);
 }
+
+#[test]
+fn a_shape_without_its_own_value_shows_the_one_its_animation_ends_with() {
+    let circle = |animation: &str| format!(r#"<circle cx="20" cy="20">{animation}</circle>"#);
+    for animation in [
+        r#"<animate fill="freeze" attributeName="r" begin="0.9s" dur="0.2s" to="12"/>"#,
+        r#"<animate fill="freeze" attributeName="r" dur="0.2s" values="0;12"/>"#,
+        r#"<set attributeName="r" begin="1s" to="12"/>"#,
+    ] {
+        assert_eq!(alpha(&circle(animation), 20, 30), 255, "{animation}");
+    }
+    let left = r#"<animate attributeName="r" dur="1s" to="12"/>"#;
+    assert_eq!(alpha(&circle(left), 20, 20), 0);
+    let path = r#"<path><animate fill="freeze" attributeName="d" dur="1s" values="M5 20Z;M5 5H35V35H5Z"/></path>"#;
+    assert_eq!(alpha(path, 20, 20), 255);
+    let styled = r#"<circle r="2" style="fill:#f00"><animate fill="freeze" attributeName="cx" dur="1s" to="20"/><animate fill="freeze" attributeName="cy" dur="1s" to="20"/><animate fill="freeze" attributeName="r" dur="1s" to="9"/></circle>"#;
+    assert_eq!(alpha(styled, 20, 27), 255);
+}

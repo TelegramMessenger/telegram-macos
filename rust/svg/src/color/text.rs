@@ -997,8 +997,59 @@ impl<'a> Painter<'a> {
             };
             self.paint_inks(&run, &inks, line.bounds, false, 2);
             drop(run_hold);
+            if run.look.letters.lines != 0 && run.look.is_visible {
+                self.fill_text_lines(line, own, next, &run);
+                self.paint_inks(&run, &inks, line.bounds, false, 2);
+            }
             if self.outline.points.capacity() > 4096 {
                 self.outline = line::Lines::new(Memory::of(0));
+            }
+        }
+    }
+
+    fn fill_text_lines(&mut self, line: &Line, own: usize, next: usize, spot: &Spot<'a>) {
+        let size = spot.look.font_size;
+        let lines = spot.look.letters.lines;
+        self.outline.restart(Memory::of(0));
+        let run = line.letters[..next].iter().rev().take(LETTERS_OF_A_RUN).take_while(|letter| letter.look == own);
+        let mut letters = line.letters[next - run.count()..next].iter().peekable();
+        while let Some(first) = letters.next() {
+            let Some(font) = first.font else {
+                continue;
+            };
+            if !self.canvas.budget.has_room_aside() {
+                break;
+            }
+            let angle = if first.turn.is_nan() { 0.0 } else { first.turn };
+            let (turn, back) = (Matrix::rotation(angle), Matrix::rotation(-angle));
+            let (mut low, mut high, mut gap) = (0.0_f32, first.advance, first.gap);
+            while let Some(&letter) = letters.peek() {
+                let (x, y) = back.point(letter.place[0] - first.place[0], letter.place[1] - first.place[1]);
+                let slack = gap.abs() + size * 0.1;
+                let is_next = letter.font == Some(font) && letter.turn.to_bits() == first.turn.to_bits();
+                if !is_next || y.abs() > size * 0.01 || x > high + slack || x + letter.advance < low - slack {
+                    break;
+                }
+                (low, high, gap) = (low.min(x), high.max(x + letter.advance), letter.gap);
+                letters.next();
+            }
+            let metrics = self.fonts.metrics(font);
+            let tops = [0.08, -metrics.ascent, -metrics.x_height / 2.0 - 0.025];
+            for (kind, top) in tops.into_iter().enumerate() {
+                if lines & (1 << kind) == 0 {
+                    continue;
+                }
+                let (top, bottom) = (top * size, (top + 0.05) * size);
+                let start = self.outline.points.len();
+                let corners = [(low, top), (high, top), (high, bottom), (low, bottom), (low, top)];
+                let edges = corners.windows(2).flat_map(|edge| [edge[0], edge[1], edge[1]]);
+                for (px, py) in std::iter::once(corners[0]).chain(edges) {
+                    let (x, y) = turn.point(px, py);
+                    self.outline.points.push(first.place[0] + x);
+                    self.outline.points.push(first.place[1] + y);
+                }
+                let end = self.outline.points.len();
+                self.outline.paths.push(line::Path { points: start..end, joints: 0..0, is_closed: true });
             }
         }
     }
