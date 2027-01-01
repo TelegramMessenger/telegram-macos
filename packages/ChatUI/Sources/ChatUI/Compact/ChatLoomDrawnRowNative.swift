@@ -326,14 +326,14 @@ final class ChatLoomDrawnTextSelection {
         layout.mayItems && root?.window != nil ? layout : nil
     }
 
-    func selectionFrame(in document: PlatformHost?) -> NSRect {
-        guard let root, let document else { return .zero }
-        return document.rect(root.convert(frameInRoot, to: nil), fromHost: nil)
+    func selectionFrame(in coordinates: ChatSelectionCoordinates) -> NSRect {
+        coordinates.rect(fromView: root.map { coordinates.view.rect($0.convert(frameInRoot, to: nil), fromHost: nil) } ?? .zero)
     }
 
-    func convert(_ point: NSPoint, from document: PlatformHost?) -> NSPoint {
-        guard let root, let document else { return point }
-        let local = root.convert(document.point(point, toHost: nil), from: nil)
+    func convert(_ point: NSPoint, from coordinates: ChatSelectionCoordinates) -> NSPoint {
+        let point = coordinates.point(inView: point)
+        guard let root else { return point }
+        let local = root.convert(coordinates.view.point(point, toHost: nil), from: nil)
         return NSPoint(x: local.x - frameInRoot.minX, y: local.y - frameInRoot.minY)
     }
 }

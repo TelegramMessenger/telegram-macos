@@ -91,7 +91,8 @@ final class ChatLoomDrawnSelectRow {
 }
 
 extension ChatLoomDrawnTextSelection {
-    func select(range: NSRange, start: NSPoint, end: NSPoint, manager: SelectManager, header: ChatSelectionCopyHeader?, stableId: AnyHashable, index: Int) {
+    func select(start: NSPoint, end: NSPoint, granularity: ChatTextSelectionGranularity, anchor: NSPoint?, manager: SelectManager, header: ChatSelectionCopyHeader?, stableId: AnyHashable, index: Int) {
+        let range = layout.drawnSelectedRange(startPoint: start, currentPoint: end, granularity: granularity, anchor: anchor)
         layout.selectedRange.range = range
         layout.selectedRange.anchor = start.x > end.x ? range.max : range.min
         manager.add(range: range, layout: layout, copyHeader: header, stableId: stableId, index: index)
@@ -100,11 +101,11 @@ extension ChatLoomDrawnTextSelection {
 }
 
 extension ChatLoomHistoryList {
-    func selectionDrawnText(for item: HostedRowItem) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
+    func selectionDrawnText(for item: HostedRowItem) -> (sources: [ChatLoomDrawnTextSelection], header: ChatSelectionCopyHeader?)? {
         guard let native = interaction.native, let target = drawnTarget(for: item) else { return nil }
         let texts = native.textSelections(for: target)
         guard !texts.isEmpty else { return nil }
-        return (.mixed(texts.map { .drawn($0) }), target.copyHeader)
+        return (texts, target.copyHeader)
     }
 }
 

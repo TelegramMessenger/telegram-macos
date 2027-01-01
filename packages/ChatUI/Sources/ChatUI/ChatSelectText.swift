@@ -24,7 +24,15 @@ struct SelectContainer {
 
 final class SelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
-    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.removeAll(); self?.chatInteraction?.update { $0.withUpdatedEffectiveInputState($0.effectiveInput.withUpdatedRange($0.effectiveInput.inputText.utf16.count ..< $0.effectiveInput.inputText.utf16.count)) } })
+    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.leaveHistory() })
+
+    private func leaveHistory() {
+        removeAll()
+        chatInteraction?.update { state in
+            let input = state.effectiveInput, end = input.inputText.utf16.count
+            return state.withUpdatedEffectiveInputState(input.withUpdatedRange(end ..< end))
+        }
+    }
     
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
@@ -507,7 +515,7 @@ final class ChatSelectText {
                     }
 
                     let anchor = selectableView.selectionFrame(in: coordinates).contains(beginInnerLocation) ? beginViewLocation : nil
-                    selectableView.select(layout: layout, start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: header, stableId: stableId, index: j)
+                    selectableView.select(start: point(start), end: point(end), granularity: granularity, anchor: anchor, manager: selectManager, header: header, stableId: stableId, index: j)
                     header = nil
                 }
             }
