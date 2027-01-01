@@ -253,18 +253,47 @@ test "the channel description counter ignores padding and counts interior spaces
     expectCall("peers.createChannel", count: 0)
 }
 
-test "a new channel that gets no answer can be created again after 30 seconds" {
+test "a new channel with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silent")
     handle("done")
     advance(29999)
-    expect(creating && bar.loading)
+    expectCall("ui.alert", count: 0)
     advance(1)
-    expect(!creating && !bar.loading && name == "Design News" && hasDraft())
     expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
     handle("done")
+    expectCall("peers.createChannel", count: 1)
+    expect(creating && bar.loading)
+}
+
+test "a channel that is created after the message is finished as usual" {
+    scenario("silent")
+    handle("done")
+    advance(45000)
+    expectCall("ui.done", count: 1)
+    expectCall("peers.createChannel", count: 1)
+    expectCall("ui.alert", count: 1)
+}
+
+test "a channel that fails after the message frees the button and can be sent again" {
+    scenario("silentFails")
+    handle("done")
+    advance(45000)
+    expect(!creating && !bar.loading)
+    expectCall("ui.alert", count: 2)
+    handle("done")
     expectCall("peers.createChannel", count: 2)
+}
+
+test "a window closed and opened again does not send the channel a second time" {
+    scenario("silent")
+    handle("done")
+    handle("willDisappear")
+    advance(30000)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createChannel", count: 1)
     advance(15000)
-    expectCall("ui.done", count: 0)
+    expectCall("ui.done", count: 1)
 }
 
 test "a public link check that never finishes stops saying Checking" {
