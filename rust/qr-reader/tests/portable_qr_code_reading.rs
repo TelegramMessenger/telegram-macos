@@ -548,6 +548,16 @@ fn reads_links_in_codes_that_name_a_rare_character_set() {
 }
 
 #[test]
+fn reads_chinese_characters_in_their_own_mode() {
+    let hello = [Part::Bits(0xD103, 16), Part::Bits(0xB82, 13), Part::Bits(0x7A2, 13), Part::Bits(2, 13)];
+    assert_eq!(drawn(&hello), ["你好。"]);
+    let mixed = [Part::Bytes(b"QR "), Part::Bits(0xD101, 16), Part::Bits(0xB82, 13), Part::Digits("7")];
+    assert_eq!(drawn(&mixed), ["QR 你7"]);
+    assert!(drawn(&[Part::Bits(0xD201, 16), Part::Bits(0xB82, 13)]).is_empty());
+    assert!(drawn(&[Part::Bits(0xD101, 16), Part::Bits(0x65E, 13)]).is_empty());
+}
+
+#[test]
 fn reads_cyrillic_and_japanese_text_without_a_named_character_set() {
     let cases: [(&[Part<'_>], &str); 11] = [
         (&[Part::Bytes(b"ST00011|Name=\xCE\xCE\xCE \xCB\xF3\xF7|Sum=150")], "ST00011|Name=ООО Луч|Sum=150"),
