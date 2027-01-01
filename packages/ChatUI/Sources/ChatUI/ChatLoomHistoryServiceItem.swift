@@ -190,7 +190,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         } else {
             isWalletTransfer = false
         }
-        guard anyAction || isSyntheticText || isWalletTransfer || (message.forwardInfo == nil && message.adAttribute == nil && message.htmlBubbleState == nil &&
+        guard anyAction || isSyntheticText || isWalletTransfer || (message.forwardInfo == nil && message.adAttribute == nil &&
               !message.flags.contains(.Unsent) && !message.flags.contains(.Failed) && !entry.isFakeMessage && entry.additionalData.updatingMedia == nil &&
               message.activeEphemeralReplacementMessage == nil && message.scheduleRepeatPeriod == nil &&
               message.pendingProcessingAttribute == nil && message.editedTime == nil &&

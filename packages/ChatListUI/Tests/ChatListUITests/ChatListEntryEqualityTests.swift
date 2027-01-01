@@ -15,9 +15,6 @@ final class ChatListEntryEqualityTests: XCTestCase {
     }
 
     func testChatListStructuralRowsCompareTheirPayloadsAndCases() {
-        XCTAssertEqual(UIChatListEntry.htmlDemo(2, "demo"), .htmlDemo(2, "demo"))
-        XCTAssertNotEqual(UIChatListEntry.htmlDemo(2, "demo"), .htmlDemo(3, "demo"))
-        XCTAssertNotEqual(UIChatListEntry.htmlDemo(2, "demo"), .htmlDemo(2, "other"))
         XCTAssertNotEqual(UIChatListEntry.grace(true), .grace(false))
         XCTAssertNotEqual(UIChatListEntry.loading(.allChats), .systemDeprecated(.allChats))
         XCTAssertEqual(UIChatListEntry.space, .space)

@@ -24,9 +24,7 @@ import ChatUI
 import ChatListUI
 import WalletContext
 import InputDataUI
-import HTMLBubbles
 import LocalAgent
-import LockdownDialogs
 import ChatHistoryModel
 
 import TelegramCallsCore
@@ -1011,25 +1009,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if let context = self.currentApplicationContext?.context {
                 pendingURL = nil
                 if TelegramLoomPlugins.existing(context)?.interface.openLink(url) == true { return }
-                if context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1,
-                   let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
-                   let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,
-                   let gameURL = URL(string: gameLink), gameURL.scheme == "https", gameURL.host == "voxel-clash-production.up.railway.app",
-                   let chat = HTMLDemoCatalog.chat("html-voxel-clash") {
-                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.confirmOpenGameTitle, information: gameLink, action: L.lockdown.confirmOpenGame, blockedInformation: L.lockdown.blockedMiniApps) { confirmed in
-                        guard confirmed else { return }
-                        let contents = HTMLDemoChatContents.reusing(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
-                        contents.openGameLink(gameLink)
-                        contents.openExternalLink = { link in
-                            guard let url = URL(string: link), url.scheme == "https" else { return }
-                            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
-                                if confirmed { Platform.current.workspace.open(url) }
-                            }
-                        }
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["contents": contents], presentation: .push)
-                    }
-                    return
-                }
                 AppLinks.open(url, startsInteractively: receivedWhileLocked, in: context)
             } else if let authContext = self.authContextValue, AppLinks.openSignedOut(url, accountManager: authContext.sharedContext.accountManager) {
                 pendingURL = nil
