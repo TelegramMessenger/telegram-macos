@@ -16,11 +16,21 @@ func onMainQueue<T, E>(until isLast: @escaping (T) -> Bool) -> (Signal<T, E>) ->
     { $0 |> take(until: { SignalTakeAction(passthrough: true, complete: isLast($0)) }) |> deliverOnMainQueue }
 }
 
-private struct ShareRow: LoomEncodableRecord {
+private struct ShareRow: LoomValueConvertible {
+    private static let shape = LoomShape.builder([
+        "id", "kind", "peerId", "threadId", "avatar", "topicMedia", "title", "tokenTitle", "status", "section", "aiId", "date", "badge", "nameMarks", "autoDeletion", "paidStars",
+        "statusActive", "isSelf", "isCommunity", "isForum", "isMonoforum", "selectable", "countsTowardLimit",
+    ])
     var id: String, kind = "peer", peerId = "", threadId = "", avatar = "", topicMedia = "", title = "", tokenTitle = "", status = "", section = ""
     var aiId: Int32 = 0, date: Int32 = 0, badge = false
     var nameMarks = Value.null, autoDeletion: Int32?, paidStars = 0
     var statusActive = false, isSelf = false, isCommunity = false, isForum = false, isMonoforum = false, selectable = true, countsTowardLimit = true
+    var loomValue: Value {
+        Self.shape.make([
+            .string(id), .string(kind), .string(peerId), .string(threadId), .string(avatar), .string(topicMedia), .string(title), .string(tokenTitle), .string(status), .string(section), aiId.loomValue, date.loomValue, .bool(badge), nameMarks, autoDeletion.loomValue, .int(paidStars),
+            .bool(statusActive), .bool(isSelf), .bool(isCommunity), .bool(isForum), .bool(isMonoforum), .bool(selectable), .bool(countsTowardLimit),
+        ])
+    }
 }
 
 private struct ShareFolder: LoomEncodableRecord {
@@ -28,7 +38,7 @@ private struct ShareFolder: LoomEncodableRecord {
 }
 
 private struct ShareItems: LoomEncodableRecord {
-    var ready = true, rows: [ShareRow] = [], assistants: [ShareRow] = [], additions: [ShareRow] = [], topSeparator = "", bottomSeparator = ""
+    var ready = true, rows = Value.list([]), assistants = Value.list([]), additions = Value.list([]), topSeparator = "", bottomSeparator = ""
     var premiumRequired: [String: Bool] = [:], communityChildren: [String: [String]] = [:], query = "", scope = "", moreAfter = 0
 }
 
@@ -105,7 +115,7 @@ extension ShareHost {
             if !isSecret && id != context.peerId { premiumIds.append(id) }
             rows.append(isSecret ? row(entry.chat, secret: id) : row(entry.main, monoforumTitle: entry.mono?.displayTitle, presence: loaded.presences[entry.chat.id], autoDeletion: entry.autoDeletion, cachedData: loaded.cachedData[id]))
         }
-        return (ShareItems(ready: ready || !rows.isEmpty, rows: rows), peers, loaded.me.isPremium ? [] : premiumIds)
+        return (ShareItems(ready: ready || !rows.isEmpty, rows: rows.loomValue), peers, loaded.me.isPremium ? [] : premiumIds)
     }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ send: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -169,7 +179,7 @@ extension ShareHost {
                 return ShareRow(id: "topic:\(threadId)", kind: "topic", peerId: String(peerId.toInt64()), threadId: String(threadId), topicMedia: "share:topic:\(iconKey)", title: info.title)
             }
             if !peerUpdates.isEmpty { self.avatars.update(peerUpdates) }
-            update(ShareItems(rows: rows))
+            update(ShareItems(rows: rows.loomValue))
         }).dispose
     }
 
@@ -186,7 +196,7 @@ extension ShareHost {
             let allowed = peers.filter { !($0 is TelegramCommunity) && self.share.possibilityPerformTo($0) }
             self.communityChildPeerIds[peerId] = Set(allowed.map(\.id))
             self.avatars.update(allowed)
-            update(ShareItems(rows: allowed.map { self.row($0) }))
+            update(ShareItems(rows: allowed.map { self.row($0) }.loomValue))
         }).dispose
     }
 
@@ -210,14 +220,14 @@ extension ShareHost {
             for rendered in recent where visibility.allowsActivity(from: rendered.peer.peerId) {
                 if let peer = rendered.peer.chatMainPeer, canDisplaySharePeer(peer, share: session.share), recentIds.insert(peer.id).inserted { add(peer, rendered.peer.chatOrMonoforumMainPeer?.displayTitle, "recent") }
             }
-            return (ShareItems(rows: rows), peers, user.isPremium ? [] : Array(seen.union(recentIds)))
+            return (ShareItems(rows: rows.loomValue), peers, user.isPremium ? [] : Array(seen.union(recentIds)))
         }
     }
 
     private func subscribeChatList(folderId: Int32, limit: Int, update: @escaping (ShareItems) -> Void) -> () -> Void {
         if folderId == ShareAITargets.folderId {
             return (aiTargets |> deliverOnMainQueue).start(next: { [weak self] in
-                if let self { update(ShareItems(assistants: aiRows($0))) }
+                if let self { update(ShareItems(assistants: aiRows($0).loomValue)) }
             }).dispose
         }
         let filter = filtersById[folderId] ?? .allChats
@@ -240,7 +250,7 @@ extension ShareHost {
             let colors = session.activeTheme.colors
             (found.items.ready, found.items.topSeparator, found.items.bottomSeparator) = (true, addition.topSeparator, addition.bottomSeparator)
             found.peers += addition.items.map(\.peer)
-            found.items.additions = addition.items.map { session.row($0.peer, presence: PeerStatusStringResult(title: $0.peer.displayTitle, status: $0.status ?? "", theme: .init(titleColor: colors.text, statusColor: colors.grayText)), cachedData: loaded.cachedData[$0.peer.id], selectable: addition.selectable) }
+            found.items.additions = addition.items.map { session.row($0.peer, presence: PeerStatusStringResult(title: $0.peer.displayTitle, status: $0.status ?? "", theme: .init(titleColor: colors.text, statusColor: colors.grayText)), cachedData: loaded.cachedData[$0.peer.id], selectable: addition.selectable) }.loomValue
             return found
         }
     }
@@ -263,8 +273,8 @@ extension ShareHost {
         return follow(combineLatest(searchSignal, folderId == ShareAITargets.folderId ? aiTargets : .single([])) |> deliverOnMainQueue, update) { session, values in
             let ((peers, completed, loaded), targets) = values
             var found = session.found(peers.compactMap { Entry($0) }, loaded, offersSelf: query.isSavedMessagesText || peers.contains { $0.peerId == loaded.me.id }, ready: completed)
-            found.items.assistants = session.aiRows(ShareAITargets.matching(targets, query: query))
-            found.items.ready = found.items.ready || !found.items.assistants.isEmpty
+            let assistants = session.aiRows(ShareAITargets.matching(targets, query: query))
+            (found.items.assistants, found.items.ready) = (assistants.loomValue, found.items.ready || !assistants.isEmpty)
             return found
         }
     }
