@@ -22,38 +22,22 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("MAILTO:alice@example.org", "MAILTO:alice@example.org"),
         ]
         for (input, expected) in cases {
-            let target = try XCTUnwrap(ExternalLinkTarget(input, isEmail: { $0 == "alice@example.org" }))
+            let target = try XCTUnwrap(ExternalLinkTarget(input))
             XCTAssertEqual(target.url.absoluteString, expected, input)
+            XCTAssertEqual(target.isEmail, expected.lowercased().hasPrefix("mailto:"), input)
         }
-        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("MAILTO:alice@example.org", isEmail: { _ in true })).url.absoluteString, "MAILTO:alice@example.org")
-        XCTAssertNil(ExternalLinkTarget("http://[invalid", isEmail: { _ in false }))
+        XCTAssertNil(ExternalLinkTarget("http://[invalid"))
     }
 
     func testMultipleFragmentSeparatorsAreEscapedAfterTheFirst() throws {
-        var checkedAddress: String?
-        let target = try XCTUnwrap(ExternalLinkTarget("https://example.org/path#one#two#three", isEmail: {
-            checkedAddress = $0
-            return false
-        }))
-        XCTAssertEqual(checkedAddress, "https://example.org/path#one%23two%23three")
+        let target = try XCTUnwrap(ExternalLinkTarget("https://example.org/path#one#two#three"))
         XCTAssertEqual(target.url.fragment, "one%23two%23three")
         XCTAssertEqual(target.displayURL, "https://example.org/path#one#two#three")
     }
 
     func testALinkKeepsItsCharactersInTheirOrder() throws {
         let link = "https://example.org/\u{0}\u{200D}/path"
-        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).url.absoluteString, "https://example.org/%00%E2%80%8D/path")
-    }
-
-    func testALinkOfFragmentSeparatorsIsEscapedInOnePass() {
-        for count in [1, 2, 100_000] {
-            var checkedAddress: String?
-            _ = ExternalLinkTarget("https://example.org/" + String(repeating: "#", count: count), isEmail: {
-                checkedAddress = $0
-                return false
-            })
-            XCTAssertEqual(checkedAddress, "https://example.org/#" + String(repeating: "%23", count: count - 1))
-        }
+        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link)).url.absoluteString, "https://example.org/%00%E2%80%8D/path")
     }
 
     func testConfirmationNamesTheHostThatOpens() throws {
@@ -64,7 +48,7 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("https://known.example%2F.other.example/", "https://known.example%2F.other.example/"), ("https://other.example/@known.example/", "https://other.example/@known.example/"),
         ]
         for (link, shown) in cases {
-            let target = try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false }))
+            let target = try XCTUnwrap(ExternalLinkTarget(link))
             XCTAssertEqual(target.displayURL, shown, link)
             XCTAssertEqual(target.url.absoluteString, link)
         }
@@ -80,14 +64,14 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("http://[::1]:80/a", "http://[::1]:80/a"), ("mailto:alice@example.org?subject=Привет", "mailto:alice@example.org?subject=Привет"), ("mytonwallet-tc://?v=2&id=1", "mytonwallet-tc://?v=2&id=1"),
         ]
         for (link, shown) in cases {
-            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).displayURL, shown, link)
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link)).displayURL, shown, link)
         }
     }
 
     func testSpacesAroundALinkAreIgnored() throws {
         let spaces = String(repeating: " ", count: 1_000_000)
         for (link, expected) in [("\u{2028} \r\nhttps://example.org/a b\t\n", "https://example.org/a%20b"), (spaces + "example.org" + spaces, "http://example.org")] {
-            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).url.absoluteString, expected)
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link)).url.absoluteString, expected)
         }
     }
 
@@ -102,30 +86,30 @@ final class ExternalLinkTargetTests: XCTestCase {
             ("mailto:e" + String(repeating: "\u{301}", count: 4_096), "mailto:e" + String(repeating: "\u{301}", count: 4_088) + "…"),
         ]
         for (link, shown) in cases {
-            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link, isEmail: { _ in false })).displayURL, shown)
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(link)).displayURL, shown)
         }
     }
 
     func testInternationalizedDomainClassification() throws {
         for input in ["https://bücher.example", "https://xn--bcher-kva.example"] {
-            let target = try XCTUnwrap(ExternalLinkTarget(input, isEmail: { _ in false }))
+            let target = try XCTUnwrap(ExternalLinkTarget(input))
             XCTAssertEqual(target.idnASCIIHost, "xn--bcher-kva.example", input)
         }
-        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("https://%CD%B8.example", isEmail: { _ in false })).idnASCIIHost, "\u{378}.example")
-        XCTAssertNil(try XCTUnwrap(ExternalLinkTarget("https://example.org", isEmail: { _ in false })).idnASCIIHost)
+        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("https://%CD%B8.example")).idnASCIIHost, "\u{378}.example")
+        XCTAssertNil(try XCTUnwrap(ExternalLinkTarget("https://example.org")).idnASCIIHost)
     }
 
     func testAppStoreRewriteOnlyChangesTheURLUsedForOpening() throws {
         let input = "https://itunes.apple.com/us/app/example/id123"
-        let target = try XCTUnwrap(ExternalLinkTarget(input, isEmail: { _ in false }))
+        let target = try XCTUnwrap(ExternalLinkTarget(input))
         XCTAssertEqual(target.url.absoluteString, input)
         XCTAssertEqual(target.displayURL, input)
         XCTAssertEqual(target.openURL.absoluteString, "itms://itunes.apple.com/us/app/example/id123")
         for rewritten in ["https://geo.itunes.apple.com/us/app/id123", "https://ITUNES.APPLE.COM/us/app/id123", "https://GEO.ITUNES.APPLE.COM/us/app/id123", "https://itunes.apple.com@geo.itunes.apple.com/us/app/id123", "https://itunes.apple.com:pass@geo.itunes.apple.com/us/app/id123"] {
-            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(rewritten, isEmail: { _ in false })).openURL.absoluteString, "itms://itunes.apple.com/us/app/id123", rewritten)
+            XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget(rewritten)).openURL.absoluteString, "itms://itunes.apple.com/us/app/id123", rewritten)
         }
         for other in ["https://example.org", "https://example.org/itunes.apple.com/page", "https://web.archive.org/web/2015/https://itunes.apple.com/us/app/id123", "https://example.org/?q=itunes.apple.com", "https://itunes.apple.com.example.org/page", "https://itunes.apple.com@example.org/page", "https://notitunes.apple.com/page"] {
-            let target = try XCTUnwrap(ExternalLinkTarget(other, isEmail: { _ in false }))
+            let target = try XCTUnwrap(ExternalLinkTarget(other))
             XCTAssertEqual(target.openURL, target.url, other)
         }
     }
