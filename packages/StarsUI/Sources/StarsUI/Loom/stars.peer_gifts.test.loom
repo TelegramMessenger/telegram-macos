@@ -176,3 +176,14 @@ test "a full collection does not offer more gifts" {
     set(collectionGiftsLimit: 2, data: [...data, "count": 1, "gifts": [["id": "a", "key": "a", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]]]])
     expect(!element("add-gifts-panel").exists)
 }
+
+test "the menu of a gift adds nothing to a full collection and still removes from it" {
+    fixture("collections")
+    set(collectionGiftsLimit: 2, menuGiftKey: "new", data: [...data, "gifts": [["key": "new", "collectionIds": [9]], ["key": "old", "collectionIds": [7]]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.toggleMembership", count: 0)
+    expectCall("ui.toast", args: [l10n("Select.Gifts.LimitReached")], count: 1)
+    set(menuGiftKey: "old")
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.toggleMembership", args: [7, "old"], count: 1)
+}

@@ -207,7 +207,9 @@ on giftMenuPicked(action) {
             navigate.transferGift(gift.key)
         } else {
             let col = first(data.collections, c => "c:\(c.id)" == action)
-            if col != nil {
+            if col != nil && !contains(gift.collectionIds, col.id) && !hasGiftRoom(col) {
+                ui.toast(l10n("Select.Gifts.LimitReached"))
+            } else if col != nil {
                 try {
                     if await gifts.toggleMembership(col.id, gift.key) {
                         if contains(gift.collectionIds, col.id) {
