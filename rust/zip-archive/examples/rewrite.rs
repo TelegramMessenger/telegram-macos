@@ -1,4 +1,5 @@
 use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::num::NonZeroUsize;
 use std::time::Instant;
 use telegram_zip_archive::Writer;
 
@@ -9,11 +10,20 @@ fn number(bytes: &[u8], place: usize, size: usize) -> u64 {
         .fold(0, |value, byte| value << 8 | u64::from(*byte))
 }
 
+fn counts(rounds: &str, threads: &str) -> Result<(usize, usize), &'static str> {
+    let rounds = rounds
+        .parse::<NonZeroUsize>()
+        .map_err(|_| "rounds must be positive")?;
+    let threads = threads.parse().map_err(|_| "invalid thread count")?;
+    Ok((rounds.get(), threads))
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [archive, folder, output, rounds, threads] = &arguments[..] else {
         return Err("rewrite <archive> <folder> <output> <rounds> <threads>".into());
     };
+    let (rounds, threads) = counts(rounds, threads)?;
     let mut expected = std::fs::File::open(archive)?;
     let size = expected.seek(SeekFrom::End(0))?;
     let mut end = [0; 22];
@@ -34,9 +44,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     drop(directory);
     let mut buffer = vec![0; 1 << 16];
-    for _ in 0..rounds.parse()? {
+    for _ in 0..rounds {
         let start = Instant::now();
-        let mut writer = Writer::new(std::fs::File::create(output)?, threads.parse()?);
+        let mut writer = Writer::new(std::fs::File::create(output)?, threads);
         for (name, modified) in &members {
             writer
                 .begin(name, *modified)
@@ -55,8 +65,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         writer.finish().map_err(|error| format!("{error:?}"))?;
         println!("{} ms", start.elapsed().as_micros() as f64 / 1000.0);
     }
-    let mut ours = BufReader::new(std::fs::File::open(output)?);
-    let mut theirs = BufReader::new(std::fs::File::open(archive)?);
+    let ours = BufReader::new(std::fs::File::open(output)?);
+    let theirs = BufReader::new(std::fs::File::open(archive)?);
+    let bytes = compare(ours, theirs)?;
+    println!("{} members, {bytes} bytes, same", members.len());
+    Ok(())
+}
+
+fn compare(
+    mut ours: impl Read,
+    mut theirs: impl Read,
+) -> Result<usize, Box<dyn std::error::Error>> {
     let (mut one, mut other) = (vec![0; 1 << 16], vec![0; 1 << 16]);
     let mut place = 0;
     loop {
@@ -70,11 +89,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         place += count;
     }
-    let left = theirs.read(&mut one)?;
-    println!(
-        "{} members, {place} bytes, {}",
-        members.len(),
-        if left == 0 { "same" } else { "too short" }
-    );
-    Ok(())
+    if theirs.read(&mut one[..1])? != 0 {
+        return Err(format!("too short at {place}").into());
+    }
+    Ok(place)
+}
+
+#[test]
+fn require_a_rewrite_before_comparing() {
+    assert_eq!(counts("2", "0"), Ok((2, 0)));
+    assert!(counts("0", "1").is_err());
+    assert!(counts("-1", "1").is_err());
+    assert!(counts("1", "bad").is_err());
+}
+
+#[test]
+fn compare_through_the_last_byte() {
+    let bytes = vec![1; (1 << 16) + 1];
+    let full = bytes.as_slice();
+    let short = &full[..full.len() - 1];
+    assert_eq!(compare(full, full).unwrap(), full.len());
+    assert!(compare(short, full).is_err());
+    assert!(compare(full, short).is_err());
+    assert!(compare(&b"a"[..], &b"b"[..]).is_err());
 }
