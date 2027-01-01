@@ -137,3 +137,13 @@ test "a comment shows its links, hidden words and emoji and opens nothing" {
     expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "text": "let a", "entities": [["type": "pre", "language": "swift", "offset": 0, "length": 5], ["offset": 0, "length": 3, "color": "#4F9CFFFF"]], "emoji": ["7": "frames:k:once"], "colors": ["link": "#0000ff", "code": "#00ff00", "pre": "#ffff00"]]]).body.s[0].text == "let" && call("streamParts", [["title": "Ada", "ink": "#ffffff", "text": "let a", "entities": [["type": "pre", "language": "swift", "offset": 0, "length": 5], ["offset": 0, "length": 3, "color": "#4F9CFFFF"]], "emoji": ["7": "frames:k:once"], "colors": ["link": "#0000ff", "code": "#00ff00", "pre": "#ffff00"]]]).body.s[0].color == "#4F9CFFFF")
     expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "text": "let a", "entities": [["type": "pre", "language": "swift", "offset": 0, "length": 5], ["offset": 0, "length": 3, "color": "#4F9CFFFF"]], "emoji": ["7": "frames:k:once"], "colors": ["link": "#0000ff", "code": "#00ff00", "pre": "#ffff00"]]]).body.s[1].text == " a" && call("streamParts", [["title": "Ada", "ink": "#ffffff", "text": "let a", "entities": [["type": "pre", "language": "swift", "offset": 0, "length": 5], ["offset": 0, "length": 3, "color": "#4F9CFFFF"]], "emoji": ["7": "frames:k:once"], "colors": ["link": "#0000ff", "code": "#00ff00", "pre": "#ffff00"]]]).body.s[1].color == "#ffff00")
 }
+
+test "The page names the crown of a ranked message" {
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "dim": "#808080", "rank": "1"]]).crown.n == "theme:Icon_LiveStream_TopCrown:#FFFFFF:0.7")
+    expect(call("streamParts", [["title": "Ada", "ink": "#ffffff", "dim": "#808080", "rank": "1"]]).crown.w == 18 && call("streamParts", [["title": "Ada", "ink": "#ffffff", "dim": "#808080", "rank": "1"]]).crown.h == 20)
+}
+
+test "The page names a white star for a lone amount and a dim one beside text" {
+    expect(call("streamPrice", [["alone": true, "text": "10"]]).icon.n == "theme:star_small:#FFFFFF")
+    expect(call("streamPrice", [["alone": false, "text": "10"]]).icon.n == "theme:star_small:#FFFFFF:0.6")
+}

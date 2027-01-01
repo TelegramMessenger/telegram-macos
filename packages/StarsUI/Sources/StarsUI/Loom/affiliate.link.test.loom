@@ -59,3 +59,21 @@ test "the number of people who opened a link has its thousands separator" {
     expect(startsWith(element("opened").text, formatNumber(1234) + " users opened"))
     expect(contains(element("participants").text, formatNumber(1234)))
 }
+
+test "a recipient whose link gets no answer frees the page after 30 seconds and keeps the old link" {
+    scenario("noAnswer")
+    handle("recipientPicked", args: ["2002"])
+    advance(29999)
+    expect(connecting)
+    tap("copy")
+    expectCall("ui.copy", count: 0)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!connecting && recipient().id == "1001")
+    expect(link.url == "https://t.me/weatherbot?start=_tgr_abcdef123456")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("recipientPicked", args: ["2002"])
+    expectCall("peers.connectAffiliate", count: 2)
+    tap("copy")
+    expectCall("ui.copy", count: 0)
+}

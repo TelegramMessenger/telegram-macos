@@ -24,7 +24,16 @@ pub fn map_prepared(mut input: &[u8], output: &mut [u8]) -> bool {
             Some(Member { id, name: Name::Other { title, fallback: Some("") } })
         }).collect::<Option<Vec<_>>>()?;
         if !input.is_empty() { return None; }
-        ordered(&members, &authors, first, Labels { hidden: "", deleted: "" }).ok()
+        let indices = ordered(&members, &authors, first, Labels { hidden: "", deleted: "" }).ok()?;
+        let mut previous = "";
+        for &index in &indices {
+            let member = members[index];
+            if Some(member.id) == first { continue; }
+            let Name::Other { title, .. } = member.name else { return None };
+            if !title.is_empty() && title == previous { return None; }
+            previous = title;
+        }
+        Some(indices)
     })();
     let Some(indices) = indices else { return false; };
     for (record, index) in output.chunks_exact_mut(8).zip(indices) {

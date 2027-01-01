@@ -100,9 +100,18 @@ fn line_breaks(
     selection: &mut Range<isize>,
     removing: bool,
 ) {
+    let crlf = |at: isize| units[at as usize..].starts_with(&[13, 10]);
+    if removing && crlf(range.end) {
+        marks.retain_mut(|m| {
+            if m.kind == Kind::Quote && m.start == range.end {
+                m.start += 2;
+            }
+            m.start < m.end
+        });
+    }
     let needs_break = |at: isize| {
         let i = at as usize;
-        let inside_line = i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10;
+        let inside_line = i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10 && !crlf(at);
         inside_line
             && !(removing && matches!((units[i - 1], units[i]), (0xd800..=0xdbff, 0xdc00..=0xdfff)))
             && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))
