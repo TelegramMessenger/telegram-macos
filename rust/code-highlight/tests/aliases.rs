@@ -1,0 +1,34 @@
+mod support;
+
+use code_highlight::{Span, Tokenizer, decode, normalized_language};
+
+#[test]
+fn common_labels_use_the_syntax_of_their_language() {
+    let mut tokenizer = Tokenizer::new(support::grammars()).unwrap();
+    let mut spans = |language: &str, code: &str| -> Option<Vec<Span>> { decode(&tokenizer.tokenize(language, code)?, code) };
+    for (labels, canonical, code) in [
+        (&["objective-c", "Obj-C", "objective-c++", "obj-c++", "objc++"][..], "objectivec", "@interface A : NSObject\n@end\n"),
+        (&["h++"], "cpp", "class A { int b = 1; };\n"),
+        (&["jsonc"], "json5", "// note\n{\"a\": 1,}\n"),
+        (&["jsonl", "ndjson"], "json", "{\"a\": 1}\n{\"a\": 2}\n"),
+        (&["pwsh", "posh"], "powershell", "$a = Get-Item \"b\"\n"),
+        (&["console"], "shell-session", "$ echo \"a\"\na\n"),
+        (&["terraform"], "hcl", "resource \"a\" \"b\" {\n  c = 1\n}\n"),
+        (&["make", "mak"], "makefile", "all: a\n\techo $(B)\n"),
+        (&["containerfile"], "docker", "FROM a\nRUN b\n"),
+        (&["patch"], "diff", "-a\n+b\n"),
+        (&["postgresql", "postgres", "mysql"], "sql", "SELECT 'a' FROM b;\n"),
+        (&["jade"], "pug", "div.a\n  p= b\n"),
+        (&["jinja"], "jinja2", "{% if a %}b{% endif %}\n"),
+    ] {
+        let expected = spans(canonical, code);
+        assert!(expected.as_ref().is_some_and(|spans| !spans.is_empty()), "{canonical}");
+        for label in labels {
+            assert_eq!(normalized_language(label).as_deref(), Some(canonical), "{label}");
+            assert_eq!(spans(label, code), expected, "{label}");
+        }
+    }
+    for label in ["objective", "plaintext", "text", "constructor", "diff-unknown"] {
+        assert_eq!(normalized_language(label), None, "{label}");
+    }
+}
