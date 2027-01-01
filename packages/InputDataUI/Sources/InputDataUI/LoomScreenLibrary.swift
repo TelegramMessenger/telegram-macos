@@ -80,8 +80,7 @@ enum LoomScreenIndex {
     static var added: [String: LoomScreenEntry] = [:]
 
     static func entry(_ id: String) -> LoomScreenEntry? {
-        if let entry = added[id] { return entry }
-        return bundledEntry(id)
+        added[id] ?? bundledEntry(id)
     }
     static func bundledEntry(_ id: String) -> LoomScreenEntry? {
         guard let found = bundled[id], let bundle = Bundle(url: found.bundle) else { return nil }

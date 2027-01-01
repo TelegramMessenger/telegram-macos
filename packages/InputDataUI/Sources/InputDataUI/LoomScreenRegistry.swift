@@ -117,18 +117,6 @@ public extension LoomScreens {
     }
 
     static func controller(_ id: String, environment: LoomUIEnvironment, account: AnyObject? = nil, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
-        let result = registeredController(id, environment: environment, account: account, state: state, native: native, trust: trust, onResult: onResult, onClose: onClose)
-        #if DEBUG
-        if let screen = (result as? LoomScreenModal)?.screen ?? result as? LoomScreenController {
-            screen.liveReopen?.make = { [weak account] carried in
-                controller(id, environment: environment, account: account, state: state.merging(carried) { $1 }, native: native, trust: trust, onResult: onResult, onClose: onClose)
-            }
-        }
-        #endif
-        return result
-    }
-
-    private static func registeredController(_ id: String, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value], native: [String: Any], trust: LoomTrust, onResult: ((Value) -> Void)?, onClose: (() -> Void)?) -> LoomPresentable? {
         guard let entry = LoomScreenRegistry.entry(id, trust: trust) else {
             LoomScreenConfiguration.missingScreen(id)
             return nil
@@ -141,6 +129,11 @@ public extension LoomScreens {
                           onClose: hosts.isEmpty && closeHandlers.isEmpty ? nil : { hosts.forEach { $0.close() }; closeHandlers.forEach { $0() } })
         guard let result else { return nil }
         if let screen = (result as? LoomScreenModal)?.screen ?? result as? LoomScreenController {
+            #if DEBUG
+            screen.liveReopen?.make = { [weak account] carried in
+                controller(id, environment: environment, account: account, state: state.merging(carried) { $1 }, native: native, trust: trust, onResult: onResult, onClose: onClose)
+            }
+            #endif
             screen.hosts = hosts
             if let analytics = analyticsContext(for: screen, account: account, inherited: native["analyticsContext"] as? AnalyticsContext) {
                 screen.adoptAnalytics(analytics)

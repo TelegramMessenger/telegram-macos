@@ -16,13 +16,11 @@ public enum LoomScreens {
     }
 
     public static func make(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, title: String? = nil, buttonTitle: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, hostTextRegistry: LoomHostText? = nil, presentation: TelegramPresentationTheme? = nil, aboveNativesInScrolls: Bool = false, meta overrides: [String: Value] = [:], onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {
-        guard let screen = try? LoomScreenController(source, environment: environment, state: state, hostTextRegistry: hostTextRegistry) else { return nil }
-        screen.account = account
+        guard let screen = makePage(source, environment: environment, account: account, state: state, libraries: libraries, media: media, mediaMeasure: mediaMeasure, layers: layers, images: images, sounds: sounds, hostTextRegistry: hostTextRegistry, onClose: onClose) else { return nil }
         stickers.forEach { screen.stickerFiles.register($0) }
         screen.aboveNativesInScrolls = aboveNativesInScrolls
         if let title { screen.titleText = title }
         screen.onResult = onResult
-        screen.onClose = onClose
         #if DEBUG
         if LoomScreenSource.liveDocuments != nil {
             screen.liveReopen = LoomLiveReopen(overrides: overrides) { [weak account] carried in
@@ -30,14 +28,8 @@ public enum LoomScreens {
             }
         }
         #endif
-        screen.media = Self.media(media, fallback: (account as? LoomUIContextProviding)?.loomMedia)
-        if let mediaMeasure { screen.mediaMeasure = mediaMeasure }
-        if let libraries { screen.libraries = libraries }
-        if let layers { screen.layers = layers }
-        if let images { screen.images = images }
-        if let sounds { screen.sounds = sounds }
         var meta = screen.meta.merging(overrides) { $1 }
-        if let id = source.id { screen.analyticsScreen = AnalyticsScreen(rawValue: meta["analytics"]?.asString ?? id) }
+        if source.id != nil, let analytics = overrides["analytics"]?.asString { screen.analyticsScreen = AnalyticsScreen(rawValue: analytics) }
         if meta["presentation"]?.asString == "popover" {
             screen.isPopoverScreen = true
             screen.popoverAutoclose = meta["autoclose"]?.isTruthy ?? true
@@ -58,13 +50,15 @@ public enum LoomScreens {
         return modal
     }
 
-    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
-        guard let page = try? LoomScreenController(source, environment: environment, state: state) else { return nil }
+    public static func makePage(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, state: [String: Value] = [:], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, sounds: LoomAudioAssetSource? = nil, hostTextRegistry: LoomHostText? = nil, onClose: (() -> Void)? = nil) -> LoomScreenController? {
+        guard let page = try? LoomScreenController(source, environment: environment, state: state, hostTextRegistry: hostTextRegistry) else { return nil }
         page.account = account
-        page.media = (account as? LoomUIContextProviding)?.loomMedia
-        if let libraries { page.libraries = libraries }
-        if let images { page.images = images }
-        if let sounds { page.sounds = sounds }
+        page.media = Self.media(media, fallback: (account as? LoomUIContextProviding)?.loomMedia)
+        page.mediaMeasure = mediaMeasure
+        page.libraries = libraries
+        page.layers = layers
+        page.images = images
+        page.sounds = sounds
         page.onClose = onClose
         if let id = source.id { page.analyticsScreen = AnalyticsScreen(rawValue: page.meta["analytics"]?.asString ?? id) }
         return page
@@ -80,10 +74,10 @@ public enum LoomScreens {
         let host = (page.meta["host"]?.asString.flatMap(NSClassFromString) as? LoomBoundLibrary.Type)?.init(LoomScreenArguments(environment: root.environment, account: root.account, state: state))
         host?.bind(&opening)
         page.media = opening.media
-        if let mediaMeasure = opening.mediaMeasure { page.mediaMeasure = mediaMeasure }
-        if let layers = opening.layers { page.layers = layers }
-        if let images = opening.images { page.images = images }
-        if let libraries = opening.libraries { page.libraries = libraries }
+        page.mediaMeasure = opening.mediaMeasure
+        page.layers = opening.layers
+        page.images = opening.images
+        page.libraries = opening.libraries
         if let host { (page.hosts, page.onClose) = ([host], host.close); host.attach(page) }
         return page
     }
