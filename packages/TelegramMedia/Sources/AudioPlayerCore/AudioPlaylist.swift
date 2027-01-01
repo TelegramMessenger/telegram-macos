@@ -3,6 +3,7 @@ import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramRust
 import TelegramUtils
 
 enum APPlaylistSource {
@@ -19,7 +20,8 @@ enum APPlaylistSource {
     }
 
     static func queues(_ file: TelegramMediaFile, voice: Bool) -> Bool {
-        voice ? file.isVoice || file.isInstantVideo : file.isMusicFile
+        let req: [UInt8] = [3, 1, voice ? 1 : 0, file.isVoice ? 1 : 0, file.isInstantVideo ? 1 : 0, file.isMusicFile ? 1 : 0]
+        return telegram_audio_playback(0, req, req.count).bytes?.first == 1
     }
 
     struct Snapshot {

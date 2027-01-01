@@ -203,44 +203,32 @@ public class APController: Equatable {
         exposed |> mapToSignal { $0 ? .single(()) |> then(.complete() |> delay(0.2, queue: .mainQueue())) |> restart : .complete() }
     }
 
-    private static func writeStatus(_ status: MediaPlayerStatus, to out: inout [UInt8]) {
-        out.append(littleEndian: status.generationTimestamp.bitPattern)
-        out.append(littleEndian: status.duration.bitPattern)
-        out.append(littleEndian: Double(status.dimensions.width).bitPattern)
-        out.append(littleEndian: Double(status.dimensions.height).bitPattern)
-        out.append(littleEndian: status.timestamp.bitPattern)
-        out.append(littleEndian: status.baseRate.bitPattern)
+    static func writeStatus(_ status: MediaPlayerStatus, to out: inout [UInt8]) {
+        for value in [status.generationTimestamp, status.duration, Double(status.dimensions.width), Double(status.dimensions.height), status.timestamp, status.baseRate] {
+            out.append(littleEndian: value.bitPattern)
+        }
         out.append(littleEndian: status.volume.bitPattern)
         out.append(littleEndian: Int64(status.seekId))
         let kind: UInt8 = switch status.status {
         case .playing: 0
         case .paused: 1
-        case .buffering(false, false): 2
-        case .buffering(true, false): 3
-        case .buffering(false, true): 4
-        case .buffering(true, true): 5
+        case let .buffering(initial, playing): 2 + (initial ? 1 : 0) + (playing ? 2 : 0)
         }
-        out.append(kind)
-        out.append(status.isFailed ? 1 : 0)
+        out.append(contentsOf: [kind, status.isFailed ? 1 : 0])
     }
 
-    private static func readStatus(_ reader: inout TelegramRustReader) -> MediaPlayerStatus? {
-        guard let generation = reader.f64(), let duration = reader.f64(), let width = reader.f64(), let height = reader.f64(),
-              let timestamp = reader.f64(), let rate = reader.f64(), let volBits = reader.u32(), let seekId: Int64 = reader.word(),
-              let kind = reader.u8(), let failed = reader.u8() else { return nil }
-        let playback: MediaPlayerPlaybackStatus = switch kind {
-        case 0: .playing
-        case 1: .paused
-        case 2: .buffering(initial: false, whilePlaying: false)
-        case 3: .buffering(initial: true, whilePlaying: false)
-        case 4: .buffering(initial: false, whilePlaying: true)
-        default: .buffering(initial: true, whilePlaying: true)
+    static func readDisplayState(_ reader: inout TelegramRustReader) -> APState? {
+        switch reader.u8() {
+        case 0: return .waiting
+        case 1: guard let c = reader.f64(), let d = reader.f64(), let p = reader.f64() else { return nil }; return .playing(current: c, duration: d, progress: p)
+        case 2: guard let c = reader.f64(), let d = reader.f64(), let p = reader.f64() else { return nil }; return .paused(current: c, duration: d, progress: p)
+        case 3: return .stoped
+        case 4: return reader.u32().map { .fetching(Float(bitPattern: $0)) }
+        default: return nil
         }
-        return MediaPlayerStatus(generationTimestamp: generation, duration: duration, dimensions: CGSize(width: width, height: height),
-                                 timestamp: timestamp, baseRate: rate, volume: Float(bitPattern: volBits), seekId: Int(seekId), status: playback, isFailed: failed != 0)
     }
 
-    @discardableResult private func step(_ event: UInt8, from source: UInt64 = 0, _ body: (inout [UInt8]) -> Void = { _ in }) -> Bool {
+    @discardableResult private func step(_ event: UInt8, from source: UInt64 = 0, status base: MediaPlayerStatus? = nil, _ body: (inout [UInt8]) -> Void = { _ in }) -> Bool {
         var bytes: [UInt8] = [1]
         bytes.append(littleEndian: source)
         bytes.append(littleEndian: UInt64.random(in: 0 ..< UInt64(Int.max)))
@@ -258,7 +246,13 @@ public class APController: Equatable {
         currentIndex = flags & 4 != 0 ? Int(currentRaw) : nil
         session = nextSession
         subscription = nextSub
-        position = flags & 8 != 0 ? Self.readStatus(&reader) : nil
+        if flags & 8 != 0, let gen = reader.f64(), let dur = reader.f64(), let ts = reader.f64() {
+            var next = base ?? position ?? MediaPlayerStatus(generationTimestamp: gen, duration: dur, dimensions: .zero, timestamp: ts, baseRate: rate, volume: Float(bitPattern: volBits), seekId: 0, status: .paused)
+            (next.generationTimestamp, next.duration, next.timestamp) = (gen, dur, ts)
+            position = next
+        } else {
+            position = nil
+        }
         if flags & 16 != 0 {
             pendingLoad?.dispose()
             pendingLoad = nil
@@ -305,7 +299,7 @@ public class APController: Equatable {
             guard let token = reader.u64() else { return }
             let initial = song?.status
             let reply: (Bool) -> Void = { [weak self] allowed in
-                self?.step(11, from: session) { out in
+                self?.step(11, from: session, status: initial) { out in
                     out.append(littleEndian: token)
                     out.append(allowed ? 1 : 0)
                     out.append(initial != nil ? 1 : 0)
@@ -343,7 +337,7 @@ public class APController: Equatable {
                 self.notify(5)
             }))
             set.add((mediaPlayer.status |> deliverOnMainQueue).start(next: { [weak self] value in
-                self?.step(16, from: session) { Self.writeStatus(value, to: &$0) }
+                self?.step(16, from: session, status: value) { Self.writeStatus(value, to: &$0) }
             }))
             if !streamable {
                 set.add(song.pullResource().start(next: { [weak self] progress in
@@ -366,14 +360,7 @@ public class APController: Equatable {
         case 16: if let index = reader.u32() { step(3) { $0.append(littleEndian: index) } }
         case 17:
             if let position { song?.status = position }
-            switch reader.u8() {
-            case 0: song?.state = .waiting
-            case 1: if let c = reader.f64(), let d = reader.f64(), let p = reader.f64() { song?.state = .playing(current: c, duration: d, progress: p) }
-            case 2: if let c = reader.f64(), let d = reader.f64(), let p = reader.f64() { song?.state = .paused(current: c, duration: d, progress: p) }
-            case 3: song?.state = .stoped
-            case 4: if let p = reader.u32() { song?.state = .fetching(Float(bitPattern: p)) }
-            default: break
-            }
+            if let display = Self.readDisplayState(&reader) { song?.state = display }
         case 18:
             if let moves = reader.u8() {
                 ticks.set(moves != 0 ? Self.ticks(while: windowsExposed()).start(next: { [weak song] in song?.tick() }) : nil)

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import TelegramCore
 import TelegramMediaResources
 import XCTest
@@ -8,18 +9,24 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         .Audio(isVoice: false, duration: duration, title: title, performer: performer, waveform: nil)
     }
 
-    func testSongExtensionAndTitleFallbacks() {
+    func testSongExtensionAndTitleFallbacks() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let account = try OfflineAccount.open(at: root.path).account
+        func song(_ file: TelegramMediaFile) -> APSongItem { APSongItem(.savedMusic(.standalone(media: file), 0), account) }
+
         for (mime, name, exp) in [("audio/x-m4a", "song.mp3", "m4a"), ("audio/mp4", "song.ogg", "mp4"), ("audio/m4a-mp4", nil, "m4a"), ("audio/mpeg", "song.flac", "flac"), ("audio/mpeg", "song", ""), ("audio/mpeg", nil, "mp3")] as [(String, String?, String)] {
-            XCTAssertEqual(APSongItem.fileExtension(mimeType: mime, fileName: name), exp)
+            let attrs: [TelegramMediaFileAttribute] = name.map { [.FileName(fileName: $0)] } ?? []
+            XCTAssertEqual(song(makeTestFile(mimeType: mime, attributes: attrs)).ext, exp)
         }
-        let first = APSongItem.musicTitles(makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", "Band"), audio("Other", "Other")]))
-        XCTAssertEqual(first.song, "Song"); XCTAssertEqual(first.performer, "Band")
-        let untitled = APSongItem.musicTitles(makeTestFile(mimeType: "audio/mpeg", attributes: [audio(nil, "Band")]))
-        XCTAssertFalse(untitled.song.isEmpty); XCTAssertNotEqual(untitled.song, "Band"); XCTAssertEqual(untitled.performer, "Band")
-        let named = APSongItem.musicTitles(makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", nil), .FileName(fileName: "track.mp3")]))
-        XCTAssertEqual(named.song, "Song"); XCTAssertEqual(named.performer, "track.mp3")
-        let bare = APSongItem.musicTitles(makeTestFile(mimeType: "audio/mpeg"))
-        XCTAssertEqual(bare.song, ""); XCTAssertFalse(bare.performer.isEmpty); XCTAssertNotEqual(bare.performer, untitled.song)
+        let first = song(makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", "Band"), audio("Other", "Other")]))
+        XCTAssertEqual(first.songName, "Song"); XCTAssertEqual(first.performerName, "Band")
+        let untitled = song(makeTestFile(mimeType: "audio/mpeg", attributes: [audio(nil, "Band")]))
+        XCTAssertFalse(untitled.songName.isEmpty); XCTAssertNotEqual(untitled.songName, "Band"); XCTAssertEqual(untitled.performerName, "Band")
+        let named = song(makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", nil), .FileName(fileName: "track.mp3")]))
+        XCTAssertEqual(named.songName, "Song"); XCTAssertEqual(named.performerName, "track.mp3")
+        let bare = song(makeTestFile(mimeType: "audio/mpeg"))
+        XCTAssertEqual(bare.songName, ""); XCTAssertFalse(bare.performerName.isEmpty); XCTAssertNotEqual(bare.performerName, untitled.songName)
     }
 
     func testChatQueuesKeepMusicAndVoiceMessagesApart() {

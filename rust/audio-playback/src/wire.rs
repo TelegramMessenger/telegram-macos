@@ -1,3 +1,6 @@
+use crate::item::{
+    SongMetadataInput, TextChoice, item_audio_state, item_seek_progress, queues_file, song_metadata,
+};
 use crate::playback::{
     DisplayState, Effect, Event, Kind, OrderState, Playback, PlaybackStatus, PlayerStatus,
     StepResult, Track,
@@ -5,6 +8,8 @@ use crate::playback::{
 
 pub const OP_OPEN_PLAYBACK: u8 = 0;
 pub const OP_STEP_PLAYBACK: u8 = 1;
+pub const OP_ITEM_STATE: u8 = 2;
+pub const OP_SONG_META: u8 = 3;
 
 pub struct Reader<'a>(&'a [u8]);
 
@@ -55,6 +60,16 @@ impl<'a> Reader<'a> {
         self.0.is_empty().then_some(())
     }
 
+    pub fn string(&mut self) -> Option<&'a str> {
+        let len = usize::try_from(self.u32()?).ok()?;
+        let bytes = self.take(len)?;
+        std::str::from_utf8(bytes).ok()
+    }
+
+    pub fn opt_string(&mut self, present: bool) -> Option<Option<&'a str>> {
+        if present { Some(Some(self.string()?)) } else { Some(None) }
+    }
+
     pub fn player_status(&mut self) -> Option<PlayerStatus> {
         Some(PlayerStatus {
             generation_timestamp: self.f64()?,
@@ -79,10 +94,6 @@ pub fn put_u64(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-pub fn put_i64(out: &mut Vec<u8>, value: i64) {
-    out.extend_from_slice(&value.to_le_bytes());
-}
-
 pub fn put_f32(out: &mut Vec<u8>, value: f32) {
     put_u32(out, value.to_bits());
 }
@@ -91,17 +102,126 @@ pub fn put_f64(out: &mut Vec<u8>, value: f64) {
     put_u64(out, value.to_bits());
 }
 
-pub fn put_player_status(out: &mut Vec<u8>, status: PlayerStatus) {
-    put_f64(out, status.generation_timestamp);
-    put_f64(out, status.duration);
-    put_f64(out, status.width);
-    put_f64(out, status.height);
-    put_f64(out, status.timestamp);
-    put_f64(out, status.base_rate);
-    put_f32(out, status.volume);
-    put_i64(out, status.seek_id);
-    out.push(status.status.to_u8());
-    out.push(u8::from(status.is_failed));
+pub fn put_str(out: &mut Vec<u8>, value: &str) {
+    put_u32(out, value.len() as u32);
+    out.extend_from_slice(value.as_bytes());
+}
+
+pub fn put_text_choice(out: &mut Vec<u8>, choice: &TextChoice) {
+    match choice {
+        TextChoice::Literal(text) => {
+            out.push(0);
+            put_str(out, text);
+        }
+        TextChoice::Untitled => out.push(1),
+        TextChoice::UnknownArtist => out.push(2),
+        TextChoice::VoiceMessage => out.push(3),
+        TextChoice::VideoMessage => out.push(4),
+    }
+}
+
+pub fn put_display_state(out: &mut Vec<u8>, state: DisplayState) {
+    match state {
+        DisplayState::Waiting => out.push(0),
+        DisplayState::Playing { current, duration, progress } => {
+            out.push(1);
+            put_f64(out, current);
+            put_f64(out, duration);
+            put_f64(out, progress);
+        }
+        DisplayState::Paused { current, duration, progress } => {
+            out.push(2);
+            put_f64(out, current);
+            put_f64(out, duration);
+            put_f64(out, progress);
+        }
+        DisplayState::Stopped => out.push(3),
+        DisplayState::Fetching(progress) => {
+            out.push(4);
+            put_f32(out, progress);
+        }
+    }
+}
+
+pub fn handle_item_state(input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader::new(input);
+    let mode = reader.u8()?;
+    let status = reader.player_status()?;
+    match mode {
+        0 => {
+            reader.finish()?;
+            let mut out = Vec::with_capacity(25);
+            put_display_state(&mut out, item_audio_state(status, None));
+            Some(out)
+        }
+        1 => {
+            let now = reader.f64()?;
+            reader.finish()?;
+            let mut out = Vec::with_capacity(25);
+            put_display_state(&mut out, item_audio_state(status, Some(now)));
+            Some(out)
+        }
+        2 => {
+            let progress = reader.f64()?;
+            reader.finish()?;
+            let mut out = Vec::with_capacity(35);
+            match item_seek_progress(status, progress) {
+                None => out.push(0),
+                Some(result) => {
+                    out.push(1);
+                    out.push(u8::from(result.display.is_some()));
+                    put_f64(&mut out, result.timestamp);
+                    if let Some(display) = result.display {
+                        put_display_state(&mut out, display);
+                    }
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
+pub fn handle_song_meta(input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader::new(input);
+    match reader.u8()? {
+        0 => {
+            let entry_kind = reader.u8()?;
+            let flags = reader.u8()?;
+            let mime = reader.string()?;
+            let file_name = reader.opt_string(flags & 1 != 0)?;
+            let title = reader.opt_string(flags & 4 != 0)?;
+            let performer = reader.opt_string(flags & 8 != 0)?;
+            let forward_author = reader.opt_string(flags & 16 != 0)?;
+            let author = reader.opt_string(flags & 32 != 0)?;
+            reader.finish()?;
+            let meta = song_metadata(&SongMetadataInput {
+                entry_kind,
+                mime_type: mime,
+                file_name,
+                has_audio: flags & 2 != 0,
+                title,
+                performer,
+                forward_author,
+                author,
+                windows_slashes: cfg!(windows),
+            });
+            let mut out = Vec::new();
+            put_str(&mut out, &meta.ext);
+            put_text_choice(&mut out, &meta.song);
+            put_text_choice(&mut out, &meta.performer);
+            Some(out)
+        }
+        1 => {
+            let voice = reader.bool()?;
+            let is_voice = reader.bool()?;
+            let is_video = reader.bool()?;
+            let is_music = reader.bool()?;
+            reader.finish()?;
+            Some(vec![u8::from(queues_file(voice, is_voice, is_video, is_music))])
+        }
+        _ => None,
+    }
 }
 
 pub fn decode_open(input: &[u8]) -> Option<Playback> {
@@ -179,7 +299,7 @@ fn encode_step(playback: &Playback, mut result: StepResult) -> Vec<u8> {
     if emit_ready {
         result.effects.pop();
     }
-    let mut out = Vec::with_capacity(128);
+    let mut out = Vec::with_capacity(96);
     out.push(u8::from(result.accepted));
     out.push(playback.status() as u8);
     out.push(playback.repeat_state() as u8);
@@ -197,7 +317,9 @@ fn encode_step(playback: &Playback, mut result: StepResult) -> Vec<u8> {
     put_u64(&mut out, playback.subscription().unwrap_or(0));
     put_u32(&mut out, playback.current().unwrap_or(0) as u32);
     if let Some(position) = playback.position() {
-        put_player_status(&mut out, position);
+        put_f64(&mut out, position.generation_timestamp);
+        put_f64(&mut out, position.duration);
+        put_f64(&mut out, position.timestamp);
     }
     put_u32(&mut out, result.effects.len() as u32);
     for effect in result.effects {
@@ -230,26 +352,7 @@ fn encode_step(playback: &Playback, mut result: StepResult) -> Vec<u8> {
             }
             Effect::Display(state) => {
                 out.push(17);
-                match state {
-                    DisplayState::Waiting => out.push(0),
-                    DisplayState::Playing { current, duration, progress } => {
-                        out.push(1);
-                        put_f64(&mut out, current);
-                        put_f64(&mut out, duration);
-                        put_f64(&mut out, progress);
-                    }
-                    DisplayState::Paused { current, duration, progress } => {
-                        out.push(2);
-                        put_f64(&mut out, current);
-                        put_f64(&mut out, duration);
-                        put_f64(&mut out, progress);
-                    }
-                    DisplayState::Stopped => out.push(3),
-                    DisplayState::Fetching(progress) => {
-                        out.push(4);
-                        put_f32(&mut out, progress);
-                    }
-                }
+                put_display_state(&mut out, state);
             }
             Effect::Timer(moves) => {
                 out.push(18);

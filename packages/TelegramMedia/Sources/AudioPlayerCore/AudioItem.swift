@@ -7,6 +7,7 @@ import TelegramUtils
 import MediaPlayerCore
 import PlatformServices
 import TelegramMediaResources
+import TelegramRust
 import MessageTypes
 
 public enum APEntryId: Hashable {
@@ -66,27 +67,23 @@ public enum APState: Equatable {
     case fetching(Float)
 }
 
-func apItemProgress(timestamp: Double, duration: Double) -> TimeInterval {
-    guard duration.isFinite, duration > 0, timestamp.isFinite, (timestamp / duration).isFinite else { return 0 }
-    return min(1, max(0, timestamp / duration))
-}
-
-func apItemStatusAfterSeek(_ status: MediaPlayerStatus, progress: TimeInterval) -> MediaPlayerStatus {
-    MediaPlayerStatus(generationTimestamp: 0, duration: status.duration, dimensions: status.dimensions, timestamp: status.duration * progress, baseRate: status.baseRate, volume: status.volume, seekId: status.seekId, status: status.status)
-}
-
 extension MediaPlayerStatus {
-    var audioState: APState {
-        let fraction = apItemProgress(timestamp: timestamp, duration: duration)
-        return status == .playing ? .playing(current: timestamp, duration: duration, progress: fraction) : .paused(current: timestamp, duration: duration, progress: fraction)
+    func audioState(at now: Double? = nil) -> APState {
+        var bytes: [UInt8] = [2, now == nil ? 0 : 1]
+        APController.writeStatus(self, to: &bytes)
+        if let now { bytes.append(littleEndian: now.bitPattern) }
+        guard let reply = telegram_audio_playback(0, bytes, bytes.count).bytes else { return .paused(current: 0, duration: 0, progress: 0) }
+        var reader = TelegramRustReader(reply)
+        return APController.readDisplayState(&reader) ?? .paused(current: 0, duration: 0, progress: 0)
     }
+    var audioState: APState { audioState(at: nil) }
 }
 
 public class APItem {
     public internal(set) var status = MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: 0, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused)
     private var phase: APState = .waiting { didSet { changes.set(.single((state, nil))) } }
     public internal(set) var state: APState {
-        get { if case .playing = phase { status.advanced(to: PlatformClock.now).audioState } else { phase } }
+        get { if case .playing = phase { status.audioState(at: PlatformClock.now) } else { phase } }
         set { phase = newValue }
     }
     func tick() {
@@ -105,10 +102,14 @@ public class APItem {
     }
 
     public func setProgress(_ progress: TimeInterval) {
-        guard progress.isFinite, status.duration.isFinite, status.duration > 0 else { return }
-        status = apItemStatusAfterSeek(status, progress: min(1, max(0, progress)))
-        if case .buffering = status.status { return }
-        state = status.audioState
+        var bytes: [UInt8] = [2, 2]
+        APController.writeStatus(status, to: &bytes)
+        bytes.append(littleEndian: progress.bitPattern)
+        guard let reply = telegram_audio_playback(0, bytes, bytes.count).bytes else { return }
+        var reader = TelegramRustReader(reply)
+        guard reader.u8() == 1, let hasDisplay = reader.u8(), let timestamp = reader.f64() else { return }
+        (status.generationTimestamp, status.timestamp) = (0, timestamp)
+        if hasDisplay != 0, let next = APController.readDisplayState(&reader) { state = next }
     }
 }
 
@@ -119,39 +120,37 @@ public final class APSongItem: APItem {
     public private(set) var ext: String
 
     public override init(_ entry: APEntry, _ account: Account) {
+        var bytes: [UInt8] = [3, 0]
+        let mime: String, hasAudio: Bool, fields: [String?]
         switch entry {
         case let .single(wrapper):
-            resource = wrapper.resource
-            songName = wrapper.name ?? ""
-            performerName = wrapper.performer ?? ""
-            ext = Self.fileExtension(mimeType: wrapper.mimeType, fileName: nil)
+            (resource, mime, hasAudio, fields) = (wrapper.resource, wrapper.mimeType, false, [nil, wrapper.name, wrapper.performer, nil, nil])
+            bytes.append(0)
         case .song, .savedMusic:
             guard let file = entry.file else { preconditionFailure() }
             resource = file.resource
-            ext = Self.fileExtension(mimeType: file.mimeType, fileName: file.fileName)
+            mime = file.mimeType
+            let audioAttr: (String?, String?)? = file.attributes.compactMap { if case let .Audio(_, _, t, p, _) = $0 { (t, p) } else { nil } }.first
+            hasAudio = audioAttr != nil
             if case let .song(message) = entry, file.isVoice || file.isInstantVideo {
-                songName = message.forwardInfo?.authorTitle ?? message.author.map { $0.id == account.peerId ? localizedString("You") : $0.displayTitle } ?? ""
-                performerName = file.isVoice ? L.audioController.voiceMessage : L.audioController.videoMessage
+                bytes.append(file.isVoice ? 1 : 2)
+                fields = [file.fileName, audioAttr?.0, audioAttr?.1, message.forwardInfo?.authorTitle, message.author.map { $0.id == account.peerId ? localizedString("You") : $0.displayTitle }]
             } else {
-                (songName, performerName) = Self.musicTitles(file)
+                bytes.append(3)
+                fields = [file.fileName, audioAttr?.0, audioAttr?.1, nil, nil]
             }
         }
+        bytes.append((hasAudio ? UInt8(2) : 0) | zip([1, 4, 8, 16, 32] as [UInt8], fields).reduce(0) { $0 | ($1.1 != nil ? $1.0 : 0) })
+        bytes.append(counted: mime.utf8)
+        for text in fields.compactMap({ $0 }) { bytes.append(counted: text.utf8) }
+        let labels = [L.audio.untitledSong, L.audio.unknownArtist, L.audioController.voiceMessage, L.audioController.videoMessage]
+        func readText(_ reader: inout TelegramRustReader) -> String {
+            guard let tag = reader.u8() else { return "" }
+            return tag == 0 ? (reader.string() ?? "") : (tag <= 4 ? labels[Int(tag - 1)] : "")
+        }
+        var reader = TelegramRustReader(telegram_audio_playback(0, bytes, bytes.count).bytes ?? [])
+        (ext, songName, performerName) = (reader.string() ?? "mp3", readText(&reader), readText(&reader))
         super.init(entry, account)
-    }
-
-    static func fileExtension(mimeType: String, fileName: String?) -> String {
-        if mimeType.contains("m4a") { return "m4a" }
-        if mimeType.contains("mp4") { return "mp4" }
-        return fileName?.pathWithSingleSlashes.pathExtension ?? "mp3"
-    }
-
-    static func musicTitles(_ file: TelegramMediaFile) -> (song: String, performer: String) {
-        for attribute in file.attributes {
-            if case let .Audio(_, _, title, performer, _) = attribute {
-                return (title ?? (performer == nil ? "" : L.audio.untitledSong), performer ?? file.fileName ?? L.audio.unknownArtist)
-            }
-        }
-        return ("", file.fileName ?? L.audio.unknownArtist)
     }
 
     func updateMetadata(from item: APSongItem) {
@@ -245,7 +244,7 @@ public enum APEntry: ValueComparable, ValueEquatable {
     public func isEqual(to id: EngineMessage.Id) -> Bool {
         switch self {
         case let .song(message): return message.id == id
-        case let .savedMusic(reference, _): return mapInt64ToInt32(reference.media.fileId.id) == id.id
+        case let .savedMusic(reference, _): return Int32(truncatingIfNeeded: reference.media.fileId.id ^ (reference.media.fileId.id >> 32)) == id.id
         case .single:
             if case let .message(message) = stableId { return message.id == id }
             return false
@@ -260,8 +259,4 @@ public enum APEntry: ValueComparable, ValueEquatable {
         default: return false
         }
     }
-}
-
-private func mapInt64ToInt32(_ value: Int64) -> Int32 {
-    Int32(truncatingIfNeeded: value ^ (value >> 32))
 }
