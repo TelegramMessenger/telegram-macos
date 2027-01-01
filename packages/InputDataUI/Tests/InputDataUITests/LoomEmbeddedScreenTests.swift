@@ -519,7 +519,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     func testAnEmbeddedPageOpensDirectlyUnlessItIsListed() throws {
         guard ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
         let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")"), listed = root.appendingPathComponent("Listed.bundle")
-        let old = LoomScreenSource.bundled(id: "chatlist.header", bundle: try LoomTestFixtures.bundle(at: listed, id: "chatlist.header", binary: document.encoded(), source: bundledSource))
+        let old = LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: try LoomTestFixtures.bundle(at: listed, id: "chat.history.list.drawn", binary: document.encoded(), source: bundledSource))
         XCTAssertNotNil(LoomEmbeddedScreen(old, environment: makeEnvironment(direct: true), account: nil, frame: frame)?.legacyView)
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
         weak var released: LoomEmbeddedScreen?

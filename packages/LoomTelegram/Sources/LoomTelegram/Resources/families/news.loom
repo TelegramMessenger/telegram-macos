@@ -68,7 +68,7 @@ component NewsReactionChip(key, c, enabled, pulse = nil, motion = false) {
         HStack(spacing: 0, alignment: .center) {
             ZStack(alignment: .center) {
                 if c.file != nil {
-                    Media(c.file).frame(width: icon, height: icon)
+                    TintedMedia(name: c.file).frame(width: icon, height: icon)
                 } else if c.stars && starIcon != nil {
                     Image(starIcon).contentMode("fit").frame(width: icon, height: icon)
                 } else if c.stars {

@@ -273,7 +273,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func dimControls(alpha: CGFloat, for owner: ObjectIdentifier) {}
     public func hideSheets() {}
     public func place(_ frame: CGRect, below window: LoomHostWindow?) { setFrame(frame, display: true) }
-    public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
+    public func claimsDrag(_ view: any LoomPageView, at point: CGPoint, within rect: CGRect) -> Bool { false }
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
         track(isShown ? .raised : .changed)

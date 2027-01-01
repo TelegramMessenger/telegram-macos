@@ -42,7 +42,7 @@ final class ChatListHeaderTitle {
         }
         if previous != nil, let interactive = (context as? ReactionsContextProviding)?.reactions.interactiveStatus, let fileId = interactive.fileId,
            fileId == peer.emojiStatus?.fileId, !context.isLite(.emoji_effects),
-           let view = screen?.view, let frame = view.frame(ofElement: "header-status") {
+           let view = screen?.platformView, let frame = view.pageRect(id: "header-status") {
             playAnimation(fileId, from: interactive.rect, to: view.convert(frame, to: nil), context: context)
         }
     }

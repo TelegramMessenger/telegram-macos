@@ -23,7 +23,7 @@ final class ChatListStoriesStrip {
     private var lastTheme: TelegramPresentationTheme?
     private var themeVersion = 0
 
-    var view: LoomView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
     init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
         guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
@@ -31,7 +31,7 @@ final class ChatListStoriesStrip {
         images = StoryStripImages(context: context)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame, images: images) else { return nil }
         self.screen = screen
-        view.set("composeShader", .bool(LoomShaders.isAvailable))
+        screen.set("composeShader", .bool(LoomShaders.isAvailable))
         view.layer?.masksToBounds = false
         view.horizontalScrollClaim = { [weak self] point in
             guard let self, let item = self.item, item.progress > 0 else { return false }
@@ -66,12 +66,12 @@ final class ChatListStoriesStrip {
             lastTheme = theme
             themeVersion &+= 1
             let badge = images.liveBadge(for: theme).size
-            view.set("themeVersion", .int(themeVersion))
-            view.set("liveBadge", .list([.double(Double(badge.width)), .double(Double(badge.height))]))
+            screen.set("themeVersion", .int(themeVersion))
+            screen.set("liveBadge", .list([.double(Double(badge.width)), .double(Double(badge.height))]))
         }
-        view.set("backingScale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
-        view.set("systemScale", .double(Double(System.backingScale)))
-        view.set("composes", .bool(item.showsAddStory))
+        screen.set("backingScale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
+        screen.set("systemScale", .double(Double(System.backingScale)))
+        screen.set("composes", .bool(item.showsAddStory))
         let size = CGSize(width: max(300, size?.width ?? view.frame.width), height: size?.height ?? item.height)
         if view.frame.size != size { view.setFrameSize(size) }
         screen.handle("resize", [.double(Double(size.width)), .double(Double(size.height)), .double(Double(item.progress)), .bool(animated && changed)])
@@ -82,7 +82,7 @@ final class ChatListStoriesStrip {
         }
         if item.progress < 1 || opening.map({ id in !entries.contains { $0.id == id } }) == true {
             opening = nil
-            view.set("loadingId", .null)
+            screen.set("loadingId", .null)
         }
         if view.hasPendingUpdate { view.updateNow() }
         if previous == nil, !item.isArchive { followUpload() }
@@ -95,9 +95,9 @@ final class ChatListStoriesStrip {
             |> distinctUntilChanged
             |> deliverOnMainQueue).start(next: { [weak self] value in
                 guard let self else { return }
-                if self.isUploading, value == nil { self.view.set("uploadDoneAt", .double(PlatformClock.now)) }
+                if self.isUploading, value == nil { self.screen.set("uploadDoneAt", .double(PlatformClock.now)) }
                 self.isUploading = value != nil
-                self.view.set("upload", value.map { .double(Double($0)) } ?? .null)
+                self.screen.set("upload", value.map { .double(Double($0)) } ?? .null)
             }))
     }
 
@@ -107,10 +107,10 @@ final class ChatListStoriesStrip {
             self?.sourceView(peerId).map(ObjectIdentifier.init)
         }, setProgress: { [weak self] signal in
             self?.opening = entry.id
-            self?.view.set("loadingId", .null)
+            self?.screen.set("loadingId", .null)
             trackStoryOpening(signal) { [weak self] loading in
                 guard let self, self.opening == entry.id else { return }
-                self.view.set("loadingId", loading ? .string(entry.id) : .null)
+                self.screen.set("loadingId", loading ? .string(entry.id) : .null)
             }
         }), false, item.isArchive)
     }
@@ -120,8 +120,7 @@ final class ChatListStoriesStrip {
         screen.handle("bringIntoView", [.string(entry.id)])
         view.updateNow()
         let id = "story-avatar-" + entry.id
-        guard let element = view.element(id: id), view.rect(of: element).intersects(view.bounds) else { return nil }
-        return view.interactionView(id: id)
+        return view.pageRect(id: id)?.intersects(view.bounds) == true ? view.interactionView(id: id) : nil
     }
 
     private func menu(_ entry: StoryStripEntry) {
