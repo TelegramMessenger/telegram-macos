@@ -1219,15 +1219,23 @@ impl<'a> Reader<'a> {
         }
         self.expects(b'{', "Missing {")?;
         let start = self.at;
-        while self.at < self.source.len() && !self.next_is(b'}') {
-            self.take();
+        let mut depth = 0;
+        while let Some(&byte) = self.source.as_bytes().get(self.at) {
+            match byte {
+                b'\\' => self.at += 1,
+                b'{' => depth += 1,
+                b'}' if depth == 0 => break,
+                b'}' => depth -= 1,
+                _ => {}
+            }
+            self.at += 1;
         }
-        let columns = Span { start: start as u32, end: self.at as u32 };
-        let letters = &self.source[start..self.at];
-        if !self.takes(b'}') || !letters.bytes().all(|letter| b"lcr| ".contains(&letter)) {
+        let letters = &self.source[start..self.at.min(self.source.len())];
+        let Some(columns) = self.takes(b'}').then(|| column_letters(letters)).flatten() else {
             let message = format!("Unsupported columns of an array: {letters}");
             return Err(error(ErrorCode::InvalidEnvironment, message));
-        }
+        };
+        let columns = self.added_text(&columns);
         let table = self.read_table(Some(name), None, None, false)?;
         if let Content::Table(id) = table.content {
             self.formula.tables[id.0 as usize].alignments = Columns::Letters(columns);
@@ -1550,4 +1558,49 @@ fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
     };
     let (_, _, letters) = MARKED.iter().find(|row| row.0 == mark)?;
     letters.contains(first).then_some((first, Some(mark)))
+}
+
+fn column_letters(spec: &str) -> Option<String> {
+    let mut letters = String::new();
+    let mut rest = spec;
+    while let Some(first) = rest.chars().next() {
+        rest = &rest[first.len_utf8()..];
+        match first {
+            'l' | 'c' | 'r' | '|' | ' ' => letters.push(first),
+            ':' => letters.push('|'),
+            'p' | 'm' | 'b' => {
+                let (_, after) = braced(rest)?;
+                letters.push('l');
+                rest = after;
+            }
+            '@' | '!' | '>' | '<' => rest = braced(rest)?.1,
+            '*' => {
+                let (count, after) = braced(rest)?;
+                let (group, after) = braced(after)?;
+                let count: usize = count.trim().parse().ok().filter(|&count| count <= 64)?;
+                letters.push_str(&column_letters(group)?.repeat(count));
+                rest = after;
+            }
+            _ => return None,
+        }
+    }
+    Some(letters)
+}
+
+fn braced(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start().strip_prefix('{')?;
+    let mut depth = 0;
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&text[..at], &text[at + 1..])),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
