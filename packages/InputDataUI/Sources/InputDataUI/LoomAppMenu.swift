@@ -91,7 +91,8 @@ public final class LoomAppMenu {
         let button = explicit == nil && options.glassSource == nil ? root.flatMap { LoomMenuButton($0, event: event) } : nil
         let triggerFrame = explicit ?? button?.frame
         let view: PlatformHost = triggerFrame.flatMap { root?.popoverAnchor(frame: $0, slot: options.glassAnchor ?? "menu") } ?? host
-        let currentTheme = menu.presentation == theme.colors ? theme : theme.withUpdatedColors(menu.presentation)
+        let stage = LoomMenuDocument.isStage(event.hostWindow ?? view.hostWindow)
+        let currentTheme = stage ? darkAppearance : menu.presentation == theme.colors ? theme : theme.withUpdatedColors(menu.presentation)
         guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
               let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else {
             options.onClose?()
@@ -109,7 +110,7 @@ public final class LoomAppMenu {
             guard source.first == "menuview" else { return fallback?(element, changed) }
             return Int(source[1]).flatMap { self?.items[$0].customImage }
         }
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(menu.presentation), followsTheme: options.presentation == nil, mode: appearMode, maxHeight: 600) { document, context, state in
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), style: LoomMenuDocument.style(currentTheme.colors, stage: stage), followsTheme: options.presentation == nil && !stage, stage: stage, mode: appearMode, maxHeight: 600) { document, context, state in
             LoomView(document: document, context: context, initialState: state, images: images, media: media, trust: .app)
         }
         (presenter.name, presenter.rootSource) = (menu.name, menu)

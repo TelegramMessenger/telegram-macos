@@ -151,7 +151,7 @@ private struct SkinSource: Decodable {
                                        "chatHeader", "composer", "menu", "scrollbar", "wallpaper", "tabBar", "chatListButtons", "modal", "toast"])
         try checkKeys(style["chatHeader"] as? [String: Any] ?? [:], allowed: ["layout", "avatar", "panels"])
         try checkKeys(style["composer"] as? [String: Any] ?? [:], allowed: ["layout", "panels"])
-        try checkKeys(style["menu"] as? [String: Any] ?? [:], allowed: ["radius", "padding", "itemHeight", "day", "night"])
+        try checkKeys(style["menu"] as? [String: Any] ?? [:], allowed: ["radius", "padding", "itemHeight", "day", "night", "stage"])
         try checkKeys(style["scrollbar"] as? [String: Any] ?? [:], allowed: ["width", "radius", "inset", "top", "bottom", "hoverWidth", "hold", "fade", "day", "night"])
         try checkKeys(style["wallpaper"] as? [String: Any] ?? [:], allowed: ["day", "night"])
         for side in ["day", "night"] {

@@ -62,6 +62,7 @@
     "buttonRipple": {"day": "#C9E4F6", "night": "#223143"},
     "dangerHover": {"day": "#FCDFDE", "night": "#592A2A64"},
     "divider": {"day": "#F1F1F1", "night": "#232E3C"},
+    "menuHover": {"day": "#F1F1F1", "night": "#232E3C"},
     "shadowLine": {"day": "#00000018", "night": "#04080E56"},
     "tooltip": {"day": "#EEF2F5", "night": "#16222D"},
     "tooltipText": {"day": "#5D6C80", "night": "#D4E0EA"},

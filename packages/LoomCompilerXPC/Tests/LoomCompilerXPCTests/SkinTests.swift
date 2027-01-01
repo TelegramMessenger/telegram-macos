@@ -685,7 +685,7 @@ extension LoomCompilerXPCTests {
             ["composer": ["layout": "Bar"]], ["composer": ["layout": "bar", "send": "left"]],
             ["composer": ["panels": "flat"]], ["composer": ["panels": true]],
             ["menu": ["radius": 17]], ["menu": ["radius": -1]], ["menu": ["padding": 17]], ["menu": ["itemHeight": 21]], ["menu": ["itemHeight": 45]],
-            ["menu": ["day": ["shadow": "#000000"]]], ["menu": ["day": ["text": "#000"]]], ["menu": ["day": ["background": "#FFF"]]], ["menu": ["evening": ["background": "#FFFFFF"]]], ["menu": ["shadow": 4]],
+            ["menu": ["day": ["shadow": "#000000"]]], ["menu": ["day": ["text": "#000"]]], ["menu": ["day": ["background": "#FFF"]]], ["menu": ["day": ["hover": "#000000"]]], ["menu": ["evening": ["background": "#FFFFFF"]]], ["menu": ["shadow": 4]],
             ["scrollbar": ["width": 1]], ["scrollbar": ["width": 13]], ["scrollbar": ["radius": 7]], ["scrollbar": ["inset": 9]],
             ["scrollbar": ["top": 17]], ["scrollbar": ["bottom": -1]], ["scrollbar": ["hoverWidth": 13]], ["scrollbar": ["hold": 299]], ["scrollbar": ["fade": 1001]],
             ["scrollbar": ["day": "#00000053FF"]], ["scrollbar": ["day": ["color": "#000000"]]], ["scrollbar": ["hidden": true]],
@@ -705,9 +705,10 @@ extension LoomCompilerXPCTests {
     func testSkinMenuEditsMergePerTheme() throws {
         var bytes = try client.editSkin(Data(), fields: ["skin": "menu-design", "brief": "compact desktop"])
         bytes = try client.editSkin(bytes, fields: ["style": ##"{"menu":{"radius":8,"day":{"background":"#FFFFFF","separator":"#F1F1F1"}}}"##])
-        bytes = try client.editSkin(bytes, fields: ["style": ##"{"menu":{"day":{"separator":null},"night":{"background":"#17212B"}}}"##])
+        bytes = try client.editSkin(bytes, fields: ["style": ##"{"menu":{"day":{"separator":null},"night":{"background":"#17212B"},"stage":{"background":"#292D33","hover":"#343940"}}}"##])
         let package = try client.compileSkin(bytes, build: 1)
         XCTAssertEqual(package.style?.menu?.radius, 8)
+        XCTAssertEqual(package.style?.menu?.stage, ["background": "#292D33", "hover": "#343940"])
         XCTAssertEqual(package.style?.menu?.day, ["background": "#FFFFFF"])
         XCTAssertEqual(package.style?.menu?.night, ["background": "#17212B"])
     }

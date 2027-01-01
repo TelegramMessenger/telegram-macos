@@ -154,7 +154,7 @@ final class SkinPaletteTests: XCTestCase {
         let json = ##"""
         {"tokens": {"chatHeaderHeight": 54, "chatNameFontSize": 13, "chatHeaderSearchFirst": 1},
          "chatHeader": {"layout": "bar", "avatar": false}, "composer": {"layout": "bar"},
-         "menu": {"radius": 8, "padding": 8, "itemHeight": 30, "day": {"background": "#FFFFFF", "separator": "#F1F1F1"}, "night": {"separator": "#232F39"}},
+         "menu": {"radius": 8, "padding": 8, "itemHeight": 30, "day": {"background": "#FFFFFF", "separator": "#F1F1F1"}, "night": {"separator": "#232F39"}, "stage": {"background": "#292D33", "hover": "#343940"}},
          "scrollbar": {"width": 4, "inset": 3, "day": "#00000053"},
          "wallpaper": {"day": {"colors": ["#DBDDBB", "#6BA587", "#D5D88D", "#88B884"], "pattern": true, "intensity": 50}, "night": {"colors": ["#0E1621"]}}}
         """##
@@ -168,6 +168,10 @@ final class SkinPaletteTests: XCTestCase {
         XCTAssertEqual(LoomSkinHost.chatMetrics(for: "auth.code"), .record(LoomRecord()))
         XCTAssertEqual(LoomMenuDocument.skinState(dark: false), ["padding": 8, "background": "#FFFFFF", "separator": "#F1F1F1"])
         XCTAssertEqual(LoomMenuDocument.skinState(dark: true), ["padding": 8, "separator": "#232F39"])
+        for dark in [false, true] {
+            XCTAssertEqual(LoomMenuDocument.skinState(dark: dark, stage: true), ["padding": 8, "background": "#292D33", "hover": "#343940"])
+        }
+        XCTAssertEqual(LoomMenuDocument.style(stage: true).fill, LoomSkinMenuStyle.color("#292D33"))
         let entries = [LoomMenuEntry(title: "Copy", data: ["title": "Copy"]), LoomMenuEntry(title: "", separator: true, data: ["separator": true]),
                        LoomMenuEntry(title: "Peer", data: ["title": "Peer", "row": "peer"]), LoomMenuEntry(title: "Tall", data: ["title": "Tall", "height": 40]),
                        LoomMenuEntry(title: "More", submenu: [LoomMenuEntry(title: "Inner", data: ["title": "Inner"])], data: ["title": "More"])]
@@ -181,6 +185,7 @@ final class SkinPaletteTests: XCTestCase {
 
         TelegramSkins.applyChrome(style, colors: false)
         XCTAssertNil(LoomSkinHost.wallpaper(dark: false))
+        XCTAssertEqual(LoomSkinHost.menu?.stage, [:])
         XCTAssertEqual(LoomSkinHost.chat?.chatNameFontSize, 13)
         TelegramSkins.applyChrome(nil)
         XCTAssertNil(LoomSkinHost.chat)

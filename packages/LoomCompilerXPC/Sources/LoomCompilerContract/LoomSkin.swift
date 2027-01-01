@@ -93,7 +93,7 @@ public struct LoomSkinStyle: Codable {
 
     public struct Menu: Codable {
         public let radius, padding, itemHeight: Int?
-        public let day, night: [String: String]?
+        public let day, night, stage: [String: String]?
     }
 
     public struct Scrollbar: Codable {
@@ -549,8 +549,10 @@ public struct LoomSkinPackage: Codable {
         if let menu = style?.menu {
             let values = ["radius": menu.radius, "padding": menu.padding, "itemHeight": menu.itemHeight]
             guard values.allSatisfy({ key, value in value.map { Self.menuRanges[key]?.contains($0) == true } ?? true }),
-                  [menu.day, menu.night].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
-                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day or night background, separator, text and icon as #RRGGBB or #RRGGBBAA.")
+                  [(menu.day, Self.menuColors), (menu.night, Self.menuColors), (menu.stage, Self.menuColors.union(["hover"]))].allSatisfy({ colors, keys in
+                      (colors ?? [:]).allSatisfy { keys.contains($0.key) && Self.isPaletteColor($0.value) }
+                  }) else {
+                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day, night or stage background, separator, text and icon as #RRGGBB or #RRGGBBAA; stage also takes hover.")
             }
         }
         if let bar = style?.scrollbar {

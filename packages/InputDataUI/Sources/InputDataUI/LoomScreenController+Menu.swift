@@ -128,8 +128,9 @@ public enum LoomMenuDocument {
 
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
-    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
-        var context = styled(base), skin = skinState(dark: style.dark), panel = style
+    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, stage: Bool = false, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
+        var context = styled(base), skin = skinState(dark: style.dark, stage: stage), panel = style
+        if stage, let hover = LoomSkinHost.menu?.stage["hover"].flatMap(LoomSkinMenuStyle.color) { context.theme.colors["menuHover"] = hover }
         let levels = NSHashTable<LoomView>.weakObjects()
         if followsTheme {
             context.theme.colors["menuBackground"] = style.fill
@@ -216,10 +217,10 @@ public enum LoomMenuDocument {
         return entry
     }
 
-    public static func style(_ presentation: ColorPalette = theme.colors) -> LoomMenuPresenter.Style {
+    public static func style(_ presentation: ColorPalette = theme.colors, stage: Bool = false) -> LoomMenuPresenter.Style {
         let glass = Platform.current.glass.enabled, blur = Platform.current.glass.blurEnabled, dark = presentation.isDark
         let fill = presentation.backdropColor(nativeGlass: glass, blur: blur), skin = LoomSkinHost.menu
-        let background = (dark ? skin?.night : skin?.day)?["background"].flatMap(LoomSkinMenuStyle.color)
+        let background = skin?.colors(dark: dark, stage: stage)["background"].flatMap(LoomSkinMenuStyle.color)
 #if os(macOS)
         let submenus = LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1
         let consumeOutsideClick = LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1
@@ -230,7 +231,8 @@ public enum LoomMenuDocument {
         return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark, fill: background ?? fill.cgColor, cornerRadius: skin?.radius.map { CGFloat($0) } ?? LoomMenuPanel.cornerRadius, rim: skin == nil || LoomSkinHost.token("menuRim", screen: "ui.menu") != 0, consumeOutsideClick: consumeOutsideClick, keyboardSubmenus: submenus)
     }
 
-    public static func skinState(dark: Bool) -> Value { LoomSkinHost.menu?.record(dark: dark) ?? .record(LoomRecord()) }
+    static func isStage(_ window: PlatformWindow?) -> Bool { LoomSkinHost.menu?.stage.isEmpty == false && window.map(LoomModals.isStage) == true }
+    public static func skinState(dark: Bool, stage: Bool = false) -> Value { LoomSkinHost.menu?.record(dark: dark, stage: stage) ?? .record(LoomRecord()) }
 }
 
 struct LoomMenuButton {
@@ -312,10 +314,12 @@ public extension LoomPageView {
         let session = LoomDocumentMenuSession(view: self, leaves: []), entries: [LoomMenuEntry]
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
-        let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
+        let stage = LoomMenuDocument.isStage(presentation.event.hostWindow ?? presentation.view.hostWindow)
+        let style = stage ? LoomMenuDocument.style(darkAppearance.colors, stage: true)
+            : options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
         let glass = Platform.current.glass.enabled && buttonFrame != nil
-        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = self.images ?? owner?.images] document, context, state in
+        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark && !stage
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows, stage: stage) { [images = self.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
         }
         var trigger = presentation.event
