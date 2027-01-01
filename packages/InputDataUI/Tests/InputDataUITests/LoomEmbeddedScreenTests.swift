@@ -100,21 +100,23 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let replacement = Document(title: "Live", state: state, nodes: [textNode])
         let source = try bundled(original)
         let savedLiveDocuments = LoomScreenSource.liveDocuments
-        let revisions = LoomLiveRevisions()
-        LoomScreenSource.liveDocuments = (revisions, { _, _ in })
         defer { LoomScreenSource.liveDocuments = savedLiveDocuments }
-        let screen = try embed(source)
-        screen.view.runtime.set("selection", .int(42))
-        XCTAssertEqual(try source.bundledDocument(), original)
-        let changed = expectation(description: "checkout revision")
-        let subscription = revisions.subscribe(id: id) { changed.fulfill() }
-        revisions.publish(id: id, document: replacement)
-        wait(for: [changed], timeout: 3)
-        XCTAssertEqual(try source.bundledDocument(), replacement)
-        XCTAssertEqual(screen.view.runtime.document, replacement)
-        XCTAssertEqual(screen.view.runtime.value(of: "selection"), .int(42))
-        XCTAssertEqual(try embed(source).document, replacement)
-        withExtendedLifetime(subscription) {}
+        for direct in [false, true] {
+            let revisions = LoomLiveRevisions(), environment = makeEnvironment(direct: direct)
+            LoomScreenSource.liveDocuments = (revisions, { _, _ in })
+            let screen = try embed(source, environment: environment)
+            screen.set("selection", .int(42))
+            XCTAssertEqual(try source.bundledDocument(), original)
+            let changed = expectation(description: "checkout revision")
+            let subscription = revisions.subscribe(id: id) { changed.fulfill() }
+            revisions.publish(id: id, document: replacement)
+            wait(for: [changed], timeout: 3)
+            XCTAssertEqual(try source.bundledDocument(), replacement)
+            XCTAssertEqual(screen.platformView.runtime.document, replacement, "direct = \(direct)")
+            XCTAssertEqual(screen.slotValue("selection"), .int(42), "direct = \(direct)")
+            XCTAssertEqual(try embed(source, environment: environment).document, replacement)
+            withExtendedLifetime(subscription) {}
+        }
     }
     #endif
 

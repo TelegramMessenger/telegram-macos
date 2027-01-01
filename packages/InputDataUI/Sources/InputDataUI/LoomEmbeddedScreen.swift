@@ -155,11 +155,11 @@ public final class LoomEmbeddedScreen {
 
     private func applyOverride(_ document: Document, origin: LoomScreenOrigin, id: String) {
         guard LoomScreenSource.acceptsOverride(origin, id: id) else { return }
-        guard let legacyView, document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
+        guard legacyView != nil || trust == .app, document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
         (skinGeneration, self.document, self.origin) = (LoomSkinHost.generation, document, origin)
-        legacyView.trust = trust
+        legacyView?.trust = trust
         #if DEBUG
-        legacyView.applyScreenDefaults(from: document, resetBackground: true)
+        platformView.applyScreenDefaults(from: document, resetBackground: true)
         #endif
         application.reload(context: viewContext(environment.currentContext), document: document, bindLazyRowResources: bindLazyRowResources)
     }
