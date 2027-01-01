@@ -142,7 +142,7 @@ on remove(id, searchName) {
             let limit = after(saveReplyTimeout / 1000) {
                 if attempts[id] == own && contains(removing, id) {
                     removing = filter(removing, x => x != id)
-                    ui.info(refusal("timeout"))
+                    if visible { ui.info(refusal("timeout")) }
                 }
             }
             var failure = nil
@@ -150,7 +150,7 @@ on remove(id, searchName) {
             limit.cancel()
             if attempts[id] == own && contains(removing, id) {
                 removing = filter(removing, x => x != id)
-                if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+                if visible && failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         }
     }
@@ -172,7 +172,7 @@ on add() {
             let limit = after(saveReplyTimeout / 1000) {
                 if addRun == run && adding == "add" {
                     adding = ""
-                    ui.info(refusal("timeout"))
+                    if visible { ui.info(refusal("timeout")) }
                 }
             }
             var bot = nil
@@ -182,9 +182,9 @@ on add() {
             let waited = addRun == run && adding == "add"
             if waited {
                 adding = ""
-                if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+                if visible && failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
             }
-            if bot != nil && (waited || addRun == run && visible) { explainBot(bot) }
+            if bot != nil && addRun == run && visible { explainBot(bot) }
         }
     }
 }

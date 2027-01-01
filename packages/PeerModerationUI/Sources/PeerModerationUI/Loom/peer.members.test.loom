@@ -359,6 +359,31 @@ test "an add that gets no answer gives Add back after 30 seconds" {
     expectCall("peers.addMembers", count: 2)
 }
 
+test "a removal timeout does not interrupt another member's profile" {
+    scenario("silentRemoval")
+    handle("remove", args: ["30"])
+    expectCall("peers.setBanned", count: 1)
+    handle("picked", args: [["peer": "32", "action": "openInfo"]])
+    expectCall("navigate.peer", args: ["32"], count: 1)
+    handle("willDisappear")
+    advance(30000)
+    expect(!isBeingRemoved("30"))
+    expectCall("ui.info", count: 0)
+    handle("willAppear")
+    handle("remove", args: ["30"])
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "an add timeout releases Add without an alert over another page" {
+    scenario("silentAdd")
+    handle("add")
+    handle("willDisappear")
+    advance(30000)
+    expect(adding == "")
+    expectCall("ui.info", count: 0)
+}
+
 test "a bot answered after the message is still offered as an admin" {
     scenario("silentAdd")
     handle("add")
