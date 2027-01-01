@@ -76,7 +76,7 @@ fn draw(picture: &Picture, result: &mut Vec<u8>) {
         let paths = &picture.paths[shape.paths.clone()];
         result.extend([shape.has_fill, shape.has_stroke, shape.is_even_odd].map(u8::from));
         result.extend([shape.cap, shape.join, paths.len() as u8]);
-        floats(&[shape.opacity, shape.stroke_width, shape.miter_limit], result);
+        floats(&[shape.fill_opacity, shape.stroke_width, shape.miter_limit], result);
         for path in paths {
             result.push(path.is_closed.into());
             floats(&picture.points[path.points.clone()], result);
