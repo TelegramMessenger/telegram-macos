@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod bytes;
+mod corrections;
 mod doom;
 mod endings;
 mod escapes;
