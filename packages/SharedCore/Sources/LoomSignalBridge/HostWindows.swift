@@ -25,7 +25,7 @@ public protocol HandlerWindow: PlatformWindow, LoomRoutedWindow {
     func dimControls(alpha: CGFloat, for owner: ObjectIdentifier)
     func hideSheets()
     func place(_ frame: CGRect, below window: LoomHostWindow?)
-    func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool
+    func claimsDrag(_ view: any LoomPageView, at point: CGPoint, within rect: CGRect) -> Bool
     func orderFront(_ sender: Any?)
     func deminiaturize(_ sender: Any?)
     func performClose(_ sender: Any?)

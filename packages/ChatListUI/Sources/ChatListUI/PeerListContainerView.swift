@@ -43,7 +43,7 @@ public final class PeerListPane: LoomScreenLibrary {
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
             switch element.style.image {
-            case "header": return header.map { LoomHostedControl($0.view, opacity: true) }
+            case "header": return header.map { LoomHostedControl($0.platformView, opacity: true) }
             case "dock": return dockScreen.map { LoomHostedControl($0.platformView, opacity: true) }
             default: return search[element.style.image] ?? listOverlay
             }
@@ -166,7 +166,7 @@ public final class PeerListPane: LoomScreenLibrary {
 
     public var openProxy: (() -> Void)?
     public var openCurrentProfile:((EnginePeer.Id)->Void)? = nil
-    public var openStatus: ((LoomView, String) -> Void)?
+    public var openStatus: ((any LoomPageView, String) -> Void)?
 
     private static var skinNotifications: [Notification.Name] {
         #if DEBUG
@@ -189,11 +189,11 @@ public final class PeerListPane: LoomScreenLibrary {
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header", bundle: .module), environment: environment, account: context,
                                               frame: bounds, media: { [weak self] element, _ in self?.slot(element.style.image) },
                                               rendersInitially: false) else { return nil }
-        screen.view.passesThroughUnpainted = true
-        screen.view.pausesWhenInactive = true
-        screen.view.claimsUnhandledHit = { [weak self, weak screen] point in
-            guard let self, !dragRegion.isEmpty, let view = screen?.view else { return false }
-            return view.handlerWindow?.claimsDrag(view, at: point, within: dragRegion) == true
+        screen.platformView.passesThroughUnpainted = true
+        screen.platformView.pausesWhenInactive = true
+        screen.platformView.claimsUnhandledHit = { [weak self, weak screen] point in
+            guard let self, !dragRegion.isEmpty, let view = screen?.platformView else { return false }
+            return (view.window as? HandlerWindow)?.claimsDrag(view, at: point, within: dragRegion) == true
         }
         title.screen = screen
         screen.externalScroll = { [forwardListScroll] event in
@@ -243,7 +243,7 @@ public final class PeerListPane: LoomScreenLibrary {
         case ("activate", "apps"):
             if let context = arguments?.context { AppActions.perform(.featureBringMiniAppsToFront, context) }
         case ("activate", "lock"):
-            header?.view.handlerWindow?.perform(shortcut: "lock_passcode")
+            (header?.platformView.window as? HandlerWindow)?.perform(shortcut: "lock_passcode")
         case ("activate", "proxy"):
             openProxy?()
         case let ("menu", kind?):
@@ -253,7 +253,7 @@ public final class PeerListPane: LoomScreenLibrary {
         case ("profile", _):
             if let forum { openCurrentProfile?(forum.peerId) }
         case ("status", _):
-            if let view = header?.view, view.frame(ofElement: "header-status") != nil { openStatus?(view, "header-status") }
+            if let view = header?.platformView, view.pageRect(id: "header-status") != nil { openStatus?(view, "header-status") }
         case ("composeMenuSelection", _):
             if let id = values.first { menus.pick(id) }
         default:
@@ -266,13 +266,13 @@ public final class PeerListPane: LoomScreenLibrary {
     }
 
     private func showMenu(anchor id: String) {
-        guard let header, let menu = arguments?.contextMenu(), let anchor = header.view.popoverAnchor(id: id), let window = anchor.window else { return }
-        let current = header.view.menuInput ?? Platform.current.input.currentEvent
+        guard let header, let menu = arguments?.contextMenu(), let anchor = header.platformView.popoverAnchor(id: id), let window = anchor.window else { return }
+        let current = header.platformView.menuInput ?? Platform.current.input.currentEvent
         let isClick = current.map { $0.hostWindow === window && [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains($0.kind) } ?? false
         guard let event = isClick ? current : anchor.centeredMenuEvent() else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(PresentationTheme.current.colors)
-        menus.present(menu, in: header.view, options: options) { record in
+        menus.present(menu, in: header.platformView, options: options) { record in
             _ = header.handle("composeMenu", [record])
         }
     }
@@ -356,7 +356,7 @@ public final class PeerListPane: LoomScreenLibrary {
         do { try page.set(changed) }
         catch { Logger.shared.log("ChatList", "Header update failed \(error)"); return }
         for (key, value) in changed { presented[key] = value }
-        header.view.updateNow()
+        header.platformView.updateNow()
     }
 
     public func updateLayout(_ size: NSSize, move: String = "") {

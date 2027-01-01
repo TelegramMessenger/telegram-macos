@@ -15,7 +15,7 @@ extension Window: DocumentWindow, DialogWindow, CallWindow, FirstMouseWindow, Ma
         setFrame(frame, display: true)
         if let window { order(.below, relativeTo: window.windowNumber) } else { makeKeyAndOrderFront(nil) }
     }
-    public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { claimWindowDragHit(for: view, atLocal: point, within: rect) }
+    public func claimsDrag(_ view: any LoomPageView, at point: CGPoint, within rect: CGRect) -> Bool { claimWindowDragHit(for: view, atLocal: point, within: rect) }
 }
 
 extension PassThroughWindow: FloatingOverlayWindow {}
