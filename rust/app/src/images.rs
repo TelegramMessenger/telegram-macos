@@ -47,18 +47,19 @@ pub fn file_header(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn icns_elements(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn icns_elements(maximum_pixels: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let mut out = Vec::with_capacity(8);
-        out.extend_from_slice(&[0u8; 8]);
-        let ok = icns::reads_elements(input, |kind, range| {
-            out.extend_from_slice(&kind);
-            out.extend_from_slice(&[0u8; 4]);
-            put_u64(&mut out, range.start as u64);
-            put_u64(&mut out, range.end as u64);
-            true
-        });
-        out[..8].copy_from_slice(&u64::from(ok).to_le_bytes());
+        let pictures = icns::pictures(input, i64::try_from(maximum_pixels).ok()?)?;
+        let mut out = Vec::with_capacity(56 * pictures.len());
+        for picture in pictures {
+            put_i64(&mut out, picture.width);
+            put_i64(&mut out, picture.height);
+            put_u64(&mut out, picture.coding as u64 | (u64::from(picture.has_alpha) << 8));
+            for range in [picture.payload, picture.mask] {
+                put_u64(&mut out, range.start as u64);
+                put_u64(&mut out, range.end as u64);
+            }
+        }
         Some(out)
     })
 }
@@ -249,7 +250,10 @@ mod tests {
 
         let mut icns_file = Vec::new();
         icns_file.extend_from_slice(b"icns\x00\x00\x00\x12icp4\x00\x00\x00\x0aAB");
-        assert!(is_done(icns_elements(0, &icns_file)));
+        assert!(!is_done(icns_elements(1 << 24, &icns_file)));
+        let plain = [&b"icns\0\0\x04\x10is32\0\0\x04\x08"[..], &[0; 1024]].concat();
+        assert!(is_done(icns_elements(1 << 24, &plain)));
+        assert!(!is_done(icns_elements(1 << 24, &plain[..1039])));
         let mut range = [0u8; 16];
         assert!(icns_representation(16, &icns_file, &mut range));
         assert_eq!(u64::from_le_bytes(range[0..8].try_into().unwrap()), 16);

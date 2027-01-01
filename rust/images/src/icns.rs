@@ -1,4 +1,8 @@
+use std::cmp::Reverse;
 use std::ops::Range;
+
+use crate::limits::MAXIMUM_FRAMES;
+use crate::picture_header::{FileHeader, Kind};
 
 const SIZES: [(&[u8; 4], usize); 11] = [
     (b"icp4", 16),
@@ -46,10 +50,117 @@ pub fn representation(data: &[u8], pixels: usize) -> Option<Range<usize>> {
     best.map(|(_, payload)| payload)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Coding {
     PlainRgb,
     PackedRgb,
     PackedArgb,
+    Png,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub width: i64,
+    pub height: i64,
+    pub coding: Coding,
+    pub has_alpha: bool,
+    pub payload: Range<usize>,
+    pub mask: Range<usize>,
+}
+
+const PNG: [&[u8; 4]; 10] = [b"icp4", b"icp5", b"icp6", b"ic04", b"ic05", b"ic07", b"ic08", b"ic09", b"icsb", b"sb24"];
+const RETINA_PNG: [&[u8; 4]; 7] = [b"ic10", b"ic11", b"ic12", b"ic13", b"ic14", b"icsB", b"SB24"];
+const ARGB: [(&[u8; 4], usize); 6] =
+    [(b"ic04", 16), (b"icp4", 16), (b"icsb", 18), (b"sb24", 24), (b"ic05", 32), (b"icp5", 32)];
+const RGB: [(&[u8; 4], usize); 6] =
+    [(b"is32", 16), (b"icp4", 16), (b"il32", 32), (b"icp5", 32), (b"ih32", 48), (b"it32", 128)];
+const BYTE_MASKS: [(&[u8; 4], usize); 4] = [(b"s8mk", 16), (b"l8mk", 32), (b"h8mk", 48), (b"t8mk", 128)];
+const BIT_MASKS: [(&[u8; 4], usize); 3] = [(b"ics#", 16), (b"ICN#", 32), (b"ich#", 48)];
+const JPEG_2000: [&[u8]; 2] = [&[0, 0, 0, 0x0c, 0x6a, 0x50, 0x20, 0x20], &[0xff, 0x4f, 0xff, 0x51]];
+
+fn side(sizes: &[(&[u8; 4], usize)], kind: [u8; 4]) -> Option<usize> {
+    sizes.iter().find(|(name, _)| **name == kind).map(|&(_, side)| side)
+}
+
+fn packed_minimum(planes: usize, side: usize) -> usize {
+    planes * (side * side).div_ceil(130) * 2
+}
+
+fn picture(data: &[u8], kind: [u8; 4], payload: Range<usize>, maximum_pixels: i64) -> Option<Picture> {
+    let bytes = &data[payload.clone()];
+    let square = |side: usize, coding, skipped| Picture {
+        width: side as i64,
+        height: side as i64,
+        coding,
+        has_alpha: coding == Coding::PackedArgb,
+        payload: payload.start + skipped..payload.end,
+        mask: 0..0,
+    };
+    if (PNG.contains(&&kind) || RETINA_PNG.contains(&&kind))
+        && let Some(header) = FileHeader::parse(bytes)
+        && header.kind == Kind::Png
+    {
+        return (!header.is_animated && header.width * header.height <= maximum_pixels).then_some(Picture {
+            width: header.width,
+            height: header.height,
+            coding: Coding::Png,
+            has_alpha: header.has_alpha,
+            payload,
+            mask: 0..0,
+        });
+    }
+    if let Some(side) = side(&ARGB, kind).filter(|_| bytes.starts_with(b"ARGB")) {
+        return (bytes.len() >= 4 + packed_minimum(4, side)).then(|| square(side, Coding::PackedArgb, 4));
+    }
+    let side = side(&RGB, kind)?;
+    if JPEG_2000.iter().any(|start| bytes.starts_with(start)) {
+        return None;
+    }
+    if bytes.len() == side * side * 4 {
+        return Some(square(side, Coding::PlainRgb, 0));
+    }
+    let zeros = if &kind == b"it32" { 4 } else { 0 };
+    (bytes.len() >= zeros + packed_minimum(3, side) && bytes[..zeros].iter().all(|&byte| byte == 0))
+        .then(|| square(side, Coding::PackedRgb, zeros))
+}
+
+pub fn pictures(data: &[u8], maximum_pixels: i64) -> Option<Vec<Picture>> {
+    let size = u32::from_be_bytes(*data.get(4..)?.first_chunk()?) as usize;
+    let data = data.get(..size)?;
+    let mut elements = 0;
+    let mut pictures: Vec<(bool, Picture)> = Vec::new();
+    let mut byte_masks: Vec<(usize, Range<usize>)> = Vec::new();
+    let mut bit_masks: Vec<(usize, Range<usize>)> = Vec::new();
+    let is_whole = reads_elements(data, |kind, payload| {
+        elements += 1;
+        if let Some(side) = side(&BYTE_MASKS, kind) {
+            if payload.len() == side * side && byte_masks.iter().all(|mask| mask.0 != side) {
+                byte_masks.push((side, payload));
+            }
+        } else if let Some(side) = side(&BIT_MASKS, kind) {
+            if payload.len() == side * side / 4 && bit_masks.iter().all(|mask| mask.0 != side) {
+                bit_masks.push((side, payload.end - side * side / 8..payload.end));
+            }
+        } else if let Some(picture) = picture(data, kind, payload, maximum_pixels) {
+            pictures.push((RETINA_PNG.contains(&&kind), picture));
+        }
+        elements <= MAXIMUM_FRAMES * 4 && pictures.len() <= MAXIMUM_FRAMES
+    });
+    if !is_whole || pictures.is_empty() {
+        return None;
+    }
+    pictures.sort_by_key(|(is_retina, picture)| Reverse((picture.width * picture.height, *is_retina)));
+    let with_mask = |(_, mut picture): (bool, Picture)| {
+        if matches!(picture.coding, Coding::PlainRgb | Coding::PackedRgb) {
+            let mut masks = byte_masks.iter().chain(&bit_masks);
+            if let Some((_, mask)) = masks.find(|(side, _)| *side as i64 == picture.width) {
+                picture.mask = mask.clone();
+                picture.has_alpha = true;
+            }
+        }
+        picture
+    };
+    Some(pictures.into_iter().map(with_mask).collect())
 }
 
 fn unpack(mut input: &[u8], planes: &mut [u8], count: usize) -> Option<()> {
@@ -74,7 +185,7 @@ fn unpack(mut input: &[u8], planes: &mut [u8], count: usize) -> Option<()> {
 
 pub fn pixels(coding: Coding, payload: &[u8], mask: &[u8], rgba: &mut [u8]) -> bool {
     let count = rgba.len() / 4;
-    if !(1..=128 * 128).contains(&count) || rgba.len() != count * 4 {
+    if coding == Coding::Png || !(1..=128 * 128).contains(&count) || rgba.len() != count * 4 {
         return false;
     }
     let mut planes = vec![0; rgba.len()];
