@@ -166,11 +166,11 @@ fn token(text: &str) -> Option<(&'static str, &'static str, &'static str)> {
         Some(("h: 14", "rowInset", "padding inside a row"))
     } else if has_argument("leading: 34") {
         Some(("leading: 34", "headerInset", "where header and footer text starts"))
-    } else if text.contains("Spacer().frame(height: 20)") {
+    } else if has_argument("Spacer().frame(height: 20") {
         Some(("Spacer().frame(height: 20)", "SectionGap()", "the gap between sections"))
-    } else if text.contains(".background(.card)") && text.contains("cornerRadius(20)") {
+    } else if text.contains(".background(.card)") && has_argument("cornerRadius(20") {
         Some(("cornerRadius(20)", "cardCornerRadius", "the corner radius of a card"))
-    } else if text.contains("padding(h: rowInset)") && text.contains("frame(height: 40)") {
+    } else if text.contains("padding(h: rowInset)") && has_argument("frame(height: 40") {
         Some(("height: 40", "listRowHeight", "the height of a standard row"))
     } else {
         None
