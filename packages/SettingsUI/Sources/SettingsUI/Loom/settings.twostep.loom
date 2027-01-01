@@ -27,6 +27,7 @@ state hasSecureValues = false
 state pwdLength = 0
 state code = ""
 state checking = false
+state limit = nil
 state error = ""
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false, "hidden": true]
 state now = 0 from time.now(1000, config.resetAt > floor(now))
@@ -39,6 +40,22 @@ func passwordEntry() = mode == "access" && config.set == true
 func doneBar() = codeEntry() || passwordEntry()
     ? ["title": "Navigation.Done", "enabled": codeEntry() ? code != "" : pwdLength > 0, "loading": checking, "hidden": false]
     : ["title": "Navigation.Done", "enabled": true, "loading": checking, "hidden": !checking || (mode == "access" && config.set == nil)]
+func wait(inField) {
+    limit.cancel()
+    limit = after(refusals.saveReplyTimeout / 1000) {
+        if checking {
+            checking = false
+            if inField { error = refusals.refusal("timeout") } else { ui.info(refusals.refusal("timeout")) }
+            bar = doneBar()
+        }
+    }
+}
+
+func quiet() {
+    limit.cancel()
+    checking = false
+}
+
 func ttl(t) = t <= 59 ? l10n("Timer.Seconds_other", t) : t <= 3599 ? l10n("Timer.Minutes_other", floor(t / 60)) : t <= 86399 ? l10n("Timer.Hours_other", floor(t / 3600)) : t <= 604799 ? l10n("Timer.Days_other", floor(t / 86400)) : floor(t / 604800) >= 4 ? l10n("Timer.Months_other", floor(floor(t / 604800) / 4)) : l10n("Timer.Weeks_other", floor(t / 604800))
 func forgotLink() = "\n\n[" + l10n("TwoStepAuth.EnterPasswordForgot") + "](forgot)"
 func passwordFooter() = config.resetAt > 0
@@ -70,10 +87,10 @@ on done() {
         ui.beep()
     } else {
         if codeEntry() {
-            if code == "" { ui.shake("code") } else { checking = true; error = ""; account.twoStepConfirmEmail("emailConfirmed", code) }
+            if code == "" { ui.shake("code") } else { checking = true; error = ""; wait(true); account.twoStepConfirmEmail("emailConfirmed", code) }
         }
         if passwordEntry() {
-            if pwdLength == 0 { ui.shake("password") } else { checking = true; error = ""; account.twoStepCheck("checked") }
+            if pwdLength == 0 { ui.shake("password") } else { checking = true; error = ""; wait(true); account.twoStepCheck("checked") }
         }
         if mode == "access" && config.set == false && config.pendingEmail == nil { emit("setup") }
     }
@@ -97,7 +114,7 @@ on setup() {
 }
 
 on checked(r) {
-    checking = false
+    quiet()
     if r.error == "" {
         ui.publish(["settings.twostep", manage(r.email != "", r.pendingEmail != nil, r.pendingEmail.pattern ?? "", r.pendingEmail.codeLength ?? 0, r.hasSecureValues), true, true])
     } else {
@@ -108,7 +125,7 @@ on checked(r) {
 }
 
 on emailConfirmed(e) {
-    checking = false
+    quiet()
     if e == "" {
         ui.publish(["settings.twostep", ["mode": "access", "config": passwordSet(true)], true, true, nil, "settings.privacy.two_step.password"])
         code = ""
@@ -129,6 +146,7 @@ on link(url) {
     if url == "" && !checking {
         checking = true
         bar = doneBar()
+        wait(false)
         account.twoStepAbort("aborted")
     }
 }
@@ -137,6 +155,7 @@ on forgotConfirmed() {
     if passwordEntry() && !checking {
         checking = true
         bar = doneBar()
+        wait(false)
         if config.hasRecoveryEmail && !(config.resetAt > 0) {
             account.twoStepRecoveryCode("recoverySent")
         } else {
@@ -146,13 +165,13 @@ on forgotConfirmed() {
 }
 
 on recoverySent(e, pattern) {
-    checking = false
+    quiet()
     bar = doneBar()
     if e == "" { ui.publish(["settings.twostep.reset", ["pattern": pattern], false, true]) } else { ui.info(refusals.refusal(e)) }
 }
 
 on resetDone(r) {
-    checking = false
+    quiet()
     bar = doneBar()
     if r.result == "done" {
         config = notSet()
@@ -175,18 +194,19 @@ on cancelResetConfirmed() {
     if !checking {
         checking = true
         bar = doneBar()
+        wait(false)
         account.twoStepDeclineReset("resetDeclined")
     }
 }
 
 on resetDeclined(c) {
-    checking = false
+    quiet()
     config = c
     bar = doneBar()
 }
 
 on aborted(e) {
-    checking = false
+    quiet()
     bar = doneBar()
     if e == "" { ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true]) } else { ui.info(refusals.refusal(e)) }
 }
@@ -195,12 +215,13 @@ on disableConfirmed() {
     if !checking {
         checking = true
         bar = doneBar()
+        wait(false)
         account.twoStepDisable("disabled")
     }
 }
 
 on disabled(e) {
-    checking = false
+    quiet()
     bar = doneBar()
     if e == "" {
         ui.publish(["settings.twostep", ["mode": "access", "config": notSet()], true, true])
