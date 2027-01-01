@@ -211,6 +211,12 @@ impl JsonText {
         self.has_messages = true;
     }
 
+    pub fn packed_message(&mut self, record: &[u8]) -> Option<()> {
+        crate::bodies::write_packed_message(record, &mut self.writer, &mut self.out, self.has_messages)?;
+        self.has_messages = true;
+        Some(())
+    }
+
     pub fn messages(&mut self, messages: &[&[Node]]) {
         let nodes: usize = messages.iter().map(|message| message.len()).sum();
         let most = nodes / NODES_PER_THREAD;

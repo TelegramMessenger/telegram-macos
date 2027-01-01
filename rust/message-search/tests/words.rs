@@ -11,6 +11,19 @@ fn words_across_separators_of_different_widths() {
 }
 
 #[test]
+fn musical_notes_do_not_shift_words_in_stats_or_ranked_search() {
+    let text = "𝅘𝅥𝅮 piano lesson piano";
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let batch = Batch::new(text, &messages).unwrap();
+    let stats = batch.analytics(0..=1, 10, 10);
+    assert_eq!(stats.total_words, 3);
+    assert_eq!(stats.top_words, [("piano".to_owned(), 2), ("lesson".to_owned(), 1)]);
+    let page = batch.search(&Search { query: "𝅘𝅥𝅮 piano lesson", ..Search::default() });
+    assert_eq!(page.terms, ["lesson", "piano"]);
+    assert_eq!(page.hits[0].terms, [0, 1]);
+}
+
+#[test]
 fn ranked_search_matches_either_sigma_and_keeps_the_original_snippet() {
     for (query, word) in [("κόσμος", "ΚΌΣΜΟΣ"), ("ΚΌΣΜΟΣ", "κόσμος"), ("ΚΌΣΜΟΣ", "κο\u{301}σμος")]
     {

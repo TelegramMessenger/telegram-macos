@@ -40,7 +40,14 @@ fn accumulate<T>(
         return;
     }
     let count = peaks.len();
+    let first = time * sample_rate;
+    let total = duration * sample_rate;
+    let on_grid = total > 0.0 && total.fract() == 0.0 && first.fract() == 0.0 && sample_rate > 0.0;
     let bin = |index: usize| {
+        if on_grid {
+            let position = (first + index as f64) * count as f64 / total;
+            return (position as usize).min(count - 1);
+        }
         let position = (time + index as f64 / sample_rate) / duration;
         ((position.min(1.0).max(0.0) * count as f64) as usize).min(count - 1)
     };

@@ -60,6 +60,28 @@ fn preserve_wrap_keeps_spaces_and_line_breaks_in_either_order() {
 }
 
 #[test]
+fn wrapping_does_not_change_how_pasted_white_space_collapses() {
+    for (mode, expected) in [
+        ("preserve-breaks", "Gate A\nRow 2"),
+        ("break-spaces", "Gate  A\nRow  2"),
+        ("collapse", "Gate A Row 2"),
+    ] {
+        let parent = if mode == "collapse" { "pre" } else { "normal" };
+        for wrap in ["wrap", "nowrap"] {
+            for value in [format!("{mode} {wrap}"), format!("{wrap} {mode}")] {
+                let data = format!(
+                    "<span style='white-space:{parent}'><span style='white-space:{value}'>Gate  A\nRow  2</span></span>"
+                );
+                for sanitized in [false, true] {
+                    let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+                    assert_eq!(result.text, expected.as_bytes(), "{value}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn pre_line_collapses_spaces_but_keeps_line_breaks() {
     let data = b"<span style='white-space:pre-line'>Room  \t1  \r\n  Floor   2&#10;&NewLine;Desk <b>A   B</b></span>";
     for sanitized in [false, true] {

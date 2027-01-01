@@ -27,6 +27,7 @@ state checkExpired = false
 state checkTimer = nil
 state check = nil from account.checkUsername(checkExpired || query == savedName() ? nil : query)
 state pending = [:]
+state nextToggle = 0
 state toggling = nil
 state canSave = false
 state saving = false
@@ -57,7 +58,7 @@ func ownName() = usernames.username ?? ""
 func savedName() = find(usernames.items ?? [], u => u.editable)?.username ?? (count(usernames.items ?? []) == 0 ? ownName() : "")
 func hasDraft() = seeded && !saved && name != savedName()
 func saveable(st) = (st.state == "success" || st.state == "none") && st.username != savedName()
-func isActive(u) = pending[u.username] ?? u.active
+func isActive(u) = pending[u.username].active ?? u.active
 func activeCount(items) {
     let split = findIndex(items, u => !u.active)
     return split == -1 ? count(items) : split
@@ -72,7 +73,7 @@ func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to 
 on change(slot) {
     if slot == "usernames" {
         for u in usernames.items ?? [] {
-            if pending[u.username] == u.active { pending[u.username] = nil }
+            if pending[u.username].active == u.active { pending[u.username] = nil }
         }
         if usernames.items != nil {
             seeded = true
@@ -135,14 +136,17 @@ on toggleConfirmed() {
     toggling = nil
     let u = find(usernames.items, x => x.username == change.username)
     if u != nil && !u.editable && isActive(u) != change.active {
-        pending[u.username] = change.active
+        nextToggle += 1
+        let request = nextToggle
+        pending[u.username] = ["active": change.active, "request": request]
         try {
             let late = await race(peers.setUsernameActive(me.id, u.username, change.active), time.sleep(saveReplyTimeout))
-            if late == true {
+            if late == true && pending[u.username].request == request {
                 pending[u.username] = nil
                 ui.info(refusal("timeout"))
             }
         } catch err {
+            if pending[u.username].request != request { return }
             pending[u.username] = nil
             if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
         }

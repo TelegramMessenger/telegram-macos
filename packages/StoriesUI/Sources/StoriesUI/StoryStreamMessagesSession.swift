@@ -75,7 +75,7 @@ final class StoryStreamSession {
         let size = screen.platformView.frame.size
         _ = screen.handle("commitStream", [.record([
             "w": .double(size.width), "h": .double(size.height), "hidden": .bool(hidden), "animated": .bool(animated),
-            "rows": .list(values), "fixed": .list(fixed), "star": .string(StoryStreamImages.starName(.white))
+            "rows": .list(values), "fixed": .list(fixed)
         ])])
         screen.platformView.updateNow()
         return plan["scroll"]?.isTruthy == true

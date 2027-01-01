@@ -1,5 +1,6 @@
 mod records;
 pub use records::chat_json;
+pub(crate) use records::write_packed_message;
 
 use super::{Input, MAX_MESSAGE, MAX_PAGE, allowed};
 use crate::{Marks, Template, escape, userpic};

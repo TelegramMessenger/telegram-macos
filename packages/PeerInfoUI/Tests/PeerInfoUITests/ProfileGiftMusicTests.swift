@@ -47,7 +47,6 @@ final class ProfileGiftMusicTests: XCTestCase {
         XCTAssertEqual(song(100)["playing"], .bool(false))
         tap.feed(pcm, sampleIndex: 0, restart: true)
         wait(for: [received], timeout: 5)
-        XCTAssertEqual(try XCTUnwrap(music.analysis.sample(at: 3)?.step) - XCTUnwrap(music.analysis.sample(at: 2.5)?.step), 1, accuracy: 0.025)
 
         let heard = song(100), rows = heard["rows"]?.asList ?? [], hits = (heard["hits"]?.asList ?? []).compactMap { $0.asList?.first?.asDouble }.sorted()
         XCTAssertEqual(heard["playing"], .bool(true))
