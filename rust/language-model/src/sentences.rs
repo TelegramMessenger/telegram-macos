@@ -32,8 +32,12 @@ fn address(text: &str) -> bool {
     false
 }
 
+fn period(c: char) -> bool {
+    matches!(c, '.' | '．')
+}
+
 fn spaced(c: char) -> bool {
-    matches!(c, '.' | '!' | '?' | '…')
+    period(c) || matches!(c, '!' | '?' | '…')
 }
 fn mark(c: char) -> bool {
     spaced(c) || (!c.is_ascii() && "。！？؟۔।॥։።፧။។៕།".contains(c))
@@ -113,8 +117,8 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
                 if in_address {
                     continue;
                 }
-            } else if matches!(c, '.' | '…') && has_case(&text[pos(i)..pos(i + 1)], LOWER)
-                || c == '.'
+            } else if (period(c) || c == '…') && has_case(&text[pos(i)..pos(i + 1)], LOWER)
+                || period(c)
                     && at > 0
                     && has_case(&text[pos(at - 1)..pos(at)], UPPER)
                     && (at == 1 || flags(first(at - 2)) & ALPHABETIC == 0)
