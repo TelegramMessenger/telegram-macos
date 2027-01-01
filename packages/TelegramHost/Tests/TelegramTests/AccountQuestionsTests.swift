@@ -23,19 +23,10 @@ final class AccountQuestionsTests: OfflineWindowTests {
         value(context.engine.data.get(TelegramEngine.EngineData.Item.Configuration.SuggestedLocalization())) ?? nil
     }
 
-    func testPlaybackAndMediaHistoryFollowThePageThatOwnsThem() throws {
+    func testPlaybackFollowsThePageThatOwnsIt() throws {
         let context = try XCTUnwrap(Self.context, Self.problem), sources = context.loomUI.context.libraries, compile = LoomCompilation.compile
         LoomCompilation.compile = { (try LoomCompiler.compile($0, prelude: $1, libraries: $2, trust: $3), [:]) }
         defer { LoomCompilation.compile = compile }
-        func page<Backend: LoomPageBackend>(_ library: String, _ source: String, backend: Backend, playback: LoomResourcePlayback? = nil) throws -> LoomView {
-            let screen = try LoomScreenController(.screen(id: library, bundled: "import \(library)\nstate data = nil from \(library).\(source)\nRect()"), environment: context.loomUI)
-            screen.account = context
-            _ = screen.hostObject("page") { backend }
-            if let playback { _ = screen.hostObject("playback.media") { playback } }
-            addTeardownBlock { _ = screen }
-            _ = screen.view
-            return try XCTUnwrap(screen.loomView)
-        }
         func call(_ page: LoomView) -> LoomCall { LoomCall(origin: page, trust: .app, send: { _, _ in }) }
         let id = EngineMessage.Id(peerId: OfflineAccountSeed.groupId, namespace: Namespaces.Message.Cloud, id: 6)
         let message = try XCTUnwrap(value(context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id))) ?? nil)._asMessage()
@@ -46,7 +37,13 @@ final class AccountQuestionsTests: OfflineWindowTests {
                 return {}
             })
             let media = SingleTimeMedia(message, file, player) { _, _ in }
-            let view = try page("app", "playbackState(\"media\")", backend: media, playback: player)
+            let screen = try LoomScreenController(.screen(id: "app", bundled: "import app\nstate data = nil from app.playbackState(\"media\")\nRect()"), environment: context.loomUI)
+            screen.account = context
+            _ = screen.hostObject("page") { media }
+            _ = screen.hostObject("playback.media") { player }
+            addTeardownBlock { _ = screen }
+            _ = screen.view
+            let view = try XCTUnwrap(screen.loomView)
             sources.callAction("app.playMedia", [], call(view))
             return view
         }
@@ -57,39 +54,6 @@ final class AccountQuestionsTests: OfflineWindowTests {
         XCTAssertEqual(second.runtime.value(of: "data"), ["phase": "playing", "current": .double(9), "duration": .double(20), "time": .null])
         sources.callAction("app.stopMedia", [], call(second))
         XCTAssertEqual(second.runtime.value(of: "data"), ["phase": "finished"])
-
-        final class MediaHistoryPage: LoomPageBackend {
-            let name: String
-            let saved: Bool
-            let onPage: (String) -> Void
-            init(_ name: String, saved: Bool, onPage: @escaping (String) -> Void) { (self.name, self.saved, self.onPage) = (name, saved, onPage) }
-            func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
-                guard read.operation == (saved ? .mediaSavedMessages : .mediaPolls) else { return nil }
-                emit(LoomAppDataUpdate(["ready": true, "name": .string(name)]))
-                return {}
-            }
-            func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-                switch (saved, action.fields) {
-                case (true, .savedPage(let direction)), (false, .pollsPage(let direction)):
-                    onPage(name + "." + direction)
-                    return true
-                default: return false
-                }
-            }
-        }
-        var requests: [String] = []
-        func history(_ name: String, saved: Bool = false) throws -> LoomView {
-            try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", backend: MediaHistoryPage(name, saved: saved) { requests.append($0) })
-        }
-        let saved = try history("saved", saved: true), polls = try history("polls"), other = try history("other")
-        XCTAssertEqual(saved.runtime.value(of: "data"), ["ready": true, "name": "saved"])
-        XCTAssertEqual(polls.runtime.value(of: "data"), ["ready": true, "name": "polls"])
-        XCTAssertEqual(other.runtime.value(of: "data"), ["ready": true, "name": "other"])
-        sources.callAction("peerMediaSavedMessages.page", ["older"], call(saved))
-        sources.callAction("peerMediaPolls.page", ["newer"], call(polls))
-        sources.callAction("peerMediaPolls.page", ["older"], call(other))
-        sources.callAction("peerMediaPolls.page", ["older"], call(saved))
-        XCTAssertEqual(requests, ["saved.older", "polls.newer", "other.older"])
     }
 
     func testTheQuestionAboutTheLanguageOpensAndIsNotRepeatedAfterItsAnswer() throws {

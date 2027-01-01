@@ -80,7 +80,6 @@ public enum AppHooks {
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
-        connectPeerMedia()
         connectPeerPicker()
         connectSharing()
         installPages()

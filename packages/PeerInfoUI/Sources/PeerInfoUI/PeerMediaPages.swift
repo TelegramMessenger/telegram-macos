@@ -975,13 +975,11 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             if let saved { savedMessagesSearch.attach(saved) }
             saved?.isEmbeddedPage = true
             controllers[mode] = saved
-        case .saved:
-            let saved = LoomScreens.controller("peermedia.savedmessages", context: context, native: native) as? LoomScreenController
-            saved?.isEmbeddedPage = true
-            if let saved {
-                savedSearch.attach(saved)
-            }
-            controllers[mode] = saved
+        case .saved, .polls:
+            let page = LoomScreens.controller("chat.screen", context: context, state: ["profileTab": .string(mode == .saved ? "saved" : "polls")], native: native) as? LoomScreenController
+            page?.isEmbeddedPage = true
+            if mode == .saved, let page { savedSearch.attach(page) }
+            controllers[mode] = page
         case .gifts:
             if !isProfileIntended || owner.hasProfileGifts, let gifts = LoomScreens.controller("stars.peer_gifts", context: context,
                 state: ["peerId": .string(String(peerId.toInt64())), "embedded": .bool(isProfileIntended)], native: ["profile": starGiftsProfile as Any]) as? LoomScreenController {
@@ -996,10 +994,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let placeholder = LoomScreenHost()
             placeholder.readyOnce()
             controllers[mode] = placeholder
-        case .polls:
-            let polls = LoomScreens.controller("peermedia.polls", context: context, native: native) as? LoomScreenController
-            polls?.isEmbeddedPage = true
-            controllers[mode] = polls
         case .commonGroups:
             controllers[mode] = LoomScreens.controller("profile.groupsincommon", context: context, state: ["peerId": .string(String(peerId.toInt64()))], native: ["title": "", "colors": profileTheme, "analyticsContext": origin]) as? LoomScreenHost
         case .similarChannels:
@@ -1119,7 +1113,9 @@ final class PeerMediaSavedSearch: PeerMediaSearchable {
 
     func setSearchValue(_ value: Signal<SearchState, NoError>) {
         _ = (value |> take(1)).start(next: { [weak self] state in
-            _ = self?.page?.handle("savedEditSearch", [.bool(state.state == .Focus), .string(state.request), .bool(state.responder)])
+            let active = state.state == .Focus
+            guard !active || state.request.utf8.count <= 4_096 else { return }
+            _ = self?.page?.handle("savedEditSearch", [.bool(active), .string(state.request), .bool(state.responder)])
         })
     }
 
