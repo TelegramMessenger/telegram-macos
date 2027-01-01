@@ -203,6 +203,39 @@ fn a_new_object_does_not_land_on_another_one() {
     assert_eq!(places(&s)[1], [500.0, 500.0]);
 }
 
+#[test]
+fn a_copy_does_not_land_on_another_object_or_outside_the_photo() {
+    let places = |s: &Session| s.editing.entities.iter().map(|item| item.position).collect::<Vec<_>>();
+    let sticker = |point| Command::AddSticker { id: 1, payload: 1, image: [512.0, 512.0], point: Some(point) };
+    let mut s = open(vec![], vec![]);
+    s.step(sticker([250.0, 250.0]));
+    for new in 2..=4 {
+        s.step(Command::Duplicate { id: 1, new });
+    }
+    assert_eq!(places(&s), [500.0, 600.0, 700.0, 800.0].map(|side| [side, side]));
+    for (point, copy) in [
+        ([475.0, 475.0], [850.0, 850.0]),
+        ([475.0, 250.0], [850.0, 400.0]),
+        ([25.0, 475.0], [150.0, 850.0]),
+        ([475.0, 25.0], [850.0, 150.0]),
+    ] {
+        let mut s = open(vec![], vec![]);
+        s.step(sticker(point));
+        s.step(Command::Duplicate { id: 1, new: 2 });
+        assert_eq!(places(&s), [point.map(|side| side * 2.0), copy]);
+    }
+    let arrow = Command::AddShape { id: 1, kind: 4, size: [0.0, 0.0], line_width: 0.3, tail: [0.0, 0.0], half: 100.0 };
+    let mut s = open(vec![], vec![]);
+    s.step(arrow);
+    s.step(Command::Duplicate { id: 1, new: 2 });
+    s.step(Command::Duplicate { id: 1, new: 3 });
+    let starts = s.editing.entities.iter().map(|item| match &item.content {
+        Content::Vector(arrow) => arrow.start,
+        _ => [0.0, 0.0],
+    });
+    assert_eq!(starts.collect::<Vec<_>>(), [[400.0, 500.0], [500.0, 600.0], [600.0, 700.0]]);
+}
+
 fn answered(session: &mut Session, code: u64, values: &[f64]) -> (u64, u64) {
     let input: Vec<u8> = [code].into_iter().chain(values.iter().map(|value| value.to_bits())).flat_map(u64::to_ne_bytes).collect();
     let mut output = vec![0; 8 * (wire::STEP_WORDS + 4)];

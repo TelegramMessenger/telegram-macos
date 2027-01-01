@@ -125,6 +125,13 @@ impl Item {
         matches!(self.content, Content::Vector(_))
     }
 
+    pub fn middle(&self) -> Point {
+        match &self.content {
+            Content::Vector(vector) => [0, 1].map(|axis| (vector.start[axis] + vector.end[axis]) / 2.0),
+            _ => self.position,
+        }
+    }
+
     pub fn is_badge(&self) -> bool {
         matches!(
             self.content,
