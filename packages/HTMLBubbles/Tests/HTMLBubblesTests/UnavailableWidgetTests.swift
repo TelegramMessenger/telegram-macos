@@ -60,7 +60,7 @@ final class UnavailableWidgetTests: WidgetTestCase {
             XCTAssertTrue(measured)
             bubble.view.updateNow()
             XCTAssertNil(state.twidgetHost)
-            XCTAssertEqual(bubble.view.runtime.value(of: "runs"), .bool(false))
+            XCTAssertEqual(bubble.screen.slotValue("runs"), .bool(false))
         }
     }
 

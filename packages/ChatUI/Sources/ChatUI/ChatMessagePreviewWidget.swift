@@ -103,7 +103,7 @@ public final class ChatMessagePreviewWidgetMount {
     private let item: ChatMessagePreviewWidgetItem
     private var renderWidth: CGFloat?
 
-    public var view: LoomView { bubble.view }
+    public var view: any LoomPageView { bubble.view }
 
     fileprivate init?(item: ChatMessagePreviewWidgetItem) {
         guard let bubble = HTMLInteractiveBubble() else { return nil }

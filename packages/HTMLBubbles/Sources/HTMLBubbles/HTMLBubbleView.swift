@@ -12,17 +12,17 @@ protocol HTMLBubbleRendererOwner: AnyObject {
 
 protocol HTMLBubbleRenderMount: HTMLBubbleRendererOwner {
     var state: HTMLBubbleState? { get }
-    var widgetHostView: LoomView { get }
+    var view: any LoomPageView { get }
     func releaseRenderer(snapshot: HTMLTwidgetSnapshot?)
 }
 
 extension HTMLBubbleRenderMount {
     var isWidgetHostDisplayed: Bool {
-        widgetHostView.window != nil && !widgetHostView.isHiddenOrHasHiddenAncestor
+        view.window != nil && !view.isHiddenOrHasHiddenAncestor
     }
 }
 
-extension LoomView {
+extension LoomPageView {
     var isWidgetExposed: Bool {
         guard let window = hostWindow, Platform.current.application.windowState(window).isVisible else { return false }
         return !exposedBounds.isEmpty

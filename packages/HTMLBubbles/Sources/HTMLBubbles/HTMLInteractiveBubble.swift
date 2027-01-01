@@ -9,11 +9,11 @@ import WidgetSandbox
 
 public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRenderMount {
     public private(set) var state: HTMLBubbleState?
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
     public var copyProtected = false
     public var onContentChanged: ((CGSize, Bool) -> Void)?
 
-    private let screen: LoomEmbeddedScreen
+    let screen: LoomEmbeddedScreen
     private let snapshot = HTMLSnapshotLayer()
     private let stats = HTMLBubbleStatsOverlay()
     private var appearance: HTMLBubbleAppearance?
@@ -36,8 +36,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         self.screen = screen
         owner = self
 
-        view.hostedLayerFilter = { $0.style.image == "html.snapshot" }
-        view.hostedLayers = { [snapshot] _ in snapshot }
+        view.hostedLayers = { [snapshot] in $0.style.image == "layer:html.snapshot" ? snapshot : nil }
         view.acceptsFocus = true
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] point in
@@ -54,8 +53,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             copy: { [weak self] in self?.copySelection() },
             clear: { [weak self] in self?.state?.clearTwidgetSelection() }
         )
-        screen.platformView.onWindowChange = { [weak self] change in
-            if case .attachment = change { self?.observeWindow(self?.screen.platformView.hostWindow) }
+        view.onWindowChange = { [weak self] change in
+            if case .attachment = change { self?.observeWindow(self?.view.hostWindow) }
         }
         view.onHostUnhide = { [weak self] in self?.reclaimRenderer() }
         view.onHostLayout = { [weak self] in
@@ -66,7 +65,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             guard let self else { return }
             if name == "route" { self.wheelRoute = args.first?.asString }
             if name == "measure", let state = self.state, self.isHTMLBubbleVisible {
-                self.screen.view.dispatch("sample", [self.stats.sample(state)])
+                self.screen.handle("sample", [self.stats.sample(state)])
             }
         }
     }
@@ -83,8 +82,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             observeRelease()
             observer = state.addObserver { [weak self] in self?.reportSize() }
             stats.reset()
-            view.dispatch("reset")
-            view.set("webKit", .bool(state.engine == .webKit))
+            screen.handle("reset")
+            screen.set("webKit", .bool(state.engine == .webKit))
             observeStats()
         }
         self.appearance = appearance
@@ -99,8 +98,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     public var isHTMLBubbleVisible: Bool { view.isWidgetExposed }
-
-    var widgetHostView: LoomView { view }
 
     func releaseRenderer(snapshot: HTMLTwidgetSnapshot?) {
         setRenderer(nil)
@@ -179,20 +176,12 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func setRenderer(_ guest: LoomHost?) {
-        let changed = renderer !== guest || (guest == nil && !rendererKey.isEmpty)
-        if changed {
+        if renderer !== guest || (guest == nil && !rendererKey.isEmpty) {
             renderer = guest
             rendererVersion += 1
             rendererKey = guest == nil ? "" : "html.renderer.\(rendererVersion)"
         }
-        if view.pageDocument.state.contains(where: { $0.name == "renderer" }) {
-            view.set("directRenderer", .bool(true))
-            view.set("renderer", .string(rendererKey))
-        } else if changed {
-            let media = view.media
-            view.media = nil
-            view.media = media
-        }
+        screen.set("renderer", .string(rendererKey))
     }
 
     private func rendererLeaf(for key: String) -> LoomHostedControl? {
@@ -201,17 +190,17 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func present(_ image: HTMLTwidgetSnapshot?, frozen: Bool) {
-        view.set("frozen", .bool(frozen))
-        view.set("ready", .bool(state?.twidgetReady == true))
-        view.set("snapshot", .bool(image != nil))
+        screen.set("frozen", .bool(frozen))
+        screen.set("ready", .bool(state?.twidgetReady == true))
+        screen.set("snapshot", .bool(image != nil))
         updateServiceState()
         snapshot.image = snapshot.layer.superlayer == nil ? nil : image
         if !frozen, snapshot.image != nil { state?.twidgetSnapshotShown() }
     }
 
     private func updateServiceState() {
-        view.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
-        view.set("attached", .bool(state?.twidgetHost != nil))
+        screen.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
+        screen.set("attached", .bool(state?.twidgetHost != nil))
         if view.hasPendingUpdate { view.updateNow() }
     }
 
@@ -226,7 +215,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     }
 
     private func observeStats() {
-        view.dispatch("observe", [
+        screen.handle("observe", [
             .bool(state != nil && HTMLBubbleStatsOverlay.isEnabled(for: state)),
             .bool(view.window != nil)
         ])
@@ -301,7 +290,7 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         wheel.route(event, single: single, starts: starts, enabled: true,
                     inside: surfaceContains(view.point(point, fromHost: nil)), decide: {
             wheelRoute = nil
-            view.dispatch("wheel", [
+            screen.handle("wheel", [
                 .double(event.scrollingDeltaX), .double(event.scrollingDeltaY), .bool(single), .bool(starts),
                 .bool(event.scrollPhase == .ended || event.scrollPhase == .cancelled || event.momentumScrollPhase != .none)
             ])

@@ -1139,14 +1139,14 @@ public final class HTMLBubbleState {
 
     func twidgetAttachedRect(in history: HTMLTwidgetHistory) -> CGRect? {
         guard let owner = twidgetHostChangedOwner as? HTMLBubbleRenderMount, owner.state === self else { return nil }
-        let view = owner.widgetHostView
+        let view = owner.view
         guard let window = view.hostWindow, window === history.twidgetWindow else { return nil }
         return history.twidgetRect(for: view)
     }
 
     func twidgetShown(outside scrollView: HTMLTwidgetHistory) -> Bool {
         guard let owner = twidgetHostChangedOwner as? HTMLBubbleRenderMount, owner.state === self else { return false }
-        return owner.isWidgetHostDisplayed && HTMLTwidgetHistories.history(of: owner.widgetHostView) !== scrollView
+        return owner.isWidgetHostDisplayed && HTMLTwidgetHistories.history(of: owner.view) !== scrollView
     }
 
     var twidgetSnapshot: HTMLTwidgetSnapshot? {

@@ -22,7 +22,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
     private var windowObservers: [NSObjectProtocol] = []
     private lazy var windowWatch = PlatformWindowWatch([.occlusion]) { [weak self] _ in self?.state.twidgetNeedsUpdate() }
 
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
     public var onContentSizeChanged: ((CGSize) -> Void)?
 
     public init?(state: HTMLBubbleState, appearance: HTMLBubbleAppearance) {
@@ -32,7 +32,7 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
             Self.source, environment: Self.environment, account: nil, frame: .zero,
             state: ["webKit": .bool(state.engine == .webKit), "runs": .bool(HTMLWidgetSystem.runsWidgets)],
             media: { element, _ in owner?.rendererLeaf(for: element.style.image) },
-            layers: { _ in owner?.snapshot }, rendersInitially: false
+            layers: { $0.style.image == "layer:html.preview.snapshot" ? owner?.snapshot : nil }, rendersInitially: false
         ) else { return nil }
         self.screen = screen
         self.state = state
@@ -42,11 +42,10 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         view.hitTestRegions = []
         view.pointerTrackingRects = []
         view.layer?.masksToBounds = true
-        view.hostedLayerFilter = { $0.style.image == "html.preview.snapshot" }
         view.onFrameSizeChange = { [weak self] _, _ in self?.applyViewport() }
         view.onHostLayout = { [weak self] in self?.state.twidgetNeedsUpdate() }
-        screen.platformView.onWindowChange = { [weak self] change in
-            if case .attachment = change { self?.observeWindow(self?.screen.platformView.hostWindow) }
+        view.onWindowChange = { [weak self] change in
+            if case .attachment = change { self?.observeWindow(self?.view.hostWindow) }
         }
         state.twidgetHostChangedOwner = self
         state.visibility = self
@@ -113,10 +112,10 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
             rendererKey = ""
         }
         let image = state.twidgetSnapshot
-        view.set("renderer", .string(rendererKey))
-        view.set("ready", .bool(state.twidgetReady))
-        view.set("snapshot", .bool(image != nil))
-        view.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
+        screen.set("renderer", .string(rendererKey))
+        screen.set("ready", .bool(state.twidgetReady))
+        screen.set("snapshot", .bool(image != nil))
+        screen.set("backoff", .bool(TwidgetRemoteRendering.inServiceBackoff))
         view.updateNow()
         snapshot.image = snapshot.layer.superlayer == nil ? nil : image
         if snapshot.image != nil { state.twidgetSnapshotShown() }

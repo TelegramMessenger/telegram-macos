@@ -11,7 +11,7 @@ state webKit = false
 
 ZStack {
     if !ready && snapshot {
-        Media("html.preview.snapshot").fillWidth().fillHeight().id("snapshot")
+        Media("layer:html.preview.snapshot").fillWidth().fillHeight().id("snapshot")
     }
     for key in (renderer == "" ? [] : [renderer]) key key {
         Media(key).fillWidth().fillHeight().id(key)

@@ -90,7 +90,7 @@ ZStack {
         VStack(spacing: 0, alignment: .leading) {
             ZStack {
                 if showSnapshot() {
-                    Media("html.snapshot").fillWidth().fillHeight().id("snapshot")
+                    Media("layer:html.snapshot").fillWidth().fillHeight().id("snapshot")
                 }
                 if directRenderer {
                     for key in (renderer == "" ? [] : [renderer]) key key {

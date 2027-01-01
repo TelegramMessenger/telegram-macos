@@ -32,7 +32,7 @@ enum HTMLWidgetSystem {
 
     static func guest(_ screen: LoomEmbeddedScreen?, frame: CGRect) -> WidgetSandbox.PlatformView {
         #if canImport(WebKit) && !LOOM_PORTABLE
-        screen?.view ?? LoomHostView(frame: frame)
+        screen?.platformView ?? LoomHostView(frame: frame)
         #else
         WidgetSandbox.PlatformView(frame: frame)
         #endif
@@ -42,7 +42,7 @@ enum HTMLWidgetSystem {
         guest as AnyObject? as? LoomHost
     }
 
-    static func fit(_ view: LoomView, to viewport: CGSize) {
+    static func fit(_ view: any LoomPageView, to viewport: CGSize) {
         #if canImport(WebKit) && !LOOM_PORTABLE
         view.setBoundsSize(viewport)
         #endif

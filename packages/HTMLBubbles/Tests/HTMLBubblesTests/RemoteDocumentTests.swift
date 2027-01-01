@@ -79,7 +79,7 @@ final class RemoteDocumentTests: NovaTestCase {
         XCTAssertTrue(renderer is TwidgetUnavailableRenderer, "\(String(describing: renderer))")
         XCTAssertNil(state.twidgetHost?.diagnostics.dead)
         XCTAssertEqual(state.twidgetHost?.diagnostics.rendered, true)
-        XCTAssertNotNil(((renderer as? TwidgetUnavailableRenderer)?.view as? LoomView)?.element(id: "unavailable"))
+        XCTAssertNotNil(((renderer as? TwidgetUnavailableRenderer)?.view as? any LoomPageView)?.pageRect(id: "unavailable"))
     }
 
     func testAServiceThatKeepsDyingEndsInThePlaceholderAndIsRetried() throws {
