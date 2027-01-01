@@ -161,6 +161,7 @@ component CaptionText(section) {
             .accessibility("", role: "staticText", value: section.spoken)
             .onLink { emit("captionLink", url) }
             .id(section.textId)
+        MessageEmojiFrames(s: section.text)
     }
     .frame(width: section.width, height: section.height)
 }

@@ -2,9 +2,9 @@ import InlineText
 import InAppSettings
 import InputDataUI
 import Foundation; import InputTextView
-import LoomCore
-import LoomTelegram
-import LoomUI
+import LoomCore; import LoomTelegram; import LoomUI
+import LottiePlayer
+import TelegramUtils
 import TelegramContext
 import TelegramTheme
 import PlatformServices; import Colors; import FoundationUtils
@@ -12,10 +12,11 @@ import PlatformServices; import Colors; import FoundationUtils
 final class GalleryCaptionPanel {
     private let screen: LoomEmbeddedScreen
     private let registry: LoomHostText
-    private let images: GalleryCaptionImages
+    private weak var context: (any AccountContextProtocol)?
+    private var frames: [FrameSourceDescriptor: FrameSourceRegistration] = [:]
     private var message: GalleryMessageCaption?
     private var keys = LoomCaptionPanelKeys()
-    private var layouts: [GalleryCaptionSectionLayout] = []
+    private var layouts: [LoomCaptionSectionLayout] = []
     private var pendingCopy: (() -> Void)?
     var revealBlockAtIndex: ((Int) -> Void)?
     var onResize: (() -> Void)?
@@ -24,17 +25,16 @@ final class GalleryCaptionPanel {
 
     init?(context: any AccountContextProtocol) {
         let registry = LoomHostText(limit: 520, keepsTextForRegistration: true)
-        let images = GalleryCaptionImages(context: context, fallback: (context as? LoomUIContextProviding)?.loomImages)
         let libraries = LoomLibraries([])
         var linkValue: ((String) -> Any?)?
         libraries.linkValue = { linkValue?($0) }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: "gallery.caption", bundle: .module), environment: environment, account: context, frame: CGRect(x: 0, y: 0, width: 200, height: 100), libraries: libraries, images: images, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else {
+              let screen = LoomEmbeddedScreen(.bundled(id: "gallery.caption", bundle: .module), environment: environment, account: context, frame: CGRect(x: 0, y: 0, width: 200, height: 100), libraries: libraries, images: (context as? LoomUIContextProviding)?.loomImages, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else {
             return nil
         }
         self.screen = screen
         self.registry = registry
-        self.images = images
+        self.context = context
         screen.externalScroll = { [weak screen] event in
             screen?.view.dispatch("wheel", [.double(event.scrollingDeltaY)])
             screen?.view.updateNow()
@@ -119,26 +119,44 @@ final class GalleryCaptionPanel {
     private func sectionValues() -> [Value] {
         guard let message else {
             layouts = []
-            images.emojis = [:]
+            frames.removeAll()
             return []
         }
-        var emojis: [String: InlineStickerItem] = [:]
-        var layouts: [GalleryCaptionSectionLayout] = []
+        var seen = frames, retained: [FrameSourceRegistration] = []
+        var visibleKeys: Set<String> = []
+        var layouts: [LoomCaptionSectionLayout] = []
         var values: [Value] = []
         let identity = screen.view.theme.identity
         for (index, section) in message.sections.prefix(LoomCaptionPanelKeys.sectionLimit).enumerated() {
             let serial = keys.serials[index]
             let original = section.content.original
             let foreground = original.length > 0 ? PlatformColor.attribute(original.attribute(.foregroundColor, at: original.length - 1, effectiveRange: nil)) : nil
-            let layout = GalleryCaptionSectionLayout(section, serial: serial, tint: foreground?.cgColor ?? theme.colors.text.cgColor,
-                                                     spoilerColor: PlatformColor.white.cgColor, emojis: &emojis) { [weak section] in
+            let layout = LoomCaptionSectionLayout(section, serial: serial, tint: foreground?.cgColor ?? theme.colors.text.cgColor,
+                                                  spoilerColor: PlatformColor.white.cgColor) { [weak self, weak section] in
                 section?.presentation.spoilersVisible = true
+                DispatchQueue.main.async { [weak self] in if let self { self.view.set("caption", .list(self.sectionValues())) } }
             }
             layouts.append(layout)
             let textId = LoomCaptionPanelKeys.textId(serial)
             var spans: [Value] = []
             if let text = layout.text {
-                spans = [LoomHostText.span(id: textId, generation: registry.register(textId, text.withPaletteIdentity(identity)), text: section.content.text)]
+                let items = Dictionary(uniqueKeysWithValues: layout.emojis.compactMap { mark in
+                    (mark.value as? InlineStickerItem).map { (mark.id, $0) }
+                })
+                let placed = EmojiFrames.extractFrames(from: text, context: context, registrations: &retained, seen: &seen) { id in
+                    guard let item = items[id], let emoji = item.customEmojiAttribute else { return nil }
+                    return EmojiFrameEntry(fileId: emoji.fileId, file: emoji.file, textColor: foreground ?? theme.colors.text,
+                                           explicitColor: emoji.color, mode: (item.playPolicy ?? .loop).frameMode())
+                }
+                let generation = registry.register(textId, placed.layout.withPaletteIdentity(identity))
+                let span = LoomHostText.span(id: textId, generation: generation, text: section.content.text)
+                spans = [span]
+                if case let .record(fields) = span, !placed.emojis.isEmpty {
+                    spans = [.record(fields.merging(["em": .list(placed.emojis)]))]
+                    for case let .record(frame) in placed.emojis {
+                        if let key = frame["k"]?.asString { visibleKeys.insert(key) }
+                    }
+                }
             } else {
                 registry.unregister(textId)
             }
@@ -146,7 +164,7 @@ final class GalleryCaptionPanel {
                                               spoken: String.spokenLabel(ChatAttributedTextValue(original).spoken), inks: Self.inks))
         }
         self.layouts = layouts
-        images.emojis = emojis
+        frames = seen.filter { visibleKeys.contains($0.value.key) }
         return values
     }
 
