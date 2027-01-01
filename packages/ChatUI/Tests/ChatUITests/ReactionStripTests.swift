@@ -45,6 +45,7 @@ extension ChatHistoryMediaModeTests {
             let window = UITestBootstrap.window(size: rect.size, deferred: false)
             window.setFrameOrigin(CGPoint(x: 300, y: 300))
             window.mount(strip)
+            strip.layoutSubtreeIfNeeded()
             return (window, strip)
         }
         typealias Button = (label: String, frame: NSRect, selected: Bool, enabled: Bool, press: () -> Bool)

@@ -15,7 +15,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let keys: [String]
         let state: [String: Value]
         private let frames: [EmojiFrameRegistration?]
-        weak var panel: LoomView?
+        weak var panel: (any LoomPageView)?
 
         init(context: any AccountContextProtocol, list: [ContextReaction], compact: Bool = false) {
             self.context = context
@@ -50,10 +50,9 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             ]
         }
 
-        func configure(_ view: LoomView) {
+        func configure(_ view: any LoomPageView) {
             view.backgroundToken = "clear"
             view.passesThroughUnpainted = true
-            view.nativesFollowPaintOrder = true
             view.setAccessibilityElement(false)
         }
 
@@ -61,17 +60,14 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             if let index = keys.firstIndex(of: key) { context.reactions.updateQuick(list[index].value) }
         }
 
-        func collect(in view: LoomView) -> [StickerFrame] {
-            guard let window = view.window, view.handle("collectFrames"), let keys = view.value(of: "carryKeys")?.asList else { return [] }
+        func collect(in view: any LoomPageView, keys: Value?) -> [StickerFrame] {
+            guard let window = view.window, let keys = keys?.asList else { return [] }
             return keys.compactMap { value in
-                guard let key = value.asString, let index = self.keys.firstIndex(of: key),
-                      let element = view.element(id: "reaction-frame-" + key) else { return nil }
-                let rect = view.rect(of: element)
-                guard view.visibleRect.intersects(rect),
-                      let displayed = LoomElementBacking(element, in: view, withHosted: true).displayed(in: rect) else { return nil }
+                guard let key = value.asString, let index = self.keys.firstIndex(of: key), let rect = view.pageRect(id: "reaction-frame-" + key),
+                      view.visibleRect.intersects(rect), let image = view.snapshot(id: "reaction-frame-" + key, scale: nil) else { return nil }
                 let fileId = list[index].selectedAnimation?.fileId ?? EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: list[index].fileId)
-                return StickerFrame(fileId: fileId, image: displayed.image,
-                                    screenFrame: window.convertToScreen(view.convert(displayed.frame, to: nil)))
+                return StickerFrame(fileId: fileId, image: image,
+                                    screenFrame: window.convertToScreen(view.convert(rect, to: nil)))
             }
         }
     }
@@ -166,27 +162,28 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         guard let screen else { return }
         if presentation !== theme { screen.presentationOverride = presentation }
         let panel = view
-        let view = screen.view
+        let view = screen.platformView
         cells.configure(view)
         panel.addSubview(view)
-        panel.onFrameSizeChange = { [weak self, weak view] _, size in
-            guard let self, let view else { return }
+        panel.onFrameSizeChange = { [weak self, weak screen] _, size in
+            guard let self, let screen else { return }
+            let view = screen.platformView
             if !self.isAppearing, view.superview === self.cells.panel {
                 view.frame = size.bounds
             }
-            view.set("size", .list([.double(Double(size.width)), .double(Double(size.height))]))
+            screen.set("size", .list([.double(Double(size.width)), .double(Double(size.height))]))
             view.updateNow()
         }
 
         let getWindow: () -> PlatformWindow = { parentWindow ?? context.window }
         let windowRect: (String) -> NSRect? = { [weak view] key in
-            guard let view, let window = view.window, let element = view.element(id: "reaction-" + key) else { return nil }
-            return getWindow().convertFromScreen(window.convertToScreen(view.convert(view.rect(of: element), to: nil)))
+            guard let view, let window = view.window, let rect = view.pageRect(id: "reaction-" + key) else { return nil }
+            return getWindow().convertFromScreen(window.convertToScreen(view.convert(rect, to: nil)))
         }
         screen.externalScroll = { [weak screen] event in
             guard let screen else { return false }
             screen.handle("wheel", [.double(Double(event.deltaX)), .double(Double(event.deltaY))])
-            return screen.view.value(of: "wheelConsumed")?.isTruthy == true
+            return screen.slotValue("wheelConsumed")?.isTruthy == true
         }
         screen.onEvent = { [weak self] event, arguments in
             guard let self else { return }
@@ -246,27 +243,25 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
 
     public func revealDidStart() {
         guard let screen, let superview = cells.panel?.superview else { return }
-        let view = screen.view
+        let view = screen.platformView
         let frame = view.convert(view.bounds, to: superview)
         view.removeFromSuperview()
         view.frame = frame
         superview.addSubview(view)
         screen.handle("retire")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak view] in
-            view?.removeFromSuperview()
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { screen.platformView.removeFromSuperview() }
     }
 
     public func collect() -> [StickerFrame] {
-        guard let view = screen?.view else { return [] }
-        return cells.collect(in: view)
+        guard let screen, screen.handle("collectFrames") else { return [] }
+        return cells.collect(in: screen.platformView, keys: screen.slotValue("carryKeys"))
     }
 
     public func invokeFirst() { screen?.handle("invokeFirst") }
     public func panelWidth(for menuWidth: @autoclosure () -> CGFloat) -> CGFloat? {
         guard cells.state["compact"]?.isTruthy == true else { return nil }
         screen?.handle("measureMenu", [.double(Double(menuWidth()))])
-        return screen?.view.value(of: "panelWidth")?.asDouble.map { CGFloat($0) }
+        return screen?.slotValue("panelWidth")?.asDouble.map { CGFloat($0) }
     }
 
     public static func messageEffectsPanel(context: any AccountContextProtocol, effects: [AvailableMessageEffects.MessageEffect], selected: Int64?,
@@ -304,14 +299,13 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     public var canAppearFromCursor: Bool {
-        return usesGlass && screen?.view.value(of: "bubble")?.isTruthy == true && !isLite(.animations)
+        return usesGlass && screen?.slotValue("bubble")?.isTruthy == true && !isLite(.animations)
     }
 
     public func appearFromCursor(_ point: NSPoint) {
         guard usesGlass, let screen, let frame = cells.panel?.frame else { return }
         isAppearing = true
-        let view = screen.view
-        view.frame = NSMakeRect(0, 0, frame.width, frame.height + LoomMenuPresenter.topPanelOverlap)
+        screen.platformView.frame = NSMakeRect(0, 0, frame.width, frame.height + LoomMenuPresenter.topPanelOverlap)
         screen.handle("appearFrom", [.double(Double(point.x)), .double(Double(point.y))])
     }
 }
@@ -353,8 +347,8 @@ final class HostedReactionStrip: LoomBoundLibrary {
     }
 
     private func windowRect(_ key: String) -> Value {
-        guard let view, view.window != nil, let element = view.element(id: "reaction-" + key) else { return .null }
-        let rect = view.convert(view.rect(of: element), to: nil)
+        guard let view, view.window != nil, let frame = view.pageRect(id: "reaction-" + key) else { return .null }
+        let rect = view.convert(frame, to: nil)
         return .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
     }
 
@@ -396,7 +390,7 @@ final class HostedReactionStrip: LoomBoundLibrary {
     }
 
     private func collect() -> [StickerFrame] {
-        guard let view else { return [] }
-        return cells.collect(in: view)
+        guard let view, view.handle("collectFrames") else { return [] }
+        return cells.collect(in: view, keys: view.value(of: "carryKeys"))
     }
 }
