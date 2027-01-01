@@ -18,7 +18,18 @@ pub struct Formatted {
 
 struct Slot {
     range: Range<usize>,
-    position: i64,
+    position: Option<i64>,
+}
+
+impl Slot {
+    fn argument(&self, count: usize) -> Option<usize> {
+        let index = usize::try_from(self.position?).ok()?.checked_sub(1)?;
+        (index < count).then_some(index)
+    }
+
+    fn order(&self, index: usize) -> i64 {
+        self.position.unwrap_or(index as i64)
+    }
 }
 
 const DIGIT_ZEROS: [u32; 76] = [
@@ -72,7 +83,6 @@ fn placeholder_end(format: &str, start: usize) -> Option<usize> {
 
 fn slots(format: &str) -> impl Iterator<Item = Slot> {
     let mut from = 0;
-    let mut index = 0;
     std::iter::from_fn(move || {
         while let Some(found) = format[from..].find('%') {
             let start = from + found;
@@ -81,8 +91,7 @@ fn slots(format: &str) -> impl Iterator<Item = Slot> {
                 continue;
             };
             let written = (end - start >= 4).then(|| &format[start + 1..end - 2]);
-            let position = written.and_then(|digits| digits.parse().ok()).unwrap_or(index);
-            index += 1;
+            let position = written.and_then(|digits| digits.parse().ok());
             from = end;
             return Some(Slot { range: start..end, position });
         }
@@ -96,13 +105,13 @@ fn chosen(slots: &[Slot], count: usize) -> Vec<Option<usize>> {
         return chosen;
     }
     let mut order: Vec<usize> = (0..slots.len()).collect();
-    order.sort_by_key(|&i| slots[i].position);
+    order.sort_by_key(|&i| slots[i].order(i));
     if count >= slots.len() {
         for (rank, i) in order.into_iter().enumerate() {
             chosen[i] = Some(count - slots.len() + rank);
         }
     } else {
-        let same = |&a: &usize, &b: &usize| slots[a].position == slots[b].position;
+        let same = |&a: &usize, &b: &usize| slots[a].order(a) == slots[b].order(b);
         let groups = order.chunk_by(same).count();
         if groups <= count {
             for (rank, group) in order.chunk_by(same).enumerate() {
@@ -132,18 +141,24 @@ pub fn format(format: &str, arguments: &[&str]) -> Formatted {
         many = [first, second].into_iter().chain(remaining).collect::<Vec<_>>();
         (many.as_slice(), format.len())
     } else {
-        let size = format.len() - first.range.len() + arguments.last().map_or(0, |v| v.len());
+        let value = first.argument(arguments.len()).map(|i| arguments[i]).or_else(|| arguments.last().copied());
+        let size = format.len() - first.range.len() + value.map_or(0, str::len);
         (std::slice::from_ref(&first), size)
     };
     let mut text = String::with_capacity(capacity);
     let mut inserted = Vec::with_capacity(slots.len());
     let (mut cursor, mut length) = (0, 0);
-    let ordered = arguments.len() >= slots.len() && slots.is_sorted_by_key(|slot| slot.position);
-    let choices = (!ordered).then(|| chosen(slots, arguments.len()));
+    let numbered = slots.iter().all(|slot| slot.argument(arguments.len()).is_some());
+    let ordered =
+        || arguments.len() >= slots.len() && slots.iter().enumerate().map(|(i, slot)| slot.order(i)).is_sorted();
+    let choices = (!numbered && !ordered()).then(|| chosen(slots, arguments.len()));
     for (index, slot) in slots.iter().enumerate() {
-        let argument = match &choices {
-            Some(choices) => choices[index],
-            None => Some(arguments.len() - slots.len() + index),
+        let argument = if numbered {
+            slot.argument(arguments.len())
+        } else if let Some(choices) = &choices {
+            choices[index]
+        } else {
+            Some(arguments.len() - slots.len() + index)
         };
         let literal = &format[cursor..slot.range.start];
         let value = argument.map_or("", |argument| arguments[argument]);

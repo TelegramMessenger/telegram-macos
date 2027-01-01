@@ -62,31 +62,35 @@ fn long_broken_formats_return() {
 }
 
 #[test]
-fn equal_positions_share_only_when_there_are_fewer_arguments_than_places() {
+fn equal_positions_always_share_the_numbered_argument() {
     let source = "%2$@|%1$@|%2$@";
     let check = |args: &[&str], text: &str, expected: [Option<usize>; 3]| {
         let result = format(source, args);
         assert_eq!(result.text, text);
         assert_eq!(result.inserted.iter().map(|part| part.argument).collect::<Vec<_>>(), expected);
     };
-    check(&["A", "B", "C", "D"], "C|B|D", [Some(2), Some(1), Some(3)]);
-    check(&["A", "B", "C"], "B|A|C", [Some(1), Some(0), Some(2)]);
+    check(&["A", "B", "C", "D"], "B|A|B", [Some(1), Some(0), Some(1)]);
+    check(&["A", "B", "C"], "B|A|B", [Some(1), Some(0), Some(1)]);
     check(&["A", "B"], "B|A|B", [Some(1), Some(0), Some(1)]);
     check(&["A"], "||", [None; 3]);
     check(&[], "||", [None; 3]);
 }
 
 #[test]
-fn spare_arguments_are_skipped_before_ordered_and_shared_positions() {
-    let result = format("%1$@+%1$@+%1$@", &["A", "👋"]);
-    assert_eq!(result.text, "👋+👋+👋");
-    assert_eq!(result.inserted, [0..2, 3..5, 6..8].map(|utf16| Inserted { argument: Some(1), utf16 }));
-    let result = format("%1$@+%1$@+%1$@", &["A", "B", "C", "D"]);
-    assert_eq!(result.text, "B+C+D");
+fn omitted_positions_do_not_shift_the_remaining_arguments() {
+    let arguments = ["Work 👋", "1"];
+    let result = format("%1$@", &arguments);
+    assert_eq!(result.text, "Work 👋");
+    assert_eq!(result.range_of(&arguments, "Work 👋"), Some(0..7));
+    assert_eq!(result.range_of(&arguments, "1"), None);
+    let result = format("%1$@+%3$d+%3$d", &["A", "B", "C", "D"]);
+    assert_eq!(result.text, "A+C+C");
+    assert_eq!(format("%3$f:%1$@", &["A", "B", "C", "D"]).text, "C:A");
+    assert_eq!(format("%@", &arguments).text, "1");
 }
 
 #[test]
-fn a_single_slot_takes_the_last_argument_and_reports_its_utf16_range() {
+fn an_out_of_range_slot_keeps_the_last_argument_fallback() {
     let source = "😀%42$@!";
     let full = format(source, &["skip", "Zoë👋"]);
     assert_eq!(full.text, "😀Zoë👋!");
@@ -104,8 +108,34 @@ fn compound_positions_and_unicode_digits_keep_swifts_order() {
         ("%٣$@|%１$d|%𝟙$f", "A|B|C"),
         ("%1٣$@|%0$d", "B|C"),
         ("%999999999999999999999$@|%1$d", "B|C"),
-        ("%1$0%2$q|%1$@", "%1$0%2$q|C"),
+        ("%1$0%2$q|%1$@", "%1$0%2$q|A"),
     ] {
         assert_eq!(format(source, &["A", "B", "C"]).text, expected, "{source}");
+    }
+}
+
+#[test]
+fn a_plural_form_without_the_count_keeps_the_shown_values() {
+    for (source, arguments, expected) in [
+        (
+            "بدأ %1$@ للتو سحبًا على نجمة واحدة لمتابعيه.",
+            &["Example", "1"][..],
+            "بدأ Example للتو سحبًا على نجمة واحدة لمتابعيه.",
+        ),
+        (
+            "الاشتراك في **%1$@** في **%2$@** مقابل **نجمة** شهريًا؟",
+            &["Plan", "Shop", "1"],
+            "الاشتراك في **Plan** في **Shop** مقابل **نجمة** شهريًا؟",
+        ),
+        (
+            "%1$d gåva släpps med varierande intervall till den högsta budgivaren efter budbelopp.",
+            &["1", "3 top bidders"],
+            "1 gåva släpps med varierande intervall till den högsta budgivaren efter budbelopp.",
+        ),
+        ("%1$@ %3$@ хатын жойды [бәрін жасыру](s)", &["Ann", "1", "Bob"], "Ann Bob хатын жойды [бәрін жасыру](s)"),
+        ("%1$@/%2$@ issued", &["12,345", "100,000", "12345"], "12,345/100,000 issued"),
+        ("%1$@ gives %2$@ Stars", &["Example", "2 500", "2500"], "Example gives 2 500 Stars"),
+    ] {
+        assert_eq!(format(source, arguments).text, expected);
     }
 }
