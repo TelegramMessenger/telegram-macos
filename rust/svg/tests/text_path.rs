@@ -75,3 +75,18 @@ fn ordinary_text_after_a_path_starts_at_its_end() {
     assert!(alpha_at(11, 17) > 127);
     assert!(alpha_at(51, 17) > 127);
 }
+
+#[test]
+fn a_linked_label_follows_its_path() {
+    let draw = |label: &str| {
+        let svg = format!(
+            r##"<svg viewBox="0 0 70 30"><path id="line" d="M10 20h40" fill="none"/><text font-size="10">{label}</text></svg>"##
+        );
+        let picture = ColorPicture::read(svg.into_bytes()).unwrap();
+        picture.with_font_reader(&PlanFont).unwrap().image(1.0).unwrap().pixels
+    };
+    let plain = draw(r##"<textPath href="#line">AB</textPath>"##);
+    let linked = draw(r##"<a href="#line"><textPath href="#line">AB</textPath></a>"##);
+    assert!(plain.iter().any(|&value| value != 0));
+    assert!(linked == plain, "the label inside a link is not drawn on its path");
+}

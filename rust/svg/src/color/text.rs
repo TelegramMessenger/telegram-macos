@@ -529,9 +529,11 @@ impl<'a> Painter<'a> {
             let outer_look = outer.look;
             let outer_rise = outer.rise;
             let outer_alignment = outer.alignment;
+            let outer_index = outer.index;
+            let may_hold_path = outer_index == root || open.len() == 2 && self.kind(outer_index) == Kind::Anchor;
             let kind = self.kind(child);
             let is_html = rows.is_some();
-            if is_html && outer.index == root && !self.tree.elements()[child].is_xhtml {
+            if is_html && outer_index == root && !self.tree.elements()[child].is_xhtml {
                 continue;
             }
             if kind == Kind::Characters {
@@ -543,7 +545,7 @@ impl<'a> Painter<'a> {
                 || !is_html
                     && (matches!(kind, Kind::Tspan | Kind::Anchor)
                         || kind == Kind::TextPath
-                            && outer.index == root
+                            && may_hold_path
                             && self.tree.link(child).is_some_and(|target| self.kind(target) == Kind::Path))
             {
                 let budget = &mut self.canvas.budget;
