@@ -69,6 +69,10 @@ Swift looked up `circumflex` and `tilde` by name. Neither name is in Latin Moder
 
 Swift gave `\overrightarrow{v}` the width of the `v`, so the picture cut off both ends of a wider arrow, and in `u\overrightarrow{v}w` the arrow reached over the neighbours. Over a long base it stretched the whole arrow, with its head. As in amsmath, the crate takes the wider of the arrow and the base, centers the base and lengthens only the shaft of a long arrow. An exponent stands beside both, as high as beside a letter. The shaft is one stretched sign: made of repeated pieces, an arrow 2,000 points wide took more than 600 of them. Braces and labeled arrows are drawn the same way. A short one is built from parts too when that is narrower than the next ready sign, so `\xhookrightarrow{i}` at 20 points is 33 points wide instead of 41. This changes 1,387 of the 42,595 entries in `tests/layout.hashes`, all with one of the three arrows or a labeled one. `compare.py` leaves the three arrows out, and `tests/arrows_above.rs` checks them instead.
 
+## Accents over accents
+
+Swift placed an accent over another accent by the combining sign instead of the letter, so the dots of `\ddot{\vec{r}}` and the hat of `\hat{\bar{x}}` stood left of the letter, mostly outside the picture. The crate places them above the letter, and above the middle of several letters or an arrow. `compare.py` makes the same change in the old Swift. This changes 381 of the 42,595 entries in `tests/layout.hashes`, all with an accent in an accent.
+
 ## Degrees of roots
 
 Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3]{x}` the 3 stood on the y, and only a root at the start of its list was right. The crate places the degree at its root, and `compare.py` makes the same change in the old Swift. This changes 73 of the 42,515 entries in `tests/layout.hashes`, all with a degree in a root that does not start its list.

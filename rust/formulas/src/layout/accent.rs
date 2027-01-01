@@ -34,7 +34,7 @@ impl Typesetter<'_> {
             return None;
         }
         let glyph = match atom.content {
-            Content::Accent { mark, .. } => self.font.glyph_of(mark.character()),
+            Content::Accent { mark, list } if mark.arrow().is_none() => self.only_letter(list)?.glyph,
             Content::Text(span) | Content::Operator { name: span, .. } if self.is_one_letter(span) => {
                 self.font.glyph_of_cluster(&self.formula.text[span.range()])
             }

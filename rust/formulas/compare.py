@@ -532,6 +532,18 @@ def build_swift(out, revision):
             text = replaced(text, "limits && (base != nil || style == .display || style == .text)",
                             "limits && (explicitLimits || style == .display)")
             text = replaced(text, "self.limits = true\n        if spacing", "self.limits = true\n        self.explicitLimits = true\n        if spacing")
+            text = replaced(text, "atom.subScript == nil, atom.superScript == nil else { return nil }\n        return atom\n    }",
+                            '''atom.subScript == nil, atom.superScript == nil else { return nil }
+        return baseLetter == nil ? nil : atom
+    }
+
+    var baseLetter: Character? {
+        guard let atoms = innerList?.atoms, atoms.count == 1, let atom = atoms.first,
+              atom.nucleus.count == 1, atom.subScript == nil, atom.superScript == nil else { return nil }
+        guard let accent = atom as? MTAccent else { return atom.nucleus.first }
+        if case .arrow = accent.kind { return nil }
+        return accent.baseLetter
+    }''')
         if path.endswith("/MTMathListBuilder.swift"):
             text = replaced(text, "base.atoms.count == 1 ? base.atoms[0].type.operatorSpacingMu : 0",
                             "base.atoms.count == 1 && (base.atoms[0] as? MTLargeOperator)?.formulaArrow == nil ? base.atoms[0].type.operatorSpacingMu : 0")
@@ -784,6 +796,7 @@ def build_swift(out, revision):
             text = replaced(text, "variant(accentFont.typeface.glyph(named: name), fitting: width)",
                             "variant(glyph, fitting: width, needsAdvance: true)")
             text = replaced(text, "func stretched(_ name: String,", "func stretched(_ glyph: UInt16,")
+            text = replaced(text, "single?.nucleus.first.map", "accent.baseLetter.map")
             text = replaced(text, "stretched(name, fitting: base.width * 1.1", "stretched(accentFont.typeface.glyph(named: name), fitting: base.width * 1.1")
             text = replaced(text, "if mark.width < base.width {", "if mark.width < base.width || (padding == 0 && base.width > 0) {")
             text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
