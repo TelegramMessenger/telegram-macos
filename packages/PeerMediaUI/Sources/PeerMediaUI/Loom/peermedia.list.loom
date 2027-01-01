@@ -229,10 +229,12 @@ func previewTarget(row, target) = entities.entityAt(row.entities, target, [:]).u
 func sharedLinkDomain(address) {
     let path = split(first(split(first(split(address, "?")), "#")), "/")
     let authority = endsWith(first(path), ":") && path[1] == "" ? path[2] ?? "" : first(path)
-    let parts = filter(split(first(split(last(split(authority, "@")), ":")), "."), part => part != "")
+    let hostname = first(split(last(split(authority, "@")), ":"))
+    let parts = filter(split(hostname, "."), part => part != "")
+    let numeric = count(parts) == 4 && regexExtract(hostname, "^[0-9]{1,3}([.][0-9]{1,3}){3}$", 0) != nil
     let compound = count(parts) >= 3 && contains(["co.uk", "org.uk", "ac.uk", "com.au", "com.br", "co.jp", "co.nz", "co.in"], lower(parts[count(parts) - 2] + "." + last(parts)))
     let host = count(parts) >= 2 ? parts[count(parts) - (compound ? 3 : 2)] : ""
-    return upper(substring(host, 0, 1)) + substring(host, 1)
+    return numeric ? hostname : upper(substring(host, 0, 1)) + substring(host, 1)
 }
 
 func trimTrailingLink(value, label) {
