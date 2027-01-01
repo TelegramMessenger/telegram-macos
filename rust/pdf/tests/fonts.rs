@@ -235,6 +235,17 @@ fn hebrew_letter_names_of_the_glyph_list_are_read() {
 }
 
 #[test]
+fn arabic_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/commaarabic/dadarabic/dammalowarabic/decimalseparatorarabic/sixpersian/hehfinalaltonearabic/lamjeeminitialarabic/tehfinalarabic/sadfinalarabic/kafinitialarabic/lamalefhamzaabovefinalarabic]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{60c}\u{636}\u{64f}\u{66b}\u{6f6}\u{fba7}\u{fcc9}\u{fe96}\u{feba}\u{fedb}\u{fef8}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
