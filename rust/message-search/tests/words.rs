@@ -140,3 +140,19 @@ fn statistics_count_one_word_with_and_without_an_emoji_presentation_selector_bef
         assert_eq!((stats.total_words, stats.top_words), (total, expected), "{text}");
     }
 }
+
+#[test]
+fn a_word_directly_after_a_symbol_keycap_is_the_plain_word() {
+    for text in ["#️⃣coffee coffee", "*️⃣coffee coffee", "#\u{20e3}coffee coffee", "#️⃣ coffee #️⃣ coffee"] {
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let batch = Batch::new(text, &messages).unwrap();
+        let page = batch.search(&Search { query: text, ..Search::default() });
+        assert_eq!((page.hits.len(), page.terms), (1, vec!["coffee".to_owned()]), "{text}");
+        let stats = batch.analytics(0..=1, 10, 10);
+        assert_eq!((stats.total_words, stats.top_words), (2, vec![("coffee".to_owned(), 2)]), "{text}");
+    }
+    let text = "1️⃣coffee";
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let page = Batch::new(text, &messages).unwrap().search(&Search { query: text, ..Search::default() });
+    assert_eq!((page.hits.len(), page.terms), (1, vec![text.to_owned()]));
+}
