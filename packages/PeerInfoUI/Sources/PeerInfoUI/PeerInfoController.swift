@@ -1376,8 +1376,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
     func releaseLoomEditFocus(for session: PeerInfoEditSession) {
         defer { surface.list.screen?.set("editSaving", .bool(session.hasPendingLoomSubmission)) }
-        guard let window = surface.list.window,
-              surface.list.peerInfoEditInputViews.contains(where: window.hasFocus(in:)), window.makeFirstResponder(nil) else { return }
+        guard surface.list.peerInfoFocusedEditField != nil, let window = surface.list.window, window.makeFirstResponder(nil) else { return }
         session.focusOriginAfterRelease = PeerInfoEditFocusOrigin(window)
     }
 
