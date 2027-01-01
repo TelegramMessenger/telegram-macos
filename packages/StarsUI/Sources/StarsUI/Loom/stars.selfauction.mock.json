@@ -15,6 +15,8 @@
     "cancelled": {"libraries": {"navigate.giftAuction": {"error": "cancelled"}}},
     "unopened": {"libraries": {"navigate.giftAuction": {"error": "failed"}}},
     "gone": {"libraries": {"navigate.giftAuction": {"error": "notExists"}}},
+    "slow": {"libraries": {"navigate.giftAuction": {"value": null, "delayMs": 1000}}},
+    "slow-failure": {"libraries": {"navigate.giftAuction": {"error": "failed", "delayMs": 1000}}},
     "backdrop": {
       "state": {
         "rotation": 0,

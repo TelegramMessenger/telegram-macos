@@ -28,6 +28,7 @@ state button = ["title": "Star.Auction.Preview.Join"]
 state isUpcoming = false
 state joining = false
 state opening = false
+state openingVariants = false
 state sweepTick = 0 from time.tick(100, 1, opening, opening)
 
 func hasDetails(d) = d.startDate != nil && d.dropSize != nil
@@ -117,8 +118,12 @@ on link(target) {
             opening = false
         }
     } else if target == "variants" {
-        try { await navigate.giftAuction(giftId, nil, "variants") } catch err {
-            if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
+        if !openingVariants {
+            openingVariants = true
+            try { await navigate.giftAuction(giftId, nil, "variants") } catch err {
+                if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
+            }
+            openingVariants = false
         }
     }
 }

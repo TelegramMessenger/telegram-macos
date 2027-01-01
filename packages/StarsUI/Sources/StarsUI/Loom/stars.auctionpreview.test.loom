@@ -216,3 +216,25 @@ test "bought gifts that couldn't be loaded say so instead of an empty list" {
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expect(!opening)
 }
+
+test "a second click on the variants link while the auction loads opens no second window" {
+    scenario("slow")
+    handle("link", args: ["variants"])
+    advance(500)
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 1)
+    advance(500)
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 2)
+}
+
+test "the variants link works again after a late failure" {
+    scenario("slow-failure")
+    handle("link", args: ["variants"])
+    advance(500)
+    handle("link", args: ["variants"])
+    advance(500)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("link", args: ["variants"])
+    expectCall("navigate.giftAuction", count: 2)
+}
