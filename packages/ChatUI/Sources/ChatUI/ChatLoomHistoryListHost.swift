@@ -141,7 +141,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition? = nil) {
-        guard let scroll = list.scrollElement else { return }
+        guard let scope = list.rowScope, let scroll = surfaceView.scrollView(scope) else { return }
         let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
         let moving = hasActiveScrollGlide
         guard position != nil || moving || abs(target - scroll.scrollOffset.y) > 0.01 else { return }
@@ -149,20 +149,20 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         quiet += 1
         if moving {
             scrollGeneration &+= 1
-            surfaceView.scrollByUser(scroll, by: 0)
+            surfaceView.stopScroll(in: scope)
         }
-        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: false)
+        surfaceView.jumpRows(in: scope, to: target, position: position.map(scrollPosition), duration: 0)
         quiet -= 1
         surfaceDidChange()
     }
 
     func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition? = nil, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
-        guard let scroll = list.scrollElement else { return completion(false) }
+        guard let scope = list.rowScope, let scroll = surfaceView.scrollView(scope) else { return completion(false) }
         scrollGeneration &+= 1
         let generation = scrollGeneration
         if let start {
             quiet += 1
-            surfaceView.scroll(scroll, toOffset: scroll.maxScrollOffset - start, animated: false)
+            surfaceView.scrollRows(in: scope, to: scroll.maxScrollOffset - start, animated: false)
             quiet -= 1
         }
         let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
@@ -171,7 +171,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             return completion(true)
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
-        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
+        surfaceView.jumpRows(in: scope, to: target, position: position.map(scrollPosition), duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
     }

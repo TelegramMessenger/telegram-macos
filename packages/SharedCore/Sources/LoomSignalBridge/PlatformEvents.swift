@@ -70,7 +70,6 @@ public extension LoomView {
         if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
         #endif
     }
-    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE
         event.native().map { handleRevealScrollWheel($0, at: point) } == true
