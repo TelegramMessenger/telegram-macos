@@ -59,7 +59,11 @@ fn property(character: char) -> Property {
 }
 
 fn links_consonants(character: char) -> bool {
-    matches!(character, '\u{94D}' | '\u{9CD}' | '\u{ACD}' | '\u{B4D}' | '\u{C4D}' | '\u{D4D}')
+    matches!(
+        character as u32,
+        0x94D | 0x9CD | 0xACD | 0xB4D | 0xC4D | 0xD4D | 0x1039 | 0x17D2 | 0x1A60 | 0x1B44 | 0x1BAB | 0xA9C0
+            | 0xAAF6 | 0x10A3F | 0x11133 | 0x113D0 | 0x1193E | 0x11A47 | 0x11A99 | 0x11F42
+    )
 }
 
 #[derive(Clone, Copy, Default)]

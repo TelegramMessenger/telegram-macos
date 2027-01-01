@@ -2,7 +2,6 @@ import AppAnalytics
 import Foundation
 import ColorPalette
 import FeatureNavigation
-import InlineStickerLayer
 import InputDataUI
 import PlatformServices
 import LoomApp
@@ -556,19 +555,16 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         ["currency": amount.currency == .ton ? "ton" : "stars", "value": .int(Int(amount.amount.value))]
     }
 
-    fileprivate func collectionIcon(fileId: Int64, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let context, let file = state.collections.first(where: { $0.file.fileId.id == fileId })?.file else {
+    fileprivate func collectionIcon(fileId: Int64, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        guard let context, let file = state.collections.first(where: { $0.file.fileId.id == fileId })?.file,
+              let frame = EmojiFrames.register(file: file, context: context),
+              let request = EmojiFrames.firstFrame(key: frame.key, size: size, scale: scale, completion: { update($0, false) }) else {
             update(nil, false)
             return nil
         }
-        let holder = InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: 18, height: 18), playPolicy: context.isLite(.emoji) ? .framesCount(1) : .playCount(1), shimmerColor: .init(color: .clear), contentDidUpdate: { image in
-            update(image, false)
-        })
-        holder.superview = hostView
-        holder.isPlayable = true
         return LoomImageRequest {
-            holder.superview = nil
-            holder.isPlayable = false
+            request.cancel()
+            frame.cancel()
         }
     }
 
@@ -830,11 +826,11 @@ private func SelectColorPurchaseImages(session: SelectColorSession?, fallback: L
 
 private func makeSelectColorImages(session: SelectColorSession, fallback: LoomImageSource?) -> LoomImageSource {
     let prefix = "selectColorCollectionIcon:"
-    return LoomChainedImageSource(.matching { $0.hasPrefix(prefix) }, fallback: fallback) { [weak session] name, _, _, _, update in
+    return LoomChainedImageSource(.matching { $0.hasPrefix(prefix) }, fallback: fallback) { [weak session] name, size, scale, _, update in
         guard let session, let fileId = Int64(name.dropFirst(prefix.count)) else {
             update(nil, false)
             return nil
         }
-        return session.collectionIcon(fileId: fileId, update: update)
+        return session.collectionIcon(fileId: fileId, size: size, scale: scale, update: update)
     }
 }

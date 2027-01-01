@@ -271,7 +271,7 @@ final class ChatSearchController {
 
     private func placeRow(animated: Bool, counts: Bool = false) {
         let plan = planRow(animated: counts)
-        _ = searchView.presentationView.handle("searchPlate", [plan?["plate"] ?? .null])
+        searchView.presentationView.dispatch("searchPlate", [plan?["plate"] ?? .null])
         searchView.setWidth(CGFloat(plan?["field"]?.asDouble ?? 0), animated: animated)
         pushRow(layout: plan)
     }

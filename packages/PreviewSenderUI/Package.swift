@@ -25,7 +25,6 @@ let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
     ("ChatCore", "../ChatCore"),

@@ -30,8 +30,6 @@ private struct AIAssistantSidebarDrag {
 
 final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol, chats: AIAssistantChats, images: any LoomPeerAvatarSource
-    var animatedAvatars: [String: (LocalAgentAvatar, TelegramMediaFile)] = [:]
-    var onAvatarFinished: ((String) -> Void)?
     var sidebarState: AIAssistantSidebarState?
     var editDisposable = MetaDisposable()
     private var drag: AIAssistantSidebarDrag?
@@ -49,7 +47,6 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["collapsed"] = .list(AIAssistantSidebar.collapsedProjects.map(Value.string))
         screen.state["savedOrder"] = .list(AIAssistantSidebar.savedSectionOrder.map(Value.string))
-        screen.layers = { [weak self] in self?.layer(for: $0) }
         screen.images = images
     }
     func attach(_ screen: LoomScreenController) {
@@ -67,13 +64,6 @@ final class AIAssistantSidebarHost: LoomBoundLibrary, LoomPageBackend {
             drag = AIAssistantSidebarDrag(section: section, frame: frame, startY: startY)
         }
         drag?.update(in: view, dy: dy, visible: visible, call: call)
-    }
-
-    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
-        let prefix = "sidebar:avatar:", img = element.image
-        guard img.hasPrefix(prefix), let (av, file) = animatedAvatars[String(img.dropFirst(prefix.count))] else { return nil }
-        let key = String(img.dropFirst(prefix.count))
-        return AIAgentAvatarStickerLayer(account: context.account, file: file, avatar: av, fadesOut: false, finished: { [weak self] in self?.onAvatarFinished?(key) })
     }
 
     func observeTab(presentation: Bool, active: Bool, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {

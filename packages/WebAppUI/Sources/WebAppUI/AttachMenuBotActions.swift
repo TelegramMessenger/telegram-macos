@@ -6,7 +6,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
-import LoomCore
+import LoomApp
 import ChatModeTypes
 
 func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) {

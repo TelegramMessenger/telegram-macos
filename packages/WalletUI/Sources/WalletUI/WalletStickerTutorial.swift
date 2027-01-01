@@ -46,14 +46,14 @@ final class WalletStickerTutorial {
     func start(card: WalletCardSession, grid: WalletCollectablesGrid, gift: WalletContext.Collectible, spot: WalletCardSession.StickerSpot, canStart: @escaping () -> Bool) {
         guard offer == nil, sticker == nil, let parent = card.view?.window?.contentView, let document = Self.tipDocument,
               let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
-        let page = LoomApplicationPage(id: nil, document: document, context: environment.refreshTheme(), initialState: [:], frame: parent.bounds, trust: .app, mountsPlatformView: false)
-        page.view.backgroundToken = "clear"
-        page.view.acceptsFocus = false
-        page.view.passesThroughUnpainted = true
-        page.view.autoresizingMask = [.width, .height]
+        let page = LoomApplicationPage(id: nil, document: document, context: environment.refreshTheme(), initialState: [:], frame: parent.bounds, trust: .app)
+        page.platformView.backgroundToken = "clear"
+        page.platformView.acceptsFocus = false
+        page.platformView.passesThroughUnpainted = true
+        page.platformView.autoresizingMask = [.width, .height]
         page.onEvent = { [weak self] event, arguments in self?.handle(event, arguments) }
         page.startSources()
-        parent.addSubview(page.view)
+        parent.addSubview(page.platformView)
         tip = page
         offer = Offer(card: card, grid: grid, gift: gift, spot: spot, canStart: canStart)
         page.handle("offer")
@@ -125,7 +125,7 @@ final class WalletStickerTutorial {
     }
 
     private func positionTip() {
-        guard let sticker, let tip, let parent = tip.view.superview else { return }
+        guard let sticker, let tip, let parent = tip.platformView.superview else { return }
         func box(_ rect: CGRect?) -> Value {
             rect.map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) } ?? .null
         }

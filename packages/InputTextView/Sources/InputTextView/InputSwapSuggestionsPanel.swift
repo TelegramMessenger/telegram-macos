@@ -36,7 +36,7 @@ public final class InputSwapSuggestionsPanel {
     private var registrations: [FrameSourceRegistration] = []
     private var pushed: Value?
     private var leaving: InputSwapSuggestionsPanel?
-    private var scrollObserver: Int?
+    private var stopFollowing: (() -> Void)?
 
     public init(inputView: InputEditingSession, anchorView: PlatformHost, relativeView: PlatformHost, context: any AccountContextProtocol, presentation: TelegramPresentationTheme = theme, highlightRect: @escaping (NSRange) -> NSRect) {
         self.highlightRect = highlightRect
@@ -44,7 +44,7 @@ public final class InputSwapSuggestionsPanel {
         self.anchorView = anchorView
         self.context = context
         self.relativeView = relativeView
-        scrollObserver = inputView.scrollView.addScrollObserver { [weak self] _ in
+        stopFollowing = inputView.scrollView.followScrolls { [weak self] in
             self?.updateRect()
         }
 
@@ -112,7 +112,7 @@ public final class InputSwapSuggestionsPanel {
     }
 
     deinit {
-        scrollObserver.map(inputView.scrollView.removeScrollObserver)
+        stopFollowing?()
     }
 
     public func apply(_ items: [TelegramMediaFile], range: NSRange, animated: Bool, isNew: Bool) {

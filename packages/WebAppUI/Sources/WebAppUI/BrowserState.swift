@@ -5,7 +5,6 @@ import AppAnalytics
 import Strings
 import LockdownMode
 import LoomCore
-import LoomUI
 import TelegramCore
 import SwiftSignalKit
 import InAppSettings

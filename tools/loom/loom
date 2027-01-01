@@ -21,16 +21,12 @@ run_loom_binary() {
             exec "$swift" "$@" ;;
         docs)
             if [[ $# == 2 && $2 == loom-dev-mcp ]]; then exec "$swift" "$@"; fi ;;
-        test|tree|run|budget|profile|validate|query|record|shot|bench)
+        test|tree|run|budget|profile|validate|query|record|shot|bench|previews|task|tool)
             if [[ "$OSTYPE" == darwin* ]]; then key="$(desktop_key)"; fi ;;
-        task|previews|tool|tools|help|--help|-h|lsp|fuzz|fuzz-run|fuzz-input)
-            if [[ "$OSTYPE" == darwin* ]]; then exec "$swift" "$@"; fi ;;
         compile)
             shift
             if [ "$#" = 0 ]; then echo 'usage: loom compile <input.loom> [-o output.loomb]' >&2; exit 2; fi
             set -- "$@" --host-prelude ;;
-        *.loom)
-            if [[ "$OSTYPE" == darwin* && "${2:-}" == --drive ]]; then exec "$swift" "$@"; fi ;;
     esac
     exec python3 -B "$root/tools/loom/compiler.py" "$swift" "$build" "${key:-}" "$@"
 }

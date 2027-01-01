@@ -296,7 +296,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         let file = LoomTestFixtures.packages.appendingPathComponent(path)
         let page = try compiledPage(file.deletingPathExtension().lastPathComponent, String(contentsOf: file, encoding: .utf8), libraries: libraries)
-        return (page, { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, $0) })
+        return (page, { page.platformView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, $0) })
     }
     func testACaptionChangedOnTheStoryShareWindowCountsAsUnsaved() throws {
         let (page, shows) = try fieldPage("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom")

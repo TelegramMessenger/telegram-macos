@@ -127,7 +127,8 @@ final class AIAgentProfileState {
     private let actionsDisposable = DisposableSet(), loadDisposable = MetaDisposable()
     private var reloadItem: DispatchWorkItem?, reportedError = false, loadError: LocalAgentError?
     private var agent: LocalAgentCustomAgent, routines: [LocalAgentRoutine] = [], groups: [LocalAgentGroup] = []
-    private var loaded = false, titles: [Int64: String] = [:], chatList = false, access = AIAgentAccess(), animation: Int64?
+    private var loaded = false, titles: [Int64: String] = [:], chatList = false, access = AIAgentAccess()
+    private var animation: EmojiFrameRegistration?
     private var publish: ((Value) -> Void)?
 
     init(box: AIProfileBox, engine: TelegramEngine, agent: LocalAgentCustomAgent, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
@@ -160,7 +161,7 @@ final class AIAgentProfileState {
             return .record(f)
         }
         publish?(.record([
-            "ready": .bool(true), "agent": LoomAppDataAIAssistant.agentValue(agent), "animationFile": animation.map { .string(String($0)) } ?? .null,
+            "ready": .bool(true), "agent": LoomAppDataAIAssistant.agentValue(agent), "animationFile": animation.map { .string($0.key) } ?? .null,
             "accessLevel": .string(access.level.rawValue), "folderCount": .int(access.folders.count), "chatList": .bool(chatList),
             "loaded": .bool(loaded), "routines": .list(routineValues),
             "groups": .list(groups.map { .record(["id": .int($0.id), "name": .string($0.name), "avatar": LoomAppDataAIAssistant.avatarValue($0.avatar), "members": .list($0.members.map(Value.int))]) }),
@@ -215,11 +216,9 @@ final class AIAgentProfileState {
         publish = update; send()
         let emoji = agent.avatar.emoji
         actionsDisposable.add((animatedEmojies([emoji]) |> deliverOnMainQueue).start(next: { [weak self] stickers in
-            guard let self, let box = self.box, !box.playback.played, let item = aiFindSticker(self.agent.avatar.emoji, in: stickers) else { return }
-            let file = item.file._parse()
-            box.playback.file = file
-            box.onAnimFinished = { [weak self] in self?.animation = nil; self?.send() }
-            self.animation = file.fileId.id; self.send()
+            guard let self, self.animation == nil, let item = aiFindSticker(self.agent.avatar.emoji, in: stickers) else { return }
+            self.animation = EmojiFrames.register(file: item.file._parse(), engine: self.engine)
+            self.send()
         }))
         load()
         actionsDisposable.add((box.chats.taskChanges |> deliverOnMainQueue).start(next: { [weak self] in self?.scheduleReload() }))

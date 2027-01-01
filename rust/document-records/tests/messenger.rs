@@ -1,0 +1,43 @@
+use telegram_document_records::cards;
+
+#[test]
+fn apple_contacts_messenger_names_are_decoded_once_before_matching() {
+    let data = b"BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n\
+        X-JABBER;type=HOME;type=pref:alice+tag@example.org/Work Mac\r\n\
+        IMPP;X-SERVICE-TYPE=Jabber;type=HOME;type=pref:xmpp:alice+tag@example.org/Work%20Mac\r\n\
+        IMPP;X-SERVICE-TYPE=Skype;type=WORK:skype:Alice%20Smith\r\n\
+        IMPP;X-SERVICE-TYPE=Matrix;type=HOME:x-apple:Zo%C3%AB%2520\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let names = contacts[0].fields.iter().map(|field| field.value.as_ref()).collect::<Vec<_>>();
+    assert_eq!(names, ["alice+tag@example.org/Work Mac", "Alice Smith", "Zoë%20"]);
+}
+
+fn check_pair(field: &str, service: &str, scheme: &str) {
+    let data = format!(
+        "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n{field};type=HOME;type=pref:Alice Smith\r\n\
+         IMPP;X-SERVICE-TYPE={service};type=HOME;type=pref:{scheme}:Alice%20Smith\r\nEND:VCARD\r\n"
+    );
+    let contacts = cards(data.as_bytes()).unwrap();
+    let names = contacts[0].fields.iter().map(|field| field.value.as_ref()).collect::<Vec<_>>();
+    assert_eq!(names, ["Alice Smith"], "{service}");
+}
+
+#[test]
+fn aim_matches_the_plain_aim_field() {
+    check_pair("X-AIM", "AIM", "aim");
+}
+
+#[test]
+fn aim_matches_the_plain_icq_field() {
+    check_pair("X-ICQ", "ICQ", "aim");
+}
+
+#[test]
+fn msnim_matches_the_plain_msn_field() {
+    check_pair("X-MSN", "MSN", "msnim");
+}
+
+#[test]
+fn ymsgr_matches_the_plain_yahoo_field() {
+    check_pair("X-YAHOO", "Yahoo", "ymsgr");
+}

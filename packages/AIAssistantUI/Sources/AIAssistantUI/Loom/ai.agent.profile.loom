@@ -24,7 +24,7 @@ state data = [
     "name": "",
     "role": "",
     "avatar": "",
-    "animation": "",
+    "animationFile": nil,
     "instructionsPrefix": "",
     "speed": "auto",
     "accessLevel": "full",
@@ -37,6 +37,8 @@ state data = [
 ] from aiAgentProfile.state()
 state pickedRoutine = ["key": "", "title": "", "isHook": false]
 state reportedLoadError = false
+state loadedAvatar = nil
+state finishedAvatar = nil
 state now = 0 from time.now(60000)
 
 func profileAgent() = data.agent ?? data
@@ -45,8 +47,15 @@ func profileAvatar(avatar, mode) =
     avatar.emoji == nil ? (avatar ?? "") :
     "agentAvatar:\(avatar.emoji):\(avatar.palette):\(avatar.shape):\(mode)"
 
-func profileAnimation(avatar) = data.animationFile == nil ? (data.animation ?? "") :
-    "agentAvatarAnim:\(data.animationFile):\(avatar.emoji):\(avatar.palette):\(avatar.shape)"
+func profileAnimation(avatar) = data.animationFile == nil || data.animationFile == finishedAvatar ? nil :
+    ["key": data.animationFile, "run": data.animationFile, "palette": avatar.palette, "shape": avatar.shape, "loaded": loadedAvatar == data.animationFile]
+
+on avatarFrame(id, run, event) {
+    if id == "profile" && run == data.animationFile {
+        if event == "load" { loadedAvatar = run }
+        if event == "end" || event == "failed" || event == "closed" { finishedAvatar = run }
+    }
+}
 
 func speedTitle(speed) = speed == "fast"
     ? l10n("AIAgent.ProfileController.SpeedFast")
@@ -154,6 +163,15 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
     slot custom(b) {
         let agent = profileAgent()
         ProfileHeader(name: agent.name, role: agent.role, avatar: profileAvatar(agent.avatar, 1), animated: true, animation: profileAnimation(agent.avatar)) {
+            slot liveAvatar(animation) {
+                AgentAvatarAnimation(animation: animation, side: 96, loaded: animation.loaded) {
+                    slot stickerFrame(side) {
+                        Media(agentAvatarSource(animation.key, env.reduceMotion)).frame(width: side, height: side).accessibility(role: "none")
+                            .onChange { emit("avatarFrame", "profile", animation.run, newValue.event) }
+                            .onDisappear { emit("avatarFrame", "profile", animation.run, "closed") }
+                    }
+                }.id("avatar-animation")
+            }
             ProfileAction(title: l10n("AIAgent.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiAgentProfile.message() }
             ProfileAction(title: l10n("AIAgent.ProfileController.Edit"), symbol: "pencil").onTap { aiAgentProfile.edit() }
             ProfileAction(title: l10n("AIAgent.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {

@@ -115,6 +115,32 @@ fn swift_timelines() {
 }
 
 #[test]
+fn clicking_a_handle_after_resize_keeps_the_cut() {
+    let mut m = Timeline::default();
+    m.width = 688.;
+    m.update(166., 0., 166., 0.);
+    for (x, dx) in [(6., 4.), (682., -4.)] {
+        assert_eq!(m.press(x), [Effect::BeginTrim]);
+        m.move_by(dx);
+        assert_eq!(m.release(x + dx), [Effect::EndTrim]);
+    }
+    assert_eq!((m.start, m.end), (1., 165.));
+
+    m.width = 439.;
+    for x in [8.5, 430.5] {
+        assert_eq!(m.press(x), [Effect::BeginTrim]);
+        assert_eq!(m.release(x), [Effect::EndTrim]);
+        assert_eq!((m.start, m.end), (1., 165.));
+    }
+    for (x, dx) in [(8.5, -1.), (430.5, 1.)] {
+        m.press(x);
+        m.move_by(dx);
+        m.release(x + dx);
+    }
+    assert_eq!((m.start, m.end), (0., 166.));
+}
+
+#[test]
 fn thumbnail_limits() {
     let mut m = Timeline::default();
     assert!(m.thumbnails(1., 1., 1.).is_none());

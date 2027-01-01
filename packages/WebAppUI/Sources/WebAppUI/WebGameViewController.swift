@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramEngineBackend
 import TelegramUtils
 import LockdownDialogs
-import LoomCore
+import LoomApp
 import LoomTelegramAPI; import LoomUI
 import MiniAppSecurity
 import TelegramMediaImages

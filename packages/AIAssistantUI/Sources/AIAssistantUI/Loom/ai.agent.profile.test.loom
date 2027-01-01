@@ -170,3 +170,18 @@ test "the speed menu falls back to Auto for unknown and missing speeds" {
     set(data: [...data, "speed": nil])
     expect(count(where(speedMenu(), "checked", true)) == 1 && where(speedMenu(), "checked", true)[0].id == "auto")
 }
+
+test "agent avatar uses shared media and hides after the current final frame" {
+    expect(agentAvatarSource("fox", false) == "frames:fox:once:end=last:rate=30")
+    expect(agentAvatarSource("fox", true) == "frames:fox:still:end=last")
+    set(data: [...data, "ready": true, "animationFile": "fox",
+        "agent": ["id": 10, "name": "Fox", "role": "", "avatar": ["emoji": "fox", "palette": 9, "shape": 3]]])
+    expect(element("avatar-animation").exists)
+    handle("avatarFrame", args: ["profile", "previous", "end"])
+    expect(state("finishedAvatar") == nil)
+    handle("avatarFrame", args: ["profile", "fox", "load"])
+    expect(state("loadedAvatar") == "fox" && state("finishedAvatar") == nil)
+    handle("avatarFrame", args: ["profile", "fox", "end"])
+    advance(251)
+    expect(state("finishedAvatar") == "fox" && !element("avatar-animation").exists)
+}

@@ -1163,7 +1163,7 @@ public final class LottieAnimation : ValueEquatable {
         return animation
     }
 
-    private func frameSourceDescriptor(kind: FrameSourceKind) -> FrameSourceDescriptor {
+    public func frameSourceDescriptor(kind: FrameSourceKind) -> FrameSourceDescriptor {
         let contentId: String
         switch key.key {
         case let .media(id?):

@@ -160,7 +160,6 @@ public final class LeftSidebar {
             }
         }
         screen.loadViewIfNeeded()
-        screen.loomView?.preferLayerBackedListRendering()
         if let view = screen.platformView {
             let drop = environment.makeFolderDropTarget(
                 screen: screen, targets: { [weak self, weak view] in view.map { self?.session.folderDropTargets(in: $0) ?? [] } ?? [] },

@@ -59,7 +59,9 @@ extension TestWindow {
 
 extension LoomView {
     var nativeSubviews: [LoomPlatformView] { subviews.filter { String(describing: type(of: $0)) != "LoomLayerView" } }
+}
 
+extension LoomPageView {
     func pressForScreenReader(_ label: String? = nil, isFirst: Bool = false) throws {
         #if canImport(AppKit)
         let elements = accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement } ?? []
@@ -68,17 +70,18 @@ extension LoomView {
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
         updateNow()
-        var elements: [Element] = [runtime.root]
-        runtime.root.forEachDescendant { elements.append($0) }
+        let view = try XCTUnwrap(self as? LoomView)
+        var elements: [Element] = [view.runtime.root]
+        view.runtime.root.forEachDescendant { elements.append($0) }
         func pressable(_ element: Element) -> Bool {
             (label == nil || element.style.accessibilityLabel == label) && !element.isInactiveAlternative
                 && !sequence(first: element, next: \.parent).contains { $0.style.hidden || $0.style.disabled }
         }
         let found = try XCTUnwrap(elements.first { $0.style.accessibilityRole == "button" && pressable($0) }
             ?? elements.first { $0.style.accessibilityRole.isEmpty && $0.style.onTap != nil && pressable($0) })
-        if let press = found.style.onAccessibilityPress { runtime.perform(action: press, on: found, arguments: []); return }
-        let frame = rect(of: found)
-        XCTAssertTrue(click(at: CGPoint(x: frame.midX, y: frame.midY)))
+        if let press = found.style.onAccessibilityPress { view.runtime.perform(action: press, on: found, arguments: []); return }
+        let frame = view.rect(of: found)
+        XCTAssertTrue(view.click(at: CGPoint(x: frame.midX, y: frame.midY)))
         #endif
     }
 }

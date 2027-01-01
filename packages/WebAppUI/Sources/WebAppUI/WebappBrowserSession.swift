@@ -6,7 +6,7 @@ import InputDataUI
 import Strings
 import LockdownMode
 import LocalAnimations
-import LoomApp; import LoomCore
+import LoomApp
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
@@ -71,6 +71,7 @@ public final class WebappBrowserController {
         openInitialTab = nil
         if wasHidden { screen.viewWillAppear(true) }
         _ = screen.handle("present")
+        screen.platformView?.updateNow()
         browser.makeKeyAndOrderFront(nil)
         if wasHidden { screen.viewDidAppear(true) }
         browser.onToggleFullScreen = { [weak self] in self?.session.setFullscreen($0) }

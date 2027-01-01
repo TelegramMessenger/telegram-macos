@@ -39,7 +39,8 @@ final class EditableEmojiOverlay {
 
     var emojiFrameProvider: ((TextInputTextCustomEmojiAttribute, CGSize, InputViewTheme) -> InputEmojiFrame?)?
 
-    let documentView: LoomView
+    private let page: LoomApplicationPage
+    var documentView: any LoomPageView { page.platformView }
     private var entries: [String: Entry] = [:]
     private var entryOrder: [String] = []
     private var opacities: [Float] = []
@@ -58,15 +59,13 @@ final class EditableEmojiOverlay {
     }
 
     init(editorMount: LoomHostFramedControl) {
-        documentView = LoomView(document: Self.document, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: "input.editable.emoji", document: Self.document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero,
+                                   media: { element, _ in element.style.image == "editableTextKit" ? editorMount : nil }, trust: .app)
+        page.startSources()
         documentView.acceptsFocus = false
         documentView.passesThroughUnpainted = true
         documentView.backgroundToken = "clear"
-        documentView.contentLayer.zPosition = 1
         documentView.clipsEditor(true)
-        documentView.media = { element, _ in
-            element.style.image == "editableTextKit" ? editorMount : nil
-        }
     }
 
     func invalidate() {

@@ -21,7 +21,7 @@ struct NewsFeedListSnapshot {
     let retained: [Int: NewsRow]
     let keyMap: [AnyHashable: Int]
     let nextKey: Int
-    let anchor: LoomView.LoomScrollPosition?
+    let anchor: LoomScrollPosition?
     let scrollOffset: CGFloat
     let topIdentity: String?
 

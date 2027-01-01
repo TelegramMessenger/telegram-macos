@@ -467,7 +467,7 @@ final class ChatPendingRequestsLoomView: ChatHeaderLoomPanelView {
 
 final class HeaderInputSlot: ChatHeaderLoomPanelView {
     override class var usesNamedImages: Bool { true }
-    weak var input: LoomView?
+    weak var input: (any LoomPageView)?
     var source = ""
     var action: ((LoomChatHeaderAction, [Value]) -> Void)?
 

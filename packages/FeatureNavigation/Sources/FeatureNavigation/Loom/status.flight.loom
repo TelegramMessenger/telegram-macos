@@ -5,29 +5,35 @@ import effects
 
 state fileId = ""
 state destination = nil
+state bursts = true
 
 func box() = destination ?? [0, 0, 0, 0]
 
 func land() {
     emit("landed")
-    effects.play("effect:\(fileId)", "target", ["size": 160, "duration": 10, "then": "finished"])
+    if bursts {
+        effects.play("effect:\(fileId)", "target", ["size": 160, "duration": 10, "then": "faded"])
+    } else {
+        emit("finished")
+    }
 }
 
-on start(id, origin, target) {
+on start(id, frame, origin, target, burst) {
     fileId = id
+    bursts = burst
     destination = target
     if origin != nil {
-        effects.fly("sticker:\(id)", origin, "target", ["then": "landed"])
+        effects.fly("frames:\(frame):still", origin, "target", ["tint": "accent", "then": "flown"])
     } else {
         land()
     }
 }
 
-on landed() {
+on flown() {
     land()
 }
 
-on finished() {
+on faded() {
     emit("finished")
 }
 

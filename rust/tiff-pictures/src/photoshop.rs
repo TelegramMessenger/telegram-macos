@@ -362,6 +362,6 @@ impl<'a> PhotoshopPicture<'a> {
             (true, true) => Blend::Associated,
             (true, false) => Blend::OverWhite,
         };
-        Painter { colors, blend, samples: self.samples, channels, levels, is_managed }
+        Painter { colors, blend, samples: self.samples, channels, alpha_channel: channels, levels, is_managed }
     }
 }

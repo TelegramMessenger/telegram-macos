@@ -215,9 +215,7 @@ enum StudioLookup {
     }
 
     static func readUse(_ source: TelegramReadSource) -> String {
-        let leaf = source.rawValue.split(separator: ".").last.map(String.init) ?? "data"
-        let example = TelegramAPICatalog.function(named: source.rawValue)?.examples.first ?? ""
-        return contextual(example.replacingOccurrences(of: "state data = ", with: "state \(leaf) = "))
+        contextual(source.exampleSnippet)
     }
 
     static func buildEntries() -> [Entry] {
@@ -234,7 +232,7 @@ enum StudioLookup {
         for operation in TelegramWriteOperation.allCases {
             let name = operation.rawValue.replacingOccurrences(of: "telegram.write.", with: "")
             let permission = StudioCapabilities.writePermissions(operation)
-            let example = TelegramAPICatalog.function(named: operation.rawValue)?.examples.first ?? ""
+            let example = operation.example
             var write = Entry(.data, id: operation.rawValue, kind: "write", strong: name, normal: operation.title + " " + operation.summary) {
                 var card: [String: Any] = ["kind": "write", "name": signature(operation.rawValue, operation.parameters),
                                            "permission": permission, "summary": operation.summary,
@@ -294,7 +292,7 @@ enum StudioLookup {
 
     static func readEntry(_ source: TelegramReadSource) -> Entry {
         let name = source.rawValue.replacingOccurrences(of: "telegram.", with: "")
-        let returnType = TelegramAPICatalog.function(named: source.rawValue)?.returnType ?? ""
+        let returnType = source.resultType
         var weak: [String] = []
         if let sample = TelegramAPICatalog.sampleResult(source) { collectKeys(sample, depth: 0, into: &weak) }
         let choices = source.parameters.flatMap { $0.kind.choices }

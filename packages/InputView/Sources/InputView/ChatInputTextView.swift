@@ -59,7 +59,7 @@ public protocol ChatInputTextViewDelegate: AnyObject {
 
 public final class ChatInputTextView: PlatformTextEditorHost {
     private let viewport: EditableViewport
-    public var scrollView: LoomView { viewport.view }
+    public var scrollView: any LoomPageView { viewport.view }
     public var shownRect: CGRect { CGRect(origin: CGPoint(x: 0, y: viewport.offset), size: scrollView.bounds.size) }
 
     private var editedSinceSelectionChange = false
@@ -75,7 +75,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     
     public let textView: PlatformTextEditor
     public let editorMount: LoomHostFramedControl
-    private let editorView: LoomView
+    private let editorView: any LoomPageView
     public var editorResponder: LoomFocusTarget { editorView }
 
     private var quoteContinuation: (location: Int, quote: TextInputTextQuoteAttribute)?
@@ -171,7 +171,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         updateTextElements()
     }
 
-    var containerView: LoomView { emojiContent.documentView }
+    var containerView: any LoomPageView { emojiContent.documentView }
     
     public var selectedRange: NSRange {
         get {
@@ -218,7 +218,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         let size = CGSize(width: 340, height: 100000.0)
         self.measurement = Self.editors.makeLayout(size: size, rules: EditableQuoteGeometry.cached?.rules ?? .none)
         self.textView = Self.editors.makeEditor(size: size, attributes: [.font: LoomFont.normal(.text)], rules: EditableQuoteGeometry.cached?.rules ?? .none)
-        self.editorView = textView.surface as! LoomView
+        self.editorView = textView.surface as! any LoomPageView
         let mount = EditableEditorNativeMount(editorView)
         self.editorMount = mount
         self.emojiContent = EditableEmojiOverlay(editorMount: mount)
@@ -324,7 +324,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         return rightToLeftInterface ? layout.size.width - caret.maxX : -caret.minX
     }
 
-    static func place(_ view: LoomView, at frame: CGRect, curve: LoomCurve?) {
+    static func place(_ view: LoomPlatformView, at frame: CGRect, curve: LoomCurve?) {
         if view.frame.size != frame.size { view.setFrameSize(frame.size) }
         guard view.frame.origin != frame.origin else { return }
         if curve == nil { view.layer?.removeAnimation(forKey: "position") }
