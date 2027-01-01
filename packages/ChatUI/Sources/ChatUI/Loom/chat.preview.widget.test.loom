@@ -9,12 +9,12 @@ test "A widget preview respects its declared width, the renderer minimum and the
     expect(state("output") == 40)
 }
 
-test "The widget reserves stats space and adds the scroll indicator only for overflow" {
-    handle("measureHeight", args: [200.5, 48, 200, 6, 14])
-    expect(state("output") == [62, 74])
-    handle("measureHeight", args: [200.51, 48, 200, 6, 14])
-    expect(state("output") == [68, 80])
-    handle("measureHeight", args: [0, 0, 200, 6, 0])
+test "The widget adds the scroll indicator only for overflow" {
+    handle("measureHeight", args: [200.5, 48, 200, 6])
+    expect(state("output") == [48, 60])
+    handle("measureHeight", args: [200.51, 48, 200, 6])
+    expect(state("output") == [54, 66])
+    handle("measureHeight", args: [0, 0, 200, 6])
     expect(state("output") == [1, 13])
 }
 

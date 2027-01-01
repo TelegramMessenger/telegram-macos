@@ -39,7 +39,7 @@ extension ChatController {
                 return AnalyticsScreen.peerInfoWelcomeMessages
             case .searchHashtag:
                 return AnalyticsScreen.searchHashtag
-            case .htmlDemo, .aiAssistant:
+            case .aiAssistant:
                 return nil
             }
         case .customLink:

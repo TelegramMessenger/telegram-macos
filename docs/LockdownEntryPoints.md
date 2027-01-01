@@ -67,7 +67,6 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 | EXTENDED | Chat HTML/widget and profile-widget external links, t.me/@id targets | `ChatHTMLRowItem`, `BotProfileWidgetRowItem`; base button confirmation remains at default, scoped rule rechecked after it |
 | EXTENDED | Profile-widget privacy-policy URL menu | `PeerInfoController+BotProfileWidget`; original `NSWorkspace.open` at default/OFF |
 | EXTENDED | Assistant provider URLs; crash website/App Store buttons | `AIAssistantSettingsController`, `CrashRecovery`; original `NSWorkspace.open` path at default/OFF |
-| EXTENDED | HTML multiplayer watcher URLs; Voxel Clash external callback | `HTMLMultiplayerDemoClient`, `AppDelegate`; original HTTPS-only callback behavior retained |
 
 Browser back, forward, reload and already-loaded history selection have no category gate. Copying/sending URL text does not execute it.
 

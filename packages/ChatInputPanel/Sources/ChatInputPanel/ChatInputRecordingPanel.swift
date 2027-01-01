@@ -604,11 +604,11 @@ final class ChatInputRecordingPanel {
     }
 
     static func isNavigationHit(in window: PlatformWindow, at point: CGPoint) -> Bool {
-        guard let view = window.host(at: point) as? LoomView, view.slotName == "chat.screen" else { return false }
+        guard let view = window.host(at: point) as? any LoomPageView, view.slotName == "chat.screen" else { return false }
         return containsNavigationHit(in: view, at: view.convert(point, from: nil))
     }
 
-    static func containsNavigationHit(in view: LoomView, at point: CGPoint) -> Bool {
+    static func containsNavigationHit(in view: any LoomPageView, at point: CGPoint) -> Bool {
         view.hitID(at: point) { $0.hasPrefix("nav.") } != nil
     }
 

@@ -53,7 +53,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "HostedRows", package: "HostedRows"),
-                .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "InlineText", package: "InlineStickerLayer"),
+                .product(name: "InlineText", package: "InlineStickerLayer"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "InputTextView", package: "InputTextView"),
                 .product(name: "InstantPageRendering", package: "InstantPageRendering"),

@@ -70,24 +70,25 @@ extension ChatHistoryMediaModeTests {
         let nav = chat.view
         nav.updateNow()
         let ids = ["nav.mentions", "nav.reactions", "nav.pollVotes"]
-        let buttons = try ids.map { try XCTUnwrap(nav.element(id: $0)) }
+        func places() throws -> [CGRect] { try ids.map { try XCTUnwrap(nav.pageRect(id: $0), $0) } }
+        let buttons = try places()
         func planned() -> [CGPoint] {
             guard case let .record(chrome)? = chat.screenPlan()?["chrome"] else { return [] }
             return (chrome["nav"]?.asList ?? []).map { guard case let .record(button) = $0 else { return .zero }; return CGPoint(x: button.number("x"), y: button.number("y")) }
         }
-        XCTAssertEqual(buttons.map { nav.rect(of: $0).origin }, planned())
-        for button in buttons {
-            nav.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, arguments: [])
-            nav.runtime.perform(action: try XCTUnwrap(button.style.onLongPress), on: button, arguments: [])
-            let r = nav.rect(of: button)
-            XCTAssertTrue(ChatInputRecordingPanel.containsNavigationHit(in: nav, at: CGPoint(x: r.midX, y: r.midY)) && button.style.accessibilityRole == "button")
+        XCTAssertEqual(buttons.map(\.origin), planned())
+        for r in buttons {
+            let middle = CGPoint(x: r.midX, y: r.midY)
+            window.click(nav, at: middle)
+            window.press(nav, at: middle, for: 0.8)
+            XCTAssertTrue(ChatInputRecordingPanel.containsNavigationHit(in: nav, at: middle))
         }
         XCTAssertFalse(ChatInputRecordingPanel.containsNavigationHit(in: nav, at: CGPoint(x: 10, y: 150)))
         func heard(_ point: CGPoint, by view: LoomPlatformView) -> AnyObject? {
             view.accessibilityHitTest(window.convertPoint(toScreen: nav.convert(point, to: nil))) as AnyObject?
         }
         #if canImport(AppKit)
-        for r in buttons.map({ nav.rect(of: $0) }) {
+        for r in buttons {
             XCTAssertEqual((heard(CGPoint(x: r.midX, y: r.midY), by: nav) as? NSAccessibilityProtocol)?.accessibilityRole(), .button)
         }
         #endif
@@ -100,9 +101,10 @@ extension ChatHistoryMediaModeTests {
         for size in [NSSize(width: 420, height: 380), NSSize(width: 560, height: 460), size] {
             interaction.update { size.width == 420 ? $0.withSelectionState() : $0.withoutSelectionState() }
             chat.view.setFrameSize(size); chat.view.needsLayout = true; chat.view.layoutSubtreeIfNeeded(); nav.updateNow()
-            XCTAssertEqual(buttons.map { nav.rect(of: $0).origin }, planned())
+            let buttons = try places()
+            XCTAssertEqual(buttons.map(\.origin), planned())
             XCTAssertEqual(chat.history.contentInsets.top, chat.screenPlan()?.number("content"))
-            for r in buttons.map({ nav.rect(of: $0) }) {
+            for r in buttons {
                 XCTAssertTrue(ChatInputRecordingPanel.isNavigationHit(in: window, at: nav.convert(NSPoint(x: r.midX, y: r.midY), to: nil)))
             }
         }
@@ -111,10 +113,10 @@ extension ChatHistoryMediaModeTests {
         chat.show(unread: .init(messages: 5, mentions: 2, reactions: 4, pollVotes: 6))
         nav.updateNow()
         XCTAssertTrue(chat.isPlaced, "new buttons over the chat are not a new layout of the chat")
-        for (id, button) in zip(ids, buttons) { XCTAssertTrue(nav.element(id: id) === button) }
+        XCTAssertEqual(try places().count, ids.count)
         chat.show(unread: .init())
         nav.updateNow()
-        for id in ids { XCTAssertNil(nav.element(id: id)) }
+        for id in ids { XCTAssertNil(nav.pageRect(id: id)) }
     }
 
     func testForumSidebarAndMenuButtonsReachTheChat() throws {
@@ -130,15 +132,15 @@ extension ChatHistoryMediaModeTests {
             chat.updateMonoforumState(state: .vertical, items: [], threadId: nil, sidebarMode: sidebar, inherited: inherited, available: true, animated: false)
         }
         func tap(_ id: String) throws {
-            let button = try XCTUnwrap(chat.view.element(id: id), id)
-            chat.view.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, arguments: [])
+            let button = try XCTUnwrap(chat.view.pageRect(id: id), id)
+            window.click(chat.view, at: CGPoint(x: button.midX, y: button.midY))
         }
-        XCTAssertTrue(chat.view.element(id: "cluster|forum") == nil && !update(sidebar: true))
+        XCTAssertTrue(chat.view.pageRect(id: "cluster|forum") == nil && !update(sidebar: true))
         XCTAssertTrue(chat.bubblesView.showsForumSidebarButton && !chat.forumSidebarOpen)
         try tap("cluster|forum"); XCTAssertTrue(chat.forumSidebarOpen)
         try tap("cluster|forum"); XCTAssertFalse(chat.forumSidebarOpen)
         XCTAssertTrue(update(sidebar: true, inherited: true) && chat.forumSidebarOpen)
-        XCTAssertTrue(!update(sidebar: false) && !chat.forumSidebarOpen && !chat.bubblesView.showsForumSidebarButton && chat.view.element(id: "cluster|forum") == nil)
+        XCTAssertTrue(!update(sidebar: false) && !chat.forumSidebarOpen && !chat.bubblesView.showsForumSidebarButton && chat.view.pageRect(id: "cluster|forum") == nil)
         XCTAssertEqual(opened, [true, false, true, false])
         try tap("cluster|menu"); XCTAssertEqual(menus, 1)
         page.pageSession = ForumSidebarSession(context: context, page: page, directory: true)
@@ -178,7 +180,7 @@ extension ChatHistoryMediaModeTests {
             chat.updateLayout()
         }
         func keys() -> [String] {
-            guard case let .record(stack)? = chat.view.runtime.value(of: "stack") else { return [] }
+            guard case let .record(stack)? = chat.view.value(of: "stack") else { return [] }
             return (stack["slots"]?.asList ?? []).compactMap { guard case let .record(slot) = $0 else { return nil }; return slot["key"]?.asString }
         }
         var state = ChatHeaderState(main: .addContact(block: false, autoArchived: false))
@@ -238,7 +240,7 @@ extension ChatHistoryMediaModeTests {
                 $0.removePaidMessageFeeData = .init(peer: payer, amount: StarsAmount(value: stars, nanos: 0))
             } }
             chat.updateHeader(interaction.presentation, false)
-            guard case let .record(parts)? = chat.view.runtime.value(of: "parts") else { return [:] }
+            guard case let .record(parts)? = chat.view.value(of: "parts") else { return [:] }
             let panels = parts.values.compactMap { value -> LoomRecord? in
                 guard case let .record(panel) = value, panel["targetId"] != nil else { return nil }
                 return panel

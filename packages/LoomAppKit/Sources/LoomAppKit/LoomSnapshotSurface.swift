@@ -3,8 +3,7 @@ import Metal
 import PlatformMac
 
 public final class LoomSnapshotPipeline {
-    public static func blended(library: MTLLibrary, vertex: String, fragment: String,
-                               destinationAlpha: MTLBlendFactor = .oneMinusSourceAlpha) -> MTLRenderPipelineState? {
+    public static func blended(library: MTLLibrary, vertex: String, fragment: String) -> MTLRenderPipelineState? {
         guard let vertices = library.makeFunction(name: vertex), let fragments = library.makeFunction(name: fragment) else { return nil }
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = vertices
@@ -15,7 +14,7 @@ public final class LoomSnapshotPipeline {
         color.sourceRGBBlendFactor = .one
         color.sourceAlphaBlendFactor = .one
         color.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        color.destinationAlphaBlendFactor = destinationAlpha
+        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         return try? library.device.makeRenderPipelineState(descriptor: descriptor)
     }
 }

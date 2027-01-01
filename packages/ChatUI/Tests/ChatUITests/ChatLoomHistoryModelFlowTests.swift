@@ -27,7 +27,7 @@ final class FlowRow: HostedRowItem {
 private final class FlowSurface: ChatHistoryTestSurface {
     var presented: [[AnyHashable]] = [], motionDepth = 0, animations: [(distance: CGFloat, from: CGFloat?)] = []
     var distancesBeforeAnimations: [CGFloat] = [], animationDurations: [Double] = [], completesScrollAnimations = true
-    var holds: [(id: AnyHashable, top: CGFloat)] = [], measured: [CGFloat] = [], surfaceChanges = 0, reloaded: [AnyHashable] = []
+    var holds: [(id: AnyHashable, top: CGFloat)] = [], measured: [CGFloat] = [], reloaded: [AnyHashable] = []
     var log: [String] = [], playedFocus: [(id: AnyHashable, text: String?, range: NSRange?)] = []
     var playsFocus = false, morphSignals: [Set<AnyHashable>] = []
 
@@ -56,7 +56,6 @@ private final class FlowSurface: ChatHistoryTestSurface {
         motionDepth -= 1; super.surfaceEndMotion(motion, items: items, range: range); log.append(motion.isEmpty ? "end" : "end+motion")
     }
     override func surfaceReload(_ item: HostedRowItem) { reloaded.append(item.stableId) }
-    override func surfaceDidChange() { surfaceChanges += 1 }
     override func surfaceDidMeasure(width: CGFloat) { measured.append(width) }
     override func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool {
         guard playsFocus else { return false }; playedFocus.append((item.stableId, text, range)); return true
@@ -278,13 +277,14 @@ final class ChatLoomHistoryModelFlowTests: ChatUITestCase {
     }
 
     func testScrollCoalescingListenersWidthRemeasureAccessibilityAndInstantGeometry() {
-        let (model, surface) = makeModel(rows: 40), count = surface.surfaceChanges
+        let (model, surface) = makeModel(rows: 40); var changes = 0; drainMainQueue()
+        let changed = TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { _ in changes += 1 }); model.addScroll(listener: changed)
         surface.userScroll(toDistance: 10); XCTAssertEqual(model.twidgetViewport.minY, 10)
         var offsets: [CGFloat] = []
         let obs = model.twidgetViewportChanges.start(next: { _ in offsets.append(model.twidgetViewport.minY) })
         surface.userScroll(toDistance: 30); obs.dispose()
-        XCTAssertTrue(offsets == [30] && model.clipBounds.minY == 30 && surface.surfaceChanges == count)
-        drainMainQueue(); XCTAssertEqual(surface.surfaceChanges, count + 1)
+        XCTAssertTrue(offsets == [30] && model.clipBounds.minY == 30 && changes == 0)
+        drainMainQueue(); XCTAssertEqual(changes, 1); model.removeScroll(listener: changed)
 
         var always = 0, ranged = 0
         model.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false, { _ in always += 1 }))

@@ -17,7 +17,7 @@ public enum UnreadSearchBadge: Equatable {
     case unmuted(Int32)
 }
 
-func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountContextProtocol, target: SearchControllerTarget, initialSize: NSSize) -> ChatListMessageRowItem? {
+func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountContextProtocol, target: SearchControllerTarget) -> ChatListMessageRowItem? {
     let message = ref.message
     let (peer, savedSource) = searchMessagePeer(message, target: target, accountPeerId: context.peerId)
     let mode: ChatListRowItem.Mode
@@ -32,8 +32,7 @@ func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountC
         id = .chatList(message.id.peerId)
         mode = .chat
     }
-    let titleMode: ChatListRowItem.TitleMode = target.isForum ? .normal : .forumInfo
-    return ChatListMessageRowItem(initialSize, context: context, message: message, id: id, renderedPeer: peer, readState: ref.readState, mode: mode, titleMode: titleMode)
+    return ChatListMessageRowItem(context: context, message: message, id: id, renderedPeer: peer, readState: ref.readState, mode: mode)
 }
 
 private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContextProtocol, report: @escaping ((@escaping () -> Void) -> Disposable) -> Void, removeAd: @escaping (AdPeer, Bool) -> Void) -> ChatListRowMenu {
@@ -366,8 +365,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         loomSearch.menuView?.revealWhenReady(id: placement.key, flash: false)
     }
 
-    private func messageRow(_ key: String, payload: ChatListSearchPayload, size: NSSize? = nil) -> ChatListMessageRowItem? {
-        payload.messagesByKey[key].flatMap { makeSearchMessageRow($0, context: context, target: target, initialSize: size ?? screen?.atomicSize.with { $0 } ?? .zero) }
+    private func messageRow(_ key: String, payload: ChatListSearchPayload) -> ChatListMessageRowItem? {
+        payload.messagesByKey[key].flatMap { makeSearchMessageRow($0, context: context, target: target) }
     }
 
     private func searchPeerRowMenu(peer: EngineRawPeer, chatPeerId: EnginePeer.Id? = nil, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<ChatListRowMenu?, NoError> {
@@ -442,9 +441,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
         case "miniApp":
             if row.kind == "message" {
-                if let item = messageRow(key, payload: payload, size: .zero), item.miniAppCaption != nil {
-                    item.openWebApp()
-                }
+                messageRow(key, payload: payload)?.openWebApp()
             } else if let peer = loomSearch.peerForKey(key), peer.botInfo?.flags.contains(.hasWebApp) == true {
                 AppActions.perform(.featureOpenMainMiniApp, context, .init(peer))
                 _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()

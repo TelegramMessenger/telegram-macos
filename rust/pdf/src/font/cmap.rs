@@ -51,7 +51,7 @@ fn number(value: &Object<'_>) -> Option<i64> {
 
 fn units(value: &Object<'_>) -> Option<Box<[u16]>> {
     if let Some(name) = value.name() {
-        return Some(GLYPHS.scalar(name)?.encode_utf16(&mut [0; 2]).to_vec().into_boxed_slice());
+        return Some(GLYPHS.text(name)?.encode_utf16().collect());
     }
     match value.string()? {
         [byte] => Some(Box::new([u16::from(*byte)])),
@@ -219,6 +219,15 @@ impl CharacterMap {
             size = self.spaces.iter().map(|s| s.size).min().unwrap_or(2);
         }
         size = size.min(bytes.len());
+        if self.is_unicode
+            && self.spaces.is_empty()
+            && let [high @ 0xd8..=0xdb, h, low @ 0xdc..=0xdf, l, ..] = *bytes
+        {
+            let scalar =
+                0x10000 + ((u32::from(high) & 3) << 18 | u32::from(h) << 10 | (u32::from(low) & 3) << 8 | u32::from(l));
+            *at += 4;
+            return Some((i64::from(scalar), 4));
+        }
         *at += size;
         Some((bytes[..size].iter().fold(0, |code, &b| code << 8 | i64::from(b)), size))
     }

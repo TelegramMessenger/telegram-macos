@@ -21,25 +21,24 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     private var scrollGeneration = 0
     let motion = LoomRowMotion(policy: .chatHistory)
     private var quiet = 0
-    private var documentFrame: NSRect = .zero
     private var lastViewportSize: NSSize
     var motionChanged: ((Bool) -> Void)?
-    private var appliedScrollObserver: Int?
     private let metricsDisposable = MetaDisposable()
 
     init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init(measures: true)) {
         let frame = model.viewportFrame
         guard let list = ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: bubbleShape, drawnOptions: drawnOptions) else { return nil }
-        let viewport = list.view
+        let viewport = list.root
         self.list = list
         self.model = model
         self.drawnWidth = .init(points: frame.width, epoch: 0, isSettled: true)
         self.lastViewportSize = frame.size
         viewport.autoresizingMask = []
         model.attachViewport(viewport)
-        viewport.addLiveScrollObserver { [weak self] _, started in
-            self?.model.surfaceLiveScroll(started: started)
-            self?.motionChanged?(started)
+        list.onLiveScroll = { [weak self] started in
+            guard let self, !started || list.root.shownScroll(in: list.scope)?.touched == true else { return }
+            self.model.surfaceLiveScroll(started: started)
+            self.motionChanged?(started)
         }
         list.onScroll = { [weak self] in
             guard let self, self.quiet == 0 else { return }
@@ -49,10 +48,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             guard let self else { return false }
             self.republishMeasuredRows()
             return true
-        }
-        appliedScrollObserver = viewport.addScrollObserver { [weak self] _ in
-            guard let self else { return }
-            self.model.surfaceDidApplyScroll(withinRows: self.surfaceView.scrollAppliedWithinListWindow)
         }
         model.surface = self
         metricsDisposable.set((ChatHistoryMetrics.changes |> deliverOnMainQueue).start(next: { [weak self] in
@@ -65,14 +60,13 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     deinit {
         metricsDisposable.dispose()
         list.interaction.native?.historyDetached()
-        if let appliedScrollObserver { surfaceView.removeScrollObserver(appliedScrollObserver) }
         if model.surface === self {
             model.surface = nil
         }
-        list.view.removeFromSuperview()
+        list.root.removeFromSuperview()
     }
 
-    var surfaceView: LoomView { list.view }
+    var surfaceView: any LoomPageView { list.root }
 
     var surfaceSyncsWidthLayout: Bool { true }
 
@@ -81,46 +75,41 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     }
 
     func holdContent(_ motion: Value?, while resize: () -> Void) {
-        let top = surfaceContentTop, height = list.view.frame.height
+        let top = surfaceContentTop, height = surfaceView.frame.height
         resize()
-        guard case let .record(slide)? = motion, let duration = slide["duration"]?.asFiniteDouble, list.view.frame.height != height, let top, let next = surfaceContentTop else { return }
-        list.view.slideViewport(by: top - next, duration: duration, timing: .curve(slide["curve"]?.asString.flatMap(PlatformCurve.init) ?? .easeOut))
+        guard case let .record(slide)? = motion, let duration = slide["duration"]?.asFiniteDouble, surfaceView.frame.height != height, let top, let next = surfaceContentTop else { return }
+        surfaceView.slideViewport(by: top - next, duration: duration, timing: .curve(slide["curve"]?.asString.flatMap(PlatformCurve.init) ?? .easeOut))
     }
 
-    private var mountedScrollDocument: PlatformHost? {
-        list.scrollElement.flatMap { surfaceView.mountedMediaDocument(for: $0) }
-    }
-
-    var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? {
-        mountedScrollDocument.map { ChatHistoryDocumentCoordinates(container: $0, documentFrame: documentFrame) }
-    }
+    private var scroll: (any LoomScrollMetrics)? { surfaceView.scrollView(list.scope) }
 
     var surfaceContentTop: CGFloat? {
-        guard let scroll = list.scrollElement else { return nil }
+        guard let scroll, let shown = surfaceView.shownScroll(in: list.scope) else { return nil }
         if list.order.count == model.count, abs(model.listHeight + list.insets.top + list.insets.bottom - scroll.contentSize.height) > 0.5,
-           let row = surfaceView.scrollPosition(of: scroll), case let .int(key) = row.key, let item = list.item(for: key) {
+           let row = surfaceView.rowPosition(in: list.scope), case let .int(key) = row.key, let item = list.item(for: key) {
             return row.offset + model.rectOf(item: item).maxY - model.listHeight
         }
-        return scroll.contentLead + list.insets.top - surfaceView.restingScrollOffset(of: scroll)
+        return scroll.contentLead + list.insets.top - shown.rest
     }
 
     var surfaceDistance: CGFloat? {
-        surfaceContentTop.map { model.listHeight + model.contentInsets.bottom - model.frame.height + $0 }
+        surfaceContentTop.map { model.listHeight + list.insets.bottom - model.frame.height + $0 }
     }
 
     var surfaceScrollLag: CGFloat {
-        list.scrollElement.map { surfaceView.restingScrollOffset(of: $0) - $0.scrollOffset.y } ?? 0
+        guard let scroll, let shown = surfaceView.shownScroll(in: list.scope) else { return 0 }
+        return shown.rest - scroll.scrollOffset.y
     }
 
-    private func scrollPosition(_ row: ChatHistoryRowPosition) -> LoomView.LoomScrollPosition {
+    private func scrollPosition(_ row: ChatHistoryRowPosition) -> LoomScrollPosition {
         .init(key: .int(list.key(for: row.item)), offset: row.rowTop)
     }
 
     private func publish(holding hold: ChatHistoryRowPosition?, _ apply: () -> Void) {
         quiet += 1
-        if let hold { surfaceView.setScrollPosition(scrollPosition(hold), updateImmediately: false) }
+        if let hold { surfaceView.holdRows(in: list.scope, at: scrollPosition(hold), updatesNow: false) }
         apply()
-        if hold != nil { surfaceView.setScrollPosition(nil) }
+        if hold != nil { surfaceView.holdRows(in: list.scope, at: nil) }
         quiet -= 1
     }
 
@@ -131,73 +120,66 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             list.set(newestFirst: items, animated: false, drawnWidth: drawnWidth, inserted: inserted, morphing: morphing)
         }
         #if DEBUG
-        if ChatHistoryTrace.enabled, let hold, let scroll = list.scrollElement {
-            ChatHistoryTrace.log("loom.present held=\(scrollPosition(hold)) offset=\(scroll.scrollOffset.y) visual=\(surfaceView.visualScrollOffset(of: scroll).y) max=\(scroll.maxScrollOffset)")
+        if ChatHistoryTrace.enabled, let hold, let scroll {
+            ChatHistoryTrace.log("loom.present held=\(scrollPosition(hold)) offset=\(scroll.scrollOffset.y) visual=\(surfaceView.shownScroll(in: list.scope)?.offset ?? 0) max=\(scroll.maxScrollOffset)")
         }
         #endif
         scheduleDrawnRefresh()
-        calibrateDocumentFrame()
         pins.update()
     }
 
     func surfaceShow(distance: CGFloat, position: ChatHistoryRowPosition? = nil) {
-        guard let scroll = list.scrollElement else { return }
+        guard let scroll else { return }
         let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
         let moving = hasActiveScrollGlide
         guard position != nil || moving || abs(target - scroll.scrollOffset.y) > 0.01 else { return }
         ChatHistoryTrace.log("loom.show target=\(target) from=\(scroll.scrollOffset.y) moving=\(moving)")
+        if moving { scrollGeneration &+= 1 }
         quiet += 1
-        if moving {
-            scrollGeneration &+= 1
-            surfaceView.scrollByUser(scroll, by: 0)
-        }
-        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: false)
+        if moving { surfaceView.stopScroll(in: list.scope) }
+        surfaceView.jumpRows(in: list.scope, to: target, position: position.map(scrollPosition), duration: 0)
         quiet -= 1
-        surfaceDidChange()
     }
 
     func surfaceAnimate(distance: CGFloat, position: ChatHistoryRowPosition? = nil, from start: CGFloat?, duration: Double, timing: PlatformCurve, completion: @escaping (Bool) -> Void) {
-        guard let scroll = list.scrollElement else { return completion(false) }
+        guard let limit = scroll?.maxScrollOffset else { return completion(false) }
         scrollGeneration &+= 1
         let generation = scrollGeneration
         if let start {
             quiet += 1
-            surfaceView.scroll(scroll, toOffset: scroll.maxScrollOffset - start, animated: false)
+            surfaceView.jumpRows(in: list.scope, to: limit - start, duration: 0)
             quiet -= 1
         }
+        guard let scroll else { return completion(false) }
         let target = scroll.clampedScrollOffset(scroll.maxScrollOffset - distance)
         guard duration > 0, position != nil || abs(target - scroll.scrollOffset.y) > 0.5 || hasActiveScrollGlide else {
             surfaceShow(distance: distance, position: position)
             return completion(true)
         }
         ChatHistoryTrace.log("loom.animate target=\(target) from=\(scroll.scrollOffset.y) duration=\(duration)")
-        surfaceView.scroll(scroll, toOffset: target, position: position.map(scrollPosition), animated: true, duration: duration, timing: .curve(timing)) { [weak self] landed in
+        surfaceView.jumpRows(in: list.scope, to: target, position: position.map(scrollPosition), duration: duration, timing: .curve(timing)) { [weak self] landed in
             completion(self?.scrollGeneration == generation && landed)
         }
     }
 
-    var hasActiveScrollGlide: Bool {
-        list.scrollElement.flatMap { surfaceView.scrollFlight(of: $0) } != nil
-    }
+    var hasActiveScrollGlide: Bool { surfaceView.shownScroll(in: list.scope)?.jumps == true }
 
     func surfaceFreezeScroll() {
-        guard hasActiveScrollGlide, let scroll = list.scrollElement else { return }
-        ChatHistoryTrace.log("loom.freeze at=\(surfaceView.visualScrollOffset(of: scroll).y) model=\(scroll.scrollOffset.y)")
+        guard hasActiveScrollGlide, let scroll else { return }
+        ChatHistoryTrace.log("loom.freeze model=\(scroll.scrollOffset.y)")
         scrollGeneration &+= 1
         quiet += 1
-        surfaceView.scrollByUser(scroll, by: 0)
+        surfaceView.stopScroll(in: list.scope)
         quiet -= 1
-        surfaceDidChange()
     }
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
         pins.hold(animated: range.length > 0)
-        motion.begin(view: list.view, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
+        motion.begin(view: surfaceView, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
     }
 
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {
-        self.motion.end(motion, view: list.view, rows: { rows(items, in: range) })
-        calibrateDocumentFrame()
+        self.motion.end(motion, view: surfaceView, rows: { rows(items, in: range) })
         pins.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
     }
 
@@ -240,8 +222,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
             scheduleDrawnRefresh()
             pins.update()
         }
-        guard changed else { return }
-        surfaceDidChange()
     }
 
     func surfaceReload(_ item: HostedRowItem) {
@@ -251,14 +231,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     func surfaceReload(items: [HostedRowItem]) {
         list.reload(items: items)
     }
-
-    func surfaceDidChange() {
-        calibrateDocumentFrame()
-    }
-
-    var surfaceAppliesScrollUpdates: Bool { list.view.isApplyingScroll }
-
-    var surfaceLayoutGeneration: Int? { list.view.renderPasses }
 
     func surfaceDidMeasure(width: CGFloat) {
         guard model.frame.width == width, drawnWidth.points == width else { return }
@@ -306,7 +278,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         }
         syncRows(measurement: true)
         model.presentClip()
-        surfaceDidChange()
     }
 
     func selectionPresenceChanged() {
@@ -336,17 +307,6 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         pendingDrawnResize || scheduledDrawnRefresh || completedDrawnMeasurement != nil || model.hasPendingMeasurement
     }
 
-    private var documentTopFromGeometry: CGFloat? {
-        guard let rows = historyRows, rows.count > 0 else { return nil }
-        return rows.contentTop(loomRow: rows.loomRow(newest: 0)) + model.rectOf(index: 0).maxY
-    }
-
-    func calibrateDocumentFrame() {
-        guard mountedScrollDocument != nil, let top = documentTopFromGeometry else { return }
-        let size = model.documentSize
-        documentFrame = NSMakeRect(0, top - size.height, size.width, size.height)
-    }
-
     var historyRows: ChatLoomHistoryRows? {
         guard model.mergingTransition == nil, list.order.count == model.count else { return nil }
         return list.historyRows
@@ -354,22 +314,20 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 }
 
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
-    func selectionScroller(for event: PlatformInputEvent) -> LoomView? {
-        let view = list.view
+    func selectionScroller(for event: PlatformInputEvent) -> (any LoomPageView)? {
+        let view = list.root
         guard !event.modifiers.contains(.control), let window = view.hostWindow, (event.hostWindow ?? window) === window,
               window.host(at: event.locationInWindow)?.isWithin(view) == true,
-              let scroll = list.scrollElement else { return nil }
+              let scroll, let frame = view.pageRect(id: list.scope) else { return nil }
         let point = view.convert(event.locationInWindow, from: nil)
-        let frame = view.rect(of: scroll)
         return ChatHistoryScrollerGesture.contains(point, frame: frame, contentHeight: scroll.contentSize.height,
-                                                  showsIndicator: scroll.style.scrollIndicators) ? view : nil
+                                                  showsIndicator: true) ? view : nil
     }
 
     var selectionCoordinates: ChatSelectionCoordinates? {
-        if let document = surfaceDocumentCoordinates { return document }
         let container = model.container
         let height = max(model.documentSize.height, container.bounds.height)
-        let frame = NSMakeRect(0, container.bounds.height + model.clipBounds.minY - height, container.bounds.width, height)
+        let frame = NSMakeRect(0, container.bounds.height + model.clipBounds.minY + surfaceScrollLag - height, container.bounds.width, height)
         return ChatSelectionCoordinates(container: container, documentFrame: frame)
     }
 

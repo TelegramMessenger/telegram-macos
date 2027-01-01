@@ -180,7 +180,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
     init?(key: String, session: PreviewSenderSession, thumbnail: Bool = false) {
         self.thumbnail = thumbnail
         guard let item = session.rowItemsByKey[key] else { return nil }
-        if let single = item as? MediaPreviewRowItem, let host = single.makeContent() {
+        if let single = item as? MediaPreviewRowItem, let host = PreviewSenderChatHooks.shared.makeMediaContentView(single.media, session.context) {
             content = host
             album = nil
             nativeHost = host.view
@@ -204,11 +204,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
         }
         self.key = key
         self.session = session
-        session.registerRowControl(self, forKey: key)
-    }
-
-    deinit {
-        session?.unregisterRowControl(self, forKey: key)
+        session.rowControls[key] = Weak(self)
     }
 
     func apply(item: any PreviewSenderItem) {
@@ -447,12 +443,12 @@ private final class PreviewSenderSession {
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
     private(set) var rowItemsByKey: [String: any PreviewSenderItem] = [:]
-    private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
+    fileprivate var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: (screen: LoomEmbeddedScreen, artwork: FrameSourceRegistration?)?
     private var effectSticker: EmojiFrameRegistration?
     private(set) weak var page: (any LoomPageView)?
     private weak var registeredWindow: HandlerWindow?
-    private weak var hostModal: LoomScreenModal?
+    fileprivate weak var hostModal: LoomScreenModal?
     private var helperAnchor: LoomPresentationHost?
 
     private let urlsAndStateValue = ValuePromise<PreviewSenderAttachments.Request>(ignoreRepeated: true)
@@ -543,10 +539,6 @@ private final class PreviewSenderSession {
         }
     }
 
-    func attach(modal: LoomScreenModal) {
-        self.hostModal = modal
-    }
-
     func handleAppear(modal: LoomScreenModal) {
         if !appearedOnce {
             appearedOnce = true
@@ -589,25 +581,9 @@ private final class PreviewSenderSession {
         ["sourceInvalid", .bool(chat.presentation.isTopicMode && chat.presentation.threadInfo == nil)]
     }
 
-    func registerRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        rowControls[key] = Weak(control)
-    }
-
-    func unregisterRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        if rowControls[key]?.value === control {
-            rowControls.removeValue(forKey: key)
-        }
-    }
-
     lazy var images = LoomChainedImageSource(.prefix("previewRendering:"), fallback: (context as? LoomUIContextProviding)?.loomImages) { [weak self] name, _, _, _, update in
-        update(self?.image(name), false)
-        return nil
-    }
-
-    func image(_ name: String) -> LoomPixelImage? {
-        for case let item as MediaPreviewRowItem in rowItemsByKey.values where item.previewName == name {
-            return item.renderingPreview
-        }
+        let items = self?.rowItemsByKey.values.lazy.compactMap { $0 as? MediaPreviewRowItem }
+        update(items?.first { $0.previewName == name }?.renderingPreview, false)
         return nil
     }
 
@@ -781,19 +757,13 @@ private final class PreviewSenderSession {
 
     private var previewWindowHeight: CGFloat? { (hostModal?.window ?? context.window).contentHost?.frame.height }
 
-    fileprivate func startMediaPipelineIfNeeded() {
-        guard !pipelineStarted else { return }
-        pipelineStarted = true
-        setupMediaPipeline()
-    }
-
-    fileprivate func setupMediaPipeline() {
+    private func setupMediaPipeline() {
         let actionsDisposable = DisposableSet()
         disposable.set(actionsDisposable)
 
         if let appFile {
             let height = policy.singleHeight(windowHeight: previewWindowHeight, composerHeight: composerHeight)
-            let item = MediaPreviewRowItem(CGSize(width: 320, height: 300), media: .file(appFile), context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: height)
+            let item = MediaPreviewRowItem(CGSize(width: 320, height: 300), media: .file(appFile), isSpoiler: false, payAmount: nil, maxSingleHeight: height)
             let entry = PreviewSenderRowEntry(key: "appFile", item: item)
             rowEntries = [entry]
             rowItemsByKey = [entry.key: item]
@@ -909,7 +879,7 @@ private final class PreviewSenderSession {
         switch plan.kind {
         case .archive:
             if !plan.parts.isEmpty, let media = shown.first {
-                let item = MediaPreviewRowItem(initialSize, media: media, context: context, isSpoiler: false, payAmount: nil, maxSingleHeight: plan.maxHeight, delete: {})
+                let item = MediaPreviewRowItem(initialSize, media: media, isSpoiler: false, payAmount: nil, maxSingleHeight: plan.maxHeight, deletable: true)
                 nextEntries.append(PreviewSenderRowEntry(key: "archive", item: item))
             }
         case .album, .single:
@@ -917,13 +887,11 @@ private final class PreviewSenderSession {
                 let url = mediaState.urls[index], media = shown[index]
                 let hidden = canHideAttachments && state.canHaveSpoiler(media) && state.isSpoiler(url)
                 let item = MediaPreviewRowItem(
-                    size, media: media, context: context, isSpoiler: hidden || (grouped && state.payAmount != nil),
+                    size, media: media, isSpoiler: hidden || (grouped && state.payAmount != nil),
                     payAmount: grouped ? nil : state.payAmount,
                     renderingPreview: grouped || plan.showsRenderingPreview ? mediaState.renderingPreviews[url] : nil,
                     maxSingleHeight: grouped ? nil : plan.maxHeight,
-                    edit: { [weak self] in self?.runEditor(url, paint: false) },
-                    paint: { [weak self] in self?.runEditor(url, paint: true) },
-                    delete: { [weak self] in self?.deleteUrl(url) }
+                    url: url, deletable: true
                 )
                 return (attachmentEdits.key(url), item)
             }
@@ -1286,11 +1254,6 @@ private final class PreviewSenderSession {
         guard let edit = attachmentEdits.begin(for: url, urls: _urls), edit.apply() else { return }
         editorDisposable.set(nil)
         if updateCustomPreview(url.path, nil) { analyticsMediaJourney?.step(.removeCover) }
-    }
-
-    func openPrimaryEditor() {
-        guard let url = _urls.first else { return }
-        runEditor(url, paint: false)
     }
 
     private func runEditor(_ url: URL, paint: Bool) {
@@ -2089,14 +2052,14 @@ private final class PreviewSenderSession {
                 guard let self, self.acceptsDrop, !urls.isEmpty else { return }
                 self.insertAdditionUrls(urls, route: .addDrop)
             }
-        case let .editAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.edit()
-        case let .paintAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.paint()
-        case let .deleteAttachment(key): (rowItemsByKey[key] as? MediaPreviewRowItem)?.delete?()
+        case let .editAttachment(key): if let url = (rowItemsByKey[key] as? MediaPreviewRowItem)?.url { runEditor(url, paint: false) }
+        case let .paintAttachment(key): if let url = (rowItemsByKey[key] as? MediaPreviewRowItem)?.url { runEditor(url, paint: true) }
+        case let .deleteAttachment(key): if let url = (rowItemsByKey[key] as? MediaPreviewRowItem)?.url { deleteUrl(url) }
         case let .positionCaption(above): updateInteractiveState { $0.captionAbove = above }
         case .priceAttachments: togglePaid()
         case .editVideoCover: editVideoCover()
         case .removeVideoCover: removeVideoCover()
-        case .editFirstAttachment: openPrimaryEditor()
+        case .editFirstAttachment: if let url = _urls.first { runEditor(url, paint: false) }
         case let .moveAttachment(from, to):
             guard let fromIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == from }),
                   let toIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == to }) else { return }
@@ -2126,6 +2089,10 @@ private final class PreviewSenderSession {
     }
 
     func observeDraft(_ call: LoomCall, _ emit: @escaping (Value) -> Void) -> () -> Void {
+        if !pipelineStarted {
+            pipelineStarted = true
+            setupMediaPipeline()
+        }
         if let view = call.ownerScreen?.platformView { attachPage(view) }
         stateUpdate = emit
         publishStateIfReady()
@@ -2247,7 +2214,6 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
 
     public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard request.operation == .attachmentDraft else { return {} }
-        session.startMediaPipelineIfNeeded()
         return session.observeDraft(call, update)
     }
 
@@ -2290,7 +2256,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         }
         (screen.analyticsContext, modal.analyticsContext) = (session.analyticsContext, session.analyticsContext)
         modal.onAppear = { [weak session] in session?.handleAppear(modal: $0) }
-        session.attach(modal: modal)
+        session.hostModal = modal
     }
 
     public func close() { session.cleanup() }

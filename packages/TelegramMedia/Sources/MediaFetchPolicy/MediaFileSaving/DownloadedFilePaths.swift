@@ -3,6 +3,7 @@ import TelegramMediaImages
 import Foundation
 import FoundationUtils
 import TelegramCore
+import TelegramRust
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
@@ -72,26 +73,22 @@ private struct StagedDownload {
     }
 }
 
-private func pathNames(_ url: URL) -> [String] {
-    #if os(Windows)
-    return url.pathComponents.map { $0.lowercased() }
-    #else
-    return url.pathComponents
-    #endif
-}
-
 func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
     let manager = FileManager.default
-    guard !folder.isEmpty, !home.isEmpty, !manager.fileExists(atPath: folder) else { return }
-    let names = pathNames(URL(fileURLWithPath: folder))
-    guard !names.contains("..") else { return }
-    let isStandard = names == pathNames(URL(fileURLWithPath: standard))
-    let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
-        let parent = path.nsstring.deletingLastPathComponent
-        return isStandard && parent != path ? parent : nil
-    }
-    func components(_ path: String) -> [String] { pathNames(URL(fileURLWithPath: path).followingLinks) }
-    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
+    guard !manager.fileExists(atPath: folder) else { return }
+    var input: [UInt8] = [0]
+    input.append(counted: folder.utf8)
+    input.append(counted: standard.utf8)
+    input.append(counted: home.utf8)
+    guard let out = telegram_export_text_name(11, input, input.count).bytes else { return }
+    var reader = TelegramRustReader(out)
+    guard reader.u8() == 1, let isStandard = reader.u8().map({ $0 == 1 }), let count = reader.count() else { return }
+    let parents = (0 ..< count).compactMap { _ in reader.string() }
+    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }) else { return }
+    var check: [UInt8] = [1]
+    check.append(counted: URL(fileURLWithPath: parent).followingLinks.path.utf8)
+    check.append(counted: URL(fileURLWithPath: home).followingLinks.path.utf8)
+    guard telegram_export_text_name(11, check, check.count).bytes?.first == 1 else { return }
     try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
 }
 

@@ -32,7 +32,7 @@ public final class GalleryRecognition {
     private let images = LoomPickedImages(limit: 1)
     private let screen: LoomEmbeddedScreen
 
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
 
     public init?(environment: LoomUIEnvironment, engine: TelegramEngine?, photo: Signal<Photo, NoError>, magnify: Signal<CGFloat, NoError>, isVisible: Signal<Bool, NoError>, loaded: Signal<Void, NoError>,
                  allowsTranslation: @escaping (String) -> Bool, translate: @escaping (String, String, [MessageTextEntity]) -> Signal<Translation?, TranslationError>) {
@@ -211,7 +211,7 @@ public final class GalleryRecognition {
     }
     
     public func hitsControl(at windowPoint: CGPoint) -> Bool {
-        return screen.view.interactiveElement(at: screen.view.convert(windowPoint, from: nil)) != nil
+        return view.interactiveRegion(at: view.convert(windowPoint, from: nil)) != nil
     }
 
     public var hasRecognition: Bool {

@@ -90,8 +90,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
         self.view.preventsCapture = preventsCapture
         self.player = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(appliesContentFilter: false),
-            source: .custom(self.playerSource),
-            video: true,
+            source: self.playerSource,
             enableSound: true,
             baseRate: baseRate,
             volume: volume,

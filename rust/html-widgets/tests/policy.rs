@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 use telegram_html_widgets::{
-    Fallback, conversation::Conversation, feed::PrepareBudget, files::*, heights::*, links::*, markup, multiplayer::*,
-    policy, recovery::*, stops, values::*, wheel::*,
+    Fallback, feed::PrepareBudget, files::*, heights::*, links::*, markup, policy, recovery::*, stops, values::*, wheel::*,
 };
 
 #[test]
@@ -25,17 +24,9 @@ fn links_and_body() {
     assert_eq!(content(" \0HTTPS://a.com\n"), Ok(Some("HTTPS://a.com")));
     assert_eq!(content("https:x\ny"), Ok(None));
     assert_eq!(chat("chat:a?k=%zz"), Err(Fallback::UrlComponents));
-    let game = Game::parse("https://x/watch/g?key=abcdefghijklmnopqrstuvwx%26x%3D1%20y", "x", false).unwrap().unwrap();
-    assert_eq!(game.path(), "api/games/g/view?key=abcdefghijklmnopqrstuvwx%26x%3D1%20y");
     assert_eq!(markup::escape("a<&>\r\n"), "a&lt;&amp;&gt;\r<br>");
     assert_eq!(markup::wrap("x", true, false, &["b"]).unwrap(), "<!doctype html><body class=\"lc-dark lc-in on-b\">x");
     assert_eq!(stops::needs_script("عربي"), Err(Fallback::SwiftText));
-    let c = Conversation::parse("--- a bare\r\nx\r\ny\r\n@on z\n---\nx\n@on z").unwrap();
-    assert_eq!(c.messages[0].html, "x\n\ny");
-    assert!(c.actions["z"].is_empty());
-    assert_eq!(player_name(" \n "), Ok("Player"));
-    assert_eq!(player_name(" 👩‍👩‍👦 "), Ok("👩‍👩‍👦"));
-    assert_eq!(player_name("aaaaaaaaaaaaaaaaaaaaaaa🏰"), Err(Fallback::SwiftText));
 }
 
 #[test]
@@ -61,16 +52,7 @@ fn flush_and_forget() {
 }
 
 #[test]
-fn pending_actions_and_restarts() {
-    let mut c = Connection::default();
-    let _ = c.receive(Reply::State);
-    assert_eq!(c.send(1, "raid", 1), Some("attack"));
-    assert_eq!(c.send(2, "reset", 2), Some("rematch"));
-    let _ = c.receive(Reply::Error(Some(2)));
-    c.failed(Failure::Load, 0.);
-    assert!(c.connected() && !c.can_retry(3.));
-    c.reset();
-    assert_eq!(c.receive(Reply::State).count(), 0);
+fn restarts() {
     let mut r = Recovery::default();
     for _ in 0..3 {
         assert_eq!(r.step(Some(stops::ENDED), false, false, 0.), Step::Restart)

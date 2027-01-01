@@ -235,7 +235,6 @@ extension ChatHeaderTitleLoomView {
 
     func installParts() {
         guard let view = document?.view else { return }
-        view.inactivePauseRootId = documentKey.isEmpty ? "activities" : documentKey + "|activities"
         view.pausesWhenInactive = true
     }
 
@@ -301,7 +300,7 @@ extension ChatHeaderTitleLoomView {
     }
 
     var avatarInteractionView: LoomHost? {
-        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey), capturesSnapshot: drawsAvatar)
+        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey))
     }
 
     var avatarImageInteractionView: LoomHost? {

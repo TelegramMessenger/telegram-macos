@@ -34,18 +34,7 @@ public enum ChatReactionPicker {
     case messageEffects
 }
 
-public enum ChatHistoryForwardResult {
-    case draftPrepared
-    case destinationReady
-    case accepted
-    case partiallyAccepted
-    case rejected
-    case acceptanceUnknown
-    case sourceUnavailable
-    case targetUnavailable
-    case restricted
-    case completionUnknown
-}
+public typealias ChatHistoryForwardResult = AnalyticsFlows.ChatQuickForward.Result
 
 public protocol ChatHistoryForwardMessagesObject: AnyObject {
     func possibilityPerformTo(_ peer: EngineRawPeer) -> Bool

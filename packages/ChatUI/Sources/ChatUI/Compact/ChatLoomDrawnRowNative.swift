@@ -554,10 +554,10 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func scalePress(_ element: Element, key: Int, root: any LoomPageView) {
-        if let root = root as? LoomView, root.pressScale(element, on: true) {
+        if root.pressRow(element, on: true) {
             scaledPresses.append((key, element))
             #if os(macOS) && !LOOM_PORTABLE
-            if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(for: element) {
+            if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(id: element.style.id) {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
                 highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
@@ -587,7 +587,7 @@ final class ChatLoomDrawnRowNative {
         richButtonRelease?()
         richButtonRelease = nil
         for press in scaledPresses {
-            (host?.drawnRoot as? LoomView)?.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
+            host?.drawnRoot?.pressRow(shown(press.element, key: press.key) ?? press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -602,7 +602,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func shown(_ element: Element, key: Int) -> Element? {
-        element.style.id.isEmpty ? ((host?.drawnRoot as? LoomView)?.isRendered(element) == true ? element : nil) : host?.realizedRowPart(key: key, id: element.style.id)
+        element.style.id.isEmpty ? element : host?.realizedRowPart(key: key, id: element.style.id)
     }
 
     private func cancelHeldPress() {

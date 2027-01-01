@@ -23,3 +23,9 @@ fn a_parenthesis_inside_quotes_does_not_carry_the_string_on() {
         assert!(strings(&code).iter().all(|string| !string.contains('\n')), "{code} {:?}", strings(&code));
     }
 }
+
+#[test]
+fn brackets_inside_a_quoted_argument_do_not_turn_the_next_lines_into_a_string() {
+    let code = "A=$(python3 -c \"print(max(0, round(1, 2)))\")\nB=$(python3 -c \"print(round(3))\")\ntool -i \"$A\" -t done\n";
+    assert!(strings(code).iter().all(|string| !string.contains('\n') && !string.contains("done")), "{:?}", strings(code));
+}

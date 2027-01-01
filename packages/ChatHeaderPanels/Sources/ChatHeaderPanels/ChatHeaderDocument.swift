@@ -12,7 +12,7 @@ public final class ChatHeaderDocumentView {
     static let barKeys: Set<String> = ["back", "cluster", "title"]
     static let retireDelay: Double = 0.3
 
-    public let view: LoomView
+    public let view: any LoomPageView
     private let parts = ChatHeaderDocumentParts()
     private var retiringParts: Set<String> = []
     private var skinObserver: Any?
@@ -27,8 +27,6 @@ public final class ChatHeaderDocumentView {
     private let customTitle: Bool
     private weak var backgroundPresentation: TelegramPresentationTheme?
     private var barBackground: Value = .null
-    private var pressMonitor: PlatformObservation?
-    private var endTrackedPress: (() -> Void)?
     private var selection: Value = .null
     private let selectionDisposable = MetaDisposable()
 
@@ -46,10 +44,7 @@ public final class ChatHeaderDocumentView {
         view.onWindowChange = { [weak self] change in
             windowChanged?(change)
             guard let self else { return }
-            if case let .attachment(window) = change {
-                if window == nil { self.stopTrackingPress() }
-                else if self.showsStatusDots { _ = self.view.dispatch("statusDots", [.bool(true)]) }
-            }
+            if case .attachment(.some) = change, self.showsStatusDots { _ = self.view.dispatch("statusDots", [.bool(true)]) }
             self.onWindowChange?(change)
         }
         if customTitle {
@@ -262,52 +257,6 @@ public final class ChatHeaderDocumentView {
         return view.hitID(at: point) { $0.hasPrefix(key + "|") }
     }
 
-    private func pressGlass(_ arguments: [Value]) {
-        guard arguments.count == 4, let id = arguments[0].asString, let phase = arguments[1].asString,
-              let dx = arguments[2].asFiniteDouble, let dy = arguments[3].asFiniteDouble,
-              let frame = view.pageRect(id: id) else { return }
-        let transform = phase == "release" ? nil : LoomView.glassPressTransform(size: frame.size, stretch: CGPoint(x: dx, y: dy))
-        view.pressGlass(id: id, transform: transform, motion: phase == "release" ? .liftOff : phase == "lift" ? .liftOn : .immediate)
-    }
-
-    private func trackPress(_ arguments: [Value]) {
-        guard arguments.count == 3, let kind = arguments[0].asString, let id = arguments[1].asString else { return }
-        stopTrackingPress(notify: false)
-        guard arguments[2].isTruthy, let window = view.window, let down = Platform.current.input.currentEvent,
-              down.hostWindow === window, down.kind == .mouseDown else { return }
-        let start = view.convert(down.locationInWindow, from: nil)
-        endTrackedPress = { [weak self] in
-            if kind == "call" {
-                self?.view.handle("groupCallPressed", [.string(id), false])
-            } else {
-                self?.view.handle("headerPress", [.string(id), .string(kind), false])
-            }
-        }
-        pressMonitor = Platform.current.input.monitorLocal([.mouseDragged, .mouseUp]) { [weak self, weak window] event in
-            guard let self else { return event }
-            if event.kind == .mouseUp || self.view.window !== window {
-                self.stopTrackingPress()
-            } else if event.hostWindow === window {
-                let point = self.view.convert(event.locationInWindow, from: nil)
-                if kind == "call" {
-                    let target = self.view.hitID(at: point) { [id + "open", id + "join", id + "timer"].contains($0) } ?? ""
-                    self.view.handle("groupCallDrag", [.string(id), .string(target)])
-                } else {
-                    self.view.handle("headerDrag", [.string(id), .double(point.x - start.x), .double(point.y - start.y), false])
-                }
-            }
-            return event
-        }
-    }
-
-    private func stopTrackingPress(notify: Bool = true) {
-        if let pressMonitor { pressMonitor.cancel() }
-        pressMonitor = nil
-        let end = endTrackedPress
-        endTrackedPress = nil
-        if notify { end?() }
-    }
-
     func receive(_ name: String, _ arguments: [Value]) -> Bool {
         if name == "headerResult", case let .record(record)? = arguments.first {
             result = record
@@ -327,10 +276,6 @@ public final class ChatHeaderDocumentView {
                 if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
             default: break
             }
-        } else if name == "panelGlass" {
-            pressGlass(arguments)
-        } else if name == "trackHeaderPress" {
-            trackPress(arguments)
         } else {
             return false
         }
@@ -339,7 +284,6 @@ public final class ChatHeaderDocumentView {
 
     deinit {
         skinObserver.map(NotificationCenter.default.removeObserver)
-        stopTrackingPress(notify: false)
         selectionDisposable.dispose()
     }
 }

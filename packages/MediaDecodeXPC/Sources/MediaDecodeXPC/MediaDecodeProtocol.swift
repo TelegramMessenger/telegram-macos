@@ -14,8 +14,6 @@ extension MediaDecodeInfo {
 
 extension MediaTime {
     var sampleTime: PlatformSampleTime { PlatformSampleTime(value: value, timescale: isNumeric ? timescale : 0) }
-
-    init(_ time: PlatformSampleTime) { self.init(value: time.value, timescale: time.timescale) }
 }
 
 extension MediaDecodeTimestamp {

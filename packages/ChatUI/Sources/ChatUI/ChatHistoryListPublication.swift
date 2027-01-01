@@ -268,19 +268,7 @@ extension ChatLoomHistoryList {
     }
 
     private func realizedKeys(owner: ChatLoomDrawnRows) -> Set<Int> {
-        var result = Set(owner.realizedKeyView)
-        if let lazyForEach = (root as? LoomView)?.pageLists.first,
-           let lazy = lazyForEach.lazyRows,
-           let span = lazyForEach.realizedSpan {
-            let lower = max(0, span.lowerBound)
-            let upper = min(span.upperBound, min(lazy.count, order.count) - 1)
-            if lower <= upper {
-                for index in lower ... upper where lazy[index] != nil {
-                    result.insert(order[index])
-                }
-            }
-        }
-        return result
+        Set(owner.realizedKeyView).union(root.rowLayout(in: scope)?.displayedKeys.values.compactMap(\.asInt) ?? [])
     }
 
     private func preparePublication(_ list: [HostedRowItem]) {

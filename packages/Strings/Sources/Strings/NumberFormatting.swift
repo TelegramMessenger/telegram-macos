@@ -8,7 +8,7 @@ public extension Double {
 }
 
 public extension Int64 {
-    func prettyFormatter(_ n: Int64, iteration: Int, rounded: Bool = false) -> String {
+    func prettyFormatter(_ n: Int64, iteration: Int) -> String {
         let suffixes = ["K", "M", "B", "T"]
         var value = n
         var index = Swift.min(Swift.max(iteration, 0), suffixes.count - 1)
@@ -19,8 +19,8 @@ public extension Int64 {
 
         let suffix = suffixes[index]
         let (whole, tenth) = (value / 100).quotientAndRemainder(dividingBy: 10)
-        if rounded || tenth == 0 {
-            return "\(tenth < 0 ? whole - 1 : whole)\(suffix)"
+        if tenth == 0 {
+            return "\(whole)\(suffix)"
         }
         let sign = value < 0 ? "-" : ""
         return "\(sign)\(abs(whole)).\(abs(tenth))\(suffix)"

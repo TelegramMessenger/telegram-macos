@@ -4,7 +4,7 @@ import HistoryPointer
 import LoomUI
 
 public final class ChatHistoryScrollerGesture {
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
 
     public init() {}
 
@@ -12,7 +12,7 @@ public final class ChatHistoryScrollerGesture {
         HistoryPointer.contains(point, frame: frame, contentHeight: contentHeight, showsIndicator: showsIndicator)
     }
 
-    public func handle(_ event: PlatformInputEvent, scroller: @autoclosure () -> LoomView?, willBegin: () -> Void) -> Bool {
+    public func handle(_ event: PlatformInputEvent, scroller: @autoclosure () -> (any LoomPageView)?, willBegin: () -> Void) -> Bool {
         let phase: HistoryPointer
         switch event.kind {
         case .mouseDown: phase = .down

@@ -6,41 +6,43 @@ import LockdownDialogs
 import LockdownMode
 import SwiftSignalKit
 import TelegramCore
+import TelegramRust
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
 
-private let previewWarningExtensions = ["sh", "bash", "zsh", "csh", "tcsh", "ksh", "fish", "command", "tool", "terminal", "svg", "html", "htm", "shtml", "xhtml", "xhtm", "mhtml", "webarchive", "app", "exe", "msi", "scr", "bat", "cmd", "com", "bin", "run", "out", "pkg", "mpkg", "dmg", "iso", "img", "sparseimage", "xip", "docm", "xlsm", "pptm", "alias", "lnk", "fileloc", "inetloc", "webloc", "url", "desktop", "plist", "conf", "ini", "md", "scpt", "scptd", "applescript", "workflow", "action", "osax", "jar", "class", "py", "pyc", "pyz", "pyzw", "pyw", "pl", "pm", "rb", "php", "lua", "tcl", "js", "jse", "mjs", "vbs", "vbe", "wsf", "ps1", "psm1", "mobileconfig", "prefpane", "saver", "kext", "plugin", "bundle", "framework", "dylib", "so", "qlgenerator", "mdimporter", "appex", "xpc", "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz", "xz", "txz", "zst", "lz", "lzma", "cpio", "cpgz", "apk", "ipa", "deb", "rpm", "appimage"]
+func savedFileVerdict(_ file: TelegramMediaFile) -> (flags: UInt8, name: String, panelExt: String) {
+    let raw = file.fileName ?? ""
+    let date = raw.isEmpty ? savedFileDate() : ""
+    var input: [UInt8] = [(hasMimeTypes ? 1 : 0) | (LockdownMode.effectiveRule(for: .riskyFiles) != .allow ? 2 : 0)]
+    input.append(counted: raw.utf8)
+    input.append(counted: (fileExt(file.mimeType) ?? "").utf8)
+    input.append(counted: date.utf8)
+    guard let out = telegram_export_text_name(10, input, input.count).bytes else { return (5, date, "file") }
+    var reader = TelegramRustReader(out)
+    return (reader.u8() ?? 5, reader.string() ?? date, reader.string() ?? "file")
+}
 
 public func isRiskyFileExtension(_ ext: String) -> Bool {
-    return previewWarningExtensions.contains(ext) || PlatformDownloadName.isRiskyForSystem(ext)
+    var input: [UInt8] = [14]
+    input.append(contentsOf: ext.utf8)
+    return telegram_export_text_name(9, input, input.count).bytes?.first == 1
 }
 
 public func savedName(_ file: TelegramMediaFile?) -> String {
-    if let name = file?.fileName, !name.isEmpty { return name }
-    return "\(savedFileDate()).\(file.map { fileExt($0.mimeType) ?? "file" } ?? kMediaImageExt)"
+    file.map { savedFileVerdict($0).name } ?? "\(savedFileDate()).\(kMediaImageExt)"
 }
 
 public func downloadName(_ file: TelegramMediaFile) -> PlatformDownloadName? {
-    return PlatformDownloadName(savedName(file), fallbackExtension: fileExt(file.mimeType))
-}
-
-func savedFileExtension(_ file: TelegramMediaFile) -> String {
-    let name = downloadName(file)?.fileName ?? ""
-    return ("_" + name).trimmingCharacters(in: .whitespacesAndNewlines).pathWithSingleSlashes.pathExtension.lowercased()
+    PlatformDownloadName(savedName(file), fallbackExtension: fileExt(file.mimeType))
 }
 
 public func needsPreviewWarning(_ file: TelegramMediaFile) -> Bool {
-    let fileName = (file.fileName ?? "").lowercased()
-    if isRiskyFileExtension(savedFileExtension(file)) || previewWarningExtensions.contains(where: { fileName.hasSuffix("." + $0) }) {
-        return true
-    }
-    guard fileName.pathWithSingleSlashes.pathExtension.isEmpty || LockdownMode.effectiveRule(for: .riskyFiles) != .allow else { return false }
-    return fileExt(file.mimeType).map(isRiskyFileExtension) ?? !hasMimeTypes
+    (savedFileVerdict(file).flags & 1) != 0
 }
 
 public func canOpenRiskyFileInLockdown(_ file: TelegramMediaFile) -> Bool {
-    return ["html", "htm", "xhtml", "shtml", "xhtm"].contains(savedFileExtension(file))
+    (savedFileVerdict(file).flags & 2) != 0
 }
 
 public func lockdownFileRule(_ file: TelegramMediaFile, scope: LockdownMode.Scope = .baseline) -> LockdownMode.Rule {

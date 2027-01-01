@@ -88,7 +88,7 @@ public final class LoomPopoverHandle {
         observations = [region.view.observeHostWindow { [weak self] current in
             if current !== self?.window { self?.close(animated: false) }
         }, NotificationCenter.default.observe([PlatformApplicationEvent.windowDidResize, .windowWillClose].map(Platform.current.application.notification), object: window) { [weak self] in self?.close(animated: false) }]
-        if let view = region.view as? LoomView {
+        if let view = region.view as? any LoomPageView {
             observations.append(PlatformBlockObservation(view.followScrolls { [weak self] in if self?.isShown == true { self?.place() } }))
         } else if let stop = LoomScreenController.owner(of: region.view)?.observePageScroll({ [weak self] in if self?.isShown == true { self?.place() } }) {
             observations.append(PlatformBlockObservation(stop))

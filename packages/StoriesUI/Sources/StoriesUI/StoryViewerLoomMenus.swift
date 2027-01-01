@@ -15,11 +15,10 @@ enum StoryViewerLoomMenus {
     }
 
     static func prepare(_ menu: LoomMenuHost) {
-        (menu.options.blocksParentInput, menu.options.announceAccessibility) = (true, announce)
-    }
-
-    private static func announce(_ view: LoomView) {
-        guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
-        view.announceLayoutChange(focusingFirst: true)
+        menu.options.blocksParentInput = true
+        menu.options.announceAccessibility = { view in
+            guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
+            view.announceLayoutChange(focusingFirst: true)
+        }
     }
 }

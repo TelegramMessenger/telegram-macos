@@ -102,33 +102,28 @@ public struct ChatHistoryMetrics: Equatable {
             }
             return CGFloat(value)
         }
-
-        var text = LoomRecord()
-        for key in ["serviceTopicInset", "serviceVerticalTopicOffset", "historyInset", "historyWideWidth", "avatarColumn", "selectionCheckOffset", "bubblePadding", "bubbleMaxWidth", "mediaDateGap", "rowTightTop",
-                    "rowTopOffset", "timestampBottomInset", "centeredThreadTailInset"] {
-            text[key] = .double(try measure(key))
+        func measures(_ names: [String], into record: LoomRecord = LoomRecord()) throws -> Value {
+            var record = record
+            for name in names { record[name] = .double(try measure(name)) }
+            return .record(record)
         }
+        var text = LoomRecord()
         text["reactionOutset"] = overrides["reactionOutset"]
-        textLayout = .record(text)
-        var poll = LoomRecord()
-        for (key, _) in row where key.hasPrefix("poll") { poll[key] = .double(try measure(key)) }
-        pollLayout = .record(poll)
+        textLayout = try measures(["serviceTopicInset", "serviceVerticalTopicOffset", "historyInset", "historyWideWidth", "avatarColumn", "selectionCheckOffset", "bubblePadding", "bubbleMaxWidth", "mediaDateGap", "rowTightTop",
+                    "rowTopOffset", "timestampBottomInset", "centeredThreadTailInset"], into: text)
+        pollLayout = try measures(row.keys.filter { $0.hasPrefix("poll") })
         pollMaxWidth = try measure("pollMaxWidth")
         pollAnswerLeading = try measure("pollAnswerLeading")
         pollBarHeight = try measure("pollBarHeight")
         pollVoterSize = try measure("pollVoterSize")
         pollVoterStep = try measure("pollVoterStep")
         pollMediaHeight = try measure("pollMediaHeight")
-        var media = status
-        for key in ["mediaMaxSize", "videoMaxWidth", "photoBubbleMinimum", "photoMinimumHeight", "stickerSize", "roundVideoSize",
+        for key in ["mediaOverlayInset", "mediaAdaptiveWidth", "reactionOutset", "stickerReactionGap", "bareMediaReactionGap"] { status[key] = overrides[key] }
+        mediaLayout = try measures(["mediaMaxSize", "videoMaxWidth", "photoBubbleMinimum", "photoMinimumHeight", "stickerSize", "roundVideoSize",
                     "mediaCornerInset", "mediaDateGap", "mediaCaptionGap", "mediaReactionGap", "albumMaxWidth", "albumMaxHeight",
                     "albumGap", "albumBareGap", "historyWideWidth", "rowTopOffset", "historyInset", "bubblePadding", "centeredThreadTailInset",
                     "timestampTranscriptionGap", "timestampIncomingVideoTrailingInset",
-                    "timestampBottomInset", "timestampBareOverlayInset", "timestampOverlayMinimumX", "timestampOverlayTrailingOffset", "timestampOverlayBottomOffset"] {
-            media[key] = .double(try measure(key))
-        }
-        for key in ["mediaOverlayInset", "mediaAdaptiveWidth", "reactionOutset", "stickerReactionGap", "bareMediaReactionGap"] { media[key] = overrides[key] }
-        mediaLayout = .record(media)
+                    "timestampBottomInset", "timestampBareOverlayInset", "timestampOverlayMinimumX", "timestampOverlayTrailingOffset", "timestampOverlayBottomOffset"], into: status)
         mediaCornerInset = try measure("mediaCornerInset")
         historyInset = try measure("historyInset")
         rowTopOffset = try measure("rowTopOffset")
@@ -162,11 +157,7 @@ public struct ChatHistoryMetrics: Equatable {
         stickerSize = try measure("stickerSize")
         roundVideoSize = try measure("roundVideoSize")
         commentsHeight = try measure("commentsHeight")
-        var comments = LoomRecord()
-        for name in ["commentsAvatar", "commentsAvatarStep", "commentsAvatarCut"] {
-            comments[name] = .double(Double(try measure(name)))
-        }
-        self.comments = .record(comments)
+        comments = try measures(["commentsAvatar", "commentsAvatarStep", "commentsAvatarCut"])
         groupWindow = try measure("groupWindow")
         groupRoundVideos = try measure("groupRoundVideos")
         selectionCheckBottom = try measure("selectionCheckBottom")
@@ -202,38 +193,23 @@ public struct ChatHistoryMetrics: Equatable {
         emptyPeerObstructionGap = try measure("emptyPeerObstructionGap")
         channelPostName = overrides["channelPostName"]?.asDouble == 1
         nameFontWeight = overrides["nameFontWeight"]?.asDouble.flatMap { $0.isFinite ? CGFloat($0) : nil }
-        var reply = LoomRecord()
-        for (key, _) in row where key.hasPrefix("reply") { reply[key] = .double(try measure(key)) }
-        for (key, _) in overrides where key.hasPrefix("reply") { reply[key] = .double(try measure(key)) }
-        replyLayout = .record(reply)
+        replyLayout = try measures((row.keys + overrides.keys).filter { $0.hasPrefix("reply") })
         replyLeadingInset = try measure("replyLeadingInset")
         replyTrailingInset = try measure("replyTrailingInset")
         replyVerticalInset = try measure("replyVerticalInset")
         replyMinimumHeight = try measure("replyMinimumHeight")
-        var header = LoomRecord()
-        for name in ["commentsTextWidthInset", "commentsRowHeight", "historyHeaderFont", "newThreadTitleFont",
+        header = try measures(["commentsTextWidthInset", "commentsRowHeight", "historyHeaderFont", "newThreadTitleFont",
                      "repliesTopInset", "repliesBottomInset", "repliesHorizontalInset", "repliesMaximumWidth",
                      "repliesContentHorizontalInset", "repliesContentVerticalInset", "repliesCornerRadius",
                      "newThreadCardWidth", "newThreadContentInset", "newThreadVerticalSpace", "newThreadCardHeightInset",
                      "newThreadPhotoTopInset", "newThreadItemGap", "newThreadRadius", "servicePillHorizontalInset",
                      "bubbleEmptySpacerHeight", "plainEmptySpacerHeight", "unreadHorizontalInset", "unreadVerticalInset", "unreadRadius",
-                     "servicePillVerticalInset", "historyColumn", "historyWideWidth", "serviceVerticalTopicOffset"] {
-            header[name] = .double(try measure(name))
-        }
-        self.header = .record(header)
-        var service = LoomRecord()
-        for name in ["historyInset", "historyWideWidth", "historyColumn", "avatarColumn", "bubbleMaxWidth", "serviceBubbleInset",
+                     "servicePillVerticalInset", "historyColumn", "historyWideWidth", "serviceVerticalTopicOffset"])
+        service = try measures(["historyInset", "historyWideWidth", "historyColumn", "avatarColumn", "bubbleMaxWidth", "serviceBubbleInset",
                      "serviceActionInset", "serviceListInset", "serviceProfileInset", "serviceTopicInset", "serviceListWidth",
-                     "serviceVerticalTopicOffset", "serviceReactionWidth", "serviceTextTop", "serviceTopMargin", "serviceWalletOverlap", "serviceWalletBottom"] {
-            service[name] = .double(try measure(name))
-        }
-        self.service = .record(service)
-        var userInfo = LoomRecord()
-        for name in ["userInfoCardWidth", "userInfoCardHeightInset", "userInfoRowFooterSpace", "userInfoSectionInset",
-                     "userInfoAttributeSpacing", "userInfoRadius", "userInfoTitleFont", "userInfoFont"] {
-            userInfo[name] = .double(try measure(name))
-        }
-        self.userInfo = .record(userInfo)
+                     "serviceVerticalTopicOffset", "serviceReactionWidth", "serviceTextTop", "serviceTopMargin", "serviceWalletOverlap", "serviceWalletBottom"])
+        userInfo = try measures(["userInfoCardWidth", "userInfoCardHeightInset", "userInfoRowFooterSpace", "userInfoSectionInset",
+                     "userInfoAttributeSpacing", "userInfoRadius", "userInfoTitleFont", "userInfoFont"])
 
         guard bubbleGap >= Self.bubbleRowMargins / 2, bubbleGroupGap >= Self.bubbleRowMargins / 2 else { throw InvalidMetric(name: "bubbleGap") }
         guard avatarSize > 0, fileButton > 0 else { throw InvalidMetric(name: "avatarSize") }

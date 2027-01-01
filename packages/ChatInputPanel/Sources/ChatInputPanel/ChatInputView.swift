@@ -30,18 +30,16 @@ func chatInputNewsBar(_ state: ChatState, newsFeedEnabled: Bool, document: ChatI
 }
 
 public final class ChatInputView {
-    public var view: LoomView { document.view }
+    public var view: any LoomPageView { document.view }
     public var frame: NSRect { document.composerFrame }
     public var bounds: NSRect { document.composerBounds }
     private var window: HandlerWindow? { view.handlerWindow }
     private var backingScaleFactor: CGFloat { view.backingScaleFactor }
 
     public func updateFrame(_ frame: NSRect, motion: Value) {
-        view.performPresentationUpdate {
-            inDocumentBatch {
-                document.composerFrame = frame
-                applyLayout(size: frame.size, motion: motion)
-            }
+        inDocumentBatch {
+            document.composerFrame = frame
+            applyLayout(size: frame.size, motion: motion)
         }
     }
 
@@ -82,7 +80,7 @@ public final class ChatInputView {
         return NSRect(x: field.minX, y: min(field.minY, textFieldShape.rect.minY), width: field.width, height: field.maxY - min(field.minY, textFieldShape.rect.minY))
     }
     public var textFieldShape: (rect: CGRect, radius: CGFloat) {
-        if let shape = container.rootGlass.textShape(in: view) { return shape }
+        if let shape = container.rootGlass.textShape() { return shape }
         let rect = view.convert(textFieldContainer.bounds, from: textFieldContainer)
         return (rect, min(18, rect.height / 2))
     }
@@ -179,7 +177,6 @@ public final class ChatInputView {
         needUpdateChatState(with: chatState, false)
         updateInput(chatInteraction.presentation, prevState: chatInteraction.presentation, animated: false)
         container.updateLayout(motion: .null)
-        container.rootGlass.stopAnimations()
         inputDidUpdateLayout(animated: false)
         if !value {
             container.isTranscribing = false
@@ -469,7 +466,6 @@ public final class ChatInputView {
             case .quickReplyMessageInput: mode = "quickReply"
             case .welcomeMessages: mode = "welcome"
             case .searchHashtag: mode = "hashtag"
-            case .htmlDemo: mode = "html"
             case .aiAssistant: mode = "assistant"
             }
         case .customLink: mode = "link"
@@ -919,7 +915,6 @@ public final class ChatInputView {
         }
         if plan["input"] == .bool(true), isTranscribing {
             container.updateLayout(motion: .null)
-            container.rootGlass.stopAnimations()
         }
 
         document.textLock = plan["lock"] == .bool(true) ? textLock(chatInteraction.presentation) : nil

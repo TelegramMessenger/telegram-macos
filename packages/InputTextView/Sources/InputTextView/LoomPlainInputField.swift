@@ -31,7 +31,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         layout()
     }
 
-    private var editorView: LoomView? { editor.surface as? LoomView }
+    private var editorView: (any LoomPageView)? { editor.surface as? any LoomPageView }
     private var isFocused: Bool { editorView.map { $0.window?.firstResponder === $0 } ?? false }
     private var outer: PlatformHost { scroller.map { $0 as PlatformHost } ?? editor.surface }
     var surface: AnyObject { outer }

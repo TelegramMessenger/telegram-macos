@@ -2401,5 +2401,8 @@
   {"name":"walletDestination","binding":"WalletUI.WalletDestination","summary":"Who a transfer or a collectible goes to.","functions":[]},
   {"name":"walletHome","binding":"WalletUI.WalletHomeLoomSession","summary":"The cards, collectibles and transfers of the wallet.","functions":[]},
   {"name":"walletDraft","binding":"WalletUI.WalletSendSession","summary":"The draft of a Gram transfer.","functions":[]},
-  {"name":"walletReview","binding":"WalletUI.WalletTransferAuthorization","summary":"The transfer or transaction being reviewed.","functions":[]}
+  {"name":"walletReview","binding":"WalletUI.WalletTransferAuthorization","summary":"The transfer or transaction being reviewed.","functions":[]},
+  {"name":"map","binding":"FeatureScreensUI.MapLibrary","summary":"The arithmetic of the map outside macOS, done in Rust. A place is x and y in the world square from 0 to 1, side is the width of the world in points.","functions":[
+    {"name":"tiles","parameters":["x","y","side","width","height","level","column","row"],"parameterTypes":["number","number","number","number","number","int","int","int"],"kind":"pure","access":"app","returnType":"record?","summary":"The tiles of a view around x and y, the nearest first, and the views they are enough for: {level, column, row, x, y, left, right, top, bottom, smallest, largest, tiles: [{name, x, y}]}. Pass the level, column and row of the last answer, so that tiles that stay do not move. Returns nil for a view without a size."}
+  ]}
 ]

@@ -77,14 +77,11 @@ final class MemberUpdateReplayTests: XCTestCase {
     func testExistingOnlyAndFilteredListsPreserveTheirUpdateRules() {
         let original = member(1)
         let updated = member(1, title: "New")
-        for group in [ChannelMemberListCategory.contacts(nil), .bots(nil)] {
-            XCTAssertNil(group.replaying([(nil, updated, true)], on: []))
-            XCTAssertEqual(group.replaying([(nil, updated, nil)], on: [original]), [updated])
-            XCTAssertEqual(group.replaying([(nil, updated, false)], on: [original]), [])
-        }
-        for group in [ChannelMemberListCategory.contacts("test"), .bots("test"), .mentions(nil, nil)] {
-            XCTAssertNil(group.replaying([(nil, updated, true), (original.participant, nil, nil)], on: [original]))
-        }
+        let contacts = ChannelMemberListCategory.contacts
+        XCTAssertNil(contacts.replaying([(nil, updated, true)], on: []))
+        XCTAssertEqual(contacts.replaying([(nil, updated, nil)], on: [original]), [updated])
+        XCTAssertEqual(contacts.replaying([(nil, updated, false)], on: [original]), [])
+        XCTAssertNil(ChannelMemberListCategory.mentions(nil, nil).replaying([(nil, updated, true), (original.participant, nil, nil)], on: [original]))
         XCTAssertEqual(ChannelMemberListCategory.recentSearch("test").replaying([(nil, updated, true)], on: []), [updated])
         XCTAssertEqual(ChannelMemberListCategory.recentSearch("other").replaying([(nil, updated, true)], on: [original]), [])
     }
@@ -92,8 +89,8 @@ final class MemberUpdateReplayTests: XCTestCase {
     func testAddedMembersAreReplayedTogetherWithTheSameResult() {
         let chat = EnginePeer.Id(1_000)
         let kinds: [(PeerChannelMemberContextKey, ChannelMemberListCategory)] = [
-            (.recent, .recent), (.recentSearch("test"), .recentSearch("test")), (.admins, .admins), (.contacts(nil), .contacts(nil)),
-            (.restricted(nil), .restricted(nil)), (.banned(nil), .banned(nil)), (.mentions(threadId: nil, query: nil), .mentions(nil, nil)),
+            (.recent, .recent), (.recentSearch("test"), .recentSearch("test")), (.admins, .admins), (.contacts, .contacts),
+            (.restricted, .restricted(nil)), (.banned, .banned(nil)), (.mentions(threadId: nil, query: nil), .mentions(nil, nil)),
         ]
         func someone() -> RenderedChannelParticipant {
             member(.random(in: 1...12), title: ["a", "b", nil].randomElement()!, admin: .random(), banned: [true, false, nil].randomElement()!, creator: .random(in: 0..<8) == 0)

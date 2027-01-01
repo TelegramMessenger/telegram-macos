@@ -6,6 +6,9 @@
   ]}},
   "libraries": {"time.now": {"value": 1765800000}},
   "scenarios": {
+    "clearNoAnswer": {"libraries": {"ui.ask": {"value": {"ok": true, "checked": false}}, "calls.clearRecent": {"value": null, "delayMs": 45000}}},
+    "clearLateAnswer": {"libraries": {"ui.ask": {"value": {"ok": true, "checked": false}}, "calls.clearRecent": {"value": null, "delayMs": 20000}}},
+    "redialWaits": {"libraries": {"calls.redial": {"value": null, "delayMs": 45000}}},
     "deleteOne": {"libraries": {"ui.ask": {"value": {"ok": true, "checked": false}}}},
     "deleteGroup": {
       "state": {"data": {"ready": true, "calls": [

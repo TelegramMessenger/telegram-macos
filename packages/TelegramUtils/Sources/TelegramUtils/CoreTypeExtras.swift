@@ -15,17 +15,6 @@ public extension WalletCard {
     }
 }
 
-public extension EngineRawRenderedPeer {
-    convenience init(_ foundPeer: FoundPeer) {
-        let peer = foundPeer.peer._asPeer()
-        self.init(peerId: peer.id, peers: EngineSimpleDictionary([peer.id: peer]), associatedMedia: [:])
-    }
-
-    convenience init(_ renderedPeer: EngineRenderedPeer) {
-        self.init(peerId: renderedPeer.peerId, peers: EngineSimpleDictionary(renderedPeer.peers.mapValues { $0._asPeer() }), associatedMedia: renderedPeer.associatedMedia)
-    }
-}
-
 public extension ChatContextResult {
     var maybeId: Int64 {
         Int64((id + type + (title ?? "") + (description ?? "")).hash)
@@ -45,10 +34,6 @@ public extension SuggestedLocalizationInfo {
         }
         return NSLocalizedString(key, comment: "")
     }
-}
-
-public extension TelegramGroup {
-    var canPinMessage: Bool { !hasBannedPermission(.banPinMessages) }
 }
 
 public extension Signal {

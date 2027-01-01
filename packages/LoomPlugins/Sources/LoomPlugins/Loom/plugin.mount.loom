@@ -36,7 +36,7 @@ on disappear() {
         emit("close")
     } else if kind == "page" { emit("checkStack") }
 }
-on removed() { if kind == "page" { emit("removed") } }
+on removed() { if kind == "page" { emit("pageRemoved") } }
 on ended() {
     active = false
     if kind == "emptyChat" { emit("fallback") }

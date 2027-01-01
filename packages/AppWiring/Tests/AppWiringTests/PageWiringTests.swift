@@ -13,7 +13,6 @@ import Foundation
 import GroupCallScreenUI
 import HiddenChats
 import InlineStickerLayer
-@testable import InlineStickers
 @testable import InputDataUI
 import InstantPageRendering
 import InstantPageUI
@@ -1309,18 +1308,19 @@ final class PendingPageServer: OfflineServer {
     }
 }
 
-private final class ReactionTestContext: AccountContextCore<WiredShared>, AccountContextProtocol, InlineStickersContextProviding, ReactionsContextProviding {
+private final class ReactionTestContext: AccountContextCore<WiredShared>, AccountContextProtocol, ReactionsContextProviding {
     let debug = false
-    let inlinePacksContext: InlineStickersContext
     let reactions: Reactions
     lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
     init(_ offline: OfflineAccount, window: PlatformWindow, files: [Int64: TelegramMediaFile]) {
         let engine = TelegramEngine(account: offline.account)
-        inlinePacksContext = InlineStickersContext(unusedLimit: 8) { id in .single(files[id].map { [id: $0] } ?? [:]) }
+        EmojiFrames.setFiles(EmojiFrames.Files(unusedLimit: 8) { ids in .single(ids.reduce(into: [:]) { $0[$1] = files[$1] }) }, for: offline.account)
         reactions = Reactions(engine)
         super.init(engine: engine, sharedContext: WiredShared(accountManager: offline.manager), window: window)
     }
+
+    deinit { EmojiFrames.clearFiles(for: account) }
 }
 
 private final class StubFrameSource: FrameSourceProviding {

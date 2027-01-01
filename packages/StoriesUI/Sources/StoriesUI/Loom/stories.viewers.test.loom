@@ -239,3 +239,19 @@ test "viewer rows keep the verification badge and freeze reaction frames in powe
     expect(viewerReaction(["reactionKey": "reaction", "marks": ["still": true]]) == "frames:reaction:still:rate=30")
     expect(viewerReaction(["reactionKey": "reaction", "reaction": "stars"]) == "frames:reaction:loop:rate=30")
 }
+
+test "a retained viewer opens nothing until the new list arrives" {
+    set(story: ["channel": false, "premium": true, "timestamp": 100, "expiresAt": 200, "views": ["seen": 50, "reacted": 1]], page: ["total": 1, "loaded": 1, "rows": [["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100]]])
+    tap("v1")
+    expectCall("ui.done", args: ["1"], count: 1)
+    set(query: "Ben", page: ["total": 1, "loaded": 1, "pending": true, "rows": [["id": "v1", "peerId": "1", "kind": "view", "name": "Ann", "timestamp": 100]]])
+    tap("v1")
+    set(query: "Bo")
+    tap("v1")
+    expectCall("ui.done", count: 1)
+    set(page: ["total": 0, "loaded": 0, "pending": false, "rows": []])
+    expect(element("emptySearch").exists && !element("v1").exists)
+    set(page: ["total": 1, "loaded": 1, "pending": false, "rows": [["id": "v2", "peerId": "2", "kind": "view", "name": "Ben", "timestamp": 100]]])
+    tap("v2")
+    expectCall("ui.done", args: ["2"], count: 1)
+}

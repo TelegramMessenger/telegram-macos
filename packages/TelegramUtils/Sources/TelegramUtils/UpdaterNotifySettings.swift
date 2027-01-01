@@ -39,11 +39,11 @@ public enum AppUpdateMessage {
         return message.text
     }
 
-    public static func localMessage(text: String, timestamp: Int32 = Int32(Date().timeIntervalSince1970)) -> EngineLocalMessage {
+    public static func localMessage(text: String) -> EngineLocalMessage {
         let attributes: [EngineMessage.Attribute] = appUpdateHeaderRange(text).map { range in
             [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range, type: .Bold), MessageTextEntity(range: range, type: .Custom(type: entityType))])]
         } ?? []
-        return EngineLocalMessage(peerId: servicePeerId, timestamp: timestamp, authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
+        return EngineLocalMessage(peerId: servicePeerId, timestamp: Int32(Date().timeIntervalSince1970), authorId: servicePeerId, flags: [.Incoming], text: text, attributes: attributes)
     }
 }
 

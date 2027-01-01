@@ -61,9 +61,8 @@ TELEGRAM_RUST_FILL(telegram_plain_picture_decode);
 
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_open);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_tokenize);
-TELEGRAM_RUST_ANSWER(telegram_code_highlight_languages);
+TELEGRAM_RUST_ANSWER(telegram_helper_rules);
 TELEGRAM_RUST_FILL(telegram_code_highlight_request);
-TELEGRAM_RUST_FILL(telegram_code_highlight_validate);
 TELEGRAM_RUST_FILL(telegram_code_highlight_language);
 TELEGRAM_RUST_ANSWER(telegram_sound_pages_open);
 uint32_t telegram_sound_pages_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
@@ -545,6 +544,10 @@ TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 TELEGRAM_RUST_RAW_FILL(telegram_drop_target_landing);
+TELEGRAM_RUST_RAW_FILL(telegram_map_tiles);
+TELEGRAM_RUST_RAW_FILL(telegram_map_focus);
+TELEGRAM_RUST_RAW_FILL(telegram_map_place);
+TELEGRAM_RUST_RAW_FILL(telegram_map_coordinate);
 
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
 TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
@@ -684,6 +687,33 @@ uint32_t telegram_broadcast_live(uint64_t id, const TelegramBroadcastEdge *_Nonn
 uint32_t telegram_broadcast_offset(uint64_t id, const TelegramBroadcastPart *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
 uint32_t telegram_broadcast_handoff(uint64_t id, const uint8_t *_Nonnull input, size_t count, TelegramBroadcastChanges *_Nonnull output, size_t length);
 
+typedef enum : uint64_t {
+    TelegramChunkContinue, TelegramChunkStart, TelegramChunkTick, TelegramChunkPart, TelegramChunkParts, TelegramChunkPlay, TelegramChunkPause,
+    TelegramChunkToggle, TelegramChunkSleep, TelegramChunkSeek, TelegramChunkSettled, TelegramChunkRate, TelegramChunkVolume, TelegramChunkSoundFound,
+    TelegramChunkDataAvailable, TelegramChunkFramePresented, TelegramChunkVideoStarved, TelegramChunkAudioStarved, TelegramChunkFailed
+} TelegramChunkEvent;
+typedef enum : uint64_t {
+    TelegramChunkRest, TelegramChunkTimer, TelegramChunkFrameShown, TelegramChunkAttachSound, TelegramChunkDetachSound, TelegramChunkReport,
+    TelegramChunkSetRate, TelegramChunkReader, TelegramChunkLoad, TelegramChunkRequestVideo, TelegramChunkRequestSound, TelegramChunkStatus,
+    TelegramChunkSeeked, TelegramChunkEndReached, TelegramChunkEndAction, TelegramChunkHalt, TelegramChunkSeekSource, TelegramChunkReload,
+    TelegramChunkFrameSent, TelegramChunkFail
+} TelegramChunkOrderKind;
+typedef enum : uint64_t { TelegramChunkEndStop, TelegramChunkEndAct, TelegramChunkEndLoop, TelegramChunkEndLoopWithoutSound } TelegramChunkEnd;
+typedef struct {
+    TelegramChunkEvent event;
+    uint64_t id, flags;
+    double value, limit, volume, now, time, rate;
+    TelegramChunkEnd end;
+} TelegramChunkCall;
+typedef struct {
+    uint64_t player;
+    TelegramChunkOrderKind kind;
+    uint64_t id, flags;
+    double time, rate, volume, since, duration;
+} TelegramChunkOrder;
+
+uint32_t telegram_chunk_step(uint64_t id, const TelegramChunkCall *_Nonnull input, size_t count, TelegramChunkOrder *_Nonnull output, size_t length);
+
 typedef struct {
     uint32_t a;
     uint32_t b;
@@ -717,5 +747,6 @@ TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
 TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
 TELEGRAM_RUST_ANSWER(telegram_instant_page_source);
+TELEGRAM_RUST_ANSWER(telegram_audio_playback);
 
 #endif

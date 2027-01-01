@@ -9,36 +9,36 @@ final class GroupCallReactionOverlayTests: XCTestCase {
     private var finish: (() -> Void)?
 
     func testACustomReactionBurstsOverTheFaceUntilItHasFinished() throws {
-        let page = try page(), burst = try view("Rect()")
-        page.overlayEffects = { [weak page] _, _ in
-            page.flatMap { SlotOverlay(over: $0) { finish in
+        let app = try page(), view = try XCTUnwrap(app.platformView), burstApp = try open("Rect()"), burst = try XCTUnwrap(burstApp.platformView)
+        view.overlayEffects = { [weak view] _, _ in
+            view.flatMap { SlotOverlay(over: $0) { finish in
                 self.finish = finish
-                return LoomViewSlot(burst)
+                return LoomViewSlot(burst, owner: burstApp)
             } }
         }
-        XCTAssertTrue(page.handle("react"))
-        XCTAssertTrue(burst.superview === page)
+        XCTAssertTrue(app.handle("react"))
+        XCTAssertTrue(burst.superview === view)
         XCTAssertEqual(burst.frame, CGRect(x: 60, y: 70, width: 80, height: 80))
-        XCTAssertEqual(page.overlayEffectCount, 1)
-        XCTAssertEqual(page.runtime.value(of: "done"), .int(0))
+        XCTAssertEqual((view as? any LoomOverlayEffectHost)?.overlayEffectCount, 1)
+        XCTAssertEqual(app.value(of: "done"), .int(0))
         try XCTUnwrap(finish)()
-        wait { page.runtime.value(of: "done") == .int(1) }
-        XCTAssertEqual(page.runtime.value(of: "done"), .int(1))
-        XCTAssertEqual(page.overlayEffectCount, 0)
+        wait { app.value(of: "done") == .int(1) }
+        XCTAssertEqual(app.value(of: "done"), .int(1))
+        XCTAssertEqual((view as? any LoomOverlayEffectHost)?.overlayEffectCount, 0)
         XCTAssertNil(burst.superview)
     }
 
     func testAReactionThatCannotBurstEndsAtOnce() throws {
-        let page = try page()
-        page.overlayEffects = { [weak page] _, _ in page.flatMap { SlotOverlay(over: $0) { _ in nil } } }
-        XCTAssertTrue(page.handle("react"))
-        XCTAssertEqual(page.overlayEffectCount, 0)
-        wait { page.runtime.value(of: "done") == .int(1) }
-        XCTAssertEqual(page.runtime.value(of: "done"), .int(1))
+        let app = try page(), view = try XCTUnwrap(app.platformView)
+        view.overlayEffects = { [weak view] _, _ in view.flatMap { SlotOverlay(over: $0) { _ in nil } } }
+        XCTAssertTrue(app.handle("react"))
+        XCTAssertEqual((view as? any LoomOverlayEffectHost)?.overlayEffectCount, 0)
+        wait { app.value(of: "done") == .int(1) }
+        XCTAssertEqual(app.value(of: "done"), .int(1))
     }
 
-    private func page() throws -> LoomView {
-        try view("""
+    private func page() throws -> LoomApplicationPage {
+        try open("""
         import effects
         state done = 0
         on react() { effects.play("effect:7", "face", ["size": 80, "duration": 60, "then": "finished"]) }
@@ -47,10 +47,10 @@ final class GroupCallReactionOverlayTests: XCTestCase {
         """)
     }
 
-    private func view(_ source: String) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 300, height: 300), trust: .app)
-        view.updateNow()
-        return view
+    private func open(_ source: String) throws -> LoomApplicationPage {
+        let app = LoomApplicationPage(id: "groupcall.overlay", document: try LoomCompiler.compile(source), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 300, height: 300), trust: .app)
+        app.startSources(); app.platformView?.updateNow()
+        return app
     }
 
     private func wait(until done: () -> Bool) {

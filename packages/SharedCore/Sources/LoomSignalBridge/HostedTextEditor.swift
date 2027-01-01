@@ -1,19 +1,23 @@
 import Foundation
+import LoomApp; import LoomCore
 import LoomUI
 import PlatformServices
 
 open class HostedTextEditor {
-    public let view: LoomView
+    public let view: any LoomPageView
     public weak var host: PlatformTextEditorHost?
 
+    private let page: LoomApplicationPage
     private let text: LoomTextEditor
     private let contents: NSMutableAttributedString
     private var hasBegunEditing = false
 
-    public init(_ text: LoomTextEditor, contents: NSMutableAttributedString, view: LoomView) {
+    public init(_ text: LoomTextEditor, contents: NSMutableAttributedString) {
         self.text = text
         self.contents = contents
-        self.view = view
+        page = LoomApplicationPage(id: "input.editor", document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        view = page.platformView
+        page.startSources()
         view.backgroundToken = "clear"
         text.textContainerTracksViewWidth = false
         text.alignsParagraphsByWritingDirection = true

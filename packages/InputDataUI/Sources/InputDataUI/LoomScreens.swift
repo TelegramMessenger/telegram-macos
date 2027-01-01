@@ -45,7 +45,7 @@ public enum LoomScreens {
         modal.meta = meta
         if meta["button"]?.asString != nil, let slot = meta["buttonFooter"]?.asString {
             screen._frameRect = NSRect(origin: .zero, size: size)
-            modal.footerView = buttonFooter(screen, slot: slot, width: size.width - 40)
+            modal.footer = buttonFooter(screen, slot: slot, width: size.width - 40)
         }
         return modal
     }
@@ -91,7 +91,7 @@ public enum LoomScreens {
         return LoomDownloadedScreens.addedSource(id, near: source).map { ($0, true) }
     }
 
-    private static func buttonFooter(_ screen: LoomScreenController, slot: String, width: CGFloat) -> LoomView? {
+    private static func buttonFooter(_ screen: LoomScreenController, slot: String, width: CGFloat) -> LoomApplicationPage? {
         screen.isModalScreen = true
         _ = screen.view
         guard let text = screen.slotValue(slot)?.asString, !text.isEmpty else { return nil }
@@ -100,17 +100,19 @@ public enum LoomScreens {
         }
     }
 
-    static func footerView(text: String, width: CGFloat, context: LoomUIContext, link: @escaping (String) -> Void) -> LoomView? {
+    static func footerView(text: String, width: CGFloat, context: LoomUIContext, link: @escaping (String) -> Void) -> LoomApplicationPage? {
         guard let document = try? LoomScreenSource.bundled(id: "ui.modal.footer", bundle: .module).bundledDocument() else { return nil }
-        let view = LoomView(document: document, context: context, initialState: ["text": .string(text), "maxWidth": .double(Double(width))], frame: NSRect(x: 0, y: 0, width: width, height: 400), trust: .app)
+        let page = LoomApplicationPage(id: "ui.modal.footer", document: document, context: context, initialState: ["text": .string(text), "maxWidth": .double(Double(width))], frame: NSRect(x: 0, y: 0, width: width, height: 400), trust: .app)
+        guard let view = page.platformView else { return nil }
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.updateNow()
         guard let size = view.pageRect(id: "text")?.size, size.width > 0, size.height > 0 else { return nil }
         view.frame = NSRect(x: 0, y: 0, width: ceil(size.width), height: ceil(size.height))
         view.clipsContent(false)
-        view.onEmit = { if $0 == "link", let url = $1.first?.asString { link(url) } }
-        return view
+        page.onEvent = { if $0 == "link", let url = $1.first?.asString { link(url) } }
+        return page
     }
 
     private static var activePanel: LoomScreenController?
