@@ -139,7 +139,7 @@ public final class TelegramSkins {
     public static var restoresStaleLaunchPackage = isAvailable
     static let launchCacheVersion = 1
     private var observers: [UUID: (Value) -> Void] = [:]
-    let build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
+    var build = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
     private let domain = "Telegram.Skins." + (ProcessInfo.processInfo.environment["TG_ISOLATED_PROFILE"] ?? "default")
     private let defaults = UserDefaults.settings
     private var imported: [String] { defaults.stringArray(forKey: domain + ".installed") ?? [] }
@@ -579,7 +579,7 @@ public final class TelegramSkins {
         }
     }
 
-    private var launchFolder: URL? {
+    var launchFolder: URL? {
         guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first, let directory = resolver?.directory else { return nil }
         return caches.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Telegram", isDirectory: true)
             .appendingPathComponent("Loom Skins", isDirectory: true)
@@ -655,9 +655,9 @@ public final class TelegramSkins {
               signer.verify(fileName: url.lastPathComponent, data: payload, sidecar: sidecar) == .signed,
               let (header, body) = Self.unpack(payload) else { return nil }
         guard let expected = launchHeader(id), header["v"] as? Int == expected["v"] as? Int, header["id"] as? String == id,
-              header["build"] as? Int == build, header["loom"] as? Int == expected["loom"] as? Int,
+              header["loom"] as? Int == expected["loom"] as? Int,
               let digest = header["digest"] as? String, let layers = header["layers"] as? [[String]], !layers.isEmpty, layers.last?.first == id else { return nil }
-        var stale = header["stamp"] as? String != expected["stamp"] as? String
+        var stale = header["build"] as? Int != build || header["stamp"] as? String != expected["stamp"] as? String
         for layer in layers {
             guard layer.count == 3, LoomScreenResolver.isValidScreenId(layer[0]), (layer[2] == "official") == Self.isOfficial(layer[0]),
                   let bytes = try? Self.layerBytes(layer[0], folder: folder) else { return nil }
