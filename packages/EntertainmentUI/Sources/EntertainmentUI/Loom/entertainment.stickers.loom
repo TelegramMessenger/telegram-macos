@@ -382,6 +382,7 @@ on selectCategory(id) {
 }
 
 on closeSearch() {
+    if searchFocused { ui.unfocus() }
     category = nil
     query = ""
     emit("runSearch")
@@ -414,6 +415,7 @@ on selectTab(id) {
         emit("toggleSearch")
     } else {
         if searching() {
+            if searchFocused { ui.unfocus() }
             stickers.cancelSearch()
             generation += 1
             category = nil
