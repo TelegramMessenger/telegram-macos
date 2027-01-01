@@ -2,7 +2,7 @@ use crate::{maximum, minimum};
 use std::{collections::VecDeque, ops::Range};
 use telegram_characters::joins_the_next;
 
-const PAUSE: f64 = 0.7;
+const PAUSE: f64 = 0.7 + 0.0005;
 const SMALL_PAUSE: f64 = 0.2;
 const LINGER: f64 = 0.3;
 
@@ -483,5 +483,27 @@ mod tests {
             assert_eq!(phrases(&text), [0..3, 3..6]);
         }
         assert_eq!(phrases("We waited all day; nobody came."), [0..6]);
+    }
+
+    #[test]
+    fn a_pause_of_700_ms_does_not_split_at_any_time() {
+        for (pause, split) in [(699, false), (700, false), (701, true)] {
+            for offset in [0, 100, 1000, 10000, 30000] {
+                let words: Vec<_> = "We should take the next train"
+                    .split_whitespace()
+                    .enumerate()
+                    .map(|(i, text)| {
+                        let at = offset + i as i32 * 300 + if i >= 3 { pause } else { 0 };
+                        CaptionWord {
+                            text,
+                            start: f64::from(at) / 1000.0,
+                            end: f64::from(at + 300) / 1000.0,
+                        }
+                    })
+                    .collect();
+                let lines = line_phrases(&words, &[40.0; 6], 5.0, 600.0);
+                assert_eq!(lines.len() == 2, split, "{pause} ms at {offset} ms");
+            }
+        }
     }
 }
