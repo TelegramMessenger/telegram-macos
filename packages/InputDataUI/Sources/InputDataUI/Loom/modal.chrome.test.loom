@@ -127,6 +127,24 @@ test "moving the actions into a question keeps its title in the same place" {
     expect(element("modal.title").frame.y - element("modal.container").frame.y == header.offset)
 }
 
+test "the headerless accent picker keeps desktop Cancel beside Set" {
+    set(header: nil, footer: nil)
+    set(footer: windowFooter(["root": ["meta": ["header": false, "button": "Set"]]], ["state": [:]]))
+    expect(!hasClose() && footer.accept == "Set" && footer.cancel == "")
+    expect(footer.single != true)
+    handle("cancel")
+    expectEvent("footerCancel", count: 1)
+    expectEvent("footerAccept", count: 0)
+    expectEvent("headerButton", count: 0)
+}
+
+test "a generated single action footer routes the desktop Cancel through the page close button" {
+    set(footer: windowFooter(["root": ["meta": ["button": "Done"]]], ["state": [:]]))
+    handle("cancel")
+    expectEvent("headerButton", args: ["left"])
+    expectEvent("footerCancel", count: 0)
+}
+
 test "a footer cancel replacing close keeps its side and an explicit cancel keeps its action" {
     set(footer: mergeRecord(footer, ["single": true]))
     handle("cancel")
@@ -285,7 +303,7 @@ test "a button with a colour of its own keeps a readable title" {
 test "a box puts a close button on its root, a back button above it and hides a header the page draws itself" {
     expect(boxChrome(["depth": 1, "placed": true, "layer": false, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.footer.label == "Create" && boxChrome(["depth": 1, "placed": true, "layer": false, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.footer.cancel == "Cancel" && boxChrome(["depth": 1, "placed": true, "layer": false, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.header.right == nil && boxChrome(["depth": 1, "placed": true, "layer": false, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.header.left == nil && !boxChrome(["depth": 1, "placed": true, "layer": false, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.footer.flowsBehind)
     expect(boxChrome(["depth": 2, "placed": true, "layer": false, "page": ["meta": [:], "title": "Media", "state": [:]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.footer.height == 0 && boxChrome(["depth": 2, "placed": true, "layer": false, "page": ["meta": [:], "title": "Media", "state": [:]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.header.left.action == "back" && boxChrome(["depth": 2, "placed": true, "layer": false, "page": ["meta": [:], "title": "Media", "state": [:]], "root": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], "dimAlpha": 0]).values.header.right.action == "close")
-    expect(boxHeader(["depth": 1, "layer": false, "page": mergeRecord(["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], ["bare": true])]) == nil && boxHeader(["depth": 1, "layer": true, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]]]) == nil)
+    expect(boxHeader(["depth": 1, "layer": false, "page": mergeRecord(["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]], ["bare": true, "title": ""])]) == nil && boxHeader(["depth": 1, "layer": true, "page": ["meta": ["button": "Save", "cancelButton": "Cancel"], "title": "Folder", "state": ["buttonState": ["title": "Create"]], "done": ["title": "Done", "hidden": false]]]) == nil)
     expect(boxHeader(["depth": 1, "layer": false, "page": ["meta": [:], "title": "Folder", "state": ["boxMenu": ["title": "More"]]]]).left.action == "close" && boxHeader(["depth": 1, "layer": false, "page": ["meta": [:], "title": "Folder", "state": ["boxMenu": ["title": "More"]]]]).right.action == "boxMenu")
 }
 
@@ -297,9 +315,15 @@ test "a window is as tall as its content between its limits" {
     expect(windowSize(mergeRecord(["root": ["meta": [:], "title": "Page", "state": [:], "list": 200], "size": [340, 300], "window": [800, 700]], ["page": ["meta": ["pageTransition": "morph", "width": 380], "list": 120]]), nil, nil, 0) == [380, 120])
 }
 
+test "Recent Calls has no navigation bar but still needs the desktop box title" {
+    expect(boxHeader(["depth": 1, "layer": false, "page": ["bare": true, "meta": ["barHeight": 0], "title": "Calls", "state": [:]]]).title == "Calls")
+    expect(boxHeader(["depth": 1, "layer": false, "page": ["bare": true, "meta": ["barHeight": 0], "title": "", "state": [:]]]) == nil)
+}
+
 test "a footer with nothing but Cancel closes the box instead of accepting" {
     handle("accept")
-    set(footer: ["closes": true])
+    set(footer: boxFooter(["depth": 1, "root": ["meta": ["cancelButton": "Close"], "state": [:]]]))
+    expect(footer.single && footer.accept == "Close")
     handle("accept")
     expectEvent("footerAccept", count: 1)
     expectEvent("close", count: 1)
