@@ -234,6 +234,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
     ("isin", "in"), ("exist", "exists"), ("empty", "emptyset"), ("sub", "subset"), ("sube", "subseteq"), ("supe", "supseteq"),
     ("lnot", "neg"), ("land", "wedge"), ("lor", "vee"), ("ne", "neq"), ("le", "leq"), ("ge", "geq"), ("lbrace", "{"),
+    ("smallfrown", "frown"), ("smallsmile", "smile"), ("smallint", "int"),
     ("rbrace", "}"), ("Vert", "|"), ("gets", "leftarrow"), (":", ">"), ("to", "rightarrow"),
     ("iff", "Longleftrightarrow"), ("AA", "angstrom"), ("dots", "ldots"), ("dotsc", "ldots"), ("dotso", "ldots"),
     ("dotsb", "cdots"), ("dotsm", "cdots"), ("owns", "ni"), ("impliedby", "Longleftarrow"), ("thicksim", "sim"),
@@ -261,6 +262,8 @@ const DELIMITERS: &[(&str, char)] = &[
     ("rceil", '\u{2309}'), ("lfloor", '\u{230A}'), ("rfloor", '\u{230B}'), ("ulcorner", '\u{231C}'),
     ("urcorner", '\u{231D}'), ("llcorner", '\u{231E}'), ("lrcorner", '\u{231F}'), ("llbracket", '\u{27E6}'),
     ("rrbracket", '\u{27E7}'), ("lbrack", '['), ("rbrack", ']'), ("lparen", '('), ("rparen", ')'),
+    ("arrowvert", '|'), ("Arrowvert", '\u{2016}'),
+    ("bracevert", '\u{23AA}'),
 ];
 
 #[rustfmt::skip]
@@ -270,6 +273,7 @@ const FONTS: &[(&str, FontStyle)] = &[
     ("mathcal", FontStyle::Calligraphic), ("cal", FontStyle::Calligraphic), ("mathscr", FontStyle::Calligraphic),
     ("mathtt", FontStyle::Typewriter), ("texttt", FontStyle::Typewriter), ("mathit", FontStyle::Italic), ("textit", FontStyle::Italic),
     ("mit", FontStyle::Italic), ("mathsf", FontStyle::SansSerif), ("textsf", FontStyle::SansSerif),
+    ("mathbbm", FontStyle::Blackboard), ("mathds", FontStyle::Blackboard), ("mathbbold", FontStyle::Blackboard),
     ("mathfrak", FontStyle::Fraktur), ("frak", FontStyle::Fraktur), ("mathbb", FontStyle::Blackboard),
     ("mathbfit", FontStyle::BoldItalic), ("bm", FontStyle::BoldItalic), ("boldsymbol", FontStyle::BoldItalic),
     ("text", FontStyle::Roman),
@@ -285,7 +289,12 @@ const TEXT_SIGNS: &[(&str, char)] = &[
     ("textemdash", '\u{2014}'), ("textendash", '\u{2013}'), ("textgreater", '>'), ("textless", '<'),
     ("textquotedblleft", '\u{201C}'), ("textquotedblright", '\u{201D}'),
     ("textquoteleft", '\u{2018}'), ("textquoteright", '\u{2019}'), ("textregistered", '\u{AE}'),
-    ("textunderscore", '_'), ("sect", '\u{A7}'), ("i", '\u{131}'), ("j", '\u{237}'),
+    ("textunderscore", '_'), ("textpercent", '%'), ("textampersand", '&'), ("texttrademark", '\u{2122}'),
+    ("textcopyright", '\u{A9}'), ("textsection", '\u{A7}'), ("textparagraph", '\u{B6}'), ("textbullet", '\u{2022}'),
+    ("textexclamdown", '\u{A1}'), ("textquestiondown", '\u{BF}'), ("textyen", '\u{A5}'), ("texteuro", '\u{20AC}'),
+    ("textcent", '\u{A2}'), ("textpm", '\u{B1}'), ("texttimes", '\u{D7}'), ("textdiv", '\u{F7}'),
+    ("textminus", '\u{2212}'), ("textnumero", '\u{2116}'), ("textlangle", '\u{27E8}'), ("textrangle", '\u{27E9}'),
+    ("sect", '\u{A7}'), ("i", '\u{131}'), ("j", '\u{237}'),
 ];
 
 #[rustfmt::skip]
@@ -361,6 +370,14 @@ const OTHERS: &[(&str, Command)] = &[
     ("mbox", Command::Font { style: FontStyle::Roman, keeps_spaces: true }),
     ("hbox", Command::Font { style: FontStyle::Roman, keeps_spaces: true }),
     ("checkmark", Command::Sign(Kind::Ordinary, '\u{2713}')),
+    ("backepsilon", Command::Sign(Kind::Relation, '\u{3F6}')), ("bigstar", Command::Sign(Kind::Ordinary, '\u{2605}')),
+    ("blacklozenge", Command::Sign(Kind::Ordinary, '\u{29EB}')), ("circledS", Command::Sign(Kind::Ordinary, '\u{24C8}')),
+    ("Finv", Command::Sign(Kind::Ordinary, '\u{2132}')), ("Game", Command::Sign(Kind::Ordinary, '\u{2141}')),
+    ("maltese", Command::Sign(Kind::Ordinary, '\u{2720}')), ("precapprox", Command::Sign(Kind::Relation, '\u{2AB7}')),
+    ("succapprox", Command::Sign(Kind::Relation, '\u{2AB8}')), ("subseteqq", Command::Sign(Kind::Relation, '\u{2AC5}')),
+    ("supseteqq", Command::Sign(Kind::Relation, '\u{2AC6}')), ("nsubseteqq", Command::Sign(Kind::Relation, '\u{2288}')),
+    ("nsupseteqq", Command::Sign(Kind::Relation, '\u{2289}')), ("pitchfork", Command::Sign(Kind::Relation, '\u{22D4}')),
+    ("dashrightarrow", Command::Sign(Kind::Relation, '\u{21E2}')), ("dashleftarrow", Command::Sign(Kind::Relation, '\u{21E0}')),
     ("digamma", Command::Sign(Kind::Variable, '\u{3DD}')),
     ("Alpha", Command::Sign(Kind::Variable, '\u{391}')), ("Beta", Command::Sign(Kind::Variable, '\u{392}')),
     ("Epsilon", Command::Sign(Kind::Variable, '\u{395}')), ("Zeta", Command::Sign(Kind::Variable, '\u{396}')),
@@ -575,6 +592,11 @@ const NEGATED: &[(&str, char)] = &[
     ("<", '\u{226E}'),
     (">", '\u{226F}'),
 ];
+
+pub(crate) fn math_text_sign(name: &str) -> Option<Command> {
+    let (_, character) = TEXT_SIGNS.iter().find(|(command, _)| *command == name && command.starts_with("text"))?;
+    Some(Command::Sign(Kind::Ordinary, *character))
+}
 
 pub(crate) fn command(name: &str) -> Option<&'static Command> {
     match COMMANDS.find(name) {
