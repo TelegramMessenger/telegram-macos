@@ -35,8 +35,6 @@ extension RemoteAnimationManifest {
 
     static var bundledData: Data? { Bundle.module.url(forResource: "remote_animations", withExtension: "json").flatMap { try? Data(contentsOf: $0) } }
     static var bundledCatalog: (channelPeerId: EnginePeer.Id?, username: String, entries: [String: Entry])? { bundledData.flatMap(readCatalog(from:)) }
-    public static var bundled: RemoteAnimationManifest? { bundledData.flatMap { try? JSONDecoder().decode(RemoteAnimationManifest.self, from: $0) } }
-    public var channelPeerId: EnginePeer.Id? { hasChannel ? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelId)) : nil }
 }
 
 public final class RemoteAnimations: LocalBundleRemoteSource {
@@ -72,10 +70,6 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         self.entries = catalog?.entries ?? [:]
         let caches = cachesDirectory ?? NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
         self.cache = RemoteAnimationsCache(directory: (caches as NSString).appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations"))
-    }
-
-    convenience init(manifest: RemoteAnimationManifest?, cachesDirectory: String? = nil) {
-        self.init(catalog: manifest.map { ($0.channelPeerId, $0.username, $0.downloads) }, cachesDirectory: cachesDirectory)
     }
 
     public static let maximumSize = RemoteAnimationManifest.maximumSize

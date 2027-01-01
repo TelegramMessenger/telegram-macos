@@ -13,31 +13,34 @@ final class RemoteAnimationsTests: XCTestCase {
         try FileManager.default.removeItem(at: caches)
     }
 
-    private func manifest() throws -> RemoteAnimationManifest {
+    private let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+
+    private func remote() throws -> RemoteAnimations {
         let json = """
         {"version": 1, "channelId": 7, "username": "test", "entries": [{"name": "Duck", "remote": true, "messageId": 3, "size": 5,
-        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}]}
+        "sha256": "\(digest)"}]}
         """
-        return try JSONDecoder().decode(RemoteAnimationManifest.self, from: Data(json.utf8))
+        let catalog = try XCTUnwrap(RemoteAnimationManifest.readCatalog(from: Data(json.utf8)))
+        return RemoteAnimations(catalog: catalog, cachesDirectory: caches.path)
     }
 
     private func store(_ text: String) throws {
         let folder = caches.appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = try XCTUnwrap(manifest().entries.first).sha256
-        try Data(text.utf8).write(to: folder.appendingPathComponent("\(name).tgs"))
+        try Data(text.utf8).write(to: folder.appendingPathComponent("\(digest).tgs"))
     }
 
     func testThePackageFindsItsManifest() throws {
-        let manifest = try XCTUnwrap(RemoteAnimationManifest.bundled)
-        XCTAssertFalse(manifest.downloads.isEmpty)
-        XCTAssertNotNil(manifest.channelPeerId)
-        XCTAssertTrue(RemoteAnimations(manifest: manifest, cachesDirectory: caches.path).isEnabled)
+        let data = try XCTUnwrap(RemoteAnimationManifest.bundledData)
+        XCTAssertFalse(try JSONDecoder().decode(RemoteAnimationManifest.self, from: data).downloads.isEmpty)
+        let catalog = try XCTUnwrap(RemoteAnimationManifest.bundledCatalog)
+        XCTAssertNotNil(catalog.channelPeerId)
+        XCTAssertTrue(RemoteAnimations(catalog: catalog, cachesDirectory: caches.path).isEnabled)
     }
 
     func testAnAnimationInTheCacheIsDelivered() throws {
         try store("hello")
-        let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
+        let animations = try remote()
         let delivered = expectation(description: "delivered")
         let disposable = try XCTUnwrap(animations.availableData(name: "Duck", ext: "tgs")).start(next: { data in
             XCTAssertEqual(data, Data("hello".utf8))
@@ -50,7 +53,7 @@ final class RemoteAnimationsTests: XCTestCase {
 
     func testADamagedAnimationIsNotUsed() throws {
         try store("jello")
-        let animations = RemoteAnimations(manifest: try manifest(), cachesDirectory: caches.path)
+        let animations = try remote()
         XCTAssertNil(animations.verifiedData(name: "Duck", ext: "tgs"))
         XCTAssertNil(animations.verifiedData(name: "Other", ext: "tgs"))
         XCTAssertNotNil(animations.availableData(name: "Duck", ext: "tgs"))
