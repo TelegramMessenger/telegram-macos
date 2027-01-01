@@ -302,7 +302,9 @@ fn display(values: &[u8]) -> Display {
         Display::Hidden
     } else if is_only(values, b"contents") {
         Display::Contents
-    } else if is_only(values, b"inline") || has(&[b"inline"]) && has(&[b"flow"]) {
+    } else if matches!(only(values), Some(b"inline" | b"inline-block"))
+        || has(&[b"inline"]) && has(&[b"flow", b"flow-root"])
+    {
         Display::InlineFlow
     } else if is_only(values, b"inline-table") {
         Display::InlineTable

@@ -30,6 +30,16 @@ fn inline_div_stays_on_the_surrounding_line() {
 }
 
 #[test]
+fn inline_block_stays_in_the_sentence_before_a_plain_div() {
+    for display in ["inline-block", "inline flow-root", "flow-root inline"] {
+        let data = format!("Total: <div style='display:{display}'>25</div> EUR<div>Next</div>");
+        for sanitized in [false, true] {
+            assert_eq!(html::read(data.as_bytes(), sanitized, |_| false).unwrap().text, b"Total: 25 EUR\nNext\n");
+        }
+    }
+}
+
+#[test]
 fn chromium_editable_text_keeps_adjacent_spaces() {
     let data = br#"<div id="edit" contenteditable="true" style="white-space: break-spaces;">SKU  42</div>"#;
     for sanitized in [false, true] {
