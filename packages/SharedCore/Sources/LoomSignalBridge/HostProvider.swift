@@ -62,7 +62,6 @@ public protocol HostProvider: AnyObject {
 
 public extension HostProvider {
     func beforeCommit(_ action: @escaping () -> Void) -> () -> Void { beforeCommit(order: 1_999_999, idle: false, action) }
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
     func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { HandlerPlugin(handler) }
     func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(HandlerPlugin.self)?.handler }
