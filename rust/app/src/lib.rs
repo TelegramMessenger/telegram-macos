@@ -28,6 +28,7 @@ mod picture_color;
 mod plain_pictures;
 mod qr;
 mod code_highlight;
+mod helper_rules;
 mod sound;
 mod portable_sound_queue;
 mod voice_pcm;
@@ -157,6 +158,7 @@ loom_bridge::border! {
     answer telegram_code_highlight_open = code_highlight::open;
     answer telegram_code_highlight_tokenize = code_highlight::tokenize;
     answer telegram_code_highlight_languages = code_highlight::languages;
+    answer telegram_helper_rules = helper_rules::rules;
     answer telegram_images_file_header = images::file_header;
     answer telegram_images_icns_elements = images::icns_elements;
     answer telegram_images_pdf_stream_scan = images::pdf_stream_scan;
