@@ -246,6 +246,17 @@ fn arabic_letter_names_of_the_glyph_list_are_read() {
 }
 
 #[test]
+fn thai_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/kokaithai/chochingthai/thonangmonthothai/nonuthai/momathai/sorusithai/maihanakatthai/sarauuthai/lakkhangyaothai/nikhahitthai/fivethai]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{e01}\u{e09}\u{e11}\u{e19}\u{e21}\u{e29}\u{e31}\u{e39}\u{e45}\u{e4d}\u{e55}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
