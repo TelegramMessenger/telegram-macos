@@ -172,3 +172,49 @@ fn a_styled_address_is_copied_without_a_target() {
         .collect();
     assert_eq!(found, [24..28]);
 }
+
+#[test]
+fn an_address_covered_by_two_links_and_styled_is_copied_without_a_target() {
+    let url = "https://example.org";
+    let other = "https://example.com";
+    let source: Vec<_> = url.encode_utf16().collect();
+    let mark = |kind, range, payload| Mark {
+        kind,
+        range,
+        payload,
+    };
+    let urls = [url, other];
+    let targets = |marks: &[Mark], urls: &[&str]| {
+        copy(&source, 0, &source, marks, urls, &[])
+            .unwrap()
+            .attributes
+            .into_iter()
+            .filter(|mark| mark.kind == Url)
+            .map(|mark| mark.range)
+            .collect::<Vec<_>>()
+    };
+    for styled in [0..8, 8..15, 8..19] {
+        let marks = [
+            mark(Link, 0..19, 0),
+            mark(Link, 0..19, 0),
+            mark(Bold, styled.clone(), 0),
+        ];
+        assert_eq!(
+            targets(&marks, &urls),
+            Vec::<std::ops::Range<usize>>::new(),
+            "{styled:?}"
+        );
+    }
+    let marks = [
+        mark(Link, 0..19, 0),
+        mark(Link, 4..15, 0),
+        mark(Bold, 8..15, 0),
+    ];
+    assert_eq!(targets(&marks, &urls), [4..15]);
+    let marks = [
+        mark(Link, 0..19, 0),
+        mark(Link, 0..19, 1),
+        mark(Bold, 8..15, 0),
+    ];
+    assert!(!targets(&marks, &urls).is_empty());
+}
