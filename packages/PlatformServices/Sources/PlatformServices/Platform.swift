@@ -20,12 +20,10 @@ public protocol PlatformServicing: AnyObject {
     func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
-    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
     var videoMedia: PlatformVideoMedia? { get }
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport?
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
@@ -90,7 +88,6 @@ public protocol PlatformServicing: AnyObject {
     var processUsage: PlatformProcessUsage { get }
     var modelPreview: PlatformModelPreview? { get }
     var codeSigning: PlatformCodeSigning { get }
-    var blockCipher: PlatformBlockCipher? { get }
 }
 
 public extension PlatformServicing {
@@ -116,14 +113,12 @@ public extension PlatformServicing {
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
-    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
     func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
     var videoMedia: PlatformVideoMedia? { nil }
     func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { nil }
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
@@ -137,7 +132,6 @@ public extension PlatformServicing {
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { Platform.installedCodeSigning ?? UnsignedCode() }
-    var blockCipher: PlatformBlockCipher? { nil }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }

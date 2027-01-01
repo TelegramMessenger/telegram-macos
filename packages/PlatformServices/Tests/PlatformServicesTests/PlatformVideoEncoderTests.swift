@@ -3,16 +3,6 @@ import XCTest
 @testable import PlatformServices
 
 final class PlatformVideoEncoderTests: XCTestCase {
-    func testFileExportRejectsInvalidRangesAndHeadlessHasNoExporter() throws {
-        let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("video.mp4")
-        let asset = NSObject()
-        let composition = NSObject()
-        XCTAssertNil(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: output, start: 2, end: 1, maximumBytes: 1))
-        XCTAssertNil(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: output, start: .nan, end: 1, maximumBytes: 1))
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: composition, output: output, start: 0, end: 1, maximumBytes: 1024))
-        XCTAssertNil(Platform.headless().makeVideoFileExport(request))
-    }
-
     func testHeadlessGivesOnlyTheEncoderItWasHanded() throws {
         final class Idle: PlatformVideoEncoder {
             func start(on queue: DispatchQueue, cancelled: @escaping () -> Bool, next: @escaping () -> PlatformVideoEncodingFrame, completed: @escaping (Bool) -> Void) {}
@@ -27,18 +17,6 @@ final class PlatformVideoEncoderTests: XCTestCase {
 
     func testHeadlessHasNoEditSession() {
         XCTAssertNil(Platform.headless().makeVideoEditSession(url: URL(fileURLWithPath: NSTemporaryDirectory() + "no-such-video.mp4")))
-    }
-
-    func testFileExportRetainsExactMillisecondTicks() throws {
-        let asset = NSObject()
-        let output = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("video.mp4")
-        let start = try XCTUnwrap(PlatformVideoTime(ticks: 1001, timescale: 1000))
-        let end = try XCTUnwrap(PlatformVideoTime(ticks: 2003, timescale: 1000))
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: asset, composition: asset, output: output, startTime: start, endTime: end, maximumBytes: 1))
-        XCTAssertEqual(request.startTime, start)
-        XCTAssertEqual(request.endTime, end)
-        XCTAssertEqual(PlatformVideoTime(seconds: 0.0685, timescale: 1000)?.ticks, 68)
-        XCTAssertNil(PlatformVideoFileExportRequest(asset: asset, composition: asset, output: output, start: 0.0001, end: 0.0009, maximumBytes: 1))
     }
 
     func testTimelineEnforcesFrameOrderAndExactEnd() throws {
@@ -75,6 +53,8 @@ final class PlatformVideoEncoderTests: XCTestCase {
         XCTAssertNil(PlatformVideoTime(ticks: -1, timescale: 30))
         XCTAssertNil(PlatformVideoTime(ticks: 0, timescale: 0))
         XCTAssertEqual(PlatformVideoTime(ticks: 3, timescale: 30)?.ticks, 3)
+        XCTAssertNil(PlatformVideoTime(seconds: .nan, timescale: 1000))
+        XCTAssertEqual(PlatformVideoTime(seconds: 0.0685, timescale: 1000)?.ticks, 68)
     }
 
     func testConfigurationBoundsAndHeadlessAvailability() throws {

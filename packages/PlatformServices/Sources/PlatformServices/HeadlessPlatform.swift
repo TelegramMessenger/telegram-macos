@@ -105,7 +105,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     func makeMediaPlayer() -> PlatformMediaPlayer? { films?.makeMediaPlayer() }
     func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { films?.makeLoopingVideoPlayer(url: url, range: range) }
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { films?.makeVideoEditSession(url: url) }
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { films?.makeVideoFileExport(request) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
