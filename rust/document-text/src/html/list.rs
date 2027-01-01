@@ -57,6 +57,7 @@ pub(super) enum Marker {
     Decimal,
     DecimalLeadingZero,
     Alpha(bool),
+    LowerGreek,
     Roman(bool),
     None,
 }
@@ -82,6 +83,7 @@ impl Marker {
             b"decimal-leading-zero" => Self::DecimalLeadingZero,
             b"lower-alpha" | b"lower-latin" => Self::Alpha(false),
             b"upper-alpha" | b"upper-latin" => Self::Alpha(true),
+            b"lower-greek" => Self::LowerGreek,
             b"lower-roman" => Self::Roman(false),
             b"upper-roman" => Self::Roman(true),
             b"none" => Self::None,
@@ -94,11 +96,21 @@ impl Marker {
             Self::Disc => '•',
             Self::Circle => '◦',
             Self::Square => '▪',
-            Self::Decimal | Self::DecimalLeadingZero | Self::Alpha(_) | Self::Roman(_) => {
+            Self::Decimal | Self::DecimalLeadingZero | Self::Alpha(_) | Self::LowerGreek | Self::Roman(_) => {
                 let number = number?;
                 let label = match self {
                     Self::DecimalLeadingZero => format!("{number:02}"),
-                    Self::Alpha(upper) if number > 0 => alpha(number, upper),
+                    Self::Alpha(upper) if number > 0 => {
+                        let base = if upper { b'A' } else { b'a' };
+                        alpha(number, 26, |index| char::from(base + index as u8))
+                    }
+                    Self::LowerGreek if number > 0 => {
+                        const GREEK: [char; 24] = [
+                            'α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ',
+                            'ν', 'ξ', 'ο', 'π', 'ρ', 'σ', 'τ', 'υ', 'φ', 'χ', 'ψ', 'ω',
+                        ];
+                        alpha(number, GREEK.len() as i32, |index| GREEK[index])
+                    }
                     Self::Roman(upper) if (1..=3999).contains(&number) => roman(number, upper),
                     _ => number.to_string(),
                 };
@@ -110,13 +122,12 @@ impl Marker {
     }
 }
 
-fn alpha(mut number: i32, upper: bool) -> String {
-    let base = if upper { b'A' } else { b'a' };
+fn alpha(mut number: i32, radix: i32, letter: impl Fn(usize) -> char) -> String {
     let mut letters = Vec::new();
     while number > 0 {
         number -= 1;
-        letters.push(char::from(base + (number % 26) as u8));
-        number /= 26;
+        letters.push(letter((number % radix) as usize));
+        number /= radix;
     }
     letters.into_iter().rev().collect()
 }

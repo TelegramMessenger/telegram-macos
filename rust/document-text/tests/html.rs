@@ -83,6 +83,17 @@ fn break_spaces_longhand_keeps_tabs_and_line_breaks() {
 }
 
 #[test]
+fn lower_greek_lists_continue_after_omega_and_count_backwards() {
+    let data = b"<ol style='list-style-type:lower-greek'><li>First<li>Second</ol>\
+                 <ol style='list-style:lower-greek' start='24'><li>A<li>B<li>C</ol>\
+                 <ol style='list-style-type:lower-greek' reversed start='2'><li>D<li>E<li>F</ol>";
+    for sanitized in [false, true] {
+        let result = html::read(data, sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "α. First\nβ. Second\nω. A\nαα. B\nαβ. C\nβ. D\nα. E\n0. F\n".as_bytes());
+    }
+}
+
+#[test]
 fn padded_list_markers_keep_their_minimum_width() {
     let data = br#"<ol style="list-style-type:decimal-leading-zero" start="-1"><li>A<li>B<li>C<li value="9">D<li>E</ol>"#;
     for sanitized in [false, true] {
