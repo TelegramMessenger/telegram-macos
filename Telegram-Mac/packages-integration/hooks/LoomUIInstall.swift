@@ -218,7 +218,7 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
 func installModalChrome() {
     LoomModalMorph.reduceMotion = { Platform.current.accessibility.reduceMotion }; LoomModalMorph.primaryScreenHeight = { Platform.current.screens.primary?.frame.height }; LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
     LoomModalMorph.roundedCornerRadius = { ($0 as? PlatformRoundedSurface)?.cornerRadius }; LoomModalMorph.beep = { Platform.current.sounds.beep() }
-    LoomPlatformView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled }; LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
+    LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
     Window.installLoomBridge()
     LoomModals.makeContext = { telegramLoomContext(theme) }; NavigationBarStyle.makeContext = LoomModals.makeContext
 }

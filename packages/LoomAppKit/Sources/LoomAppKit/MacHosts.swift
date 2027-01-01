@@ -72,7 +72,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
 @objc(TGHostMac) final class MacHosts: NSObject, HostProvider, HostProviding {
     static func makeHosts() -> HostProvider { MacHosts() }
 
-    override init() { Window.installLoomBridge() }
+    override init() { Window.installLoomBridge(); LoomPlatformView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled } }
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) { (window as? NSWindow)?.appearance = appearance.nsAppearance }
     func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) { host.appearance = appearance.nsAppearance }
@@ -162,7 +162,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) {
         view.clipsContent(false)
         if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
         view.nativeAppearanceSpringPivot = { springPivot($0.style.image, $1) }
     }
 

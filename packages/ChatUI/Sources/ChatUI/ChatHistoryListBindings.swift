@@ -358,12 +358,8 @@ public extension ChatHistoryMessageRow {
 public extension ChatLoomHistoryModel {
     var debugHistoryPins: [(String, Int32, CGFloat, CGFloat)] {
         guard let list = (surface as? ChatLoomHistoryListHost)?.list, let view = list.pins.view else { return [] }
-        let pins = view.elements(where: { $0.style.id.hasPrefix("photo:") || $0.style.id.hasPrefix("date:") })
-        return pins.compactMap { element in
-            let id = element.style.id
-            guard let key = Int(id.split(separator: ":").last?.split(separator: "-").first ?? ""),
-                  let item = list.item(for: key), let index = index(of: item),
-                  let rect = view.pageRect(id: id, skipHidden: true) else { return nil }
+        return list.lastList.flatMap { item in ["photo:", "date:"].map { ($0 + String(list.key(for: item)), item) } }.compactMap { id, item in
+            guard let rect = view.pageRect(id: id, skipHidden: true), let index = index(of: item) else { return nil }
             let message = (item as? any ChatHistoryMessageRow)?.firstMessage
             return (id, message?.id.id ?? 0, rect.midY, frame.height - viewportRect(ofRow: index).maxY)
         }

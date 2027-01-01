@@ -4,11 +4,11 @@ import LoomApp
 import LoomUI
 
 public struct ChatComposerScene {
-    public let view: LoomView
+    public let view: any LoomPageView
     public let sources: ChatComposerSceneSources
     public let viewport: () -> NSRect
 
-    public init(view: LoomView, sources: ChatComposerSceneSources, viewport: @escaping () -> NSRect) {
+    public init(view: any LoomPageView, sources: ChatComposerSceneSources, viewport: @escaping () -> NSRect) {
         self.view = view
         self.sources = sources
         self.viewport = viewport

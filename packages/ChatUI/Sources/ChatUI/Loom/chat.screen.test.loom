@@ -96,6 +96,7 @@ test "chat title measures both badges and reads its current emoji status" {
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "emojiStatusId": "18"]], false])
     expect(headerNameBadge(title, false, false).source == "frames:status.18:still:tint")
     expect(peerBadgeFrameSource(headerNameBadge(title, false, false).source, 30, true) == "frames:status.18:still:tint:keep:rate=30")
+    expect(peerBadgeFrameSource(headerNameBadge([...title, "liteEmoji": false], false, false).source, 30, true) == "frames:status.18:once:count=2:end=first:tint:keep:rate=30")
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": true, "isFake": true, "isPremium": true]], false])
     expect(headerNameBadge(title, false, false).source == "" && headerNameBadge(title, false, false).icon == "icon.peerScam")
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": false]], false])
@@ -1162,21 +1163,9 @@ test "custom title and status reveal independently and keep composed glyphs and 
     expect(state("titleMotion") == nil && state("statusMotion") == nil)
 }
 
-test "glass drag is limited to the pressed panel and group call dimming stays independent" {
-    handle("headerPress", args: ["glass.panels", "monoforum", true])
-    expect(state("pressedGlass") == "")
-    handle("headerPress", args: ["glass.pinned", "search", true])
-    expect(state("pressedGlass") == "")
-    handle("headerPress", args: ["glass.panels", "translate", true])
-    expect(state("pressedGlass") == "glass.panels")
-    handle("headerDrag", args: ["glass.panels", 12, 23, false])
-    handle("headerPress", args: ["glass.panels", "translate", false])
-    expect(state("pressedGlass") == "")
+test "a press reaches the glass of its panel, but not from the tabs or the search, and dims only the group call" {
+    expect(pressedSlots([["key": "a", "kind": "monoforum"], ["key": "b", "kind": "search"], ["key": "c", "kind": "translate"]]) == ["slot.c"])
     handle("groupCallPressed", args: ["p4|", true])
-    expect(state("pressedCall") == "p4|" && state("pressedGlass") == "")
-    handle("groupCallDrag", args: ["p4|", "p4|join"])
-    expect(state("pressedCall") == "")
-    handle("groupCallDrag", args: ["p4|", "p4|open"])
     expect(state("pressedCall") == "p4|")
     handle("groupCallPressed", args: ["p4|", false])
     expect(state("pressedCall") == "")
@@ -2589,7 +2578,7 @@ test "The composer shows the bot menu, sizes it to its title and folds it while 
 test "The composer plans both sides of a send transition" {
     expect(sendClusterTransition(["kind": "voice", "editing": false, "loading": false], ["kind": "send", "editing": false, "loading": false], "voice", false, true) == [
         "next": "send", "inside": true, "update": true, "animated": true,
-        "morph": false, "releaseDrag": true, "mountSend": true,
+        "morph": false, "mountSend": true,
         "appear": "fieldIn", "disappear": "fieldOut", "hideDelay": 0.08, "sendMotion": "fly", "showSend": true, "animatePaid": false
     ])
     expect(sendActivation(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true), true, 8).incoming.fo == [0, 1])
@@ -3115,11 +3104,12 @@ test "Editor fades restart only after a new target or an immediate placement" {
 }
 
 test "Glass presses reach the visible control for each composer role" {
-    expect(glassPressTargets.attach == "glass.attach")
-    expect(glassPressTargets.ai == glassPressTargets.attach)
-    expect(glassPressTargets.send == "glass.voice")
-    expect(glassPressTargets.botmenu == "glass.botMenu")
-    expect(glassPressTargets.accessory == nil)
+    set(composerParts: [["key": "k1", "kind": "iconbutton", "st": ["s": ["role": "attach"]]], ["key": "k2", "kind": "iconbutton", "st": ["s": ["role": "ai"]]], ["key": "k3", "kind": "sendcluster"], ["key": "k4", "kind": "botmenu"], ["key": "accessory", "kind": "accessory"]])
+    expect(composerGlassPressed(["id": "glass.attach"], state("composerParts")).pressedBy == ["k1.box", "k2.box"])
+    expect(composerGlassPressed(["id": "glass.voice"], state("composerParts")).pressedBy == ["k3.box"])
+    expect(composerGlassPressed(["id": "glass.voice"], state("composerParts")).carries == ["k3.icon", "k3.botmenu", "k3.send"])
+    expect(composerGlassPressed(["id": "glass.botMenu"], state("composerParts")).pressedBy == ["k4.box"])
+    expect(composerGlassPressed(["id": "glass.text"], state("composerParts")).pressedBy == [])
 }
 
 test "Bar previews span the composer and clear the attach and send columns" {
@@ -3459,7 +3449,6 @@ test "Send and paid transitions slide through the field while other parts bounce
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).disappear == "fieldOut")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).hideDelay == 0.08)
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).mountSend)
-    expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).releaseDrag)
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).sendMotion == "fly")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send", "editing": true], "voice", false, true).sendMotion == "animate")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, false).sendMotion == "settle")

@@ -54,7 +54,6 @@ component ChatInputBotMenuPart(key, st) {
                 ChatInputBotMenuPartBody(key: key, st: botMenuInks(st))
                     .accessibility(st.s.title != "" ? st.s.title : st.s.label ?? l10n("VoiceOver.Common.BotMenu"), role: "button")
                     .onTap { emit("partTap", key) }
-                    .onDrag { emit("partDrag", key, dx, dy, ended) }
                     .transition("grow@1|shrink@0.01")
                     .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
             }

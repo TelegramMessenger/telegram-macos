@@ -13,7 +13,7 @@ import LoomUI
 
 final class ChatScreenLoomHost {
     private let embedded: LoomEmbeddedScreen?
-    let view: LoomView
+    let view: any LoomPageView
     let slots = ChatScreenSlots()
     var onEvent: ((String, [Value]) -> Void)?
     private(set) lazy var layout = ChatScreenLoomLayout(view: view)
@@ -49,16 +49,17 @@ final class ChatScreenLoomHost {
             slots.control(named: element.style.image) ?? headerSources?.media(element) ?? composerSources?.media(element) ?? fallback?(element, changed)
         }
         let layers: LoomHostedLayerFactory = { [pins, headerSources] in pins?.pins?.photos.layer($0.style.image) ?? headerSources?.layer($0) }
-        if let page, let view = page.loomView {
+        if let page {
             embedded = nil
-            self.view = view
+            guard let pageView = page.platformView else { return nil }
+            view = pageView
             page.images = source
             page.media = media
             page.layers = layers
         } else {
             embedded = LoomEmbeddedScreen(.bundled(id: "chat.screen", bundle: .module), environment: environment, account: context, frame: frame, images: source, media: media, layers: layers)
             guard let embedded else { return nil }
-            view = embedded.view
+            view = embedded.platformView
         }
         self.page = page
         self.chatTheme = chatTheme
@@ -68,7 +69,7 @@ final class ChatScreenLoomHost {
         if let page { page.onEvent = receive } else { embedded?.onEvent = receive }
         if !profile {
             attachChrome()
-            _ = view.handle("open", [.double(frame.width), .double(frame.height), wallpaperValue])
+            view.dispatch("open", [.double(frame.width), .double(frame.height), wallpaperValue])
         }
         slots.ensure(in: view)
         guard !profile else { return }
@@ -83,8 +84,8 @@ final class ChatScreenLoomHost {
         guard let headerSources else { preconditionFailure("Profile history has no header") }
         return ChatHeaderScene(view: view, sources: headerSources, viewport: { [weak self] in
             self?.slots.viewportFrame ?? .zero
-        }, popup: { [weak self] popup in
-            self?.slots.mount(popup, slot: .header)
+        }, popup: { [weak self] in
+            if $1 { self?.slots.mount($0, slot: .header) } else { self?.slots.unmount($0, animated: false) }
         }, plugin: { [weak self] plugin in
             self?.slots.show(plugin, slot: .header, as: .plugin)
         })
@@ -100,17 +101,17 @@ final class ChatScreenLoomHost {
     private static let identifier = "chat.screen"
 
     func claims(_ point: CGPoint) -> Bool {
-        (view.takesClick(at: point) || partClaims?(point) == true) && !slots.covers(point)
+        (view.pageTakesClick(at: point) || partClaims?(point) == true) && !slots.covers(point)
     }
 
     private func attachChrome() {
         view.slotName = Self.identifier
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] in self?.claims($0) == true }
-        Hosts.current.stage(view) { [weak view] image, native in
+        if let view = view as? LoomView { Hosts.current.stage(view) { [weak view] image, native in
             guard let view, image == "frames:app.improving_video:loop:tint", let frame = view.pageRect(id: "video") else { return nil }
             return native.convert(NSPoint(x: frame.midX, y: frame.midY), from: view)
-        }
+        } }
         wake = Platform.current.workspace.observe(.didWake) { [weak self] in self?.send("wake") }
     }
 
@@ -127,6 +128,7 @@ final class ChatScreenLoomHost {
 
     private func track(hover: [Value], press: [Value]) {
         view.pointerTrackingRects = hover.compactMap(ChatScreenLoomLayout.rect)
+        guard let view = view as? LoomView else { return }
         Hosts.current.pressRegions(press.compactMap { value in
             guard let fields = value.asList, let scale = fields.last?.asFiniteDouble, let rect = ChatScreenLoomLayout.rect(.list(Array(fields.dropLast()))) else { return nil }
             return LoomHostedSubviewPressRegion(rect: rect, scale: scale)
@@ -134,7 +136,7 @@ final class ChatScreenLoomHost {
     }
 
     func send(_ name: String, _ arguments: Value...) {
-        Platform.current.compositor.batch(animated: false) { _ = view.handle(name, arguments) }
+        Platform.current.compositor.batch(animated: false) { view.dispatch(name, arguments); view.updateNow() }
     }
 
     func update(_ name: String, _ arguments: Value...) {

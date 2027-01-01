@@ -301,7 +301,7 @@ extension ChatHeaderTitleLoomView {
     }
 
     var avatarInteractionView: LoomHost? {
-        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey), capturesSnapshot: drawsAvatar)
+        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey))
     }
 
     var avatarImageInteractionView: LoomHost? {

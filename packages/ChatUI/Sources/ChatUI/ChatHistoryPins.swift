@@ -24,9 +24,10 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 
 final class ChatHistoryPins {
     private(set) weak var list: ChatLoomHistoryList?
-    private(set) weak var view: LoomView?
+    private(set) weak var view: (any LoomPageView)?
     private var holds = 0
     private(set) var animatesChange = false
+    var isUpdating: Bool { (view as? LoomView)?.isUpdating == true }
     private(set) lazy var headers = ChatHistoryHeaders(self)
     private(set) lazy var photos = ChatHistoryPhotos(self)
     private(set) lazy var empty = ChatHistoryEmpty(self)
@@ -36,7 +37,7 @@ final class ChatHistoryPins {
 
     init(list: ChatLoomHistoryList) { self.list = list }
 
-    func attach(to view: LoomView, sources: ChatHistoryPinSources) {
+    func attach(to view: any LoomPageView, sources: ChatHistoryPinSources) {
         guard let list else { return }
         sources.pins = self
         self.view = view
@@ -55,7 +56,7 @@ final class ChatHistoryPins {
         batchDepth += 1; body(); batchDepth -= 1
         guard batchDepth == 0, needsUpdate else { return }
         needsUpdate = false
-        if let view, !view.isUpdating { view.updateNow() }
+        if let view, !isUpdating { view.updateNow() }
     }
 
     func hold(animated: Bool = true) {
@@ -82,7 +83,7 @@ final class ChatHistoryPins {
         guard let view, always || published[name] != facts else { return }
         if !always { published[name] = facts }
         view.dispatch(name, facts + extra)
-        if batchDepth > 0 { needsUpdate = true } else if !view.isUpdating { view.updateNow() }
+        if batchDepth > 0 { needsUpdate = true } else if !isUpdating { view.updateNow() }
     }
 
     func perform(_ name: String, _ arguments: [Value]) -> Bool {

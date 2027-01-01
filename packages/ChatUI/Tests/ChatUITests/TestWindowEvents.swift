@@ -52,6 +52,19 @@ extension TestWindow {
         #endif
     }
 
+    func press(_ view: LoomPlatformView, at point: CGPoint, for seconds: TimeInterval) {
+        #if canImport(AppKit)
+        let place = view.convert(point, to: nil)
+        view.mouseDown(with: mouseEvent(.mouseDown, at: place).native()!)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        view.mouseUp(with: mouseEvent(.mouseUp, at: place).native()!)
+        #else
+        mouse(.mouseDown, at: view.convert(point, to: nil))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+        mouse(.mouseUp, at: view.convert(point, to: nil))
+        #endif
+    }
+
     func announceKey(_ isKey: Bool) {
         NotificationCenter.default.post(name: isKey ? LoomPlatformWindow.didBecomeKeyNotification : LoomPlatformWindow.didResignKeyNotification, object: self)
     }

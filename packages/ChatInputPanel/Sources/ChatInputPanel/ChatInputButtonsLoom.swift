@@ -2,13 +2,6 @@ import PlatformServices; import Foundation
 import InputDataUI
 import LoomApp
 
-enum ChatInputButtonsLoomForward {
-    static func drag(_ arguments: [Value]) -> (dx: CGFloat, dy: CGFloat, ended: Bool) {
-        func number(_ i: Int) -> CGFloat { i < arguments.count ? CGFloat(arguments[i].asDouble ?? 0) : 0 }
-        return (number(0), number(1), arguments.count > 2 && arguments[2] == .bool(true))
-    }
-}
-
 public extension ChatInputPartScreen {
     var hostWindow: PlatformWindow? { menuView?.hostWindow }
 
