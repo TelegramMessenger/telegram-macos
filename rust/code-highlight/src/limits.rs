@@ -36,6 +36,8 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "ahk" => "autohotkey",
         "pandoc" => "markdown",
         "jsonc" => "json5",
+        "jruby" | "macruby" | "rbx" => "ruby",
+        "viml" | "vimscript" | "nvim" => "vim",
         "jsonl" | "ndjson" => "json",
         "pwsh" | "posh" => "powershell",
         "console" | "bash-session" => "shell-session",

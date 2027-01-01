@@ -16,6 +16,8 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["ahk"], "autohotkey", "a::Send b\n"),
         (&["pandoc"], "markdown", "# a\n"),
         (&["jsonc"], "json5", "// note\n{\"a\": 1,}\n"),
+        (&["jruby", "macruby", "rbx"], "ruby", "def a\n  'b'\nend\n"),
+        (&["viml", "vimscript", "nvim"], "vim", "let a = 1\n\" c\n"),
         (&["jsonl", "ndjson"], "json", "{\"a\": 1}\n{\"a\": 2}\n"),
         (&["pwsh", "posh"], "powershell", "$a = Get-Item \"b\"\n"),
         (&["console"], "shell-session", "$ echo \"a\"\na\n"),
