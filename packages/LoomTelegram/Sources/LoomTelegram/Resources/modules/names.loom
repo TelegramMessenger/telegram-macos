@@ -52,7 +52,14 @@ func arabicLetters(text) = replace(replace(replace(replace(text, "ک", "ك"), "�
 
 func ligatures(text) = replace(replace(replace(text, "æ", "ae"), "œ", "oe"), "ĳ", "ij")
 
-func searchable(text) = ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss")))
+func asciiDigit(digit) {
+    let point = codepoints(digit)[0]
+    return str(point >= 2534 ? point - 2534 : point >= 2406 ? point - 2406 : point >= 1776 ? point - 1776 : point - 1632)
+}
+
+func asciiDigits(text) = reduce(unique(regexFindAll(text, "[٠-٩۰-۹०-९০-৯]", 4096) ?? []), text, (line, digit) => replace(line, digit, asciiDigit(digit)))
+
+func searchable(text) = asciiDigits(ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss"))))
 
 export func typed(query) {
     let text = searchable(query)
