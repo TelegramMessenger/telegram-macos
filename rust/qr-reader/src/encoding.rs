@@ -14,6 +14,7 @@ pub enum Encoding {
     WindowsCp1256,
     Utf8,
     Utf16,
+    Utf16Le,
     Ascii,
     Named(Charset),
 }
@@ -982,6 +983,11 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
         Encoding::Utf16 => {
             let trimmed = bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes);
             String::from_utf8(utf16(trimmed, Order::Big)?).ok()
+        }
+        Encoding::Utf16Le if !bytes.len().is_multiple_of(2) => None,
+        Encoding::Utf16Le => {
+            let trimmed = bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes);
+            String::from_utf8(utf16(trimmed, Order::Little)?).ok()
         }
         Encoding::Named(charset) => charset.decode(bytes),
         Encoding::Utf8 => {
