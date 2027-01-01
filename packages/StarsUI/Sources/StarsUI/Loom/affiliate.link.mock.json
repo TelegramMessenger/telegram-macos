@@ -83,6 +83,14 @@
         "connecting": true
       }
     },
+    "noAnswer": {
+      "libraries": {
+        "peers.connectAffiliate": {
+          "value": null,
+          "delayMs": 45000
+        }
+      }
+    },
     "noLink": {
       "state": {
         "link": null
