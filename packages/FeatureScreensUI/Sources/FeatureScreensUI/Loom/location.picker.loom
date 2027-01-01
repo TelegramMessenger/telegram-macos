@@ -152,6 +152,7 @@ on setPick(kind, location) {
 }
 
 on setMode(next, location) {
+    mark = nil
     query = ""
     mode = next
     expandedLocation = location
