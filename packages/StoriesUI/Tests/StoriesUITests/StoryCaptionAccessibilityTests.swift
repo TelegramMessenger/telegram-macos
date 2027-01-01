@@ -27,7 +27,7 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
     func testATooltipIsReadWhileItShowsAndLeavesTheAccessibilityTreeAtOnce() throws {
         let data: LoomRecord = ["story": .string("7.1"), "storyBottom": .int(600)], tooltip: LoomRecord = ["kind": .string("restricted"), "argument": .string("No stickers")]
         let view = LoomView(document: try storyDocument("stories.viewer"), context: LoomUIContext(theme: .dark, localize: { localizedString($0) }), initialState: ["data": .record(data)],
-                            frame: NSRect(x: 0, y: 0, width: 900, height: 700), startsSources: false)
+                            frame: NSRect(x: 0, y: 0, width: 900, height: 700), trust: .app, startsSources: false)
         show(view, style: .borderless)
         func reads(_ role: NSAccessibility.Role, _ text: String) -> Bool {
             view.updateNow()

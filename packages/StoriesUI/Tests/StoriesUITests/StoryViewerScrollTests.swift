@@ -13,7 +13,7 @@ final class StoryViewerScrollTests: XCTestCase {
     private func viewerView(_ extra: [String: Value] = [:]) throws -> LoomView {
         let document = try storyDocument("stories.viewer")
         let data = self.data.merging(extra) { _, value in value }
-        let view = LoomView(document: document, initialState: ["data": .record(data)], frame: bounds, startsSources: false)
+        let view = LoomView(document: document, initialState: ["data": .record(data)], frame: bounds, trust: .app, startsSources: false)
         view.updateNow()
         return view
     }
