@@ -88,3 +88,19 @@ test "a street and a city of only spaces are not accepted, and spaces around a f
     handle("primary")
     expect(state("request").info.address1 == "1 Infinite Loop" && state("request").info.city == "Cupertino")
 }
+
+test "a form whose check gets no answer gives Done and Close back after 30 seconds" {
+    scenario("noAnswer")
+    handle("primary")
+    advance(29999)
+    expect(state("request") != nil && state("canClose") == false && state("button").loading == true)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(state("request") == nil && state("canClose") == true && state("button").loading == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("payments.validate", count: 2)
+    advance(15000)
+    expectCall("ui.done", count: 0)
+}
