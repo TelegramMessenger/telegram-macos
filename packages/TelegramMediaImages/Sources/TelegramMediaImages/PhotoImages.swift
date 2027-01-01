@@ -353,12 +353,8 @@ func drawChatWebpageSnippetPhoto(arguments: TransformImageArguments, data: Image
     let covered = data.fullSizeComplete && image.map(\.isOpaque) == true && !arguments.blursBackground
     let thumbnail = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity)
     let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }
-    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
-                             coversThumbnail: covered && data.thumbnailData != nil) { drawing in
-        let gray = theme.colors.grayForeground.cgColor
-        let isEmpty = arguments.boundingSize == arguments.imageSize ? blurred == nil && image == nil : arguments.resizeMode == .none
-        if isEmpty { drawing.fill(arguments.drawingRect, gray, blend: .copy) } else { arguments.drawBackdrop(thumbnail ?? image, strong: false, fallback: gray, in: &drawing) }
-    }
+    return arguments.composed(PictureRule(under: .backdropOrGray), size: size, scale: scale, blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
+                              covers: covered && data.thumbnailData != nil, backdrop: thumbnail ?? image, fallback: theme.colors.grayForeground.cgColor)
 }
 
 public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaReference, scale: CGFloat, autoFetchFullSize: Bool = true, drawsPlaceholder: Bool = true) -> Signal<ImageDataTransformation, NoError> {

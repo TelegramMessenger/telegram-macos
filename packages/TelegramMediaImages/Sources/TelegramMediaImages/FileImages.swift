@@ -98,11 +98,8 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
     }
     let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
     let blurred = image == nil ? decode(data.thumbnailData, identity: data.thumbnailIdentity, transform: true).flatMap { blurredMediaThumbnail($0, strong: false) } : nil
-    let rect = arguments.centered(arguments.mediaSize, scale: scale)
-    return arguments.layered(scale: scale, rect: rect, blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil, quality: arguments.emptyColor == nil ? .medium : .automatic, blend: .normal) { drawing in
-        if arguments.underfills { drawing.fill(arguments.drawingRect, theme.colors.transparentBackground) }
-        if image != nil, arguments.emptyColor == nil { drawing.fill(rect, theme.colors.transparentBackground) }
-    }
+    return arguments.composed(PictureRule(under: .transparent, sharpness: .automaticWithEmptyColor, blending: .over), size: arguments.mediaSize, scale: scale,
+                              blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil)
 }
 
 public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
