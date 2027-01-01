@@ -242,3 +242,9 @@ test "a long note shows how many characters are left" {
     set(note: "note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note ")
     expect(element("note.counter").exists)
 }
+
+test "the note's emoji button asks the page, which opens the picker at it" {
+    expect(element("note.emoji").exists)
+    handle("richEmoji", args: ["note", "note.emoji"])
+    expectCall("ui.insertEmoji", args: ["note", "note.emoji", true], count: 1)
+}

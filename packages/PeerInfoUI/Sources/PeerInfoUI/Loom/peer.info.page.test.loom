@@ -1858,3 +1858,11 @@ test "the profile header keeps both status badges and the collectible route" {
     expect(headerIdentityPlaced.record.right.art.source == "frames:status.8:still:tint" && headerIdentityPlaced.record.right.route == "badgeNft")
     expect(headerIdentityPlaced.record.left.art.source == "frames:status.7:still:tint" && headerIdentityPlaced.record.left.art.tint == "#3390ecff")
 }
+
+test "the note's emoji button opens the picker at itself" {
+    set(rows: [["id": 1, "media": "peerinfo-row:1", "height": 170, "edit": ["key": "a/", "width": 384, "session": 1, "cards": [
+        ["id": 2, "gapHeight": 16, "fields": [["id": "note", "text": "Note"]]]
+    ]]]])
+    tap("a/note.emoji")
+    expectCall("ui.insertEmoji", args: ["a/note", "a/note.emoji", true], count: 1)
+}

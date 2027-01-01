@@ -458,6 +458,7 @@ on input(id, raw, list) {
 }
 
 on submit(id) {}
+on richEmoji(field, anchor) { ui.insertEmoji(field, anchor, true) }
 
 on identityBadgeLink(url) {
     if url == "premium" { ui.publish(["identity", "badgePremium"]) }

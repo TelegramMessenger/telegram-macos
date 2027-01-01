@@ -18,8 +18,4 @@ enum L {
     enum modal {
         static var done: String { Localization.translate(key: "Modal.Done", hash: 0xfe2c5945525e8101) }
     }
-
-    enum voiceOver {
-        static var commonEmoji: String { Localization.translate(key: "VoiceOver.Common.Emoji", hash: 0xd701160e404c01cc) }
-    }
 }
