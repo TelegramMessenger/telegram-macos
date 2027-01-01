@@ -199,3 +199,18 @@ test "video portrait follows the header photo inside its story ring" {
     expect(element("avatar.video").exists)
     expect(element("avatar.video").frame == element("avatar.image").frame)
 }
+
+test "title draws theme badges and reserves space for both FrameSource marks" {
+    expect(headerNameBadge(["nameMarks": ["isPremium": true]], false, false).icon == "icon.statusPremium")
+    expect(headerNameBadge(["nameMarks": ["isVerified": true, "isPremium": true]], false, false).icon == "icon.peerVerified")
+    expect(headerNameBadge(["nameMarks": ["isFake": true, "emojiStatusId": "7"]], false, false).icon == "icon.peerFake")
+    expect(headerNameBadge(["nameMarks": ["isScam": true, "emojiStatusId": "7"]], false, false).icon == "icon.peerScam")
+    set(panel: mergeRecord(state("panel"), ["title": "Test", "nameMarks": ["isVerified": true]]))
+    expect(element("right").frame.width == 16)
+    set(panel: mergeRecord(state("panel"), ["nameMarks": ["isVerified": true, "emojiStatusId": "7", "verificationIconId": "9"]]))
+    expect(element("right").frame.width == 34 && element("left").frame.width == 16)
+    expect(headerNameBadge(state("panel"), true, false).source == "frames:status.9:once:count=2:end=first:tint")
+    expect(headerNameBadge(state("panel"), false, false).source == "frames:status.7:once:count=2:end=first:tint")
+    set(panel: mergeRecord(state("panel"), ["nameMarks": nil]))
+    expect(!element("left").exists && !element("right").exists)
+}

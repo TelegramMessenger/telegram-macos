@@ -103,3 +103,23 @@ test "The author of a direct message appears once it is known" {
     expect(state("items")[0].id == "open")
     expect(state("items")[0].spans[1] == ["text": "Ann", "weight": "bold", "color": "accentIcon"])
 }
+
+test "A verified collectible status plays twice with the verification overlap and freezes in power saving" {
+    handle("menu", args: [["id": "1", "name": "Ann", "nameMarks": ["isVerified": true, "emojiStatusId": "5", "emojiStatusGiftColor": 16742144]]])
+    expect(state("items")[0].nameMark.source == "frames:status.5:once:count=2:end=first:tint")
+    expect(state("items")[0].nameMark.width == 34)
+    expect(state("items")[0].nameMark.overlap == 7)
+    expect(lower(state("items")[0].nameMark.gift) == "#ff7700")
+    expect(state("items")[0].nameMark.playing)
+    handle("menu", args: [["id": "1", "name": "Ann", "nameMarks": ["emojiStatusId": "5", "emojiStatusGiftColor": 16742144], "stillEmoji": true]])
+    expect(state("items")[0].nameMark.source == "frames:status.5:still:tint")
+    expect(!state("items")[0].nameMark.playing)
+}
+
+test "A warning suppresses the emoji and an ordinary name has no mark" {
+    handle("menu", args: [["id": "1", "name": "Ann", "nameMarks": ["isScam": true, "emojiStatusId": "5"]]])
+    expect(state("items")[0].nameMark.icon == "icon.peerScam")
+    expect(state("items")[0].nameMark.source == "")
+    handle("menu", args: [["id": "2", "name": "Ann"]])
+    expect(state("items")[0].nameMark == nil)
+}

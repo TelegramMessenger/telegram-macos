@@ -578,8 +578,7 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public var titleWidth: CGFloat {
-        let peer = renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? self.peer
-        var offset = peer.map { ChatListLoomRows.statusReserve($0, accountPeerId: context.peerId) } ?? 0
+        var offset: CGFloat = 0
         if isMuted { offset += theme.icons[.dialogMuteImage].backingSize.width + 4 }
         if isSecret { offset += 10 }
         if let monoforumCaption { offset += monoforumCaption.size.width + 10 }

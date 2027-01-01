@@ -55,3 +55,10 @@ test "birthday menus use a shared frame and keep ordinary peer entries intact" {
     expect(birthdayMenu([["id": 1, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]], ["id": 2]], false)[0].nameMark.gift == "#112233")
     expect(birthdayMenu([["id": 2]], true)[0] == ["id": 2])
 }
+
+test "birthday menus draw verified marks beside the peer title" {
+    expect(birthdayMenu([["nameMarks": ["isVerified": true]]], false)[0].nameMark.icon == "icon.peerVerified")
+    expect(birthdayMenu([["nameMarks": ["isVerified": true]]], false)[0].nameMark.width == 16)
+    expect(birthdayMenu([["nameMarks": ["isVerified": true]]], false)[0].nameMark.height == 16)
+    expect(birthdayMenu([[:]], false)[0].nameMark == nil)
+}

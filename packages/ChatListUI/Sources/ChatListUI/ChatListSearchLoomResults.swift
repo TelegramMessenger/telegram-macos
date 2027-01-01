@@ -825,6 +825,9 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             "previewTop": .double(previewTop),
             "previewWidth": .double(item.messageWidth), "divider": .bool(true)
         ]
+        if let titlePeer = item.renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? item.peer, titlePeer.id != accountPeerId {
+            fields["statusTitle"] = .record(LoomPeerRecord.marks(titlePeer))
+        }
         if let miniApp = item.miniAppCaption {
             fields["miniAppButton"] = miniApp.button(rowHeight: item.height, margin: item.margin, pinned: item.isPinned)
         }

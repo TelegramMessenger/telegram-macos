@@ -332,7 +332,7 @@ component MessageResultCaptions(row, active) {
         }
         HStack(spacing: 0, alignment: .top) {
             ChatListText(text: row.title, role: .titleSearch, active: active, smooth: smoothText, ink: row.secret.titleColor ?? "text")
-                .lineLimit(1).frame(maxWidth: row.titleWidth)
+                .lineLimit(1).frame(maxWidth: row.titleWidth == nil ? nil : row.titleWidth - fields.marksWidth(row.statusTitle))
             if hasPeerMark(row) {
                 PeerMark(row, active).margin(leading: 2).offset(y: 1)
             }
