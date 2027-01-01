@@ -13,7 +13,14 @@ impl QrMessage {
     fn encoding_for(designator: u32) -> Option<Encoding> {
         match designator {
             1 | 3 => Some(Encoding::IsoLatin1),
+            0 | 2 => Some(Encoding::Cp437),
             4 => Some(Encoding::IsoLatin2),
+            5 => Some(Encoding::IsoLatin3),
+            6 => Some(Encoding::IsoLatin4),
+            12 => Some(Encoding::IsoLatin6),
+            15 => Some(Encoding::IsoLatin7),
+            16 => Some(Encoding::IsoLatin8),
+            18 => Some(Encoding::IsoLatin10),
             7 => Some(Encoding::Named(Charset::Iso8859_5)),
             8 => Some(Encoding::IsoArabic),
             9 => Some(Encoding::Named(Charset::Iso8859_7)),
@@ -29,7 +36,7 @@ impl QrMessage {
             25 => Some(Encoding::Utf16),
             33 => Some(Encoding::Utf16Le),
             26 => Some(Encoding::Utf8),
-            0 | 2 | 5 | 6 | 12 | 15 | 16 | 18 | 27 | 170 => Some(Encoding::Ascii),
+            27 | 170 => Some(Encoding::Ascii),
             28 => Some(Encoding::Named(Charset::Big5)),
             29 => Some(Encoding::Named(Charset::Gb18030)),
             30 => Some(Encoding::Named(Charset::EucKr)),
