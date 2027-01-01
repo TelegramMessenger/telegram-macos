@@ -2,7 +2,7 @@ import LoomUI; import Foundation
 import TelegramCore
 
 public protocol InstantPageInlineSurface: AnyObject {
-    var view: LoomView { get }
+    var view: any LoomPageView { get }
     func update(page: InstantPage, theme: InstantPageTheme, width: CGFloat) -> CGFloat?
 }
 

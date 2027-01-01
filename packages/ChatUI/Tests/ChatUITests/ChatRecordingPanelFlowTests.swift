@@ -86,7 +86,7 @@ extension ChatHistoryMediaModeTests {
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.setPendingRecording = { _, _, _, _ in counts.sent += 1 }
         MediaRecorderHooks.clearRecordingState = { _ in counts.cleared += 1 }
-        let window = UITestBootstrap.pointerWindow(size: CGSize(width: 504, height: 300))
+        let window = UITestBootstrap.window(size: CGSize(width: 504, height: 300))
         context.playbackWindow = window
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), recorder = ScriptedRecorder(autohold: false)
         let panel = ChatInputRecordingPanel(chatInteraction: interaction, recorder: recorder), content = try XCTUnwrap(window.contentView)

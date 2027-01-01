@@ -59,7 +59,9 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
     private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, LoomView, TestWindow) {
         TestTheme.scaledOnce
         let context = DownloadsContext(), host = PeerListPane()
-        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: context.loomUI, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
+        var original = LoomUIContext(theme: .light, localize: { $0 })
+        original.platform.directPage = "off"
+        let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { [original] in original }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(frame)
         let pane = try XCTUnwrap(page.loomView)
         return (context, host, page, pane, TestWindow.hosting(pane))
@@ -148,7 +150,8 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         host.listOverlay = LoomHostedControl(list.view, opacity: true)
         root.handle("metrics", [90, 520, 90])
         let results = LoomSections(frame: frame, count: 1, selected: 0)
-        let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, section: results, frame: frame))
+        context.loomUI = LoomUIEnvironment { var look = LoomUIContext(theme: .light, localize: { $0 }); look.platform.directPage = "off"; return look }
+        let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, frame: frame, state: "hostsResults") { LoomHostedControl(results.view, opacity: true, motion: true) })
         var time = Date().timeIntervalSince1970
         root.rustPage?.clock = { time }
         page.onEvent = { event, _ in if event == "leaveSearch" { tabs.handle("leave") } }

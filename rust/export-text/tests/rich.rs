@@ -43,6 +43,16 @@ fn record(data: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_named_link_in_a_rich_message_opens_the_website() {
+    let mut body = vec![1, 1, 0, 0, 0, b'P', b'l', b't'];
+    body.extend(record(b"Project notes"));
+    body.extend(record(b"telegram.org/blog#news"));
+    let (html, text) = single_rich_body(&body).unwrap();
+    assert_eq!(html, "<p><a href=\"https://telegram.org/blog#news\">Project notes</a></p>\n");
+    assert_eq!(text, "Project notes");
+}
+
+#[test]
 fn adjacent_spans_expire_independently_and_only_declared_cells_get_tabs() {
     let body = table(&[
         &[("A", 1, 1), ("B", 2, 3), ("C", 1, 2), ("D", 1, 1)],

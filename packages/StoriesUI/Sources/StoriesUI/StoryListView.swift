@@ -63,7 +63,7 @@ extension StoryStagePlacement {
 
 final class StoryListView {
     private lazy var stageLayout = StoryStagePlacement.document.map { Rules(document: $0, trust: .app) }
-    var motionHost: (() -> LoomView?)?
+    var motionHost: (() -> (any LoomPageView)?)?
 
     fileprivate let ready: ValuePromise<Bool> = ValuePromise(false, ignoreRepeated: true)
     var getReady: Signal<Bool, NoError> { ready.get() |> filter { $0 } |> take(1) }
@@ -107,7 +107,7 @@ final class StoryListView {
     private(set) var containerBox: CGRect = .zero
     fileprivate var stageSurface: LoomEmbeddedScreen?
 
-    static func routeStageHits(in view: LoomView?, pages: @escaping () -> [StoryListView], passes: @escaping (NSPoint) -> Bool) {
+    static func routeStageHits(in view: (any LoomPageView)?, pages: @escaping () -> [StoryListView], passes: @escaping (NSPoint) -> Bool) {
         guard let view, view.hostHitTest == nil else { return }
         view.hostHitTest = { [weak view] point, resolve in
             guard let view else { return resolve() }
@@ -446,8 +446,8 @@ final class StoryListView {
     }
 
     private func animateAppearingWithoutSource() {
-        guard let host = motionHost?(), host.handle("pageAppear") else { return }
-        host.mirrorKeyframes(of: "page.appear", onto: container)
+        guard let host = motionHost?(), host.handleTaking("pageAppear") else { return }
+        host.playKeyframes(of: "page.appear", onto: container)
     }
 
     private func restoreMorphContent() {

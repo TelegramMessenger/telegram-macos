@@ -51,6 +51,7 @@ pub(crate) enum Command {
     ParenthesizedMod,
     Not,
     Limits(bool),
+    AllowBreak,
     LineBreak,
     CarriageReturn,
 }
@@ -365,7 +366,7 @@ const OTHERS: &[(&str, Command)] = &[
     ("xtwoheadrightarrow", Command::Arrow { character: '\u{21A0}', minimum: 888 }),
     ("bmod", Command::BinaryMod), ("pmod", Command::ParenthesizedMod), ("not", Command::Not),
     ("limits", Command::Limits(true)), ("nolimits", Command::Limits(false)),
-    ("\\", Command::LineBreak), ("cr", Command::CarriageReturn),
+    ("allowbreak", Command::AllowBreak), ("\\", Command::LineBreak), ("cr", Command::CarriageReturn),
 ];
 
 struct Names<T: Copy + 'static, const COUNT: usize, const SLOTS: usize> {

@@ -419,14 +419,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         view.prewarmsListText = false
         view.shapesOffMain = false
         view.preferLayerBackedListRendering()
-        view.rowHeightHint = { list, item in
-            if list.kind == .hlist { return 70 }
-            guard case let .record(fields) = item, let height = fields["height"]?.asDouble else { return nil }
-            switch fields["kind"]?.asString {
-            case "loading", "empty", "approve": return nil
-            default: return CGFloat(height)
-            }
-        }
     }
 
     func peerForKey(_ key: String) -> EngineRawPeer? {

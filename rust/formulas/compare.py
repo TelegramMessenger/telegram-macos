@@ -554,6 +554,9 @@ def build_swift(out, revision):
                     return list
                 }
                 let command = readCommand()
+                if command == "allowbreak" && !spacesAllowed {
+                    continue
+                }
                 if let size = Self.formulaSizes[command] {
                     formulaSize = size
                     self.skipWhitespace()

@@ -421,7 +421,7 @@ final class ChatLoomDrawnRowNative {
     private var press: Press?
     private var mediaDrag: ChatLoomDrawnMediaDrag?
     private var servicePress: ServicePress?
-    private var scaledPresses: [(element: Element, hasLayer: Bool)] = []
+    private var scaledPresses: [(key: Int, element: Element)] = []
     private var pressHighlights: [SimpleLayer] = []
     private var richButtonRelease: (() -> Void)?
     private var commentsPress: (key: Int, value: Value)?
@@ -553,12 +553,11 @@ final class ChatLoomDrawnRowNative {
         }
     }
 
-    private func scalePress(_ element: Element, root: LoomView) {
+    private func scalePress(_ element: Element, key: Int, root: LoomView) {
         if root.pressScale(element, on: true) {
-            let attachment = root.attachmentLayer(for: element)
-            scaledPresses.append((element, attachment != nil))
+            scaledPresses.append((key, element))
             #if os(macOS) && !LOOM_PORTABLE
-            if element.style.id.hasPrefix("mk"), let layer = attachment {
+            if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(for: element) {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
                 highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
@@ -588,7 +587,7 @@ final class ChatLoomDrawnRowNative {
         richButtonRelease?()
         richButtonRelease = nil
         for press in scaledPresses {
-            host?.drawnRoot?.pressScale(press.element, on: false)
+            host?.drawnRoot?.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -600,6 +599,10 @@ final class ChatLoomDrawnRowNative {
     private func cancelForcePress() {
         forceDelay.set(nil)
         press?.canForcePress = false
+    }
+
+    private func shown(_ element: Element, key: Int) -> Element? {
+        element.style.id.isEmpty ? (host?.drawnRoot?.isRendered(element) == true ? element : nil) : host?.drawnPressable(key: key, id: element.style.id)
     }
 
     private func cancelHeldPress() {
@@ -629,7 +632,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     func historyRendered() {
-        if scaledPresses.contains(where: { host?.drawnRoot?.isRendered($0.element) != true || $0.hasLayer && host?.drawnRoot?.attachmentLayer(for: $0.element) == nil }) ||
+        if scaledPresses.contains(where: { shown($0.element, key: $0.key) == nil }) ||
             servicePress.map({ host?.drawnRowRect(key: $0.key) == nil }) == true {
             cancelHeldPress()
         }
@@ -697,7 +700,7 @@ final class ChatLoomDrawnRowNative {
             servicePress = ServicePress(key: hit.key, region: hit.region, window: event.locationInWindow)
             if (hit.item as? ChatHistoryMessageRow)?.chatInteraction.presentation.state != .selecting,
                let element = host.drawnPressable(key: hit.key, atRoot: root.convert(event.locationInWindow, from: nil)) {
-                scalePress(element, root: root)
+                scalePress(element, key: hit.key, root: root)
             }
         }
         dropTextSelection(event)
@@ -741,14 +744,14 @@ final class ChatLoomDrawnRowNative {
             }
             if let anchor = target.anchors.last(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) {
                 let id = "mk" + anchor.id.dropFirst("markup:".count).replacingOccurrences(of: ":", with: "_")
-                if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, root: root) }
+                if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, key: target.key, root: root) }
             }
             if let index = ChatLoomDrawnRichText.buttonAnchor(at: local, in: target.anchors) {
                 richButtonRelease = (item as? ChatCompactTextItem)?.pressRichButton(index)
             }
             if let id = ChatLoomDrawnRowChrome.pressId(press?.region, key: target.key),
                let element = host?.drawnPressable(key: target.key, id: id) {
-                scalePress(element, root: root)
+                scalePress(element, key: target.key, root: root)
             }
         }
         return false
@@ -1091,10 +1094,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func menuCompletion(for version: Int) -> () -> Void {
-        { [weak self] in
-            guard let self, menuVersion == version else { return }
-            pendingMenu = nil
-        }
+        { [weak self] in if let self, menuVersion == version { pendingMenu = nil } }
     }
 
     private func pendingMenuLocation(_ request: MenuRequest, root: LoomView) -> NSPoint? {
@@ -1121,7 +1121,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func validatePendingMenu() {
-        guard let request = pendingMenu else { return }
+        guard let request = pendingMenu, host?.drawnTarget(key: request.row.key) != nil else { return }
         if let root = host?.drawnRoot, pendingMenuLocation(request, root: root) != nil { return }
         cancelPendingMenu()
     }

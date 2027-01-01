@@ -125,3 +125,10 @@ test "a new contact with no answer gives the button back after 30 seconds" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a long note shows how many characters are left" {
+    set(note: "")
+    expect(!element("note.counter").exists)
+    set(note: "note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note note ")
+    expect(element("note.counter").exists)
+}

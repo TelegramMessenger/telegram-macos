@@ -48,11 +48,7 @@ public final class LoomEmbeddedScreen {
 
     public var isOverridden: Bool { if case .override = origin { true } else { false } }
 
-    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, automaticallyUpdatesAppearance: Bool = true, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil, mountsPlatformView: Bool = false) {
-        self.init(source, environment: environment, account: account, frame: frame, state: state, libraries: libraries, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, initialAppearance: appAppearance, appearance: automaticallyUpdatesAppearance ? appearanceSignal : .complete(), prefetchImages: prefetchImages, rendersInitially: rendersInitially, hostTextRegistry: hostTextRegistry, bundledFallback: bundledFallback, mountsPlatformView: mountsPlatformView)
-    }
-
-    init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, initialAppearance: Appearance, appearance: Signal<Appearance, NoError>, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil, mountsPlatformView: Bool = false) {
+    public init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, account: AnyObject?, frame: NSRect, state: [String: Value] = [:], libraries: LoomLibraries? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, initialAppearance: Appearance = appAppearance, appearance: Signal<Appearance, NoError>? = nil, automaticallyUpdatesAppearance: Bool = true, prefetchImages: Bool = true, rendersInitially: Bool = true, hostTextRegistry: LoomHostText? = nil, bundledFallback: Document? = nil) {
         let resolver = environment.resolver
         guard let resolved = try? source.resolveInitial(with: resolver, bundledFallback: bundledFallback) else { return nil }
         (self.source, document, origin) = (source, resolved.document, resolved.origin)
@@ -68,22 +64,15 @@ public final class LoomEmbeddedScreen {
         if let slot = resolved.document.meta["heightState"]?.asString { initialState[slot] = .int(Int(frame.height)) }
 
         let accountContext = account as? LoomUIContextProviding
-        let hosted = LoomApplicationPage(id: source.id, document: resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), initialState: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostTextRegistry: hostTextRegistry, mountsPlatformView: mountsPlatformView)
+        guard let hosted = source.openPage(resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), state: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostText: hostTextRegistry) else { return nil }
         let view = hosted.view
-        guard hosted.platformView != nil, view != nil || hosted.page != nil else { return nil }
         (application, legacyView, self.account) = (hosted, view, account)
         Self.live.add(self)
-        if let view {
-            view.adoptBacking(of: nil)
-            view.hostedViewsFollowScroll = true
-        }
+        view?.adoptBacking(of: nil)
         platformView.applyScreenDefaults(from: resolved.document)
-        platformView.shouldScroll = { [weak self] event in
-            if (self?.platformView.window as? HandlerWindow)?.inLiveSwiping == true { return false }
-            return event.platformEvent.flatMap { self?.externalScroll?($0) } != true
-        }
+        platformView.passScroll { [weak self] in self?.externalScroll?($0) }
 
-        appearanceDisposable.set((appearance |> deliverOnMainQueue).start(next: { [weak self] appearance in
+        appearanceDisposable.set(((appearance ?? (automaticallyUpdatesAppearance ? appearanceSignal : .complete())) |> deliverOnMainQueue).start(next: { [weak self] appearance in
             if let self, let refresh = self.prepareAppearance(appearance) { self.application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
         }))
         if let watched = resolved.watched, let directory = resolver.directory {
@@ -109,6 +98,7 @@ public final class LoomEmbeddedScreen {
 
     @discardableResult
     public func handle(_ name: String, _ arguments: [Value] = []) -> Bool { application.handle(name, arguments) }
+    public func set(_ slot: String, _ value: Value) { legacyView?.set(slot, value) ?? application.set([slot: value]) }
     public func slotValue(_ slot: String) -> Value? { application.value(of: slot) }
 
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
@@ -165,11 +155,11 @@ public final class LoomEmbeddedScreen {
 
     private func applyOverride(_ document: Document, origin: LoomScreenOrigin, id: String) {
         guard LoomScreenSource.acceptsOverride(origin, id: id) else { return }
-        guard document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
+        guard let legacyView, document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
         (skinGeneration, self.document, self.origin) = (LoomSkinHost.generation, document, origin)
-        legacyView?.trust = trust
+        legacyView.trust = trust
         #if DEBUG
-        legacyView?.applyScreenDefaults(from: document, resetBackground: true)
+        legacyView.applyScreenDefaults(from: document, resetBackground: true)
         #endif
         application.reload(context: viewContext(environment.currentContext), document: document, bindLazyRowResources: bindLazyRowResources)
     }

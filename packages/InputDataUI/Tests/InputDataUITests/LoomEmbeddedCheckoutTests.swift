@@ -15,8 +15,6 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
     """
     private var root: URL!
     private var folder: URL!
-    private var savedCompile: ((String, String?, LoomLibraries?, LoomTrust) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))!
-    private var savedCompileWithModules: ((String, String?, LoomLibraries?, LoomTrust, LoomModuleResolver?, String?) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))?
     private var savedLiveDocuments: (revisions: LoomLiveRevisions, register: (String, URL) -> Void)?
 
     override func setUp() {
@@ -25,21 +23,11 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         root = caches.appendingPathComponent("loom-embedded-checkout-\(UUID().uuidString)")
         folder = root.appendingPathComponent("packages/Demo/Sources/Demo/Loom")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        savedCompile = LoomCompilation.compile
-        savedCompileWithModules = LoomCompilation.compileWithModules
         savedLiveDocuments = LoomScreenSource.liveDocuments
-        LoomCompilation.compile = { _, _, _, _ in
-            throw LoomCompilation.Failure(message: "the Loom compiler service stopped", transient: true)
-        }
-        LoomCompilation.compileWithModules = { _, _, _, _, _, _ in
-            throw LoomCompilation.Failure(message: "the Loom compiler service stopped", transient: true)
-        }
     }
 
     override func tearDown() {
         LoomScreenSource.liveDocuments = savedLiveDocuments
-        LoomCompilation.compile = savedCompile
-        LoomCompilation.compileWithModules = savedCompileWithModules
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -59,14 +47,14 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         return screen.view.element(id: "label")?.style.text
     }
 
-    func testEditOfAnImportedPartReachesABundledEmbeddedScreenWhenTheCompileServiceCannotRun() throws {
+    func testEditOfAnImportedPartReachesABundledEmbeddedScreen() throws {
         try writePart("bundled")
         try Data(stackSource.utf8).write(to: folder.appendingPathComponent("\(id).loom"))
         let bundled = try compiled()
         let bundle = try LoomTestFixtures.bundle(at: root.appendingPathComponent("Demo.bundle"), id: id, binary: bundled.encoded(), source: stackSource)
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard, tooling: LoomHostTooling(sourceDirectories: ["packages"]))
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
-        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
+        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }).onLoomView }
         let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 320, height: 60)))
         XCTAssertEqual(label(screen), "bundled")
         wait(10) { registry.revisions.snapshot(for: id)?.document != nil }

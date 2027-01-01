@@ -175,11 +175,11 @@ final class PluginComposerTests: XCTestCase {
         h.runtime.currentEvent = { event }
         #if canImport(AppKit)
         func key(_ characters: String, _ flags: NSEvent.ModifierFlags, code: UInt16, elsewhere: Bool = false) -> PlatformInputEvent? {
-            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: h.window.windowNumber + (elsewhere ? 1 : 0),
-                             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            let event = PluginWindowEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: h.window.windowNumber + (elsewhere ? 1 : 0), context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            (event as? PluginWindowEvent)?.host = elsewhere ? nil : h.window; return event
         }
-        let click = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: 10, y: 400), modifierFlags: [], timestamp: 0,
-                                       windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        let click = PluginWindowEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: 10, y: 400), modifierFlags: [], timestamp: 0, windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        (click as? PluginWindowEvent)?.host = h.window
         #else
         func key(_ characters: String, _ flags: PlatformModifierFlags, code: UInt16, elsewhere: Bool = false) -> PlatformInputEvent? {
             PluginTestEvent(.keyDown, window: elsewhere ? nil : h.window, characters: characters, keyPress: code, modifiers: flags)
@@ -189,9 +189,7 @@ final class PluginComposerTests: XCTestCase {
         func composerHasKeyboard() -> Bool {
             #if canImport(AppKit)
             guard let field = h.composer.view.firstTextInputResponder(), let responder = h.window.firstResponder else { return false }
-            if responder === field { return true }
-            if let editor = responder as? NSTextView, let delegate = editor.delegate as AnyObject?, delegate === field { return true }
-            return false
+            return responder === field || (responder as? NSTextView)?.delegate as AnyObject? === field
             #else
             return (h.window.firstResponder as? LoomViewInput)?.view === h.composer.view
             #endif

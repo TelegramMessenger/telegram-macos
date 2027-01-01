@@ -122,10 +122,14 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
 
         var verification = ChatLoomDrawnRowChrome()
         verification.badges = [.init(region: .verification, frame: CGRect(x: 10, y: 4, width: 16, height: 16), artwork: .status(fileId: 123, file: nil, color: PlatformColor(0x0000ff)))]
+        let source = ChatHistoryMediaModeTests.StickerSource(), previous = FrameSource.shared
+        _ = scope.inlineEmoji.attach(context: try ChatHistoryMediaModeTests().sharedCardAccount(), fallback: nil)
+        FrameSource.install(source); scope.images.beginScope()
+        defer { _ = scope.images.endScope(); FrameSource.install(previous) }
         let admitted = try XCTUnwrap(verification.admit(key: 4, prefix: "test", palette: palette, registry: scope.registry, images: scope.images))
         guard case let .record(vRec) = admitted.value, case let .record(badge)? = vRec["badges"]?.asList?.first else { return XCTFail("Missing badge") }
         XCTAssertEqual(badge["id"], .string("badge-verification-4"))
-        XCTAssertTrue(ChatLoomDrawnInlineEmoji.isRegistered(try XCTUnwrap(badge["emoji"]?.asString)))
+        XCTAssertEqual(badge["emoji"]?.asString?.components(separatedBy: ":").dropFirst().first, try XCTUnwrap(scope.images.frameRegistrations.last).key)
         XCTAssertNil(vRec["sender"])
         for source in ["chatreactions:4", "chatchrome:status:4", "chatchrome:verify:4", "chatchrome:effect:4"] {
             XCTAssertNil(ChatLoomAvatarVideo.make(source) { _ in nil })

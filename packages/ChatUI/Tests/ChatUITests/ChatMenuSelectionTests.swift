@@ -44,6 +44,7 @@ extension ChatHistoryMediaModeTests {
         try cardContext { context, peer, interaction in
             installChatHistoryTestHooks(forwardObject: { NoForward() })
             interaction.update { $0.updatingHeader { $0.peer = peer } }
+            run(context.account.postbox) { $0.updatePeersInternal([makeChatTestUser(id: context.peerId, firstName: "Me")], update: { _, updated in updated }) }
             let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
             func entity(_ part: String, _ type: MessageTextEntityType) -> MessageTextEntity {
                 let range = (text as NSString).range(of: part)
@@ -131,6 +132,7 @@ extension ChatHistoryMediaModeTests {
             for (phone, line, count) in [(false, 1, 0), (true, 0, 0), (true, 1, 1)] {
                 ChatLoomDrawnRowNative.tapOpensMenu = phone
                 try mouse.click(mouse.point(line))
+                for _ in 0 ..< 250 where menus < count { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
                 XCTAssertEqual(menus, count, "\(phone) \(line)")
             }
         }
@@ -296,8 +298,7 @@ extension ChatHistoryMediaModeTests {
             var opened: [ContextMenuItem]?
             LoomAppMenuHooks.customPresenter = { menu, _ in (shown, opened) = (menu, menu.items); return true }
             send(.rightMouseDown, point)
-            let deadline = Date(timeIntervalSinceNow: 5)
-            while opened == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+            for _ in 0 ..< 250 where opened == nil { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             return try XCTUnwrap(opened, "the menu opens")
         }, closeMenu: { shown?.options.onClose?() }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }, send: send, arrive: {
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.reversed().prefix(held).enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
@@ -312,8 +313,7 @@ extension ChatHistoryMediaModeTests {
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(previous) }
         action()
-        let deadline = Date(timeIntervalSinceNow: 2)
-        while !board.hasString, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        for _ in 0 ..< 100 where !board.hasString { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
         return board
     }
 

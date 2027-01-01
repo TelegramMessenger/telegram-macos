@@ -589,3 +589,9 @@ test "leading spaces count as an edit only if they change which letters are form
     handle("input", args: ["task.1", " Pack", [["type": "italic", "offset": 2, "length": 2]]])
     expect(!hasDraft())
 }
+
+test "a long task shows how many characters are left" {
+    expect(!element("task.1.counter").exists)
+    handle("input", args: ["task.1", "task task task task task task task task task task task task task task task task task task task task task task task task task task task task task task ", []])
+    expect(element("task.1.counter").exists)
+}

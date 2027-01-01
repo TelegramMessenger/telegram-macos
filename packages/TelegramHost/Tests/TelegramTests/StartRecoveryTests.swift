@@ -25,9 +25,9 @@ final class StartRecoveryTests: FolderTestCase {
 
     private func recovery(_ start: TelegramStart) throws -> (String) -> Void {
         XCTAssertNil(start.app)
-        let recovery = try XCTUnwrap(start.recovery), emit = try XCTUnwrap(recovery.content.onEmit)
-        XCTAssertTrue(recovery.content.window === start.window)
-        XCTAssertEqual(recovery.content.frame, CGRect(x: (TelegramStart.size.width - 420) / 2, y: 0, width: 420, height: TelegramStart.size.height))
+        let recovery = try XCTUnwrap(start.recovery), emit = try XCTUnwrap(recovery.content.onEvent)
+        XCTAssertTrue(recovery.content.platformView.window === start.window)
+        XCTAssertEqual(recovery.content.platformView.frame, CGRect(x: (TelegramStart.size.width - 420) / 2, y: 0, width: 420, height: TelegramStart.size.height))
         return { emit($0, []) }
     }
 

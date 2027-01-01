@@ -87,7 +87,7 @@ public extension Window {
         return window
     }
 
-    static func makeDialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> Window {
+    static func makeDialogWindow(_ content: any LoomPageView, title: String, background: PlatformColor, isDark: Bool) -> Window {
         let window = Window(contentRect: content.frame, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.title = title

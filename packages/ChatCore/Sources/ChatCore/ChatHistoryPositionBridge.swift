@@ -320,7 +320,7 @@ public final class ChatHistoryPositionBridge {
             return opening ? open(.focus(key, nil), value, innerId: innerId) : jump(to: key, centered(key), animated: animated, value, innerId: innerId)
         case let .top(id, innerId, animated, value, inset):
             guard let key = existingKey(id) else { return nil }
-            let gap = engine.lines.scale.px(Double(max(0, inset - model.contentInsets.top)))
+            let gap = scale.px(Double(max(0, inset - model.contentInsets.top)))
             if opening {
                 return open(.saved(key, distancePx: gap, order: HistoryOrder(major: 0)), value, innerId: innerId)
             }
@@ -357,7 +357,7 @@ public final class ChatHistoryPositionBridge {
     func openingIntent(id: AnyHashable, offsetBelowTop: CGFloat) -> Intent? {
         guard let key = existingKey(id) else { return nil }
         if id == AnyHashable(ChatHistoryEntryId.unread) { return makeIntent(.open(Opening(placement: .unread(divider: key)))) }
-        let distance = engine.lines.scale.px(Double(offsetBelowTop))
+        let distance = scale.px(Double(offsetBelowTop))
         return makeIntent(.open(Opening(placement: .saved(key, distancePx: distance, order: HistoryOrder(major: 0)))))
     }
 

@@ -31,7 +31,7 @@ final class LoomFocusStateTests: XCTestCase {
         defer { window.close() }
         let page = try screen("meta search = \"searching\"\nstate searching = false\nSpacer()", in: window)
         for shown in [true, false] {
-            page.set("searching", .bool(shown)); page.loomView?.updateNow()
+            page.set("searching", .bool(shown)); page.platformView?.updateNow()
             let input = try XCTUnwrap(page.searchBand?.input)
             XCTAssertEqual(window.firstResponder === input, shown)
         }
@@ -67,8 +67,8 @@ final class LoomFocusStateTests: XCTestCase {
             XCTAssertTrue(loom.focusField(id: "second"))
             window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
             XCTAssertEqual(typingField(), "second")
-            loom.runtime.set("first", .string("x"))
-            loom.updateNow()
+            page.set("first", .string("x"))
+            wait { loom.element(id: "second") == nil && loom.focusedFieldId != "second" }
             XCTAssertEqual(typingField(), nested ? nil : "first")
         }
     }

@@ -35,6 +35,43 @@ fn record(data: &[u8]) -> Vec<u8> {
     bytes
 }
 
+fn named_link(target: &str) -> Vec<u8> {
+    let label = b"Open the agenda";
+    let mut row = record(label);
+    row.extend(0_i32.to_le_bytes());
+    row.extend((label.len() as i32).to_le_bytes());
+    row.push(8);
+    row.extend(record(target.as_bytes()));
+    row
+}
+
+#[test]
+fn named_links_without_a_scheme_open_the_website() {
+    for target in ["t.me/telegram/123", "telegram.org", "www.wikipedia.org/?search=Telegram&lang=en#top"] {
+        let row = named_link(target);
+        let escaped = target.replace('&', "&amp;");
+        let expected = format!(r#"<a href="https://{escaped}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&row).unwrap()).unwrap(), expected);
+        let batch = message_bodies(&record(&row), BodyFormat::Html).unwrap();
+        assert_eq!(String::from_utf8(batch.bytes).unwrap(), expected);
+    }
+}
+
+#[test]
+fn named_links_keep_explicit_schemes_and_relative_targets() {
+    for target in [
+        "http://telegram.org/blog",
+        "tg://resolve?domain=telegram",
+        "mailto:info@example.org",
+        "docs/agenda.html",
+        "#agenda",
+    ] {
+        let row = named_link(target);
+        let expected = format!(r#"<a href="{target}">Open the agenda</a>"#);
+        assert_eq!(String::from_utf8(single_message_html(&row).unwrap()).unwrap(), expected);
+    }
+}
+
 #[test]
 fn html_keeps_tabs_in_a_pasted_spreadsheet_row() {
     let row = record(b"Item\tOwner\nBudget\tMaya & Sam");

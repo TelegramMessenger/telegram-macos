@@ -3,7 +3,7 @@ import InputDataUI
 import LoomApp
 import TelegramCore
 import ColorPalette
-import LoomUI; import Colors; import FoundationUtils
+import Colors; import FoundationUtils
 import SwiftSignalKit
 import ThemeSettings
 import TelegramTheme
@@ -117,11 +117,11 @@ func themeInstallation(context: any AccountContextProtocol, parent: ColorPalette
     }
 }
 
-func themeAppearanceThumbAndData(context: any AccountContextProtocol, bubbled: Bool, parent: ColorPalette, source: ThemeSource, thumbSource: AppearanceThumbSource = .general) -> Signal<(TransformImageResult, InstallThemeSource), NoError> {
+func themeAppearanceThumbAndData(context: any AccountContextProtocol, bubbled: Bool, parent: ColorPalette, source: ThemeSource, thumbSource: AppearanceThumbSource = .general) -> Signal<(LoomPixelImage?, InstallThemeSource), NoError> {
     themeInstallation(context: context, parent: parent, source: source) |> mapToSignal { wallpaper, install in
-        guard let palette = install.thumbnailPalette else { return .single((TransformImageResult(thumbSource == .widget ? theme.icons[.appearanceAddPlatformTheme] : nil, true), install)) }
+        guard let palette = install.thumbnailPalette else { return .single((thumbSource == .widget ? theme.icons[.appearanceAddPlatformTheme] : nil, install)) }
         return themeThumbnailBackground(palette: palette, bubbled: bubbled, wallpaper: wallpaper, emoticonThemes: accountEmoticonThemes(for: context), source: thumbSource)
-        |> map { (TransformImageResult($0, true), install) }
+        |> map { (.some($0), install) }
     }
 }
 

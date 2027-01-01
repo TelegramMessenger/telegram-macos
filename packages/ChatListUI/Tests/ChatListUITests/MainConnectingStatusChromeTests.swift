@@ -21,20 +21,19 @@ final class MainConnectionPillTests: ChatListTestCase {
     func testTheProgressStaysMountedWhileTheConnectionChanges() throws {
         let frame = CGRect(x: 0, y: 0, width: 340, height: 80)
         let chrome = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: "main.connecting", bundle: Bundle.module), environment: Account().loomUI, account: nil, frame: frame))
-        let view = chrome.view, window = TestWindow.hosting(view)
+        let view = chrome.platformView, window = TestWindow.hosting(view)
         defer { window.close() }
-        func progress(_ state: String?) -> Element? {
+        func progress(_ state: String?) -> (frame: CGRect, layer: LoomPlatformLayer?)? {
             view.publish("status", state.map { .record(["state": .string($0)]) } ?? .null)
             view.updateNow()
-            return view.element(id: "progress")
+            return view.pageRect(id: "progress").map { ($0, view.attachmentLayer(id: "progress")) }
         }
-        XCTAssertNil(view.element(id: "progress"))
-        XCTAssertNil(view.element(id: "connecting"))
+        XCTAssertNil(view.pageRect(id: "progress"))
+        XCTAssertNil(view.pageRect(id: "connecting"))
         let first = try XCTUnwrap(progress("connecting"))
-        let pill = try XCTUnwrap(view.element(id: "connecting"))
-        XCTAssertTrue(view.element(id: "progress", within: pill) === first)
-        XCTAssertEqual(first.style.opacity, 1)
-        XCTAssertTrue(progress("updating") === first)
+        XCTAssertTrue(try XCTUnwrap(view.pageRect(id: "connecting")).contains(first.frame))
+        XCTAssertEqual(first.layer?.opacity ?? 1, 1)
+        XCTAssertTrue(try XCTUnwrap(progress("updating")).layer === first.layer)
         XCTAssertNil(progress(nil))
         XCTAssertNotNil(progress("connecting"))
     }

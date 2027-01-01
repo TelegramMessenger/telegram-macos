@@ -2,6 +2,7 @@ import Foundation
 import Colors; import FoundationUtils
 import LoomUI
 import LoomApp
+import TelegramTheme
 
 final class QrStudioPillEffects {
     private static let heatLevels = 3
@@ -55,14 +56,15 @@ final class QrStudioPillEffects {
 
     deinit { self.displayLink?.invalidate() }
 
-    func layout(size: CGSize, scale: CGFloat, content: Value, artwork: () -> LoomPixelImage?) {
+    func layout(size: CGSize, scale: CGFloat, content: Value) {
         qrStudioEnsureTopDown(self.layer)
         let changedScale = self.scale != scale
         guard changedScale || self.pillSize != size || self.labelContent != content else { return }
         self.scale = scale
         self.pillSize = size
         self.applyGeometry()
-        let image = artwork()
+        guard case let .record(label) = content else { return }
+        let image = LoomArtwork.drawing("qr.fee-ink", bundle: .module, state: label.dictionary, size: size, scale: scale, space: qrStudioSRGB)
         self.labelContent = image == nil ? nil : content
         qrStudioNoActions { self.inkLayer.contents = image }
         self.lastShapeTick = -1.0

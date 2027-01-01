@@ -58,10 +58,10 @@ final class PeerListOverlayTests: XCTestCase {
         let host = PeerListPane()
         let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 320, height: 400))
-        let root = try XCTUnwrap(page.loomView)
+        let root = try XCTUnwrap(page.platformView)
         let list = try overlay("chatlist.header")
         host.listOverlay = LoomHostedControl(list, opacity: true)
-        root.handle("metrics", [90, 400, 90])
+        page.handle("metrics", [90, 400, 90])
         let search = try overlay("chatlist.header")
         host.presentSearch(LoomHostedControl(search, opacity: true), animated: true)
         root.updateNow()
@@ -72,13 +72,13 @@ final class PeerListOverlayTests: XCTestCase {
         root.updateNow()
         XCTAssertTrue(list.superview === pages && list.layer?.opacity == 1)
         XCTAssertTrue(pages.isDescendant(of: root))
-        XCTAssertEqual(root.runtime.value(of: "opacity"), .int(0))
+        XCTAssertEqual(page.currentState["opacity"], .int(0))
         host.listOverlay = LoomHostedControl(list, opacity: true)
         host.closeSearch(animated: false)
         root.updateNow()
         XCTAssertNil(pages.superview)
         XCTAssertTrue(list.isDescendant(of: root))
-        XCTAssertEqual(root.runtime.value(of: "opacity"), .int(1))
+        XCTAssertEqual(page.currentState["opacity"], .int(1))
     }
 
     func testDockReleasesHitsDuringDismissal() throws {
@@ -88,6 +88,7 @@ final class PeerListOverlayTests: XCTestCase {
             "showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30],
             "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]
         ]), 0.2])
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)); view.updateNow()
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 125, y: 220)))
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 270, y: 180)))
         XCTAssertFalse(view.takesClick(at: CGPoint(x: 30, y: 115)))

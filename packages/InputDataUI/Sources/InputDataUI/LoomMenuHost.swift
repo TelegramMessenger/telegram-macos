@@ -78,7 +78,7 @@ public final class LoomMenuHost: ContextMenuSource {
             menuOptions.context = context
             menuOptions.style = LoomMenuDocument.style(presentation)
         }
-        let view = screen.view
+        let view = screen.platformView
         let host = window.contentHost ?? anchor
         if view.superview !== host {
             view.removeFromSuperview()
@@ -228,7 +228,7 @@ public final class LoomMenuHost: ContextMenuSource {
         if let screen = screens[key], screen.account === account { return screen }
         guard let environment = (account as? LoomUIContextProviding)?.loomUI ?? InputDataUIHooks.loomEnvironment(theme),
               let screen = LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: account, frame: .zero, rendersInitially: false) else { return nil }
-        screens[key]?.view.removeFromSuperview()
+        screens[key]?.platformView.removeFromSuperview()
         screens[key] = screen
         return screen
     }

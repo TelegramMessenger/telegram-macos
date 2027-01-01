@@ -694,7 +694,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         searchSection.onSelect?(index)
         searchReady.set((searchSection.selected.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak searchSection, weak self] _ in
             if let searchSection, let self, self.searchSection === searchSection {
-                let tabs = makePeerSearchTabs(context: self.context, section: searchSection.pager, frame: self.pane.searchViewRect)
+                let tabs = makePeerSearchTabs(context: self.context, frame: self.pane.searchViewRect, state: "hostsResults") { [results = searchSection.pager.view] in LoomHostedControl(results, opacity: true, motion: true) }
                 let slot = LoomHostedControl(tabs?.platformView ?? searchSection.pager.view, opacity: true, motion: self.searchOverlay)
                 let ids = LoomApp.Value.list(tags.map { .string(String($0.rawValue)) })
                 let moveTab: ((Bool, Int) -> Void)? = tabs.map { panel in { [weak panel] back, page in _ = panel?.handle("moveTab", [.bool(back), ids, .int(page)]) } }

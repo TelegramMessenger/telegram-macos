@@ -104,9 +104,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         giftOrbitPlanes.onAttach = { [weak self] attached in
             self?.publishState("giftOrbit", .bool(attached), retaining: \.giftOrbitShown)
         }
-        giftOrbitPlanes.onAvatarLight = { [weak self] light in
-            let rim = light.rim.map { Value.list([$0.minX, $0.minY, $0.width, $0.height].map { .double($0) }) } ?? .null
-            self?.publishState("avatarLight", .record(["scale": .double(light.scale), "rim": rim]), retaining: \.avatarLight)
+        giftOrbitPlanes.onAvatarRim = { [weak self] light in
+            self?.publishState("avatarLight", light, retaining: \.avatarLight)
         }
     }
 

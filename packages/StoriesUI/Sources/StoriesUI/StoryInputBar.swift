@@ -39,12 +39,12 @@ final class StoryInputBar {
     var onAttached: () -> Void = {}
     var stage: (x: CGFloat, width: CGFloat) = (0, 0)
 
-    var view: LoomView { screen.view }
-    var window: HandlerWindow? { screen.view.window as? HandlerWindow }
-    var bounds: CGRect { screen.view.bounds }
+    var view: any LoomPageView { screen.platformView }
+    var window: HandlerWindow? { screen.platformView.window as? HandlerWindow }
+    var bounds: CGRect { screen.platformView.bounds }
     var frame: CGRect {
-        get { screen.view.frame }
-        set { screen.view.frame = newValue }
+        get { screen.platformView.frame }
+        set { screen.platformView.frame = newValue }
     }
 
     init?(kind: StoryInputKind, frame frameRect: NSRect) {
@@ -75,12 +75,12 @@ final class StoryInputBar {
             return nil
         }
         self.screen = screen
-        screen.view.layer?.masksToBounds = false
-        screen.view.allowsHitTest = { [weak self] point in
+        screen.platformView.layer?.masksToBounds = false
+        screen.platformView.allowsHitTest = { [weak self] point in
             guard let self, let activeRect = self.activeRect else { return true }
             return activeRect.contains(point) || self.composer?.contextContainer.hitTest(point) != nil
         }
-        screen.view.onWindowChange = { [weak self] change in
+        screen.platformView.onWindowChange = { [weak self] change in
             guard case let .attachment(window) = change, let self else { return }
             for controller in self.recordings { controller.setAttached(window is HandlerWindow) }
             if window != nil { self.onAttached() }
@@ -145,7 +145,7 @@ final class StoryInputBar {
         case "more":
             if let plan = arguments.actions?.storyContextMenu(story) {
                 let anchor = controlAnchor(id: "mine.more")
-                if let event = (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() {
+                if let event = (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() {
                     StoryViewerLoomMenus.show(plan, event: event, for: anchor)
                 }
             }
@@ -179,19 +179,19 @@ final class StoryInputBar {
         }, pick: { _ in })
         guard !items.isEmpty else { return }
         let anchor = controlAnchor(id: "mine.views")
-        guard let event = (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
+        guard let event = (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
         LoomMenuHost.present(items, event: event, for: anchor, presentation: darkAppearance.colors)
     }
 
     func controlAnchor(id: String) -> LoomPresentationHost {
-        let frame = inputFrame(id: id) ?? screen.view.pageRect(id: id) ?? bounds
-        return screen.view.popoverAnchor(frame: frame, slot: id)
+        let frame = inputFrame(id: id) ?? screen.platformView.pageRect(id: id) ?? bounds
+        return screen.platformView.popoverAnchor(frame: frame, slot: id)
     }
 
     func inputFrame(id: String) -> CGRect? {
         guard id == "reply.action" || id == "reply.attach" || id == "reply.like" || id == "live.action" || id == "live.like" else { return nil }
         let path = id.split(separator: ".")
-        guard case let .record(bar)? = screen.view.value(of: "bar"), bar["ready"]?.isTruthy == true,
+        guard case let .record(bar)? = screen.application.value(of: "bar"), bar["ready"]?.isTruthy == true,
               case let .record(mode)? = bar[String(path[0])],
               let frame = StoryStagePlacement.rect(mode[String(path[1])]) else { return nil }
         return frame.offsetBy(dx: CGFloat(mode["shift"]?.asDouble ?? 0), dy: 0)
@@ -200,7 +200,7 @@ final class StoryInputBar {
     func show(_ action: String, anchor id: String) {
         guard let story else { return }
         let anchor = controlAnchor(id: id)
-        guard let event = (screen.view.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
+        guard let event = (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() else { return }
         let items = LoomMenuHost.items(StoryViewerLoomMenus.name, bundle: .module, data: .record(["hasPeer": .bool(story.peerId != nil), "folders": .bool(!Platform.current.filePanels.choosesFoldersWithFiles)]), handler: action) { [weak composer] pick in
             composer?.handle(pick.text, [])
         }
@@ -212,8 +212,8 @@ final class StoryInputBar {
     }
 
     func composerPlan(_ name: String, result: String, _ arguments: [Value]) -> Value? {
-        guard screen.view.dispatch(name, arguments) else { return nil }
-        return screen.view.value(of: result)
+        guard screen.handle(name, arguments) else { return nil }
+        return screen.application.value(of: result)
     }
 
     func publish(_ data: Value) {

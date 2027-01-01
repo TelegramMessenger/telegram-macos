@@ -106,14 +106,14 @@ public final class LoomPluginOverlayView {
     }
 
     static func admits(_ element: Element, in view: LoomView, area: CGFloat) -> Bool {
-        let frame = view.renderedFrame(element)
+        let frame = view.rect(of: element)
         let side = LoomPluginLimits.overlayInteractiveSide
         guard frame.width <= side, frame.height <= side, frame.width * frame.height > 0 else { return false }
         let covered = view.elements(where: takesPointer, limit: 64).reduce(CGFloat(0)) { total, other in
-            let rect = view.renderedFrame(other)
+            let rect = view.rect(of: other)
             return total + max(0, rect.width) * max(0, rect.height)
         }
-        guard covered <= area * LoomPluginLimits.overlayInteractiveCoverage, let surface = view.layer(of: element) as? PlatformSurface else { return false }
+        guard covered <= area * LoomPluginLimits.overlayInteractiveCoverage, let surface = view.attachmentLayer(for: element) as? PlatformSurface else { return false }
         return admits(surface, within: view.platformHost?.compositingSurface)
     }
 
@@ -135,8 +135,7 @@ public final class LoomPluginOverlayView {
         budget -= 1
         guard surface.isShown, surface.shownOpacity >= 0.05 else { return false }
         if surface.hasContents || surface.fillAlpha >= CGFloat(LoomPluginLimits.overlayInteractiveOpacity) { return true }
-        for child in surface.childSurfaces where painted(child, budget: &budget) { return true }
-        return false
+        return surface.childSurfaces.contains { painted($0, budget: &budget) }
     }
 
     func add(_ item: Item) {

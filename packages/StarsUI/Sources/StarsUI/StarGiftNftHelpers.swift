@@ -5,8 +5,7 @@ import TelegramTheme
 import TelegramContext
 import InputDataUI
 import CurrencyFormat
-import LoomCore
-import LoomUI
+import LoomApp
 import LoomTelegram
 import SwiftSignalKit
 
@@ -105,6 +104,6 @@ func giftColorFilter() -> Value {
     return ["saturation": .double(filter.saturation), "tint": filter.tint.map { .int(Int($0)) } ?? .null]
 }
 
-func giftPeerAvatars(context: any AccountContextProtocol, fallback: LoomImageSource? = nil, placeholderFont: @escaping (CGSize) -> LoomFont = { _ in .avatar(.text) }) -> any LoomPeerAvatarSource {
-    LoomPeerAvatars.make(account: context.account, fallback: fallback ?? (context as? LoomUIContextProviding)?.loomImages, placeholderFont: placeholderFont)
+func giftPeerAvatars(context: any AccountContextProtocol) -> any LoomPeerAvatarSource {
+    LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
 }

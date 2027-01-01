@@ -10,7 +10,7 @@ import SceneEffects
 import TelegramEngineBackend
 
 enum GiftResalePurchase {
-    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)?, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)? = nil, morphRegion: (() -> InteractionContentAnchor.Region?)? = nil, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         let payments = context.engine.payments
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
         func form(ton: Bool) -> Signal<BotPaymentForm?, BotPaymentFormRequestError> {
@@ -23,9 +23,9 @@ enum GiftResalePurchase {
         disposables.add(forms.start(next: { [weak window] peer, starsForm, tonForm in
             call.send("resaleState", ["idle", .null])
             guard let peer, let window, let form = starsForm ?? tonForm else { return }
-            LoomModalMorphContext.withSource(morphSource) {
+            LoomModalMorphContext.withSource(morphSource) { LoomModalMorphContext.withRegion(morphRegion ?? LoomModalMorphContext.currentRegion) {
                 confirm(context: context, gift: gift, peer: peer, toPeerId: toPeerId, starsForm: form, tonForm: tonForm ?? form, window: window, giftsContext: giftsContext, resaleContext: resaleContext, disposables: disposables, call: call, onPurchase: onPurchase, onFinish: onFinish)
-            }
+            } }
         }, error: { _ in
             call.send("resaleState", ["failed", .null])
         }))

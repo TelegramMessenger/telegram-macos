@@ -23,13 +23,13 @@ final class LocationLoomScreensTests: XCTestCase {
             let modal = LoomDocumentModal(controller: controller, for: host, animated: false, isOverlay: false, animationType: .bottomToCenter)
             modal.show()
             XCTAssertEqual(modal.size, expected)
-            let view = try XCTUnwrap(controller.screen.loomView)
+            let view = try XCTUnwrap(controller.screen.platformView)
             view.updateNow()
-            XCTAssertEqual(view.element(id: "map")?.frame, CGRect(origin: .zero, size: expected))
-            XCTAssertEqual(view.element(id: "open-maps")?.frame.maxY, expected.height - 44)
+            XCTAssertEqual(view.pageRect(id: "map"), CGRect(origin: .zero, size: expected))
+            XCTAssertEqual(view.pageRect(id: "open-maps")?.maxY, expected.height - 44)
             func hit(_ point: CGPoint) -> LoomPlatformView? { view.hitTest(view.convert(point, to: view.superview)) }
             for id in ["close", "map_data", "locate", "open-maps"] {
-                let frame = view.rect(of: try XCTUnwrap(view.element(id: id)))
+                let frame = try XCTUnwrap(view.pageRect(id: id))
                 XCTAssertTrue(hit(CGPoint(x: frame.midX, y: frame.midY)) === view, id)
             }
             XCTAssertTrue(hit(CGPoint(x: expected.width / 2, y: expected.height / 2)) === map)

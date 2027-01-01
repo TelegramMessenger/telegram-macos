@@ -39,7 +39,7 @@ public final class DatabaseUpgradeOverlay {
     public init?(size: CGSize) {
         let source = LoomScreenSource.bundled(id: "passcode.database-upgrade", bundle: .module)
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false, mountsPlatformView: true) else {
+              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
             return nil
         }
         self.screen = screen

@@ -6108,7 +6108,7 @@
     },
     "ProfileGiftBubble": {
       "family": "profile", "version": 1, "protected": false,
-      "summary": "A profile gift orbit bubble drawn without Metal: radial tinted fill, gradient rim, specular highlight, rear and front glints around the gift sticker slot, placed, scaled, deformed and faded by the orbit",
+      "summary": "A profile gift orbit bubble drawn without Metal: radial tinted fill, gradient rim, specular highlight, rear and front glints around the gift sticker slot, placed, scaled, deformed and faded by the orbit; motion and a glint's own motion are optional tracks of its shape, lean, places and light",
       "parameters": ["b"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "b: [\"id\": \"giftOrbit:g1\", \"sticker\": \"giftOrbit:sticker:g1\", \"diameter\": 60, \"stickerSize\": 32, \"stickerInset\": 14, \"x\": 0, \"y\": 0, \"z\": 0, \"scale\": 1, \"opacity\": 1, \"lean\": 0, \"fill\": [\"colors\": [\"clear\", \"#3a7bd521\", \"#3a7bd585\", \"#3a7bd561\"], \"stops\": [0, 0.57, 0.82, 1], \"start\": [0.46, 0.43], \"end\": [0.98, 0.94]], \"rim\": [\"colors\": [\"#ffffff91\", \"#3a7bd55c\", \"#ffffff38\"], \"start\": [0.2, 0.1], \"end\": [0.8, 0.9], \"path\": \"M0.8 30 A29.2 29.2 0 1 1 59.2 30 A29.2 29.2 0 1 1 0.8 30 Z\", \"width\": 1.6], \"specular\": [\"colors\": [\"#ffffff85\", \"clear\"], \"start\": [0.5, 0.5], \"end\": [1, 1], \"frame\": [8, 7, 22, 15], \"angle\": -30], \"deform\": [1, 0, 0, 1, 0, 0], \"glint\": [\"path\": \"M6 0 L7 5 L12 6 L7 7 L6 12 L5 7 L0 6 L5 5 Z\", \"size\": 12], \"rear\": [[\"x\": 34, \"y\": 32, \"opacity\": 0.4, \"angle\": -17, \"scale\": 1.1]], \"front\": [[\"x\": 14, \"y\": 12, \"opacity\": 0.6, \"angle\": 40, \"scale\": 0.9]]]"

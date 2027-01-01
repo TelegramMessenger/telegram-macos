@@ -4,7 +4,6 @@ use telegram_windows_sound as _;
 
 mod screen_folder;
 mod blur;
-mod checkout;
 mod call_part_header;
 mod call_film_validation;
 mod call_sound_validation;

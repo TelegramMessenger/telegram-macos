@@ -66,13 +66,13 @@ public enum StoryViewerLoomMenus {
         return true
     }
 
-    private static func viewerLoomView(for anchor: PlatformHost) -> LoomView? {
-        let nearest = sequence(first: anchor, next: { $0.parentHost }).lazy.compactMap { $0 as? LoomView }.first { view in
+    private static func viewerLoomView(for anchor: PlatformHost) -> (any LoomPageView)? {
+        let nearest = sequence(first: anchor, next: { $0.parentHost }).lazy.compactMap { $0 as? any LoomPageView }.first { view in
             LoomScreenController.owner(of: view)?.screenId == "stories.viewer"
         }
         if let nearest { return nearest }
         guard let window = anchor.hostWindow else { return nil }
         return LoomModals.controllers(in: window).reversed().compactMap { ($0 as? LoomScreenModal)?.screen }
-            .first { $0.screenId == "stories.viewer" }?.loomView
+            .first { $0.screenId == "stories.viewer" }?.platformView
     }
 }

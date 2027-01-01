@@ -738,7 +738,8 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
                     Media("peerHeader:giftOrbit:rim").frame(width: light.rim[2], height: light.rim[3]).offset(x: light.rim[0], y: light.rim[1])
                         .hitThrough().zIndex(1).transition("none").accessibility(role: "none").id("peerHeader:avatar:rim")
                 }
-            }.frame(width: d.w, height: d.h).scale(light.scale ?? 1).transition("none").id("peerHeader:avatar:beat")
+            }.frame(width: d.w, height: d.h).scale(light.scale ?? 1)
+                .keyframes(scale: light.beats.values ?? [], duration: light.beats.duration ?? 1, curve: "linear", since: light.beats.since ?? 0).transition("none").id("peerHeader:avatar:beat")
         }
             .onTap { if tap != "" { emit("headerAvatarTap", tap) } }
             .onMenu { if d.stories == true && d.editing != true { emit("headerAvatarMenu") } }

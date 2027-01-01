@@ -143,7 +143,7 @@ public final class WalletApproval {
     }
 
     func observe(_ call: LoomCall) -> Signal<(Bool, Bool, Int, Bool), NoError> {
-        if let view = call.origin as? LoomView { (card ?? transfer).install(in: view) }
+        if let view = call.origin as? any LoomPageView { (card ?? transfer).install(in: view) }
         return changes.get() |> map { [weak self] revision in
             (self?.inputOpen == true, self?.processing == true, revision, self?.icon != nil)
         }

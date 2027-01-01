@@ -1,3 +1,5 @@
+mod along;
+
 use super::budget::{Budget, Hold};
 use super::letters::{Baseline, Family};
 use super::look::Look;
@@ -313,12 +315,18 @@ struct LengthAdjust {
     scales: bool,
 }
 
+struct PathRun {
+    index: usize,
+    letters: Range<usize>,
+}
+
 pub(super) struct Line {
     letters: Vec<Letter>,
     looks: Vec<Look>,
     drops: Vec<f32>,
     fades: Vec<f32>,
     lengths: Vec<LengthAdjust>,
+    paths: Vec<PathRun>,
     is_after_space: bool,
     is_left_out: bool,
     filter_reach: f32,
@@ -334,6 +342,7 @@ impl Line {
             drops: Vec::new(),
             fades: Vec::new(),
             lengths: Vec::new(),
+            paths: Vec::new(),
             is_after_space: true,
             is_left_out: false,
             filter_reach: 0.0,
@@ -448,11 +457,24 @@ impl<'a> Painter<'a> {
                 }
             }
         }
+        for run in &line.paths {
+            let end = run.letters.end.min(line.letters.len());
+            let letters = &mut line.letters[run.letters.start.min(end)..end];
+            for letter in letters.iter_mut() {
+                letter.place[1] = f32::NAN;
+            }
+            if let Some(first) = letters.first_mut() {
+                if first.place[0].is_nan() {
+                    first.place[0] = 0.0;
+                }
+                first.place[1] = 0.0;
+            }
+        }
         self.shape_text(&mut line);
         if is_html {
             self.place_html(&mut line, &rows, spot);
         }
-        self.place_text(&mut line);
+        self.place_text(&mut line, spot);
         line._holds.extend(html_room);
         line.bounds.is_some().then_some(line)
     }
@@ -490,6 +512,9 @@ impl<'a> Painter<'a> {
                     }
                 } else {
                     self.place_span(&done, spot, line);
+                    if self.kind(done.index) == Kind::TextPath && done.start < line.letters.len() {
+                        line.paths.push(PathRun { index: done.index, letters: done.start..line.letters.len() });
+                    }
                 }
                 if line.letters.len() == done.start && done.look + 1 == line.looks.len() {
                     line.looks.pop();
@@ -514,7 +539,13 @@ impl<'a> Painter<'a> {
                 self.add_text(text, outer_look, line);
             } else if let Some(rows) = rows.as_deref_mut().filter(|_| kind == Kind::Break) {
                 line.end_row(rows, true);
-            } else if is_html && kind.is_html_span() || !is_html && matches!(kind, Kind::Tspan | Kind::Anchor) {
+            } else if is_html && kind.is_html_span()
+                || !is_html
+                    && (matches!(kind, Kind::Tspan | Kind::Anchor)
+                        || kind == Kind::TextPath
+                            && outer.index == root
+                            && self.tree.link(child).is_some_and(|target| self.kind(target) == Kind::Path))
+            {
                 let budget = &mut self.canvas.budget;
                 let Some(declarations) = self.tree.declarations_below(spot.top, child, |cost| budget.allows(cost))
                 else {
@@ -761,6 +792,7 @@ impl<'a> Painter<'a> {
                 last = index;
             }
         }
+        let mut path_ends = line.paths.iter().map(|run| run.letters.end).peekable();
         for index in 0..line.letters.len() {
             let scalar = line.letters[index].scalar;
             let look_index = line.letters[index].look;
@@ -770,7 +802,9 @@ impl<'a> Painter<'a> {
                 let word = if matches!(scalar, ' ' | '\u{A0}') { letters_look.word_spacing } else { 0.0 };
                 line.letters[index].advance += letters_look.spacing + word;
             }
-            if index + 1 < line.letters.len()
+            let ends_path = path_ends.next_if_eq(&(index + 1)).is_some();
+            if !ends_path
+                && index + 1 < line.letters.len()
                 && let (Some(font), Some(glyph)) = (line.letters[index].font, line.letters[index].glyph)
             {
                 let next = &line.letters[index + 1];
@@ -808,7 +842,7 @@ impl<'a> Painter<'a> {
         }
     }
 
-    fn place_text(&mut self, line: &mut Line) {
+    fn place_text(&mut self, line: &mut Line, spot: &Spot<'a>) {
         let mut pen = [0.0_f32; 2];
         let mut start = 0;
         let mut low = f32::INFINITY;
@@ -828,7 +862,24 @@ impl<'a> Painter<'a> {
                 }
             };
         let count = line.letters.len();
-        for index in 0..count {
+        let mut paths = line.paths.iter().peekable();
+        for index in 0..=count {
+            if let Some(run) = paths.next_if(|run| run.letters.end.min(count) == index) {
+                anchor_run(&mut line.letters, &line.looks, &mut start, index, &mut low, &mut high);
+                let letters = &mut line.letters[run.letters.start.min(index)..index];
+                if !letters.is_empty() {
+                    if let Some(end) = self.follow_path(run.index, letters, &line.looks, &line.drops, spot) {
+                        pen = end;
+                    } else {
+                        for letter in letters {
+                            letter.font = None;
+                        }
+                    }
+                }
+            }
+            if index == count {
+                break;
+            }
             let place = line.letters[index].place;
             if !place[0].is_nan() || !place[1].is_nan() {
                 anchor_run(&mut line.letters, &line.looks, &mut start, index, &mut low, &mut high);
@@ -854,8 +905,15 @@ impl<'a> Painter<'a> {
     fn frame_text(&self, line: &mut Line) {
         let mut low = [f32::INFINITY; 2];
         let mut high = [f32::NEG_INFINITY; 2];
-        for letter in &mut line.letters {
-            letter.place[1] += line.drops[letter.look];
+        let mut paths = line.paths.iter().peekable();
+        for (index, letter) in line.letters.iter_mut().enumerate() {
+            if paths.peek().is_some_and(|run| run.letters.end == index) {
+                paths.next();
+            }
+            let follows_path = paths.peek().is_some_and(|run| run.letters.contains(&index));
+            if !follows_path {
+                letter.place[1] += line.drops[letter.look];
+            }
             let size = line.looks[letter.look].font_size;
             let Some(font) = letter.font else {
                 continue;
@@ -865,10 +923,22 @@ impl<'a> Painter<'a> {
                 continue;
             }
             let metrics = self.fonts.metrics(font);
-            for corner in [[0.0, -metrics.ascent * size], [letter.advance, metrics.descent * size]] {
-                let point = [letter.place[0] + corner[0], letter.place[1] + corner[1]];
+            let top = -metrics.ascent * size;
+            let bottom = metrics.descent * size;
+            let mut include = |x: f32, y: f32| {
+                let point = [letter.place[0] + x, letter.place[1] + y];
                 low = [smaller(low[0], point[0]), smaller(low[1], point[1])];
                 high = [larger(high[0], point[0]), larger(high[1], point[1])];
+            };
+            if follows_path {
+                let turn = Matrix::rotation(letter.turn);
+                for (x, y) in [(0.0, top), (0.0, bottom), (letter.advance, top), (letter.advance, bottom)] {
+                    let (x, y) = turn.point(x, y);
+                    include(x, y);
+                }
+            } else {
+                include(0.0, top);
+                include(letter.advance, bottom);
             }
         }
         if low[0] <= high[0] {

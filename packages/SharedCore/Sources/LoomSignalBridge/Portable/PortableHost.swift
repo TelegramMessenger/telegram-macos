@@ -390,7 +390,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         makeKeyAndOrderFront(nil)
     }
 
-    public func show(_ view: LoomView) {
+    public func show(_ view: any LoomPageView) {
         view.frame = root.bounds
         root.addSubview(view)
     }
@@ -501,7 +501,7 @@ private final class PortableOverlay: PortableWindow, OverlayWindow {
         followHost()
     }
 
-    override func show(_ view: LoomView) {
+    override func show(_ view: any LoomPageView) {
         super.show(view)
         (view.autoresizingMask, view.passesThroughNonInteractive) = ([.width, .height], true)
     }
@@ -596,7 +596,7 @@ final class PortableHosts: HostProvider {
         return window
     }
 
-    func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow {
+    func dialogWindow(_ content: any LoomPageView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow {
         let window = PortableWindow(size: content.frame.size)
         (window.title, window.root.background) = (title, background.cgColor)
         window.show(content)

@@ -77,9 +77,9 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(peerId ?? context.peerId), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 480, 60), chatTheme: theme, page: nil))
+        addTeardownBlock { withExtendedLifetime(host) {} }
         let header = ChatHeaderDocumentView(interaction, scene: host.header)
-        let title = ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, interaction, document: header, key: "title")
-        return (header, title)
+        return (header, ChatHeaderLoomPanels.make(ChatHeaderTitleLoomView.self, interaction, document: header, key: "title"))
     }
 
     func testTheShareStripSendsTheNumberOnlyFromItsLabel() throws {

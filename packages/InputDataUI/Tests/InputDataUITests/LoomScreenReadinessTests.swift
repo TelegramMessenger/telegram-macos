@@ -1,4 +1,4 @@
-import InputDataUI
+@testable import InputDataUI
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -31,7 +31,7 @@ final class LoomScreenReadinessTests: XCTestCase {
             LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in covered.append(screen.view.window != nil) }
             if !closes { LoomAppUI.infoAbove("late", for: window) }
             screen.set("prefs", .bool(true))
-            screen.loomView?.updateNow()
+            screen.platformView?.updateNow()
             XCTAssertNil(screen.view.window)
             if closes { modal.modal?.dismiss(.noneDelayed(duration: 0)) }
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
@@ -47,17 +47,34 @@ final class LoomScreenReadinessTests: XCTestCase {
         waiting.modal?.dismiss(.noneDelayed(duration: 0))
     }
 
-    #if !os(macOS)
+    private func shownModal() throws -> (window: Window, modal: LoomScreenModal) {
+        let modal = LoomScreenModal(try makeScreen()), window = UITestBootstrap.window(800, 600)
+        modal.screen.set("prefs", .bool(true))
+        LoomScreens.present(modal, for: window, style: .sheet.animated(false))
+        return (window, modal)
+    }
+
+    #if os(macOS)
+    func testAClickBesideAModalAfterAKeyPressClosesIt() throws {
+        let (window, modal) = try shownModal()
+        defer { window.close() }
+        NSApp.postEvent(try XCTUnwrap(UITestBootstrap.event(.keyDown, in: window, key: .Space, " ").native()), atStart: true)
+        XCTAssertNotNil(NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true))
+        XCTAssertEqual(NSApp.currentEvent?.type, .keyDown)
+        let box = try XCTUnwrap(modal.modal)
+        _ = modal.modalPerform("background", [], in: box)
+        XCTAssertTrue(box.isClosing)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    }
+    #else
     func testSecondClickOfADoubleClickDoesNotCloseTheBoxItOpened() throws {
         UITestBootstrap.install()
         let previous = Platform.current, host = HeadlessInputHost()
         Platform.install(Platform.headless(input: DesktopInput(host: host)))
         defer { Platform.install(previous) }
-        let window = UITestBootstrap.window(800, 600), modal = LoomScreenModal(try makeScreen())
+        let (window, modal) = try shownModal()
         defer { window.close() }
-        modal.screen.set("prefs", .bool(true))
-        LoomScreens.present(modal, for: window, style: .sheet.animated(false))
-        modal.screen.loomView?.updateNow()
+        modal.screen.platformView?.updateNow()
         RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         let box = try XCTUnwrap(modal.modal)
         func clickBeside(_ count: Int) {
@@ -81,7 +98,7 @@ final class LoomScreenReadinessTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(1.1))
         XCTAssertFalse(ready)
         screen.set("prefs", .bool(true))
-        screen.loomView?.updateNow()
+        screen.platformView?.updateNow()
         XCTAssertTrue(ready)
     }
 }

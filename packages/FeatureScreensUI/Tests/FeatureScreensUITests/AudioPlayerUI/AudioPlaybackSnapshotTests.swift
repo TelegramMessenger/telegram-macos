@@ -52,7 +52,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         content.addSubview(navigation.view)
         let players = [7, 8].map { APChatMusicController(context: context, chatLocationInput: .peer(peerId: testPeerId(Namespaces.Peer.CloudUser, $0), threadId: nil), isScheduled: false, index: nil) }
         context.sharedContext.audio = players[1]
-        func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [Weak<AnyObject>])?.contains { $0.value != nil } == true }
+        func listens(_ player: APController) -> Bool { (Mirror(reflecting: player).superclassMirror?.superclassMirror?.children.first { $0.label == "listeners" }?.value as? [(target: Weak<AnyObject>, progressFrom: TimeInterval)])?.contains { $0.target.value != nil } == true }
         InlineAudioPlayer(controller: players[0], context: context).show(in: navigation)
         XCTAssertTrue(listens(players[0]) && !navigation.hasBar(.audio))
         players[0].ready.set(.single(true))

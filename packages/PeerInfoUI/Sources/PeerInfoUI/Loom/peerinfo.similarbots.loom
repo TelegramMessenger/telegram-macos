@@ -10,6 +10,7 @@ meta priority = "medium"
 import peers
 import ui
 import account
+import peerStatus from "telegram:peerStatus"
 
 state inProfile = false
 state peerId = ""
@@ -26,16 +27,16 @@ func premiumOfferMarkdown(linkColor) = linkColor == nil ? ["weight": "medium"] :
 func botStatus(bot, presence) = bot.users == nil ? presence
     : replace(l10nPlural("Peer.Status.Users", bot.users), str(bot.users), formatNumber(bot.users, 0))
 
-component ProfileBotRow(bot, palette, botPresence) {
+component ProfileBotRow(bot, palette, botPresence, marks) {
     PressRow(kind: .none) {
     HStack(spacing: 0) {
         Picture(name: bot.avatar).frame(width: 36, height: 36)
         VStack(spacing: 1, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
-                if bot.verificationIcon { ZStack { Media("peerStatus:" + bot.id + ":left").frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
+                if marks.leftMark != "" { ZStack { Media(marks.leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2) }
                 TintedLabel(text: bot.title, font: 14, ink: palette.text, weight: "medium").lineLimit(1)
-                    .accessibility(bot.trust == "" ? "" : "\(bot.title), \(bot.trust)")
-                if bot.markWidth != nil { ZStack { Media("peerStatus:" + bot.id).frame(width: bot.markWidth, height: 16) }.padding(leading: 2, top: 1) }
+                    .accessibility(marks.trust == "" ? "" : "\(bot.title), \(marks.trust)")
+                if marks.status != "" { ZStack { Media(marks.status).frame(width: marks.statusWidth, height: 16) }.padding(leading: 2, top: 1) }
             }
             TintedLabel(text: botStatus(bot, botPresence), font: "body", ink: palette.status).lineLimit(1)
         }.padding(leading: 10)
@@ -57,12 +58,12 @@ ScrollPage(role: inProfile || profilePalette != nil ? "plain" : "page") {
                 VStack(spacing: 0) {
                     List(spacing: 0) {
                         for bot, index in bots key bot.id {
+                            let marks = peerStatus.row(bot.nameMarks, bot.id)
                             if palette == nil {
                                 PeerRow(id: bot.id, avatar: bot.avatar, title: bot.title, status: botStatus(bot, botPresence),
-                                    mark: bot.markWidth != nil ? "peerStatus:" + bot.id : "", markWidth: bot.markWidth ?? 0,
-                                    leftMark: bot.verificationIcon ? "peerStatus:" + bot.id + ":left" : "", trust: bot.trust)
+                                    mark: marks.status, markWidth: marks.statusWidth, leftMark: marks.leftMark, trust: marks.trust)
                             } else {
-                                ProfileBotRow(bot: bot, palette: palette, botPresence: botPresence)
+                                ProfileBotRow(bot: bot, palette: palette, botPresence: botPresence, marks: marks)
                             }
                             if index < total - 1 || plain {
                                 TintedDivider(ink: palette == nil ? "separator" : palette.separator).padding(leading: 60, trailing: 14)

@@ -47,7 +47,6 @@ final class LiveLibrariesTests: XCTestCase {
     private var catalog: URL!
     private var screen: URL!
     private var bundled: URL!
-    private var savedCompile: ((String, String?, LoomLibraries?, LoomTrust) throws -> (document: Document, sourceMap: [Int32: Range<Int>]))!
     private var registry: LoomLiveRegistry?
     private var subscriptions: [LoomLiveRevisions.Subscription] = []
     private var events: [LoomLiveStubs.Event] = []
@@ -83,14 +82,11 @@ final class LiveLibrariesTests: XCTestCase {
         }
         """.utf8).write(to: screen)
         try Data(#"{"libraries": {"demo.greeting": "Hello from the mock"}}"#.utf8).write(to: screen.deletingPathExtension().appendingPathExtension("mock.json"))
-        savedCompile = LoomCompilation.compile
-        LoomCompilation.compile = { try LoomCompilation.inProcess($0, prelude: $1, libraries: $2, trust: $3) }
     }
 
     override func tearDownWithError() throws {
         subscriptions.removeAll()
         registry = nil
-        LoomCompilation.compile = savedCompile
         try? FileManager.default.removeItem(at: root)
     }
 

@@ -87,7 +87,7 @@ final class LockdownSettingsTests: XCTestCase {
         for answer in [Value.bool(false), .null] {
             disable()
             let screen = try question()
-            XCTAssertEqual(["title", "information", "action"].map { screen.loomView?.runtime.value(of: $0) }, ["Title", "Text", "Off"])
+            XCTAssertEqual(["title", "information", "action"].map { screen.slotValue($0) }, ["Title", "Text", "Off"])
             XCTAssertTrue(LockdownMode.isEnabled)
             screen.finish(answer)
             XCTAssertTrue(LockdownMode.isEnabled)
@@ -129,7 +129,7 @@ final class LockdownSettingsTests: XCTestCase {
                 var deleted: [InteractiveMessagesDeletionType] = []
                 answering("ok") { confirmMessageDeletion(deletion, scope: .baseline, for: window, type: { _ in type }) { deleted.append($0) } }
                 let screen = try question()
-                XCTAssertEqual(["title", "information"].map { screen.loomView?.runtime.value(of: $0) }, [.string(notice.title), .string(text)])
+                XCTAssertEqual(["title", "information"].map { screen.slotValue($0) }, [.string(notice.title), .string(text)])
                 XCTAssertEqual(deleted, [])
                 screen.finish(.bool(confirmed))
                 XCTAssertEqual(deleted, confirmed ? [type] : [])
