@@ -235,7 +235,6 @@ extension ChatHeaderTitleLoomView {
 
     func installParts() {
         guard let view = document?.view else { return }
-        view.inactivePauseRootId = documentKey.isEmpty ? "activities" : documentKey + "|activities"
         view.pausesWhenInactive = true
     }
 
