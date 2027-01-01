@@ -49,7 +49,7 @@ if data.widget == true {
     let frames = widgetPillFrames(input, bounds, title, status)
     let media = map(frames.content.media, item => [...item, "nameBadge": badge, "images": peerStatus.nameBadgeImages(badge, shownBadge)])
     let lines = [widgetLine(0, data.title, frames.title, 13, "medium", "text")]
-    let texts = subtitle == "" ? lines : lines + [widgetLine(1, subtitle, frames.status, 11, "regular", "grayText")]
+    let texts = subtitle == "" ? lines : lines + [widgetLine(1, subtitle, frames.status, 11, "regular", "secondary")]
     ZStack(alignment: .topLeading) {
         ProfilePill(data: [...frames.content, "media": media, "texts": texts, "label": peerStatus.spokenName(data.title, data.peer)], key: "pill")
             .frame(width: frames.host[2], height: frames.host[3]).margin(leading: frames.host[0], top: frames.host[1])

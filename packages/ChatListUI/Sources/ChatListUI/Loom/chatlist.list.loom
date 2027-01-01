@@ -1270,7 +1270,7 @@ func sessionCaption(label, width, size, weight, ink) {
 func sessionLayout(labels, width, scale) {
     let available = max(1, width - 40)
     let title = sessionCaption(labels.title, available, 14, "medium", "text")
-    let info = sessionCaption(labels.info, available, 13, "regular", "grayText")
+    let info = sessionCaption(labels.info, available, 13, "regular", "secondary")
     let card = width - 10
     let half = card / 2
     let buttonWidth = max(1, floor(half - 16))

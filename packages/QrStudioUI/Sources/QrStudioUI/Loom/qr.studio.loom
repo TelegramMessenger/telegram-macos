@@ -530,12 +530,12 @@ func toastText(kind) = kind == "premiumEmoji" ? l10n("QrStudio.Controller.Premiu
     : kind == "imageCopied" ? l10n("QrStudio.Controller.ImageCopied")
     : l10n("QrStudio.Controller.SomethingWentWrong")
 
-func toastIcon(kind) = (kind == "codeExpiresInMinute" || kind == "codePermanent") ? "menu_schedule_message"
+func toastIcon(kind) = "frames:menu." + ((kind == "codeExpiresInMinute" || kind == "codePermanent") ? "menu_schedule_message"
     : (kind == "premiumEmoji" || kind == "codeFree" || kind == "feeRestored") ? "menu_folder_star"
     : kind == "codeReset" ? "menu_reload"
     : kind == "linkCopied" ? "menu_copy_link"
     : kind == "imageCopied" ? "menu_copy_media"
-    : "menu_show_info"
+    : "menu_show_info") + ":still:tint"
 
 func shareMenuItems() = [
     ["id": "share", "title": l10n("QrStudio.Controller.MenuShare"), "icon": "menu_share"],
@@ -1224,7 +1224,9 @@ QrStudioCanvas(color: cardBaseColor()) {
         if toast != nil {
             let canSubscribe = toast.kind == "premiumEmoji"
             QrStudioToastPill(tint: cardInk()) {
-                Icon(name: "theme:\(toastIcon(toast.kind)):white", size: 30)
+                TintedMedia(name: toastIcon(toast.kind), ink: "#ffffff")
+                    .frame(width: 30, height: 30)
+                    .accessibility(role: "none")
                     .id("toast-icon")
                 TintedLabel(text: toastText(toast.kind), font: 14, ink: "#ffffff")
                     .lineLimit(2)

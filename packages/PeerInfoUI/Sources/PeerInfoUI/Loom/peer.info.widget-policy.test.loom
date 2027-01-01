@@ -50,6 +50,8 @@ test "widget captions fit around a badge and omit empty status" {
     expect(result.content.texts[0].x == 44)
     expect(result.content.texts[0].w > 0)
     expect(result.host[2] <= 184)
+    handle("widgetPill", args: [["left": 0, "right": 160, "height": 50, "title": "Example", "status": "online", "badge": nil]])
+    expect(result.content.texts[1].spans[0].color == "secondary")
 }
 
 test "balance keeps two localized decimal places and smaller fraction" {

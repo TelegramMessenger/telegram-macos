@@ -119,6 +119,7 @@ test "scrubbing shows hours and clamps the time to the recording" {
     handle("previewAt", args: [0.5])
     expect(element("tooltip").exists)
     expect(tooltip.label == "1:02:05  2:04:10")
+    expect(tooltip.spans[0].color == "text" && tooltip.spans[1].color == "secondary")
     set(player: ["timeline": ["duration": 65]])
     handle("previewAt", args: [2])
     expect(tooltip.label == "01:05  01:05")
