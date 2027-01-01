@@ -42,6 +42,9 @@ fn spaced(c: char) -> bool {
 fn mark(c: char) -> bool {
     spaced(c) || (!c.is_ascii() && "。！？؟۔।॥։።፧။។៕།".contains(c))
 }
+fn closing(c: char) -> bool {
+    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
+}
 fn line(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
@@ -86,7 +89,7 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
             }
             while i < count {
                 let next = single(i);
-                if !mark(next) && !"\"')]}»”’」』）".contains(next) {
+                if !mark(next) && !closing(next) {
                     break;
                 }
                 i += 1;
