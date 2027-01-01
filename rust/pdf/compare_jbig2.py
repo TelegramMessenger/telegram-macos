@@ -129,7 +129,10 @@ def cases(count=100_000):
 
 
 def run(program, inputs, count):
-    lines = subprocess.run([program, inputs], check=True, stdout=subprocess.PIPE).stdout.decode("ascii").splitlines()
+    data = subprocess.run([program, inputs], check=True, stdout=subprocess.PIPE).stdout.replace(b"\r\n", b"\n")
+    if not data.endswith(b"\n") or b"\r" in data:
+        raise SystemExit(f"{program}: incomplete JBIG2 reply")
+    lines = data[:-1].decode("ascii").split("\n")
     if len(lines) != count:
         raise SystemExit(f"{program}: expected {count} JBIG2 replies, got {len(lines)}")
     if any(not line.strip() for line in lines):

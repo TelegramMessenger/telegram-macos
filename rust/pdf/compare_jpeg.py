@@ -53,8 +53,10 @@ def photo(width, height):
 def samples(root):
     tests = root / "packages/DocumentXPC/Tests/DocumentPDFTests/PDFDocumentTests.swift"
     source = tests.read_text(encoding="utf-8")
-    photo64 = re.search(r'let photo = .*?base64Encoded: "([^"]+)"', source).group(1)
-    yield "swift-photo", base64.b64decode(photo64)
+    fixture = re.search(r'base64Encoded:\s*"(/9j/[^"]+)"', source)
+    if not fixture:
+        raise ValueError(f"No JPEG fixture in {tests}")
+    yield "swift-photo", base64.b64decode(fixture[1], validate=True)
     yield "small", photo(17, 11)
     yield "odd", photo(37, 27)
     for name, factors in [
@@ -148,7 +150,10 @@ def run(exe, batch, swift=False):
         source.extend(f"{transform} {work} {stop} ".encode())
         source.extend(base64.b64encode(data) if swift else data.hex().encode())
         source.append(10)
-    output = subprocess.run([exe], input=source, stdout=subprocess.PIPE, check=True).stdout.splitlines()
+    data = subprocess.run([exe], input=source, stdout=subprocess.PIPE, check=True).stdout.replace(b"\r\n", b"\n")
+    if not data.endswith(b"\n") or b"\r" in data:
+        raise ValueError(f"{exe.name} returned an incomplete JPEG reply")
+    output = data.splitlines()
     if len(output) != len(batch):
         raise ValueError(f"{exe.name} returned {len(output)} replies for {len(batch)} inputs")
     if swift:
