@@ -62,6 +62,7 @@ TELEGRAM_RUST_FILL(telegram_plain_picture_decode);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_open);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_tokenize);
 TELEGRAM_RUST_ANSWER(telegram_code_highlight_languages);
+TELEGRAM_RUST_ANSWER(telegram_helper_rules);
 TELEGRAM_RUST_FILL(telegram_code_highlight_request);
 TELEGRAM_RUST_FILL(telegram_code_highlight_validate);
 TELEGRAM_RUST_FILL(telegram_code_highlight_language);
