@@ -43,6 +43,15 @@ test "Untagged cached music has a spoken and visible name" {
     expect(rowTitle(["kind": "music", "name": "Theme"]) == "Theme")
 }
 
+test "a cached document with a blank name has the same title as one without a filename" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "blank", "kind": "file", "art": "", "name": "   ", "bytes": 1_000_000, "timestamp": 1_766_000_000]
+    ]])
+    expect(contains(element("blank").text, "File"))
+    expect(rowTitle(["kind": "file", "name": ""]) == rowTitle(["kind": "file"]))
+    expect(rowTitle(["kind": "file", "name": " Plan.pdf"]) == " Plan.pdf")
+}
+
 test "storage rows write their date in the tab's style" {
     set(tab: "files")
     expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))
