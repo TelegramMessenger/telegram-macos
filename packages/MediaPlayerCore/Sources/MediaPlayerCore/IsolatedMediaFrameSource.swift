@@ -4,62 +4,57 @@ import MediaPlayerAudio
 import SwiftSignalKit
 import TelegramCore
 import MediaDecodeXPC
+import TelegramRust
 
-final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
-    private final class Track {
-        let stream: MediaDecodeStream
-        let type: MediaTrackFrameType
-        let capacity: Int
-        var credits: Int
-        var pending = false
-        var ended = false
-        var requestedUntil: Double = 0
-        var decodedUntil: Double = 0
-        var busyAttempts = 0
-        var initialFrame: DecodedMediaFrame?
+final class IsolatedMediaFrameSource {
+    private typealias Open = (Bool, @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) -> Void
 
-        init(stream: MediaDecodeStream, type: MediaTrackFrameType) {
-            self.stream = stream; self.type = type
-            capacity = type == .video ? 4 : 256
-            credits = capacity
-        }
-
-        deinit { stream.close() }
-    }
-
+    private weak var player: MediaPlayerContext?
     private let queue: Queue
-    private let engine: TelegramEngine
-    private let location: MediaResourceUserLocation
-    private let contentType: MediaResourceUserContentType
-    private let reference: MediaResourceReference
-    private let resourceSize: Int64?
-    private let videoEnabled: Bool
-    private let audioEnabled: Bool
-    private let streamable: Bool
-    private let preferSoftwareDecoding: Bool
-    private let fetchAutomatically: Bool
+    private let generation: UInt64
+    private let filterFrames: ContentFilterVideoFrames?
     private let dataDisposable = MetaDisposable()
     private let fetchDisposable = MetaDisposable()
-    private let sinks = Bag<(DecodedMediaTrackEvent) -> Void>()
-    private var audio: Track?
-    private var video: Track?
     private var input: IsolatedMediaResourceInput?
-    private var generation: UInt64 = 0
-    private var target = 0.0
-    private var opening = 0
-    private var failed = false
-    private var seekCompletion: ((Bool) -> Void)?
+    private var open: Open?
+    private var audio: MediaDecodeStream?
+    private(set) var video: MediaDecodeStream?
+    private var samples: [PCMAudioChunk?]
+    private var pictures: [MediaTrackFrame?]
 
-    private let filterFrames: ContentFilterVideoFrames?
+    init(player: MediaPlayerContext, order: TelegramPlayerOrder, queue: Queue, decoder: MediaDecodeClient, engine: TelegramEngine, location: MediaResourceUserLocation,
+         contentType: MediaResourceUserContentType, reference: MediaResourceReference, hardware: Bool, fetch: Bool,
+         resourceSize: Int64?, appliesContentFilter: Bool) {
+        self.player = player
+        self.queue = queue
+        generation = order.generation
+        filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
+        samples = Array(repeating: nil, count: order.audio == TelegramPlayerOpenStream ? Int(order.audio_slots) : 0)
+        pictures = Array(repeating: nil, count: order.video == TelegramPlayerOpenStream ? Int(order.video_slots) : 0)
 
-    init(queue: Queue, engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, audio: Bool = true, preferSoftwareDecoding: Bool, fetchAutomatically: Bool, resourceSize: Int64? = nil, appliesContentFilter: Bool = true) {
-        self.filterFrames = appliesContentFilter ? ContentFilterVideoFrames() : nil
-        self.queue = queue; self.engine = engine; self.location = userLocation
-        self.contentType = userContentType; self.reference = resourceReference
-        self.videoEnabled = video; self.audioEnabled = audio || !video; self.fetchAutomatically = fetchAutomatically
-        self.streamable = streamable
-        self.preferSoftwareDecoding = preferSoftwareDecoding
-        self.resourceSize = resourceSize.flatMap { $0 > 0 ? $0 : nil }
+        if let size = resourceSize.flatMap({ $0 > 0 ? $0 : nil }) ?? reference.resource.size, size > 0 {
+            let input = IsolatedMediaResourceInput(engine: engine, reference: reference, size: size, location: location,
+                                                  contentType: contentType, fetchAutomatically: fetch)
+            self.input = input
+            open = { audio, completion in
+                decoder.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, completion: completion)
+            }
+            perform(order)
+        } else {
+            if fetch {
+                fetchDisposable.set(engine.resources.fetch(reference: reference, userLocation: location, userContentType: contentType).start())
+            }
+            dataDisposable.set((engine.resources.data(resource: EngineMediaResource(reference.resource))
+                |> filter { $0.isComplete }
+                |> take(1)
+                |> deliverOn(queue)).start(next: { [weak self] data in
+                    guard let self else { return }
+                    self.open = { audio, completion in
+                        openIsolatedMedia(path: data.storagePath, audio: audio, hardware: hardware, completion: completion)
+                    }
+                    self.perform(order)
+                }))
+        }
     }
 
     deinit {
@@ -68,258 +63,122 @@ final class IsolatedMediaFrameSource: DecodedMediaFrameSource {
         input?.cancel()
     }
 
-    func addEventSink(_ f: @escaping (DecodedMediaTrackEvent) -> Void) -> Int {
-        let index = sinks.add(f)
-        if failed { f(.decodedFailure); return index }
-        if audio?.ended == true { f(.decodedEndOfStream(.audio)) }
-        if video?.ended == true { f(.decodedEndOfStream(.video)) }
-        return index
-    }
-    func removeEventSink(_ index: Int) { sinks.remove(index) }
-
-    private func emit(_ event: DecodedMediaTrackEvent) {
-        for sink in sinks.copyItems() { sink(event) }
+    func perform(_ order: TelegramPlayerOrder) {
+        guard order.generation == generation else { return }
+        if order.audio == TelegramPlayerOpenStream { request(order.audio, TelegramPlayerAudio, order) }
+        if order.video != TelegramPlayerNoRequest { request(order.video, TelegramPlayerVideo, order) }
+        if order.audio != TelegramPlayerNoRequest && order.audio != TelegramPlayerOpenStream { request(order.audio, TelegramPlayerAudio, order) }
     }
 
-    func generateFrames(until timestamp: Double, types: [MediaTrackFrameType]) {
-        guard opening == 0 else { return }
-        for type in types {
-            guard let track = type == .audio ? audio : video else { continue }
-            track.requestedUntil = max(track.requestedUntil, timestamp)
-            pump(track)
+    private func request(_ action: TelegramPlayerRequest, _ track: TelegramPlayerTrack, _ order: TelegramPlayerOrder) {
+        if order.delay > 0 {
+            let jitter = action == TelegramPlayerRead ? Double.random(in: 0.75 ... 1.25) : 1
+            queue.after(order.delay * jitter) { [weak self] in self?.run(action, track, order.position) }
+        } else {
+            run(action, track, order.position)
         }
     }
 
-    func seek(timestamp: Double) -> Signal<QueueLocalObject<DecodedMediaFrameSourceSeekResult>, MediaFrameSourceSeekError> {
-        Signal { [weak self] subscriber in
-            guard let self else { subscriber.putError(.generic); return EmptyDisposable }
-            self.stop()
-            self.failed = false
-            let generation = self.generation
-            let hardware = !self.preferSoftwareDecoding
-            self.target = (max(0, timestamp) * 1_000_000).rounded() / 1_000_000
-            self.seekCompletion = { [weak self] success in
-                guard success else { subscriber.putError(.generic); return }
-                guard let self, self.generation == generation else { return }
-                let result = QueueLocalObject(queue: self.queue, generate: { [weak self] in
-                    guard let self else { return DecodedMediaFrameSourceSeekResult(buffers: DecodedMediaPlaybackBuffers(audioBuffer: nil, videoBuffer: nil), timestamp: 0) }
-                    let buffers = DecodedMediaPlaybackBuffers(audioBuffer: self.audio.map(self.makeBuffer), videoBuffer: self.video.map(self.makeBuffer))
-                    let videoStart = self.video?.initialFrame.flatMap { Self.videoSeekTime(for: $0, target: self.target) }
-                    let starts = [self.audio?.initialFrame?.positionSeconds, videoStart].compactMap { $0 }
-                    let timestamp = self.target > 0 ? videoStart ?? starts.min() ?? self.target : starts.min() ?? self.target
-                    return DecodedMediaFrameSourceSeekResult(buffers: buffers, timestamp: timestamp)
-                })
-                subscriber.putNext(result)
-                subscriber.putCompletion()
-            }
-            if let size = self.resourceSize ?? self.reference.resource.size, size > 0 {
-                let input = IsolatedMediaResourceInput(engine: self.engine, reference: self.reference, size: size, location: self.location, contentType: self.contentType, fetchAutomatically: self.fetchAutomatically || self.streamable)
-                self.input = input
-                self.open(generation: generation) { audio, completion in
-                    MediaDecodeClient.shared.open(input: input, size: size, identity: input.identity, audio: audio, hardware: hardware, completion: completion)
-                }
-            } else {
-                if self.fetchAutomatically || self.streamable {
-                    self.fetchDisposable.set(self.engine.resources.fetch(reference: self.reference, userLocation: self.location, userContentType: self.contentType).start())
-                }
-                self.dataDisposable.set((self.engine.resources.data(resource: EngineMediaResource(self.reference.resource))
-                    |> filter { $0.isComplete }
-                    |> take(1)
-                    |> deliverOn(self.queue)).start(next: { [weak self] data in
-                        guard let self, self.generation == generation else { return }
-                        self.open(generation: generation) { audio, completion in
-                            openIsolatedMedia(path: data.storagePath, audio: audio, hardware: hardware, completion: completion)
-                        }
-                    }))
-            }
-            return ActionDisposable { [weak self] in
-                self?.queue.async { [weak self] in
-                    guard let self, self.generation == generation, self.seekCompletion != nil else { return }
-                    self.seekCompletion = nil
-                    self.stop()
-                }
-            }
-        }
-    }
-
-    private typealias Open = (Bool, @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) -> Void
-
-    private func open(generation: UInt64, using open: @escaping Open) {
-        let types: [MediaTrackFrameType] = videoEnabled ? (audioEnabled ? [.audio, .video] : [.video]) : [.audio]
-        opening = types.count
-        for type in types { openTrack(type, generation: generation, attempt: 0, using: open) }
-    }
-
-    private func openTrack(_ type: MediaTrackFrameType, generation: UInt64, attempt: Int, using open: @escaping Open) {
-        guard generation == self.generation else { return }
-        open(type == .audio) { [weak self] result in
-            guard let self else {
-                if case let .success(stream) = result { stream.close() }
-                return
-            }
-            self.queue.async { [weak self] in
-                guard let self, generation == self.generation else {
-                    if case let .success(stream) = result { stream.close() }
-                    return
-                }
-                switch result {
-                case .failure(.missingTrack): self.opened(nil, generation: generation)
-                case .failure(.busy), .failure(.interrupted), .failure(.unavailable):
-                    guard attempt < 100 else { self.fail(); return }
-                    self.queue.after(min(0.1, 0.002 * pow(2, Double(min(attempt, 6))))) { [weak self] in
-                        self?.openTrack(type, generation: generation, attempt: attempt + 1, using: open)
+    private func run(_ action: TelegramPlayerRequest, _ track: TelegramPlayerTrack, _ target: Double) {
+        let sound = track == TelegramPlayerAudio
+        let stream = sound ? audio : video
+        switch action {
+        case TelegramPlayerOpenStream:
+            open?(sound) { [weak self, queue] result in
+                queue.async { [weak self] in
+                    guard let self else {
+                        if case let .success(stream) = result { stream.close() }
+                        return
                     }
-                case .failure: self.fail()
-                case let .success(stream):
-                    let track = Track(stream: stream, type: type)
-                    if type == .audio { self.audio = track } else { self.video = track }
-                    if self.target > 0 {
-                        stream.seek(toSeconds: self.target, preferredTimescale: 1_000_000) { [weak self, weak track] accepted in
-                            self?.queue.async { [weak self, weak track] in
-                                guard let self, let track, self.generation == generation else { return }
-                                if accepted { self.readFrame(track, generation: generation, preparing: true) }
-                                else { self.fail() }
+                    switch result {
+                    case .failure(.missingTrack):
+                        self.reply(TelegramPlayerMissing, track)
+                    case .failure(.busy), .failure(.interrupted), .failure(.unavailable):
+                        self.reply(TelegramPlayerBusy, track)
+                    case .failure:
+                        self.reply(TelegramPlayerError, track)
+                    case let .success(stream):
+                        if sound { self.audio = stream } else { self.video = stream }
+                        stream.setStateHandler { [weak self] state in
+                            if case .failed = state {
+                                queue.async { [weak self] in self?.reply(TelegramPlayerError, track) }
                             }
                         }
-                    } else {
-                        self.readFrame(track, generation: generation, preparing: true)
+                        self.reply(TelegramPlayerOpened, track, duration: stream.info.durationSeconds)
                     }
                 }
             }
-        }
-    }
-
-    static func videoSeekTime(for frame: DecodedMediaFrame, target: Double) -> Double? {
-        let start = frame.positionSeconds
-        if target <= 0 || !(start < target) { return start }
-        let end = frame.endSeconds
-        return end.isFinite && end > target ? target : nil
-    }
-
-    private func readFrame(_ track: Track, generation: UInt64, preparing: Bool) {
-        track.stream.read { [weak self, weak track] result in
-            self?.queue.justDispatch { [weak self, weak track] in
-                guard let self, let track, self.generation == generation else { return }
-                switch result {
-                case .failure(.busy):
-                    let delay = isolatedReadBusyDelay(track.busyAttempts)
-                    track.busyAttempts += 1
-                    self.queue.after(delay) { [weak self, weak track] in
-                        guard let self, let track, self.generation == generation else { return }
-                        track.pending = false
-                        if preparing { self.readFrame(track, generation: generation, preparing: true) }
-                        else { self.pump(track) }
-                    }
-                case let .success(output?):
-                    track.pending = false
-                    track.busyAttempts = 0
-                    let frame: DecodedMediaFrame?
-                    switch output {
-                    case let .video(value): frame = isolatedMediaTrackFrame(value, filterFrames: self.filterFrames)
-                    case let .audio(value): frame = isolatedMediaAudioChunk(value)
-                    }
-                    guard let frame, frame.type == track.type else { self.fail(); return }
-                    if preparing {
-                        let expired = track.type == .video
-                            ? Self.videoSeekTime(for: frame, target: self.target) == nil
-                            : self.target > 0 && frame.endSeconds <= self.target
-                        if expired { self.readFrame(track, generation: generation, preparing: true); return }
-                        track.initialFrame = frame
-                        self.opened(track, generation: generation)
-                    } else {
-                        let end = frame.endSeconds
-                        if !(end <= self.target) { self.deliver(frame, endTime: end, to: track) }
-                        self.pump(track)
-                    }
-                case .success(nil):
-                    track.pending = false
-                    if preparing { track.ended = true; self.opened(track, generation: generation) }
-                    else { self.finish(track) }
-                case .failure:
-                    self.fail()
-                }
+        case TelegramPlayerSeekStream:
+            stream?.seek(toSeconds: target, preferredTimescale: 1_000_000) { [weak self, queue] accepted in
+                queue.async { [weak self] in self?.reply(accepted ? TelegramPlayerSought : TelegramPlayerError, track) }
             }
-        }
-    }
-
-    private func opened(_ track: Track?, generation: UInt64) {
-        guard self.generation == generation else { return }
-        if let track {
-            track.requestedUntil = target
-            track.decodedUntil = target
-            track.stream.setStateHandler { [weak self, weak track] state in
-                self?.queue.async { [weak self, weak track] in
-                    guard let self, let track, self.generation == generation else { return }
-                    if case .failed = state { self.fail() }
-                }
+        case TelegramPlayerRead:
+            stream?.read { [weak self, queue] result in
+                queue.justDispatch { [weak self] in self?.read(result, track) }
             }
+        default:
+            break
         }
-        opening -= 1
-        guard opening == 0 else { return }
-        let completion = seekCompletion
-        seekCompletion = nil
-        completion?(audio != nil || video != nil)
     }
 
-    private func makeBuffer(_ track: Track) -> DecodedMediaTrackFrameBuffer {
-        let info = track.stream.info
-        let aspect = track.type == .video && info.height > 0 ? Double(info.width) / Double(info.height) : 1
-        return DecodedMediaTrackFrameBuffer(decodedFrameSource: self, type: track.type, duration: info.durationSeconds, rotationAngle: info.rotationRadians, aspect: aspect, maximumDecodedFrames: track.capacity, consumed: { [weak self, weak track] in
-            guard let self, let track else { return }
-            track.credits = min(track.capacity, track.credits + 1)
-            self.pump(track)
-        })
-    }
-
-    private func stop() {
-        generation &+= 1
-        audio = nil
-        video = nil
-        dataDisposable.set(nil)
-        fetchDisposable.set(nil)
-        input?.cancel()
-        input = nil
-    }
-
-    private func fail() {
-        guard !failed else { return }
-        failed = true
-        audio?.stream.close()
-        video?.stream.close()
-        stop()
-        let completion = seekCompletion
-        seekCompletion = nil
-        emit(.decodedFailure)
-        completion?(false)
-    }
-
-    private func finish(_ track: Track) {
-        guard !track.ended else { return }
-        track.ended = true
-        emit(.decodedEndOfStream(track.type))
-    }
-
-    private func deliver(_ frame: DecodedMediaFrame, endTime: Double, to track: Track) {
-        track.decodedUntil = max(track.decodedUntil, endTime)
-        track.credits -= 1
-        emit(.decodedFrame(frame, endTime: endTime))
-    }
-
-    private func pump(_ track: Track) {
-        guard !track.pending, !track.ended, track.credits > 0, track.decodedUntil < track.requestedUntil else { return }
-        if let frame = track.initialFrame {
-            track.initialFrame = nil
-            deliver(frame, endTime: frame.endSeconds, to: track)
-            pump(track)
-            return
+    private func read(_ result: Result<MediaDecodeOutput?, MediaDecodeError>, _ track: TelegramPlayerTrack) {
+        switch result {
+        case .failure(.busy):
+            reply(TelegramPlayerBusy, track)
+        case .success(nil):
+            reply(TelegramPlayerEof, track)
+        case let .success(.video(value)?) where track == TelegramPlayerVideo:
+            guard let frame = isolatedMediaTrackFrame(value, filterFrames: filterFrames) else { return reply(TelegramPlayerError, track) }
+            reply(TelegramPlayerFrame, track, start: frame.positionSeconds, end: frame.endSeconds, duration: frame.durationSeconds, picture: frame)
+        case let .success(.audio(value)?) where track == TelegramPlayerAudio:
+            guard let chunk = isolatedMediaAudioChunk(value) else { return reply(TelegramPlayerError, track) }
+            reply(TelegramPlayerFrame, track, start: chunk.startSeconds, end: chunk.endSeconds, duration: chunk.endSeconds - chunk.startSeconds, sound: chunk)
+        default:
+            reply(TelegramPlayerError, track)
         }
-        track.pending = true
-        readFrame(track, generation: self.generation, preparing: false)
     }
-}
 
-private func isolatedReadBusyDelay(_ attempt: Int) -> Double {
-    min(0.032, 0.002 * pow(2, Double(min(max(0, attempt), 4)))) * Double.random(in: 0.75 ... 1.25)
+    func reply(_ event: TelegramPlayerEvent, _ track: TelegramPlayerTrack, start: Double = 0, end: Double = 0, duration: Double = 0,
+               picture: MediaTrackFrame? = nil, sound: PCMAudioChunk? = nil) {
+        guard let player else { return }
+        let order = player.step(event, generation: generation, track: track, value: start, end: end, duration: duration)
+        if order.transfer == TelegramPlayerSlot {
+            if let picture { pictures[Int(order.slot)] = picture }
+            if let sound { samples[Int(order.slot)] = sound }
+        }
+        player.apply(order)
+    }
+
+    func takeVideo() -> MediaTrackFrameResult {
+        guard let player else { return .noFrames }
+        let order = player.step(TelegramPlayerTake, generation: generation, track: TelegramPlayerVideo)
+        switch order.transfer {
+        case TelegramPlayerReset: return .restoreState(frames: [], atSeconds: 0, soft: false)
+        case TelegramPlayerFinished: return .finished
+        case TelegramPlayerSlot:
+            let index = Int(order.slot)
+            let frame = pictures[index]
+            pictures[index] = nil
+            perform(order)
+            return frame.map(MediaTrackFrameResult.frame) ?? .skipFrame
+        default: return .noFrames
+        }
+    }
+
+    func takeAudio() -> PCMAudioResult {
+        guard let player else { return .noFrames }
+        let order = player.step(TelegramPlayerTake, generation: generation, track: TelegramPlayerAudio)
+        switch order.transfer {
+        case TelegramPlayerFinished: return .finished
+        case TelegramPlayerSlot:
+            let index = Int(order.slot)
+            let chunk = samples[index]
+            samples[index] = nil
+            perform(order)
+            return chunk.map(PCMAudioResult.frame) ?? .skipFrame
+        default: return .noFrames
+        }
+    }
 }
 
 func isolatedMediaAudioChunk(_ frame: MediaDecodeAudioFrame) -> PCMAudioChunk? {

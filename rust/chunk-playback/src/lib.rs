@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod decoded;
 pub mod player;
 
 const GAP: f64 = 0.5;

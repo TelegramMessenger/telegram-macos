@@ -2,6 +2,8 @@ import Foundation
 import LottiePlayer
 import SwiftSignalKit
 import TelegramCore
+import TelegramRust
+import MediaDecodeXPC
 @_exported import MediaPlayerAudio
 import PlatformServices
 
@@ -29,31 +31,6 @@ struct MediaPlayerControlTimebase {
         get { clock.rate }
         nonmutating set { if clock.rate != newValue { clock.setRate(newValue) } }
     }
-}
-
-private enum MediaPlayerPlaybackAction {
-    case play
-    case pause
-}
-
-private final class MediaPlayerLoadedState {
-    let frameSource: DecodedMediaFrameSource
-    let mediaBuffers: DecodedMediaPlaybackBuffers
-    let controlTimebase: MediaPlayerControlTimebase
-    var requestedAudioEnd = false
-    var videoPreroll: MediaTrackFrameResult?
-    init(frameSource: DecodedMediaFrameSource, mediaBuffers: DecodedMediaPlaybackBuffers, controlTimebase: MediaPlayerControlTimebase) {
-        self.frameSource = frameSource
-        self.mediaBuffers = mediaBuffers
-        self.controlTimebase = controlTimebase
-    }
-}
-
-private enum MediaPlayerState {
-    case empty
-    case seeking(frameSource: DecodedMediaFrameSource, timestamp: Double, duration: Double, disposable: Disposable, action: MediaPlayerPlaybackAction, enableSound: Bool)
-    case paused(MediaPlayerLoadedState)
-    case playing(MediaPlayerLoadedState)
 }
 
 public enum MediaPlayerActionAtEnd {
@@ -107,545 +84,230 @@ final class MediaPlayerTickTimer {
     }
 }
 
-func mediaPlayerLimitingStatus(video: MediaTrackFrameBufferStatus?, audio: MediaTrackFrameBufferStatus?) -> MediaTrackFrameBufferStatus? {
-    switch (video, audio) {
-    case (nil, _), (_, .buffering):
-        return audio
-    case (_, nil), (.buffering, _):
-        return video
-    case let (.full(videoEnd), .full(audioEnd)):
-        return audioEnd < videoEnd ? audio : video
-    case let (.finished(videoEnd), .finished(audioEnd)):
-        return audioEnd < videoEnd ? video : audio
-    case (.full, .finished):
-        return video
-    case (.finished, .full):
-        return audio
-    }
-}
-
 final class MediaPlayerContext {
     private let queue: Queue
-    
-    private let makeFrameSource: (_ audio: Bool) -> IsolatedMediaFrameSource
-    private var enableSound: Bool
-    private var baseRate: Double
-    private var volume: Float
-    private var seekId: Int = 0
-    
-    private var state: MediaPlayerState = .empty {
-        didSet {
-            assert(queue.isCurrent())
-        }
-    }
+    private let makeSource: (MediaPlayerContext, TelegramPlayerOrder) -> IsolatedMediaFrameSource
+    private let playerStatus: ValuePromise<MediaPlayerStatus>
     private let audioFeatureTap: (any MediaPlayerAudioTap)?
+    private var rules: UInt64 = 0
+    private var control: MediaPlayerControlTimebase?
+    private var tickTimer: MediaPlayerTickTimer?
+    private var sleepObservation: PlatformObservation?
+
+    private(set) var source: IsolatedMediaFrameSource?
     private(set) var audioRenderer: MediaPlayerAudioRendererContext?
     fileprivate let videoRenderer: VideoPlayerProxy<MediaPlayerSurface>
-    
-    func primeAudioFeatures() {
-        self.audioRenderer?.renderer.primeAudioFeatures()
-    }
-
-    private var tickTimer: MediaPlayerTickTimer?
-    
-    private let playerStatus: ValuePromise<MediaPlayerStatus>
-    
+    fileprivate let timebasePromise = Promise<MediaPlayerClock?>()
     var actionAtEnd: MediaPlayerActionAtEnd = .stop
-    
-    fileprivate var timebasePromise: Promise<MediaPlayerClock?> = Promise()
-    
-    private var stoppedAtEnd = false
-    private var pausedForVisibility = false
-    private var sleepObservation: PlatformObservation?
-    
-    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool) {
-        assert(queue.isCurrent())
-        
+
+    init(queue: Queue, playerStatus: ValuePromise<MediaPlayerStatus>, engine: TelegramEngine, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resourceReference: MediaResourceReference, streamable: Bool, video: Bool, preferSoftwareDecoding: Bool, playAutomatically: Bool, enableSound: Bool, baseRate: Double, volume: Float, fetchAutomatically: Bool, playAndRecord: Bool, audioFeatureTap: (any MediaPlayerAudioTap)?, resourceSize: Int64?, appliesContentFilter: Bool, decoder: MediaDecodeClient = .shared) {
         self.queue = queue
         self.playerStatus = playerStatus
         self.audioFeatureTap = audioFeatureTap
-        self.makeFrameSource = { audio in
-            IsolatedMediaFrameSource(queue: queue, engine: engine, userLocation: userLocation, userContentType: userContentType, resourceReference: resourceReference, streamable: streamable, video: video, audio: audio, preferSoftwareDecoding: preferSoftwareDecoding, fetchAutomatically: fetchAutomatically, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
+        makeSource = { player, order in
+            IsolatedMediaFrameSource(player: player, order: order, queue: queue, decoder: decoder, engine: engine, location: userLocation,
+                                     contentType: userContentType, reference: resourceReference, hardware: !preferSoftwareDecoding,
+                                     fetch: fetchAutomatically || streamable, resourceSize: resourceSize, appliesContentFilter: appliesContentFilter)
         }
-        self.enableSound = enableSound
-        self.baseRate = baseRate
-        self.volume = volume
-        
-        self.videoRenderer = VideoPlayerProxy(onMain: { Queue.mainQueue().async($0) }, onPlayer: { queue.async($0) })
-        
-        self.videoRenderer.visibilityUpdated = { [weak self] value in
-            assert(queue.isCurrent())
-            
-            guard let self, !self.enableSound else { return }
-            switch self.state {
-            case .empty:
-                if value && playAutomatically {
-                    self.play()
-                }
-            case .paused, .seeking(_, _, _, _, .pause, _):
-                if value && (playAutomatically || self.pausedForVisibility) {
-                    self.play()
-                }
-            case .playing, .seeking(_, _, _, _, .play, _):
-                if !value {
-                    self.pause(forVisibility: true)
-                }
-            }
+        videoRenderer = VideoPlayerProxy(onMain: { Queue.mainQueue().async($0) }, onPlayer: { queue.async($0) })
+        let flags: UInt64 = (video ? 1 : 0) | (playAutomatically ? 2 : 0) | (enableSound ? 4 : 0)
+        rules = step(TelegramPlayerCreate, flags: flags, value: baseRate, end: Double(volume)).player
+        videoRenderer.visibilityUpdated = { [weak self] value in
+            self?.send(TelegramPlayerVisible, flags: value ? 1 : 0)
         }
-
-        self.videoRenderer.takeFrameAndQueue = (queue, { [weak self] in
-            assert(queue.isCurrent())
-            guard let self else { return .noFrames }
-            switch self.state {
-            case .empty, .seeking:
-                return .noFrames
-            case let .paused(state), let .playing(state):
-                guard let buffer = state.mediaBuffers.videoBuffer else { return .noFrames }
-                if let preroll = state.videoPreroll {
-                    state.videoPreroll = nil
-                    return preroll
-                }
-                switch buffer.takeFrame() {
-                case .noFrames: return .noFrames
-                case .finished: return .finished
-                case let .frame(frame): return (frame as? MediaTrackFrame).map { .frame($0) } ?? .skipFrame
-                }
-            }
-        })
-
-        self.sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
-            queue.async { [weak self] in
-                guard let self, self.enableSound else { return }
-                self.pause()
-            }
+        videoRenderer.takeFrameAndQueue = (queue, { [weak self] in self?.source?.takeVideo() ?? .noFrames })
+        sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
+            queue.async { [weak self] in self?.send(TelegramPlayerSleep) }
         }
     }
-    
+
     deinit {
-        assert(self.queue.isCurrent())
-        self.sleepObservation?.cancel()
-        
-        if case let .seeking(_, _, _, disposable, _, _) = self.state {
-            disposable.dispose()
-        }
+        assert(queue.isCurrent())
+        sleepObservation?.cancel()
+        _ = loom_bridge_free(rules)
     }
 
-    private func publishSeekingStatus(timestamp: Double, duration: Double, action: MediaPlayerPlaybackAction) {
-        let position = duration == 0.0 ? max(timestamp, 0.0) : min(max(timestamp, 0.0), duration)
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: duration, dimensions: .zero, timestamp: position, baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .buffering(initial: false, whilePlaying: action == .play)))
+    func primeAudioFeatures() {
+        audioRenderer?.renderer.primeAudioFeatures()
     }
 
-    private func updateSeekAction(_ action: MediaPlayerPlaybackAction) {
-        guard case let .seeking(source, timestamp, duration, disposable, previous, enableSound) = self.state, previous != action else { return }
-        self.state = .seeking(frameSource: source, timestamp: timestamp, duration: duration, disposable: disposable, action: action, enableSound: enableSound)
-        self.publishSeekingStatus(timestamp: timestamp, duration: duration, action: action)
+    func play() {
+        send(TelegramPlayerPlay)
+    }
+
+    func pause() {
+        send(TelegramPlayerPause)
+    }
+
+    fileprivate func togglePlayPause() {
+        send(TelegramPlayerToggle)
     }
 
     func seek(timestamp: Double, play: Bool? = nil) {
-        assert(self.queue.isCurrent())
+        send(TelegramPlayerSeek, flags: play.map { $0 ? 3 : 1 } ?? 0, value: timestamp)
+    }
 
-        if let play {
-            self.pausedForVisibility = false
-            self.seek(timestamp: timestamp, action: play ? .play : .pause)
+    fileprivate func playOnceWithSound(playAndRecord: Bool) {
+        send(TelegramPlayerPlayOnce)
+    }
+
+    func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
+        send(TelegramPlayerSound, flags: value ? 1 : 0)
+    }
+
+    func setBaseRate(_ rate: Double) {
+        send(TelegramPlayerRate, value: rate)
+        audioRenderer?.renderer.setBaseRate(rate)
+    }
+
+    fileprivate func setVolume(_ volume: Float) {
+        audioRenderer?.renderer.setVolume(volume)
+        send(TelegramPlayerVolume, value: Double(volume))
+    }
+
+    private func send(_ event: TelegramPlayerEvent, generation: UInt64 = 0, flags: UInt64 = 0, value: Double = 0) {
+        apply(step(event, generation: generation, flags: flags, value: value))
+    }
+
+    func step(_ event: TelegramPlayerEvent, generation: UInt64 = 0, track: TelegramPlayerTrack = TelegramPlayerAudio,
+              flags: UInt64 = 0, value: Double = 0, end: Double = 0, duration: Double = 0) -> TelegramPlayerOrder {
+        assert(queue.isCurrent())
+        let onEnd: TelegramChunkEnd
+        switch actionAtEnd {
+        case .stop: onEnd = TelegramChunkEndStop
+        case .action: onEnd = TelegramChunkEndAct
+        case .loop: onEnd = TelegramChunkEndLoop
+        case .loopDisablingSound: onEnd = TelegramChunkEndLoopWithoutSound
+        }
+        let time = event == TelegramPlayerTake ? 0 : control?.seconds ?? 0
+        var call = TelegramPlayerCall(event: event, generation: generation, track: track, flags: flags,
+                                      time: time, value: value, end: end, duration: duration, on_end: onEnd)
+        var order = TelegramPlayerOrder()
+        let result = telegram_player_step(rules, &call, MemoryLayout<TelegramPlayerCall>.size, &order, MemoryLayout<TelegramPlayerOrder>.size)
+        precondition(result == TELEGRAM_RUST_DONE)
+        return order
+    }
+
+    func apply(_ order: TelegramPlayerOrder) {
+        switch order.action {
+        case TelegramPlayerOpen, TelegramPlayerStartAndOpen:
+            tickTimer = nil
+            if control?.isAudio == true { audioRenderer?.setRate(0) } else { control?.rate = 0 }
+            control = nil
+            source = nil
+            if order.action == TelegramPlayerStartAndOpen { _ = startAudio(order) }
+            source = makeSource(self, order)
+            publish(order)
             return
-        }
-        let action: MediaPlayerPlaybackAction
-        switch self.state {
-        case .empty, .paused:
-            action = .pause
-        case .playing:
-            action = .play
-        case let .seeking(_, _, _, _, currentAction, _):
-            action = currentAction
-        }
-        self.seek(timestamp: timestamp, action: action)
-    }
-    
-    private func seek(timestamp: Double, action: MediaPlayerPlaybackAction) {
-        assert(self.queue.isCurrent())
-        
-        self.stoppedAtEnd = false
-
-        var duration = 0.0
-        switch self.state {
-        case .empty:
+        case TelegramPlayerAudioClock:
+            let renderer: MediaPlayerAudioRenderer
+            if let audioRenderer {
+                renderer = audioRenderer.renderer
+                renderer.endRequestingFrames()
+                videoRenderer.flush()
+            } else {
+                renderer = startAudio(order)
+            }
+            control = MediaPlayerControlTimebase(audioClock: renderer.clock)
+            timebasePromise.set(.single(renderer.clock))
+            let generation = order.generation
+            renderer.flushBuffers(at: order.position) { [weak self, queue] in
+                queue.async { [weak self] in self?.send(TelegramPlayerFlushed, generation: generation) }
+            }
+            return
+        case TelegramPlayerVideoClock:
+            audioRenderer?.stop()
+            audioRenderer = nil
+            let clock = Platform.current.audio.makeHostClock()
+            control = MediaPlayerControlTimebase(videoClock: clock, at: order.position)
+            timebasePromise.set(.single(clock))
+            send(TelegramPlayerFlushed, generation: order.generation)
+            return
+        case TelegramPlayerBegin, TelegramPlayerUpdate:
+            if order.action == TelegramPlayerBegin { audioRenderer?.start() }
+            tick(order)
+        case TelegramPlayerFailed, TelegramPlayerOpenFailed:
+            source = nil
+            tickTimer = nil
+            if order.action == TelegramPlayerFailed {
+                control?.rate = 0
+                audioRenderer?.renderer.endRequestingFrames()
+                audioRenderer?.setRate(0)
+                audioRenderer?.stop()
+                audioRenderer = nil
+                timebasePromise.set(.single(nil))
+            } else {
+                audioRenderer?.setRate(0)
+            }
+            control = nil
+            videoRenderer.state = nil
+            videoRenderer.flush(removeImage: true)
+        default:
             break
-        case let .playing(loadedState), let .paused(loadedState):
-            self.seekId += 1
-
-            if loadedState.controlTimebase.isAudio {
-                self.audioRenderer?.setRate(0.0)
-            } else {
-                loadedState.controlTimebase.rate = 0.0
-            }
-            duration = loadedState.mediaBuffers.duration
-        case let .seeking(_, previousTimestamp, previousDuration, previousDisposable, _, previousEnableSound):
-            if previousTimestamp.isEqual(to: timestamp) && self.enableSound == previousEnableSound {
-                self.updateSeekAction(action)
-                return
-            } else {
-                duration = previousDuration
-                previousDisposable.dispose()
-            }
         }
-
-        self.tickTimer = nil
-        self.publishSeekingStatus(timestamp: timestamp, duration: duration, action: action)
-
-        let frameSource = self.makeFrameSource(self.enableSound)
-        let disposable = MetaDisposable()
-        self.state = .seeking(frameSource: frameSource, timestamp: timestamp, duration: duration, disposable: disposable, action: action, enableSound: self.enableSound)
-
-        let seekResult = frameSource.seek(timestamp: timestamp) |> deliverOn(self.queue)
-        
-        disposable.set(seekResult.start(next: { [weak self] seekResult in
-            seekResult.with { self?.seekingCompleted(seekResult: $0) }
-            }, error: { [weak self, weak disposable] _ in
-                guard let self, let disposable,
-                      case let .seeking(_, failedTimestamp, failedDuration, currentDisposable, _, _) = self.state,
-                      currentDisposable as AnyObject === disposable else { return }
-                self.state = .empty
-                disposable.dispose()
-                self.audioRenderer?.setRate(0.0)
-                self.videoRenderer.state = nil
-                self.videoRenderer.flush(removeImage: true)
-                self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: failedDuration, dimensions: .zero, timestamp: max(0, failedTimestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
-        }))
-    }
-    
-    private func startAudioRenderer() -> MediaPlayerAudioRenderer {
-        let queue = self.queue
-        let renderer = MediaPlayerAudioRenderer(baseRate: self.baseRate, volume: self.volume, audioFeatureTap: self.audioFeatureTap, updatedRate: { [weak self] in
-            queue.async {
-                self?.tick()
+        publish(order)
+        if order.at_end == TelegramPlayerConfirm {
+            let action = actionAtEnd
+            let next = step(TelegramPlayerFinish, generation: order.generation)
+            if next.action != TelegramPlayerIdle { apply(next) }
+            guard next.at_end == TelegramPlayerAct else { return }
+            switch action {
+            case let .loop(f): f?()
+            case let .action(f), let .loopDisablingSound(f): f()
+            case .stop: break
             }
+        } else {
+            source?.perform(order)
+        }
+    }
+
+    private func startAudio(_ order: TelegramPlayerOrder) -> MediaPlayerAudioRenderer {
+        let renderer = MediaPlayerAudioRenderer(baseRate: order.base_rate, volume: Float(order.volume), audioFeatureTap: audioFeatureTap,
+                                                updatedRate: { [weak self, queue] in
+            queue.async { [weak self] in self?.send(TelegramPlayerTick) }
         })
-        self.audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-        self.audioRenderer?.start()
+        audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
+        audioRenderer?.start()
         return renderer
     }
 
-    func seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult) {
-        assert(self.queue.isCurrent())
-        
-        guard case let .seeking(frameSource, _, _, _, action, _) = self.state else {
-            assertionFailure()
-            return
-        }
-        
-        var buffers = seekResult.buffers
-        if !self.enableSound {
-            buffers = DecodedMediaPlaybackBuffers(audioBuffer: nil, videoBuffer: buffers.videoBuffer)
-        }
-        
-        buffers.audioBuffer?.statusUpdated = { [weak self] in
-            self?.tick()
-        }
-        buffers.videoBuffer?.statusUpdated = { [weak self] in
-            self?.tick()
-        }
-        let controlTimebase: MediaPlayerControlTimebase
-        
-        if let _ = buffers.audioBuffer {
-            let renderer: MediaPlayerAudioRenderer
-            if let currentRenderer = self.audioRenderer {
-                currentRenderer.renderer.endRequestingFrames()
-                renderer = currentRenderer.renderer
-                self.videoRenderer.flush()
-            } else {
-                renderer = self.startAudioRenderer()
-            }
-            
-            controlTimebase = MediaPlayerControlTimebase(audioClock: renderer.clock)
+    private func tick(_ order: TelegramPlayerOrder) {
+        guard let control else { return }
+        if order.timer < 0 {
+            tickTimer = nil
+        } else if let tickTimer {
+            tickTimer.schedule(after: order.timer)
         } else {
-            self.audioRenderer?.stop()
-            self.audioRenderer = nil
-            
-            controlTimebase = MediaPlayerControlTimebase(videoClock: Platform.current.audio.makeHostClock(), at: seekResult.timestamp)
+            tickTimer = MediaPlayerTickTimer(queue: queue, after: order.timer) { [weak self] in self?.send(TelegramPlayerTick) }
         }
-        
-        let loadedState = MediaPlayerLoadedState(frameSource: frameSource, mediaBuffers: buffers, controlTimebase: controlTimebase)
-        loadedState.videoPreroll = seekResult.videoPreroll(isInitial: self.seekId == 0)
-        self.timebasePromise.set(.single(loadedState.controlTimebase.clock))
-
-        if let audioRenderer = self.audioRenderer?.renderer {
-            let queue = self.queue
-            audioRenderer.flushBuffers(at: seekResult.timestamp, completion: { [weak self] in
-                queue.async { [weak self] in
-                    guard let self, case let .seeking(currentSource, _, _, _, currentAction, _) = self.state,
-                          currentSource === frameSource else { return }
-                    self.begin(currentAction, with: loadedState)
-                }
-            })
-        } else {
-            self.begin(action, with: loadedState)
+        if control.isAudio { audioRenderer?.setRate(order.rate) } else { control.rate = order.rate }
+        if order.show_video != 0, let info = source?.video?.info {
+            let aspect = info.height > 0 ? Double(info.width) / Double(info.height) : 1
+            videoRenderer.state = (control.clock.nativeClock, true, info.rotationRadians, aspect)
         }
-    }
-
-    private func begin(_ action: MediaPlayerPlaybackAction, with loadedState: MediaPlayerLoadedState) {
-        switch action {
-        case .play:
-            self.state = .playing(loadedState)
-            self.audioRenderer?.start()
-        case .pause:
-            self.state = .paused(loadedState)
-        }
-        self.tick()
-    }
-    
-    func play(initialTimestamp: Double = 0.0) {
-        assert(self.queue.isCurrent())
-        self.pausedForVisibility = false
-        
-        switch self.state {
-        case .empty:
-            if self.enableSound {
-                _ = self.startAudioRenderer()
-            }
-            self.seek(timestamp: initialTimestamp, action: .play)
-        case .seeking:
-            self.stoppedAtEnd = false
-            self.updateSeekAction(.play)
-        case let .paused(loadedState):
-            if self.stoppedAtEnd {
-                self.seek(timestamp: 0.0, action: .play)
-            } else {
-                self.state = .playing(loadedState)
-                self.tick()
-            }
-        case .playing:
-            self.stoppedAtEnd = false
-        }
-    }
-    
-    fileprivate func playOnceWithSound(playAndRecord: Bool) {
-        assert(self.queue.isCurrent())
-        
-        if !self.enableSound {
-            self.enableSound = true
-            self.seek(timestamp: 0.0, action: .play)
-        }
-    }
-    
-    func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
-        assert(self.queue.isCurrent())
-        guard self.enableSound != value else { return }
-        self.enableSound = value
-        
-        switch self.state {
-        case .empty:
-            break
-        case let .playing(loadedState), let .paused(loadedState):
-            let timestamp = loadedState.controlTimebase.seconds
-            self.seek(timestamp: timestamp)
-        case let .seeking(_, timestamp, _, disposable, action, _):
-            self.state = .empty
-            disposable.dispose()
-            self.seek(timestamp: timestamp, action: action)
-        }
-    }
-    
-    
-    private func refreshPendingSeekStatus() {
-        guard case let .seeking(_, timestamp, duration, _, action, _) = self.state else { return }
-        self.publishSeekingStatus(timestamp: timestamp, duration: duration, action: action)
-    }
-
-    func setBaseRate(_ baseRate: Double) {
-        let changed = self.baseRate != baseRate
-        self.baseRate = baseRate
-        if changed { self.refreshPendingSeekStatus() }
-        self.tick()
-        self.audioRenderer?.renderer.setBaseRate(baseRate)
-    }
-    
-    func pause(forVisibility: Bool = false) {
-        assert(self.queue.isCurrent())
-        self.pausedForVisibility = forVisibility
-        
-        switch self.state {
-        case .empty, .paused:
-            break
-        case .seeking:
-            self.updateSeekAction(.pause)
-        case let .playing(loadedState):
-            self.state = .paused(loadedState)
-            self.tick()
-        }
-    }
-    
-    
-    fileprivate func togglePlayPause() {
-        assert(self.queue.isCurrent())
-        
-        switch self.state {
-        case .empty, .paused, .seeking(_, _, _, _, .pause, _):
-            self.play()
-        case .playing, .seeking(_, _, _, _, .play, _):
-            self.pause()
-        }
-    }
-    
-    fileprivate func setVolume(_ volume: Float) {
-        assert(self.queue.isCurrent())
-        let changed = self.volume != volume
-        self.volume = volume
-        audioRenderer?.renderer.setVolume(volume)
-        if changed { self.refreshPendingSeekStatus() }
-    }
-    
-    private func failPlayback(_ loadedState: MediaPlayerLoadedState, timestamp: Double) {
-        self.tickTimer = nil
-        self.state = .empty
-        loadedState.videoPreroll = nil
-        loadedState.controlTimebase.rate = 0
-        self.audioRenderer?.renderer.endRequestingFrames()
-        self.audioRenderer?.setRate(0)
-        self.audioRenderer?.stop()
-        self.audioRenderer = nil
-        self.videoRenderer.state = nil
-        self.videoRenderer.flush(removeImage: true)
-        self.timebasePromise.set(.single(nil))
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: PlatformClock.now, duration: loadedState.mediaBuffers.duration, dimensions: .zero, timestamp: max(0, timestamp), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: .paused, isFailed: true))
-    }
-
-    private func scheduleTick(after delay: Double) {
-        if let tickTimer = self.tickTimer {
-            tickTimer.schedule(after: delay)
-        } else {
-            self.tickTimer = MediaPlayerTickTimer(queue: self.queue, after: delay) { [weak self] in
-                self?.tick()
+        if order.request_audio != 0, let source {
+            audioRenderer?.renderer.beginRequestingFrames(queue: queue.queue) { [weak source] in
+                source?.takeAudio() ?? .noFrames
             }
         }
     }
 
-    private func tick() {
-        let loadedState: MediaPlayerLoadedState
-        switch self.state {
-        case .empty, .seeking:
-            return
-        case let .paused(state), let .playing(state):
-            loadedState = state
-        }
-
-        let timestamp = loadedState.controlTimebase.seconds
-        if loadedState.mediaBuffers.audioBuffer?.hasFailed == true || loadedState.mediaBuffers.videoBuffer?.hasFailed == true {
-            self.failPlayback(loadedState, timestamp: timestamp)
-            return
-        }
-        
-        let duration = loadedState.mediaBuffers.duration
-        let videoStatus = loadedState.mediaBuffers.videoBuffer?.status(at: timestamp)
-        let audioStatus = loadedState.mediaBuffers.audioBuffer?.status(at: timestamp)
-        var performActionAtEndNow = false
-        
-        let worstStatus = mediaPlayerLimitingStatus(video: videoStatus, audio: audioStatus)
-
-        var rate = 0.0
-        var buffering = false
-        switch worstStatus {
-        case let .full(until) where until.isFinite:
-            if case .playing = self.state {
-                rate = self.baseRate
-                self.scheduleTick(after: max(0.0, until - timestamp) / self.baseRate)
-            } else {
-                self.tickTimer = nil
-            }
-        case let .finished(at) where at.isFinite:
-            let remaining = max(0.0, at - timestamp) / self.baseRate
-            if remaining.isLessThanOrEqualTo(0.0) {
-                performActionAtEndNow = true
-                self.tickTimer = nil
-            } else if case .playing = self.state {
-                rate = self.baseRate
-                self.scheduleTick(after: remaining)
-            } else {
-                self.tickTimer = nil
-            }
-        case .buffering:
-            buffering = true
-            self.scheduleTick(after: 0.3)
+    private func publish(_ order: TelegramPlayerOrder) {
+        let status: MediaPlayerPlaybackStatus
+        switch order.report {
+        case TelegramPlayerWaiting, TelegramPlayerWaitingToPlay:
+            status = .buffering(initial: false, whilePlaying: order.report == TelegramPlayerWaitingToPlay)
+        case TelegramPlayerPlaying:
+            status = .playing
+        case TelegramPlayerPaused, TelegramPlayerReportFailure:
+            status = .paused
         default:
-            buffering = true
-            self.tickTimer = nil
+            return
         }
-
-        var reportRate = rate
-
-        if loadedState.controlTimebase.isAudio {
-            self.audioRenderer?.setRate(rate)
-            if !rate.isZero, let audioRenderer = self.audioRenderer {
-                let clockRate = audioRenderer.renderer.clock.rate
-                if !clockRate.isEqual(to: rate) {
-                    reportRate = clockRate
-                }
-            }
-        } else {
-            loadedState.controlTimebase.rate = rate
-        }
-        
-        if let videoTrackFrameBuffer = loadedState.mediaBuffers.videoBuffer, videoTrackFrameBuffer.hasFrames {
-            self.videoRenderer.state = (loadedState.controlTimebase.clock.nativeClock, true, videoTrackFrameBuffer.rotationAngle, videoTrackFrameBuffer.aspect)
-        }
-        
-        var requestAudioEnd = false
-        if case .finished = audioStatus, !loadedState.requestedAudioEnd {
-            loadedState.requestedAudioEnd = true
-            requestAudioEnd = true
-        }
-        if let audioRenderer = self.audioRenderer, let audioTrackFrameBuffer = loadedState.mediaBuffers.audioBuffer, audioTrackFrameBuffer.hasFrames || requestAudioEnd {
-            let queue = self.queue
-            audioRenderer.renderer.beginRequestingFrames(queue: queue.queue, takeFrame: { [weak audioTrackFrameBuffer] in
-                assert(queue.isCurrent())
-                guard let audioTrackFrameBuffer else { return .noFrames }
-                switch audioTrackFrameBuffer.takeFrame() {
-                case .noFrames: return .noFrames
-                case .finished: return .finished
-                case let .frame(frame): return (frame as? PCMAudioChunk).map { .frame($0) } ?? .skipFrame
-                }
-            })
-        }
-        
-        var statusTimestamp = PlatformClock.now
-        let playbackStatus: MediaPlayerPlaybackStatus
-        if buffering {
-            var whilePlaying = false
-            if case .playing = self.state {
-                whilePlaying = true
-            }
-            playbackStatus = .buffering(initial: false, whilePlaying: whilePlaying)
-        } else if !rate.isZero {
-            playbackStatus = .playing
-            if reportRate.isZero { statusTimestamp = 0.0 }
-        } else if performActionAtEndNow && !self.stoppedAtEnd, case .loop = self.actionAtEnd, case .playing = self.state {
-            playbackStatus = .playing
-        } else {
-            playbackStatus = .paused
-        }
-        self.playerStatus.set(MediaPlayerStatus(generationTimestamp: statusTimestamp, duration: duration, dimensions: CGSize(), timestamp: min(max(timestamp, 0.0), duration), baseRate: self.baseRate, volume: self.volume, seekId: self.seekId, status: playbackStatus))
-
-        if performActionAtEndNow {
-            if !self.stoppedAtEnd {
-                switch self.actionAtEnd {
-                case let .loop(f):
-                    guard case .playing = self.state else { return }
-                    self.seek(timestamp: 0.0, action: .play)
-                    f?()
-                case .stop:
-                    self.stoppedAtEnd = true
-                    self.pause()
-                case let .action(f):
-                    self.stoppedAtEnd = true
-                    self.pause()
-                    f()
-                case let .loopDisablingSound(f):
-                    guard case .playing = self.state else { return }
-                    self.enableSound = false
-                    self.seek(timestamp: 0.0, action: .play)
-                    f()
-                }
-            }
-        }
+        let starting = order.rate != 0 && control?.isAudio == true && control?.rate == 0
+        playerStatus.set(MediaPlayerStatus(generationTimestamp: starting ? 0 : PlatformClock.now, duration: order.duration,
+                                           dimensions: .zero, timestamp: order.position, baseRate: order.base_rate, volume: Float(order.volume),
+                                           seekId: Int(order.seek_id), status: status, isFailed: order.report == TelegramPlayerReportFailure))
     }
 }
 

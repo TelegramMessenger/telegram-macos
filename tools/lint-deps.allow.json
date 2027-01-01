@@ -219,6 +219,7 @@
   "VoiceRecording -> PlatformServices": "Records from the microphone of the platform; builds on Linux and Windows",
   "VoiceRecording -> TelegramRust": "Ogg paging, resampling and waveform levels run in the crate sound in the one Rust library of the app",
   "PeerPresenceRefresh -> SharedCore": "Uses TelegramUserPresence and the main-queue SwiftSignalKit timer.",
+  "MediaPlayerCore -> small package": "TelegramMedia and PremiumUI share the player and its audio output. Its queues and playback rules moved to rust/chunk-playback.",
   "MediaPlayerCore -> LottiePlayer": "Uses IsolatedMediaResourceInput and ContentFilterVideoFrames in IsolatedMediaFrameSource.",
   "PremiumUI -> MediaPlayerCore": "Plays premium feature demo videos with MediaPlayer without depending on TelegramMedia.",
   "SettingsUI -> HiddenChats": "Hidden space settings list and unlock hidden chats.",
