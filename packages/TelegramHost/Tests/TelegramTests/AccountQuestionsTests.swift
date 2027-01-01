@@ -45,7 +45,7 @@ final class AccountQuestionsTests: OfflineWindowTests {
                 update(.playing(elapsed, 20))
                 return {}
             })
-            let media = SingleTimeMedia(message, file, player) { _, _, _ in }
+            let media = SingleTimeMedia(message, file, player) { _, _ in }
             let view = try page("app", "playbackState(\"media\")", backend: media, playback: player)
             sources.callAction("app.playMedia", [], call(view))
             return view

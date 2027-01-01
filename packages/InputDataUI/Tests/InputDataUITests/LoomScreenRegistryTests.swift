@@ -190,7 +190,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         let (window, libraries, environment) = interface(), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
-        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", call: call) }
+        libraries.implementAsync("ui.checkSecret") { args, call in call.ownerScreen?.checkSecret(args.first?.text ?? "", from: call.origin as? LoomView).map { call.complete($0, error: Value.string) } }
         var ended: [String] = []
         let check: (String) -> Signal<Never, String> = { _ in Signal { _ in ActionDisposable { ended.append("password") } } }
         let page = try XCTUnwrap(LoomScreens.present("input.password", environment: environment, for: window, native: ["check": check]))
