@@ -96,12 +96,12 @@ impl QrMessage {
         }
         let mut text = String::new();
         let mut total_bytes = 0usize;
+        let has_characters = runs.iter().any(|run| run.0 == Some(Encoding::ShiftJis));
         for (enc, run_bytes) in &runs {
             total_bytes += run_bytes.len();
             let decoded = match enc {
                 Some(enc) => encoding::decode(run_bytes, *enc)?,
-                None => encoding::decode(run_bytes, Encoding::Utf8)
-                    .or_else(|| encoding::decode(run_bytes, Encoding::IsoLatin1))?,
+                None => Self::unnamed(run_bytes, has_characters)?,
             };
             text.push_str(&decoded);
         }
@@ -110,6 +110,19 @@ impl QrMessage {
             bytes.extend_from_slice(&run_bytes);
         }
         Some(Self { text, bytes })
+    }
+
+    fn unnamed(bytes: &[u8], has_characters: bool) -> Option<String> {
+        let has_letters = || bytes.windows(3).any(|part| matches!(part, [0x82..=0x84, _, 0x82..=0x84]));
+        let likely = match bytes.first_chunk() {
+            Some(b"ST00011") => Some(Encoding::WindowsCp1251),
+            Some(b"ST00013") => Some(Encoding::Named(Charset::Koi8R)),
+            _ if has_characters || has_letters() => Some(Encoding::ShiftJis),
+            _ => None,
+        };
+        encoding::decode(bytes, Encoding::Utf8)
+            .or_else(|| encoding::decode(bytes, likely?))
+            .or_else(|| encoding::decode(bytes, Encoding::IsoLatin1))
     }
 
     fn separated(letters: &[u8]) -> Vec<u8> {
