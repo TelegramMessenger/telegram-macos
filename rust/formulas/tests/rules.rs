@@ -48,3 +48,15 @@ fn a_rule_without_its_two_lengths_is_refused() {
         assert!(read(latex).is_err(), "{latex:?}");
     }
 }
+
+#[test]
+fn an_answer_line_keeps_its_length_beside_a_script() {
+    let line = r"\rule{1em}{0.4pt}";
+    let plain = bars(line);
+    for script in ["^2", "_i", "_i^2"] {
+        let latex = format!("{line}{script}");
+        let marked = bars(&latex);
+        assert_eq!(marked[0][..2], plain[0][..2], "{latex}");
+        assert!(size(&latex)[0] > size(line)[0], "{latex}");
+    }
+}
