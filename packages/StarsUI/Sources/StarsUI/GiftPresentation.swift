@@ -568,7 +568,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                             "giftTitle": .string(uniqueGift.title), "giftNumber": .int(Int(uniqueGift.number)),
                             "peerTitle": .string(peer._asPeer().displayTitle), "compactPeerTitle": .string(peer._asPeer().compactDisplayTitle),
                             "peerId": .string(String(peer.id.toInt64())), "slug": .string(uniqueGift.slug),
-                            "minOfferStars": uniqueGift.minOfferStars.map { .int(Int($0)) } ?? .null, "debug": .bool(context.debug),
+                            "minOfferStars": uniqueGift.minOfferStars.map { .int(Int($0)) } ?? .null, "debug": .bool(context.debug), "waiting": .bool(PendingPurchases.shared.run(.init(context.account, .slug("offer/\(uniqueGift.slug)")), receive: { (_: Never?) in })),
                         ],
                     ],
                     native: ["page": GiftOfferRequest()],

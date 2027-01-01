@@ -8,6 +8,7 @@ import Localization
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
+import TelegramMediaResources
 import CurrencyFormat
 import FeatureNavigation
 import LoomApp
@@ -108,7 +109,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
         fields.toggle = option.selected
         if let generic = option.gift?.generic {
             fields.title = generic.title
-            fields.emoji = generic.file.accessibilityEmoji
+            fields.emoji = [generic.file.customEmojiText, generic.file.stickerText].compactMap { $0 }.first { !$0.isEmpty }
             fields.upgrade = generic.upgradeStars != nil
             if let availability = generic.availability {
                 fields.total = Int(availability.total)
