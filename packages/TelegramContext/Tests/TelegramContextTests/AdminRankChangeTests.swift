@@ -141,8 +141,8 @@ final class AdminRankChangeTests: XCTestCase {
                 XCTAssertEqual(state?[channel, EnginePeer.Id(1)]?.participant, promoted.participant)
             }
             other.replay = { XCTFail("Wrong channel") }
-            let first = state.getContext(peerId: channel, key: .bots(nil), requestUpdate: false, updated: { _ in }) { list }
-            let second = state.getContext(peerId: EnginePeer.Id(101), key: .bots(nil), requestUpdate: false, updated: { _ in }) { other }
+            let first = state.getContext(peerId: channel, key: .contacts, requestUpdate: false, updated: { _ in }) { list }
+            let second = state.getContext(peerId: EnginePeer.Id(101), key: .contacts, requestUpdate: false, updated: { _ in }) { other }
             state[channel, EnginePeer.Id(1)] = previous
             state.replayUpdates(peerId: channel, [(previous.participant, promoted, nil)])
             XCTAssertEqual(callbacks, 1)

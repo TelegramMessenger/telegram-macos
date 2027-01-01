@@ -111,9 +111,35 @@ test "a prepaid launch without an answer can be closed after 30 seconds and is n
     expect(!closable)
     advance(1)
     expect(closable && button.loading)
-    handle("launch")
     expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("launch")
     expectCall("giveaway.purchase", count: 1)
+}
+
+test "a prepaid launch answers after the 30 seconds too" {
+    scenario("prepaid")
+    handle("launch")
+    advance(30000)
+    handle("purchaseResult", args: ["failed"])
+    expect(closable && !buying && !button.loading)
+    handle("launch")
+    advance(30000)
+    handle("purchaseResult", args: ["paid"])
+    expectCall("giveaway.purchase", count: 2)
+    expectCall("giveaway.celebrate", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a prepaid giveaway that is opened again while its launch waits says so at once" {
+    scenario("prepaid")
+    handle("launch")
+    handle("purchaseResult", args: ["pending"])
+    expect(closable && button.loading)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    advance(30000)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("purchaseResult", args: ["paid"])
+    expectCall("ui.done", count: 1)
 }
 
 test "a prepaid launch that failed and is started again waits its own 30 seconds" {

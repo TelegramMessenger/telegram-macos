@@ -332,7 +332,6 @@ func chatContentsName(_ kind: ChatCustomContentsKind) -> String {
     case .quickReplyMessageInput: return "quickReplyMessageInput"
     case .welcomeMessages: return "welcomeMessages"
     case .searchHashtag: return "searchHashtag"
-    case .htmlDemo: return "htmlDemo"
     case .aiAssistant: return "aiAssistant"
     }
 }

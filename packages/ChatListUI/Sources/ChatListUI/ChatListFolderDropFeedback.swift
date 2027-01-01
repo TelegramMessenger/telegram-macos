@@ -48,7 +48,8 @@ final class ChatListFolderDropOverlay {
         return document
     }()
 
-    let view: LoomView
+    let page: LoomApplicationPage
+    var view: any LoomPageView { page.platformView }
     private let images = ChatListFolderDropImages()
     private var generation = 0
     private var order: [Int] = []
@@ -57,7 +58,8 @@ final class ChatListFolderDropOverlay {
     private var nextOwner = 0
 
     init(frame: NSRect, theme: LoomTheme) {
-        view = LoomView(document: Self.document, theme: theme, frame: frame, trust: .app, startsSources: false, rendersInitially: false)
+        page = LoomApplicationPage(id: "chatlist.folder-drop", document: Self.document, context: LoomUIContext(theme: theme, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
+        page.startSources()
         view.images = images
         view.backgroundToken = "clear"
         view.allowsHitTest = { _ in false }
@@ -83,7 +85,7 @@ final class ChatListFolderDropOverlay {
 
     func resize(_ bounds: NSRect) {
         view.frame.size = bounds.size
-        view.set("size", [.double(bounds.width), .double(bounds.height)])
+        page.set(["size": [.double(bounds.width), .double(bounds.height)]])
     }
 
     func setPlate(_ plate: LoomRecord?, owner: Int) {
@@ -103,9 +105,8 @@ final class ChatListFolderDropOverlay {
     }
 
     func flush() {
-        view.set("reduced", .bool(Platform.current.accessibility.reduceMotion))
-        view.set("plates", .list(order.compactMap { plates[$0].map(Value.record) }))
-        view.set("replicas", .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record)))
+        page.set(["reduced": .bool(Platform.current.accessibility.reduceMotion), "plates": .list(order.compactMap { plates[$0].map(Value.record) }),
+                  "replicas": .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record))])
         view.updateNow()
     }
 
@@ -182,8 +183,8 @@ final class ChatListFolderDropHighlight {
     }
 
     private func decision(_ event: String, _ values: Value...) -> LoomRecord {
-        overlay.view.dispatch(event, values)
-        if case let .record(record) = overlay.view.value(of: "result") { return record }
+        overlay.page.handle(event, values)
+        if case let .record(record) = overlay.page.value(of: "result") { return record }
         return [:]
     }
 
@@ -192,7 +193,7 @@ final class ChatListFolderDropHighlight {
     }
 
     func remove() {
-        overlay.view.set("band", .null)
+        overlay.page.set(["band": .null])
         overlay.view.updateNow()
     }
 }
@@ -352,7 +353,7 @@ final class ChatListFolderDropFeedback {
         guard let row, let view = row.view else { return }
         rowOrigin = row.targetFrame.origin
         if let sourceFrames { originalFrames = sourceFrames }
-        let host: LoomView? = ownsOverlay ? nil : overlay.view
+        let host = ownsOverlay ? nil : overlay.view
         let contentFrames = sourceFrames ?? contents.map { host?.convert($0.targetFrame, from: view) ?? $0.targetFrame }
         let next = chatListFolderDropContentFrames(contentFrames, scale: scale, offset: offset, horizontal: horizontal)
         var accentChanged = false

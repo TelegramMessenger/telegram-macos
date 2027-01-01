@@ -103,11 +103,10 @@ public final class LoomEmbeddedScreen {
 
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
         let refresh = prepareAppearance(appearance)
-        func apply() {
-            changes(refresh?.context.theme ?? legacyView?.theme ?? environment.currentContext.theme)
+        platformView.performPresentationUpdate {
+            changes(refresh?.context.theme ?? platformView.theme)
             if let refresh { application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
         }
-        if let legacyView { legacyView.performPresentationUpdate(apply) } else { apply() }
     }
 
     private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesContext: Bool)? {

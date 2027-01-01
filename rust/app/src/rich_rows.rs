@@ -1,6 +1,7 @@
 use loom_bridge::border;
 use telegram_rich_rows::{
-    Alignment, Block, TableCell, column_widths, hugging_buttons, justified_buttons, spacing,
+    Alignment, Block, TableCell, column_widths, hugging_buttons, item_spacing, justified_buttons,
+    spacing,
 };
 
 border! {
@@ -192,14 +193,20 @@ fn decode_block(code: u8) -> Option<Option<Block>> {
     })
 }
 
-pub fn fill_spacing(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+/// Operation 0 is the gap between blocks of a page, 1 between blocks inside a list item.
+pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
     if input.len() != 2 || output.len() != 8 {
         return false;
     }
     let (Some(upper), Some(lower)) = (decode_block(input[0]), decode_block(input[1])) else {
         return false;
     };
-    write_f64(output, 0, spacing(upper, lower)).is_some()
+    let gap = match operation {
+        0 => spacing(upper, lower),
+        1 => item_spacing(upper, lower),
+        _ => return false,
+    };
+    write_f64(output, 0, gap).is_some()
 }
 
 #[cfg(test)]
@@ -227,5 +234,8 @@ mod tests {
         let mut sp_out = [0u8; 8];
         assert!(fill_spacing(0, &[3, 3], &mut sp_out));
         assert_eq!(read_f64(&sp_out, 0), Some(1.0));
+        assert!(fill_spacing(1, &[3, 3], &mut sp_out));
+        assert_eq!(read_f64(&sp_out, 0), Some(8.0));
+        assert!(!fill_spacing(2, &[3, 3], &mut sp_out));
     }
 }

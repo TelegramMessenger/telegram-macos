@@ -667,20 +667,81 @@ test "The first response releases the page even when the query has no results" {
     expectEvent("leave", count: 1)
 }
 
-test "message facts supply the spoken preview and selected ink" {
-    set(results: [["id": "m1", "kind": "message", "title": "Team", "authorName": "Sana", "authorAvatar": "peer", "forum": "Topic", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Hello", "marks": []], "date": "12:30", "height": 70]])
-    expect(searchMessage(results[0]).label == "Team, Sana, Topic, Hello, 12:30")
-    expect(searchMessage(results[0]).author[0].emoji == "peer")
-    expect(searchMessage(results[0]).authorTop == 26)
-    expect(searchMessage(results[0]).previewActive[0].color == "listSelectionGray")
-    expect(searchMessage(results[0]).previewRTL == false)
+test "a found message in a group shows its author, its text and the ink of the chosen row" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "topic": "Releases"]], 350).label == "Team, Sana Ray, Releases, Hello, 12:30")
+    expect(searchMessage(["chat": results[0]], 350).author[0].emoji == "avatar.5" && searchMessage(["chat": results[0]], 350).authorTop == 28 && searchMessage(["chat": [...results[0], "topic": "Releases"]], 350).forum == "Releases")
+    expect(searchMessage(["chat": results[0]], 350).previewActive[0].color == "listSelectionGray" && searchMessage(["chat": results[0]], 350).previewRTL == false)
+    expect(searchMessage(["chat": results[0]], 350).chatNameWidth == 273 && searchMessage(["chat": results[0]], 350).previewWidth == 273 && searchMessage(["chat": results[0]], 350).height == 70 && searchMessage(["chat": results[0]], 350).inset == 70)
+    expect(searchMessage(["chat": results[0]], 350).avatar == "peer:20" && searchMessage(["chat": results[0]], 350).peerKind == "group" && searchMessage(["chat": results[0]], 350).messageState == "")
+    expect(searchMessage(["chat": [...results[0], "chatType": "private", "peerKind": "user"]], 350).author == nil)
+}
+
+test "a found message is drawn from its raw facts" {
+    set(results: [["id": "m1", "token": 1, "kind": "message", "messageFacts": true, "height": 70, "chat": ["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group",
+        "peerId": "20", "topic": "", "senderName": "Sana Ray", "senderAvatar": "", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]]])
+    expect(element("m1").frame.height == 70 && contains(element("m1").text, "Team 12:30 Sana Ray") && contains(element("m1").text, "Hello"))
+    tap("m1")
+    expectEvent("open", args: ["m1", 1])
+}
+
+test "the title of a found message is measured again for another width" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": results[0]], 480).previewTop == 45 && searchMessage(["chat": results[0]], 320).previewTop == 45)
+    expect(searchMessage(["chat": results[0]], 480).titleWidth - searchMessage(["chat": results[0]], 320).titleWidth == 160)
+}
+
+test "marks beside a found message take their room from the title and the text" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 20 && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).chatNameWidth == 253)
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": false]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 12 && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).previewWidth == 273)
+    expect(searchMessage(["chat": [...results[0], "secret": true]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 10 && searchMessage(["chat": [...results[0], "secret": true]], 350).secret.titleColor == "accent")
+    expect(searchMessage(["chat": [...results[0], "mediaPreviews": [["image": "a"], ["image": "b"]]]], 350).previewWidth == 234)
+    expect(searchMessage(["chat": [...results[0], "storyReply": true]], 350).previewWidth == 253 && searchMessage(["chat": [...results[0], "gram": true]], 350).chatNameWidth == 249)
+}
+
+test "a found message names its topic in the title inside the group and beside the author elsewhere" {
+    set(results: [["id": "m1", "title": "Releases", "peerKind": "topic", "topicIcon": ":0:7:0:Releases", "senderAvatar": "", "chatType": "group", "peerId": "20",
+        "topic": "", "senderName": "Sana Ray", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).inset == 50 && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).topicIcon == "chatlist-topic:0:0:7:0:Releases")
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).avatar == nil && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).authorName == "Sana Ray" && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).forum == nil)
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).inset == 70 && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).avatar == "peer:20" && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).topicIcon == nil)
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).authorName == "Sana" && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).forum == "Releases")
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": [...results[0], "closedTopic": true, "closed": true, "failed": true]], 350).messageState == "icon.chatListTopicClosed")
+}
+
+test "a found message tells failed, unsent, sent and read apart" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "failed": true, "sending": true]], 350).messageState == "icon.chatListFailed")
+    expect(searchMessage(["chat": [...results[0], "sending": true, "outgoingRead": false]], 350).messageState == "icon.chatListSending")
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": false]], 350).messageState == "icon.chatListSent" && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).messageState == "icon.chatListRead")
+}
+
+test "a found message of the saved chat has the saved picture and its own name" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": false]], 350).title == l10n("Peer.SavedMessages"))
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).title == l10n("Peer.MyNotes"))
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).avatar == "chatList:saved" && searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).peerKind == "")
+}
+
+test "a found message of a bot offers its app only while nothing is unread" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.text == l10n("ChatList.OpenMiniApp") && searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.trailing == 10)
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).previewWidth == 261 - searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.width)
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot", "badge": "2"]], 350).miniAppButton == nil && searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot", "gram": true]], 350).miniAppButton == nil)
 }
 
 test "the name of a medium in a chosen message has the ink of the chosen row" {
-    set(results: [["id": "m1", "kind": "message", "title": "Team", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Photo, hello", "marks": [["kind": "service", "offset": 0, "length": 5]]], "height": 70]])
-    expect(searchMessage(results[0]).previewActive[0].color == "chatListService")
-    expect(dialogPreview(searchMessage(results[0]), true)[0].color == "listSelectionGray")
-    expect(dialogPreview(searchMessage(results[0]), false)[0].color == "chatListService")
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350).previewActive[0].color == "chatListService")
+    expect(dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), true)[0].color == "listSelectionGray" && dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), false)[0].color == "chatListService")
 }
 
 test "five and six global peers expand and collapse by section" {
@@ -1003,4 +1064,13 @@ test "search preserves the same status frame key in the selected peer row" {
     expect(element("search-status-local.5.frames").exists)
     handle("setResults", args: [[["id": "local.5", "kind": "peer", "height": 50, "title": "Ada"]], false])
     expect(!liteEmoji && !hasPeerMark(results[0]) && !element("search-status-local.5.frames").exists)
+}
+
+test "search row menu selection and hover forward to the host under distinct event names" {
+    handle("searchMenuPick", args: [["pin"]])
+    expectEvent("searchMenuSelection", args: [["pin"]], count: 1)
+    expectEvent("searchMenuPick", count: 0)
+    handle("searchMenuHover", args: [["sound", "modern:1"]])
+    expectEvent("searchMenuHighlight", args: [["sound", "modern:1"]], count: 1)
+    expectEvent("searchMenuHover", count: 0)
 }

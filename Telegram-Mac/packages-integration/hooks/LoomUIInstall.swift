@@ -210,15 +210,14 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
     #endif
     context.makeGlass = { Platform.current.glass.loomSurface($0, palette: tracksTheme ? { presentation.colors } : { selected.colors }) }
     context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
-    LoomSegmentsLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
-    LoomControlLens.enabled = LoomSegmentsLens.enabled
+    LoomControlLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
     telegramLoomRetheme(&context, selected)
     return context
 }
 func installModalChrome() {
     LoomModalMorph.reduceMotion = { Platform.current.accessibility.reduceMotion }; LoomModalMorph.primaryScreenHeight = { Platform.current.screens.primary?.frame.height }; LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
     LoomModalMorph.roundedCornerRadius = { ($0 as? PlatformRoundedSurface)?.cornerRadius }; LoomModalMorph.beep = { Platform.current.sounds.beep() }
-    LoomPlatformView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled }; LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
+    LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
     Window.installLoomBridge()
     LoomModals.makeContext = { telegramLoomContext(theme) }; NavigationBarStyle.makeContext = LoomModals.makeContext
 }

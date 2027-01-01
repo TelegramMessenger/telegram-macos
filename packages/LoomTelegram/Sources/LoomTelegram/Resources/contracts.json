@@ -2428,9 +2428,9 @@
     "MessageEffectPreview": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The artwork of a message effect in the composer.",
-      "parameters": ["key", "width", "height", "ink", "backing"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, width: nil, height: nil, ink: nil, backing: true"
+      "parameters": ["key", "width", "height", "ink", "backing", "shown = true"],
+      "events": {"effectReady": [2]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "key: \"frames:sample:still\", width: 16, height: 16, ink: nil, backing: true"
     },
     "InkPreviewText": {
       "family": "chat", "version": 1, "protected": false,
@@ -7843,8 +7843,8 @@
     },
     "ChatHeaderGlass": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "A glass bubble of the floating chat header's blending group, at the given size, tint and appearance: control for the back button, title pill and button cluster (springs on press), panel for the panel stack, the inline pinned bubble and host regions (fades out on removal). The caller draws the content.",
-      "parameters": ["width", "height", "tint", "appearance", "kind = \"control\""],
+      "summary": "A glass bubble of the floating chat header's blending group, at the given size, tint and appearance: control for the back button, title pill and button cluster (springs on press), panel for the panel stack, the inline pinned bubble and host regions (fades out on removal; springs on a press of an element named in pressedBy). The caller draws the content.",
+      "parameters": ["width", "height", "tint", "appearance", "kind = \"control\"", "pressedBy = []"],
       "allowedValues": {"kind": ["control", "panel"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 396, height: 40, tint: [1, 1, 1, 0.4], appearance: \"\", kind: \"control\""

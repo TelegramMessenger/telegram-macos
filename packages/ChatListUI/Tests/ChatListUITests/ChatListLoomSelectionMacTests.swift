@@ -116,11 +116,11 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         guard case let .record(rows)? = view.value(of: "rows") else { return XCTFail("Missing chat list rows") }
         XCTAssertEqual(rows["pinned"]?.asList?.count, 3)
         XCTAssertEqual(rows["rest"]?.asList?.count, users.count - 3)
-        let id = body.order[1], field = host.searchView.searchView
+        let id = body.order[1], search = ChatListSearchField(frame: frame), field = host.searchView.searchView
         let bar = try XCTUnwrap(field.layer)
         window.orderFront(nil)
         pane.rustPage?.clock = { time }
-        host.presentSearch(LoomHostedControl(ChatListSearchField(frame: frame).searchView, opacity: true), animated: true)
+        host.presentSearch(LoomHostedControl(search.searchView, opacity: true), animated: true)
         time += 0.3
         host.closeSearch(animated: true)
         time += 0.3

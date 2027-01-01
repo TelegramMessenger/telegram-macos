@@ -42,8 +42,8 @@ final class GMagnifyView: HostedPage {
         guard progressOverlay != nil || !finishedProgress.isEmpty,
               case let .record(layout) = interactionPolicy.decide("pagerProgress", .double(view.frame.width), .double(view.frame.height)) else { return }
         let frame = layout.frame("progress")
-        progressOverlay?.view.frame = frame
-        finishedProgress.forEach { $0.view.frame = frame }
+        progressOverlay?.platformView.frame = frame
+        finishedProgress.forEach { $0.platformView.frame = frame }
     }
 
     fileprivate let statusDisposable = MetaDisposable()
@@ -63,7 +63,7 @@ final class GMagnifyView: HostedPage {
             finishedProgress.append(screen)
             screen.onEvent = { [weak self, weak screen] name, _ in
                 guard name == "finished", let self, let screen else { return }
-                screen.view.removeFromSuperview()
+                screen.platformView.removeFromSuperview()
                 self.finishedProgress.removeAll { $0 === screen }
             }
             screen.handle("finish", [])
@@ -75,7 +75,7 @@ final class GMagnifyView: HostedPage {
                   let screen = LoomEmbeddedScreen(.bundled(id: "gallery.image.progress", bundle: .module), environment: context.loomUI, account: nil,
                                                   frame: .zero, prefetchImages: false, rendersInitially: false) else { return }
             progressOverlay = screen
-            view.addSubview(screen.view)
+            view.addSubview(screen.platformView)
             viewDidLayout()
         }
         progressOverlay?.handle("update", [progress.map { .double(Double($0)) } ?? .null,
@@ -84,7 +84,7 @@ final class GMagnifyView: HostedPage {
 
     func hitsProgress(at windowPoint: CGPoint) -> Bool {
         let point = view.convert(windowPoint, from: nil)
-        return (finishedProgress + [progressOverlay].compactMap { $0 }).contains { $0.view.frame.contains(point) }
+        return (finishedProgress + [progressOverlay].compactMap { $0 }).contains { $0.platformView.frame.contains(point) }
     }
 
     func opensMenu(at point: CGPoint) -> Bool {
@@ -286,7 +286,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if let captionView = self.captionPanel?.view {
                 let point = captionView.convert(event.locationInWindow, from: nil)
-                _ = captionView.handle("hover", [.double(Double(point.x)), .double(Double(point.y)), .bool(self.lockedTransition)])
+                _ = captionView.dispatch("hover", [.double(Double(point.x)), .double(Double(point.y)), .bool(self.lockedTransition)])
             }
             self.configureTextAutohide()
             self.selectedMagnifyView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
@@ -340,7 +340,7 @@ public final class GalleryPageController: PageStripSource {
             panel.view.removeFromSuperview()
             view.addSubview(panel.view)
         }
-        _ = captionPanel?.view.handle("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
+        _ = captionPanel?.view.dispatch("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
     }
 
     private var awaitingPress = false
@@ -474,7 +474,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func pageTransitionBegan() {
         lockedTransition = true
-        _ = captionPanel?.view.handle("show", [0])
+        _ = captionPanel?.view.dispatch("show", [0])
         startItem = selectedItem
         GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
@@ -492,7 +492,7 @@ public final class GalleryPageController: PageStripSource {
         let item = item(at: controller.selectedIndex)
         let nextHasCaption = item.caption != nil
 
-        _ = captionPanel?.view.handle("settle", [.bool(!nextHasCaption)])
+        _ = captionPanel?.view.dispatch("settle", [.bool(!nextHasCaption)])
 
         if startItem !== selectedItem || force {
             startItem?.disappear(for: previousView?.contentView)
@@ -523,7 +523,7 @@ public final class GalleryPageController: PageStripSource {
             caption.measure(width: captionWidth(item))
             panel.view.frame = view.bounds
             panel.view.set("protected", .bool(item.entry.isProtected(cachedData: interactions.cachedPeerData())))
-            _ = panel.view.handle("controlsChanged", [controlsDocument?.slotValue("captionBar") ?? .null])
+            _ = panel.view.dispatch("controlsChanged", [controlsDocument?.slotValue("captionBar") ?? .null])
             panel.show(message: caption, place: [
                 "controls": controlsView.map { .double(Double(view.measuredFromBottom($0.rect($0.bounds, toHost: view)).maxY)) } ?? .null,
                 "badge": .bool(!item.isPublicPhotoDeleted && item.entry.publicPhoto != nil && item.entry.peer is TelegramUser),
@@ -740,9 +740,8 @@ public final class GalleryPageController: PageStripSource {
                 copyView.removeFromSuperview()
             }
             guard let morph = self?.morphScreen(context: context), morph.handle(event, arguments) else { return finish() }
-            morph.view.mirrorKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
-            if !morph.view.mirrorKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
-            morph.view.forgetKeyframeMirrors()
+            morph.platformView.playKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
+            if !morph.platformView.playKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: finish)
         }
         let started = ProcessInfo.processInfo.systemUptime
@@ -754,7 +753,7 @@ public final class GalleryPageController: PageStripSource {
 
     public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil) {
         lockedTransition = true
-        _ = captionPanel?.view.handle("show", [0])
+        _ = captionPanel?.view.dispatch("show", [0])
         _ = finishLivePhotoHold()
         livePhotoButtonDisposable.set(nil)
         navigation?.handle("leave")

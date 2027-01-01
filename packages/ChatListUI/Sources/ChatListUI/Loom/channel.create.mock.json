@@ -5,6 +5,7 @@
     "peers.checkPublicName": {"value": {"username": "designnews", "availability": "available"}}
   },
   "scenarios": {
+    "silentFails": {"libraries": {"peers.createChannel": {"error": "failed", "delayMs": 45000}}},
     "silent": {"libraries": {"peers.createChannel": {"value": "55", "delayMs": 45000}}},
     "short": {"height": 260},
     "pending": {"state": {"creating": true, "submitted": {"name": "Design News", "about": "Daily links about interface design.", "username": ""}, "bar": {"loading": true}}},

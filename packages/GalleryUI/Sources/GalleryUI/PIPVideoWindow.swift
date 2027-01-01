@@ -92,7 +92,7 @@ private final class PictureInPictureSession {
 
     private func isFilm(at point: CGPoint) -> Bool {
         let host = panel.host(at: point)
-        if panel.isManagedBySystem, let page = host as? LoomView { return !page.hasControl(at: page.point(point, fromHost: nil)) }
+        if panel.isManagedBySystem, let page = host as? any LoomPageView { return page.interactiveRegion(at: page.point(point, fromHost: nil)) == nil }
         return host is MediaPlayerView
     }
 

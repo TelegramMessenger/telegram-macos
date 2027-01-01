@@ -557,8 +557,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case let .inlineEmoji(inputFileId, defaultStatusOnly):
             guard let id = Int64(inputFileId) else { return .single(.emptyUpdate) }
-            return engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { files in
-                guard let file = files[id], defaultStatusOnly != true || isDefaultStatusesPackId(file.emojiReference) else { return .emptyUpdate }
+            return EmojiFrames.file(id: id, engine: engine) |> map { file in
+                guard let file, defaultStatusOnly != true || isDefaultStatusesPackId(file.emojiReference) else { return .emptyUpdate }
                 return LoomAppDataUpdate(.string(String(file.fileId.id)))
             }
         case .statusEmoji, .topicEmoji:

@@ -60,7 +60,7 @@ func chooseChat(chat) {
     let rows = enabledReactions()
     let defaults = reactionKeys(filter(rows, row => row.id == "👍" || row.id == "👎"))
     let selected = draft.selected ?? map(allowed.ids ?? [], id => selectionKey(id))
-    draft = makeDraft(chat, count(selected) > 0 ? selected : defaults, count(rows))
+    draft = makeDraft(chat, draft != nil || count(selected) > 0 ? selected : defaults, count(rows))
 }
 
 func savedKeys() = map(allowed.ids ?? [], id => selectionKey(id))

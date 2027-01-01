@@ -461,7 +461,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             }()
             current.darkensCover = item.palette["patternDarkensCover"]?.isTruthy == true
             let settles = !coversProfile(item) || item.scrollHost?.coverPattern.pattern === current
-            current.set(fileId: emoji, color: PeerInfoHeaderInk.color(item.palette["emoji"]), context: item.context, inlinePacksContext: item.context.inlinePacksContext, animated: animated && settles)
+            current.set(fileId: emoji, color: PeerInfoHeaderInk.color(item.palette["emoji"]), context: item.context, animated: animated && settles)
         } else if let pattern = emojiSpawn {
             item.scrollHost?.hideProfilePattern(pattern, animated: animated)
             patternSlot.show(nil); emojiSpawn = nil
@@ -494,7 +494,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         let info = threadData.info
         if let topicIcon, topicIcon.sticker.file?.fileId.id == info.icon { return }
         let size = NSMakeSize(item.flags.dimension("photo"), item.flags.dimension("photo"))
-        let sticker: InlineStickerItemLayer = info.icon.map { .init(account: item.context.account, inlinePacksContext: item.context.inlinePacksContext, emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
+        let sticker: InlineStickerItemLayer = info.icon.map { .init(account: item.context.account, inlinePacksContext: .shared(for: item.context.engine), emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
             ?? .init(account: item.context.account, file: TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: item.threadId == 1), size: size, playPolicy: .loop)
         topicIconSerial += 1
         topicIcon = (sticker, "peerHeader:topicIcon:\(topicIconSerial)")

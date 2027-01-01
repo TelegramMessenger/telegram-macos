@@ -113,7 +113,7 @@ public func cachedPeerAvatarImage(peer: EngineRawPeer, representation: TelegramM
     let isForum = isAvatarForum(peer, disableForum: disableForum, forceForum: forceForum)
     let isMonoforum = peer.isMonoForum
     if let representation {
-        return cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
+        return cachedPeerPhotoImage(peer.id, representation: representation, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum)
     }
     let color = avatarColors(peer.id)
     let cornerRadius = emptyAvatarCornerRadius(displayDimensions, isForum: isForum, forceForum: forceForum)
@@ -143,7 +143,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
 
         return deferred {
             autoreleasepool {
-                if let cached = cachedPeerPhotoImage(peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
+                if let cached = cachedPeerPhotoImage(peer.id, representation: representation, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) { return .single((cached, false)) }
                 let useForumRadius = isForum && !forceForum
                 let radius = forceForum ? communityCornerRadius(displayDimensions) : cornerRadius
                 let resources = TelegramEngine(account: account).resources
@@ -198,7 +198,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
                         image = drawing.image(adjusting: filter.applyBGRA) ?? source
                     }
                     guard let image, !tiny else { return .single((image, animated)) }
-                    return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, peerNameColor: nil, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }
+                    return cachePeerPhoto(image: image, peerId: peer.id, representation: representation, size: displayDimensions, scale: scale, isForum: isForum, isMonoforum: isMonoforum) |> map { (image, animated) }
                 }
                 guard genCap else { return img }
                 let placeholder = deferred { () -> Signal<(LoomPixelImage?, Bool), NoError> in
@@ -211,7 +211,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
     case let .topic(info, isGeneral):
         #if !SHARE
         let file: Signal<TelegramMediaFile, NoError> = info.icon.map { fileId in
-            TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] } |> filter { $0 != nil } |> map { $0! }
+            EmojiFrames.file(id: fileId, engine: TelegramEngine(account: account)) |> take(1) |> filter { $0 != nil } |> map { $0! }
         } ?? .single(TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: isGeneral))
 
         return file |> mapToSignal { file in

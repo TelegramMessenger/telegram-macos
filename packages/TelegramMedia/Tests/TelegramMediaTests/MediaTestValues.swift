@@ -95,12 +95,13 @@ func createDirectoryLink(atPath link: String, to destination: String) throws {
 
 final class StubPlayerSource: ChunkMediaPlayerSourceImpl {
     let parts = ValuePipe<ChunkMediaPlayerPartsState>()
-    private let usePipe: Bool
-    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { usePipe ? parts.signal() : .single(.init(duration: 30, content: .parts([]))) }
+    private let state: ChunkMediaPlayerPartsState?
+    var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { state.map { .single($0) } ?? parts.signal() }
     var seeks: [(id: Int, position: Double)] = [], playingPositions: [Double] = []
     var updateCount = 0, isPlaying = false
     var lastSeekTimestamp: Double?, lastPosition: Double?
-    init(usePipe: Bool = false) { self.usePipe = usePipe }
+    init(usePipe: Bool) { state = usePipe ? nil : .init(duration: 30, content: .parts([])) }
+    init(_ state: ChunkMediaPlayerPartsState = .init(duration: 30, content: .parts([]))) { self.state = state }
     func seek(id: Int, position: Double) { seeks.append((id, position)) }
     func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool) {
         updateCount += 1; self.isPlaying = isPlaying

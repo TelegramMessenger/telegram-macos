@@ -121,6 +121,7 @@ let screens: [Target] = [
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "InputDataUI", package: "InputDataUI"),
+            .product(name: "InputTextView", package: "InputTextView"), .product(name: "InputView", package: "InputView"),
             .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomGeometry", package: "Loom"),

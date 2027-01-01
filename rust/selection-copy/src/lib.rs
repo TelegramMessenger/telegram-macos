@@ -92,6 +92,10 @@ fn links(
         let mut pairs = cuts.windows(2).peekable();
         for [(_, _, index), _] in intervals {
             let m = &marks[*index];
+            let shown = m.range.start.max(start)..m.range.end.min(end);
+            if matches(&source[shown], m.payload) {
+                continue;
+            }
             while let Some(pair) = pairs.next_if(|p| p[0] < m.range.end) {
                 if pair[0] < m.range.start {
                     continue;

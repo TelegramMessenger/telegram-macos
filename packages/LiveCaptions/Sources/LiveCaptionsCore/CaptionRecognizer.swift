@@ -38,9 +38,9 @@ public final class CaptionSession: CaptionStreamDecoder {
     private let models: CaptionModels
     private let handle: OpaquePointer
 
-    public init?(models: CaptionModels, languages: [String], startLanguage: String? = nil, beam: Int = 0) {
+    public init?(models: CaptionModels, languages: [String]) {
         let joined = languages.filter { models.languages.contains($0) }.joined(separator: ",")
-        guard let opened = tinyasr_session_new(models.handle, joined, startLanguage, captionClock, UInt32(max(0, beam)), 0) else {
+        guard let opened = tinyasr_session_new(models.handle, joined, nil, captionClock, 0, 0) else {
             return nil
         }
         self.models = models

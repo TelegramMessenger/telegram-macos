@@ -215,7 +215,7 @@ public final class CustomReactionEffect {
     }
 
     static func loadFileAndAnimation(context: any AccountContextProtocol, fileId: Int64, size: CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> {
-        context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
+        EmojiFrames.file(id: fileId, context: context) |> mapToSignal { file in
             guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
             return context.reactions.stateValue
             |> take(1) |> mapToSignal { value in
@@ -235,7 +235,7 @@ public final class CustomReactionEffect {
 
     static func inlineStickerContent(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) -> LayerContent {
         .init { size in
-            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
+            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: EmojiFrames.files(for: context.engine), emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
             sticker.isPlayable = true
             return sticker
         }

@@ -5,10 +5,6 @@ import TelegramCore
 public typealias EngineItem = TelegramEngine.EngineData.Item
 public func loomCopyStoredFile(atPath path: String, toPath destination: String) throws { try EngineMediaBoxContent.copyItem(atPath: path, toPath: destination) }
 public func loomReadStoredFileSize(_ path: String) -> Int64? { engineFileSize(path) }
-func loomMessageCounterStartId(after cursorId: EngineMessage.Id.Id?) -> EngineMessage.Id.Id? {
-    guard cursorId != .max else { return nil }
-    return (cursorId ?? 0) + 1
-}
 
 extension TelegramEngine.EngineData {
     public func peerAndContact(_ id: EnginePeer.Id) -> Signal<(EnginePeer?, Bool), NoError> { get(Item.Peer.Peer(id: id), Item.Peer.IsContact(id: id)) }

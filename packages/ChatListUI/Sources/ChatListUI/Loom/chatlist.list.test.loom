@@ -310,7 +310,7 @@ test "a long name in a row with tags leaves the unread count in its place" {
 test "compact skin rows show the button of a mini app in place of the pin" {
     set(tokens: ["chatRowHeight": 62])
     set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
-        ["id": "bot", "kind": "chat", "typing": "", "badge": "", "title": "Shop", "text": [["text": "Your order is on the way"]], "pinned": true, "miniApp": true, "miniAppButton": ["text": "OPEN", "width": 54, "height": 24, "top": 30, "trailing": 30]],
+        ["id": "bot", "kind": "chat", "typing": "", "badge": "", "title": "Shop", "text": [["text": "Your order is on the way"]], "pinned": true, "miniApp": true],
         ["id": "plain", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "See you"]]]
     ]])
     expect(element("mini-app-bot").frame.x + element("mini-app-bot").frame.width == element("bot").frame.x + element("bot").frame.width - 10)
@@ -329,6 +329,13 @@ test "compact skin rows mark a draft without text with an arrow and keep its tim
     ]])
     expect(element("draft-reply").frame.width == 16 && !element("draft-text").exists && !element("draft-secret").exists)
     expect(rowDate(rows.rest[0]) == "12:04")
+}
+
+test "the button of a mini app is as wide as its words and takes that room from the preview" {
+    expect(miniAppButton(false).text == l10n("ChatList.OpenMiniApp") && miniAppButton(false).width > 16 && miniAppButton(false).height > 8)
+    expect(miniAppButton(false).trailing == 10 && miniAppButton(true).trailing > miniAppButton(false).trailing)
+    expect(miniAppButton(false).top + miniAppButton(false).height < 70 && miniAppButton(false).top == miniAppButton(true).top)
+    expect(previewReserve(["badge": "", "pinned": false, "miniApp": true]) == miniAppButton(false).width + 12)
 }
 
 test "compact skin rows show the forward arrow and the small pictures before the text" {
@@ -657,7 +664,7 @@ test "the rows on the screen take the narrow form and the wide form again withou
         ["id": "forum", "kind": "chat", "chatType": "group", "title": "Forum", "avatar": "peer:1", "topicIcon": "", "badge": "", "typing": "", "date": "12:04", "senderName": "Bob", "spoken": "See you at nine",
          "text": [["text": "See you at nine"]], "tags": [], "forum": true, "topics": true, "chips": [["text": "General"]], "chipsWidth": 200],
         ["id": "tagged", "kind": "chat", "title": "Tagged", "avatar": "peer:2", "topicIcon": "", "badge": "", "typing": "", "date": "12:03", "text": [["text": "Hello"]],
-         "tags": [["text": "WORK", "color": "accent", "fill": "card", "width": 30]], "miniApp": true, "miniAppTextWidth": 30, "miniAppButton": ["text": "OPEN", "width": 44, "height": 20, "top": 40, "trailing": 9]]
+         "tags": [["text": "WORK", "color": "accent", "fill": "card", "width": 30]], "miniApp": true]
     ]])
     expect(element("archive").frame.height == 35)
     expect(contains(element("forum").text, "General") && !contains(element("forum").text, "See you at nine"))

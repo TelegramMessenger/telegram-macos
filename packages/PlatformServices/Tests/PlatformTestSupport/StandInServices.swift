@@ -104,3 +104,13 @@ public func describe<Value>(_ result: PlatformPanelResult<Value>, _ value: (Valu
     case .failed: return "failed"
     }
 }
+
+public final class StandInSession: DesktopSessionSource {
+    private let listeners = Listeners<(event: PlatformWorkspaceEvent, handler: () -> Void)>()
+    public var isScreenLocked: Bool?
+
+    public init() {}
+
+    public func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation { listeners.add((event, handler)) }
+    public func send(_ event: PlatformWorkspaceEvent) { listeners.all.filter { $0.event == event }.forEach { $0.handler() } }
+}

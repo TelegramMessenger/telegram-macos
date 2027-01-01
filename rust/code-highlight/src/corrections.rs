@@ -2,7 +2,14 @@ const BASH_STRING: &str = r#"(^|[^\\](?:\\\\)*)"(?:\\[\s\S]|\$\([^)]+\)|\$(?!\()
 
 const BASH_EXPANSION: &str = r#"\$\{[^}]+\}"#;
 
-const CORRECTIONS: [(&str, &str, &str); 2] = [
+const BASH_VARIABLE: &str = r#"\$\((?:\([^)]+\)|[^()])+\)|`[^`]+`"#;
+
+const CORRECTIONS: [(&str, &str, &str); 3] = [
+    (
+        BASH_VARIABLE,
+        r#"\$\((?:\([^)]+\)|[^()])+\)"#,
+        r#"\$\([^()"'\r\n]*"(?:[^"\\\r\n()]*\(){2}[^"\\\r\n]*"[^()"'\r\n]*\)|\$\((?:\([^)]+\)|[^()])+\)"#,
+    ),
     (
         BASH_STRING,
         r#"\$\([^)]+\)"#,

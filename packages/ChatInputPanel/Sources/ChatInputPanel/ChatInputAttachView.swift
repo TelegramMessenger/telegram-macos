@@ -217,7 +217,6 @@ final class ChatInputAttachModel {
     let chatInteraction: ChatInteraction
     let icon, ai: ChatInputPartScreen
     var onMorphHoldChange: ((Bool) -> Void)?
-    private let glassDrag = ChatInputGlassDrag()
 
     init?(chatInteraction: ChatInteraction) {
         let frame = NSMakeRect(0, 0, ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize)
@@ -227,14 +226,11 @@ final class ChatInputAttachModel {
         self.chatInteraction = chatInteraction
         self.icon = icon
         self.ai = ai
-        icon.onEvent = { [weak self] name, args in
+        icon.onEvent = { [weak self] name, _ in
             guard let self else { return }
             switch name {
             case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.isHandlingDirectInput == true)
             case "partLong", "partMenu": showMenu()
-            case "partDrag":
-                let delta = ChatInputButtonsLoomForward.drag(Array(args.dropFirst()))
-                glassDrag.drag(delta.dx, delta.dy, delta.ended)
             default: break
             }
         }
@@ -270,10 +266,5 @@ final class ChatInputAttachModel {
             menu.options.bottomAnchor = true
         }
         LoomMenuHost.present(menu, event: event, for: anchor)
-    }
-
-    func setGlassPress(_ press: @escaping ChatInputGlassPress) {
-        glassDrag.press = press
-        glassDrag.size = { [weak self] in self?.icon.documentHost?.placement("attach")?.inputFrame("frame").size ?? NSMakeSize(ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize) }
     }
 }

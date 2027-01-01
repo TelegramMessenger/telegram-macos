@@ -39,7 +39,9 @@ final class StarSubscriptionPage: LoomBoundLibrary, LoomPageBackend {
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .fulfilStarsSubscription(id) = write.fields else { return false }
-        call.complete(backend.engine.payments.fulfillStarsSubscription(peerId: backend.engine.account.peerId, subscriptionId: id))
+        call.complete(PendingPurchases.shared.payment(.init(backend.engine.account, .slug("renew/\(id)")), blocked: .fail("failed")) {
+            backend.engine.payments.fulfillStarsSubscription(peerId: backend.engine.account.peerId, subscriptionId: id) |> mapError { _ in "failed" }
+        })
         return true
     }
 }

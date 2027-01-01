@@ -58,7 +58,7 @@ final class ChatHistoryPhotos {
         }
         guard reveals != next else { return }
         reveals = next
-        view.handle("photoReveals", [next, .bool(released)])
+        view.dispatch("photoReveals", [next, .bool(released)]); view.updateNow()
     }
 
     func storySlot(for messageId: EngineMessage.Id?) -> ObjectIdentifier? {

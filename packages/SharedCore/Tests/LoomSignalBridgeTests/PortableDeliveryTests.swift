@@ -151,13 +151,13 @@ final class PortableDeliveryTests: XCTestCase {
         defer { LoomView.makeSurface = nil }
         let window = makeWindow(), chat = try makeView(in: window.root), list = try makeView("ScrollView { Rect().frame(width: 100, height: 400) }.fillWidth().fillHeight().id(\"list\")", in: chat)
         list.updateNow()
-        let scroll = try XCTUnwrap(list.element(id: "list")), surface = try XCTUnwrap(list.surface as? ScrollingSurface)
+        let surface = try XCTUnwrap(list.surface as? ScrollingSurface)
         (chat.surface as? ScrollingSurface)?.scrolls = false
         surface.scrolls = false
         var handed = 0
         chat.onUnconsumedScrollWheel = { [weak list] event in
             handed += 1
-            if handed < 3 { event.platformEvent.map { list?.scroll($0, in: scroll) } }
+            if handed < 3 { event.platformEvent.map { list?.scrollPage(with: $0) } }
             return true
         }
         list.scrollWheel(with: try XCTUnwrap(event(.scroll, in: window).loomEvent))
@@ -173,9 +173,9 @@ final class PortableDeliveryTests: XCTestCase {
         page.updateNow()
         let scroll = try XCTUnwrap(page.element(id: "list")), turn = event(.scroll, in: window)
         XCTAssertEqual(page.rect(of: scroll), CGRect(x: 0, y: 60, width: 100, height: 40))
-        page.scroll(turn, in: scroll)
+        page.scrollPage(with: turn)
         page.shouldScroll = { _ in false }
-        page.scroll(turn, in: scroll)
+        page.scrollPage(with: turn)
         let points = try XCTUnwrap(page.surface as? ScrollingSurface).points
         XCTAssertEqual(points.count, 1)
         XCTAssertTrue(points.allSatisfy(page.rect(of: scroll).contains))

@@ -437,7 +437,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             let topItem = packInfo.thumbnailFile(preview: true) ?? section.first?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
             let fileSignal: Signal<TelegramMediaFile?, NoError>
             if let thumbnailId = packInfo.thumbnailFileId {
-                fileSignal = context.inlinePacksContext.load(fileId: thumbnailId)
+                fileSignal = EmojiFrames.file(id: thumbnailId, context: context)
             } else {
                 fileSignal = .single(topItem)
             }

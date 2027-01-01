@@ -195,14 +195,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         screen.onStateUpdate = { [weak self] in
             guard let self, let view = self.screen?.platformView else { return }
-            #if os(macOS) && !LOOM_PORTABLE
-            if let old = self.screen?.loomView, !self.measuringInfo, !self.measuringEdit,
-               !self.editNeedsMeasure.isEmpty || self.orderedCards.contains(where: { $0.item.containsInfoText }) {
-                (self.measuringInfo, self.measuringEdit) = (true, true)
-                old.updateNow()
-                (self.measuringInfo, self.measuringEdit) = (false, false)
-            }
-            #endif
             self.measureInfoCards(in: view)
             guard !self.measuringEdit, !self.orderedEditCards.isEmpty else { return }
             self.editCardsRendered(in: view, force: false)
@@ -212,7 +204,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         screen.view.autoresizingMask = []
         self.screen = screen
         screen.platformView?.dispatch("updatePinnedHeader", [pendingPinnedHeaderIdentity])
-        if let view = screen.loomView { installCardHooks(view) }
         if let view = screen.platformView { installHostHooks(view) }
         publish()
         if let binding = headerBinding, let item = binding.boundItem {
@@ -864,8 +855,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
 extension PeerInfoLoomPage {
     static func cardNS(_ key: Int) -> String { "c\(key)/" }
-    private static let birthdayTextID = "birthday:value"
-    private static let birthdayGiftID = "birthday:gift"
 
     private func rowText(for key: Int) -> PeerInfoProfileRowText {
         cardTexts[key] ?? {
@@ -1035,17 +1024,6 @@ extension PeerInfoLoomPage {
                 return true
             }
             return context
-        }
-    }
-
-    private func installCardHooks(_ view: LoomView) {
-        view.preservesTextSelectionOnPress = { selection, target in
-            selection.style.id == Self.birthdayTextID && target.style.id == Self.birthdayGiftID
-        }
-        view.selectionOnlyTextMenu = { [weak self] element in
-            guard let self else { return false }
-            let id = element.style.id
-            return id.hasPrefix("section-text:") || id.contains(PeerInfoLoomPage.editFooterTextID) || self.orderedCards.contains { $0.item.locationAddressID == id }
         }
     }
 
@@ -1346,13 +1324,6 @@ extension PeerInfoLoomPage {
               let id = editFieldID(field, in: card), let rect = view.pageRect(id: id), bounds.intersects(convert(rect, from: view)) else { return }
         editSession.refusedField = nil
         if !screen.handle("shake", [.string(id)]) { editSession.refusedField = field }
-    }
-
-    var peerInfoEditInputViews: [PlatformHost] {
-        guard let page = screen?.platformView else { return [] }
-        guard let view = page as? LoomView else { return peerInfoFocusedEditField == nil ? [] : [page] }
-        let ids = Set(orderedEditCards.filter { !$0.item.isStandaloneFooter }.flatMap { card in card.item.expectedFields.map { card.ns + $0.rawValue } })
-        return ids.compactMap { view.placement(id: $0)?.nativeView }
     }
 
     func peerInfoEditMorphSource(stableId: AnyHashable) -> PlatformHost? {

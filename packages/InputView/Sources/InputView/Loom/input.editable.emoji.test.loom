@@ -33,11 +33,13 @@ test "starts a fresh visible layout after removing concealed or deleted occurren
 
 test "fits aspect ratio, settles shimmer on load or failure, and prunes removed keys" {
     set(textViewport: [0, 0, 200, 40])
-    handle("sync", args: [[["id": "42:0", "k": "k1", "m": "loop", "c": "#000000ff", "x": 10, "y": 4, "w": 17, "h": 17, "s": [20, 20], "d": [100, 60]]]])
+    handle("sync", args: [[["id": "42:0", "k": "k1", "m": "loop", "c": "#000000ff", "t": "👩‍💻", "x": 10, "y": 4, "w": 17, "h": 17, "s": [20, 20], "d": [100, 60]]]])
     expect(element("editableEmojiFrames").exists && element("42:0").exists && element("42:0-p").exists)
     expect(emojis[0].w == 20 && emojis[0].h == 12 && emojis[0].x == 8 && emojis[0].y == 7)
-    handle("settle", args: ["k1"])
-    expect(!element("42:0-p").exists)
+    handle("settle", args: ["k1", "failed"])
+    expect(!element("42:0-p").exists && !element("42:0").visible && element("42:0-text").text == "👩‍💻")
+    handle("settle", args: ["k1", "load"])
+    expect(!element("42:0-p").exists && element("42:0").visible && !element("42:0-text").exists)
     handle("sync", args: [[]])
     expect(!element("editableEmojiFrames").exists && settled["k1"] == nil)
     handle("sync", args: [[["id": "42:0", "k": "k1", "m": "loop", "x": 10, "y": 4, "w": 17, "h": 17, "s": [20, 20]]]])

@@ -123,3 +123,55 @@ fn ranked_search_finds_a_turkish_dotted_capital_i_with_a_plain_i() {
         assert!(page.hits[0].snippet.starts_with(&format!("…{}{word}", "🙂".repeat(40))), "{}", page.hits[0].snippet);
     }
 }
+
+#[test]
+fn statistics_count_one_word_with_and_without_an_emoji_presentation_selector_before_it() {
+    let cases: [(&str, usize, &[(&str, usize)]); 5] = [
+        ("❤️ coffee ❤️coffee coffee", 3, &[("coffee", 3)]),
+        ("♥\u{fe0e}coffee ❤️❤️coffee coffee♥\u{fe0e}coffee", 4, &[("coffee", 4)]),
+        ("❤️ ☕️ \u{fe0f}", 0, &[]),
+        ("❤️Кофе кофе", 2, &[("кофе", 2)]),
+        ("coffee coffee 1️⃣", 3, &[("coffee", 2)]),
+    ];
+    for (text, total, top) in cases {
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let stats = Batch::new(text, &messages).unwrap().analytics(0..=1, 10, 10);
+        let expected: Vec<_> = top.iter().map(|&(word, n)| (word.to_owned(), n)).collect();
+        assert_eq!((stats.total_words, stats.top_words), (total, expected), "{text}");
+    }
+}
+
+#[test]
+fn a_word_directly_after_a_symbol_keycap_is_the_plain_word() {
+    for text in ["#️⃣coffee coffee", "*️⃣coffee coffee", "#\u{20e3}coffee coffee", "#️⃣ coffee #️⃣ coffee"] {
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let batch = Batch::new(text, &messages).unwrap();
+        let page = batch.search(&Search { query: text, ..Search::default() });
+        assert_eq!((page.hits.len(), page.terms), (1, vec!["coffee".to_owned()]), "{text}");
+        let stats = batch.analytics(0..=1, 10, 10);
+        assert_eq!((stats.total_words, stats.top_words), (2, vec![("coffee".to_owned(), 2)]), "{text}");
+    }
+    let text = "1️⃣coffee";
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let page = Batch::new(text, &messages).unwrap().search(&Search { query: text, ..Search::default() });
+    assert_eq!((page.hits.len(), page.terms), (1, vec![text.to_owned()]));
+}
+
+#[test]
+fn a_word_after_a_variation_selector_or_enclosing_mark_is_the_plain_word() {
+    for text in [
+        "∪\u{fe00}coffee coffee",
+        "✌\u{fe0d}coffee coffee",
+        "🛑\u{20e0}coffee coffee",
+        "☐\u{20dd}coffee coffee",
+        "▢\u{20e2}coffee coffee",
+        "♥\u{20e4}coffee coffee",
+    ] {
+        let messages = [Message { text: 0..text.len(), ..Message::default() }];
+        let batch = Batch::new(text, &messages).unwrap();
+        let page = batch.search(&Search { query: text, ..Search::default() });
+        assert_eq!((page.hits.len(), page.terms), (1, vec!["coffee".to_owned()]), "{text:?}");
+        let stats = batch.analytics(0..=1, 10, 10);
+        assert_eq!((stats.total_words, stats.top_words), (2, vec![("coffee".to_owned(), 2)]), "{text:?}");
+    }
+}

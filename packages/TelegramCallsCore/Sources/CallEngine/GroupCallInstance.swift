@@ -2,7 +2,7 @@ import CCallEngine
 import Foundation
 
 public final class GroupCallInstance: EngineSession {
-    public enum Video { case none, camera, screen }
+    public typealias Video = CallEngineGroupVideo
 
     public struct Configuration {
         public var video = Video.none
@@ -31,7 +31,7 @@ public final class GroupCallInstance: EngineSession {
     }
 
     public struct Channel: Equatable {
-        public enum Quality { case thumbnail, medium, full }
+        public typealias Quality = CallEngineQuality
 
         public struct Sources: Equatable {
             public let semantics: String
@@ -65,7 +65,7 @@ public final class GroupCallInstance: EngineSession {
     public init(_ configuration: Configuration, camera: CallCamera?, queue: DispatchQueue, report: @escaping (Event) -> Void) {
         var options = CallEngineGroupOptions()
         options.conference = configuration.conference?.id ?? 0
-        options.video = .init(configuration.video)
+        options.video = configuration.video
         if case let .external(isProcessed) = configuration.audio { (options.audio, options.isAudioProcessed) = (.external, isProcessed) }
         options.dredLossPercent = configuration.dredLossPercent
         options.isConference = configuration.isConference
@@ -97,7 +97,7 @@ public final class GroupCallInstance: EngineSession {
 
     public func request(_ channels: [Channel]) {
         for channel in channels {
-            call_engine_group_add_channel(id, .init(user: channel.peerId, source: channel.audioSsrc, smallest: .init(channel.minQuality), largest: .init(channel.maxQuality)), channel.endpointId)
+            call_engine_group_add_channel(id, .init(user: channel.peerId, source: channel.audioSsrc, smallest: channel.minQuality, largest: channel.maxQuality), channel.endpointId)
             for group in channel.ssrcGroups { call_engine_group_add_channel_sources(id, group.semantics, group.ssrcs, group.ssrcs.count) }
         }
         call_engine_group_request_channels(id)
@@ -125,25 +125,5 @@ public final class GroupCallInstance: EngineSession {
         var voices = [CallEngineVoice](repeating: .init(), count: event.voiceCount)
         let count = call_engine_event_voices(id, &voices, event.voiceCount)
         return voices.prefix(count).map { Voice(source: $0.source, level: $0.level, isSpeaking: $0.isSpeaking) }
-    }
-}
-
-private extension CallEngineQuality {
-    init(_ quality: GroupCallInstance.Channel.Quality) {
-        switch quality {
-        case .thumbnail: self = .thumbnail
-        case .medium: self = .medium
-        case .full: self = .full
-        }
-    }
-}
-
-private extension CallEngineGroupVideo {
-    init(_ video: GroupCallInstance.Video) {
-        switch video {
-        case .none: self = .none
-        case .camera: self = .camera
-        case .screen: self = .screen
-        }
     }
 }

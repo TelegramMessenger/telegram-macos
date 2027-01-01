@@ -25,12 +25,18 @@ final class WheelReplay {
         view.stepGlideReplay(1.0 / 120)
     }
 
-    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+    static func event(_ delta: Int32, at point: CGPoint = .zero, phase: Int64 = 0, momentum: Int64 = 0) throws -> NSEvent {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+        event.location = .zero
+        event.location = CGPoint(x: point.x, y: try XCTUnwrap(NSEvent(cgEvent: event)).locationInWindow.y - point.y)
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
+        return try XCTUnwrap(NSEvent(cgEvent: event))
+    }
+
+    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+        view.scrollWheel(with: try Self.event(delta, phase: phase, momentum: momentum), scrolling: scroll)
         step()
     }
 }
@@ -39,18 +45,13 @@ extension ChatHistoryMediaModeTests {
     func testCommentCountUpdateKeepsTheBottomBounceInProgress() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let size = CGSize(width: 460, height: 400), window = UITestBootstrap.window(size: size, deferred: false)
         defer { window.close() }
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
-        let view = host.list.view
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size), view = host.list.view
         let interaction = ChatInteraction(chatLocation: .peer(commentedChannelId), context: context, mode: .history)
         func row(_ id: Int32, comments: Int32 = 5) throws -> ChatCompactTextItem {
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: makeChannelPostEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))
-            _ = item.makeSize(frame.width)
+            let item = try XCTUnwrap(ChatCompactTextItem(size, entry: makeChannelPostEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))
+            _ = item.makeSize(size.width)
             return item
         }
         let rows = try (1 ... 12).reversed().map { try row(Int32($0)) }
@@ -79,9 +80,40 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(model.positionBridge.isPinned)
     }
 
+    func testAShortChatStaysPulledWhileTheFingersRest() throws {
+        applyMacEnglishStrings()
+        let context = try sharedCardAccount(), size = CGSize(width: 460, height: 400)
+        let window = UITestBootstrap.window(size: size, deferred: false)
+        defer { window.close() }
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size, direct: true)
+        let page = host.list.root, view = try XCTUnwrap(page as? NSView), live = host.list.onLiveScroll
+        page.updateNow()
+        var told: [Bool] = []
+        host.list.onLiveScroll = { told.append($0); live?($0) }
+        for (phase, delta, rest) in [(1, 0, 0.01), (2, 30, 0.01), (2, 30, 0.4), (2, 0, 0.4), (4, 0, 0.01)] {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase))
+            event.location = CGPoint(x: 200, y: NSScreen.screens[0].frame.height - 200)
+            view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: rest))
+            page.updateNow()
+            if phase == 2 {
+                XCTAssertEqual(told, [true])
+                XCTAssertTrue(model.liveScrolling)
+            }
+        }
+        for _ in 0 ..< 60 where told.count < 2 {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
+            page.updateNow()
+        }
+        XCTAssertEqual(told, [true, false])
+        XCTAssertFalse(model.liveScrolling)
+    }
+
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
+        let chat = try openAnna(in: UITestBootstrap.environment()), oldest = try XCTUnwrap(chat.ids.first)
+        let view = try XCTUnwrap(chat.list as? LoomView), scroll = try XCTUnwrap(view.firstScroll())
         let replay = WheelReplay(view, scroll)
         defer { replay.end() }
         try replay.wheel(0, phase: 1)

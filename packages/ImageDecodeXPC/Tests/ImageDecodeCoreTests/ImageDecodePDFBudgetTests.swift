@@ -186,7 +186,7 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
     func testStructureStreamsAreChargedForTheirObjects() throws {
         func bytes(_ filter: String, _ reader: Tree = Tree(), next: String = "") throws -> Int {
             let data = Data("1 0 obj<</W 1/Length 3\(filter)>>stream\nabc\nendstream\(next)".utf8), workingSet = ImageDecodeWorkingSet()
-            try ImageDecodePDFBudget(reader: reader, workingSet: workingSet, inputBytes: data.count).reserve(structuresOf: XCTUnwrap(ImageDecodePDFStreamScan(data)), in: data)
+            try ImageDecodePDFBudget(reader: reader, workingSet: workingSet, inputBytes: data.count).reserve(structuresOf: data)
             return workingSet.bytes
         }
         XCTAssertEqual(try bytes(""), 0)
@@ -199,6 +199,24 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
             assertLimit(name) { try bytes("/Filter/Fl", Tree(inflated: (100, 60, true)), next: next) }
         }
         assertLimit { try bytes("/Filter/Fl", Tree(inflated: (3 * 1024 * 1024, 3, true))) }
+        let largest = ImageDecodeWorkingSet.maximumBytes / 256 - 16
+        XCTAssertEqual(try bytes("/Filter/Fl", Tree(inflated: (largest, 3, true))), ImageDecodeWorkingSet.maximumBytes)
+        assertLimit { try bytes("/Filter/Fl", Tree(inflated: (largest + 1, 3, true))) }
+    }
+
+    func testASliceOfALargerFileIsReadFromItsOwnStart() throws {
+        let text = "1 0 obj<</W 1/Length 3/Filter/Fl>>stream\nabc\nendstream 2 0 obj<</Filter/Fl>>stream\nabc\nendstream"
+        for extra in 0 ... 7 {
+            let slice = Data((String(repeating: "s", count: extra) + text + "tream").utf8).dropFirst(extra).dropLast(5), workingSet = ImageDecodeWorkingSet()
+            let budget = ImageDecodePDFBudget(reader: Tree(), workingSet: workingSet, inputBytes: slice.count)
+            try budget.reserve(structuresOf: slice)
+            let hidden = try XCTUnwrap(budget.hidden(slice))
+            XCTAssertEqual(workingSet.bytes, 100 * 256 + 4096)
+            XCTAssertEqual(hidden, Data(text.replacingOccurrences(of: "<</Filter", with: "<</FilteX").utf8))
+            XCTAssertEqual(hidden.startIndex, 0)
+            XCTAssertTrue(ImageDecodePDFStreamScan.hidesFilter(in: hidden))
+            XCTAssertFalse(ImageDecodePDFStreamScan.hidesFilter(in: slice))
+        }
     }
 
     func testContentStreamsAreListedOnceAndInlineImagesUseTheirSize() throws {

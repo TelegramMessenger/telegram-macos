@@ -4,10 +4,11 @@ import TelegramUtils
 import XCTest
 @testable import InputDataUI
 
-private final class Reader: DesktopAccessibilitySource {
+private final class Reader: PlatformAccessibility {
     var spoken: [String] = []
-    func currentState() -> DesktopAccessibilityState { DesktopAccessibilityState(screenReaderEnabled: true) }
-    func observeChanges(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    let reduceMotion = false, reduceTransparency = false, voiceOverEnabled = true, switchControlEnabled = false, caretBlinkInterval: TimeInterval? = nil
+    func observeDisplayOptions(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
+    func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
     func announce(_ text: String) { spoken.append(text) }
 }
 
@@ -81,7 +82,7 @@ final class LoomAlertsBackendTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { look in LoomUIEnvironment { LoomUIContext(theme: look.colors.isDark ? .dark : .light, localize: { $0 }) } })
         content.addSubview(page)
         let reader = Reader(), usual = Platform.current
-        Platform.install(Platform.headless(accessibility: DesktopAccessibility(source: reader)))
+        Platform.install(Platform.headless(accessibility: reader))
         defer { Platform.install(usual) }
         for pressable in [false, true] {
             let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "**Link** copied", title: pressable ? "Chat" : nil, button: pressable ? "Undo" : nil, callback: pressable ? { _ in } : nil), for: window))

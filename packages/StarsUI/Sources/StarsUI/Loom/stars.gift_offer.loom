@@ -29,7 +29,7 @@ state amountText = ""
 state acceptedText = ""
 state exchanged = nil
 state duration = 172800
-state details = ["giftTitle": "", "giftNumber": nil, "peerTitle": "", "compactPeerTitle": "", "peerId": nil, "slug": "", "minOfferStars": nil, "debug": false]
+state details = ["giftTitle": "", "giftNumber": nil, "peerTitle": "", "compactPeerTitle": "", "peerId": nil, "slug": "", "minOfferStars": nil, "debug": false, "waiting": false]
 state minStarsConfig = nil from account.config("stars_stargift_resale_amount_min")
 state maxStarsConfig = nil from account.config("stars_stargift_resale_amount_max")
 state minTonConfig = nil from account.config("ton_stargift_resale_amount_min")
@@ -44,6 +44,7 @@ state pending = nil
 state sending = false
 state canClose = true
 state opened = nil
+state limit = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state appLocale = nil from app.locale()
 
@@ -81,9 +82,15 @@ func giftLabel() = "\(details.giftTitle) #\(details.giftNumber)"
 func currencyLabel() = l10n(currency == "TON" ? "StarGift.Offer.CurrencyTon" : "StarGift.Offer.CurrencyStars")
 
 on appear() {
-    if opened == nil { opened = [amountText, currency, duration] }
+    let first = opened == nil
+    if first { opened = [amountText, currency, duration] }
     acceptedText = amountText
     button = buttonFor(amount(amountText, currency))
+    if first && details.waiting {
+        sending = true
+        button = buttonFor(amount(amountText, currency))
+        ui.info(l10n("Monetization.Transaction.Pending"))
+    }
 }
 
 on input(id, raw) {
@@ -144,6 +151,7 @@ on submit(id) {
 func starsRequired(code, value, fee) = (code == "XTR" ? value ?? 0 : 0) + (fee.value ?? 0)
 
 on primary() {
+    if sending && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !sending {
         let value = amount(amountText, currency)
         let neededStars = starsRequired(currency, value, messageFee)
@@ -181,28 +189,27 @@ on offerConfirmed() {
             sending = true
             canClose = false
             button = buttonFor(amount(amountText, currency))
+            limit = after(refusals.saveReplyTimeout / 1000) {
+                canClose = true
+                ui.info(l10n("Monetization.Transaction.Pending"))
+            }
             try {
-                let late = await race(gifts.sendOffer(details.peerId, details.slug, offer), time.sleep(refusals.saveReplyTimeout))
-                if late == true {
-                    sending = false
-                    canClose = true
-                    button = buttonFor(amount(amountText, currency))
-                    ui.info(refusals.refusal("timeout"))
-                } else {
-                    ui.done()
-                }
+                await gifts.sendOffer(details.peerId, details.slug, offer)
+                limit.cancel()
+                ui.done()
             } catch err {
+                limit.cancel()
                 sending = false
                 canClose = true
                 button = buttonFor(amount(amountText, currency))
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                if err != "cancelled" { ui.info(l10n(err == "pending" ? "Monetization.Transaction.Pending" : "UnknownError")) }
             }
         }
     }
 }
 
 on close() {
-    if !sending { ui.done() }
+    if canClose { ui.done() }
 }
 
 Screen {

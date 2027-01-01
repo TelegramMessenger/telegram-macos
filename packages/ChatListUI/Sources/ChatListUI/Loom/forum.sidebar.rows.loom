@@ -63,8 +63,8 @@ on select(id) { selected = id }
 on setSmoothText(v) { smoothText = v }
 on setContextMenuRow(id) { contextMenuRow = id }
 on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
-on rowMenuPick(id) { emit("rowMenuPick", id) }
-on rowMenuHover(id) { emit("rowMenuHover", id) }
+on rowMenuPick(id) { emit("rowMenuSelection", id) }
+on rowMenuHover(id) { emit("rowMenuHighlight", id) }
 
 func openedTopic(row) = row.withoutDraft == nil ? row
     : [...row.withoutDraft, "title": row.title, "label": row.label, "myNotes": row.myNotes, "peerless": row.peerless, "next": row.next]

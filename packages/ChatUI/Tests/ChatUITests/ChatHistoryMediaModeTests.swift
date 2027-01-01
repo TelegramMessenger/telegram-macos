@@ -11,7 +11,6 @@ import ChatMessageContent
 import TelegramMedia
 import HostedRows
 import InAppSettings
-@testable import InlineStickers
 import InputDataUI
 import InputTextView
 import InstantPageRendering
@@ -386,7 +385,7 @@ private final class ReadTopic: ChatLocationContextHolder {
     init(_ location: ChatLocation) { self.location = location }
 }
 
-class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
+class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding {
     let account: Account
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     lazy var engine = TelegramEngine(account: account)
@@ -431,8 +430,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var stickerSettings: StickerSettings { .defaultSettings }
     var emojiGameInfo: EmojiGameInfo { fatalError() }
     var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }
-    private let emptyInlinePacksContext = InlineStickersContext(unusedLimit: 0) { _ in .single([:]) }
-    var inlinePacksContext: InlineStickersContext { emptyInlinePacksContext }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { false }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }

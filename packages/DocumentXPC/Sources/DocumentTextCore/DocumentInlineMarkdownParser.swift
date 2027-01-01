@@ -127,8 +127,6 @@ public enum DocumentInlineMarkdownParser {
 
     public static func wantsPage(_ input: String) -> Bool { check(input, mode: 0) }
 
-    public static func hasInlineFormula(_ line: Substring) -> Bool { check(String(line), mode: 1) }
-
     static func check(_ text: String, mode: UInt64) -> Bool {
         var result: UInt8 = 0
         return telegram_document_text_inline_check(mode, text, text.utf8.count, &result, 1) == TELEGRAM_RUST_DONE && result == 1

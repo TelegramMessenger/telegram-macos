@@ -198,10 +198,8 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         switch kind {
         case .music:
             signal = chatMusicFetchStatus(context: context, message: message, file: file)
-        case .round:
+        case .round, .voice, .file:
             signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
-        case .voice, .file:
-            signal = messageMediaFileStatus(context: context, messageId: message.id, fileReference: .message(message: .init(message), media: file))
         }
         let transfer = ChatLoomDrawnRichMediaStatus.fileStatus(signal, message: message, context: context,
                                                                archive: file.resource as? LocalFileArchiveMediaResource, voice: kind == .voice)

@@ -1,4 +1,5 @@
 import Foundation
+import ImageDecodeValidation
 import TelegramRust
 
 struct PlainPicture {
@@ -17,13 +18,11 @@ struct PlainPicture {
         let bytes = [UInt8](data)
         var info = [UInt8](repeating: 0, count: 24)
         guard telegram_plain_picture_probe(0, bytes, bytes.count, &info, info.count) == TELEGRAM_RUST_DONE else { return nil }
-        let kind = Self.number(info, 0)
-        guard kind == 1 || kind == 2,
-              let width = Int(exactly: Self.number(info, 8)),
-              let height = Int(exactly: Self.number(info, 16)) else { return nil }
+        let kind = ImageDecodeBytes.i64(info, 0)
+        guard kind == 1 || kind == 2 else { return nil }
         type = kind == 1 ? "public.pbm" : "public.radiance"
-        self.width = width
-        self.height = height
+        width = ImageDecodeBytes.i64(info, 8)
+        height = ImageDecodeBytes.i64(info, 16)
         self.bytes = bytes
     }
 
@@ -31,7 +30,7 @@ struct PlainPicture {
         guard let sides = Self.sides(width, height) else { return nil }
         var value = [UInt8](repeating: 0, count: 8)
         guard telegram_plain_picture_needed(sides, bytes, bytes.count, &value, value.count) == TELEGRAM_RUST_DONE else { return nil }
-        return Int(exactly: Self.number(value, 0))
+        return ImageDecodeBytes.i64(value, 0)
     }
 
     func premultipliedBGRA(width: Int, height: Int) -> [UInt8]? {
@@ -44,9 +43,5 @@ struct PlainPicture {
     private static func sides(_ width: Int, _ height: Int) -> UInt64? {
         guard (1 ... 8192).contains(width), (1 ... 8192).contains(height) else { return nil }
         return UInt64(UInt32(height)) << 32 | UInt64(UInt32(width))
-    }
-
-    private static func number(_ bytes: [UInt8], _ offset: Int) -> UInt64 {
-        bytes[offset ..< offset + 8].reversed().reduce(0) { $0 << 8 | UInt64($1) }
     }
 }

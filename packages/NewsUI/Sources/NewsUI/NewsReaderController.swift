@@ -719,7 +719,7 @@ final class NewsReaderController {
         guard let screen = LoomScreens.controller("news.reader", context: context, state: state, native: ["host": host]) as? LoomScreenController else { return false }
         screen.barHeight = 0
         screen.onEvent = { [weak feeds] name, args in
-            if name == "liveScroll" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
+            if name == "scrolling" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
         }
         self.screen = screen
         return true

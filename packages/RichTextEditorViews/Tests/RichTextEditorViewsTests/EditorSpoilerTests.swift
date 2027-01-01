@@ -11,8 +11,8 @@ struct EditorSpoilerTests {
         let rect = CGRect(x: 0, y: 0, width: 48, height: 16)
         let effect = DefaultSpoilerEffect(frame: rect)
         effect.update(size: rect.size, color: LoomTheme.rgb(0x336699, 0.2), lineRects: [rect], wordRects: [])
-        let cover = try #require(effect.surface.element(id: "spoiler-cover-0"))
-        let ink = try #require(effect.surface.theme.colorOrNil(cover.style.background))
+        let cover = try #require(effect.surface.visualStyle(ofElement: "spoiler-cover-0"))
+        let ink = try #require(effect.surface.theme.colorOrNil(cover.background))
         #expect(ink.alpha == 0.9)
     }
 }

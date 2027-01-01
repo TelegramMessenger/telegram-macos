@@ -43,8 +43,6 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
 
     deinit { stop() }
 
-    func bind(_ screen: inout LoomScreenConfiguration) {}
-
     private func stop() {
         picker.set(nil)
         purchase.set(nil)
@@ -187,7 +185,6 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         guard !purchasing else { return }
         guard let draft = GiveawayDraft(.record(draft), sponsor: peerId) else { return call.send(event, ["failed"]) }
         purchasing = true
-        let engine = context.engine
         let randomId = Int64.random(in: .min ..< .max)
         let finish: (String) -> Void = { [weak self] result in
             guard let self, purchasing else { return }
@@ -200,8 +197,14 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
             case .premium: .premium
             case let .stars(stars, _): .stars(stars: stars, users: prepaid.quantity)
             }
-            let sig = engine.payments.launchPrepaidGiveaway(peerId: peerId, id: prepaid.id, purpose: purpose, additionalPeerIds: draft.channels, countries: draft.countries, onlyNewSubscribers: draft.newSubscribers, showWinners: draft.showWinners, prizeDescription: draft.prize, randomId: randomId, untilDate: draft.date)
-            purchase.set((sig |> deliverOnMainQueue).start(error: { _ in finish("failed") }, completed: { finish("paid") }))
+            let sig = context.engine.payments.launchPrepaidGiveaway(peerId: peerId, id: prepaid.id, purpose: purpose, additionalPeerIds: draft.channels, countries: draft.countries, onlyNewSubscribers: draft.newSubscribers, showWinners: draft.showWinners, prizeDescription: draft.prize, randomId: randomId, untilDate: draft.date)
+            let terms = [Set(draft.channels).hashValue, Set(draft.countries).hashValue, draft.prize.hashValue, Int(draft.date) / 86_400, draft.newSubscribers ? 1 : 0, draft.showWinners ? 1 : 0]
+            let key = PendingPurchases.Key(accountID: context.account.id.int64, channel: peerId, prepaid: prepaid.id, selection: terms.map(Int64.init))
+            let receive: (String?) -> Void = { _ = $0.map(finish) }
+            if PendingPurchases.shared.run(key, receive: receive) { return finish("pending") }
+            PendingPurchases.shared.run(key, receive: receive) { reply in
+                _ = (sig |> deliverOnMainQueue).startStandalone(error: { _ in reply("failed") }, completed: { reply("paid") })
+            }
             return
         }
         let productUsers = draft.mode == "specific" ? 1 : draft.quantity
@@ -231,7 +234,7 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         }
         #endif
         var received = false
-        purchase.set((engine.payments.fetchBotPaymentInvoice(source: invoice) |> take(1) |> deliverOnMainQueue).start(next: { [context] result in
+        purchase.set((context.engine.payments.fetchBotPaymentInvoice(source: invoice) |> take(1) |> deliverOnMainQueue).start(next: { [context] result in
             received = true
             let sheet = LoomScreens.present("payments.checkout", context: context, native: ["source": invoice, "invoice": result, "onPending": { finish("pending") } as () -> Void], window: call.window(in: context), onResult: { finish($0 == "paid" ? "paid" : "cancelled") })
             if sheet == nil { finish("cancelled") }

@@ -192,3 +192,18 @@ export func topicMax(chat, width) {
     let name = chatNameWidth(chat, width)
     return chat.topic == "" ? 0 : max(0, name - min(name / 2 - 20, ceil(text.size(chat.senderName, 13)[0]) + senderAvatarWidth(chat)) - 20)
 }
+
+export func openButton(pinned, scale) {
+    let label = l10n("ChatList.OpenMiniApp")
+    let size = text.measure(label, ["size": 13, "weight": "medium"])
+    let pin = imageSize("icon.chatListPinned") ?? [20, 20]
+    let height = size[1] + 8
+    return ["text": label, "width": size[0] + 16, "height": height, "trailing": pinned ? pin[0] + 15 : 10,
+        "top": floor((60 - pin[1] / 2 - height / 2) * scale) / scale]
+}
+
+export func monoforumTag() {
+    let label = l10n("ChatList.Monoforum.Holder")
+    let size = text.measure(label, 11)
+    return ["text": label, "width": size[0] + 4, "height": size[1] + 4]
+}

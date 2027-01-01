@@ -57,6 +57,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual([230, 240, 298, 302].map(takesClick), [false, false, false, true])
         page.peerInfoScroll(toY: 236)
         bar.isHeaderPinned = true
+        page.screen?.platformView?.updateNow()
         XCTAssertEqual([10, 62, 66].map(takesClick), [true, true, true])
     }
 

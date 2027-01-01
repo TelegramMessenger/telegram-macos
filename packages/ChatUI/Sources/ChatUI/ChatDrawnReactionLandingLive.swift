@@ -107,8 +107,8 @@ extension ChatLoomHistoryList {
     }
 
     func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> (backing: LoomElementBacking, picture: () -> LoomPixelImage?)? {
-        guard let root = loomView as? LoomView, let key = drawnKey(for: item),
-              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
+        guard let root = loomView, let key = drawnKey(for: item),
+              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)) else { return nil }
         let backing = LoomElementBacking(element, in: root, withHosted: true)
         return (backing, { withExtendedLifetime(element) { backing.picture() } })
     }

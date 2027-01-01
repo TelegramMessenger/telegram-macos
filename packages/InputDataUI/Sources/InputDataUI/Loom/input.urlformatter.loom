@@ -22,7 +22,7 @@ state answered = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func labeledFields() = accountInfoLayout == 1
-func hasDraft() = openedText != nil && (text != openedText || url != givenURL)
+func hasDraft() = openedText != nil && (text != openedText || url != givenURL && (trim(url) != trim(givenURL) || !contains(url, givenURL)))
 func detectLink(candidate) {
     let detected = app.urlDetect(candidate)
     let normalized = detected == nil ? app.urlNormalize(candidate) : candidate

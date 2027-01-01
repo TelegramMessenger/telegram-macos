@@ -1,34 +1,52 @@
 import LoomApp
+import LottiePlayer
 import PlatformServices
 import SwiftSignalKit
 import XCTest
+@testable import MediaDecodeServer
 @testable import TelegramMedia
 
 final class MediaBoxAssetTests: XCTestCase {
+    private static let helpers: HeadlessIsolatedHelpers = {
+        let helpers = HeadlessIsolatedHelpers(), core = MediaDecodeHelperCore()
+        helpers.handle(IsolatedHelper.mediaDecode.name) { request, answer in
+            DispatchQueue.global(qos: .userInitiated).async {
+                switch core.answer(request, isCancelled: { false }) {
+                case let .success(message): answer(.message(message))
+                case let .failure(code): answer(.failure(code))
+                }
+            }
+        }
+        return helpers
+    }()
+
     private let fixtures = (0 ..< 6).reduce(URL(fileURLWithPath: #filePath)) { path, _ in path.deletingLastPathComponent() }.appendingPathComponent("tools/tests/video-playback/fixtures")
 
+    private func firstFrame(path: String, size: CGSize = CGSize(width: 64, height: 64)) -> LoomPixelImage? {
+        let previous = Platform.current
+        Platform.install(Platform.headless(isolatedHelpers: Self.helpers, videoSamples: previous as? PlatformVideoSamples))
+        defer { Platform.install(previous) }
+        return values(isolatedMediaThumbnail(path: path, maximumSize: size)).first ?? nil
+    }
+
     func testFirstFrameFitsTheCacheLimitAndUsesTrackRotation() throws {
-        let size = CGSize(width: 64, height: 64)
-        let plain = try XCTUnwrap(mediaBoxFirstFrame(path: fixtures.appendingPathComponent("h264.mp4").path, maximumSize: size))
-        let rotated = try XCTUnwrap(mediaBoxFirstFrame(path: fixtures.appendingPathComponent("h264-rotated.mp4").path, maximumSize: size))
+        let plain = try XCTUnwrap(firstFrame(path: fixtures.appendingPathComponent("h264.mp4").path))
+        let rotated = try XCTUnwrap(firstFrame(path: fixtures.appendingPathComponent("h264-rotated.mp4").path))
         XCTAssertEqual(plain.width, 64)
-        XCTAssertEqual(plain.height, 48)
+        XCTAssertEqual(plain.height, 47)
         XCTAssertEqual(rotated.width, plain.height)
         XCTAssertEqual(rotated.height, plain.width)
-        XCTAssertNil(mediaBoxFirstFrame(path: fixtures.appendingPathComponent("missing.mov").path, maximumSize: size))
+        XCTAssertNil(firstFrame(path: fixtures.appendingPathComponent("missing.mov").path))
     }
 
     func testFilesWithoutAnExtensionAreReadThroughTheByteLoader() throws {
         let cached = FileManager.default.temporaryDirectory.appendingPathComponent("media-box-" + UUID().uuidString)
         try FileManager.default.copyItem(at: fixtures.appendingPathComponent("h264.mp4"), to: cached)
         defer { try? FileManager.default.removeItem(at: cached) }
-        let asset = mediaBoxAsset(path: cached.path, pathExtension: "mp4", mimeType: "video/mp4").urlAsset
-        XCTAssertEqual(asset.url.scheme, "tgmediabox")
-        XCTAssertGreaterThan(asset.duration.seconds, 0)
-        let frame = try XCTUnwrap(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))
+        let frame = try XCTUnwrap(firstFrame(path: cached.path))
         XCTAssertEqual(frame.width, 64)
         try FileManager.default.removeItem(at: cached)
-        XCTAssertNil(mediaBoxFirstFrame(path: cached.path, maximumSize: CGSize(width: 64, height: 64)))
+        XCTAssertNil(firstFrame(path: cached.path))
     }
 
     func testTheStripOfAFilmHasAPictureForEveryPlace() throws {

@@ -1,0 +1,215 @@
+import map
+import time
+
+meta size = "fixed"
+
+state size = ["width": 0, "height": 0]
+state theme = ""
+state dark = false
+state corner = 0
+state pin = nil
+state user = nil
+
+state view = ["x": 0.5, "y": 0.5, "side": 256]
+state set = nothing()
+state from = nil
+state flight = nil
+state flights = 0
+state flying = false
+state clock = 0 from time.frame(0, flights, flying, true)
+state grab = ["dx": 0, "dy": 0]
+state held = false
+state dragging = false
+state changing = false
+state settling = false
+
+func nothing() = ["level": -1, "column": 0, "row": 0, "x": 0, "y": 0, "left": 1, "right": 0, "top": 1, "bottom": 0, "smallest": 0, "largest": 0, "tiles": []]
+func isReady() = size.width > 0 && size.height > 0
+func widest() = max(256, size.width, size.height)
+func tiles(v) = map.tiles(v.x, v.y, v.side, size.width, size.height, set.level, set.column, set.row) ?? nothing()
+func nearest(distance) = distance - floor(distance + 0.5)
+func kept(x, y, side) {
+    let s = clamp(side, widest(), max(widest(), 134217728))
+    let half = min(0.5, size.height / s / 2)
+    return ["x": x, "y": clamp(y, half, 1 - half), "side": s]
+}
+func zoomed(v, k, x, y) {
+    let s = clamp(v.side * k, widest(), max(widest(), 134217728))
+    let by = 1 / v.side - 1 / s
+    return kept(v.x + (x - size.width / 2) * by, v.y + (y - size.height / 2) * by, s)
+}
+func reaches(s, v) {
+    let w = size.width / v.side / 2
+    let h = size.height / v.side / 2
+    return v.x - w >= s.left && v.x + w <= s.right && v.y - h >= s.top && v.y + h <= s.bottom
+}
+func across(p) = size.width / 2 + nearest(p.x - view.x) * view.side
+func down(p) = size.height / 2 + (p.y - view.y) * view.side
+func isSharp(s, v) = v.side > s.smallest && v.side < s.largest
+
+func want(v) {
+    set = tiles(v)
+    emit("wanted", set.tiles)
+}
+func show(v) {
+    view = v
+    if isReady() && !(isSharp(set, v) && reaches(set, v)) { want(v) }
+}
+func move(v) { if v != view { show(v) } }
+func begin(byPointer) {
+    if changing { emit("did") }
+    changing = true
+    emit("will", byPointer)
+}
+func end() {
+    if changing { changing = false; emit("did") }
+}
+func land() { flying = false; flight = nil; from = nil }
+func halt() {
+    settling = false
+    if flight != nil { land(); show(view) }
+}
+func go(x, y, side, animated, byPointer) {
+    halt()
+    begin(byPointer)
+    let to = kept(view.x + nearest(x - view.x), y, side)
+    let near = 4 * max(size.width, size.height) / min(view.side, to.side)
+    if animated && isReady() && abs(to.x - view.x) < near && abs(to.y - view.y) < near {
+        flight = ["from": view, "to": to]
+        from = set
+        if !(isSharp(set, to) && reaches(set, to)) { want(to) }
+        flights += 1
+        flying = true
+    } else {
+        show(to)
+        end()
+    }
+}
+func startScroll() {
+    if flight != nil { halt(); end() }
+    if !settling { begin(true) }
+}
+func settle() {
+    settling = true
+    debounce("settle", 0.2) { if settling { settling = false; end() } }
+}
+
+on resized() {
+    if flight != nil {
+        flight = ["from": kept(flight.from.x, flight.from.y, flight.from.side), "to": kept(flight.to.x, flight.to.y, flight.to.side)]
+        want(flight.to)
+    } else { show(kept(view.x, view.y, view.side)) }
+}
+on focused(x, y, side, width, height, animated) {
+    size = ["width": width, "height": height]
+    go(x, y, side, animated, false)
+}
+on zoomedBy(k) {
+    let to = zoomed(flight?.to ?? view, k, size.width / 2, size.height / 2)
+    if isReady() { go(to.x, to.y, to.side, true, false) }
+}
+on pressed(down) {
+    held = down
+    if down && (flight != nil || settling) { halt(); end() }
+}
+on dragged(dx, dy, began, ended) {
+    if began {
+        halt()
+        begin(true)
+        dragging = true
+        grab = ["dx": 0, "dy": 0]
+    }
+    if dragging {
+        move(kept(view.x - (dx - grab.dx) / view.side, view.y - (dy - grab.dy) / view.side, view.side))
+        grab = ["dx": dx, "dy": dy]
+        if ended { dragging = false; end() }
+    }
+}
+on scrolled(dx, dy, x, y, precise, zooms) {
+    if !held && !dragging {
+        if dx != 0 || dy != 0 {
+            startScroll()
+            if precise && !zooms { move(kept(view.x - dx / view.side, view.y - dy / view.side, view.side)) }
+            else { move(zoomed(view, pow(2, precise ? dy * 0.01 : clamp(dy * 0.5, -1, 1)), x, y)) }
+        }
+        if settling || changing { settle() }
+    }
+}
+on pinched(change, x, y) {
+    if !held && !dragging && change > -1 && change != 0 {
+        startScroll()
+        move(zoomed(view, 1 + change, x, y))
+        settle()
+    }
+}
+on doubled(x, y) {
+    let to = zoomed(view, 2, x, y)
+    go(to.x, to.y, to.side, true, true)
+}
+on change(name) { if name == "clock" { emit("ticked", clock) } }
+on ticked(time) {
+    if flight != nil {
+        let t = clamp(time / 300, 0, 1)
+        let k = t * t * (3 - 2 * t)
+        let a = flight.from
+        let b = flight.to
+        if t < 1 {
+            let side = a.side * pow(b.side / a.side, k)
+            let share = abs(b.side / a.side - 1) < 0.000000001 ? k : (1 / side - 1 / a.side) / (1 / b.side - 1 / a.side)
+            view = kept(a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share, side)
+            if !reaches(from, view) && !reaches(set, view) { from = tiles(view) }
+        } else {
+            land()
+            show(b)
+            end()
+        }
+    }
+}
+
+component Tiles(group: any, name: string) {
+    ZStack(alignment: .topLeading) {
+        for t, i in slice(group.tiles, 0, 1024) key i {
+            MapTile(source: "map:\(theme)\(t.name)").offset(x: t.x, y: t.y)
+        }
+    }
+    .frame(width: 1, height: 1, alignment: .topLeading)
+    .anchor(.topLeading).scale(view.side / (256 * pow(2, group.level)))
+    .offset(x: size.width / 2 + (group.x - view.x) * view.side, y: size.height / 2 + (group.y - view.y) * view.side)
+    .id(name)
+}
+component Place(at: any, width: number, height: number, bottom: bool = false) {
+    ZStack { content }
+        .frame(width: width, height: height)
+        .offset(x: across(at) - width / 2, y: down(at) - (bottom ? height : height / 2))
+}
+
+MapGround(dark: dark, corner: corner) {
+    if from != nil { Tiles(group: from, name: "from").zIndex(isSharp(from, view) ? 1 : 0) }
+    Tiles(group: set, name: "set")
+    if user != nil && isReady() {
+        Place(at: user, width: 2 * user.length * view.side, height: 2 * user.length * view.side) { MapAccuracy() }.zIndex(2).id("accuracy")
+        Place(at: user, width: 22, height: 22) { MapUserDot() }.zIndex(3).id("user")
+    }
+    if pin != nil && isReady() {
+        if pin.icon != nil {
+            Place(at: pin, width: 40, height: 46, bottom: true) { MapPinIcon(icon: pin.icon) }
+                .onPress { emit("pressed", pressed) }.onTap { emit("pin") }
+                .onDoubleTap { if !pin.pressable { emit("doubled", across(pin) - 20 + x, down(pin) - 46 + y) } }
+                .accessibility(pin.label ?? "", role: "button").zIndex(4).id("pin")
+        } else {
+            Place(at: pin, width: 42, height: 42) {
+                MapPinAvatar(portrait: pin.portrait ?? "")
+            }
+            .onPress { emit("pressed", pressed) }.onTap { emit("pin") }
+            .onDoubleTap { if !pin.pressable { emit("doubled", across(pin) - 21 + x, down(pin) - 21 + y) } }
+            .accessibility(pin.label ?? "", role: "button").zIndex(4).id("pin")
+        }
+    }
+}
+.onPress { emit("pressed", pressed) }
+.onDrag { emit("dragged", dx, dy, began, ended) }.dragThreshold(4)
+.onScroll { emit("scrolled", dx, dy, x, y, precise, contains(modifiers, "cmd") || contains(modifiers, "ctrl")) }
+.onMagnify { emit("pinched", magnification, x, y) }
+.onDoubleTap { emit("doubled", x, y) }
+.geometry($size).onChange(of: [size.width, size.height]) { emit("resized") }
+.id("map")

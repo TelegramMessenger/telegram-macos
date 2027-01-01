@@ -10,28 +10,23 @@ import RichTextEditorViews
 final class RichEditorSpoilerEffect: SpoilerEffect {
     private static let document = try? LoomScreenSource.bundled(id: "chat.rich-editor.spoiler", bundle: .module).bundledDocument()
 
-    let surface: LoomView
+    private let page: LoomApplicationPage
+    var surface: any LoomPageView { page.platformView }
     private let dust: RichEditorSpoilerParticles
 
     init() {
         guard let document = Self.document else { preconditionFailure("Missing rich editor spoiler document") }
         let dust = RichEditorSpoilerParticles()
         self.dust = dust
-        let surface = LoomView(document: document, layers: { element in
-            element.style.image == "rich-editor-spoiler" ? dust : nil
-        }, trust: .app, rendersInitially: false)
-        self.surface = surface
-        surface.backgroundToken = "clear"
-        surface.acceptsFocus = false
-        surface.passesThroughUnpainted = true
+        let page = LoomApplicationPage(id: "chat.rich-editor.spoiler", document: document,
+                                       context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero,
+                                       layers: { $0.style.image == "rich-editor-spoiler" ? dust : nil }, trust: .app)
+        self.page = page
+        let surface = page.platformView!
+        (surface.backgroundToken, surface.acceptsFocus, surface.passesThroughUnpainted) = ("clear", false, true)
         SpoilerDust.freeze(dust.layer, true)
-
-        dust.onPlayback = { [weak surface] playable in
-            surface?.dispatch("windowKeyChanged", [.bool(playable)])
-        }
-        surface.onEmit = { name, args in
-            if name == "freeze" { SpoilerDust.freeze(dust.layer, args.first?.isTruthy != false) }
-        }
+        dust.onPlayback = { [weak surface] playable in surface?.dispatch("windowKeyChanged", [.bool(playable)]) }
+        page.onEvent = { name, args in if name == "freeze" { SpoilerDust.freeze(dust.layer, args.first?.isTruthy != false) } }
     }
 
     var isRevealed: Bool { surface.value(of: "revealed")?.isTruthy == true }
@@ -51,9 +46,10 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
         surface.updateNow()
         let delay = surface.value(of: "completionDelay")?.asFiniteDouble ?? 0
         guard surface.value(of: "startsFade")?.isTruthy == true else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak surface] in
-            surface?.dispatch("finishDissolve")
-            surface?.removeFromSuperview()
+        let kept = page
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            kept.platformView.dispatch("finishDissolve")
+            kept.platformView.removeFromSuperview()
         }
     }
 }

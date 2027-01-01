@@ -47,7 +47,7 @@ final class ComposerPresentationTests: InputEditorTestCase {
         func format(_ reason: InputViewTransformReason) -> () throws -> Void { { editor.inputApplyTransform(reason) } }
         let steps: [(selection: Range<Int>?, edit: () throws -> Void)] = [
             (nil, { editor.typeText("• abcd") }), (4 ..< 6, format(.attribute(.bold))), (6 ..< 6, { editor.insertText(objects.textInputState()) }),
-            (nil, { editor.typeText(" more") }), (nil, { try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView)) }),
+            (nil, { editor.typeText(" more") }), (nil, { try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? any LoomPageView)) }),
             (nil, { editor.typeText("next") }), (2 ..< 4, format(.attribute(.spoiler))), (4 ..< 8, format(.attribute(.quote))),
             (0 ..< 3, format(.attribute(.code))), (4 ..< 9, format(.clear)), (1 ..< 2, { editor.typeText("") }),
             (0 ..< 0, { editor.insertText(.init(string: "one two\nplain\n", attributes: [.quote(0 ..< 7, false)])) }),
@@ -108,7 +108,7 @@ final class ComposerPresentationTests: InputEditorTestCase {
             editor.set(ChatTextInputState(inputText: text, selectionRange: range, attributes: [.bold(0 ..< 1)]), startsHistory: true)
             let window = EditorWindow(size: CGSize(width: 320, height: 120))
             window.add(try XCTUnwrap(editor.makeLoomSurface()))
-            try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? LoomView))
+            try window.pressShiftReturn(in: try XCTUnwrap(editor.responder as? any LoomPageView))
 
             XCTAssertEqual(editor.string(), prefix + "\ntail")
             XCTAssertEqual(editor.selectedRange, NSMakeRange(prefix.utf16.count + 1, 0))

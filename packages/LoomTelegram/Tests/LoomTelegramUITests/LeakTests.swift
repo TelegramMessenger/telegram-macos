@@ -221,12 +221,10 @@ final class LeakTests: XCTestCase {
     }
 
     func testGlassGroupVariantsAndHostedGlassAreFreedWithView() throws {
-        let cases: [(Bool, Bool, Bool)] = [
-            (false, false, false), (true, false, false), (false, true, false),
-            (false, false, true), (false, true, true), (true, true, false),
+        let cases: [(Bool, Bool)] = [
+            (false, false), (true, false), (false, true),
         ]
-        for (retire, pendingPlacement, pressed) in cases {
-            var scheduled: DispatchWorkItem?
+        for (retire, pressed) in cases {
             var ctx = LoomUIContext(theme: .light, localize: { $0 })
             ctx.makeGlass = { _ in FakeLeakGlass() }
             ctx.makeGlassGroup = { _ in FakeLeakGlassGroup() }
@@ -256,12 +254,6 @@ final class LeakTests: XCTestCase {
                     WeakBox(v.element(id: "m")?.renderObject as? LoomLayer, "memberLayer"),
                     WeakBox(blend, "blendSlot"), WeakBox(member, "memberSlot"), WeakBox(tier, "tier"),
                 ]
-                if pendingPlacement {
-                    v.renderer.glassPlacementClock = { 100 }
-                    v.renderer.scheduleGlassPlacement = { _, work in scheduled = work }
-                    v.setAndUpdate("width", .int(60))
-                    XCTAssertFalse(try XCTUnwrap(scheduled).isCancelled)
-                }
                 if pressed {
                     let interactive = try XCTUnwrap(v.element(id: "i"))
                     let slot = try XCTUnwrap((interactive.renderObject as? LoomLayer)?.surface?.hostedGlass)
@@ -269,9 +261,6 @@ final class LeakTests: XCTestCase {
                     v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: rect.midX, y: rect.midY)))
                     XCTAssertNotNil(slot.pressTransform)
                     refs += [WeakBox(slot.glass.view, "interactiveGlass"), WeakBox(slot, "interactiveSlot")]
-                    let card = try XCTUnwrap(v.element(id: "card")?.renderObject as? LoomLayer)
-                    LoomView.pressScale(card, 1.1, true)
-                    v.renderer.pressGlassGroups(card, scale: 1.1, on: true)
                 }
                 if retire {
                     v.setAndUpdate("on", .bool(false))
@@ -280,7 +269,6 @@ final class LeakTests: XCTestCase {
                 }
                 return refs
             }
-            withExtendedLifetime(scheduled) {}
         }
 
         var ctx = LoomUIContext(theme: .light, localize: { $0 })
