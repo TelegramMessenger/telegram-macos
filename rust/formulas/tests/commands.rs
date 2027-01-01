@@ -564,3 +564,9 @@ fn short_angle_brackets_grow_with_the_inner_product() {
 fn real_and_imaginary_parts_use_their_own_signs() {
     assert_same(r"z=\real z+i\image z", r"z=\Re z+i\Im z");
 }
+
+#[test]
+fn infinite_limits_and_cardinals_accept_texvc_names() {
+    assert_same(r"\lim_{n\to\infin}1/n=0", r"\lim_{n\to\infty}1/n=0");
+    assert_same(r"\alef_0<\alefsym_1", r"\aleph_0<\aleph_1");
+}
