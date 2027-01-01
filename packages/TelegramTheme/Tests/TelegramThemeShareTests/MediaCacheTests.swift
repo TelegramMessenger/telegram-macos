@@ -18,9 +18,9 @@ final class MediaCacheTests: BlankInkTestCase {
             return .avatar(peer, image, size, 2, forum, false)
         }
         let key = avatar(1)
-        XCTAssertFalse(key.isValueEqual(to: avatar(1)))
-        XCTAssertTrue(key.isValueEqual(to: avatar(2)))
-        XCTAssertFalse(key.isValueEqual(to: avatar(2, forum: true)))
+        XCTAssertTrue(key.isValueEqual(to: avatar(1)))
+        XCTAssertFalse(key.isValueEqual(to: avatar(2)))
+        XCTAssertFalse(key.isValueEqual(to: avatar(1, forum: true)))
     }
 
     func testWallpaperCacheComparesKeysByValue() {
