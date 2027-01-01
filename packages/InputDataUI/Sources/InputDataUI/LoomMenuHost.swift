@@ -108,9 +108,8 @@ public final class LoomMenuHost: ContextMenuSource {
         items(rows(id, bundle: bundle, data: data, handler: handler), custom: custom, pick: pick)
     }
 
-    public static func present(_ items: [ContextMenuItem], event: PlatformInputEvent, for anchor: PlatformHost, presentation: ColorPalette? = nil, topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
+    public static func present(_ items: [ContextMenuItem], event: PlatformInputEvent, for anchor: PlatformHost, presentation: ColorPalette? = nil, topWindow: PlatformWindow? = nil, bottomAnchor: Bool = false, prepare: (LoomMenuHost) -> Void = { _ in }) {
         let menu = menu(items, presentation: presentation, bottomAnchor: bottomAnchor, topWindow: topWindow)
-        menu.options.sideWindow = sideWindow
         prepare(menu)
         present(menu, event: event, for: anchor)
     }

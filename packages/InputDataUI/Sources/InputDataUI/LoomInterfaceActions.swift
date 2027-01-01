@@ -11,11 +11,11 @@ import TelegramUtils
 
 public struct LoomInterfaceHost {
     let window: (LoomCall) -> HandlerWindow?, account: (LoomCall) -> (any AccountContextProtocol)?
-    let menu: (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: (String, [String: Value]) -> Bool
+    let menu: (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?)
 
     public init(window: @escaping (LoomCall) -> HandlerWindow?, account: @escaping (LoomCall) -> (any AccountContextProtocol)?,
-                menu: @escaping (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?), opens: @escaping (String, [String: Value]) -> Bool = { _, _ in false }) {
-        (self.window, self.account, self.menu, self.opens) = (window, account, menu, opens)
+                menu: @escaping (LoomCall) -> (context: LoomUIContext, media: LoomNativeControlFactory?)) {
+        (self.window, self.account, self.menu) = (window, account, menu)
     }
 
     fileprivate func modal(_ id: String, from screen: LoomScreenController, _ call: LoomCall, state: [String: Value], onResult: @escaping (Value) -> Void) -> LoomScreenModal? {
@@ -165,7 +165,7 @@ public enum LoomInterfaceActions {
         }
         libraries.implementAction("ui.done") { args, call in call.ownerScreen?.finish(args.first ?? .null) }
         libraries.implementAction("ui.push") { args, call in
-            guard let (screen, id, state) = call.page(args), !host.opens(id, state) else { return }
+            guard let (screen, id, state) = call.page(args) else { return }
             screen.pushPage(id, state: state, event: args.count > 2 ? args[2].text : "")
         }
         accountAction("ui.pickNumber") { context, args, call in
@@ -186,7 +186,7 @@ public enum LoomInterfaceActions {
         }
         libraries.implementAction("ui.balanceHaptic") { _, _ in Platform.current.haptics.perform(.levelChange, performanceTime: .default) }
         libraries.implementAction("ui.open") { args, call in
-            guard let (screen, id, state) = call.page(args), !host.opens(id, state) else { return }
+            guard let (screen, id, state) = call.page(args) else { return }
             let presentation = args.count > 2 ? LoomScreenPresentation(rawValue: args[2].text) ?? .automatic : .automatic
             let onResult: ((Value) -> Void)? = args.count > 3 ? args[3].asString.map { event in { call.send(event, [$0]) } } : nil
             if let context = host.account(call) {
@@ -200,7 +200,6 @@ public enum LoomInterfaceActions {
             let source: LoomModalSource = text(args, 2).flatMap { id in (call.origin as? any LoomPageView).map { .element(id, in: $0) } } ?? .automatic
             var result = Value.null
             let closed: (() -> Void)? = args.count > 3 ? { call.send(args[3].text, [result]) } : nil, onResult: ((Value) -> Void)? = closed == nil ? nil : { result = $0 }
-            guard !host.opens(id, state) else { closed?(); return }
             let modal: LoomScreenModal?
             if let context = host.account(call) {
                 modal = LoomScreens.present(id, context: context, state: state, source: source, window: host.window(call), trust: screen.trust, onResult: onResult, onClose: closed)

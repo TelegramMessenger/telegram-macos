@@ -19,12 +19,12 @@ public enum LoomPeerRecord {
     }
 
     @inlinable
-    public static func user(_ user: TelegramUser, anonymousKey: String = "anonymous") -> LoomRecord {
+    public static func user(_ user: TelegramUser) -> LoomRecord {
         [
             "firstName": user.firstName.map(Value.string) ?? .null,
             "lastName": user.lastName.map(Value.string) ?? .null,
             "phone": user.phone.map(Value.string) ?? .null,
-            anonymousKey: .bool(user.id.isAnonymousSavedMessages),
+            "anonymous": .bool(user.id.isAnonymousSavedMessages),
         ]
     }
 

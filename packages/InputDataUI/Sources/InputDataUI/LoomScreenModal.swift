@@ -38,11 +38,11 @@ open class LoomScreenModal: ModalPresentable {
         installsCloseButton = true
         refresh()
     }
-    private func refresh(theme: Bool = false, forced: Bool = false) {
+    private func refresh(theme: Bool = false) {
         let presented = loaded && screen.view.window != nil
         lastContentHeight = currentPage.listHeight
         screen.holdsReady = true
-        modal?.updateChrome(theme: theme, resizes: presented || loaded && isFixedSize, forced: forced, animated: presented)
+        modal?.updateChrome(theme: theme, resizes: presented || loaded && isFixedSize, animated: presented)
         screen.holdsReady = false
     }
     open func viewWillAppear(_ animated: Bool) {
@@ -183,7 +183,7 @@ open class LoomScreenModal: ModalPresentable {
                 page.didRemovedFromStack()
             }
         }
-        updateSize(animated, theme: true)
+        modal?.updateChrome(theme: true, resizes: true, forced: true, animated: animated)
         incoming.view.frame = contentFrame
         let settled = modal?.rootView.containerFrame.origin ?? origin
         let motion = [Value.double(Double(width)), .bool(morphing), .double(Double(settled.x - origin.x)), .double(Double(settled.y - origin.y)), LoomDocumentModal.metrics["resize"] ?? .null, .double(Double(cornerRadius))]
@@ -408,8 +408,6 @@ open class LoomScreenModal: ModalPresentable {
         modal?.updateChrome(resizes: true, forced: true)
         measured = nil
     }
-    open func updateSize(_ animated: Bool) { updateSize(animated, theme: false) }
-    private func updateSize(_ animated: Bool, theme: Bool) { modal?.updateChrome(theme: theme, resizes: true, forced: true, animated: animated) }
     static func morphs(_ page: LoomScreenController) -> Bool { page.meta["pageTransition"]?.asString == "morph" }
     private func applyAppearance(_ theme: TelegramPresentationTheme) {
         screen.applyAppearance(theme)

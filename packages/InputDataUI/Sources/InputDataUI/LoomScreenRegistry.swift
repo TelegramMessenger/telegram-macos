@@ -98,18 +98,18 @@ public enum LoomScreenRegistry {
 }
 
 public extension LoomScreens {
-    static func configuration(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app) -> LoomScreenConfiguration? {
-        guard let entry = LoomScreenRegistry.entry(id, trust: trust), let base = (account as? LoomUIContextProviding)?.loomUI else { return nil }
+    static func configuration(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:]) -> LoomScreenConfiguration? {
+        guard let entry = LoomScreenRegistry.entry(id, trust: .app), let base = (account as? LoomUIContextProviding)?.loomUI else { return nil }
         return entry.configuration(LoomScreenArguments(environment: base, account: account, state: state, native: native))
     }
 
-    static func childDocument(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app) -> LoomChildDocument? {
-        guard let entry = LoomScreenRegistry.entry(id, trust: trust), let document = try? entry.source.bundledDocument(),
+    static func childDocument(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:]) -> LoomChildDocument? {
+        guard let entry = LoomScreenRegistry.entry(id, trust: .app), let document = try? entry.source.bundledDocument(),
               let provider = account as? LoomUIContextProviding,
-              let config = configuration(id, account: account, state: state, native: native, trust: trust) else { return nil }
+              let config = configuration(id, account: account, state: state, native: native) else { return nil }
         var context = (config.environment ?? provider.loomUI).context
         if let libraries = config.libraries { context.libraries = context.libraries.merged(with: libraries) }
-        return LoomChildDocument(document: document, trust: trust, context: context, images: config.images ?? provider.loomImages, media: Self.media(config.media, fallback: provider.loomMedia), layers: config.layers, initialState: config.state, configure: config.configureView)
+        return LoomChildDocument(document: document, trust: .app, context: context, images: config.images ?? provider.loomImages, media: Self.media(config.media, fallback: provider.loomMedia), layers: config.layers, initialState: config.state, configure: config.configureView)
     }
 
     static func controller(_ id: String, context: any AccountContextProtocol, state: [String: Value] = [:], native: [String: Any] = [:], trust: LoomTrust = .app, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) -> LoomPresentable? {

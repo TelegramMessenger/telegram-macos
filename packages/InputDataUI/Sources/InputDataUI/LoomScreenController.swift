@@ -317,16 +317,15 @@ public enum LoomScreenSource {
         return Self.decoded.object(forKey: key) != nil || Self.openingCache.object(forKey: key) != nil
         #endif
     }
-    public func prepareDocumentOffMain(_ done: (() -> Void)? = nil) {
-        let finish = { if let done { DispatchQueue.main.async(execute: done) } }
-        guard case let .bundled(id, bundle) = self else { return finish() }
+    public func prepareDocumentOffMain() {
+        guard case let .bundled(id, bundle) = self else { return }
         #if DEBUG
-        Self.checkoutDecoding.async { prepareCheckout(requiresLiveRevision: false); finish() }
+        Self.checkoutDecoding.async { prepareCheckout(requiresLiveRevision: false) }
         #else
         let key = "\(bundle.bundlePath)/\(id)" as NSString
-        guard !isDocumentPrepared else { return finish() }
+        guard !isDocumentPrepared else { return }
         Self.preparationLock.lock()
-        guard Self.preparation == nil else { Self.preparationLock.unlock(); return finish() }
+        guard Self.preparation == nil else { Self.preparationLock.unlock(); return }
         Self.preparation = key
         Self.preparationLock.unlock()
         Self.bundledPreparing.async {
@@ -339,7 +338,6 @@ public enum LoomScreenSource {
                 Self.preparation = nil
                 if let document, let data { Self.cache(document, version: nil, in: Self.decoded, key: key, bytes: data.count) }
             }
-            finish()
         }
         #endif
     }
@@ -572,7 +570,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public private(set) var meta: LoomRecord
     private let openingState: [String: Value]
     public let environment: LoomUIEnvironment
-    private let titleKey: String
     private let hostTextRegistry: LoomHostText?
     var pending: [String: Value]
     public private(set) var application: LoomApplicationPage?
@@ -809,7 +806,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     #if DEBUG
     public static var initTrace: ((String, String, TimeInterval) -> Void)?
     #endif
-    public init(_ source: LoomScreenSource, environment: LoomUIEnvironment, titleKey: String = "", state: [String: Value] = [:], hostTextRegistry: LoomHostText? = nil) throws {
+    public init(_ source: LoomScreenSource, environment: LoomUIEnvironment, state: [String: Value] = [:], hostTextRegistry: LoomHostText? = nil) throws {
         self.source = source
         #if DEBUG
         var traceMark = ProcessInfo.processInfo.systemUptime
@@ -826,7 +823,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         (self.document, self.meta, self.openingState) = (resolved.document, resolved.document.meta, state)
         self.origin = resolved.origin
         self.environment = environment
-        self.titleKey = titleKey
         self.hostTextRegistry = hostTextRegistry
         self.pending = state
         if let prefetch = environment.context.theme.prefetchImages {
@@ -874,7 +870,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override var defaultBarTitle: String {
         if sectionsSlot != nil && contentSectionsBar == nil { return "" }
         if let key = meta["accountInfoTitle"]?.asString, let id = screenId, LoomSkinHost.token("accountInfoLayout", screen: id) == 1 { return localize(key) }
-        return stateTitle ?? titleText ?? environment.context.localize(titleKey.isEmpty ? document.title : titleKey)
+        return stateTitle ?? titleText ?? environment.context.localize(document.title)
     }
     private var hasClearBackground: Bool { document.meta["background"]?.asString == "clear" }
     private var containerBackground: PaletteColor? { meta["containerBackground"]?.asString.flatMap(PaletteColor.init(stringValue:)) }
@@ -1414,8 +1410,8 @@ extension LoomScreenController {
         if let view = loomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) } else { platformView?.deliver(event) }
         pageWheeling = false
     }
-    public func pageScroll(toY y: CGFloat, animated: Bool = false) {
-        if let page = platformView, let scroll = page.pageScroll { page.scrollPage(to: y + scroll.contentInsetTop, animated: animated) }
+    public func pageScroll(toY y: CGFloat) {
+        if let page = platformView, let scroll = page.pageScroll { page.scrollPage(to: y + scroll.contentInsetTop, animated: false) }
     }
     public func pageScrollToTop(animated: Bool, completion: @escaping (Bool) -> Void) {
         guard let page = platformView, let scroll = page.pageScroll, scroll.scrollOffset.y != 0 else { return completion(true) }

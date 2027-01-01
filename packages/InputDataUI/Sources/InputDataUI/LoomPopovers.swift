@@ -21,28 +21,28 @@ public enum LoomPopovers {
     }
 
     @discardableResult
-    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, element id: String, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic) -> LoomPopoverHandle? {
+    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, element id: String, edge: NSRectEdge? = nil, inset: NSPoint = .zero, isStatic: Bool = false, animation: Animation = .classic) -> LoomPopoverHandle? {
         guard let location = loom.popoverLocation(id) else { return nil }
-        return show(controller, in: loom, rect: location, edge: edge, inset: inset, hoverDelay: hoverDelay, isStatic: isStatic, animation: animation)
+        return show(controller, in: loom, rect: location, edge: edge, inset: inset, isStatic: isStatic, animation: animation)
     }
 
     @discardableResult
-    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, rect: @escaping () -> NSRect?, edge: NSRectEdge? = nil, inset: NSPoint = .zero, hoverDelay: Double = 0, isStatic: Bool = false, animation: Animation = .classic) -> LoomPopoverHandle? {
-        present(controller, edge, inset, hoverDelay, isStatic, animation, nil) { [weak loom] in
+    public static func show(_ controller: LoomScreenHost, in loom: any LoomPageView, rect: @escaping () -> NSRect?, edge: NSRectEdge? = nil, inset: NSPoint = .zero, isStatic: Bool = false, animation: Animation = .classic) -> LoomPopoverHandle? {
+        present(controller, edge, inset, isStatic, animation, nil) { [weak loom] in
             loom.flatMap { view in rect().map { .init(view: view, rect: $0) } }
         }
     }
 
     @discardableResult
     public static func show(_ controller: LoomScreenHost, for control: LoomPresentationHost, edge: NSRectEdge? = nil, inset: NSPoint = .zero, isStatic: Bool = false, animation: Animation = .classic, tracking: (() -> CGRect?)? = nil) -> LoomPopoverHandle? {
-        present(controller, edge, inset, 0, isStatic, animation, control) { [weak control] in
+        present(controller, edge, inset, isStatic, animation, control) { [weak control] in
             guard let control else { return nil }
             guard let tracking else { return .init(view: control, rect: control.bounds) }
             return control.superview.flatMap { view in tracking().map { .init(view: view, rect: $0) } }
         }
     }
 
-    private static func present(_ controller: LoomScreenHost, _ edge: NSRectEdge?, _ inset: NSPoint, _ hoverDelay: Double, _ isStatic: Bool, _ animation: Animation, _ control: LoomPresentationHost?, anchor: @escaping () -> InteractionContentAnchor.Region?) -> LoomPopoverHandle? {
+    private static func present(_ controller: LoomScreenHost, _ edge: NSRectEdge?, _ inset: NSPoint, _ isStatic: Bool, _ animation: Animation, _ control: LoomPresentationHost?, anchor: @escaping () -> InteractionContentAnchor.Region?) -> LoomPopoverHandle? {
         guard let region = anchor(), let window = region.view.window as? HandlerWindow, !window.inLiveSwiping, !window.hasSheet,
               !region.view.isHiddenOrHasHiddenAncestor, region.view.exposedBounds.intersects(region.rect) else { return nil }
         if let current = controller.popover {
@@ -55,14 +55,13 @@ public enum LoomPopovers {
         let handle = LoomPopoverHandle(controller, window, control, anchor, region)
         open.append(handle)
         controller.dismissPopover = { [weak handle] in handle?.close() }
-        handle.place = { [weak handle] in handle?.show(edge: edge, inset: inset, hover: hoverDelay > 0, isStatic: isStatic, animation: animation) }
+        handle.place = { [weak handle] in handle?.show(edge: edge, inset: inset, isStatic: isStatic, animation: animation) }
         if let screen = controller as? LoomScreenController, let slot = screen.popoverHeightSlot {
             screen.observe(slot) { [weak handle] _ in if handle?.isShown == true { handle?.place() } }
         }
         controller.loadViewIfNeeded(.zero)
         controller.viewWillAppear(true)
-        var ready = controller.ready.get() |> filter { $0 } |> take(1)
-        if hoverDelay > 0 { ready = ready |> delay(hoverDelay, queue: .mainQueue()) }
+        let ready = controller.ready.get() |> filter { $0 } |> take(1)
         handle.ready.set(ready.start(next: { [weak handle] _ in handle?.place() }))
         return handle
     }
@@ -103,12 +102,12 @@ public final class LoomPopoverHandle {
     private static func numbers(_ point: CGPoint) -> Value { .list([.double(point.x), .double(point.y)]) }
     private static func numbers(_ size: CGSize) -> Value { .list([.double(size.width), .double(size.height)]) }
 
-    fileprivate func show(edge: NSRectEdge?, inset: NSPoint, hover: Bool, isStatic: Bool, animation: LoomPopovers.Animation) {
+    fileprivate func show(edge: NSRectEdge?, inset: NSPoint, isStatic: Bool, animation: LoomPopovers.Animation) {
         guard let controller, let window, let parent = window.contentHost, let container = parent as? LoomHost, let source = anchor(), source.view.window === window,
               !source.view.isHiddenOrHasHiddenAncestor, source.view.exposedBounds.intersects(source.rect) else { return close(animated: false) }
         let screen = controller as? LoomScreenController, spot = source.view.rect(source.rect, toHost: parent)
         let height = screen?.popoverHeightSlot.map { screen?.slotValue($0) ?? .bool(false) } ?? .null
-        let sides: [Bool] = [!parent.isFlipped, source.view.isFlipped, edge == .maxX, edge == .maxY || edge == .minX, hover, isStatic]
+        let sides: [Bool] = [!parent.isFlipped, source.view.isFlipped, edge == .maxX, edge == .maxY || edge == .minX, false, isStatic]
         let place = rules.tell([.string("place"), Self.numbers(controller.frame.size), height, Self.numbers(parent.bounds.size), .list([spot.minX, spot.minY, spot.width, spot.height].map { .double($0) }),
                                 .list(sides.map(Value.bool)), Self.numbers(inset), .int(animation == .bottomRight ? 8 : 18), screen?.boundState("popoverHoverState") ?? .null, pointer])
         guard place.count == 5 else { return close(animated: false) }

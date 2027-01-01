@@ -9,9 +9,9 @@ public extension LoomMenuHost {
         items("ui.text.menu", bundle: .module, data: .record(LoomRecord(facts)), handler: handler) { pick($0.text) }
     }
 
-    static func copyItems(linkTitle: String?, resolved: Bool, selectionOnly: Bool = false, translation: ContextMenuItem?, copy: @escaping () -> Void) -> [ContextMenuItem] {
+    static func copyItems(linkTitle: String?, resolved: Bool, translation: ContextMenuItem?, copy: @escaping () -> Void) -> [ContextMenuItem] {
         let data: Value = .record(["linkTitle": linkTitle.map(Value.string) ?? .null, "resolved": .bool(resolved),
-                                   "selectionOnly": .bool(selectionOnly), "translate": .bool(translation != nil)])
+                                   "selectionOnly": .bool(false), "translate": .bool(translation != nil)])
         return items("ui.text.menu", bundle: .module, data: data, handler: "copy", custom: { $0["custom"]?.text == "translate" ? [translation].compactMap { $0 } : [] }) {
             if $0.text == "copy" { copy() }
         }

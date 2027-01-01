@@ -168,8 +168,8 @@ public enum LoomAppUI {
         let host = LoomAskHost(owner: owner, images: nil, layers: nil, account: nil, trust: .untrusted, send: { _, _ in })
         LoomAsk.present(for: window, spec: request, appName: "Telegram", images: nil, host: host) { reply(LoomAskAnswer($0).ok) }
     }
-    public static func ask(plain runs: Value, title: String? = "Telegram", ok: String? = nil, cancel: String? = nil, third: String? = nil, single: Bool = false, for window: PlatformWindow, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {
-        LoomAsk.present(for: window, spec: spec(runs, title: title, ok: ok, cancel: cancel, third: third, single: single, plain: true), appName: "Telegram", images: nil) { reply(LoomAskAnswer($0)) }
+    public static func ask(plain runs: Value, title: String? = "Telegram", ok: String? = nil, cancel: String? = nil, for window: PlatformWindow, reply: @escaping (LoomAskAnswer) -> Void = { _ in }) {
+        LoomAsk.present(for: window, spec: spec(runs, title: title, ok: ok, cancel: cancel, plain: true), appName: "Telegram", images: nil) { reply(LoomAskAnswer($0)) }
     }
     public static func spec(_ text: Value, title: String?, ok: String?, cancel: String? = nil, third: String? = nil, option: String? = nil, checked: Bool = false, destructive: Bool = false, single: Bool = false, plain: Bool = false, palette: String? = nil, disclaimer: String? = nil, fullHeader: Bool = false) -> Value {
         var s: [String: Value] = ["text": text, "checked": .bool(checked), "destructive": .bool(destructive), "single": .bool(single), "plain": .bool(plain), "fullHeader": .bool(fullHeader)]
@@ -180,8 +180,8 @@ public enum LoomAppUI {
     public static func confirmed(_ text: String, title: String? = "Telegram", ok: String? = nil, header: LoomAskRegion? = nil, for window: PlatformWindow) -> Signal<Bool, NoError> {
         Signal { sub in ask(text, title: title, ok: ok, question: LoomQuestion(header: header), for: window) { sub.putNext($0.ok); sub.putCompletion() }; return EmptyDisposable }
     }
-    public static func info(_ text: String, title: String? = "Telegram", ok: String? = nil, plain: Bool = false, palette: String? = nil, disclaimer: String? = nil, for window: PlatformWindow, closed: @escaping (LoomAskAnswer) -> Void = { _ in }) {
-        ask(text, title: title, ok: ok, single: true, plain: plain, palette: palette, disclaimer: disclaimer, for: window, reply: closed)
+    public static func info(_ text: String, title: String? = "Telegram", ok: String? = nil, plain: Bool = false, disclaimer: String? = nil, for window: PlatformWindow, closed: @escaping (LoomAskAnswer) -> Void = { _ in }) {
+        ask(text, title: title, ok: ok, single: true, plain: plain, disclaimer: disclaimer, for: window, reply: closed)
     }
     public static func notice(_ text: String, logOut: (() -> Void)?, for window: PlatformWindow, closed: @escaping () -> Void = {}) {
         guard let logOut else { return info(text, for: window) { _ in closed() } }
