@@ -25,12 +25,18 @@ final class WheelReplay {
         view.stepGlideReplay(1.0 / 120)
     }
 
-    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+    static func event(_ delta: Int32, at point: CGPoint = .zero, phase: Int64 = 0, momentum: Int64 = 0) throws -> NSEvent {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
+        event.location = .zero
+        event.location = CGPoint(x: point.x, y: try XCTUnwrap(NSEvent(cgEvent: event)).locationInWindow.y - point.y)
         event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
         event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
-        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)), scrolling: scroll)
+        return try XCTUnwrap(NSEvent(cgEvent: event))
+    }
+
+    func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
+        view.scrollWheel(with: try Self.event(delta, phase: phase, momentum: momentum), scrolling: scroll)
         step()
     }
 }
@@ -39,18 +45,13 @@ extension ChatHistoryMediaModeTests {
     func testCommentCountUpdateKeepsTheBottomBounceInProgress() throws {
         applyMacEnglishStrings()
         let context = try sharedCardAccount()
-        let frame = CGRect(x: 0, y: 0, width: 460, height: 400)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let size = CGSize(width: 460, height: 400), window = UITestBootstrap.window(size: size, deferred: false)
         defer { window.close() }
-        let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: UITestBootstrap.environment(), bubbleShape: .direct))
-        window.contentView?.addSubview(model.container)
-        let view = host.list.view
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size), view = host.list.view
         let interaction = ChatInteraction(chatLocation: .peer(commentedChannelId), context: context, mode: .history)
         func row(_ id: Int32, comments: Int32 = 5) throws -> ChatCompactTextItem {
-            let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: makeChannelPostEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))
-            _ = item.makeSize(frame.width)
+            let item = try XCTUnwrap(ChatCompactTextItem(size, entry: makeChannelPostEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))
+            _ = item.makeSize(size.width)
             return item
         }
         let rows = try (1 ... 12).reversed().map { try row(Int32($0)) }

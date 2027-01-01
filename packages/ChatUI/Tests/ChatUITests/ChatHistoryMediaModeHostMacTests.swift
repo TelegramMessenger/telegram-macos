@@ -189,8 +189,7 @@ extension ChatHistoryMediaModeTests {
         let context = LoomMediaTestContext(account: base.account, accountManager: base.accountManager)
         let interaction = ChatInteraction(chatLocation: .peer(chat.groupId), context: context, mode: .history), size = CGSize(width: width, height: 1500)
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
-        let window = UITestBootstrap.pointerWindow(size: size), model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: UITestBootstrap.environment(), bubbleShape: .direct))
+        let window = UITestBootstrap.pointerWindow(size: size), (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size)
         context.playbackWindow = window
         context.reactions.installAvailable(testAvailableReactions())
         let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObject
@@ -199,7 +198,6 @@ extension ChatHistoryMediaModeTests {
         window.makeKeyAndOrderFront(nil)
         window.resize(to: size)
         window.acceptsMouseMovedEvents = true
-        window.mount(model.container)
         let list = host.list, view = list.view, pins = try host.pinsInScene(), selection = ChatSelectText(source: host)
         host.pins.photos.isEnabled = true
         selection.initializeHandlers(for: window, chatInteraction: interaction)

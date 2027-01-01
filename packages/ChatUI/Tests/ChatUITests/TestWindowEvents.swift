@@ -10,12 +10,6 @@ extension LoomDocumentTextInput { func performCommand(_ name: String) -> Bool { 
 #endif
 
 extension TestWindow {
-    static func hosting(_ view: LoomPlatformView) -> TestWindow {
-        let window = UITestBootstrap.pointerWindow(size: view.bounds.size)
-        window.show(view)
-        return window
-    }
-
     static func focused(_ frame: CGRect) -> TestWindow {
         #if canImport(AppKit)
         final class FocusedWindow: Window {
@@ -29,14 +23,6 @@ extension TestWindow {
         #endif
         window.makeKeyAndOrderFront(nil)
         return window
-    }
-
-    func show(_ view: LoomPlatformView) {
-        #if canImport(AppKit)
-        contentView = view
-        #else
-        root.addSubview(view)
-        #endif
     }
 
     func click(_ view: LoomPlatformView, at point: CGPoint, clicks: Int = 1) {

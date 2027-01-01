@@ -394,9 +394,7 @@ extension ChatHistoryMediaModeTests {
 
     func testEveryRunKeepsItsAvatarWhenTheRestOfTheHistoryArrives() throws {
         ChatLoomScreens.register()
-        let old = theme
-        telegramUpdateTheme(generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: old.wallpaper), animated: false)
-        defer { telegramUpdateTheme(old, animated: false) }
+        showTheme(dayClassicPalette, bubbled: true)
         let chat = try makeChat(), groups: [EngineRawPeer] = [31, 32].map { channel($0, .group(TelegramChannelGroupInfo(flags: []))) }
         chat.seed([anna, boris] + groups, groups.flatMap { group in (1 ... 120).map { message($0, in: group, from: $0 / 4 % 2 == 0 ? anna : boris) } })
         func pins(in layer: CALayer) -> Int {
@@ -1202,14 +1200,13 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testDayNightSwitchRedrawsEachRowOnce() throws {
-        let chat = try openAnna(45), previous = theme
-        defer { telegramUpdateTheme(previous, animated: false) }
+        let chat = try openAnna(45)
         var drawn: [AnyHashable: [HostedRowItem]] = [:]
         func note() {
             for row in chat.history.list where drawn[row.stableId]?.last !== row { drawn[row.stableId, default: []].append(row) }
         }
         note()
-        telegramUpdateTheme(generateTheme(palette: theme.colors.isDark ? dayClassicPalette : nightAccentPalette, cloudTheme: nil, bubbled: theme.bubbled, fontSize: 13, wallpaper: theme.wallpaper, liquidGlass: false), animated: false)
+        showTheme(theme.colors.isDark ? dayClassicPalette : nightAccentPalette, bubbled: theme.bubbled)
         chat.reach(within: 1) { note(); return false }
         XCTAssertEqual(Set(drawn.values.map(\.count)), [2])
     }
@@ -1229,6 +1226,28 @@ extension ChatHistoryMediaModeTests {
         chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(first))))
         XCTAssertTrue(chat.isWaiting(for: .date))
     }
+
+    #if os(macOS)
+    func testAWheelTurnTheListCannotUseIsHandedToItOnce() throws {
+        showTheme(dayClassicPalette, bubbled: true)
+        for count in [2, 60] as [Int32] {
+            let chat = try makeChat(in: UITestBootstrap.environment(direct: true)), group = channel(33, .group(.init(flags: [])))
+            chat.seed([group, boris], (1 ... count).map { message($0, in: group, from: boris) })
+            chat.open(group)
+            let list = chat.list, page = try XCTUnwrap(chat.chat.genericView.loomHistoryList.pins.view), shouldScroll = list.shouldScroll
+            guard case let .record(photo)? = page.value(of: "senderPhotos")?.asList?.last, let id = photo["id"]?.asString else { return XCTFail("\(count)") }
+            let picture = try XCTUnwrap(page.pageRect(id: "photo:" + id))
+            for (view, point) in [(list, CGPoint(x: list.bounds.midX, y: list.bounds.midY)), (page, CGPoint(x: picture.midX, y: picture.midY))] {
+                var turns = 0
+                list.shouldScroll = { turns += 1; return turns < 9 && shouldScroll?($0) != false }
+                let place = view.convert(point, to: nil)
+                XCTAssertTrue(chat.window.host(at: place) === view, "\(count)")
+                view.scrollWheel(with: try WheelReplay.event(-40, at: place))
+                XCTAssertTrue(1 ... 2 ~= turns, "\(count) messages: \(turns) turns")
+            }
+        }
+    }
+    #endif
 
     func testJumpToDateSearchesInsideATopic() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)

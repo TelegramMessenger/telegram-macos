@@ -193,8 +193,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTheTileFollowsTheFileTheColorsAndTheProtectionOfItsRow() throws {
         try cardContext { context, peer, interaction in
-            let previous = theme, wasDark = theme.colors.isDark
-            defer { telegramUpdateTheme(previous, animated: false) }
+            let wasDark = theme.colors.isDark
             for id: Int64 in [122, 123, 124] {
                 context.account.postbox.mediaBox.storeResourceData(LocalFileMediaResource(fileId: id).id, data: Data("solid \(id)".utf8), synchronous: true)
             }
@@ -230,7 +229,7 @@ extension ChatHistoryMediaModeTests {
 
                 let path = tile.path, colors = tile.colors
                 XCTAssertEqual(tile.isDark, wasDark)
-                telegramUpdateTheme(generateTheme(palette: wasDark ? dayClassicPalette : nightAccentPalette, cloudTheme: nil, bubbled: theme.bubbled, fontSize: 13, wallpaper: theme.wallpaper, liquidGlass: false), animated: false)
+                showTheme(wasDark ? dayClassicPalette : nightAccentPalette, bubbled: theme.bubbled)
                 let ink = try show(modelMessage("cup.stl", file: 124, peer: peer)).parameters.presentation.grayText
                 XCTAssertEqual(tile.isDark, !wasDark)
                 XCTAssertEqual(tile.colors, [ink.withAlphaComponent(0.1), ink].map { ChatLoomTextBubble.color($0) })
