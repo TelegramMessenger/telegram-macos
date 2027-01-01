@@ -99,11 +99,3 @@ public final class WindowColumns: LoomSplitDelegate {
 
     public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? { cursor(.resizeLeftRight) }
 }
-
-extension LoomSplitState {
-    public var loom: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
-}
-
-extension LoomSplitState {
-    public var legacy: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
-}
