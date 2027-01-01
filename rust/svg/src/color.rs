@@ -265,8 +265,19 @@ impl ColorPictureWithReaders<'_> {
 }
 
 fn root_size(tree: &Tree) -> [f32; 2] {
+    let styled = if tree.sets_shapes {
+        let mut budget = budget::Budget::new(Limits::PICTURE);
+        tree.declarations(0, |cost| budget.allows(cost))
+    } else {
+        None
+    };
+    let declarations = styled.as_deref().unwrap_or_else(|| tree.attributes(0));
     [Name::Width, Name::Height].map(|name| {
-        let value = tree.attribute(0, name).filter(|value| starts_number(byte(value, 0)) && !value.ends_with(b"%"));
+        let value = declarations
+            .iter()
+            .rfind(|item| item.name == name)
+            .map(|item| tree.text(item.value()))
+            .filter(|value| starts_number(byte(value, 0)) && !value.ends_with(b"%"));
         value.map_or(0.0, |value| pixels(value, look::FONT_SIZE, Reach::NONE))
     })
 }
