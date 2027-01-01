@@ -48,26 +48,6 @@ public extension PlatformPasteboardReading {
               let html = data(forType: .html) else { return found }
         return (.html, html)
     }
-
-    var pictureWithoutText: (() -> Data?)? {
-        let board = self as? PlatformPasteboard
-        let count = board?.changeCount
-        guard (string(forType: .string) ?? "").allSatisfy(\.isWhitespace) else { return nil }
-        let types = [PlatformPasteboardType.png, PlatformPasteboardType("public.jpeg"), PlatformPasteboardType("org.webmproject.webp")]
-        guard let board, let count else {
-            guard let type = availableType(from: types) else { return nil }
-            return { data(forType: type) }
-        }
-        let offered = types.filter { board.changeCount == count && board.availableType(from: [$0]) != nil }
-        guard !offered.isEmpty, board.changeCount == count else { return nil }
-        return {
-            for type in offered {
-                guard board.changeCount == count else { return nil }
-                if let data = board.data(forType: type), !data.isEmpty { return data }
-            }
-            return nil
-        }
-    }
 }
 
 public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
