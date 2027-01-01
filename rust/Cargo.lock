@@ -101,6 +101,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "loom-editor-blocks"
+version = "0.1.0"
+dependencies = [
+ "loom-runtime",
+ "loom-strings",
+ "loom-text-tools",
+]
+
+[[package]]
 name = "loom-game"
 version = "0.1.0"
 dependencies = [
@@ -196,6 +205,7 @@ name = "loom-render"
 version = "0.1.0"
 dependencies = [
  "loom-ascii-3d",
+ "loom-editor-blocks",
  "loom-glass",
  "loom-model-poses",
  "loom-motion",

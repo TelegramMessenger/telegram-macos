@@ -57,6 +57,26 @@ fn is_near(first: f64, second: f64) -> bool {
 }
 
 #[test]
+fn allowbreak_keeps_coordinates_drawable_without_adding_space_or_a_line() {
+    let source = concat!(
+        r"(-5,-4),\allowbreak (-2,5),\allowbreak (-1,3),",
+        r"\allowbreak (1,-5),\allowbreak (3,2),\allowbreak (5,2)."
+    );
+    let expected = "(-5,-4),(-2,5),(-1,3),(1,-5),(3,2),(5,2).";
+    let font = font();
+    for mode in [Mode::Display, Mode::Text] {
+        let [found, plain] = [source, expected].map(|latex| render(latex, &font, 20.0, mode, &[]).unwrap());
+        assert_eq!(found.letters, plain.letters);
+        let [found, plain] = [found, plain].map(|layout| layout.drawing.unwrap());
+        assert_eq!([found.width, found.ascent, found.descent], [plain.width, plain.ascent, plain.descent]);
+        assert_eq!(found.text_places, plain.text_places);
+        assert_eq!(found.shapes.len(), plain.shapes.len());
+    }
+    assert!(read_for_authoring(source).is_some());
+    assert_eq!(refused(r"\text{a\allowbreak b}"), ErrorCode::InvalidCommand);
+}
+
+#[test]
 fn optimization_operators_are_upright_and_put_limits_below_in_display() {
     let formula = r"\argmin_x f(x)";
     let font = font();

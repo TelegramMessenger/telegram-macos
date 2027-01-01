@@ -35,8 +35,8 @@ final class AboutFeatureScreenTests: FeaturePageTestCase {
     func testKindAndPremiumArriveThroughTheRegisteredScreen() throws {
         for premium in [false, true] {
             let screen = try open("sharing", premium: premium)
-            XCTAssertEqual(screen.loomView?.runtime.value(of: "kind"), .string("sharing"))
-            XCTAssertEqual(screen.loomView?.runtime.value(of: "premium"), .bool(premium))
+            XCTAssertEqual(screen.slotValue("kind"), .string("sharing"))
+            XCTAssertEqual(screen.slotValue("premium"), .bool(premium))
         }
     }
 

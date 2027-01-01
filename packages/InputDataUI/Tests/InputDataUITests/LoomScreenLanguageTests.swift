@@ -50,7 +50,7 @@ final class LoomScreenLanguageTests: XCTestCase {
         NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/Phoenix"))
         let source = LoomScreenSource.binary(try LoomCompiler.compile("Text(formatDatePattern(1600000000, \"HH:mm\"))").encoded())
         let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
+            var context = LoomUIContext(theme: .light, localize: { $0 }).onLoomView
             context.timeZone = NSTimeZone.default
             return context
         }

@@ -497,7 +497,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             return
         }
         let morphSource: LoomModalSource? = anchor.flatMap { id in
-            guard !id.isEmpty, let view = call.origin as? LoomView else { return nil }
+            guard !id.isEmpty, let view = call.origin as? any LoomPageView else { return nil }
             return .element(id, in: view)
         }
         presentChild("wallet.receive", analyticsContext, window, state: ["address": .string(info.address)], native: ["wallet": walletContext], source: morphSource ?? .automatic)

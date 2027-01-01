@@ -114,7 +114,7 @@ final class WebGameSessionTests: WebPageTestCase {
         (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary) = ({ seen.append($0) }, { seen.append($0.components(separatedBy: " ")[0]) })
         webViews.host = LoomHostView(frame: .zero)
         let tab = try XCTUnwrap(WebGamePage(context: context, messageId: id, gameUrl: "https://game.example/play?x=1", browser: link()))
-        _ = tab.controller.view
+        tab.controller.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 420, height: 600))
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
         view.send(.window(window))
         tab.page.menuPick(.string("share_game"))

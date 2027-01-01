@@ -38,7 +38,7 @@ final class BoostGiveawayScreenTests: XCTestCase {
         return screen
     }
 
-    private func value(_ screen: LoomScreenController, _ slot: String) -> Value? { screen.loomView?.runtime.value(of: slot) }
+    private func value(_ screen: LoomScreenController, _ slot: String) -> Value? { screen.slotValue(slot) }
     private func args(_ name: String) -> [[Value]] { calls.filter { $0.0 == name }.map(\.1) }
     private func country(_ id: String) -> Value { .record(["id": .string(id), "name": .string(id), "title": .string(id)]) }
 

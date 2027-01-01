@@ -76,6 +76,7 @@ state session = [
     "paidMessageStarsPerItem": 0,
     "paidCommentParts": 1,
     "effectId": "",
+    "effectStickerKey": "",
     "effectOrigin": false,
     "sendMode": "normal",
     "slowModeLocked": false,

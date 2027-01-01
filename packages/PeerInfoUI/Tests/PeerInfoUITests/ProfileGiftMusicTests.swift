@@ -1,10 +1,11 @@
+import LoomApp
 import SwiftSignalKit
 @testable import TelegramMedia
 import XCTest
 @testable import PeerInfoUI
 
 final class ProfileGiftMusicTests: XCTestCase {
-    func testDecodedAudioDrivesOrbitAndStopsAcrossPlaybackChanges() throws {
+    func testDecodedAudioBecomesTheSongAndStopsAcrossPlaybackChanges() throws {
         let music = ProfileGiftMusic()
         let tap = MediaPlayerAudioFeatureTap()
         let received = expectation(description: "The tap extracted timestamped audio features")
@@ -35,59 +36,38 @@ final class ProfileGiftMusicTests: XCTestCase {
                               timestamp: 3, baseRate: 1, volume: 1, seekId: seek, status: state)
         }
 
+        func song(_ now: Double) -> LoomRecord {
+            guard case let .record(fields) = music.song(at: now) else { return [:] }
+            return fields
+        }
+        var changes = 0
+        music.changed = { changes += 1 }
         music.updateStatus(status(.playing))
-        XCTAssertEqual(music.step(dt: 1 / 60, now: 100).on, 0)
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(song(100)["playing"], .bool(false))
         tap.feed(pcm, sampleIndex: 0, restart: true)
         wait(for: [received], timeout: 5)
         XCTAssertEqual(try XCTUnwrap(music.analysis.sample(at: 3)?.step) - XCTUnwrap(music.analysis.sample(at: 2.5)?.step), 1, accuracy: 0.025)
 
-        let idle = ProfileOrbit(ids: ["gift"])
-        let dancing = ProfileOrbit(ids: ["gift"])
-        var peakRadius: CGFloat = 0
-        var peakGlow = 0.0
-        var peakLighting = 0.0
-        for tick in 0 ..< 120 {
-            let time = 100 + Double(tick) / 60
-            var pulse = music.step(dt: 1 / 60, now: time)
-            pulse.on *= music.club
-            let still = try XCTUnwrap(idle.step(dt: 1 / 60, now: time, pulse: .silence).first)
-            let moved = try XCTUnwrap(dancing.step(dt: 1 / 60, now: time, pulse: pulse).first)
-            peakRadius = max(peakRadius, moved.radius - still.radius)
-            peakGlow = max(peakGlow, moved.glow)
-            peakLighting = max(peakLighting, music.lightingPulse.bass)
-        }
-        XCTAssertGreaterThan(peakRadius, 1)
-        XCTAssertGreaterThan(peakGlow, 0.05)
-        XCTAssertGreaterThan(abs(dancing.satellites[0].angle - idle.satellites[0].angle), 0.02)
-        XCTAssertGreaterThan(peakLighting, 0.05)
+        let heard = song(100), rows = heard["rows"]?.asList ?? [], hits = (heard["hits"]?.asList ?? []).compactMap { $0.asList?.first?.asDouble }.sorted()
+        XCTAssertEqual(heard["playing"], .bool(true))
+        XCTAssertEqual(rows.count, 66)
+        let beats = rows.compactMap { $0.asList?.first?.asDouble }
+        XCTAssertGreaterThan((beats.max() ?? 0) - (beats.min() ?? 0), 0.2)
+        XCTAssertGreaterThanOrEqual(hits.count, 6)
+        for (hit, next) in zip(hits, hits.dropFirst()) { XCTAssertEqual(next - hit, 0.5, accuracy: 0.04) }
 
-        let steadyClub = music.club
-        let lightingBeforeGap = music.lightingPulse
         music.analysis.reset()
-        XCTAssertEqual(music.step(dt: 1 / 60, now: 102), .silence)
-        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
-        XCTAssertGreaterThanOrEqual(music.lightingPulse.bass, lightingBeforeGap.bass * 0.85)
-        XCTAssertGreaterThanOrEqual(music.lightingPulse.beat, lightingBeforeGap.beat * 0.85)
-        for tick in 1 ..< 12 {
-            _ = music.step(dt: 1 / 60, now: 102 + Double(tick) / 60)
-        }
-        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
+        XCTAssertEqual(song(102)["playing"], .bool(false))
         try XCTUnwrap(replayDecodedFrames)()
-        XCTAssertGreaterThan(music.step(dt: 1 / 60, now: 102.2).on, 0)
-        XCTAssertEqual(music.club, steadyClub, accuracy: 0.01)
-
+        XCTAssertEqual(song(102)["playing"], .bool(true))
         music.updateStatus(status(.paused))
-        for tick in 0 ..< 168 {
-            _ = music.step(dt: 1 / 60, now: 102.2 + Double(tick) / 60)
-        }
-        XCTAssertEqual(music.club, 0, accuracy: 0.001)
-        XCTAssertEqual(music.lightingPulse.bass, 0, accuracy: 0.001)
-
+        XCTAssertEqual(song(102)["playing"], .bool(false))
         music.updateStatus(status(.playing, generation: 0))
-        XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)
+        XCTAssertEqual(song(105)["playing"], .bool(false))
         music.updateStatus(status(.buffering(initial: false, whilePlaying: true), seek: 1))
         XCTAssertNil(music.analysis.sample(at: 3))
         music.updateStatus(status(.playing, seek: 1, generation: 105))
-        XCTAssertEqual(music.step(dt: 1 / 60, now: 105).on, 0)
+        XCTAssertEqual(song(105)["playing"], .bool(false))
     }
 }

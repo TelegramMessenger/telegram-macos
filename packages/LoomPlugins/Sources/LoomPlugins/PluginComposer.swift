@@ -297,13 +297,11 @@ public final class LoomPluginComposer {
             if pendingFocusUntil >= uptime() { requestFocus() }
             return
         }
-        if wasEmbedded != (next != nil) {
-            let text = currentText()
-            slot = next
+        let text = wasEmbedded == (next != nil) ? nil : currentText()
+        slot = next
+        if let text {
             activeView.publish("text", .string(text))
             (next == nil ? embeddedView : view).publish("text", .string(""))
-        } else {
-            slot = next
         }
         if presentationChanged { slotStableSince = uptime() }
         slotFrame = frame; slotProblem = problem; slotColors = colors
@@ -347,8 +345,7 @@ public final class LoomPluginComposer {
 
     func focusForTyping() -> Bool {
         let target = activeView
-        guard !target.isHidden, slotProblem == nil, !isReadOnly || ownsLine else { return false }
-        guard let window = target.window, let responder = target.firstTextInputResponder() else { return false }
+        guard !target.isHidden, slotProblem == nil, !isReadOnly || ownsLine, let window = target.window, let responder = target.firstTextInputResponder() else { return false }
         return window.makeFirstResponder(responder)
     }
 

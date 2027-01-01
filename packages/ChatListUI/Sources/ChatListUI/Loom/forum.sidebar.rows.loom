@@ -283,6 +283,6 @@ ScrollView {
             } else {
                 ForumSidebarRow(chat: row.id == selected ? openedTopic(row) : row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
             }
-        }
+        }.rowHeight(row.directoryHeight ?? tokens.chatRowHeight ?? 70)
     }
 }.fillWidth().fillHeight().id("forum.sidebar.rows.list")

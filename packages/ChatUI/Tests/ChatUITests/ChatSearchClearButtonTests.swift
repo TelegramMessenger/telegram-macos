@@ -61,7 +61,7 @@ extension ChatHistoryMediaModeTests {
         let interactions = ChatSearchInteractions(
             jump: { jumps.append(($0.id, $1 == nil)) },
             cancel: { [weak header] in if let header { setSearch(header, .init(main: .none), animated: true) } },
-            searchRequest: { req, _, _, _ in req == query ? .single(([message], nil, 1)) : req == "harbour" ? nothing : .single(([], nil, 0)) }
+            searchRequest: { req, _, _, _ in req == query ? nothing |> map { ([message], $0.1, 1) } : req == "harbour" ? nothing : .single(([], nil, 0)) }
         )
         func openSearch() throws -> ChatSearchView {
             setSearch(header, .init(main: .search(interactions, nil, nil, nil, nil, location)), animated: false)
@@ -105,7 +105,7 @@ extension ChatHistoryMediaModeTests {
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in root.subviews.contains { !shown.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }, object: nil)], timeout: 5)
         setSearch(header, .init(main: .none), animated: true)
 
-        let reopened = try openSearch(), reopenedResults = try waitForPopup(in: reopened)
+        let reopened = try openSearch(), reopenedResults = try waitForPopup(in: reopened); window.makeFirstResponder(reopened.input); reopened.presentationView.updateNow()
         try reopened.presentationView.pressForScreenReader()
         XCTAssertTrue(reopened.query == "" && searchResult.messages.isEmpty)
         wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in reopenedResults.superview == nil }, object: nil)], timeout: 3)

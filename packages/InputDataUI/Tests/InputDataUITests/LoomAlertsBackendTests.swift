@@ -54,7 +54,7 @@ final class LoomAlertsBackendTests: XCTestCase {
         let heights = try [[row], [row, row]].map { rows in
             let region = LoomAlertsBackend.makeTableFooterRegion(rows: rows, titleColor: nil, onEvent: nil)
             let screen = try XCTUnwrap(LoomEmbeddedScreen(region.source, environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 300, height: 0), state: region.state))
-            return screen.view.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
+            return screen.platformView.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
         }
         XCTAssertGreaterThan(heights[0], 0)
         XCTAssertGreaterThan(heights[1], heights[0])
@@ -91,6 +91,6 @@ final class LoomAlertsBackendTests: XCTestCase {
         LoomAppUI.ask("Delete this story?", for: window)
         let boxes = LoomModals.controllers(in: window).compactMap { $0 as? LoomScreenModal }, question = try XCTUnwrap(boxes.last)
         XCTAssertEqual(boxes.map { $0.presentation != nil }, [false, true])
-        XCTAssertEqual([question.screen.loomView?.theme.isDark, ModalChromeState.context(controller: question, interactions: nil).theme.isDark], [true, true])
+        XCTAssertEqual([question.screen.platformView?.theme.isDark, ModalChromeState.context(controller: question, interactions: nil).theme.isDark], [true, true])
     }
 }

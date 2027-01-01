@@ -46,7 +46,7 @@ public let websiteURL = URL(string: "https://desktop.telegram.org/")!
 
 public final class CrashRecoveryWindowController {
     private var completion: ((CrashRecoveryResult) -> Void)?
-    public var content: LoomView { view.loomView }
+    public var content: LoomApplicationPage { view.page }
 
     public convenience init?(in window: DialogWindow, update: CrashRecoveryUpdate, completion: @escaping (CrashRecoveryResult) -> Void) {
         self.init(update: update, palette: presentation.colors, host: window)
@@ -61,9 +61,9 @@ public final class CrashRecoveryWindowController {
     init?(update: CrashRecoveryUpdate, palette: ColorPalette, host: DialogWindow? = nil) {
         guard let view = CrashRecoveryView(palette: palette) else { return nil }
         (self.update, self.view) = (update, view)
-        window = host ?? Hosts.current.dialogWindow(view.loomView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
+        window = host ?? Hosts.current.dialogWindow(view.page.platformView, title: L.crashRecovery.title, background: palette.background, isDark: palette.isDark)
         window.closeInterceptor = { [weak self] in self?.dismiss(); return true }
-        view.loomView.onEmit = { [weak self] event, _ in
+        view.page.onEvent = { [weak self] event, _ in
             guard let self else { return }
             switch event {
             case "install": if case let .updater(updater) = self.update { updater.install() }
@@ -97,7 +97,7 @@ public final class CrashRecoveryWindowController {
         }
         window.set(.Return, nil, with: self, priority: .high) { [weak self] _ in
             guard let self else { return .invoked }
-            if self.confirmingReset { self.setConfirmingReset(false) } else if !self.openedExternal { self.view.loomView.dispatch("performPrimary", []) }
+            if self.confirmingReset { self.setConfirmingReset(false) } else if !self.openedExternal { self.view.page.handle("performPrimary") }
             return .invoked
         }
         window.set(.Escape, nil, with: self, priority: .high) { [weak self] _ in
@@ -158,8 +158,8 @@ public final class CrashRecoveryWindowController {
         if let completion {
             self.completion = nil
             close()
-            content.onEmit = nil
-            content.removeFromSuperview()
+            content.onEvent = nil
+            content.platformView.removeFromSuperview()
             completion(result)
         } else {
             self.result = result

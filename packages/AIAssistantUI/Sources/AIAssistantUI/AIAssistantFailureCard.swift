@@ -16,8 +16,8 @@ final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules
     private(set) var facts: Facts
     private(set) var revision = 0
     private var stateRevision = 0
-    private weak var context: (any AccountContextProtocol)?
-    private var screen: LoomEmbeddedScreen?
+    private(set) weak var context: (any AccountContextProtocol)?
+    var screen: LoomEmbeddedScreen?
     let heightLock = NSLock()
     var heights: [CGFloat: CGFloat] = [:]
     var fallbackHeight: CGFloat { 94 }
@@ -48,9 +48,7 @@ final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules
         guard force || facts != self.facts else { return }
         self.facts = facts
         stateRevision += 1
-        guard let view = screen?.view else { return }
-        view.set("card", state)
-        view.updateNow()
+        showState()
     }
 
     private func resized() {
@@ -65,24 +63,8 @@ final class AIAssistantFailureCard: AssistantEmbeddedCard, AssistantFailureRules
         onResize?()
     }
 
-    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen? {
-        if let screen { return screen }
-        guard Thread.isMainThread, let context, let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: Self.screenId, bundle: .module), environment: environment, account: context,
-                                              frame: CGRect(x: 0, y: 0, width: width, height: estimatedHeight(for: width)), state: ["card": state], prefetchImages: false) else {
-            return nil
-        }
-        screen.onEvent = { [weak self] name, _ in
-            switch name {
-            case "action":
-                DispatchQueue.main.async { self?.onAction?() }
-            case "resize":
-                DispatchQueue.main.async { self?.resized() }
-            default:
-                break
-            }
-        }
-        self.screen = screen
-        return screen
+    func receive(_ name: String, _ arguments: [Value]) {
+        guard name == "action" || name == "resize" else { return }
+        DispatchQueue.main.async { [weak self] in name == "action" ? self?.onAction?() : self?.resized() }
     }
 }

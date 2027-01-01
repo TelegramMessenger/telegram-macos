@@ -42,7 +42,7 @@ public protocol OverlayWindow: HandlerWindow {
     var host: HandlerWindow? { get }
     var margin: CGFloat { get }
     func setFrame(_ frame: CGRect, display: Bool, animate: Bool)
-    func show(_ view: LoomView)
+    func show(_ view: any LoomPageView)
 }
 
 public protocol PopupWindow: HandlerWindow {

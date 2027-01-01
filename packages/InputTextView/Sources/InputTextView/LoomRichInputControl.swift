@@ -10,53 +10,6 @@ import InputDataUI
 import TelegramUtils
 import LottiePlayer
 
-private final class LoomRichInputCounter {
-    let view: LoomView
-    private let registry = LoomHostText(limit: 1, keepsTextForRegistration: true)
-    private let ink: CGSize
-    private var label: LoomCoreTextBackend.Label?
-    private(set) var size: CGSize = .zero
-    private var origin: CGPoint = .zero
-
-    init(document: Document) {
-        let padding = document.state.first { $0.name == "counterInk" }?.initial.asList
-        ink = CGSize(width: padding?.finiteDouble(at: 0) ?? 2, height: padding?.finiteDouble(at: 1) ?? 3)
-        view = LoomView(document: document, trust: .app, rendersInitially: false, hostTextRegistry: registry)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.passesThroughUnpainted = true
-    }
-
-    func update(_ text: LoomCoreTextBackend.Label) {
-        guard label != text else { return }
-        label = text
-        let layout = text.layout(width: .greatestFiniteMagnitude, lineLimit: 1, alignment: .trailing)
-        size = layout?.size ?? .zero
-        let content: Value
-        if let layout {
-            let generation = registry.register("counter", layout.withPaletteIdentity(view.theme.identity))
-            content = LoomHostText.spans(id: "counter", generation: generation, text: text.string)
-        } else {
-            registry.unregister("counter")
-            content = .list([])
-        }
-        view.performPresentationUpdate {
-            view.set("counterSpans", content)
-            view.set("counterVisibleText", .string(text.string))
-            view.frame = frame
-            view.updateNow()
-        }
-    }
-
-    func place(at origin: CGPoint) {
-        guard origin != self.origin else { return }
-        self.origin = origin
-        view.setFrameOrigin(frame.origin)
-    }
-
-    private var frame: CGRect { CGRect(origin: origin, size: size).insetBy(dx: -ink.width, dy: -ink.height) }
-}
-
 public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, LoomFocusProvider {
     private static let presentationDocument = try? LoomScreenSource.bundled(id: "input.rich.presentation", bundle: .module).bundledDocument()
     private static let evaluator = LoomDocumentEvaluator(id: "input.rich.presentation", document: presentationDocument, trust: .app, memoizePureResults: 4)
@@ -70,7 +23,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         let width = options["measurementWidth"]
         let measurement: Value = width?.asString == "available" ? .string("available") : width?.asFiniteDouble.map(Value.double) ?? .null
         let keys = ["plainGrowing", "reactions", "fullTransforms", "emoji", "appearance", "play", "digits",
-                    "transforms", "selectOnShake", "counter"]
+                    "transforms", "selectOnShake"]
         let presentationOptions = LoomRecord(pairs: keys.compactMap { key in options[key].map { (key, $0) } })
         return presentation("configure", [
             .record(presentationOptions), measurement, style.minHeight.map { .double(Double($0)) } ?? .null,
@@ -97,13 +50,10 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
         return surface
     }()
-
-    private var counter: LoomRichInputCounter?
     private let changed: (Value) -> Void
     private var applied: (text: String, entities: Value)?
     private var reported: (text: String, entities: Value)?
     private var limit = 0
-    private var showsCounter = false
     private var selectsOnShake = true
     private var placeholder: String?
     private var spokenName = ""
@@ -121,7 +71,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
 
     private var paletteKey: Palette?
     private var applying = false
-    private var fieldHeight: CGFloat = 16
     private var fitsPlaceholder = false
     private var surfaceEmoji: (image: LoomPixelImage, size: CGSize)?
     private var surfaceEmojiRevision = 0
@@ -254,10 +203,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
 
     public func frame(for rect: CGRect) -> CGRect {
         if plainGrowing || measurementWidth != nil { return rect }
-        if fieldHeight != rect.height {
-            fieldHeight = rect.height
-            if let text = reported?.text { updateCounter(text: text) }
-        }
         let height = textSize(rect.width + reactionBleed).size.height
         return CGRect(x: rect.minX, y: rect.minY - topInset, width: rect.width + trailingInset, height: max(height, rect.height + topInset))
     }
@@ -291,7 +236,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         let width = CGFloat(editorWidth)
         let (size, height) = textSize(width)
         placeEditor(size: size, textHeight: height, geometry: geometry)
-        if let counter { layoutCounter(counter, geometry: geometry) }
         updateDimming()
     }
 
@@ -462,7 +406,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         if textView.interactions.emojiPlayPolicy != policy {
             textView.updatePlayPolicy(policy)
         }
-        showsCounter = field["counter"]?.isTruthy == true
         selectsOnShake = field["selectOnShake"]?.isTruthy == true
         textView.interactions.canTransform = field["transforms"]?.isTruthy == true
         switch field["eventFilter"]?.asString {
@@ -553,7 +496,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         textView.interactions.inputDidUpdate = { [weak self] state in
             self?.didEdit(state)
         }
-        updateCounter(text: isSecret ? textView.string() : style.text)
         view.needsLayout = true
         layoutSubviews()
     }
@@ -573,46 +515,14 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             layoutSubviews(curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         }
         changed(.record(["text": .string(input.inputText), "entities": entities]))
-        if isSecret { updateCounter(text: input.inputText) }
-    }
-
-    private func updateCounter(text: String) {
-        guard showsCounter, let presentation = Self.presentation("update", [
-            .int(text.utf16.count), .int(limit), .double(Double(fieldHeight)), .bool(plainGrowing)
-        ], result: "counter"),
-              let label = presentation["text"]?.asString else {
-            counter?.view.isHidden = true
-            return
-        }
-        let counter: LoomRichInputCounter
-        if let existing = self.counter {
-            counter = existing
-        } else {
-            guard let document = Self.presentationDocument else { return }
-            counter = LoomRichInputCounter(document: document)
-            view.addSubview(counter.view, positioned: .above, relativeTo: textView.scrollView)
-            self.counter = counter
-        }
-        let color = presentation["color"]?.asString == "red" ? theme.colors.redUI : theme.colors.grayText
-        counter.update(.init(label, font: .normal(.small), color: color.cgColor))
-        if let geometry = layoutGeometry() {
-            layoutCounter(counter, geometry: geometry)
-        }
-        counter.view.isHidden = false
     }
 
     private func layoutGeometry() -> LoomRecord? {
-        let arguments = [view.bounds.width, fieldHeight, counter?.size.width ?? 0, counter?.size.height ?? 0,
-                         surfaceEmoji?.size.width ?? 0, trailingInset, reactionBleed, topInset].map { Value.double(Double($0)) }
+        let arguments = [view.bounds.width, surfaceEmoji?.size.width ?? 0, trailingInset, reactionBleed, topInset].map { Value.double(Double($0)) }
         if let lastGeometry, lastGeometry.arguments == arguments { return lastGeometry.output }
         guard let geometry = Self.presentation("layout", arguments, result: "geometry") else { return nil }
         lastGeometry = (arguments, geometry)
         return geometry
-    }
-
-    private func layoutCounter(_ counter: LoomRichInputCounter, geometry: LoomRecord) {
-        guard let x = geometry["counterX"]?.asDouble, let y = geometry["counterY"]?.asDouble else { return }
-        counter.place(at: CGPoint(x: x, y: y))
     }
 
     public var secretText: String { textView.string() }

@@ -25,7 +25,7 @@ final class InstantPageBlockQuoteTests: XCTestCase {
         let screen = try LoomScreenController(.bundled(id: "instantPage.article", bundle: .module), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 800))
         screen.set("doc", .record(doc))
-        let view = try XCTUnwrap(screen.loomView)
+        let view = try XCTUnwrap(screen.platformView)
         view.updateNow()
         let ids = source.blocks.compactMap { $0.asRecord?["id"]?.asString }
         XCTAssertEqual(ids.count, 4)

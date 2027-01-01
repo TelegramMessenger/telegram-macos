@@ -224,12 +224,12 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
             if action == "new" { createAlbumFromPage(item) }
             else { toggleSelectedStory(EngineStoryId(peerId: item.id.peerId, id: item.storyItem.id)) }
         case "storyMenu":
-            guard let item = grid.tiles.items[key], let view = controller?.loomView else { return }
+            guard let item = grid.tiles.items[key], let view = controller?.platformView else { return }
             let menu = storyMenuRecord(item, key: key)
             var options = LoomMenuOptions(event: Platform.current.input.currentEvent)
             options.images = grid.menuImages
             DispatchQueue.main.async { [weak view] in
-                view?.withMenu(options) { _ = view?.handle("storyMenu", [menu]) }
+                view?.withMenu(options) { _ = view?.handleTaking("storyMenu", [menu]) }
             }
         default: break
         }
@@ -461,7 +461,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
 
     private func mount(_ page: LoomScreenController) {
         guard panel == nil else { return }
-        page.loomView?.onWindowChange = { [weak self] change in
+        page.platformView?.onWindowChange = { [weak self] change in
             if case let .attachment(window) = change { self?.updateState { $0.onStage = window != nil } }
         }
         panel = part("stories.media.panel", frame: .zero)

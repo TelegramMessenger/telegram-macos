@@ -30,7 +30,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 pub(super) const DEPTH: usize = 64;
-const TOLERANCE: f64 = 0.04;
+pub(super) const TOLERANCE: f64 = 0.04;
 const WORK_OF_AN_ELEMENT: usize = 16;
 
 pub struct Painter<'a> {
@@ -38,7 +38,7 @@ pub struct Painter<'a> {
     pub(super) canvas: Box<Canvas>,
     pub(super) outline: line::Lines,
     pub(super) path: Vec<usize>,
-    lines: Lines,
+    pub(super) lines: Lines,
     dashes: Lines,
     pieces: Contours,
     tiles: HashMap<TileKey, Rc<TexturePixels>>,
@@ -761,7 +761,7 @@ impl<'a> Painter<'a> {
         let shape = ClipShape::parse(text, low, high, look.font_size)?;
         let attributes = shape.attributes.iter().map(|(name, value)| (*name, value.as_bytes()));
         trace(shape.kind, attributes, spot.view, look.font_size, false, &mut self.outline).ok()?;
-        self.flatten(TOLERANCE / spot.matrix.scale(), 16);
+        self.flatten::<false>(TOLERANCE / spot.matrix.scale(), 16, 0);
         self.place(false, &spot.matrix);
         self.veil(if shape.is_even_odd { Rule::EvenOdd } else { Rule::NonZero }, spot.veil.as_deref())
     }
@@ -955,7 +955,7 @@ impl<'a> Painter<'a> {
         }
     }
 
-    fn flatten(&mut self, tolerance: f64, work_of_a_point: usize) {
+    pub(super) fn flatten<const IS_LIMITED: bool>(&mut self, tolerance: f64, work_of_a_point: usize, mut room: usize) {
         let Self { lines, outline, canvas, .. } = self;
         lines.clear();
         if !tolerance.is_finite() {
@@ -964,6 +964,18 @@ impl<'a> Painter<'a> {
         for path in &outline.paths {
             let (points, _) = outline.points[path.points.clone()].as_chunks::<2>();
             let point = |index: usize| points[index].map(f64::from);
+            let mut fits = |points: usize| {
+                if !IS_LIMITED {
+                    return true;
+                }
+                let Some(left) = room.checked_sub(points) else { return false };
+                room = left;
+                true
+            };
+            if !fits(1) {
+                canvas.budget.refuse();
+                return;
+            }
             if !canvas.budget.allows_points(1) {
                 return;
             }
@@ -972,6 +984,10 @@ impl<'a> Painter<'a> {
             for index in (1..points.len()).step_by(3) {
                 let end = point(index + 2);
                 let bend = Bend::new(start, point(index), point(index + 1), end, tolerance);
+                if !fits(bend.parts()) {
+                    canvas.budget.refuse();
+                    return;
+                }
                 if !canvas.budget.allows_lines(bend.parts() * work_of_a_point) {
                     return;
                 }
@@ -1032,7 +1048,7 @@ impl<'a> Painter<'a> {
         }
         let tolerance = TOLERANCE / spot.matrix.scale();
         if !inks.is_empty() || bounds.is_some() {
-            self.flatten(tolerance, work_of_a_point);
+            self.flatten::<false>(tolerance, work_of_a_point, 0);
         }
         for &ink in inks {
             let Some(source) = marker::source(ink.paint, spot, bounds) else {
@@ -1062,13 +1078,16 @@ impl<'a> Painter<'a> {
         self.canvas.paint(&self.pieces, rule, shade, spot.veil.as_deref());
     }
 
-    fn dash_scale(&mut self, spot: &Spot) -> Option<f64> {
-        let index = self.path[spot.depth - 1];
-        let declared = self
-            .tree
+    pub(super) fn declared_path_length(&self, index: usize) -> Option<f32> {
+        self.tree
             .attribute(index, Name::PathLength)
             .and_then(|value| std::str::from_utf8(value).ok()?.trim().parse::<f32>().ok())
-            .filter(|length| length.is_finite() && *length >= 0.0);
+            .filter(|length| length.is_finite() && *length >= 0.0)
+    }
+
+    fn dash_scale(&mut self, spot: &Spot) -> Option<f64> {
+        let index = self.path[spot.depth - 1];
+        let declared = self.declared_path_length(index);
         let Some(declared) = declared.filter(|_| self.kind(index).is_shape()) else { return Some(1.0) };
         if declared == 0.0 {
             return Some(0.0);

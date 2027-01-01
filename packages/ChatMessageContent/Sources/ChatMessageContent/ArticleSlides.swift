@@ -11,6 +11,7 @@ public final class ArticleSlides {
     public typealias Configuration = (EngineMedia, CGSize, Int, Bool) -> (parent: EngineMessage, parameters: ChatMediaLayoutParameters)?
 
     private static let mounted = NSMapTable<LoomView, ArticleSlides>.weakToWeakObjects()
+    private static let document = try? LoomScreenSource.bundled(id: "chat.article.slides", bundle: .module).bundledDocument()
 
     private weak var view: LoomView?
     private var medias: [InstantPageMedia] = []
@@ -18,16 +19,14 @@ public final class ArticleSlides {
 
     private init() {}
 
-    public static func of(_ view: AnyObject?) -> ArticleSlides? {
-        (view as? LoomView).flatMap { mounted.object(forKey: $0) }
-    }
+    public static func of(_ view: AnyObject?) -> ArticleSlides? { (view as? LoomView).flatMap { mounted.object(forKey: $0) } }
 
     public static func make(frame: CGRect) -> LoomView? {
         let slides = ArticleSlides()
-        let screen = LoomEmbeddedScreen(.bundled(id: "chat.article.slides", bundle: .module), environment: articleEnvironment, account: nil, frame: frame,
-                                        media: { element, _ in slides.slide(element.style.image) },
-                                        automaticallyUpdatesAppearance: false, rendersInitially: false)
-        guard let view = screen?.view else { return nil }
+        guard let document else { return nil }
+        let view = LoomView(document: document, context: articleEnvironment.context, initialState: ["w": .int(Int(frame.width)), "h": .int(Int(frame.height))], frame: frame,
+                            media: { element, _ in slides.slide(element.style.image) }, trust: .app, rendersInitially: false)
+        (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         slides.view = view
         mounted.setObject(slides, forKey: view)
         view.horizontalScrollClaim = { [weak view] _ in view?.value(of: "canPage")?.isTruthy == true }

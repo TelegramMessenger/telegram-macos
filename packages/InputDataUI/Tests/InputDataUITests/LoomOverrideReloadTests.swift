@@ -64,10 +64,16 @@ final class LoomOverrideReloadTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: defaultTemplatePath))
 
         _ = first.view
+        let opened = try XCTUnwrap(first.platformView), slot = try XCTUnwrap(first.document.state.first).name
+        XCTAssertNil(first.loomView)
+        first.set(slot, .string("kept"))
         try writeOverride("second")
         wait { first.document.title == "second" && second.document.title == "second" }
         XCTAssertEqual(first.document.title, "second", "a loaded screen outside any navigation reloads")
         XCTAssertEqual(second.document.title, "second", "a screen whose view never loaded reloads too")
+        XCTAssertNil(opened.superview, "a direct page is opened again with the changed document")
+        XCTAssertTrue(first.platformView?.superview === first.view)
+        XCTAssertEqual(first.slotValue(slot), .string("kept"))
         XCTAssertEqual(first.origin, .override(directory.appendingPathComponent("test.reload.loom")))
         XCTAssertEqual(compiles.with { $0 }.main, 0)
         XCTAssertEqual(compiles.with { $0 }.background, 2, "two screens share one compile of the new content")

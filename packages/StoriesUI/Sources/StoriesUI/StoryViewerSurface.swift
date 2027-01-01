@@ -367,7 +367,7 @@ enum StoryTooltipSource {
 }
 
 public enum StoryViewerLoomLibrary {
-    static func navigationTakesHit(at point: NSPoint, in view: LoomView) -> Bool {
+    static func navigationTakesHit(at point: NSPoint, in view: any LoomPageView) -> Bool {
         ["prevButton", "nextButton"].contains { id in
             return view.pageRect(id: id)?.contains(point) == true
         }
@@ -518,7 +518,6 @@ public enum StoryViewerLoomLibrary {
         private var arguments: StoryArguments?
         private weak var hostModal: LoomScreenModal?
         private weak var hostScreen: LoomScreenController?
-        private weak var poppedReaction: LoomKeyframeTarget?
         private weak var attachedWindow: HandlerWindow?
         private var windowResizeObserver: NSObjectProtocol?
 
@@ -673,7 +672,7 @@ public enum StoryViewerLoomLibrary {
                 guard let self else { return nil }
                 switch element.style.image {
                 case let name where name.hasPrefix(StoryViewerPageControl.prefix):
-                    StoryListView.routeStageHits(in: self.hostScreen?.loomView, pages: { [weak self] in self?.pages.map(\.list) ?? [] }, passes: { [weak self] in self?.shouldPassStageHitThrough(atWindowPoint: $0) ?? false })
+                    StoryListView.routeStageHits(in: self.hostScreen?.platformView, pages: { [weak self] in self?.pages.map(\.list) ?? [] }, passes: { [weak self] in self?.shouldPassStageHitThrough(atWindowPoint: $0) ?? false })
                     return self.pages.first { $0.key == name }
                 case "storyViewer:reactions": return self.reactionsControl
                 case "storyViewer:likes": return self.likesControl
@@ -854,7 +853,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         private func dispatchKey(_ name: String, defaultPass: KeyHandlerResult = .rejected) -> KeyHandlerResult {
-            guard let view = hostScreen?.loomView else { return defaultPass }
+            guard let view = hostScreen?.platformView else { return defaultPass }
             return view.handleTaking("key", [.string(name)]) ? .invoked : defaultPass
         }
 
@@ -890,22 +889,17 @@ public enum StoryViewerLoomLibrary {
             if interactions.presentation.hasLikePanel {
                 return true
             }
-            guard let loomView = hostScreen?.loomView else { return false }
-            let point = loomView.convert(windowPoint, from: nil)
-            if let close = loomView.element(id: "close"), loomView.rect(of: close).contains(point) {
-                return true
-            }
-            if let tooltip = loomView.element(id: "tooltip"), loomView.rect(of: tooltip).contains(point) {
-                return true
-            }
-            return StoryViewerLoomLibrary.navigationTakesHit(at: point, in: loomView)
+            guard let page = hostScreen?.platformView else { return false }
+            let point = page.convert(windowPoint, from: nil)
+            if ["close", "tooltip"].contains(where: { page.pageRect(id: $0)?.contains(point) == true }) { return true }
+            return StoryViewerLoomLibrary.navigationTakesHit(at: point, in: page)
         }
 
         private func makePage(_ key: String, entry: StoryContentContextState.FocusedSlice?) -> StoryViewerPageControl {
             let view = StoryListView(size: viewportSize)
             view.setArguments(arguments)
             view.update(context: context, entry: entry)
-            view.motionHost = { [weak self] in self?.hostScreen?.loomView }
+            view.motionHost = { [weak self] in self?.hostScreen?.platformView }
             let page = StoryViewerPageControl(key: key, list: view)
             page.onSlot = { [weak self, weak page] size in
                 guard let self, let page, page === self.currentPage else { return }
@@ -952,7 +946,7 @@ public enum StoryViewerLoomLibrary {
             pages.append(page)
             currentPage = page
             publishState()
-            hostScreen?.loomView?.updateNow()
+            hostScreen?.platformView?.updateNow()
         }
 
         private func showPage(_ key: String) {
@@ -1033,11 +1027,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         private func playReactionPop(on layer: LoomKeyframeTarget) {
-            guard let view = hostScreen?.loomView else { return }
-            if let poppedReaction { view.stopMirroringKeyframes(onto: poppedReaction) }
-            if view.handle("reactionPop"), view.mirrorKeyframes(of: "reaction.pop", onto: layer) {
-                poppedReaction = layer
-            }
+            if let view = hostScreen?.platformView, view.handleTaking("reactionPop") { view.playKeyframes(of: "reaction.pop", onto: layer) }
         }
 
         private func animateDisappear(_ initialId: StoryInitialIndex?) {
@@ -1589,14 +1579,14 @@ public enum StoryViewerLoomLibrary {
                 return .single((peer, ""))
             }
             _ = (runViewer(.viewerPeer, load) |> deliverOnMainQueue).start(next: { [weak self, weak view, context] peer, about in
-                guard let view, let pageClient = self?.hostScreen?.loomView else { return }
-                pageClient.set("avatarMenuRows", .null)
-                guard pageClient.dispatch("planAvatarMenu", [.record([
+                guard let view, let page = self?.hostScreen else { return }
+                page.set("avatarMenuRows", .null)
+                guard page.handle("planAvatarMenu", [.record([
                     "title": .string(peer._asPeer().displayTitle),
                     "username": peer.addressName.map(Value.string) ?? .null,
                     "about": .string(about),
                     "isChannel": .bool(peer._asPeer().isChannel),
-                ])]), let rows = pageClient.value(of: "avatarMenuRows") else { return }
+                ])]), let rows = page.slotValue("avatarMenuRows") else { return }
                 let items = LoomMenuHost.items(rows, custom: { fields in
                     guard fields["custom"]?.text == "avatar",
                           let item = AppActions.perform(.featureMakeGroupCallAvatarMenuItem, context, peer) ?? nil else { return [] }
@@ -2006,7 +1996,7 @@ public enum StoryViewerLoomLibrary {
         }
 
         func storyContextMenu(_ story: StoryContentItem) -> StoryMenuPlan? {
-            guard let peer = story.peer, let pageClient = hostScreen?.loomView else { return nil }
+            guard let peer = story.peer, let page = hostScreen else { return nil }
             let presentation = interactions.presentation
             let mine = peer.id == context.peerId
             let protected = story.storyItem.isForwardingDisabled
@@ -2023,8 +2013,8 @@ public enum StoryViewerLoomLibrary {
                 "archived": .bool(peer._asPeer().storyArchived), "delete": .bool(channel?.hasPermission(.deleteStories) == true),
                 "ownItem": .bool(story.storyItem.isMy),
             ]
-            pageClient.set("storyMenuRows", .null)
-            guard pageClient.dispatch("planStoryMenu", [.record(flags)]), let rows = pageClient.value(of: "storyMenuRows"), !rows.isNull else { return nil }
+            page.set("storyMenuRows", .null)
+            guard page.handle("planStoryMenu", [.record(flags)]), let rows = page.slotValue("storyMenuRows"), !rows.isNull else { return nil }
 
             return StoryMenuPlan(rows: rows) { [weak self, context] action in
                 switch action {

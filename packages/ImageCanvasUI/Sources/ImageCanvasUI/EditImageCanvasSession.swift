@@ -94,7 +94,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     private var stickerDragImageSize: CGSize?
     private var isStickerDragCancelled = false
 
-    private weak var loomView: LoomView?
+    private weak var page: (any LoomPageView)?
     private weak var attachedWindow: HandlerWindow?
 
     var stateUpdater: ((Value) -> Void)?
@@ -314,7 +314,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "dropImage":
             if let board = args.first?.asString { addImage(from: Platform.current.pasteboard(named: board)) }
         case "resized":
-            guard let size = loomView?.bounds.size, size.width > 1, size.height > 1, size != viewportSize else { return }
+            guard let size = page?.bounds.size, size.width > 1, size.height > 1, size != viewportSize else { return }
             viewportSize = size
             publishState()
         case "didAppear": handleAppear()
@@ -385,7 +385,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             let event = args.first?.text ?? ""
             (name == "commitDone" ? commitDone : prepareCancel) { [weak self] answer in
                 if !event.isEmpty {
-                    _ = self?.loomView?.handle(event, [.bool(answer)])
+                    _ = self?.page?.handleTaking(event, [.bool(answer)])
                 }
             }
         default: break
@@ -403,15 +403,15 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     func attach(_ screen: LoomScreenController) {
         if options.embeddedInStory { screen.isEmbeddedPage = true }
         screen.onPublish = { [weak screen] command in
-            if let view = screen?.loomView, self.loomView !== view { self.attach(view) }
+            if let view = screen?.platformView, self.page !== view { self.attach(view) }
             self.perform(command)
         }
     }
 
-    func attach(_ view: LoomView) {
-        stateUpdater = { [weak view] value in _ = view?.handle("canvasChanged", [value]) }
+    func attach(_ view: any LoomPageView) {
+        stateUpdater = { [weak view] value in _ = view?.handleTaking("canvasChanged", [value]) }
 
-        self.loomView = view
+        page = view
         canvas.host = view
         attachWindow(view.window as? HandlerWindow)
         view.onWindowChange = { [weak self] change in
@@ -430,14 +430,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         if colorPickerOpen || eyedropperOpen {
             return true
         }
-        guard let loomView else { return false }
-        let chromeIds = ["top-bar", "tools-row", "text-settings-row", "color-row", "mode-row", "size-slider"]
-        for id in chromeIds {
-            if let element = loomView.element(id: id), loomView.rect(of: element).contains(point) {
-                return true
-            }
-        }
-        return false
+        return ["top-bar", "tools-row", "text-settings-row", "color-row", "mode-row", "size-slider"].contains { page?.pageRect(id: $0)?.contains(point) == true }
     }
 
     func attachWindow(_ window: HandlerWindow?) {
@@ -449,9 +442,9 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         func bind(_ keys: [KeyboardKey], modifiers: PlatformModifierFlags? = nil, shortcut: String, when canHandle: @escaping () -> Bool = { true }) {
             for key in keys {
                 window.set(key, modifiers, with: self, priority: .modal) { [weak self] _ in
-                    guard let self, self.currentWindow?.hasTextResponder != true, self.loomView?.isHiddenOrHasHiddenAncestor != true, canHandle() else { return .invokeNext }
-                    guard let loomView = self.loomView else { return .invoked }
-                    return loomView.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
+                    guard let self, self.currentWindow?.hasTextResponder != true, self.page?.isHiddenOrHasHiddenAncestor != true, canHandle() else { return .invokeNext }
+                    guard let page = self.page else { return .invoked }
+                    return page.handleTaking("windowShortcut", [.string(shortcut)]) ? .invoked : .invokeNext
                 }
             }
         }
@@ -470,7 +463,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private var currentWindow: HandlerWindow? {
-        attachedWindow ?? (canvas.window as? HandlerWindow) ?? (loomView?.window as? HandlerWindow) ?? context?.window
+        attachedWindow ?? (canvas.window as? HandlerWindow) ?? (page?.window as? HandlerWindow) ?? context?.window
     }
 
     func handleAppear() {
@@ -655,7 +648,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func notify(_ key: String) {
-        _ = loomView?.handle("notice", [.string(key)])
+        _ = page?.handleTaking("notice", [.string(key)])
     }
 
     private func send(_ command: EditImageCanvasCommand, _ value: Int) {
@@ -786,7 +779,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func stickerDropPosition(_ point: CGPoint) -> CGPoint? {
-        guard let local = canvas.localPoint(fromWindow: point), let view = loomView, !chromeClaimsHit(at: view.convert(point, from: nil)), state.page.frame.contains(local) else { return nil }
+        guard let local = canvas.localPoint(fromWindow: point), let view = page, !chromeClaimsHit(at: view.convert(point, from: nil)), state.page.frame.contains(local) else { return nil }
         return local
     }
 
@@ -865,7 +858,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func showStickers(anchorId: String) {
         finishTextEditing(commit: true)
-        guard let anchor = loomView?.popoverAnchor(id: anchorId) else { return }
+        guard let anchor = page?.popoverAnchor(id: anchorId) else { return }
         isStickerDragCancelled = false
         stickerPicker?.show(for: anchor, select: { [weak self] pick in
             self?.addSticker(pick.image, fileId: pick.fileId, animation: pick.animation)
@@ -897,17 +890,17 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func presentMenu(_ handler: String, data: Value, event: PlatformInputEvent, anchor: PlatformHost) {
-        guard let view = loomView else { return }
+        guard let view = page else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(nightAccentPalette)
         options.context = menuContext()
         view.withMenu(options) {
-            _ = view.handle(handler, [data])
+            _ = view.handleTaking(handler, [data])
         }
     }
 
     func openMenu(handler: String, anchorId: String) {
-        guard let anchor = loomView?.popoverAnchor(id: anchorId), let event = menuEvent(for: anchor) else { return }
+        guard let anchor = page?.popoverAnchor(id: anchorId), let event = menuEvent(for: anchor) else { return }
         presentMenu(handler, data: .null, event: event, anchor: anchor)
     }
 
@@ -983,7 +976,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func openStoryReactionPicker(_ id: Int64) {
-        guard options.embeddedInStory, let loomView, canvas.window != nil,
+        guard options.embeddedInStory, let page, canvas.window != nil,
               state.selectedEntityId == id, let entity = state.entity(id), let reaction = entity.storyReaction else { return }
         if reactionPickerEntityId == id, reactionPicker?.isShown == true {
             send(.nextStyle, id: id)
@@ -999,7 +992,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             self.replacePayload(id, .reaction(selected))
         }) else { return }
         reactionPickerEntityId = id
-        reactionPicker = LoomPopovers.show(picker, in: loomView, rect: { rect }, isStatic: true)
+        reactionPicker = LoomPopovers.show(picker, in: page, rect: { rect }, isStatic: true)
     }
 
     private func closeStoryReactionPicker() {
@@ -1009,7 +1002,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     func showEntityMenu(_ id: Int64, event: PlatformInputEvent) {
-        guard let entity = state.entity(id), let view = loomView else { return }
+        guard let entity = state.entity(id), let view = page else { return }
         var cutOut = false
         if canLiftSubjects, #available(macOS 14.0, *), case let .sticker(sticker) = entity.content, sticker.fileId == nil, !sticker.isCameraInset {
             TextRecognizing.prewarmSubjectLifting()

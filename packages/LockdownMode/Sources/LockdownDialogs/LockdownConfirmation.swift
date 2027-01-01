@@ -265,15 +265,16 @@ final class ConfirmationSlider {
     }
 
     private func prepareCaption(scale: CGFloat) {
-        guard captionScale != scale, let view = hostView(), let slider = sliderRect(in: view) else { return }
+        guard captionScale != scale, let caption else { return }
         captionScale = scale
-        view.element(id: "caption")?.forEachDescendant { element in
-            guard element.kind == .text,
-                  let label = LoomCoreTextBackend.Label.spans(element.style.spans, font: element.style.font, color: element.effectiveForeground, theme: view.theme) else { return }
-            let rect = view.rect(of: element)
-            let local = CGRect(x: rect.minX - slider.minX, y: slider.maxY - rect.maxY, width: rect.width, height: rect.height)
-            self.particleField.prepareCaption(label, rect: local, scale: scale)
-        }
+        particleField.prepareCaption(caption.label, rect: caption.rect, scale: scale)
+    }
+
+    var caption: (label: LoomCoreTextBackend.Label, rect: CGRect)? {
+        guard let view = hostView(), let slider = sliderRect(in: view), let text = view.elements(in: "caption", where: { $0.kind == .text }, limit: 1).first,
+              let rect = view.pageRect(id: text.style.id),
+              let label = LoomCoreTextBackend.Label.spans(text.style.spans, font: text.style.font, color: text.effectiveForeground, theme: view.theme) else { return nil }
+        return (label, CGRect(x: rect.minX - slider.minX, y: slider.maxY - rect.maxY, width: rect.width, height: rect.height))
     }
 
     var releaseCenter: CGPoint? {

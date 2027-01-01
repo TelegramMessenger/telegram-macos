@@ -51,7 +51,7 @@ test "paid and expiring labels share geometry with the burn artwork" {
     expect(pill.title[0].text == "Remove" && pill.detail[0].text == "50 fee")
     expect(pillTitleX() < pillStarX())
     expect(pillStarX() < pillDetailX())
-    expect(element("pill-burn-ink").frame.width == element("pill-body").frame.width)
+    expect(element("pill-burn").frame.width == element("pill-body").frame.width)
     set(fee: ["price": 50, "removeFee": true, "expires": true, "remaining": 59.2, "scale": 2])
     handle("change", args: ["fee"])
     expect(pill.kind == 2 && pill.remainingSeconds == 60)

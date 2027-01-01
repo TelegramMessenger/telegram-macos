@@ -119,24 +119,37 @@ public final class LoomPluginSurfaceView {
         guard let window = root.platformWindow else { return 0 }
         let band = root.convert(CGRect(x: content.frame.minX, y: content.frame.minY,
                                   width: content.frame.width, height: LoomPluginFloatingChrome.band), to: nil)
-        var edge: CGFloat = 0
-        for frame in window.titlebarButtonFrames where frame.intersects(band) {
-            edge = max(edge, root.convert(frame, from: nil).maxX - content.frame.minX)
-        }
-        return edge
+        return window.titlebarButtonFrames.filter(band.intersects).reduce(0) { max($0, root.convert($1, from: nil).maxX - content.frame.minX) }
     }
 
-    static func composerSlot(in view: LoomView) -> Element? {
-        var found: Element?
-        view.forEachDescendant { element in
-            if found == nil, element.kind == .image, element.style.image.hasPrefix(LoomPluginComposerSlot.prefix) { found = element }
+    private lazy var composerAncestors: [Int32: Set<Int32>] = {
+        let document = pluginView.runtime.document, nodes = document.nodes
+        let composers = nodes.indices.filter { index in
+            var source = nodes[index].kind == .image ? nodes[index].prop(.image) : nil
+            if case let .expr(code)? = source, case let .push(start)? = document.exprs[Int(code)].code.first { source = .constant(start) }
+            guard case let .constant(name)? = source else { return false }
+            return name.asString?.hasPrefix(LoomPluginComposerSlot.prefix) == true
         }
-        return found
+        return Dictionary(uniqueKeysWithValues: composers.map { composer in
+            var above = Set<Int32>(), pending = [Int32(composer)]
+            while let node = pending.popLast() {
+                pending += nodes.indices.lazy.filter { nodes[$0].children.contains(node) }.map(Int32.init).filter { above.insert($0).inserted }
+            }
+            return (Int32(composer), above)
+        })
+    }()
+
+    private func composerPlace() -> (element: Element, ancestors: [Element])? {
+        var latest: [Int32: Element] = [:]
+        let found = pluginView.elements(where: { [composerAncestors] element in
+            latest[element.node] = element
+            return composerAncestors[element.node] != nil
+        }, limit: 1).first
+        return found.map { ($0, composerAncestors[$0.node]!.compactMap { latest[$0] }) }
     }
 
-    static func problem(_ element: Element, frame: CGRect, in view: LoomView, slot: LoomPluginComposerSlot) -> LoomPluginComposerSlotProblem? {
-        var node: Element? = element
-        while let current = node {
+    private static func problem(_ element: Element, in ancestors: [Element], frame: CGRect, of view: LoomView, slot: LoomPluginComposerSlot) -> LoomPluginComposerSlotProblem? {
+        for current in [element] + ancestors {
             let style = current.style
             if style.hidden { return .hidden }
             if current !== element, style.opacity < 1 { return .transparent }
@@ -146,26 +159,24 @@ public final class LoomPluginSurfaceView {
                 if current.kind.isScroll || current.kind == .list || current.kind == .hlist || current.isLazy { return .scrolled }
                 if style.clip, !view.absoluteFrame(current).insetBy(dx: -0.5, dy: -0.5).contains(frame) { return .clipped }
             }
-            node = current.parent
         }
         guard frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0 else { return .hidden }
         guard view.bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame) else { return .clipped }
         let minimum = slot.minimumSize
-        guard frame.width >= minimum.width, frame.height >= minimum.height else { return .tooSmall }
-        return nil
+        return frame.width < minimum.width || frame.height < minimum.height ? .tooSmall : nil
     }
 
     func syncEmbeddedComposer() {
         guard let composer else { return }
         defer { if !laying { session.composerLayoutChanged() } }
-        guard let element = Self.composerSlot(in: pluginView), let slot = LoomPluginComposerSlot.parse(element.style.image) else {
+        guard !composerAncestors.isEmpty, let (element, ancestors) = composerPlace(), let slot = LoomPluginComposerSlot.parse(element.style.image) else {
             sampledSlot = nil
-            composer.updateSlot(nil, frame: .zero, problem: nil, colors: nil)
+            composer.updateSlot(composerAncestors.isEmpty ? nil : composer.slot ?? LoomPluginComposerSlot(), frame: .zero, problem: composerAncestors.isEmpty ? nil : .hidden, colors: nil)
             composerHost.isHidden = true
             return
         }
         let frame = pluginView.absoluteFrame(element)
-        let problem = Self.problem(element, frame: frame, in: pluginView, slot: slot)
+        let problem = Self.problem(element, in: ancestors, frame: frame, of: pluginView, slot: slot)
         var colors: LoomPluginComposerColors?
         if slot.style == .plain, problem == nil {
             let now = ProcessInfo.processInfo.systemUptime
@@ -208,10 +219,7 @@ public final class LoomPluginSurfaceView {
         return pluginView.handleTaking("key", [.string(name), LoomModifierFlags(rawValue: event.modifiers.rawValue).names])
     }
 
-    private static func hasFocus(_ view: LoomView) -> Bool {
-        guard let host = view.platformHost else { return false }
-        return host.hostWindow?.hasFocus(in: host) == true
-    }
+    private static func hasFocus(_ view: LoomView) -> Bool { view.platformHost.map { $0.hostWindow?.hasFocus(in: $0) == true } ?? false }
 
     public func takeTyping() -> Bool {
         guard let window = root.window else { return false }

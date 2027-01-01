@@ -609,6 +609,7 @@ impl<'a> Reader<'a> {
                             continue;
                         }
                         Command::NoNumber => continue,
+                        Command::AllowBreak if !self.keeps_spaces => continue,
                         Command::Middle => {
                             if until != Until::End || self.depth != self.inner_depth {
                                 return Err(error(ErrorCode::MissingLeft, "Missing matching \\left"));

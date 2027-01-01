@@ -11,8 +11,8 @@ public struct LoomSearchBandStyle {
     public init(background: PlatformColor?, text: PlatformColor?, ink: PlatformColor?) { (self.background, self.text, self.ink) = (background, text, ink) }
 }
 final class LoomSearchBand {
-    private let screen: LoomEmbeddedScreen
-    var view: LoomView { screen.view }
+    let screen: LoomEmbeddedScreen
+    var view: any LoomPageView { screen.platformView }
     var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
     var input: LoomFocusTarget? { view.textInputResponder(id: "editor") }
     var onCancel: (() -> Void)?
@@ -21,7 +21,7 @@ final class LoomSearchBand {
     init?(environment: LoomUIEnvironment) {
         guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero) else { return nil }
         self.screen = screen
-        screen.view.clipsContent(false)
+        view.clipsContent(false)
         screen.onEvent = { [weak self] event, values in
             switch event {
             case "cancel": self?.onCancel?()
@@ -32,15 +32,15 @@ final class LoomSearchBand {
     }
     func applyTheme(_ style: LoomSearchBandStyle? = nil) {
         func hex(_ color: PlatformColor?) -> Value { .string(color.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? "") }
-        view.set("embedded", .bool(style != nil))
-        view.set("fill", hex(style?.background))
-        view.set("words", hex(style?.text))
-        view.set("ink", hex(style?.ink))
+        screen.set("embedded", .bool(style != nil))
+        screen.set("fill", hex(style?.background))
+        screen.set("words", hex(style?.text))
+        screen.set("ink", hex(style?.ink))
         view.updateNow()
     }
     func focus() {
         view.updateNow()
-        _ = view.focusField(id: "editor")
+        _ = view.focusField(id: "editor", selectAll: false)
     }
 }
 final class LoomPasteHandlerNode {
@@ -113,7 +113,7 @@ extension LoomScreenController {
         insetSectionsForSearch(shown, animated: animated)
         if shown { search.view.isHidden = false }
         layoutSearchBand()
-        search.view.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
+        search.screen.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
         if shown {
             search.focus()
         } else {
@@ -126,7 +126,7 @@ extension LoomScreenController {
         searchBand = band
         layoutSearchBand()
         band.applyTheme(contentSectionsBar?.searchBandStyle)
-        band.view.set("loading", .bool(searchIsLoading))
+        band.screen.set("loading", .bool(searchIsLoading))
         band.view.isHidden = true
         band.onQuery = { [weak self] query in if self?.searchShown == true { self?.reportQuery(query) } }
         band.onCancel = { [weak self] in

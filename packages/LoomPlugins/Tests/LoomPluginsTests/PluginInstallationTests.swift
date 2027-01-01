@@ -383,7 +383,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         interface.openPluginTestModals()
         interface.confirmAction(heading: "Uninstall Fixture?", detail: "", primary: "Uninstall") { answers.append($0) }
         let view = try XCTUnwrap(interface.interaction?.view as? LoomView)
-        view.updateNow()
+        view.handle("appear"); view.updateNow()
         XCTAssertNil(view.element(id: "accept"), "the confirmation is the modal's pinned button")
         XCTAssertEqual(view.runtime.document.meta["button"]?.asString, "Plugins.Confirm")
         XCTAssertEqual(view.runtime.value(of: "button"), .record(["title": .string("Uninstall"), "destructive": .bool(false)]))

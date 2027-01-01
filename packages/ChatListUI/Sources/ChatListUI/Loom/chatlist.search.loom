@@ -490,7 +490,7 @@ component Popular(row) {
                 }.frame(width: 66, height: row.height - 10).margin(leading: -4, trailing: 4).pressOpacity(1)
                     .onTap { emit("popular", row.id, row.token, tile.id) }
                     .onMenu { emit("popularMenu", row.id, row.token, tile.id) }.accessibility(title, role: "button")
-            }
+            }.rowHeight(70)
         }.padding(leading: 5, top: 10)
     }.fillWidth().frame(height: row.height).id(row.id)
 }
@@ -639,7 +639,7 @@ ScrollView {
             } else {
                 SearchContent(content, selected == row.id, highlighted == row.id)
             }
-        }
+        }.rowHeight(contains(["loading", "empty", "approve"], row.kind) ? nil : row.height)
     }
     }
 }.fillWidth().fillHeight()

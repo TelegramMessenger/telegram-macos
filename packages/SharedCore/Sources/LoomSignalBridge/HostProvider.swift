@@ -8,7 +8,7 @@ public protocol HostProvider: AnyObject {
     func popupPanel(_ rect: CGRect, holding owner: AnyObject?) -> PlatformWindow
     func overlayWindow(over host: HandlerWindow, margin: CGFloat) -> OverlayWindow?
     func documentWindow(name: String, title: String, size: CGSize, minimum: CGSize) -> DocumentWindow
-    func dialogWindow(_ content: LoomView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow
+    func dialogWindow(_ content: any LoomPageView, title: String, background: PlatformColor, isDark: Bool) -> DialogWindow
     func pickerWindow(_ content: LoomScreenHost, name: String, size: CGSize) -> HandlerWindow
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow

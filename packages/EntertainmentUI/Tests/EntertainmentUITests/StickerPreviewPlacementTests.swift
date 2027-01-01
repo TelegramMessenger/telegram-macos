@@ -23,6 +23,17 @@ final class StickerPreviewPlacementTests: XCTestCase {
         XCTAssertEqual(QuickPreviewPlayback.scaleSource(of: QuickPreviewAnchor(view: sticker), in: content), CGRect(x: 50, y: 200, width: 40, height: 30))
     }
 
+    func testAHeldStickerIsFoundUnderThePointer() throws {
+        let cells = ["1", "2"].map { name in
+            Node(kind: .media, props: [Prop(.image, .constant(.string("gif" + name))), Prop(.id, .constant(.string("cell.saved." + name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
+        }
+        let page = LoomView(document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), frame: NSRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        page.updateNow()
+        let rect = try XCTUnwrap(page.pageRect(id: "cell.saved.2")), point = page.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        XCTAssertEqual(PickerPressPreview(view: page, picker: .gif) { _ in nil }.media(at: point), "gif2")
+        XCTAssertEqual(PickerPressPreview(view: page, picker: .grid) { _ in nil }.media(at: point), "stickerPanel:c:saved:2")
+    }
+
     func testTheRuleIsTheSameForARectangleInsideTheSticker() {
         let content = view(NSRect(x: 0, y: 0, width: 400, height: 300))
         let sticker = view(content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))

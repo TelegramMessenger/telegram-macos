@@ -110,7 +110,7 @@ public final class TelegramStart {
                 warn("The local data in \(folder.url.path) can't be reset")
                 resume()
             }
-            if let content = recovery?.content {
+            if let content = recovery?.content.platformView {
                 let bounds = window.root.bounds
                 content.frame = CGRect(x: (bounds.width - content.frame.width) / 2, y: 0, width: content.frame.width, height: bounds.height)
                 content.autoresizingMask = [.height, .minXMargin, .maxXMargin]

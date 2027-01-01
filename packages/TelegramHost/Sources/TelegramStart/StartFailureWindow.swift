@@ -30,7 +30,7 @@ public final class StartFailureWindow {
         let buttons = (failure.canTryAgain ? ["AppDelegate.TryAgain"] : []) + ["AppDelegate.Quit"], retries = failure.canTryAgain
         screen = AlertsLoomScreens.startup(title: failure.title, info: failure.info, buttons: buttons.map { _NSLocalizedString($0) }, theme: theme, environment: environment, frame: CGRect(x: 0, y: 0, width: 350, height: size.height))
         window.root.backgroundColor = environment.context.theme.colors["background"] ?? theme.colors.background.cgColor
-        if let view = screen?.view {
+        if let view = screen?.platformView {
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
             view.onUpdate = { [weak self] _ in self?.center() }
             window.root.addSubview(view)
@@ -47,7 +47,7 @@ public final class StartFailureWindow {
     }
 
     private func center() {
-        guard let view = screen?.view, let content = view.firstScroll()?.contentSize.height, content > 0 else { return }
+        guard let view = screen?.platformView, let content = view.pageScroll?.contentSize.height, content > 0 else { return }
         let room = window.root.bounds.size, size = CGSize(width: view.frame.width, height: min(content, room.height))
         let frame = CGRect(origin: CGPoint(x: ((room.width - size.width) / 2).rounded(), y: ((room.height - size.height) / 2).rounded()), size: size)
         if view.frame != frame { view.frame = frame }

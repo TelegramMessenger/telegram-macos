@@ -218,7 +218,7 @@ final class EditImageCanvasArea {
     private let stage = EditImageCanvasStage()
     private let captions = LoomHostedArtwork(playsMedia: false)
     private var surface: LoomLayerHost?
-    weak var host: LoomView?
+    weak var host: (any LoomPageView)?
     private(set) var size = CGSize.zero
     private var publishedSize: CGSize = .zero
     private var caption: LoomLayerHost?
@@ -247,10 +247,7 @@ final class EditImageCanvasArea {
 
     var window: LoomHostWindow? { host?.window }
 
-    private var hostRect: CGRect? {
-        guard let host, let element = host.element(id: "canvas-area") else { return nil }
-        return host.rect(of: element)
-    }
+    private var hostRect: CGRect? { host?.pageRect(id: "canvas-area") }
 
     func hostRect(_ rect: CGRect) -> CGRect {
         rect.offsetBy(dx: hostRect?.minX ?? 0, dy: hostRect?.minY ?? 0)

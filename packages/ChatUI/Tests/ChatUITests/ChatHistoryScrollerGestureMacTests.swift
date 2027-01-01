@@ -17,6 +17,7 @@ extension ChatHistoryScrollerGestureTests {
 
         let drag = try event(.mouseDragged, point: CGPoint(x: 130, y: 120), in: view)
         XCTAssertTrue(gesture.handle(drag, scroller: nil) { XCTFail("A drag cannot start another gesture") })
+        view.updateNow()
         XCTAssertLessThan(scroll.scrollOffset.y, startOffset)
 
         let up = try event(.mouseUp, point: CGPoint(x: 130, y: 120), in: view)

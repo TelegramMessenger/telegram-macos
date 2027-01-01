@@ -23,11 +23,10 @@ final class StorySourceLifetime {
 
 enum StoryTiles {
     static func transitionSlot(_ screen: LoomScreenController?, _ peerId: EnginePeer.Id, _ storyId: Int32) -> ObjectIdentifier? {
-        guard let view = screen?.loomView else { return nil }
+        guard let view = screen?.platformView else { return nil }
         let id = key(peerId, storyId)
-        if let source = view.interactionView(id: id), source.visibleFraction >= 0.5 { return ObjectIdentifier(source) }
-        _ = view.reveal(id: id, animated: false, flash: false)
-        return view.interactionView(id: id).map(ObjectIdentifier.init)
+        if let tile = view.pageRect(id: id), tile.intersection(view.visibleRect).height < tile.height / 2 { _ = view.reveal(id: id, animated: false, flash: false) }
+        return view.popoverAnchor(id: id).map(ObjectIdentifier.init)
     }
 
     static func key(_ peerId: EnginePeer.Id, _ storyId: Int32) -> String {

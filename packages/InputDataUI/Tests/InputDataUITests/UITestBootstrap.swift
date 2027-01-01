@@ -26,6 +26,14 @@ import ThemeTestSupport
 import UITestSupport
 import XCTest
 
+extension LoomUIContext {
+    #if os(macOS)
+    var onLoomView: Self { var context = self; context.platform.directPage = "off"; return context }
+    #else
+    var onLoomView: Self { self }
+    #endif
+}
+
 enum UITestBootstrap {
     private static let installed: Void = {
         #if os(macOS)
@@ -89,6 +97,21 @@ enum UITestBootstrap {
         #endif
         return window
     }
+}
+
+extension LoomPageView {
+    private var parts: [(text: String, press: () -> Bool)] {
+        updateNow()
+        #if os(macOS)
+        func nodes(_ children: [Any]?) -> [NSAccessibilityElement] { (children ?? []).compactMap { $0 as? NSAccessibilityElement }.flatMap { [$0] + nodes($0.accessibilityChildren()) } }
+        return nodes(accessibilityChildren()).map { node in (node.accessibilityValue() as? String ?? node.accessibilityLabel() ?? "", node.accessibilityPerformPress) }
+        #else
+        guard let view = self as? LoomView else { return [] }
+        return view.elements(where: { $0.kind == .text && !$0.style.text.isEmpty }).map { part in (part.style.text, { part.style.onTap.map { view.runtime.perform(action: $0, on: part) } != nil }) }
+        #endif
+    }
+    var shownTexts: [String] { parts.map(\.text) }
+    func press(_ text: String) -> Bool { parts.first { $0.text == text }?.press() == true }
 }
 
 extension XCTestCase {

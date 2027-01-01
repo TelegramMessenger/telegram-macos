@@ -525,9 +525,7 @@ public enum QrCard {
                     return QrStudioHostedLayer(root) { [weak self] size, scale, content in
                         guard let self else { return }
                         if self.pillEffects.layer.superlayer !== root { root.addSublayer(self.pillEffects.layer) }
-                        self.pillEffects.layout(size: size, scale: scale, content: content) {
-                            self.screen?.loomView?.artworkImage(source: "pill-burn-ink", scale: scale)
-                        }
+                        self.pillEffects.layout(size: size, scale: scale, content: content)
                     }
                 default: return nil
                 }
@@ -654,7 +652,7 @@ public enum QrCard {
         private func installTiltMonitor() {
             guard self.tiltMonitor == nil else { return }
             self.tiltMonitor = Platform.current.input.monitorLocal(mask: QrStudioPage.pointerEvents) { [weak self] event in
-                guard let self, let host: PlatformHost = self.screen?.loomView, let window = host.hostWindow, event.hostWindow === window else { return event }
+                guard let self, let host: PlatformHost = self.screen?.platformView, let window = host.hostWindow, event.hostWindow === window else { return event }
                 let point = host.point(event.locationInWindow, fromHost: nil), bounds = host.bounds
                 self.page.point(at: event.kind == .mouseExited ? nil : CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY), in: bounds.size)
                 return event
@@ -767,7 +765,7 @@ public enum QrCard {
         }
 
         private func resolvedWindow(_ window: PlatformWindow?) -> PlatformWindow {
-            window ?? self.screen?.loomView?.hostWindow ?? self.context.hostWindow
+            window ?? self.screen?.platformView?.hostWindow ?? self.context.hostWindow
         }
 
         private func shareImage(window: PlatformWindow?) {

@@ -1,4 +1,4 @@
-use super::{Input, MAX_PAGE, allowed, normalized, records};
+use super::{Input, MAX_PAGE, allowed, named_link_target, normalized, records};
 use crate::{Marks, escape};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -142,7 +142,7 @@ impl Reader<'_> {
                             item.html
                         )
                     }
-                    b'l' => item.html = linked(item.html, self.input.text()?),
+                    b'l' => item.html = linked(item.html, &named_link_target(self.input.text()?)),
                     b'L' => item.html = linked(item.html, &normalized(&item.text)),
                     b'a' => item.html = linked(item.html, &format!("mailto:{}", self.input.text()?)),
                     b'A' => item.html = linked(item.html, &format!("mailto:{}", item.text)),

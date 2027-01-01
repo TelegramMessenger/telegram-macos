@@ -30,6 +30,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
+- `\allowbreak` permits a line break in TeX. The renderer skips the hint without adding space or ending the current line. `compare.py` applies the same rule to the old Swift reader.
 - `\tag` stands two quads behind the formula. `\label`, `\nonumber` and `\notag` are read and draw nothing.
 - `\mathscr` with the letters of `\mathcal`, and signs of the font such as `\varGamma`, `\coloneq`, `\oiint` and `\mapsfrom`.
 - `\bold` selects the same upright bold letters and digits as `\mathbf`, as in KaTeX. `compare.py` adds the alias to the old Swift reference, and the recorded tests include vector formulas that used to be shown as source.

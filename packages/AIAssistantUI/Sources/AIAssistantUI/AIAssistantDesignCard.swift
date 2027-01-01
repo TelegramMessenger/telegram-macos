@@ -10,7 +10,11 @@ protocol AssistantEmbeddedCard: ChatEmbeddedCard {
     var heightLock: NSLock { get }
     var heights: [CGFloat: CGFloat] { get set }
     var fallbackHeight: CGFloat { get }
-    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen?
+    static var screenId: String { get }
+    var context: (any AccountContextProtocol)? { get }
+    var screen: LoomEmbeddedScreen? { get set }
+    var state: Value { get }
+    func receive(_ name: String, _ arguments: [Value])
 }
 
 extension AssistantEmbeddedCard {
@@ -30,6 +34,21 @@ extension AssistantEmbeddedCard {
         return height
     }
 
+    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen? {
+        if let screen { return screen }
+        guard Thread.isMainThread, let context, let environment = (context as? LoomUIContextProviding)?.loomUI,
+              let screen = LoomEmbeddedScreen(.bundled(id: Self.screenId, bundle: .module), environment: environment, account: context,
+                                              frame: CGRect(x: 0, y: 0, width: width, height: estimatedHeight(for: width)), state: ["card": state], prefetchImages: false) else { return nil }
+        screen.onEvent = { [weak self] in self?.receive($0, $1) }
+        self.screen = screen
+        return screen
+    }
+
+    func showState() {
+        screen?.set("card", state)
+        screen?.platformView.updateNow()
+    }
+
     func view(width: CGFloat) -> LoomView? {
         makeScreen(width: width)?.view
     }
@@ -43,8 +62,8 @@ final class AIAssistantDesignCard: AssistantEmbeddedCard {
     private(set) var design: AIAssistantRecord.Design
     private(set) var error = ""
     private(set) var revision = 0
-    private weak var context: (any AccountContextProtocol)?
-    private var screen: LoomEmbeddedScreen?
+    private(set) weak var context: (any AccountContextProtocol)?
+    var screen: LoomEmbeddedScreen?
     let heightLock = NSLock()
     var heights: [CGFloat: CGFloat] = [:]
     var fallbackHeight: CGFloat { design.request.isEmpty && design.summary.isEmpty ? 92 : 112 }
@@ -78,9 +97,7 @@ final class AIAssistantDesignCard: AssistantEmbeddedCard {
         heightLock.lock()
         heights.removeAll()
         heightLock.unlock()
-        guard let view = screen?.view else { return }
-        view.set("card", state)
-        view.updateNow()
+        showState()
     }
 
     func handleKey(_ name: String) -> Bool {
@@ -90,19 +107,8 @@ final class AIAssistantDesignCard: AssistantEmbeddedCard {
         return handled
     }
 
-    func makeScreen(width: CGFloat) -> LoomEmbeddedScreen? {
-        if let screen { return screen }
-        guard Thread.isMainThread, let context, let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = LoomEmbeddedScreen(.bundled(id: AIAssistantDesignCard.screenId, bundle: .module), environment: environment, account: context,
-                                              frame: CGRect(x: 0, y: 0, width: width, height: estimatedHeight(for: width)), state: ["card": state], prefetchImages: false) else {
-            return nil
-        }
-        screen.onEvent = { [weak self] name, arguments in
-            guard name == "action", let action = arguments.first?.asString else { return }
-            self?.onAction?(action)
-        }
-        self.screen = screen
-        return screen
+    func receive(_ name: String, _ arguments: [Value]) {
+        if name == "action", let action = arguments.first?.asString { onAction?(action) }
     }
 
     static func design(from change: LocalAgentLoomChange, title: String, summary: String) -> AIAssistantRecord.Design {

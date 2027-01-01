@@ -29,15 +29,16 @@ final class ConfirmationParticlesTests: XCTestCase {
             XCTAssertEqual(frame[0], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.reduced ? 1 : 0))
             XCTAssertEqual(frame[1 + index], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.emits))
             XCTAssertEqual((122..<242).filter { frame[$0] == ConfirmationParticleValue(time, 1, 0, 0) }, Array(step.restored))
-            XCTAssertTrue(frame.sprites.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.radius.isFinite && $0.alpha.isFinite && $0.shade.isFinite })
-            XCTAssertTrue(frame.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
-            XCTAssertEqual(frame.spriteBuffer.count, frame.sprites.count * 8)
-            for index in frame.sprites.indices {
-                XCTAssertEqual(frame.spriteBuffer[index * 8], frame.sprites[index].x)
-                XCTAssertEqual(frame.spriteBuffer[index * 8 + 1], frame.sprites[index].y)
-                XCTAssertEqual(frame.spriteBuffer[index * 8 + 2], frame.sprites[index].radius)
-                XCTAssertEqual(frame.spriteBuffer[index * 8 + 3], frame.sprites[index].alpha)
-                XCTAssertEqual(frame.spriteBuffer[index * 8 + 4], frame.sprites[index].shade)
+            let sprites = frame.sprites, buffer = frame.spriteBuffer
+            XCTAssertTrue(sprites.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.radius.isFinite && $0.alpha.isFinite && $0.shade.isFinite })
+            XCTAssertTrue(sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
+            XCTAssertEqual(buffer.count, sprites.count * 8)
+            for index in sprites.indices {
+                XCTAssertEqual(buffer[index * 8], sprites[index].x)
+                XCTAssertEqual(buffer[index * 8 + 1], sprites[index].y)
+                XCTAssertEqual(buffer[index * 8 + 2], sprites[index].radius)
+                XCTAssertEqual(buffer[index * 8 + 3], sprites[index].alpha)
+                XCTAssertEqual(buffer[index * 8 + 4], sprites[index].shade)
             }
         }
 

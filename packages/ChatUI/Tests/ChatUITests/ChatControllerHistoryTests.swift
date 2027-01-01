@@ -969,11 +969,11 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testSearchLandsOnATopicMessageMissingFromTheStoredHistory() throws {
-        let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
+        let elsewhere = try makeChat(), chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
         func id(_ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: forum.id, namespace: cloud, id: id) }
-        chat.seed([forum, boris], (1 ... 300).map { message($0, in: forum, from: boris, thread: 2) })
-        let missing = try XCTUnwrap(chat.write { $0.getMessage(id(40)) }), deleted = try XCTUnwrap(chat.write { $0.getMessage(id(60)) })
-        chat.delete(forum, [40])
+        elsewhere.seed([forum, boris], [message(40, in: forum, from: boris, thread: 2)])
+        chat.seed([forum, boris], (1 ... 300).filter { $0 != 40 }.map { message($0, in: forum, from: boris, thread: 2) })
+        let missing = try XCTUnwrap(elsewhere.write { $0.getMessage(id(40)) }), deleted = try XCTUnwrap(chat.write { $0.getMessage(id(60)) })
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: id(2))))
         chat.chat.genericView.searchInteractions.jump(EngineMessage(missing), nil)
         chat.assertReachesAndSettles("\(chat.shown)", within: 5) { chat.shown.contains(40) }

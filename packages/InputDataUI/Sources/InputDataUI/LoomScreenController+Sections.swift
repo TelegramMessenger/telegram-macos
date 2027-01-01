@@ -41,7 +41,7 @@ public final class LoomSectionsBar {
         self.content = content
         let frame = NSRect(x: 0, y: 0, width: 320, height: height)
         if let source {
-            screen = LoomEmbeddedScreen(source, environment: controller.environment, account: controller.account, frame: frame, libraries: libraries ?? ownLibraries(), images: images, mountsPlatformView: true)
+            screen = LoomEmbeddedScreen(source, environment: controller.environment, account: controller.account, frame: frame, libraries: libraries ?? ownLibraries(), images: images)
         }
         view.frame = frame
         view.passesThroughUnpainted = true

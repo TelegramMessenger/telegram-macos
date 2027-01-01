@@ -24,7 +24,7 @@ final class MainTabOrderTests: XCTestCase {
         }
         tabs.controller.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let shown = { (tabs.controller as? LoomScreenController)?.currentState["pages"]?.asList?.compactMap(\.asString) ?? [] }
-        let finish: (LoomScreenController) -> Void = { $0.set("data", .bool(true)); $0.loomView?.updateNow() }
+        let finish: (LoomScreenController) -> Void = { $0.set("data", .bool(true)); $0.platformView?.updateNow() }
         let key: (LoomScreenHost) -> String = MainTabBarModel.key
         tabs.select(index: 0)
         XCTAssertEqual(shown(), [key(first)])

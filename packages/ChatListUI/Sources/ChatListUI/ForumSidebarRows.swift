@@ -88,10 +88,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
                 }
                 screen.view.preferLayerBackedListRendering()
                 screen.view.pausesWhenInactive = true
-                screen.view.rowHeightHint = { _, row in
-                    if case let .record(fields) = row, let height = fields["directoryHeight"]?.asDouble { return CGFloat(height) }
-                    return CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)
-                }
                 screen.view.setScrollInsets(top: 0, bottom: bottomInset)
                 screen.onEvent = { [weak self] name, args in self?.handleLoomEvent(name, args) }
             }
@@ -124,13 +120,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
     private func searchResults() -> LoomEmbeddedScreen? {
         if let searchContainer { return searchContainer }
-        guard let provider = context as? LoomUIContextProviding else { return nil }
-        let container = LoomEmbeddedScreen(.bundled(id: "chatlist.search-tabs", bundle: .module),
-                                           environment: provider.loomUI, account: context, frame: screen?.view.bounds ?? .zero,
-                                           state: ["sidebar": .bool(true)], media: { [weak self] element, _ in
-            guard element.style.image == "chatlist.search.results", let controller = self?.searchController else { return nil }
-            return LoomHostedControl(controller.view, opacity: true)
-        }, mountsPlatformView: true)
+        let container = makePeerSearchTabs(context: context, frame: screen?.view.bounds ?? .zero, state: "sidebar") { [weak self] in
+            (self?.searchController).map { LoomHostedControl($0.view, opacity: true) }
+        }
         container?.onEvent = { [weak self] action, args in
             guard action == "selectIcon", let id = args.first?.asString, id.isEmpty || Int64(id) != nil else { return }
             self?.searchSession?.updateForumTopicIcon(Int64(id))

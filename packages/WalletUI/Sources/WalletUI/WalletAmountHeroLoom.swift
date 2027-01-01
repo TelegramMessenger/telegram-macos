@@ -76,8 +76,7 @@ final class WalletAmountHeroLoom {
     func takeTransferDiamond(beforeRelease: () -> Void = {}) -> DiamondFlight? {
         guard let diamond, let diamondId, let flight = DiamondFlight(diamond) else { return nil }
         beforeRelease()
-        let loomView = sequence(first: flight.view.parentHost, next: { $0?.parentHost }).compactMap { $0 as? LoomView }.first
-        _ = loomView?.releaseNativeControl(id: diamondId)
+        _ = sequence(first: flight.view.parentHost, next: { $0?.parentHost }).lazy.compactMap { $0 as? any LoomPageView }.first?.releaseNative(id: diamondId)
         return flight
     }
 }

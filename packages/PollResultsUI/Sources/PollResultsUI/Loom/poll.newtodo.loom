@@ -315,10 +315,12 @@ component TaskInput(task, number, movable) {
             HStack(spacing: 0) {
                 TextFieldFrame(focused: focusedField == task.id, placeholder: l10n("NewTodo.Input.Task.Placeholder"), filled: task.text != "", inline: true, rich: true) {
                     slot input(fill, hint) {
-                        RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "counter": task.enabled, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
-                            .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
-                            .onChange { emit("input", task.id, newValue.text ?? newValue, newValue.entities ?? task.entities) }
-                            .onTap { emit("submit", task.id) }
+                        CountedRichField(value: task.text, id: task.id, limit: data.taskTextLimit, counter: task.enabled, emoji: task.enabled && premium) {
+                            RichFieldInput(placeholder: hint, value: task.text, options: ["entities": task.entities, "transforms": false, "emoji": task.enabled && premium], limit: data.taskTextLimit, id: task.id, fill: fill).fillWidth()
+                                .disabled(!task.enabled).opacity(task.enabled ? 1 : 0.5)
+                                .onChange { emit("input", task.id, newValue.text ?? newValue, newValue.entities ?? task.entities) }
+                                .onTap { emit("submit", task.id) }
+                        }
                     }
                 }
             }.padding(leading: rowInset + (movable ? 30 : 0), top: 12, bottom: 12, trailing: trail).fillWidth()

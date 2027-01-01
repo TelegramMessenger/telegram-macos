@@ -226,8 +226,7 @@ extension ChatHistoryMediaModeTests {
     func testPaidMessagesPanelFollowsTheOpenDirectMessagesTopic() throws {
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let window = UITestBootstrap.window(size: bounds.size)
-        context.playbackWindow = window
-        defer { context.playbackWindow = nil; window.close() }
+        context.playbackWindow = window; defer { context.playbackWindow = nil; window.close() }
         let channelId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(30))
         let channel = makeChatTestChannel(id: channelId, title: "Direct", info: .group(.init(flags: [])), flags: [.isMonoforum])
         let interaction = ChatInteraction(chatLocation: .peer(channelId), context: context, mode: .history)
@@ -235,8 +234,7 @@ extension ChatHistoryMediaModeTests {
         func open(_ id: Int64, _ name: String, stars: Int64) throws -> LoomRecord {
             let payer = EnginePeer(user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name: name))
             interaction.update { $0.updatingHeader {
-                $0.peer = channel
-                $0.mainPeer = channel
+                ($0.peer, $0.mainPeer) = (channel, channel)
                 $0.monoforumState = .vertical
                 $0.removePaidMessageFeeData = .init(peer: payer, amount: StarsAmount(value: stars, nanos: 0))
             } }
@@ -256,7 +254,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(panel["peerTitle"]?.asString, name)
             XCTAssertEqual(panel["amount"]?.asFiniteDouble, Double(stars))
         }
-        window.contentView?.addSubview(chat.view)
+        window.contentView?.addSubview(chat.view); chat.updateLayout()
         let away = NSPoint(x: -999, y: -999)
         func placesAgain(_ change: () -> Void) -> Bool {
             change()
@@ -266,6 +264,7 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertFalse(placesAgain {}, "A header update that changes nothing placed the chat again")
         XCTAssertTrue(placesAgain { interaction.update { $0.updatingHeader { $0.removePaidMessageFeeData = nil } } }, "pinned panel")
-        XCTAssertTrue(placesAgain { interaction.update { $0.updatedHistory(count: 1, keyboard: nil) } }, "history arrived")
+        XCTAssertFalse(placesAgain { interaction.update { $0.updatedHistory(count: 1, keyboard: nil) } }, "history that arrives only refreshes the header")
+        XCTAssertFalse(chat.bubblesView.awaitsLayout)
     }
 }

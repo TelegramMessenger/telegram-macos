@@ -12,7 +12,7 @@ public final class ChatAgentGlow {
 
     var view: LoomView { screen.view }
 
-    public init?(host: LoomView, rect: NSRect, cornerRadius: CGFloat, environment: LoomUIEnvironment) {
+    public init?(host: LoomPlatformView, rect: NSRect, cornerRadius: CGFloat, environment: LoomUIEnvironment) {
         let facts = Value.record(LoomRecord([
             "w": .double(Double(rect.width)),
             "h": .double(Double(rect.height)),

@@ -32,7 +32,7 @@ enum StoryCreationSurface {
     struct Bundle {
         let key: String
         let page: StoryCreationSession
-        let publish: (Value, LoomView?) -> Void
+        let publish: (Value, (any LoomPageView)?) -> Void
         let libraries: LoomLibraries
         let media: LoomNativeControlFactory
         let layers: LoomHostedLayerFactory
@@ -265,7 +265,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
     deinit { resetCollagePlayback() }
 
     override func hostChanged() {
-        if let loom = attachedHost as? LoomView {
+        if let loom = attachedHost as? any LoomPageView {
             publishedCollageGuides = nil
             session?.attachHostView(loom)
         }
@@ -699,7 +699,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private weak var context: (any AccountContextProtocol)?
-    private weak var hostView: LoomView?
+    private weak var hostView: (any LoomPageView)?
     fileprivate let stageLayer = StoryCreationStageLayer()
     let captionView = InputEditingSession(size: .zero)
     let timeline = VideoTrimTimeline(id: "timeline")
@@ -1080,10 +1080,10 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     func send(_ event: String, _ values: [Value]) {
-        _ = hostView?.handle(event, values)
+        _ = hostView?.handleTaking(event, values)
     }
 
-    func attachHostView(_ view: LoomView) {
+    func attachHostView(_ view: any LoomPageView) {
         if hostView !== view {
             hostView = view
             syncViewportSize(view.bounds.size)
@@ -1166,22 +1166,22 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     func cameraMotion(_ event: String, _ arguments: [Value]) -> Value? {
-        guard let view = hostView, view.handle(event, arguments), let motion = view.value(of: "cameraMotion"), motion != .null else { return nil }
+        guard let view = hostView, view.handleTaking(event, arguments), let motion = LoomScreenController.owner(of: view)?.slotValue("cameraMotion"), motion != .null else { return nil }
         return motion
     }
 
     func publishDualInset(_ inset: Value) {
-        _ = hostView?.handle("dualInset", [inset])
+        _ = hostView?.handleTaking("dualInset", [inset])
     }
 
     func publishCollageGuides(_ guides: Value) {
         gestures?.handle("collageGuides", [guides])
-        _ = hostView?.handle("collageGuides", [guides])
+        _ = hostView?.handleTaking("collageGuides", [guides])
     }
 
     func publishInsetSelection(_ selection: Value) {
         gestures?.handle("insetSelection", [selection])
-        _ = hostView?.handle("insetSelection", [gestures?.value(of: "selection") ?? .null])
+        _ = hostView?.handleTaking("insetSelection", [gestures?.value(of: "selection") ?? .null])
     }
 
     func handlePlaybackKey(_ event: PlatformInputEvent) -> KeyHandlerResult {
@@ -1284,7 +1284,7 @@ final class StoryCreationSession: LoomPageBackend {
         dismissCaptionMentions()
         captionMention = mention
 
-        _ = hostView.handle("captionQuery", [.string(mention.query)])
+        _ = hostView.handleTaking("captionQuery", [.string(mention.query)])
     }
 
     func showCaptionMentions(_ args: [Value]) {
@@ -1382,12 +1382,12 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private func showAlert(_ kind: String) {
-        _ = hostView?.handle("alert", [.string(kind)])
+        _ = hostView?.handleTaking("alert", [.string(kind)])
     }
 
     private func showAlert(_ kind: String, then next: @escaping (Bool) -> Void) {
         afterAlert = next
-        if hostView?.handle("alertThen", [.string(kind)]) != true {
+        if hostView?.handleTaking("alertThen", [.string(kind)]) != true {
             afterAlert = nil
             next(false)
         }
@@ -1628,7 +1628,7 @@ final class StoryCreationSession: LoomPageBackend {
         motionImages[from] = startImage
         motionImages[to] = endImage
         previewHandoff = id
-        _ = hostView.handle("previewHandoff", [.bool(true), .record([
+        _ = hostView.handleTaking("previewHandoff", [.bool(true), .record([
             "id": .int(id), "from": .string(from), "to": .string(to),
             "sx": .double(Double(startRect.minX)), "sy": .double(Double(startRect.minY)), "sw": .double(Double(startRect.width)), "sh": .double(Double(startRect.height)),
             "ex": .double(Double(endRect.minX)), "ey": .double(Double(endRect.minY)), "ew": .double(Double(endRect.width)), "eh": .double(Double(endRect.height)),
@@ -1638,7 +1638,7 @@ final class StoryCreationSession: LoomPageBackend {
             self.previewHandoff = nil
             self.motionImages[from] = nil
             self.motionImages[to] = nil
-            _ = self.hostView?.handle("previewHandoff", [.bool(false)])
+            _ = self.hostView?.handleTaking("previewHandoff", [.bool(false)])
             completion()
         }
         return true
@@ -1651,7 +1651,7 @@ final class StoryCreationSession: LoomPageBackend {
         let name = "storyCreation:motion:veil:\(motionSerial)"
         motionImages = motionImages.filter { !$0.key.hasPrefix("storyCreation:motion:veil:") }
         motionImages[name] = blurred
-        _ = hostView.handle("previewReveal", [.string(name)])
+        _ = hostView.handleTaking("previewReveal", [.string(name)])
     }
 
     private func updateFilmstrip(_ source: Source) {
@@ -2418,7 +2418,7 @@ final class StoryCreationSession: LoomPageBackend {
         adjustments.enhance = value
         updatePreview()
         publishState()
-        _ = hostView?.handle("enhanceChanged")
+        _ = hostView?.handleTaking("enhanceChanged")
     }
 
     private func swipeEndEnhance() {
@@ -3379,7 +3379,7 @@ final class StoryCreationSession: LoomPageBackend {
         capturePending = true
         if collage == nil {
             stageLayer.finishDualCameraSwap(revealInset: false)
-            _ = hostView?.handle("shutterFlash", [])
+            _ = hostView?.handleTaking("shutterFlash", [])
         }
         if let secondaryCapture, dualReady {
             dualTake = StoryDualCameraTake(swapped: dualSwapped, corner: dualCorner, zoom: captureZoom)
@@ -3485,7 +3485,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private func keepDraft() {
-        guard !closing, !AppQuit.isAgreed, hostView?.runtime.value(of: "unsaved") == .bool(true) else { return }
+        guard !closing, !AppQuit.isAgreed, hostView.flatMap(LoomScreenController.owner)?.slotValue("unsaved") == .bool(true) else { return }
         if savingDraft {
             let saved = DispatchSemaphore(value: 0)
             renderQueue.async { saved.signal() }
@@ -3598,19 +3598,12 @@ extension StoryCreationSession {
         case "enhance":
             if let value = Double.loomArgument(args, 0) { swipeEnhance(value, first: Bool.loomArgument(args, 1) == true) }
         case "endEnhance": swipeEndEnhance()
-        default: hostView?.handle(name, args)
+        default: hostView?.handleTaking(name, args)
         }
     }
 
     private func isBlocked(at point: CGPoint) -> Bool {
-        guard let hostView else { return false }
-        return !hostView.elements(where: { element in
-            switch element.style.id {
-            case "adjustmentsPanel", "captionGlass", "toolsGlass", "batchNavigation", "blurGuideHit":
-                return hostView.rect(of: element).contains(point) && sequence(first: element, next: \.parent).allSatisfy { $0.style.opacity > 0 }
-            default: return false
-            }
-        }, limit: 1).isEmpty
+        hostView?.hitID(at: point) { ["adjustmentsPanel", "captionGlass", "toolsGlass", "batchNavigation", "blurGuideHit"].contains($0) } != nil
     }
 
     var gesturesBlocked: Bool {

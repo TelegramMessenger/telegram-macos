@@ -30,7 +30,7 @@ final class BirthdayFocusTests: XCTestCase {
         while !condition() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.005)) }
     }
 
-    private func open() throws -> (Window, LoomView) {
+    private func open() throws -> (Window, any LoomPageView) {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("account.profile") { _, _, update in
             update(["firstName": "Ada", "lastName": "Lovelace", "cachedProfile": ["about": "Writer"], "defaultAboutLimit": 70, "premiumAboutLimit": 140, "premium": false,
@@ -45,7 +45,7 @@ final class BirthdayFocusTests: XCTestCase {
         libraries.implementAction("account.setAvatarActive") { _, _ in }
         libraries.implementAction("account.disposeAvatar") { _, _ in }
         libraries.implementAction("account.pickBirthday") { [weak self] _, call in self?.picker = call }
-        libraries.implementAction("ui.focus") { args, call in _ = (call.origin as? LoomView)?.focusField(id: args[0].text) }
+        libraries.implementAction("ui.focus") { args, call in _ = (call.origin as? any LoomPageView)?.focusField(id: args[0].text, selectAll: false) }
         let environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.textField])
             context.makeNativeControl = { element, changed in element.kind == .textField ? LoomInputControl(element, changed: changed) : nil }
@@ -64,31 +64,30 @@ final class BirthdayFocusTests: XCTestCase {
         screen.viewDidAppear(false)
         self.window = window
         self.screen = screen
-        let view = try XCTUnwrap(screen.loomView)
-        spin { view.element(id: "birthday") != nil && view.element(id: "last_name") != nil }
+        let view = try XCTUnwrap(screen.platformView)
+        spin { view.pageRect(id: "birthday") != nil && view.pageRect(id: "last_name") != nil }
         view.updateNow()
         return (window, view)
     }
 
-    private func click(_ type: NSEvent.EventType, _ id: String, in view: LoomView, _ window: Window) throws {
-        let rect = view.rect(of: try XCTUnwrap(view.element(id: id)))
+    private func click(_ type: NSEvent.EventType, _ id: String, in view: any LoomPageView, _ window: Window) throws {
+        let rect = try XCTUnwrap(view.pageRect(id: id))
         let point = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
         let event = try XCTUnwrap(SettingsTestEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) as? SettingsTestEvent)
         event.target = window
         window.sendEvent(event)
     }
 
-    private func missed(_ view: LoomView, _ window: Window) -> String {
-        guard let row = view.element(id: "birthday") else { return "no birthday row" }
-        let rect = view.rect(of: row)
-        let hit = view.deepestElement(at: NSPoint(x: rect.midX, y: rect.midY), where: { !$0.style.id.isEmpty })?.style.id ?? "nothing"
-        return "the click opens the calendar; row \(rect), tappable \(row.style.onTap != nil), hit \(hit), view \(view.frame), window \(window.frame), visible \(window.isVisible)"
+    private func missed(_ view: any LoomPageView, _ window: Window) -> String {
+        guard let rect = view.pageRect(id: "birthday") else { return "no birthday row" }
+        let hit = view.interactiveRegion(at: NSPoint(x: rect.midX, y: rect.midY))?.id ?? "nothing"
+        return "the click opens the calendar; row \(rect), hit \(hit), view \(view.frame), window \(window.frame), visible \(window.isVisible)"
     }
 
-    private func focus(_ id: String, in view: LoomView, _ window: Window) throws {
-        XCTAssertTrue(view.focusField(id: id))
-        spin { view.runtime.value(of: "focused") == .string(id) }
-        XCTAssertEqual(view.runtime.value(of: "focused"), .string(id))
+    private func focus(_ id: String, in view: any LoomPageView, _ window: Window) throws {
+        XCTAssertTrue(view.focusField(id: id, selectAll: false))
+        spin { screen?.slotValue("focused") == .string(id) }
+        XCTAssertEqual(screen?.slotValue("focused"), .string(id))
         let editor = try XCTUnwrap(window.firstResponder as? NSTextInputClient)
         for command in ["moveToBeginningOfDocument:", "moveRight:", "moveRight:"] + Array(repeating: "moveRightAndModifySelection:", count: 3) { editor.doCommand(by: Selector((command))) }
         XCTAssertEqual(editor.selectedRange(), NSRange(location: 2, length: 3))
@@ -102,13 +101,13 @@ final class BirthdayFocusTests: XCTestCase {
             try click(.leftMouseDown, "birthday", in: view, window)
             if losesKeyboardOnPress {
                 _ = window.makeFirstResponder(nil)
-                spin { view.runtime.value(of: "focused") == .string("") }
+                spin { screen?.slotValue("focused") == .string("") }
             }
             try click(.leftMouseUp, "birthday", in: view, window)
             spin { picker != nil }
             let call = try XCTUnwrap(picker, missed(view, window))
             _ = window.makeFirstResponder(nil)
-            spin { view.runtime.value(of: "focused") == .string("") }
+            spin { screen?.slotValue("focused") == .string("") }
             XCTAssertNil(view.focusedFieldId)
             call.send("birthdayClosed", [.bool(false)])
             spin { view.focusedFieldId == "last_name" }
@@ -129,7 +128,7 @@ final class BirthdayFocusTests: XCTestCase {
             spin { picker != nil }
             let call = try XCTUnwrap(picker, missed(view, window))
             _ = window.makeFirstResponder(nil)
-            spin { view.runtime.value(of: "focused") == .string("") && view.runtime.value(of: "pressed") == .string("") }
+            spin { screen?.slotValue("focused") == .string("") && screen?.slotValue("pressed") == .string("") }
             call.send("birthdayClosed", [.bool(covered)])
             spin(0.1) { view.focusedFieldId != nil }
             XCTAssertNil(view.focusedFieldId)
