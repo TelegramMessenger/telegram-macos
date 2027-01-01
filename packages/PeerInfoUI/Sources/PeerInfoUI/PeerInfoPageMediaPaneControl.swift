@@ -15,6 +15,7 @@ final class PeerInfoPageMediaPaneControl: LoomSlotControl {
     private weak var paneItem: HostedRowItem?
 
     var nativeHost: LoomHost { paneScreen.view }
+    var drawsOutsideFrame: Bool { true }
 
     init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: CGSize) {
         block.profileBlockFrame = CGRect(origin: .zero, size: size)

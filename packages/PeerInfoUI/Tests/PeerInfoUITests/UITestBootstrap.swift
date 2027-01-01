@@ -16,7 +16,7 @@ import PlatformServices
 #if canImport(AppKit)
 typealias LoomHostedView = NSView
 extension NSView {
-    var clipsContent: Bool { get { layer?.masksToBounds == true || layer?.mask != nil } set { layer?.masksToBounds = newValue } }
+    var clipsContent: Bool { get { layer?.masksToBounds == true || layer?.mask.map { (($0 as? CAShapeLayer)?.path?.boundingBoxOfPath.minY ?? 0) >= 0 } == true } set { layer?.masksToBounds = newValue } }
 }
 let wheelNotch = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:))!
 #else
