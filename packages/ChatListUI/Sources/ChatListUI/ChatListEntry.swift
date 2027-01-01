@@ -233,7 +233,7 @@ struct ChatListRowActions {
 
 func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arguments: ChatListRowActions, initialSize: NSSize, groupId: EngineChatList.Group, listMode: PeerListMode) -> ChatListRow {
     switch entry.entry {
-    case let .chat(item, _, addition, filter, hideStatus, _, appearMode, hideContent, _, _, previewChat, assistantReply):
+    case let .chat(item, _, addition, filter, hideStatus, _, appearMode, hideContent, _, _, previewChat, _):
         var pinnedType: ChatListPinnedType = .some
         if let addition = addition {
             pinnedType = .ad(addition.item)
@@ -251,7 +251,7 @@ func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arg
             }
         }
 
-        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, mode: mode, messages: item.messages, index: entry.entry.index, readState: item.readCounters, draft: item.draft, pinnedType: pinnedType, renderedPeer: item.renderedPeer, forumTopicData: item.forumTopicData, forumTopicItems: item.topForumTopicItems, associatedGroupId: groupId, isMuted: item.isMuted, hasFailed: item.hasFailed, hasUnreadMentions: item.hasUnseenMentions, hasUnreadReactions: item.hasUnseenReactions, hasUnreadVotes: item.hasUnseenPollVotes, hasAssistantReply: assistantReply, filter: filter, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
+        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, mode: mode, messages: item.messages, index: entry.entry.index, readState: item.readCounters, pinnedType: pinnedType, renderedPeer: item.renderedPeer, associatedGroupId: groupId, isMuted: item.isMuted, hasFailed: item.hasFailed, hasUnreadMentions: item.hasUnseenMentions, filter: filter, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
 
     case let .group(_, item, animated, hideStatus, appearMode, hideContent, storyState):
         return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, pinnedType: .none, groupId: item.id, messages: item.topMessage.map { [$0] } ?? [], unreadCount: item.unreadCount, animateGroup: animated, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, storyState: storyState)

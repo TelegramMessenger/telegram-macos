@@ -96,12 +96,18 @@ enum ChatListLoomRows {
         let card: Bool
     }
 
+    static func plainItem(_ id: EngineChatList.Item.Id, messages: [EngineMessage], readState: EnginePeerReadCounters? = nil, thread: MessageHistoryThreadData? = nil, renderedPeer: EngineRenderedPeer) -> EngineChatList.Item {
+        let index = EngineChatListIndex(pinningIndex: nil, messageIndex: messages.first?.index ?? EngineMessage.Index.absoluteLowerBound())
+        return EngineChatList.Item(id: id, index: .chatList(index), messages: messages, readCounters: readState, isMuted: false, draft: nil, threadData: thread, renderedPeer: renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+    }
+
+    static func plainEntry(_ item: EngineChatList.Item, activities: [PeerListState.InputActivities.Activity] = [], appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
+        .chat(item, activities, nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+    }
+
     static func synthesized(_ entry: UIChatListEntry, messages: [EngineMessage]? = nil) -> (entry: UIChatListEntry, synthetic: Synthetic)? {
         func chat(_ peer: EnginePeer, _ preview: @autoclosure () -> [EngineMessage], readState: EnginePeerReadCounters?, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
-            let shown = messages ?? preview()
-            let index = EngineChatListIndex(pinningIndex: nil, messageIndex: shown.first?.index ?? EngineMessage.Index.absoluteLowerBound())
-            let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: shown, readCounters: readState, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peer: peer), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-            return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+            plainEntry(plainItem(.chatList(peer.id), messages: messages ?? preview(), readState: readState, renderedPeer: EngineRenderedPeer(peer: peer)), appearMode: appearMode, hideContent: hideContent)
         }
         switch entry {
         case let .aiAssistant(item):
