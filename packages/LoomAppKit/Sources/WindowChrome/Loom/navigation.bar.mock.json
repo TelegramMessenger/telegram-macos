@@ -33,6 +33,8 @@
     "barLeading": 0
   },
   "scenarios": {
+    "reduced": {"state": {"env.reduceTransparency": true, "blurEnabled": true}},
+    "reducedRTL": {"direction": "rtl", "state": {"env.reduceTransparency": true, "w": 320, "barW": 320}},
     "icons": {
       "state": {
         "bar": {
