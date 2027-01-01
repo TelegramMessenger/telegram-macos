@@ -220,6 +220,7 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
 
 #[rustfmt::skip]
 const ALIASES: &[(&str, &str)] = &[
+    ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
     ("lnot", "neg"), ("land", "wedge"), ("lor", "vee"), ("ne", "neq"), ("le", "leq"), ("ge", "geq"), ("lbrace", "{"),
     ("rbrace", "}"), ("Vert", "|"), ("gets", "leftarrow"), (":", ">"), ("to", "rightarrow"),
     ("iff", "Longleftrightarrow"), ("AA", "angstrom"), ("dots", "ldots"), ("dotsc", "ldots"), ("dotso", "ldots"),

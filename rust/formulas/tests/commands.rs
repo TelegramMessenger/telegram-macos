@@ -456,3 +456,16 @@ const NAMES: &str = "varGamma varDelta varTheta varLambda varXi varPi varSigma v
     lbrack rbrack lparen rparen oiint oiiint intop iddots adots blacktriangleleft blacktriangleright Colon dblcolon \
     eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless lesseqqgtr eqslantgtr eqslantless curlyeqprec \
     curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup doublecup ldotp";
+
+#[test]
+fn a_definition_has_no_relation_space_between_colon_and_equals() {
+    for latex in [r"f:=g", r"f\vcentcolon=g", r"f : = g", r"f=:g"] {
+        let reference = if latex == "f=:g" { r"f=\mkern-10mu:g" } else { r"f:\mkern-10mu=g" };
+        assert!(is_near(drawn(latex).width, drawn(reference).width), "{latex}");
+        assert_eq!(words(latex), words(reference));
+    }
+    assert_same(r"a\vcentcolon b", "a:b");
+    assert_same(r"a\ratio b", "a:b");
+    assert_same(r"a\coloncolon b", r"a\dblcolon b");
+    assert!(drawn(r"f:\,=g").width > drawn("f:=g").width);
+}
