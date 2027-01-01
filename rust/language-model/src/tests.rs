@@ -167,6 +167,19 @@ fn closing_quotes_and_brackets_stay_with_their_sentence() {
 }
 
 #[test]
+fn double_exclamation_and_question_marks_end_a_sentence() {
+    assert!(!hides_a_language("See you tomorrow at the station‼️ Давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow‼ ", "Давайте встретимся."],
+        &["See you tomorrow‼️ ", "Давайте встретимся⁉️ ", "Yes"],
+        &["See you tomorrow⁇ ", "Давайте встретимся⁈ ", "Yes⁉"],
+        &["See you tomorrow‼️", "Давайте встретимся."],
+        &["example.com‼️да"],
+        &["go!\u{fe0f}界"],
+    ]);
+}
+
+#[test]
 fn fast_tables_agree_with_unicode() {
     let fixture: std::collections::HashMap<_, _> = include_str!("../tests/classification.txt")
         .lines()
