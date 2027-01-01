@@ -32,13 +32,13 @@ on change(slot) {
             let available = map(agents, "id")
             let selected = filter(members, id => contains(available, id))
             members = reduce(addedAgents, selected, (picked, id) => count(picked) < maximum && contains(available, id) && !contains(picked, id) ? picked + [id] : picked)
+            addedAgents = []
         } else {
             loadError = assistantErrorText(error)
             if agents == nil {
                 agents = []
             }
         }
-        addedAgents = []
     }
 }
 
@@ -54,6 +54,11 @@ on toggleMember(id) {
 
 on open(id) {
     if id == "newAgent" && !saving { ai.openAgentCreator("agentCreated") }
+    if id == "retryAgents" && !saving && loadError != nil {
+        if count(agents) == 0 { agents = nil }
+        loadError = nil
+        agentRevision += 1
+    }
 }
 
 on agentCreated(id) {
@@ -117,6 +122,13 @@ FormPage(sections: [
                         }
                         Spacer()
                     }.onTap { emit("toggleMember", agent.id) }
+                    RowSeparator(inset: 38)
+                }
+                if loadError != nil {
+                    Row(id: "retryAgents", enabled: !saving) {
+                        RowTitle(text: l10n("Agent.PickerController.TryAgain"), color: "accent", enabled: !saving).lineLimit(1).padding(leading: 38)
+                        Spacer()
+                    }
                     RowSeparator(inset: 38)
                 }
                 Row(id: "newAgent", enabled: !saving) {

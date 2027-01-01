@@ -79,3 +79,31 @@ test "a group name of only spaces is not an unsaved change" {
     set(name: " Trip ")
     expect(hasDraft())
 }
+
+test "two quick taps on Try Again ask once" {
+    scenario("agents")
+    set(agentList: ["revision": 0, "items": nil, "error": ["kind": "unavailable"]])
+    handle("change", args: ["agentList"])
+    tap("retryAgents")
+    handle("open", args: ["retryAgents"])
+    expect(agentRevision == 1)
+    expect(loadError == nil)
+}
+
+test "an agent made before a failed load is selected once after the retries" {
+    scenario("agents")
+    handle("agentCreated", args: [4])
+    set(agentList: ["revision": 1, "items": nil, "error": ["kind": "unavailable"]])
+    handle("change", args: ["agentList"])
+    tap("retryAgents")
+    set(agentList: ["revision": 2, "items": nil, "error": ["kind": "unavailable"]])
+    handle("change", args: ["agentList"])
+    tap("retryAgents")
+    set(agentList: ["revision": 3, "items": [["id": 1, "name": "Researcher"], ["id": 2, "name": "Translator"], ["id": 4, "name": "Scout"]], "error": nil])
+    handle("change", args: ["agentList"])
+    expect(members == [2, 1, 4])
+    set(agentList: ["revision": 3, "items": [["id": 1, "name": "Researcher"], ["id": 2, "name": "Translator"], ["id": 4, "name": "Scout"]], "error": nil])
+    handle("change", args: ["agentList"])
+    expect(members == [2, 1, 4])
+    expect(addedAgents == [])
+}
