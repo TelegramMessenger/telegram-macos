@@ -211,3 +211,23 @@ test "A shortcut that is not set, Reset and Remove use the words the language al
     expect(element("reset:quick_search").text == "Zurücksetzen")
     expect(element("remove:show_settings").text == "Entfernen")
 }
+
+test "the focus ring of Reset has no outer space and the press area stays" {
+    set(stored: ["overrides": [["id": "quick_search", "key": "shift+cmd+F"]], "custom": [], "commands": []])
+    expect(element("reset:quick_search").frame.width == 31)
+    expect(element("reset:quick_search").frame.height == 14)
+    expect(element("reset.area:quick_search").frame.width == 10 && element("reset.area:quick_search").frame.height == 14)
+    expect(element("reset.area:quick_search").frame.x == element("reset:quick_search").frame.x + element("reset:quick_search").frame.width && element("reset.area:quick_search").frame.y == element("reset:quick_search").frame.y)
+    tap("reset.area:quick_search")
+    expectCall("app.setShortcuts", count: 1)
+    expect(recording == "")
+}
+
+test "the focus ring of Remove has no outer space and the press area stays" {
+    set(stored: ["overrides": [], "custom": [["command": "plugin.wave", "key": "cmd+J"]], "commands": []])
+    expect(element("remove.area:plugin.wave").frame.width == 10 && element("remove.area:plugin.wave").frame.height == 14)
+    expect(element("remove.area:plugin.wave").frame.x == element("remove:plugin.wave").frame.x + element("remove:plugin.wave").frame.width && element("remove.area:plugin.wave").frame.y == element("remove:plugin.wave").frame.y)
+    tap("remove.area:plugin.wave")
+    expectCall("app.setShortcuts", args: [[], []], count: 1)
+    expect(recordingCustom == "")
+}

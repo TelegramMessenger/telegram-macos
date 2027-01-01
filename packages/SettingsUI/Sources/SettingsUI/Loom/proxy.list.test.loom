@@ -300,3 +300,24 @@ test "the desktop layout shows a long address of a proxy to the end, too" {
     expect(element("reason:s3").frame.y + element("reason:s3").frame.height <= element("s3").frame.y + element("s3").frame.height)
     expect(element("s1").frame.height == 56)
 }
+
+test "the focus ring of the delete icon has no outer space and the press area stays" {
+    set(known: ["shortRowHeight": measureButtons ? 56 : 49, "saved": [
+        [...known.saved[0], "id": "s1", "host": "1.2.3.4", "active": false],
+        [...known.saved[0], "id": "s2", "host": "static.203.0.113.157.clients.hosting.example.static.203.0.113.157.clients.hosting.example", "active": false],
+        [...known.saved[0], "id": "s3", "address": "static.203.0.113.157.clients.hosting.example/static.203.0.113.157.clients.hosting.example", "active": false]
+    ], "active": nil])
+    set(measureButtons: false)
+    expect(element("delete.s1").frame.width == 17)
+    expect(element("delete.s1").frame.height == 17)
+    expect(element("delete.area.s1").frame.width == 27 && element("delete.area.s1").frame.height == 19)
+    expect(element("delete.area.s1").frame.x == element("delete.s1").frame.x - 10 && element("delete.area.s1").frame.y == element("delete.s1").frame.y - 2)
+    tap("delete.area.s1")
+    expectCall("ui.ask", count: 1)
+    expectCall("proxy.connect", count: 0)
+    expect(element("info.area.s1").frame.width == 17 && element("info.area.s1").frame.height == 19)
+    expect(element("info.area.s1").frame.x == element("info.s1").frame.x - 0 && element("info.area.s1").frame.y == element("info.s1").frame.y - 2)
+    tap("info.area.s1")
+    expectCall("proxy.edit", args: ["s1"], count: 1)
+    expectCall("proxy.connect", count: 0)
+}

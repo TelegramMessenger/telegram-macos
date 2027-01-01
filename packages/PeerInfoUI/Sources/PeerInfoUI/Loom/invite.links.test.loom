@@ -232,3 +232,7 @@ test "deleting a revoked link is a dangerous row of its menu" {
     handle("linkMenu", args: ["https://t.me/+Older"])
     expectCall("ui.menu", args: ["linkAction", [["id": ["url": "https://t.me/+Older", "action": "delete"], "title": "Delete", "icon": "menu_delete", "destructive": true]]], count: 1)
 }
+
+test "the focus ring of the link usage row has no outer space" {
+    expect(element("primaryUsage").frame.height == 30)
+}

@@ -109,7 +109,10 @@ component ReplyRow(r, avatar, editing) {
             Spacer().frame(minWidth: 0)
         }.padding(leading: editing ? 47 : 7, trailing: (editing ? 61 : 41) - (moreCount(r.total) > 0 ? 6 : 0)).fillWidth().fillHeight()
         if editing {
-            ImageButton(image: "icon.deleteItem").transition("fade").onTap { emit("remove", r.id) }.accessibility(l10n("VoiceOver.Common.Remove")).padding(leading: 20)
+            ZStack(alignment: .topLeading) {
+                HitArea(width: 37, height: 17).onTap { emit("remove", r.id) }.focusable(false).accessibility(role: "none").id("remove.area." + r.id)
+                ImageButton(image: "icon.deleteItem").onTap { emit("remove", r.id) }.accessibility(l10n("VoiceOver.Common.Remove")).margin(leading: 20).id("remove." + r.id)
+            }.transition("fade")
             HStack(spacing: 0) { Spacer(); ZStack { Icon(name: "icon.resort") }.frame(width: 24, height: 24).transition("fade") }.padding(trailing: 14).fillWidth()
         }
     }

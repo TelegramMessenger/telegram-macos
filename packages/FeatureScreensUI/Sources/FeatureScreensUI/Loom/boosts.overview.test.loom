@@ -170,3 +170,16 @@ test "no error follows a late success when the button was pressed again" {
     expectCall("ui.info", count: 1)
     expect(!applying)
 }
+
+test "the focus ring of the copy button has no outer space and the press area stays" {
+    set(facts: ["peer": ["id": "-1000042", "channelId": "42", "username": "design", "title": "Design Weekly", "compactTitle": "Design", "group": false, "creator": true],
+        "target": ["kind": "basic", "amount": 0], "infoOnly": true, "onlyFeatures": false, "linkPrefix": "https://t.me/", "colorLevels": []])
+    expect(boostLink() == "https://t.me/design?boost")
+    set(status: ["level": 2, "count": 7, "floor": 5, "next": 10, "boosted": false, "slots": []])
+    expect(element("copy").frame.width == 17)
+    expect(element("copy").frame.height == 17)
+    expect(element("copyArea").frame.width == 27 && element("copyArea").frame.height == 17)
+    expect(element("copyArea").frame.x == element("copy").frame.x - 0 && element("copyArea").frame.y == element("copy").frame.y - 0)
+    tap("copyArea")
+    expectCall("ui.copy", count: 1)
+}

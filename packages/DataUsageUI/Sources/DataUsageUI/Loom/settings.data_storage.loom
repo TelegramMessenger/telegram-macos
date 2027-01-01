@@ -242,9 +242,12 @@ SettingsPage(ready: loaded, sections: [
                 RowTitle(text: l10n(sourceTitles[r.id]), enabled: data.autoDownload)
                 Spacer()
                 HStack(spacing: 0) {
-                    RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload && savedSources != nil, controlled: true)
-                }.padding(leading: 12).frame(height: 39).id("toggle." + r.id).onTap { emit("toggleSource", r.id) }
-                    .accessibility(sourceSwitchName(r.id), role: "switch", value: data.autoDownload && sourceEnabled(r.id))
+                    HitArea(width: 12, height: 39).onTap { emit("toggleSource", r.id) }.focusable(false).accessibility(role: "none").id("toggle.area." + r.id)
+                    HStack(spacing: 0) {
+                        RowSwitch(on: data.autoDownload && sourceEnabled(r.id), enabled: data.autoDownload && savedSources != nil, controlled: true)
+                    }.frame(height: 39).id("toggle." + r.id).onTap { emit("toggleSource", r.id) }
+                        .accessibility(sourceSwitchName(r.id), role: "switch", value: data.autoDownload && sourceEnabled(r.id))
+                }
             }
         } else if r.kind == "category" && groupedDownloads {
             Row(id: r.id, enabled: r.enabled) {

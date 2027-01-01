@@ -338,11 +338,17 @@ component GiftLink() {
     Card(trailing: 0) {
         HStack(spacing: 0, alignment: .center) {
             Label(text: giftLink(data.gift), role: .text).padding(leading: 14, top: 12, bottom: 12, trailing: 45).fillWidth()
-            ImageButton(image: "icon.fastCopyLink").accessibility(l10n("VoiceOver.Common.Copy"), role: "button").padding(trailing: 10)
-                .id("copy").onTap {
+            ZStack(alignment: .topLeading) {
+                HitArea(width: 27, height: 17).onTap {
                     let full = giftFullLink(data.gift)
                     if full != nil { ui.copy(full, l10n("Share.Link.Copied")) }
-                }
+                }.focusable(false).accessibility(role: "none").id("copyArea")
+                ImageButton(image: "icon.fastCopyLink").accessibility(l10n("VoiceOver.Common.Copy"), role: "button").margin(trailing: 10)
+                    .id("copy").onTap {
+                        let full = giftFullLink(data.gift)
+                        if full != nil { ui.copy(full, l10n("Share.Link.Copied")) }
+                    }
+            }
         }.fillWidth()
     }
 }

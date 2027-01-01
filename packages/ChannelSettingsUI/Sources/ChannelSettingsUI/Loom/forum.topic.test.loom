@@ -454,3 +454,8 @@ test "closing the topic during the flight suppresses the landing effect" {
     expect(state("flight") == nil && state("previousIcon") == nil)
     expectCall("ui.request", args: [["landed", "88", 160, 120]], count: 0)
 }
+
+test "the focus ring of the color circle has no outer space" {
+    expect(element("nextColor").frame.width == 30)
+    expect(element("nextColor").frame.height == 30)
+}

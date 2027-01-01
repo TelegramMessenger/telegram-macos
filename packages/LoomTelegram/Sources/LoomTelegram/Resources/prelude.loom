@@ -986,7 +986,7 @@ component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor =
                     }
                     Text(usage).font(.body).color(usageColor).lineLimit(1)
                 }.offset(x: stack > 0 ? usageShift - stack - 5 : 0)
-            }.justify(.center).pixelCenter("round").padding(top: 12).frame(height: 42).fillWidth()
+            }.justify(.center).pixelCenter("round").frame(height: 30).fillWidth().margin(top: 12)
                 .id(id + "Usage").accessibility(usage).onTap { if url != nil { emit("linkUsage", url) } }
         }
     }.justify(.start).padding(leading: 14, top: 12, trailing: 14).frame(height: height).fillWidth().clip()

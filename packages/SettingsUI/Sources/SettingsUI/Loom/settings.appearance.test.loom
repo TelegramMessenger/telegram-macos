@@ -604,3 +604,10 @@ test "another theme can be chosen while one from the cloud is still loading and 
     advance(45000)
     expect(busy == "")
 }
+
+test "the focus ring of an accent swatch has no outer space" {
+    scenario("many")
+    scroll(300)
+    expect(element("swatch.a0").frame.width == 36)
+    expect(element("swatch.a0").frame.height == 36)
+}
