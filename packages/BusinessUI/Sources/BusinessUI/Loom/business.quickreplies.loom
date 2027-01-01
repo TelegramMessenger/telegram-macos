@@ -66,6 +66,7 @@ on openReply(shortcut) {
     if !editing && any(replies.items, r => r.id == shortcut) { navigate.quickReply(shortcut, shortcutId(shortcut)) }
 }
 on done() { setEditing(!editing) }
+on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pass() } }
 on menu(id, isReply) {
     if (isReply || id != "add") && any(replies.items, r => r.id == id) {
         ui.menu("rowAction", [

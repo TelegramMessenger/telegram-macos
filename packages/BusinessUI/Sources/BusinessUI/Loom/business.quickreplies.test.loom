@@ -214,3 +214,20 @@ test "the focus ring of the remove button has no outer space and the press area 
     expectCall("ui.ask", count: 1)
     expectCall("navigate.quickReply", count: 0)
 }
+
+test "Escape ends editing and the next Escape leaves the page" {
+    scenario("editing")
+    expect(editing)
+    handle("key", args: ["escape"])
+    expect(!editing && bar.title == "Navigation.Edit")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Return is left to the page while editing" {
+    scenario("editing")
+    handle("key", args: ["return"])
+    expect(editing)
+    expectCall("ui.pass", count: 1)
+}
