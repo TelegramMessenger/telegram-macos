@@ -292,6 +292,7 @@ struct Builder<'a> {
     sheet: Vec<u8>,
     has_blends: bool,
     prefix: &'a [u8],
+    xlink: Option<&'a [u8]>,
     open: Vec<u32>,
     text_depth: usize,
     pieces: usize,
@@ -308,6 +309,7 @@ impl<'a> Builder<'a> {
             sheet: Vec::new(),
             has_blends: false,
             prefix: b"",
+            xlink: None,
             open: Vec::new(),
             text_depth: 0,
             pieces: 0,
@@ -409,7 +411,15 @@ impl<'a> Visitor<'a> for Builder<'a> {
         let name = self.texts.place(name);
         self.add(kind, name);
         for attribute in attributes {
-            let known = Name::of(attribute.name);
+            if let Some(prefix) = attribute.name.strip_prefix(b"xmlns:")
+                && *attribute.decoded() == *b"http://www.w3.org/1999/xlink"
+            {
+                self.xlink = Some(prefix);
+            }
+        }
+        for attribute in attributes {
+            let is_link = self.xlink.is_some() && attribute.name.strip_suffix(b":href") == self.xlink;
+            let known = Name::of(attribute.name).or_else(|| is_link.then_some(Name::XlinkHref));
             if known.is_some_and(Name::is_only_a_style) {
                 continue;
             }
