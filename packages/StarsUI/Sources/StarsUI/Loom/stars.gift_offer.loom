@@ -15,8 +15,10 @@ import gifts
 import navigate
 import peers
 import text
+import time
 import ui
 
+import refusals from "telegram:refusals"
 import amounts from "telegram:amounts"
 import "./stars.amounts.loom"
 import timer from "telegram:timer"
@@ -180,8 +182,15 @@ on offerConfirmed() {
             canClose = false
             button = buttonFor(amount(amountText, currency))
             try {
-                await gifts.sendOffer(details.peerId, details.slug, offer)
-                ui.done()
+                let late = await race(gifts.sendOffer(details.peerId, details.slug, offer), time.sleep(refusals.saveReplyTimeout))
+                if late == true {
+                    sending = false
+                    canClose = true
+                    button = buttonFor(amount(amountText, currency))
+                    ui.info(refusals.refusal("timeout"))
+                } else {
+                    ui.done()
+                }
             } catch err {
                 sending = false
                 canClose = true
