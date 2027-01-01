@@ -1765,7 +1765,7 @@ Invariants:
 | `unreadAnchor` | Put the divider there and scroll to it. |
 | `applied` | Allow the next page. |
 
-Regression tests: `ChatHistoryMachineTests` (with 150 random sessions), `ChatControllerInputsTests`, `ChatHistoryPositionTests`.
+Regression tests: `ChatHistoryMachineTests` (with 150 random sessions), `ChatControllerInputsTests`, `ChatHistoryPositionTests` and the position suite in `rust/chat-position/tests`.
 
 ### Bugs
 
