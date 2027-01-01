@@ -41,10 +41,6 @@ public struct InstantPageButtonUIModel {
     }
 }
 
-func instantPageDisabledButtonText(_ text: RichText) -> RichText {
-    return .concat([text, .fixed(.plain(""))])
-}
-
 private func instantPageButtonHasDisabledMarker(_ text: RichText) -> Bool {
     guard case let .concat(items) = text, case .fixed(.plain(""))? = items.last else { return false }
     return true
