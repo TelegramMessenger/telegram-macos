@@ -183,7 +183,12 @@ impl<'a> Reading<'a> {
             "FN" => self.formatted_name = Some(value()),
             "ORG" => [self.contact.organization] = split_up(decoded()),
             "TITLE" => self.contact.job_title = trimmed_value(),
-            "BDAY" => self.contact.birthday = birthday(&value(), property),
+            "BDAY" => {
+                let date = birthday(&value(), property);
+                if date.is_some() || property.parameter("ALTID").is_none() {
+                    self.contact.birthday = date;
+                }
+            }
             "X-ABSHOWAS" => self.is_a_company = upper(&value()) == "COMPANY",
             "TEL" => {
                 let mut number = trimmed_value();
