@@ -6,6 +6,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import InputTextView
+import LocalAnimations
 import LoomApp; import LoomCore
 import LoomUI
 import InlineText
@@ -63,27 +64,32 @@ enum PeerInfoProfileTextRow {
 
     private static func username<Context: AccountContextProtocol>(_ size: NSSize, _ entry: PeerInfoEntry, _ usernames: [String], arguments: PeerInfoArguments<Context>, share: ((String) -> Void)?) -> TextAndLabelItem {
         let names = Value.list(usernames.map(Value.string))
-        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar), "prefix": .string(arguments.context.meUrlPrefix)])
+        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar),
+                                                           "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0), "prefix": .string(arguments.context.meUrlPrefix)])
         let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
         interactions.processURL = { link in
             guard let value = (link as? inAppLink)?.link else { return }
-            let action = PeerInfoRowPolicy.record("usernameAction", ["usernames": names, "link": .string(value)])
+            let action = PeerInfoRowPolicy.record("usernameAction", ["usernames": names, "link": .string(value), "share": .bool(share != nil),
+                                                                         "prefix": .string(arguments.context.meUrlPrefix)])
             if action["fragment"] == .bool(true), let username = action["username"]?.asString {
                 arguments.openFragment(.username(username, isMain: action["main"] == .bool(true)))
             } else {
-                arguments.copy(value)
+                arguments.copy(action["link"]?.asString ?? value)
             }
         }
         interactions.localizeLinkCopy = (LinkHooks.globalLinkExecutor() as TextViewInteractions).localizeLinkCopy
 
+        let shareItems = plan["shareTitle"]?.asString.flatMap { title in
+            share.map { share in [ContextMenuItem(title, handler: { share(link) }, itemImage: MenuAnimation.menu_share.rawValue)] }
+        } ?? []
         return TextAndLabelItem(size, stableId: entry.stableId.hashValue,
                                 label: plan["label"]?.asString ?? "", copyMenuText: plan["copyTitle"]?.asString ?? "",
                                 text: plan["text"]?.asString ?? "", context: arguments.context,
                                 viewType: entry.viewType, profileStyle: true, profileShowsCopyButton: plan["copyButton"] == .bool(true), detectLinks: true,
                                 isTextSelectable: plan["selectable"] == .bool(true),
                                 callback: share.map { share in { share(link) } }, selectFullWord: plan["selectWhole"] == .bool(true), _copyToClipboard: { arguments.copy(link) },
-                                linkInteractions: interactions, qrCode: { arguments.openQrStudio(from: $0) })
+                                linkInteractions: interactions, contextItems: shareItems, qrCode: { arguments.openQrStudio(from: $0) })
     }
 
     static func verification(_ size: NSSize, stableId: Int, value: PeerVerification?, fallback: @autoclosure () -> String,

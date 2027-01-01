@@ -35,8 +35,9 @@ func stackedField(r) = profileFieldLayout == 1 && r.profileStyle == true
 func fieldTitle(r) = r.field == "phone" && r.label == l10n("PeerInfo.Phone") ? l10n("ContactInfo.PhoneLabelMobile") : (r.label ?? "")
 func fieldCapitalized(title) = title == "" ? "" : upper(substring(title, 0, 1)) + substring(title, 1)
 func rowLabel(r) = stackedField(r) ? fieldCapitalized(fieldTitle(r)) : r.profileStyle == true ? casing.small(r.label ?? "", r.language) : (r.label ?? "")
-func answersPress(r) = r.acts != false || copyOnPress(r)
+func answersPress(r) = !copyOnText(r) && (r.acts != false || copyOnPress(r))
 func copyOnPress(r) = stackedField(r) && r.field == "phone" && r.copies == true
+func copyOnText(r) = stackedField(r) && r.field == "username" && r.acts == true
 func rowFieldName(r) = trim(rowLabel(r))
 func rowButton(r) = r.kind == "ownPhone" ? ["kind": "togglePhone", "w": 28, "h": 28] : r.button != nil ? ["kind": r.button, "w": r.buttonW, "h": r.buttonH]
     : copyOnPress(r) || !(r.gift || r.copies) ? ["kind": "", "w": 0, "h": 0] : ["kind": r.gift ? "gift" : "copy", "w": 24, "h": 24]
@@ -583,6 +584,11 @@ component InfoTextValue(r, data) {
             RichLabel(spans: r.spans, role: "row").selectable(selectable ? "all" : "")
                 .frame(width: r.textWidth, height: r.textHeight)
                 .accessibility(rowLabel(r), value: r.plain).id("value:" + r.id)
+        } else if copyOnText(r) && !selectable {
+            TintedRichLabel(spans: [["text": r.plain]], font: infoValueSize(r) > 0 ? infoValueSize(r) : "row", ink: r.valueTint ?? "link", strike: "legacy")
+                .lineLimit(1).frame(width: r.textWidth, height: r.textHeight)
+                .accessibility(rowLabel(r), role: "button", value: r.plain).id("value:" + r.id)
+                .onTap { emit("rowPress", r.index, "copy", profileRowCardKey(r, data)) }
         } else {
             TintedRichLabel(spans: r.spans, font: infoValueSize(r) > 0 ? infoValueSize(r) : "row", ink: r.valueTint ?? "text", strike: "legacy").selectable(selectable ? (r.selectAll ? "all" : true) : false)
                 .lineLimit(r.more ? 3 : 0).lineBreak(r.more ? "clip" : "tail")
@@ -592,10 +598,10 @@ component InfoTextValue(r, data) {
     }
 }
 
-component InfoRowButton(image, width, height, scale) {
+component InfoRowButton(image, width, height, scale, inset = 0) {
     IconButtonFrame(image: image) {
         Picture(name: image).frame(width: width, height: height)
-    }.spacing(0).frame(width: width, height: height).pressScale(scale).pressOpacity(1)
+    }.spacing(0).justify(.center).frame(width: width + inset * 2, height: height + inset * 2).pressScale(scale).pressOpacity(1)
 }
 
 component InfoTextRow(r, data) {
@@ -645,8 +651,9 @@ component InfoTextRow(r, data) {
                 }
             }
             if r.qr {
-                InfoRowButton(image: icon(data, "qr"), width: 24, height: 24, scale: 0.95)
-                    .margin(leading: qrX, top: r.qrY ?? round((r.height - 24) / 2)).id("qr:" + r.id)
+                let qrSkip = stackedField(r) ? 5 : 0
+                InfoRowButton(image: icon(data, "qr"), width: 24, height: 24, scale: 0.95, inset: qrSkip)
+                    .margin(leading: qrX - qrSkip, top: (r.qrY ?? round((r.height - 24) / 2)) - qrSkip).id("qr:" + r.id)
                     .accessibility(l10n("VoiceOver.Common.QRCode"))
                     .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
             }
