@@ -118,6 +118,45 @@ class ComparisonRecordingTests(unittest.TestCase):
                         self.assertEqual(queries.read_bytes(), main.__globals__["recorded"]().encode())
                         self.assertEqual(answers.read_bytes(), good)
 
+    def test_jpeg_reads_the_swift_photo_and_only_records_complete_replies(self):
+        path = ROOT / "rust/pdf/compare_jpeg.py"
+        with patch.object(sys, "path", [str(path.parent), *sys.path]), patch.dict(sys.modules):
+            for name in ("compare", "corpus", "reference"):
+                sys.modules.pop(name, None)
+            compare = runpy.run_path(str(path))["compare"]
+        with self.subTest("Swift fixture"):
+            samples = compare.__globals__["samples"](ROOT)
+            name, photo = next(samples)
+            self.assertEqual(name, "swift-photo")
+            self.assertTrue(photo.startswith(b"\xff\xd8\xff"))
+            self.assertEqual(next(samples)[0], "small")
+        cases = [("test", b"sample", None, 100, 0)] * 2
+        swift = b"1 0 0 -\n1 0 0 1 1 1 AQ==\n"
+        rust = b"1 0 0 -\n1 0 0 1 1 1 01\n"
+        for reference, actual, save in (
+            (swift.replace(b"\n", b"\r\n"), rust, True),
+            (swift[:-1], rust, False),
+            (swift, rust[:-1], False),
+            (swift[:-1], rust[:-1], False),
+            (swift.replace(b"\n", b"\r", 1), rust, False),
+            (swift, rust.splitlines(keepends=True)[0], False),
+        ):
+            with self.subTest(reference=reference, actual=actual), tempfile.TemporaryDirectory() as directory:
+                record = Path(directory) / "jpeg-swift.txt"
+                record.write_bytes(SENTINEL)
+                replies = [subprocess.CompletedProcess("", 0, out) for out in (actual, reference)]
+                with (
+                    patch.dict(compare.__globals__, RECORD=record, cases=lambda *_: cases),
+                    patch.object(subprocess, "run", side_effect=replies),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.nullcontext() if save else self.assertRaises(ValueError),
+                ):
+                    compare(Path("rust"), Path("swift"), True)
+                if save:
+                    self.assertTrue(record.read_text().startswith("2 "))
+                else:
+                    self.assertEqual(record.read_bytes(), SENTINEL)
+
     def test_jbig2_saves_only_complete_matching_replies(self):
         path = ROOT / "rust/pdf/compare_jbig2.py"
         with patch.object(sys, "path", [str(path.parent), *sys.path]), patch.dict(sys.modules):
@@ -128,6 +167,12 @@ class ComparisonRecordingTests(unittest.TestCase):
         failure = subprocess.CalledProcessError(1, "jbig2")
         for swift, rust, error in (
             (b"one#trace\ntwo\n", good, None),
+            (good, b"one\r\ntwo\r\n", None),
+            (good[:-1], good, SystemExit),
+            (good, good[:-1], SystemExit),
+            (good[:-1], good[:-1], SystemExit),
+            (good, b"one\rtwo\n", SystemExit),
+            (good, b"one\vtwo\n", SystemExit),
             (good, b"one\nother\n", SystemExit),
             (good, failure, subprocess.CalledProcessError),
             (good, b"one\n", SystemExit),
