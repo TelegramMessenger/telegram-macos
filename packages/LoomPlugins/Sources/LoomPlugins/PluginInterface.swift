@@ -314,25 +314,16 @@ public final class LoomPluginInterface {
         return badge
     }
 
-    private func surfaceRoot(_ record: LoomPluginRecord, title: String, size: CGSize, hasChrome: Bool, isModal: Bool, inset: CGFloat) -> LoomView {
-        Self.view("plugin.surface", theme: theme(), state: [
-            "surfaceHeight": .double(size.height),
-            "hasChrome": .bool(hasChrome),
-            "name": .string(record.manifest.name),
-            "modified": .bool(record.origin != nil),
-            "icon": .string(iconName(record)),
-            "title": .string(title),
-            "isModal": .bool(isModal),
-            "inset": .double(Double(inset))
-        ], size: size, localize: localize, images: settingsImages)
-    }
-
     private func buildSurface(_ item: LoomPluginContribution, session: LoomPluginSession, record: LoomPluginRecord,
                               size: CGSize, chromeInset: CGFloat,
                               leading: [LoomPluginChromeControl]) -> LoomPluginSurfaceView? {
         let ownsHeader = record.manifest.extensions.first(where: { $0.id == item.entryID })?.drawsOwnHeader == true
         let hasChrome = !item.point.opensAsPage && !ownsHeader
-        let root = surfaceRoot(record, title: item.title, size: size, hasChrome: hasChrome, isModal: item.point == .modal, inset: chromeInset)
+        let root = Self.view("plugin.surface", theme: theme(), state: [
+            "surfaceHeight": .double(size.height), "hasChrome": .bool(hasChrome), "name": .string(record.manifest.name),
+            "modified": .bool(record.origin != nil), "icon": .string(iconName(record)), "title": .string(item.title),
+            "isModal": .bool(item.point == .modal), "inset": .double(Double(chromeInset))
+        ], size: size, localize: localize, images: settingsImages)
         root.updateNow()
         guard let content = root.element(id: "surfaceContent"),
               let view = session.makeView(theme: theme(), locale: locale(), frame: CGRect(origin: .zero, size: root.rect(of: content).size)) else {
