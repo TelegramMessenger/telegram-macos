@@ -753,7 +753,7 @@ on primary() {
             stakingBusy = true
             payments.submitStake(isUnstaking(), data.amount, stakingAll)
         }
-    } else if !data.isResolvingSigningAccess {
+    } else if !data.isResolvingSigningAccess && !data.isSending {
         if belowMinimum(data.amount, data.minimumAmount ?? 0) { applyMinimum(data.minimumAmount) } else { payments.submitTransfer() }
     }
 }
