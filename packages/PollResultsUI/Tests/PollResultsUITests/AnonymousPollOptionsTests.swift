@@ -2,7 +2,7 @@ import XCTest
 import Foundation
 import TelegramCore
 import InputView
-import LoomCore
+import LoomApp
 @testable import PollResultsUI
 
 final class AnonymousPollOptionsTests: XCTestCase {

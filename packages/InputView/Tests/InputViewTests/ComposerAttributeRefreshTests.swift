@@ -4,7 +4,7 @@ import XCTest
 @testable import ChatInputText
 import Colors
 import PlatformServices
-import LoomCore
+import LoomApp
 
 class ComposerAttributeRefreshTests: XCTestCase {
     func testSendingAdjacentDatesKeepsBothTimestampsAcrossFormattingRuns() {

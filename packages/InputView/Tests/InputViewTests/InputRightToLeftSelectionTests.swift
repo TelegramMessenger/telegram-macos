@@ -3,7 +3,7 @@ import XCTest
 @testable import InputView
 @testable import ChatInputText
 import FoundationUtils
-import LoomCore
+import LoomApp
 import PlatformServices
 
 final class InputRightToLeftSelectionTests: ComposerEditorTestCase {
