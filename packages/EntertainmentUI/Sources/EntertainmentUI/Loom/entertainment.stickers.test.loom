@@ -19,6 +19,7 @@ test "pack moves retain the destination and direction" {
 }
 
 test "item fixtures 1" {
+    set(width: 350)
     expect(cellFitted(["id": "1"]) == ["h": 60, "w": 60])
     expect(cellFitted(["h": 512, "id": "2", "w": 512]) == ["h": 60, "w": 60])
     expect(cellFitted(["h": 256, "id": "3", "w": 512]) == ["h": 30, "w": 60])
@@ -168,6 +169,7 @@ test "installed sets retain pack order and move Premium items after regular stic
 }
 
 test "The sticker grid centres square and rectangular media in the same row" {
+    set(width: 350)
     set(canCreate: false, packs: ["installed": [["packId": "p", "title": "Mixed", "items": [
         ["id": "square", "w": 13, "h": 13, "premium": false],
         ["id": "wide", "w": 512, "h": 256, "premium": false],

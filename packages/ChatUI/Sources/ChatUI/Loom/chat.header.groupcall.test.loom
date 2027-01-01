@@ -41,6 +41,7 @@ test "an empty call offers to join" {
 
 test "one participant at a fractional width below the avatar threshold" {
     scenario("oneNarrow")
+    set(width: 299.5)
     expect(element("open").text == "Video Chat 1  participant")
     expect(!element("timer").exists)
     expect(element("join").frame.x == 244.5)

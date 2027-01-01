@@ -3,6 +3,7 @@ $(SRCROOT)/packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json
 $(SRCROOT)/skins/desktop-base/components/AlertActions.loom
 $(SRCROOT)/skins/desktop-base/components/AlertMessage.loom
 $(SRCROOT)/skins/desktop-base/components/AlertOptions.loom
+$(SRCROOT)/skins/desktop-base/components/AssistantActivity.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBackdrop.loom
 $(SRCROOT)/skins/desktop-base/components/AvatarBackground.loom
 $(SRCROOT)/skins/desktop-base/components/BoxPage.loom
