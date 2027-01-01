@@ -17,6 +17,8 @@ pub const EMOJI_FAST: u8 = 64;
 pub const SWAP_EMOJI: u8 = 128;
 
 const LOOK_BACK: usize = 20;
+// Reach of "@" and "#", in characters: usernames have up to 32, hashtags are often longer.
+const LONGEST_NAME: usize = 64;
 
 /// What is being typed; the ranges are UTF-8 byte ranges of the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,7 +73,11 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
     if is_only_emoji(&text[index..lower]) {
         return found(if index == 0 { SWAP_EMOJI | STICKERS } else { SWAP_EMOJI }, index..lower);
     }
-    for _ in 0..LOOK_BACK {
+    let mut fast = None;
+    for step in 0..=LONGEST_NAME {
+        if step == LOOK_BACK {
+            fast = Some(index);
+        }
         let end = cluster_end(text, index);
         let character = &text[index..end];
         let first = character.chars().next()?;
@@ -86,7 +92,7 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
             _ => None,
         };
         if let Some(kind) = trigger {
-            if kind == EMOJI && has_underscore(&text[end..lower], platform) {
+            if kind == EMOJI && (step >= LOOK_BACK || has_underscore(&text[end..lower], platform)) {
                 return None;
             }
             let is_valid = if index == 0 {
@@ -106,7 +112,7 @@ pub fn query_at(text: &str, selection: Range<usize>, include_context: bool, plat
         }
         index = boundaries.previous()?;
     }
-    if has_non_letter(text, platform) { None } else { found(EMOJI_FAST, index..lower) }
+    if has_non_letter(text, platform) { None } else { found(EMOJI_FAST, fast.unwrap_or(index)..lower) }
 }
 
 pub fn has_non_letter(text: &str, platform: &impl Platform) -> bool {
