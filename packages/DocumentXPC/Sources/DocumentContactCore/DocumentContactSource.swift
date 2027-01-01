@@ -31,10 +31,6 @@ public struct DocumentContactSource {
 
     public init() {}
 
-    public static func postalText(street: String, city: String, country: String) -> String {
-        street + "\n" + city + "\n" + country
-    }
-
     public func contact(formatPhone: (String) -> String?) -> DocumentContact? {
         let groups: [(DocumentContact.Field.Kind, [Item])] = [(.phone, phones), (.email, emails), (.url, urls), (.postal, postalAddresses), (.social, socialProfiles), (.instantMessage, instantMessages)]
         guard groups.allSatisfy({ $0.1.count <= DocumentContactLimits.maximumFieldsPerKind }),

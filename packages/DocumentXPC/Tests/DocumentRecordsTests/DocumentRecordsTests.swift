@@ -74,7 +74,7 @@ final class DocumentRecordsTests: XCTestCase {
             XCTAssertEqual(contact.birthday, DateComponents(year: 1985, month: 4, day: 12))
             XCTAssertEqual(contact.fields.map(\.kind), [.phone, .phone, .email, .url, .postal])
             XCTAssertEqual(contact.fields.map(\.identifier), ["phone-1", "phone-0", "email-0", "url-0", "postal-0"])
-            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "+442079460000", "alice@example.org", "https://example.org", "1 Main St\nLondon\nUK"])
+            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671", "+442079460000", "alice@example.org", "https://example.org", "1 Main St\nLondon\nSW1\nUK"])
             XCTAssertEqual(contact.fields[0].label, "_$!<Mobile>!$_")
             XCTAssertEqual(contact.fields[3].label, "_$!<Home>!$_")
         }
@@ -166,7 +166,7 @@ final class DocumentRecordsTests: XCTestCase {
         let dotted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nX-SOCIALPROFILE;type=twitter;x-user=john.doe:https://example.org/john\r\nADR;TYPE=HOME;LABEL=\"1 Main St.\":;;1 Main St.;London;;SW1;UK\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
         let dottedContact = try XCTUnwrap(DocumentVCardParser.contact(dotted) { $0 })
         XCTAssertEqual(dottedContact.fields.first { $0.kind == .social }?.value, "https://example.org/john")
-        XCTAssertEqual(dottedContact.fields.first { $0.kind == .postal }?.value, "1 Main St.\nLondon\nUK")
+        XCTAssertEqual(dottedContact.fields.first { $0.kind == .postal }?.value, "1 Main St.\nLondon\nSW1\nUK")
 
         let formattedThenEmpty = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nN:;;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
         let formattedThenEmptyContact = try XCTUnwrap(DocumentVCardParser.contact(formattedThenEmpty) { $0 })

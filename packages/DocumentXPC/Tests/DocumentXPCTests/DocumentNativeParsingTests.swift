@@ -23,7 +23,7 @@ final class DocumentNativeParsingTests: XCTestCase {
         XCTAssertEqual(value.fields.map(\.kind), [.phone, .email, .postal])
         XCTAssertEqual(value.fields[0].value, "+1 415-555-2671")
         XCTAssertEqual(value.fields[1].value, "alice@example.org")
-        XCTAssertEqual(value.fields[2].value, "1 Main St\nLondon\nUK")
+        XCTAssertEqual(value.fields[2].value, "1 Main St\nLondon\nSW1\nUK")
     }
 
     func testInvalidVCardFailsWithoutFrameworkObjects() {
