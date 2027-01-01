@@ -135,6 +135,8 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         // code attributes rather than making an ambiguous run of backticks.
         if index > 0 && blocks[index - 1].end == block.start
             || blocks.get(index + 1).is_some_and(|next| block.end == next.start)
+            || block.start > 0 && source[block.start as usize - 1] == 96
+            || source.get(block.end as usize) == Some(&96)
             || !can_name_a_language(languages.get(block.payload).copied().unwrap_or_default())
         {
             continue;
