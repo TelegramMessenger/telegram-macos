@@ -23,22 +23,24 @@ func confirmDeleteGroup() {
 
 on reappear() { aiProfile.reloadGroup(id) }
 on more(choice) {
-    if choice == "rename" { aiProfile.renameGroup(id) }
+    if choice == "rename" { renameGroup() }
     if choice == "delete" { confirmDeleteGroup() }
 }
 on deleteGroup() { aiProfile.deleteGroup(id) }
 on groupError(error) { ui.info(assistantErrorText(error)) }
-on addMember(agent) { aiProfile.setMembers(id, group.ids + [agent]) }
+on addMember(agent) { if !group.saving { aiProfile.setMembers(id, group.ids + [agent]) } }
 on memberMenu(choice) {
+    if group.saving { return }
     if choice == "lead" { aiProfile.setMembers(id, picked.asLead) }
     if choice == "remove" { aiProfile.setMembers(id, picked.without) }
 }
 
 func candidates() = profileCandidates(group.custom, group.ids)
-func canAdd() = count(group.ids) < group.maximum && count(candidates()) > 0
+func canAdd() = !group.saving && count(group.ids) < group.maximum && count(candidates()) > 0
+func renameGroup() { if !group.saving { aiProfile.renameGroup(id) } }
 
 on open(row) {
-    if row == "name" { aiProfile.renameGroup(id) }
+    if row == "name" { renameGroup() }
     if row == "delete" { confirmDeleteGroup() }
 }
 on toggle(row) {
@@ -51,7 +53,7 @@ on disabled(row) { }
 InfoColumn(bottom: 20, blocks: [
     ["kind": "profile", "gap": 16],
     ["kind": "section", "gap": sectionGap, "section": ["rows": [
-        ["kind": "link", "id": "name", "title": l10n("AIConversation.ProfileController.Name"), "value": group.name]]]],
+        ["kind": "link", "id": "name", "title": l10n("AIConversation.ProfileController.Name"), "value": group.name, "enabled": !group.saving]]]],
     ["kind": "section", "gap": sectionGap, "section": ["id": "members", "header": l10n("AIConversation.ProfileController.Members"), "footer": count(group.ids) < group.maximum ? l10n("AIConversation.ProfileController.MembersInfo") : l10n("AIConversation.ProfileController.MaximumMembers_other", group.maximum)]],
     ["kind": "section", "gap": sectionGap, "section": ["footer": l10n("AIConversation.ProfileController.DiscussionInfo"), "rows": [
         ["kind": "switch", "id": "discuss", "title": l10n("AIConversation.ProfileController.DiscussionRound"), "on": group.discuss, "enabled": !group.saving],
@@ -66,7 +68,7 @@ InfoColumn(bottom: 20, blocks: [
             if group.chat {
                 ProfileAction(title: l10n("AIConversation.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiProfile.openGroupChat(id) }
             }
-            ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { aiProfile.renameGroup(id) }
+            ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { renameGroup() }
             ProfileAction(title: l10n("AIConversation.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
                 ui.menu("more", [aiMenuEntry(l10n("AIConversation.ProfileController.Rename"), "rename", "menu_edit"), aiMenuSep(), aiMenuDanger(l10n("AIConversation.ProfileController.DeleteGroup"), "delete", "menu_delete")])
             }
