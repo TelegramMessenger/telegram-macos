@@ -309,7 +309,7 @@ component EditFooter(r, key, ink, showsLabel = false) {
         TintedLabel(text: r.markdown, font: 11.5, ink: ink).markdown(r.weight ?? false)
             .accessibility(role: "").onLink { ui.publish(["editLink", r.prefix + url, key]) }.selectable(false)
             .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: top)
-            .id(key + "footerText:" + r.id).accessibility(role: r.exposesLinks ? nil : showsLabel ? "staticText" : "none")
+            .id(key + "footerText:" + r.id).selectionOnlyTextMenu(startsWith(r.id, "a")).accessibility(role: r.exposesLinks ? nil : showsLabel ? "staticText" : "none")
     }.frame(height: height).fillWidth().takesFocus(false).accessibility(role: r.exposesLinks || showsLabel ? nil : "none").id(key + r.id)
 }
 

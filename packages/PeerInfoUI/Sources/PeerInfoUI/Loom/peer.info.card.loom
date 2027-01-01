@@ -312,7 +312,7 @@ component UnofficialWarning(r) {
             .margin(leading: r.left, top: r.top).accessibility(role: "none").id("text:" + r.id)
         Icon(name: "theme:Icon_DialogSendingError:red", size: 16)
             .margin(leading: r.left, top: r.top).accessibility(role: "none").id("warning:" + r.id)
-    }.frame(height: r.height).fillWidth().id(r.id)
+    }.frame(height: r.height).fillWidth().takesFocus(false).id(r.id)
         .accessibility(role: "none")
 }
 
@@ -377,9 +377,9 @@ component PersonalChannel(r, data) {
                     .transition("|fade").animation(duration: 0.2, curve: "easeOut")
             }
         }.margin(top: r.cardY).id("card:" + r.id)
-            .accessibility(role: "none")
+            .accessibility(role: "none").takesFocus(false)
             .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }
-    }.frame(height: r.height).fillWidth().id(r.id)
+    }.frame(height: r.height).fillWidth().takesFocus(false).id(r.id)
 }
 
 component HostedRowLabel(field, weight, id, passive = false) {
@@ -520,13 +520,13 @@ component LocationRow(r, data) {
             for address in [address] key address.text {
                 RichLabel(spans: address.spans).accessibility(role: "").selectable().onLink { ui.publish(["openLink", url]) }
                     .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
-                    .id("address:" + r.id).accessibility(role: "none")
+                    .id("address:" + r.id).selectionOnlyTextMenu().accessibility(role: "none")
             }
         } else {
             TintedLabel(text: address.text, font: address.size, ink: address.color).lineLimit(0).textAlign(.leading).selectable()
                 .onLink { ui.publish(["openLink", url]) }
                 .frame(width: address.width, height: address.height).margin(leading: address.x, top: address.y)
-                .id("address:" + r.id).accessibility(role: "none")
+                .id("address:" + r.id).selectionOnlyTextMenu().accessibility(role: "none")
         }
         if r.map != "" {
             ZStack(alignment: .topLeading) {
@@ -662,6 +662,7 @@ component InfoTextRow(r, data) {
             } else if r.kind == "birthday" && button.kind == "gift" {
                 InfoRowButton(image: icon(data, "gift"), width: button.w, height: button.h, scale: 1.03)
                     .margin(leading: buttonX, top: r.buttonY ?? round((r.height - button.h) / 2)).id("birthday:gift")
+                    .preservesTextSelectionOnPress("birthday:value").windowPointerPress().takesFocus(false)
                     .accessibility(rowButtonLabel(r))
                     .onLongPress {}
                     .onTap { emit("rowPress", r.index, "gift", profileRowCardKey(r, data)) }
@@ -825,7 +826,7 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
                 .onLink { if startsWith(url, "code:") { emit("rowPress", r.index, url, profileRowCardKey(r, data)) } else { ui.publish(["openLink", url]) } }
                 .frame(width: r.textWidth, height: r.textHeight).margin(leading: r.textX, top: r.textY)
                 .accessibility(r.spoken ?? "", role: r.hosted && r.spoken == "" ? "none" : "")
-                .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "")
+                .id(r.hosted ? "section-text:" + (profileRowCardKey(r, data) ?? "") + r.index : "").selectionOnlyTextMenu(r.hosted == true)
         }.frame(height: r.height).fillWidth().anchor(.topLeading)
             .animation(duration: data.resizeDuration, curve: "easeOut").id(r.id)
     } else if r.kind == "unofficialWarning" {
