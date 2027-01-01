@@ -1,6 +1,8 @@
 title "Lockdown.SettingsController.IntroTitle"
 
+import "telegram:refusals"
 import lockdown
+import time
 import ui
 meta backKeyPassThrough = true
 meta priority = "medium"
@@ -33,7 +35,8 @@ on toggle(id) {
         shownContactsOnly = next
         busy = true
         try {
-            await lockdown.setContactsOnly(next)
+            let late = await race(lockdown.setContactsOnly(next), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) }
         } catch err {
             shownContactsOnly = nil
             if err == "nothingToRestore" { ui.info(l10n("Lockdown.SettingsController.ContactsManual")) }
