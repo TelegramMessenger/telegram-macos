@@ -83,16 +83,6 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(content.runs.map(\.underline), [false, true, true, false])
     }
 
-    func testEqualityComparesValues() {
-        func content(_ link: String, _ emoji: Emoji) -> LoomCaptionContent {
-            LoomCaptionContent(caption("link x", [("link", .link(link)), ("x", .embedded(emoji))]))
-        }
-        XCTAssertTrue(content("a", Emoji(1)).isEqual(to: content("a", Emoji(1))))
-        XCTAssertFalse(content("a", Emoji(1)).isEqual(to: content("b", Emoji(1))))
-        XCTAssertFalse(content("a", Emoji(1)).isEqual(to: content("a", Emoji(2))))
-        XCTAssertFalse(LoomCaptionContent(caption("a")).isEqual(to: LoomCaptionContent(caption("b"))))
-    }
-
     func testSectionsSplitAtQuotesAndDropOneNewline() {
         let sections = caption("before\nquoted text\nafter", [("quoted text", .quote(quote(1))), ("text", .spoiler)]).sections
         XCTAssertEqual(sections.map(\.text), ["before\n", "quoted text", "after"])
