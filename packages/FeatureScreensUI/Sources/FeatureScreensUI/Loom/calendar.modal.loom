@@ -267,7 +267,7 @@ on step(forward) {
 }
 
 on key(name) {
-    if !showHeader && name == "escape" { emit("calendarCancel") }
+    if (!showHeader || selecting) && name == "escape" { emit("calendarCancel") }
     else if !showHeader && (name == "home" || name == "end") { emit("edge", name == "end") }
     else if !showHeader && (name == "up" || name == "pageUp") { emit("step", false) }
     else if !showHeader && (name == "down" || name == "pageDown") { emit("step", true) }
