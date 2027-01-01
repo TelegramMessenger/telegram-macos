@@ -68,7 +68,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
                 "debugWebApp": .bool(DeviceSettings.debugWebApp),
                 "downloads": networkSettings.useExperimentalDownload.map(Value.bool) ?? .null,
                 "showPeerId": .bool(DeviceSettings.canViewPeerId),
-                "showRedraws": .bool(LoomView.showsRedraws),
+                "showRedraws": .bool(LoomPlatformView.showsRedraws),
                 "newsSkipReadHistory": .bool(DeviceSettings.newsSkipReadHistory),
                 "accessibilityTree": .bool(DeviceSettings.accessibilityTreeEnabled),
                 "newsFeed": .bool(newsFeedApiIsAvailable),
@@ -113,7 +113,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
 
         case "downloads": break
         case "showPeerId": DeviceSettings.canViewPeerId = on
-        case "showRedraws": LoomView.showsRedraws = on
+        case "showRedraws": LoomPlatformView.showsRedraws = on
         case "newsSkipReadHistory": DeviceSettings.newsSkipReadHistory = on
         case "recording" where developerIsDebugBuild: DeveloperLoomTools.recordingEnabled = on
         case "inspector", "inspectorInput":
