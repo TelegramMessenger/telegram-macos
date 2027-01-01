@@ -677,6 +677,17 @@ Text(title).onTap { emit("Separator()") }''')
                 with patch("shutil.which", side_effect=lambda name: name if name in present else None):
                     self.assertEqual(verify.desktop_runner_path(), built[-count])
 
+    def test_desktop_runner_uses_the_configured_cargo_target_directory(self):
+        cargo = self.root / "cargo output"
+        name = "LoomDesktop.exe" if os.name == "nt" else "LoomDesktop"
+        with patch.dict(os.environ, LOOM_DESKTOP_BIN="", CARGO_TARGET_DIR=str(cargo), PATH=""):
+            for profile in ("debug", "release"):
+                runner = cargo / profile / name
+                runner.parent.mkdir(parents=True)
+                runner.touch(mode=0o755)
+                with self.subTest(profile=profile):
+                    self.assertEqual(verify.desktop_runner_path(), runner)
+
     def test_mock_scenarios_parses_mock_loom_and_keeps_default_for_both_formats(self):
         loom_screen = self.screen("peerinfo.contact", "Page()")
         loom_screen.with_suffix(".mock.loom").write_text('scenario "contact" {}\nscenario "compact" {}\n')
