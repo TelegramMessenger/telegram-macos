@@ -183,6 +183,10 @@ impl Tree {
         &self.elements
     }
 
+    pub fn opacity_after(&self, animation: &[u8]) -> Option<f32> {
+        self.rules.opacity_after(&self.texts, animation)
+    }
+
     pub fn text(&self, span: Span) -> &[u8] {
         self.texts.get(span)
     }

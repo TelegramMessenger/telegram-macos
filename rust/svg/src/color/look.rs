@@ -119,20 +119,25 @@ impl Look {
                 starts[it.name as usize] = index + 1;
             }
         }
-        let looks = looks.filter(|&(index, it)| index >= starts[it.name as usize]).map(|(_, it)| it);
+        let mut looks = looks.filter(|&(index, it)| index >= starts[it.name as usize]).map(|(_, it)| it);
         let outer = self.font_size;
         for declaration in looks.clone().filter(|it| matches!(it.name, Name::Font | Name::FontSize)) {
             let size = font_size(declaration.name, tree.text(declaration.value()), outer);
             self.font_size = size.unwrap_or(self.font_size);
         }
         let diagonal = ((view[0] * view[0] + view[1] * view[1]) / 2.0).sqrt();
-        for declaration in looks {
+        for declaration in looks.clone() {
             let place = declaration.value();
             if declaration.name == Name::TransformOrigin {
                 replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view));
             } else {
                 self.take(tree, declaration.name, tree.text(place), place, diagonal);
             }
+        }
+        if self.own.opacity == 0.0 {
+            let animation = looks.rfind(|it| it.name == Name::Animation);
+            let end = animation.and_then(|it| tree.opacity_after(tree.text(it.value())));
+            replace(&mut self.own.opacity, end);
         }
     }
 
@@ -165,6 +170,7 @@ impl Look {
             }
             Name::PaintOrder => replace(&mut self.strokes_first, strokes_first(value)),
             Name::Opacity => replace(&mut own.opacity, fraction(value)),
+            Name::Animation => {}
             Name::Display => own.is_shown = !is(b"none"),
             Name::Overflow => own.overflows = is(b"visible") || is(b"auto"),
             Name::Background => {
