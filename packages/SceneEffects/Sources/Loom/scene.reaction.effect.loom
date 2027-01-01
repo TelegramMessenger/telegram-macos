@@ -96,10 +96,10 @@ component BurstCopy(copy, unit, side, direction, duration, key) {
 component ReactionContent(reaction, lottie, since, w, h) {
     ZStack(alignment: .center) {
         if reaction.kind == "lottie" {
-            Media("reaction.lottie").frame(width: w, height: h).id("lottie")
+            Media("layer:reaction.lottie").frame(width: w, height: h).id("lottie")
         } else {
             if lottie {
-                Media("reaction.lottie").frame(width: floor(w / 2), height: floor(h / 2)).id("lottie")
+                Media("layer:reaction.lottie").frame(width: floor(w / 2), height: floor(h / 2)).id("lottie")
             }
             if since > 0 {
                 if reaction.kind == "pattern" {
@@ -107,7 +107,7 @@ component ReactionContent(reaction, lottie, since, w, h) {
                         BurstCopy(copy: copy, unit: burstUnit(w, h), side: burstSide(w, h), direction: reaction.mirrored ? -1 : 1, duration: reaction.duration, key: stickerKey)
                     }
                 } else {
-                    Media("reaction.strike").frame(width: w, height: h).id("strike")
+                    Media("layer:reaction.strike").frame(width: w, height: h).id("strike")
                 }
             }
         }

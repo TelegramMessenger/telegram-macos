@@ -12,7 +12,7 @@ public final class EmojiAnimationEffect {
     public let animationSize: NSSize
     private let host: CustomReactionEffect
 
-    public var view: LoomView {
+    public var view: any LoomPageView {
         return host.view
     }
 

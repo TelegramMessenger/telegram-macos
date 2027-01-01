@@ -22,7 +22,7 @@ public final class CustomReactionEffect {
 
     public var triggerOnFinish: () -> Void = {}
 
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
 
     private var screen: LoomEmbeddedScreen!
     private let context: any AccountContextProtocol
@@ -72,8 +72,8 @@ public final class CustomReactionEffect {
             return nil
         }
         self.screen = screen
-        screen.view.passesThroughNonInteractive = true
-        screen.view.setAccessibilityElement(false)
+        view.passesThroughNonInteractive = true
+        view.setAccessibilityElement(false)
         screen.onEvent = { [weak self] name, value in
             switch name {
             case "finished":
@@ -86,7 +86,7 @@ public final class CustomReactionEffect {
                 break
             }
         }
-        screen.view.onWindowWillChange = { [self] window in
+        view.onWindowWillChange = { [self] window in
             if window == nil {
                 self.release()
             }
@@ -208,9 +208,9 @@ public final class CustomReactionEffect {
 
     private func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
-        case "reaction.lottie":
+        case "layer:reaction.lottie":
             return lottie
-        case "reaction.strike":
+        case "layer:reaction.strike":
             guard let file else { return nil }
             strike.prepare(context: context, fileId: file.fileId.id, file: file)
             return strike
@@ -254,7 +254,7 @@ public final class CustomReactionEffect {
     }
 
     private func release() {
-        screen.view.onWindowWillChange = nil
+        view.onWindowWillChange = nil
         strike.stop()
         patternSticker = nil
     }
