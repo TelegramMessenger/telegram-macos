@@ -74,3 +74,17 @@ fn same_language_touching_blocks_are_still_one_editable_fence() {
     assert_eq!(result.text, "```swift\nab```");
     assert!(result.marks.is_empty());
 }
+
+#[test]
+fn a_language_that_a_fence_cannot_carry_stays_on_the_block() {
+    let text = "see int a;\nint b; end";
+    let marks = [Mark { kind: Kind::Pre, start: 4, end: 17, payload: 0 }];
+    for language in ["c/c++", "plain text", "f*", "asp.net(c#)", "js "] {
+        assert_eq!(fence_blocks(text, &marks, &[language]).text, text, "{language}");
+        assert_roundtrip(text, &marks, &[language]);
+    }
+    for language in ["c++", "objective-c", "asp.net", "1с", ""] {
+        assert!(fence_blocks(text, &marks, &[language]).text.starts_with("see ```"), "{language}");
+        assert_roundtrip(text, &marks, &[language]);
+    }
+}

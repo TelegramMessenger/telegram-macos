@@ -9,6 +9,7 @@ pub use replacement::{Replacement, replace_selection};
 pub use shortcuts::{Shortcuts, expand_shortcuts, typing_in_code};
 use std::ops::Range;
 use telegram_characters::cluster_end;
+use telegram_message_parts::can_name_a_language;
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Draft {
@@ -134,6 +135,7 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         // code attributes rather than making an ambiguous run of backticks.
         if index > 0 && blocks[index - 1].end == block.start
             || blocks.get(index + 1).is_some_and(|next| block.end == next.start)
+            || !can_name_a_language(languages.get(block.payload).copied().unwrap_or_default())
         {
             continue;
         }
