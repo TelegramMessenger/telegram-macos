@@ -161,6 +161,21 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testADragOnAModelIsNotTakenForASelectionOfText() throws {
+        try cardContext { context, peer, interaction in
+            let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 400))
+            defer { window.close() }
+            try withModelTiles(context) {
+                let row = try modelRow(modelMessage(text: "A ring for the exhibition.", peer: peer), interaction)
+                list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
+                list.view.updateNow()
+                let slot = try XCTUnwrap(list.view.subviews.first { $0.frame.height == 240 })
+                let middle = slot.convert(CGPoint(x: slot.bounds.midX, y: slot.bounds.midY), to: nil), below = slot.convert(CGPoint(x: slot.bounds.midX, y: slot.bounds.maxY + 20), to: nil)
+                XCTAssertEqual([middle, below].map { list.drawnCanMultiselect(row, location: $0) }, [false, true])
+            }
+        }
+    }
+
     func testModelsOfAnAlbumStayFiles() throws {
         try cardContext { _, peer, interaction in
             let group = EngineMessage.GroupInfo(stableId: 77), entries = [31, 32].map { bubbleTestEntry(modelMessage(id: $0, file: $0, group: group, peer: peer)) }
