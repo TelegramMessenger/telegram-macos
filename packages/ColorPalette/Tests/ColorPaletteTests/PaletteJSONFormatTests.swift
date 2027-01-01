@@ -117,6 +117,31 @@ final class PaletteJSONFormatTests: XCTestCase {
         }
     }
 
+    func testADamagedAnswerIsRefused() throws {
+        var answer: [UInt8] = [0], numbers: [Int] = []
+        func add(_ number: UInt8, _ rest: [UInt8] = []) {
+            numbers.append(answer.count)
+            answer += [number, 0, 0, 0] + rest
+        }
+        let color = [UInt8](repeating: 0, count: 32)
+        add(4, Array("Name".utf8) + [1, 1, 3])
+        add(3, Array("url".utf8))
+        add(1, Array("c".utf8))
+        add(1, color + [1])
+        add(2, color + color)
+        add(1)
+        add(4, Array("text".utf8) + color)
+        add(1, color)
+        let whole = try PaletteFile(answer: answer)
+        XCTAssertEqual([whole.name, whole.copyright] + whole.entries.map(\.name), ["Name", "c", "text"])
+        XCTAssertEqual([whole.accentList.count, whole.accentList[0].messages?.count, whole.outgoing.count], [1, 2, 1])
+        for length in answer.indices { XCTAssertThrowsError(try PaletteFile(answer: Array(answer.prefix(length))), "\(length)") }
+        for place in numbers {
+            let damaged = answer.prefix(place) + [255, 255, 255, 255] + answer.dropFirst(place + 4)
+            XCTAssertThrowsError(try PaletteFile(answer: Array(damaged)), "\(place)")
+        }
+    }
+
     func testStringsUnderstandJSONEscapes() throws {
         let skin = try file(##"{"name": "Caf\u00e9 \"Noir\" \\ \/ \ud83c\udf19", "copyright": "line\nnext\ttab"}"##)
         XCTAssertEqual(skin.name, "Café \"Noir\" \\ / 🌙")
