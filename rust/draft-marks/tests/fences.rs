@@ -95,6 +95,20 @@ fn punctuation_after_inline_code() {
 }
 
 #[test]
+fn inline_code_after_east_asian_punctuation() {
+    for mark in ["、", "。", "，", "！", "？", "：", "；"] {
+        let input = format!("`ls`{mark}`pwd`");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3), (Code, 5..10, 6..9)], "{input:?}");
+    }
+    for input in ["运行：**ls**", "运行`ls`", "name:`ls`"] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        assert!(scan(&text).next().is_none(), "{input:?}");
+    }
+}
+
+#[test]
 fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
     for input in [
         "Say \"**important**\".",
