@@ -51,3 +51,22 @@ test "a refused model that is still chosen is reported" {
     advance(200)
     expect(picker.saveError == "invalidModel")
 }
+
+test "escape clears the model search before it closes the window" {
+    handle("input", args: ["agent_model_search", "gpt"])
+    advance(310)
+    expect(request.query == "gpt")
+    handle("key", args: ["escape"])
+    expect(state("search") == "")
+    expect(request.query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "escape closes the window after the provider changed" {
+    handle("input", args: ["agent_model_search", "gpt"])
+    handle("invalidate")
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
