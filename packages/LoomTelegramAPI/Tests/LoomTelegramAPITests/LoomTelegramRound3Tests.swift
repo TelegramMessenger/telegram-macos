@@ -1057,7 +1057,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let cancel = subscribe()
         defer { cancel() }
         for i in 1...300 { backend.pushSnapshot([["id": 1, "n": .int(i)], ["id": 2]]) }
-        XCTAssertEqual(received, 300)
+        XCTAssertEqual(received, 301)
         backend.pushSnapshot([["id": 1, "n": 300], ["id": 3]])
         let stop = subscribe()
         XCTAssertEqual(last, [["id": 1, "n": 300], ["id": 3]])

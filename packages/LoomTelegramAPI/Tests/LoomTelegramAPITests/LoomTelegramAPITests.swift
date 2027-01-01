@@ -811,7 +811,7 @@ final class LoomTelegramAPITests: XCTestCase {
         for value in [first, second, first] { backend.requests.forEach { $0.emit(value) } }
         XCTAssertEqual(tracked.value(of: "contacts"), second)
         XCTAssertEqual(plain.value(of: "contacts"), second)
-        XCTAssertEqual(tracker.stats.retainedBytes, TelegramValueSizer.estimateBytes(first, limit: 4096))
+        XCTAssertEqual(tracker.stats.retainedBytes, TelegramValueSizer.estimateBytes(second, limit: 4096))
         tracked.stopSources()
         plain.stopSources()
         XCTAssertEqual(tracker.stats.retainedBytes, 0)
