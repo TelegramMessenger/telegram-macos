@@ -20,7 +20,7 @@ final class LocationLoomScreensTests: XCTestCase {
             let map = LoomHostView(), media: LoomNativeControlFactory = { _, _ in LoomViewSlot(map) }
             let host = FeatureTestWindow(window)
             let controller = try XCTUnwrap(LoomScreens.modal("location.preview", environment: environment, account: FeatureTestAccountContext(), state: ["venue": ["latitude": 51.5, "longitude": -0.12, "title": "Square", "address": "London"]], native: ["media": media]))
-            let modal = LoomDocumentModal(controller: controller, for: host, animated: false, isOverlay: false, animationType: .bottomToCenter)
+            let modal = try XCTUnwrap(LoomModalSheet(controller, for: host, style: .sheet.animated(false)))
             modal.show()
             XCTAssertEqual(modal.size, expected)
             let view = try XCTUnwrap(controller.screen.platformView)
@@ -33,7 +33,7 @@ final class LocationLoomScreensTests: XCTestCase {
                 XCTAssertTrue(hit(CGPoint(x: frame.midX, y: frame.midY)) === view, id)
             }
             XCTAssertTrue(hit(CGPoint(x: expected.width / 2, y: expected.height / 2)) === map)
-            modal.dismiss(.noneDelayed(duration: 0))
+            modal.close(animationType: .none)
         }
     }
 

@@ -473,7 +473,7 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
 
     override func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == source, let input else { return nil }
-        return LoomDocumentModalView.HostedControl(view: input)
+        return LoomHostedControl(input)
     }
 
     override func perform(_ event: LoomChatHeaderAction, arguments: [Value]) { action?(event, arguments) }

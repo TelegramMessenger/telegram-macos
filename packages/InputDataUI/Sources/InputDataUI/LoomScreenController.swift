@@ -6,7 +6,7 @@ import class LoomApp.Page
 import LoomCore
 import LoomTelegram
 import LoomUI
-@_exported import class LoomUI.LoomDocumentModal
+@_exported import enum LoomUI.LoomDocumentModal
 @_exported import class LoomUI.LoomHostText
 @_exported import class LoomUI.LoomHostView
 @_exported import protocol LoomUI.LoomHostedLayer
@@ -1142,7 +1142,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let height = meta["boxHeaderHeight"]?.asDouble, height.isFinite, height > 0, navigationController?.hidesBarChrome(of: self) == true else { return nil }
         return CGFloat(height)
     }
-    var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (modal == nil && barHeight > 0 ? ContainerLayout.metric("top") : 0) }
+    var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (barHeight > 0 ? ContainerLayout.metric("top") : 0) }
     public weak var embeddedScrollView: LoomView? {
         didSet {
             embeddedScrollView?.passScroll { [weak self] in self?.pageExternalScroll?($0) }

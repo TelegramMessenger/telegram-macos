@@ -1402,7 +1402,7 @@ private func aiAssistantModalIsFullyAccessible(_ controller: ModalPresentable) -
 
 private func aiAssistantModalTitle(_ controller: ModalPresentable) -> String {
     let screen = controller.agentScreen
-    for candidate in [screen.title, controller.modal?.rootView.value("header").flatMap { try? LoomRecordFields($0).text("title") }] {
+    for candidate in [screen.title, controller.modal?.value("header").flatMap { try? LoomRecordFields($0).text("title") }] {
         if let title = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty { return title }
     }
     let kind = screen.kind.replacingOccurrences(of: "_", with: " ")
@@ -1428,7 +1428,7 @@ private func aiAssistantModalTarget(_ _: any AccountContextProtocol, _ window: P
         aiAssistantModalNote("\(type(of: controller)) view is in \(view.window.map { String(describing: type(of: $0)) } ?? "no window"), hidden \(view.isHiddenOrHasHiddenAncestor)")
         return nil
     }
-    let surface = controller.modal?.containerView.window === window ? controller.modal?.containerView ?? view : view
+    let surface = controller.modal?.containerView.flatMap { $0.window === window ? $0 : nil } ?? view
     let rect = surface.convert(surface.bounds, to: nil)
     guard rect.contains(point) else {
         aiAssistantModalNote("\(type(of: controller)) at \(rect) misses \(point)")

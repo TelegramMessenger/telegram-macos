@@ -90,6 +90,6 @@ The package has three layers above the engine. `CallRules` holds the decisions a
 ## Runtime shape
 
 - **Launch:** `Telegram-Mac/app/main.swift` installs every hook set, the Loom context and the packages' app actions and native slots (`installLoomScreens()`; screens need no registration), then `AppDelegate` starts the account.
-- **A screen:** `LoomScreens.make` or a registration builds a `LoomScreenController` around a `LoomView`. For a modal, `LoomScreenModal` binds the screen to the engine’s `LoomDocumentModal`. Library functions reach the app through package hooks.
+- **A screen:** `LoomScreens.make` or a registration builds a `LoomScreenController` around a `LoomView`. For a modal, `LoomScreenModal` holds the screen, and `LoomModalSheet` opens `modal.chrome` around it as a page of the engine. Library functions reach the app through package hooks.
 - **Big screens** have custom hosts: `ChatListLoomBody` (chat list), `ChatLoomHistoryListHost` (chat history), `LoomSplit` (the split document `LoomPlans.split` with panes as `Media` slots).
 - **Untrusted input** never reaches the app process unparsed: the XPC services return bounded, validated results.

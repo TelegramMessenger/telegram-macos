@@ -121,9 +121,9 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard let self else { return nil }
             switch element.style.image {
-            case "tabs": return LoomDocumentModalView.HostedControl(view: self.tabController.controller.view)
-            case "update": return self.updateChrome.map { LoomDocumentModalView.HostedControl(view: $0.view) }
-            case "connecting": return self.connectingChrome.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+            case "tabs": return LoomHostedControl(self.tabController.controller.view)
+            case "update": return self.updateChrome.map { LoomHostedControl($0.view) }
+            case "connecting": return self.connectingChrome.map { LoomHostedControl($0.view) }
             default: return nil
             }
         }

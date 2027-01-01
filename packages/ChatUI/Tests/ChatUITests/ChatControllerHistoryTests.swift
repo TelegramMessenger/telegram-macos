@@ -415,10 +415,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.write { $0.getPeerReadStates(anna.id)?.first?.1.count }, 1)
 
         current = nil
-        LoomDocumentModal.presented.last?.close()
+        LoomModals.sheets.last?.close()
         _ = chat.reach(within: 1) { false }
         XCTAssertNotNil(left)
-        LoomDocumentModal.presented.last?.close()
+        LoomModals.sheets.last?.close()
         XCTAssertTrue(chat.reach { left == nil })
     }
 
@@ -469,7 +469,7 @@ extension ChatHistoryMediaModeTests {
         chat.context.openChat(.peer(boris.id))
         XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == boris.id && chat.presented?.page?.didSetReady == true && chat.presented?.typingHold == nil })
         XCTAssertFalse(chat.reach(within: 1) { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
-        LoomDocumentModal.presented.forEach { $0.close() }
+        LoomModals.sheets.forEach { $0.close() }
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
@@ -527,7 +527,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
         chat.close()
         XCTAssertTrue(chat.reach { left == nil })
-        LoomDocumentModal.presented.forEach { $0.close() }
+        LoomModals.sheets.forEach { $0.close() }
     }
 
     func testTheFieldForALongTextFollowsTheWindow() throws {
