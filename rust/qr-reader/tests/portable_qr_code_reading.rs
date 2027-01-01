@@ -527,6 +527,17 @@ fn drawn(parts: &[Part<'_>]) -> Vec<String> {
 }
 
 #[test]
+fn reads_codes_that_name_gbk_or_gb18030() {
+    let hello: &[u8] = &[0xC4, 0xE3, 0xBA, 0xC3, 0xCA, 0xC0, 0xBD, 0xE7];
+    let rare: &[u8] = &[0x81, 0x30, 0x81, 0x30, 0xC4, 0xE3];
+    for designator in [31, 32] {
+        assert_eq!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(hello)]), ["你好世界"], "{designator}");
+    }
+    assert_eq!(drawn(&[Part::Bits(0x720, 12), Part::Bytes(rare)]), ["\u{80}你"]);
+    assert!(drawn(&[Part::Bits(0x71F, 12), Part::Bytes(&[0xC4])]).is_empty());
+}
+
+#[test]
 fn reads_codes_that_name_the_korean_character_set() {
     let hello = [0xBE, 0xC8, 0xB3, 0xE7, 0xC7, 0xCF, 0xBC, 0xBC, 0xBF, 0xE4];
     assert_eq!(drawn(&[Part::Bits(0x71E, 12), Part::Bytes(&hello)]), ["안녕하세요"]);
@@ -569,7 +580,7 @@ fn reads_links_in_codes_that_name_a_rare_character_set() {
         assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
     }
     assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);
-    for (name, length) in [(0x70E, 12), (0x71F, 12), (0x78383, 20)] {
+    for (name, length) in [(0x70E, 12), (0x722, 12), (0x78383, 20)] {
         assert!(drawn(&[Part::Bits(name, length), Part::Bytes(link.as_bytes())]).is_empty(), "{name}");
     }
 }
