@@ -367,3 +367,14 @@ test "padding around a text that says something is kept" {
     handle("primary")
     expectCall("ui.done", args: [["text": "  Label  ", "url": "https://example.com/"]], count: 1)
 }
+
+test "padding an existing address does not create a discard prompt" {
+    scenario("escaped-delimiter")
+    handle("appear")
+    expect(!hasDraft())
+    type("url", " ")
+    expect(url == "https://example.com/Path?Key ")
+    handle("primary")
+    expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/Path%3FKey"]], count: 1)
+    expect(!hasDraft())
+}
