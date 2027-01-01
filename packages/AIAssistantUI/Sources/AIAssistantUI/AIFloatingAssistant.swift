@@ -160,19 +160,12 @@ public final class AIFloatingAssistant {
 
     static func messageShortcuts(context: any AccountContextProtocol, message: EngineRawMessage) -> [ChatCustomActionChip]? {
         guard AIAssistantService.shared.currentConnection.isOnline, let peer = message.peers[message.id.peerId], !AIAssistantProtectedChat.isProtected(message.id.peerId) else { return nil }
-        var text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !message.media.isEmpty {
-            text = text.isEmpty ? "[media]" : "\(text) [with media]"
-        }
-        let quote = AIAssistantRecord.Quote(peer: message.id.peerId.toInt64(), namespace: message.id.namespace, id: message.id.id, chat: peer.displayTitle, author: message.author?.displayTitle ?? peer.displayTitle, text: text)
+        let quote = AIFloatingMessageTarget.quote(message, chat: peer)
         let shortcuts = AIAssistantChats.shared(context: context).shortcuts
         let scope = AIShortcutStore.scope(peer: peer.id.toInt64(), conversation: 0)
-        let chips = shortcuts.store.chips(in: scope, hasChat: true).filter { $0.kind == .pinned }.prefix(AIAssistantShortcuts.messageChipLimit).map { chip in
-            shortcuts.messageChip(chip, scope: scope, run: { shortcut in
-                runShortcut(shortcut, context: context, peer: peer, quote: quote)
-            })
+        return shortcuts.messageChips(in: scope, hasChat: true, contents: nil) { shortcut in
+            runShortcut(shortcut, context: context, peer: peer, quote: quote)
         }
-        return chips + [shortcuts.addChip(contents: nil)]
     }
 
     private static func runShortcut(_ shortcut: AIShortcut, context: any AccountContextProtocol, peer: EngineRawPeer, quote: AIAssistantRecord.Quote) {
@@ -316,7 +309,7 @@ public final class AIFloatingAssistant {
         }
         _ = AIFloatingAssistant.duckModel
         registerFloating()
-        bubble.apply(theme: theme)
+        bubble.refreshLayout()
         bubble.install(context: context)
         bubble.onPress = { [weak self] event in self?.press(event) }
         bubble.passesThrough = { [weak self] in self?.panel != nil }
@@ -364,7 +357,7 @@ public final class AIFloatingAssistant {
         }
         let themeObservation = (themeSignal |> deliverOnMainQueue).start(next: { [weak self] theme in
             self?.overlay?.follow(theme.colors.appearance)
-            self?.bubble.apply(theme: theme)
+            self?.bubble.refreshLayout()
         })
         updateVisibility()
         shortcutMonitor = Platform.current.input.monitorLocal([.keyDown]) { [weak self] event in

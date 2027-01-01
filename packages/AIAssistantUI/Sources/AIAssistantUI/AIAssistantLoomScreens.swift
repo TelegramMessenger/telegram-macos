@@ -104,8 +104,7 @@ extension AIProfileNavigation {
     }
 }
 
-extension LoomCall { var assistantScreen: LoomScreenController? { ownerScreen } }
-func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> PlatformWindow { bestWindow(context, call.assistantScreen) }
+func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> PlatformWindow { bestWindow(context, call.ownerScreen) }
 func showAssistantNameModal(context: any AccountContextProtocol, title: @autoclosure () -> String, text: String, window: @autoclosure () -> PlatformWindow, onResult: @escaping (String) -> Void) {
     if let modal = LoomScreens.controller("ai.name", context: context, state: ["text": .string(text)], onResult: { if let name = $0.asString { onResult(name) } }) as? LoomScreenModal {
         modal.screen.titleText = title(); LoomScreens.present(modal, for: window())
