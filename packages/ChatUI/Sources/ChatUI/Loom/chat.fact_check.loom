@@ -25,7 +25,7 @@ state button = ["title": "Modal.Done", "enabled": false, "destructive": false]
 
 func unchanged() = text == originalText && entities == originalEntities
 
-func hasDraft() = !submitted && !unchanged()
+func hasDraft() = !submitted && !unchanged() && !(blank() && originalText == "")
 func lengthLimit() = configuredLimit ?? 1024
 
 func withoutScheme(prefix) = indexOf(prefix, "://") >= 0 ? substring(prefix, indexOf(prefix, "://") + 3) : prefix
