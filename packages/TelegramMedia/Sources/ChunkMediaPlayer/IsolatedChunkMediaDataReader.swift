@@ -4,7 +4,6 @@ import SwiftSignalKit
 import MediaDecodeXPC
 
 protocol IsolatedMediaReaderStream: AnyObject {
-    var info: MediaDecodeInfo { get }
     func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void)
     func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void)
     func setStateHandler(_ handler: @escaping (MediaDecodeStreamState) -> Void)
@@ -28,7 +27,6 @@ final class IsolatedChunkMediaDataReader {
     private var readBusy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
     private(set) var isOpening = true
 
-    var hasVideo: Bool { isVideo && failure == nil }
     var hasAudio: Bool { !isVideo && failure == nil }
 
     private let filterFrames: ContentFilterVideoFrames?

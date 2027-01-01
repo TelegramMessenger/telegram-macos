@@ -20,11 +20,11 @@ public final class SoundEffectPlay {
         play(engine: engine, resource: resource, volume: volume)
     }
 
-    public static func play(engine: TelegramEngine, name: String?, type: String = "mp3", volume: Float = 1.0) {
-        if let name = name, let filePath = Bundle.main.path(forResource: name, ofType: type) {
+    public static func play(engine: TelegramEngine, name: String?) {
+        if let name = name, let filePath = Bundle.main.path(forResource: name, ofType: "mp3") {
             let id = arc4random64()
             let resource = LocalFileReferenceMediaResource(localFilePath: filePath, randomId: id)
-            play(engine: engine, resource: resource, volume: volume)
+            play(engine: engine, resource: resource)
         }
     }
 }

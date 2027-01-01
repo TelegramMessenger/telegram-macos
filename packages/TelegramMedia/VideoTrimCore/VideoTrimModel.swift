@@ -3,7 +3,6 @@ import TelegramRust
 
 public struct VideoTrimModel: Equatable {
     public static let height: CGFloat = 48
-    public static let radius: CGFloat = 9
     public static let handleWidth: CGFloat = 12
     public static let defaultColor = "#ffffff"
     public static let trimmingColor = "#f8d74a"
@@ -17,13 +16,6 @@ public struct VideoTrimModel: Equatable {
         case range(start: Double, end: Double)
         case pendingTrack
         case track(lastDx: CGFloat)
-
-        public var isTrimming: Bool {
-            switch self {
-            case .left, .right, .range: return true
-            case .seek, .pendingRange, .pendingTrack, .track: return false
-            }
-        }
     }
 
     public enum Effect: Equatable {
@@ -101,16 +93,6 @@ public struct VideoTrimModel: Equatable {
     public init() {}
 
     public var stripWidth: CGFloat { max(1, width) }
-
-    public var isTrimmed: Bool {
-        duration > 0 && (trimStart > 0.01 || trimEnd < duration - 0.01)
-    }
-
-    public var color: String {
-        let active = drag?.isTrimming == true
-        if usesStoryTrimming { return active ? Self.storyTrimmingColor : Self.defaultColor }
-        return (active || isTrimmed) ? Self.trimmingColor : Self.defaultColor
-    }
 
     public mutating func update(duration: Double, trimStart: Double, trimEnd: Double, position: Double) {
         self.duration = duration

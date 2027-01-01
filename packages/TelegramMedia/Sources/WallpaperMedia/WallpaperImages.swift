@@ -264,14 +264,3 @@ public func chatWallpaper(account: Account, representations: [TelegramMediaImage
     }
     return chatWallpaperInternal(signal, prominent: false, scale: scale, drawPatternOnly: drawPatternOnly, palette: palette)
 }
-
-public func patternColor(for color: PlatformColor, intensity: CGFloat, prominent: Bool = false) -> PlatformColor {
-    var (hue, saturation, brightness) = color.hsb
-    if brightness > 0.5 {
-        brightness = max(0.0, brightness * 0.65)
-    } else {
-        brightness = max(0.0, min(1.0, 1.0 - brightness * 0.65))
-    }
-    saturation = min(1.0, saturation + 0.05 + 0.1 * (1.0 - saturation))
-    return PlatformColor(hue: hue, saturation: saturation, brightness: brightness, alpha: (prominent ? 0.5 : 0.4) * intensity)
-}

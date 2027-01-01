@@ -95,7 +95,7 @@ final class GIFPlaybackClockTests: XCTestCase {
 
         let (rq, rs, rt, rp) = start("test.gif.reset", duration: MediaTime(value: 10, timescale: 1), outputs: [.value(f1), .end]) { _, s in s.push([.value(f2)]) }
         XCTAssertEqual(rt.enqueuedCount, 1); XCTAssertTrue(rq.sync { rp.ended })
-        rq.sync { resetPlayback(rp, layer: rt, timebase: nil, resetImage: true) }; rq.sync {}; rq.sync { stopPlayback(rp, layer: rt) }
+        rq.sync { resetPlayback(rp, layer: rt, timebase: nil) }; rq.sync {}; rq.sync { stopPlayback(rp, layer: rt) }
         XCTAssertEqual(rs.seeks, [.zero]); XCTAssertEqual(rt.enqueuedCount, 2)
 
         weak var weakPB: GIFPlaybackState?, weakSrc: StubGIFPlaybackSource?, weakTarget: StubGIFDisplayTarget?

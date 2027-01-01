@@ -9,23 +9,17 @@ public struct ProfileMusicPulse: Equatable {
     }
 
     public var beat: Double = 0.0
-    public var surge: Double = 0.0
     public var bass: Double = 0.0
     public var energy: Double = 0.0
-    public var since: Double = 100.0
-    public var accent: Double = 0.0
-    public var step: Double = 0.0
     public var recent: [Hit] = []
 
     public init() {}
 }
 
 public final class ProfileMusicLiveAnalysis {
-    public let framesPerSecond: Double
     private let handle: UInt64
 
     public init(framesPerSecond: Double) {
-        self.framesPerSecond = framesPerSecond
         var rate = framesPerSecond
         self.handle = telegram_music_beats_open(0, &rate, 8).object ?? 0
     }
@@ -61,12 +55,8 @@ public final class ProfileMusicLiveAnalysis {
         guard telegram_music_beats_sample(handle, &time, 8, &out, 112) == TELEGRAM_RUST_DONE else { return nil }
         var pulse = ProfileMusicPulse()
         pulse.beat = out[0]
-        pulse.surge = out[1]
         pulse.bass = out[2]
         pulse.energy = out[3]
-        pulse.since = out[4]
-        pulse.accent = out[5]
-        pulse.step = out[6]
         let count = Int(out[7])
         if count > 0 {
             pulse.recent = (0 ..< min(count, 3)).map { index in

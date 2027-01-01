@@ -32,7 +32,7 @@ final class MediaFetchPolicyTests: XCTestCase {
         ]
         for (file, exp) in cases {
             var queried: [FetchManagerCategory] = []
-            _ = resolveChatMessageFileStatus(messageId: messageId, file: file, useVideoThumb: false) { cat, _, _ in queried.append(cat); return .single(.Fetching(isActive: false, progress: 0.5)) }.start()
+            _ = resolveChatMessageFileStatus(messageId: messageId, file: file) { cat, _, _ in queried.append(cat); return .single(.Fetching(isActive: false, progress: 0.5)) }.start()
             XCTAssertEqual(queried, [exp])
         }
     }

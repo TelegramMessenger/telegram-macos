@@ -13,16 +13,14 @@ let sampleBufferQueue = DispatchQueue(label: "sampleBufferQueue", qos: .default,
 
 public struct AVGifData : ValueEquatable {
     public let path: String
-    let animatedSticker: Bool
-    let swapOnComplete: Bool
 
-    public static func dataFrom(_ path: String?, animatedSticker: Bool = false, swapOnComplete: Bool = false) -> AVGifData? {
+    public static func dataFrom(_ path: String?) -> AVGifData? {
         guard let path, FileManager.default.fileExists(atPath: path) else { return nil }
-        return AVGifData(path: path, animatedSticker: animatedSticker, swapOnComplete: swapOnComplete)
+        return AVGifData(path: path)
     }
 
     public func isValueEqual(to rhs: AVGifData) -> Bool {
-        return path == rhs.path && animatedSticker == rhs.animatedSticker
+        return path == rhs.path
     }
     
 }
@@ -89,7 +87,6 @@ public final class GIFPlayerSurface {
                 if data == nil, index != 0 { index = 0; onIndex?(0) }
             }
             let generation = _generation.modify { $0 &+ 1 }
-            let requestedTimebase = data?.swapOnComplete == true ? controlTimebase : timebase
             let layer = display
             let isCurrent = { [current = _generation] in current.with { $0 } == generation }
             let finishFailure = { [weak self, retryGate, playback] in
@@ -106,7 +103,7 @@ public final class GIFPlayerSurface {
             sampleBufferQueue.async { [playback] in
                 guard isCurrent() else { return }
                 stopPlayback(playback, layer: layer)
-                playback.timebase = requestedTimebase
+                playback.timebase = timebase
                 guard let data = data else { return }
                 playback.stopped = false
                 _ = playback.swapNext.swap(true)
@@ -121,11 +118,11 @@ public final class GIFPlayerSurface {
         }
     }
     
-    public func reset(with timebase: MediaPlayerClock? = nil, _ resetImage: Bool = true) {
+    public func reset(with timebase: MediaPlayerClock? = nil) {
         let generation = _generation.with { $0 }
         sampleBufferQueue.async { [current = _generation, layer = display, playback] in
             guard current.with({ $0 }) == generation else { return }
-            resetPlayback(playback, layer: layer, timebase: timebase, resetImage: resetImage)
+            resetPlayback(playback, layer: layer, timebase: timebase)
         }
     }
     
@@ -191,8 +188,8 @@ public final class GIFPlayer: LoomSlotLayer {
         surface.set(data: data, timebase: timebase)
     }
     
-    public func reset(with timebase: MediaPlayerClock? = nil, _ resetImage: Bool = true) {
-        surface.reset(with: timebase, resetImage)
+    public func reset(with timebase: MediaPlayerClock? = nil) {
+        surface.reset(with: timebase)
     }
     
 }
@@ -322,9 +319,9 @@ func removeLoopTimer(_ playback: GIFPlaybackState) {
     playback.timer = nil
 }
 
-func resetPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, timebase: MediaPlayerClock?, resetImage: Bool) {
-    if resetImage { layer.flushAndRemoveImage(); playback.mirror?.flushAndRemoveImage() }
-    else { layer.flush(); playback.mirror?.flush() }
+func resetPlayback(_ playback: GIFPlaybackState, layer: any GIFDisplayTarget, timebase: MediaPlayerClock?) {
+    layer.flushAndRemoveImage()
+    playback.mirror?.flushAndRemoveImage()
     _ = playback.swapNext.swap(true)
     playback.timebase = timebase
     playback.feed?()

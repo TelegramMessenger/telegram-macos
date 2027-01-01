@@ -110,10 +110,10 @@ public struct InputMediaStickersRow : ValueEquatable {
     }
 }
 
-public func makeStickerEntries(_ stickers: [FoundStickerItem], initialSize: NSSize, maxSize: NSSize = NSSize(width: 80, height: 80), scale: CGFloat) -> [InputMediaStickersRow] {
+public func makeStickerEntries(_ stickers: [FoundStickerItem], initialSize: NSSize, scale: CGFloat) -> [InputMediaStickersRow] {
     let width = initialSize.width
-    guard !stickers.isEmpty, width.isFinite, width > 0, maxSize.width.isFinite, maxSize.width > 0 else { return [] }
-    let columns = max(1, floor(width / maxSize.width))
+    guard !stickers.isEmpty, width.isFinite, width > 0 else { return [] }
+    let columns = max(1, floor(width / 80))
     let side = floor(width / columns * scale) / scale
     guard side > 0, side.isFinite, let perRow = Int(exactly: floor(width / side)), perRow > 0 else { return [] }
 

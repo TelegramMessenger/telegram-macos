@@ -235,8 +235,6 @@ public final class ChunkMediaPlayerV2 {
         enableSound: Bool,
         baseRate: Double = 1.0,
         volume: Float = 1.0,
-        playAndRecord: Bool = false,
-        keepAudioSessionWhilePaused: Bool = false,
         onSeeked: (() -> Void)? = nil,
         minimumPlayableDuration: Double = 1.0,
         playerSurface playerNode: MediaPlayerSurface
@@ -257,7 +255,7 @@ public final class ChunkMediaPlayerV2 {
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
         case let .directFetch(resource):
             self.source = ChunkMediaPlayerExternalSourceImpl(partsState: .never())
-            let player = MediaPlayer(engine: TelegramEngine(account: resource.account), userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: playAndRecord, resourceSize: resource.size)
+            let player = MediaPlayer(engine: TelegramEngine(account: resource.account), userLocation: resource.userLocation, userContentType: resource.userContentType, reference: resource.reference, streamable: true, video: video, preferSoftwareDecoding: false, playAutomatically: playAutomatically, enableSound: enableSound, baseRate: baseRate, volume: volume, fetchAutomatically: resource.fetchAutomatically, playAndRecord: false, resourceSize: resource.size)
             self.isolatedDirectPlayer = player
             self.sampleSynchronizer = nil
             player.attachPlayerSurface(playerNode)
@@ -643,7 +641,7 @@ public final class ChunkMediaPlayerV2 {
                         self.stoppedAtEnd = true
                         self.pause()
                     } else {
-                        self.seek(timestamp: 0.0, play: true, notify: true)
+                        self.seek(timestamp: 0.0, play: true)
                     }
                     f?()
                 case .stop:
@@ -659,7 +657,7 @@ public final class ChunkMediaPlayerV2 {
                         self.pause()
                     } else {
                         self.isSoundEnabled = false
-                        self.seek(timestamp: 0.0, play: true, notify: true)
+                        self.seek(timestamp: 0.0, play: true)
                     }
                     f()
                 }
@@ -698,26 +696,20 @@ public final class ChunkMediaPlayerV2 {
     }
     
     public func seek(timestamp: Double, play: Bool?) {
-        self.seek(timestamp: timestamp, play: play, notify: true)
-    }
-        
-    private func seek(timestamp: Double, play: Bool?, notify: Bool, reloadAudio: Bool = false) {
         guard !hasFailed else { return }
         if let player = isolatedDirectPlayer {
             player.seek(timestamp: timestamp, play: play)
-            if notify { self.onSeeked?() }
+            self.onSeeked?()
             return
         }
         guard let sampleSynchronizer else { return }
         self.didSeekOnce = true
         let currentTimestampSeconds = self.pendingSeekTimestamp ?? self.synchronizerCurrentTimeSeconds()
-        if !reloadAudio, currentTimestampSeconds == timestamp {
+        if currentTimestampSeconds == timestamp {
             if let play {
                 self.isPlaying = play
             }
-            if notify {
-                self.shouldNotifySeeked = true
-            }
+            self.shouldNotifySeeked = true
             if !self.didSetSourceSeek {
                 self.didSetSourceSeek = true
                 self.pendingVideoFrameTimestamp = timestamp
@@ -741,9 +733,7 @@ public final class ChunkMediaPlayerV2 {
         if let play {
             self.isPlaying = play
         }
-        if notify {
-            self.shouldNotifySeeked = true
-        }
+        self.shouldNotifySeeked = true
         
         self.renderSynchronizerRate = 0.0
         sampleSynchronizer.setRate(0.0, atSeconds: nil)

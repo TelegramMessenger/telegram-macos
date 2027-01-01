@@ -39,8 +39,8 @@ public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String 
     return data.map { (try? store($0, url)) != nil } ?? false
 }
 
-internal func writeCachedImageFile(_ image: LoomPixelImage, name: String = "\(arc4random64())", directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
-    let path = directory + name
+internal func writeCachedImageFile(_ image: LoomPixelImage, directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
+    let path = directory + "\(arc4random64())"
     #if os(macOS)
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
     #else
@@ -51,17 +51,17 @@ internal func writeCachedImageFile(_ image: LoomPixelImage, name: String = "\(ar
     #endif
 }
 
-func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip: UInt32 = 8 * 1024 * 1024, renderer: (Data, Int) -> (any LottieRendererBridge)? = { LottieRemoteHooks.makeRenderer($0, maximumOutputSize: $1) }) -> LoomPixelImage? {
+func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, renderer: (Data, Int) -> (any LottieRendererBridge)? = { LottieRemoteHooks.makeRenderer($0, maximumOutputSize: $1) }) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
         return nil
     }
     return autoreleasepool {
-        renderer(zippedData, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
+        renderer(zippedData, 8 * 1024 * 1024).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
     }
 }
 
-public func makeLottieImage(from zippedData: Data, size: CGSize = CGSize(width: 512, height: 512), scale: CGFloat = 2, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomImage? {
-    lottieRaster(from: zippedData, size: size, scale: scale, maxUnzip: maxUnzip).map { LoomImage($0, size: size) }
+public func makeLottieImage(from zippedData: Data, size: CGSize = CGSize(width: 512, height: 512), scale: CGFloat = 2) -> LoomImage? {
+    lottieRaster(from: zippedData, size: size, scale: scale).map { LoomImage($0, size: size) }
 }
 
 private let stickerRepresentationQueue = Queue(queue: ImageDecodeClient.stickerRepresentationQueue)
@@ -393,9 +393,9 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
     }
 }
 
-public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
+public func getAnimatedStickerThumb(data: Data) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
-        let image = LottieRemoteHooks.makeRenderer(data).map { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
+        let image = LottieRemoteHooks.makeRenderer(data).map { renderLottieFrameImage(renderer: $0, frame: 0, size: CGSize(width: 512, height: 512), scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
         let url = URL(fileURLWithPath: temporaryMediaFolder + "temp_as_\(arc4random64()).png")
         return image.flatMap { writeCachedImage($0, to: url, type: "public.png", quality: 1) ? url.path : nil }
     } |> deliverOnMainQueue

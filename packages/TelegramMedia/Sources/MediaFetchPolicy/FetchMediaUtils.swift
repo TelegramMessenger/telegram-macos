@@ -17,8 +17,8 @@ func fetchCategoryForFile(_ file: TelegramMediaFile) -> FetchManagerCategory {
     }
 }
 
-public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol, fileReference: FileMediaReference, range: Range<Int64>? = nil) -> Signal<EngineFetchResourceSourceType, NoError> {
-    let fetch: Signal<EngineFetchResourceSourceType, NoError> = context.engine.resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, range: range != nil ? (range!, .default) : nil, statsCategory: fileReference.media.isVideo ? .video : .file) |> `catch` { _ in return .complete() }
+public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol, fileReference: FileMediaReference) -> Signal<EngineFetchResourceSourceType, NoError> {
+    let fetch: Signal<EngineFetchResourceSourceType, NoError> = context.engine.resources.fetch(reference: fileReference.resourceReference(fileReference.media.resource), userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, range: nil, statsCategory: fileReference.media.isVideo ? .video : .file) |> `catch` { _ in return .complete() }
     guard lockdownFileRule(fileReference.media, scope: .extended) != .allow else { return fetch }
     return confirmLockdownFileDownload(fileReference.media, for: context.hostWindow, scope: .extended) |> mapToSignal { confirmed in
         confirmed && lockdownFileRule(fileReference.media, scope: .extended) != .never ? fetch : .complete()
@@ -28,9 +28,9 @@ public func freeMediaFileInteractiveFetched(context: any AccountContextProtocol,
 public func cancelFreeMediaFileInteractiveFetch(context: any AccountContextProtocol, resource: TelegramMediaResource) {
     context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(resource.id))
 }
-public func messageMediaFileInteractiveFetched(context: any AccountContextProtocol, messageId: EngineMessage.Id, messageReference: MessageReference, file: TelegramMediaFile, ranges: IndexSet = IndexSet(integersIn: 0 ..< Int(Int32.max) as Range<Int>), userInitiated: Bool) -> Signal<Void, NoError> {
+public func messageMediaFileInteractiveFetched(context: any AccountContextProtocol, messageId: EngineMessage.Id, messageReference: MessageReference, file: TelegramMediaFile, userInitiated: Bool) -> Signal<Void, NoError> {
     let mediaReference = AnyMediaReference.message(message: messageReference, media: file)
-    let fetch = accountFetchManager(for: context)?.interactivelyFetched(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), mediaReference: mediaReference, resourceReference: mediaReference.resourceReference(file.resource), ranges: ranges, statsCategory: statsCategoryForFileWithAttributes(file.attributes), elevatedPriority: false, userInitiated: userInitiated, priority: .userInitiated) ?? .complete()
+    let fetch = accountFetchManager(for: context)?.interactivelyFetched(category: fetchCategoryForFile(file), location: .chat(messageId.peerId), locationKey: .messageId(messageId), mediaReference: mediaReference, resourceReference: mediaReference.resourceReference(file.resource), ranges: IndexSet(integersIn: 0 ..< Int(Int32.max) as Range<Int>), statsCategory: statsCategoryForFileWithAttributes(file.attributes), elevatedPriority: false, userInitiated: userInitiated, priority: .userInitiated) ?? .complete()
     guard lockdownFileRule(file) != .allow else { return fetch }
     return confirmLockdownFileDownload(file, for: context.hostWindow, userInitiated: userInitiated) |> mapToSignal { confirmed in
         confirmed && lockdownFileRule(file) != .never ? fetch : .complete()

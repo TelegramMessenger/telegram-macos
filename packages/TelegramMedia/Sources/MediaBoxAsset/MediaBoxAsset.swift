@@ -56,15 +56,15 @@ func mediaBoxAssetURL(path: String, pathExtension: String, isProtected: () -> Bo
 }
 
 #if canImport(AVFoundation) && !LOOM_PORTABLE
-public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil, options: [String: Any]? = nil) -> AssetFile {
+public func mediaBoxAsset(path: String, pathExtension: String, mimeType: String? = nil) -> AssetFile {
     let url = mediaBoxAssetURL(path: path, pathExtension: pathExtension) { EngineMediaBoxContent.isProtected(path: path) }
-    if url.isFileURL { return AssetFile(url: url, options: options) }
+    if url.isFileURL { return AssetFile(url: url) }
     let loader = AssetByteLoader(label: "org.telegram.MediaBoxAssetResourceLoader", contentType: mediaBoxAssetContentType(pathExtension: pathExtension, mimeType: mimeType)) {
         EngineMediaBoxContent.reader(path: path).map { reader in
             AssetByteLoader.Source(size: reader.contentSize) { reader.readData(offset: $0, count: $1) }
         }
     }
-    return AssetFile(url: url, options: options, loader: loader)
+    return AssetFile(url: url, loader: loader)
 }
 
 func mediaBoxFirstFrame(path: String, maximumSize: CGSize) -> LoomPixelImage? {

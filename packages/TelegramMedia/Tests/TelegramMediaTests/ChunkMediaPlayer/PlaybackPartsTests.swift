@@ -151,15 +151,14 @@ final class PlaybackPartsTests: XCTestCase {
 
     func testIsolatedReaderClosesStreamAndReportsMissingTrackOnReadFailure() throws {
         final class FailingReadStream: IsolatedMediaReaderStream {
-            let info: MediaDecodeInfo; let readError: MediaDecodeError; var closeCount = 0
-            init(info: MediaDecodeInfo, readError: MediaDecodeError) { self.info = info; self.readError = readError }
+            let readError: MediaDecodeError; var closeCount = 0
+            init(readError: MediaDecodeError) { self.readError = readError }
             func read(completion: @escaping (Result<MediaDecodeOutput?, MediaDecodeError>) -> Void) { completion(.failure(readError)) }
             func seek(toSeconds seconds: Double, preferredTimescale: Int32, completion: @escaping (Bool) -> Void) { XCTFail("A file part starts at its beginning"); completion(false) }
             func setStateHandler(_ handler: @escaping (MediaDecodeStreamState) -> Void) {}
             func close() { closeCount += 1 }
         }
-        let wire = MediaDecodeWire.encode([0, 0, 44100, 2, 1, 1, Int64(bitPattern: Double(0).bitPattern), Int64(bitPattern: Double(1).bitPattern)])
-        let stream = FailingReadStream(info: try XCTUnwrap(MediaDecodeInfo(wire: wire)), readError: .missingTrack)
+        let stream = FailingReadStream(readError: .missingTrack)
         let queue = Queue(name: "test-isolated-chunk-reader"), ready = expectation(description: "Reader updated"); ready.assertForOverFulfill = false
         var reader: IsolatedChunkMediaDataReader?, result: IsolatedChunkMediaDataReader.ReadResult?, hasAudio = true, closed = 0
         queue.async {

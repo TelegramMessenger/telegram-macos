@@ -52,7 +52,6 @@ public class APController: Equatable {
     public var account: Account { context.account }
     public let ready = Promise<Bool>()
     public var messageFilter: ((EngineRawMessage) -> Bool)?
-    public private(set) var currentState: ProfileSavedMusicContext.State?
     public private(set) var timebase: MediaPlayerClock?
     private let source: APPlaylistSource
     private let streamable: Bool
@@ -77,12 +76,6 @@ public class APController: Equatable {
     public var canMakeRepeat: Bool { self is APChatMusicController || model.kind == .profile }
     public var onCompletion: (() -> Void)?
     public var isPlaying: Bool { if case .playing = currentSong?.state { return true } else { return false } }
-    public var duration: TimeInterval {
-        switch currentSong?.state {
-        case let .paused(_, length, _), let .playing(_, length, _): return length
-        default: return 0
-        }
-    }
     public var baseRate: Double {
         get { state.baseRate }
         set { send(.rate(newValue)) }
@@ -142,7 +135,6 @@ public class APController: Equatable {
                 pick = nil
                 self.playlist.set(subscription)
             }
-            self.currentState = snapshot.profile
             self.receive(snapshot.items, preferred: snapshot.preferred, updated: snapshot.updated, from: id, selecting: select)
         }))
     }
