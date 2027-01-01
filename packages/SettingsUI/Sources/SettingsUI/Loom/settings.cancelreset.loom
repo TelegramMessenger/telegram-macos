@@ -60,14 +60,20 @@ on askCode() {
     if asking { return }
     asking = true
     try {
-        info = await account.nextResetCode(phone, info.hash)
-        hash = info.hash
+        let next = await race(account.nextResetCode(phone, info.hash), time.sleep(refusals.saveReplyTimeout))
         asking = false
-        if refused {
-            refused = false
-            error = ""
+        if next == true {
+            refused = true
+            error = refusals.refusal("timeout")
+        } else {
+            info = next
+            hash = info.hash
+            if refused {
+                refused = false
+                error = ""
+            }
+            emit("change", "info")
         }
-        emit("change", "info")
     } catch err {
         asking = false
         if err != "cancelled" {
