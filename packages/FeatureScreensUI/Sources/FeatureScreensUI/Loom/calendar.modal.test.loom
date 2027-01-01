@@ -317,3 +317,18 @@ test "a range check that gets no answer can be asked for again after 30 seconds"
     handle("prepareRange")
     expectCall("messages.prepareCalendarClear", count: 2)
 }
+
+test "Escape leaves date selection before it closes the calendar" {
+    set(showHeader: true, canSelectInitially: true, selecting: true)
+    handle("key", args: ["escape"])
+    expect(!selecting)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Escape without date selection still closes the calendar" {
+    set(showHeader: true, selecting: false)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
