@@ -23,7 +23,7 @@ pub(crate) fn is_digit(character: char) -> bool {
     after > 0 && value - DIGIT_ZEROS[after - 1] < 10
 }
 
-fn ends_alone(text: &str, end: usize) -> bool {
+pub(crate) fn ends_alone(text: &str, end: usize) -> bool {
     !text[end..].chars().next().is_some_and(joins_the_last)
 }
 

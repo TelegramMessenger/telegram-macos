@@ -31,7 +31,7 @@ final class LinkWiringTests: WiringTestCase {
     func testEveryKindOfLinkHasItsMenuWords() throws {
         let context = try account(), links = globalLinkExecutor
         let cases: [(inAppLink, LinkType, String)] = [
-            (.external(link: "https://example.org", false), .plain, "Link"), (.external(link: "a@example.org", false), .email, "Email"),
+            (.external(link: "https://example.org", false), .plain, "Link"), (.external(link: "a@example.org", false), .email, "Email"), (.external(link: "mailto:a@example.org", false), .email, "Email"),
             (.route(.joinchat(link: "", ""), context), .inviteLink, "InviteLink"),
             (.route(.stickerPack(link: "", .emoji("a"), peerId: nil), context), .emojiPack, "EmojiPack"),
             (.route(.stickerPack(link: "", .stickers("a"), peerId: nil), context), .stickerPack, "StickerPack"),

@@ -227,7 +227,7 @@ private func executeExternalLink(_ link: String, needConfirm: Bool, window: Plat
         return
     }
     let origin = InAppLinkOrigin(analyticsContext)
-    guard !link.isEmpty, let target = ExternalLinkTarget(link, isEmail: LoomText.isValidEmail) else { return }
+    guard !link.isEmpty, let target = ExternalLinkTarget(link) else { return }
     let url = target.url
     let lockdown = LockdownMode.effectiveRule(for: .links) == .ask
     var needConfirm = needConfirm || lockdown || url.host != target.unescapedHost

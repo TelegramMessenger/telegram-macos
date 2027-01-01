@@ -1,4 +1,4 @@
-use telegram_link_parts::{Action, Link, Named, Options, Query, SendGrams, scheme_link, web_link};
+use telegram_link_parts::{Action, Link, Named, Options, Query, SendGrams, outside_address, scheme_link, web_link};
 
 const ALL: Options = Options { has_context: true, has_open_info: true, has_source: false };
 
@@ -140,4 +140,83 @@ fn a_plus_in_the_text_for_a_chat_is_a_space() {
         is_channel: true,
     };
     assert_eq!(web("durov?startchannel&admin=post_messages+edit_messages"), Some(invite));
+}
+
+#[test]
+fn an_email_address_opens_as_a_letter() {
+    for email in
+        ["mail@example.com", "First.Last+tag@sub.example-domain.com", "A-Z0-9._%+-@example.io", "alice@example.org"]
+    {
+        assert_eq!(outside_address(email), format!("mailto:{email}"));
+        assert_eq!(outside_address(&format!("\u{2028} {email}\r\n")), format!("mailto:{email}"));
+    }
+    let longest_zone = "z".repeat(64);
+    assert_eq!(outside_address(&format!("a@b.{longest_zone}")), format!("mailto:a@b.{longest_zone}"));
+    for other in [
+        "",
+        "example.com",
+        "mail@",
+        "@example.com",
+        "x mail@example.com",
+        "mail@example.com x",
+        "mail@example.com,",
+        "mail@example",
+        "mail@.com",
+        "mail@example.c",
+        "mail@example.c0m",
+        "mail@two@example.com",
+        "user:word@example.com",
+        "mail@example.com/path",
+        "mail@example.com#part",
+        "büro@example.com",
+        &format!("a@b.{longest_zone}z"),
+    ] {
+        assert_eq!(outside_address(other), format!("http://{other}"));
+    }
+}
+
+#[test]
+fn an_address_without_a_known_scheme_opens_as_a_site() {
+    for site in [
+        "example.org/path",
+        "httpbin.org/get",
+        "ftp.gnu.org/pub",
+        "example.org/?next=https://a.org",
+        "//example.org",
+        "eleven.char://a",
+    ] {
+        assert_eq!(outside_address(site), format!("http://{site}"));
+    }
+    for address in [
+        "https://example.org/path",
+        "ftp://example.org/file",
+        "https:/example.org/path",
+        "https:example.org/path",
+        "HTTPS:/example.org/path",
+        "HTTP:example.org/path",
+        "FTP:example.org/file",
+        "chat://example.org/path",
+        "elevenchars://example.org/path",
+        "mytonwallet-tc://?v=2&id=1",
+        "a://b/🎵🎵🎵",
+        "ten.chars_://a",
+        "ΩΩΩΩΩΩΩΩΩΩ://a",
+        "mailto:alice@example.org",
+        "MAILTO:alice@example.org",
+        "http://[invalid",
+    ] {
+        assert_eq!(outside_address(address), address);
+    }
+}
+
+#[test]
+fn only_the_first_fragment_mark_of_an_address_stays() {
+    for count in [1, 2, 100_000] {
+        let link = format!("https://example.org/{}", "#".repeat(count));
+        assert_eq!(outside_address(&link), format!("https://example.org/#{}", "%23".repeat(count - 1)));
+    }
+    assert_eq!(outside_address("https://example.org/path#one#two#three"), "https://example.org/path#one%23two%23three");
+    assert_eq!(outside_address("example.org#one"), "http://example.org#one");
+    let spaces = " ".repeat(1_000_000);
+    assert_eq!(outside_address(&format!("{spaces}example.org{spaces}")), "http://example.org");
 }

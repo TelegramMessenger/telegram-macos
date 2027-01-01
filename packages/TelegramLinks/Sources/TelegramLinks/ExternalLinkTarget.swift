@@ -4,21 +4,13 @@ import TelegramRust
 public struct ExternalLinkTarget {
     public let url: URL
     public let unescapedHost: String?
+    public var isEmail: Bool { url.scheme?.lowercased() == "mailto" }
     private static let longestDisplay = 4_096
 
-    public init?(_ link: String, isEmail: (String) -> Bool) {
-        let link = link.trimmingCharacters(in: .whitespacesAndNewlines), parts = link.components(separatedBy: "#")
-        var normalized = parts.count > 2 ? parts[0] + "#" + parts[1...].joined(separator: "%23") : link
-        let email = isEmail(normalized)
-        let schemes = email ? ["mailto:"] : ["http:", "https:", "ftp:", "mailto:"]
-        if !schemes.contains(where: normalized.prefix(7).lowercased().hasPrefix),
-           email || (normalized.range(of: "://").map({ normalized[..<$0.lowerBound] })
-               .map({ $0.count > 10 && $0.range(of: "^[A-Za-z][A-Za-z0-9+-]*$", options: .regularExpression) == nil }) ?? true) {
-            normalized = (email ? "mailto:" : "http://") + normalized
-        }
-
-        let unescapedURL = URL(string: normalized)
-        guard let url = URL(string: escape(with: normalized)) ?? unescapedURL else {
+    public init?(_ link: String) {
+        let address = String(decoding: telegram_link_parts(8, Array(link.utf8), link.utf8.count).bytes ?? [], as: UTF8.self)
+        let unescapedURL = URL(string: address)
+        guard let url = URL(string: escape(with: address)) ?? unescapedURL else {
             return nil
         }
         self.url = url

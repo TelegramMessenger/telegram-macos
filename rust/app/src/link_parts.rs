@@ -1,5 +1,5 @@
 use loom_bridge::{LoomBridgeAnswer, border, bytes};
-use telegram_link_parts::{Options, Query, encode_link, encode_query, scheme_link, web_link};
+use telegram_link_parts::{Options, Query, encode_link, encode_query, outside_address, scheme_link, web_link};
 
 border! {
     answer telegram_link_parts = run;
@@ -10,6 +10,9 @@ pub(crate) fn run(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let address = std::str::from_utf8(input).ok()?;
         let has = |bit: u32| id >> bit & 1 == 1;
+        if has(3) {
+            return Some(outside_address(address).into_bytes());
+        }
         let options = Options {
             has_context: has(0),
             has_open_info: has(1),

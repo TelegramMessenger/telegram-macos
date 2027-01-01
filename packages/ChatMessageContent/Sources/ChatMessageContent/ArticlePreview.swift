@@ -562,7 +562,7 @@ private extension ArticlePreview {
         ])
     }
 
-    func destination(_ link: String?) -> Value { link.flatMap { ExternalLinkTarget($0, isEmail: LoomText.isValidEmail) }.map { .string($0.displayURL) } ?? .null }
+    func destination(_ link: String?) -> Value { link.flatMap(ExternalLinkTarget.init).map { .string($0.displayURL) } ?? .null }
 
     func button(_ id: String, _ attachment: InstantPageInlineButtonAttachment, theme: InstantPageTheme, inline: Bool, frame: CGRect) -> Value {
         buttons[id] = attachment

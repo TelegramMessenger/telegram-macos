@@ -78,7 +78,7 @@ public var globalLinkExecutor: TextViewInteractions {
         case .peerInfo("", _, _, _, _, _): return .name
         case .followResolvedName: return url.hasPrefix("@") ? .username : .plain
         case let .external(link, _):
-            if LoomText.isValidEmail(link) { return .email }
+            if ExternalLinkTarget(link)?.isEmail == true { return .email }
             return telegram_me.contains(where: { link.contains($0 + "joinchat/") }) ? .inviteLink : .plain
         case .route(.stickerPack(_, .emoji, _), _, _): return .emojiPack
         case .route(.stickerPack(_, .stickers, _), _, _): return .stickerPack
@@ -134,7 +134,7 @@ public extension LoomUIContext {
         func native(_ value: Any) -> Any {
             if let markdown = value as? LoomMarkdownLink { return inAppLink.callback(markdown.target, { _ in }) }
             guard let target = value as? String else { return value }
-            if LoomText.isValidEmail(target) || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
+            if ExternalLinkTarget(target)?.isEmail == true || URL(string: target)?.scheme?.isEmpty == false { return inAppLink.external(link: target, false) }
             return inAppLink.callback(target, { _ in })
         }
         let copy: LoomAttributedTextCopier = { copyWithFormat($0) { (native($0) as? inAppLink)?.copied } }

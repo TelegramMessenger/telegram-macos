@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod outside;
 mod query;
 mod scheme;
 mod send_grams;
@@ -10,6 +11,7 @@ mod web;
 mod wire;
 
 pub use action::Action;
+pub use outside::outside_address;
 pub use query::Query;
 pub use scheme::scheme_link;
 pub use send_grams::SendGrams;
