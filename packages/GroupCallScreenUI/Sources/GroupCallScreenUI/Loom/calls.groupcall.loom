@@ -116,6 +116,8 @@ state handClock = nil from time.now(250, count(raisedHands) > 0)
 state shownHands = []
 state startHeld = false
 state askedToSpeak = false
+state reminderPending = false
+state reminderAttempt = 0
 state composerClosedAt = 0
 state speakSeen = nil
 state speakFront = 0
@@ -187,7 +189,8 @@ let memberStatusTones = ["accent": "accent", "red": "destructive", "green": "pos
 func memberActivityColor(p) = p.mutedByYou ? "red" : (p.isSpeaking ? "green" : "accent")
 func memberLevel(p) = p.isSelf ? data.myAudioLevel : data.memberLevels[p.peerId] ?? 0
 func memberSpeakingBlob(p) = p.isSpeaking && !p.mutedByYou
-func presentingPeerName(call) = first(map(filter(call.mainVideoMembers, m => (m.presentationEndpoint ?? "") != ""), m => m.compactTitle)) ?? ""
+func presenter(call) = first(call.mainVideoMembers, m => (m.presentationEndpoint ?? "") != "")
+func presentingPeerName(call) = presenter(call).compactTitle ?? ""
 func hasMultipleUnpinnedVideos(call) = count(call.mainVideoMembers) > 1 && call.pinnedEndpoint == nil
 func tileFocused(t) = t.pinMode == "focused" || data.activeMainVideoCount == 1
 func tilePinned(t) = t.pinMode == "permanent"
@@ -563,12 +566,26 @@ on speakTap() {
     if isScheduled() {
         if data.canManageCall {
             calls.startVoiceChat()
-        } else if !holdsScheduledStart() {
+        } else if !holdsScheduledStart() && !reminderPending {
             let subscribe = !data.subscribedToScheduled
+            let schedule = data.scheduleTimestamp
+            reminderPending = true
+            reminderAttempt += 1
+            let mine = reminderAttempt
+            let current = () => schedule == data.scheduleTimestamp && !holdsScheduledStart()
+            let limit = after(saveReplyTimeout / 1000) {
+                reminderAttempt += 1
+                reminderPending = false
+                if current() { ui.info(refusal("timeout")) }
+            }
             try {
                 await calls.toggleReminder(subscribe)
-                if subscribe { ui.toast(l10n("VoiceChat.Tooltip.Subscribe")) }
-            } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
+                if mine == reminderAttempt && current() && subscribe { ui.toast(l10n("VoiceChat.Tooltip.Subscribe")) }
+            } catch err {
+                if mine == reminderAttempt && current() && err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            limit.cancel()
+            if mine == reminderAttempt { reminderPending = false }
         }
     } else if data.isStream {
         ui.publish(["toggleWindowFullScreen"])
@@ -611,10 +628,14 @@ on screenTap() {
         explainSharing(false)
     } else {
         if presentingPeerName(data) != "" && !ui.hasScreencastPicker() {
+            let endpoint = presenter(data).presentationEndpoint
             ui.publish(["hideSharePicker"])
             let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.Screencast.Confirm.Header.Channel" : "VoiceChat.Screencast.Confirm.Header"), "palette": "call",
                 "text": l10n("VoiceChat.Screencast.Confirm.Text", presentingPeerName(data)), "ok": l10n("VoiceChat.Screencast.Confirm.OK")])
-            if answer.ok { ui.publish(["shareScreencast", false]) }
+            let current = presenter(data)
+            if answer.ok && !data.hasScreencast && sharingObstacle() == "" && (current == nil || current.presentationEndpoint == endpoint) {
+                ui.publish(["shareScreencast", false])
+            }
         } else {
             ui.publish(["shareScreencast", false])
         }
