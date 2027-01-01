@@ -86,7 +86,7 @@ final class InstantPageStackTests: XCTestCase {
     }
 
     private func topRow(_ page: InstantPageStack.Page) throws -> String {
-        let view = try XCTUnwrap(page.controller.loomView)
+        let view = try XCTUnwrap(page.controller.platformView)
         view.updateNow()
         func below(_ children: [Any]?) -> [NSAccessibilityProtocol] { (children ?? []).compactMap { $0 as? NSAccessibilityProtocol }.flatMap { [$0] + below($0.accessibilityChildren()) } }
         let top = view.window?.convertToScreen(view.convert(view.bounds, to: nil)).maxY ?? 0
