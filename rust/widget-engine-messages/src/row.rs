@@ -84,7 +84,9 @@ pub fn input(body: &[u8]) -> Option<Vec<u8>> {
     Some(row.words)
 }
 
-pub fn event(kind: u16, body: &[u8]) -> Option<Vec<u8>> {
+pub fn event(message: &[u8]) -> Option<Vec<u8>> {
+    let (kind, body) = message.split_first_chunk::<2>()?;
+    let kind = u16::from_be_bytes(*kind);
     let event = Event::decode(kind, body)?;
     let mut row = Row::new(body);
     row.word(u32::from(kind));
@@ -128,7 +130,14 @@ pub fn event(kind: u16, body: &[u8]) -> Option<Vec<u8>> {
     Some(row.words)
 }
 
-pub fn reply(kind: ReplyKind, body: &[u8]) -> Option<Vec<u8>> {
+pub fn reply(message: &[u8]) -> Option<Vec<u8>> {
+    let (&kind, body) = message.split_first()?;
+    let kind = match kind {
+        0 => ReplyKind::Flag,
+        1 => ReplyKind::Text,
+        2 => ReplyKind::Answer,
+        _ => return None,
+    };
     let reply = Reply::decode(kind, body)?;
     let mut row = Row::new(body);
     match reply {

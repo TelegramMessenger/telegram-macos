@@ -1,4 +1,4 @@
-use telegram_widget_engine_messages::{ReplyKind, row};
+use telegram_widget_engine_messages::row;
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
@@ -8,13 +8,19 @@ fn words(values: &[u32]) -> Vec<u8> {
     values.iter().flat_map(|value| value.to_le_bytes()).collect()
 }
 
+fn event(kind: u16, body: &[u8]) -> Option<Vec<u8>> {
+    row::event(&[&kind.to_be_bytes()[..], body].concat())
+}
+
+fn reply(kind: u8, body: &[u8]) -> Option<Vec<u8>> {
+    row::reply(&[&[kind][..], body].concat())
+}
+
 fn answer(kind: u16, body: &[u8]) -> Option<Vec<u8>> {
     match kind {
         0 => row::input(body),
-        21 => row::reply(ReplyKind::Flag, body),
-        22 => row::reply(ReplyKind::Text, body),
-        23 => row::reply(ReplyKind::Answer, body),
-        _ => row::event(kind, body),
+        21..=23 => reply((kind - 21) as u8, body),
+        _ => event(kind, body),
     }
 }
 
@@ -41,11 +47,11 @@ fn rows_hold_numbers_and_places_in_the_same_bytes() {
     let data = [11, 0, 1, 0, 0, 0, 3, 0xef, 0xbb, 0xbf];
     assert_eq!(row::input(&data), Some(words(&[11, 0, 1, 7, 3])));
     let ops = [0, 0, 0, 2, b'[', b']', 1, 0, 0, 0, 1, 9];
-    assert_eq!(row::event(3, &ops), Some(words(&[3, 4, 2, 1, 11, 1])));
+    assert_eq!(event(3, &ops), Some(words(&[3, 4, 2, 1, 11, 1])));
     let request = [255, 255, 255, 255, 255, 255, 255, 255, 0, 0, 0, 1, b'd', 1];
-    assert_eq!(row::event(13, &request), Some(words(&[13, u32::MAX, u32::MAX, 12, 1, 1])));
-    assert_eq!(row::reply(ReplyKind::Answer, &[0, 0, 0, 1, b'x', 0]), Some(words(&[4, 1, 0])));
-    assert_eq!(row::reply(ReplyKind::Flag, &[1]), Some(words(&[1])));
+    assert_eq!(event(13, &request), Some(words(&[13, u32::MAX, u32::MAX, 12, 1, 1])));
+    assert_eq!(reply(2, &[0, 0, 0, 1, b'x', 0]), Some(words(&[4, 1, 0])));
+    assert_eq!(reply(0, &[1]), Some(words(&[1])));
 }
 
 #[test]
@@ -53,7 +59,10 @@ fn unknown_and_empty_messages_have_no_row() {
     assert_eq!(row::input(&[]), None);
     assert_eq!(row::input(&[0]), None);
     assert_eq!(row::input(&[19]), None);
-    assert_eq!(row::event(0, &[]), None);
-    assert_eq!(row::event(21, &[]), None);
-    assert_eq!(row::event(100, &[]), None);
+    assert_eq!(event(0, &[]), None);
+    assert_eq!(event(21, &[]), None);
+    assert_eq!(event(100, &[]), None);
+    assert_eq!(row::event(&[0]), None);
+    assert_eq!(row::reply(&[]), None);
+    assert_eq!(reply(3, &[1]), None);
 }
