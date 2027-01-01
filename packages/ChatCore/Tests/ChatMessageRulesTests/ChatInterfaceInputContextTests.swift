@@ -8,7 +8,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("@gif cats", 9, false), ("/starthello", 6, true), ("hi /start", 9, true), ("/start@bot", 10, true),
             ("foo@bar", 7, true), ("foo#bar", 7, true), ("foo:bar", 7, true), ("hi : ", 4, true),
             ("@alicebob", 6, true), ("#newsflash", 5, true), (":smileface", 6, true), ("hello @a-b", 10, true),
-            ("@" + String(repeating: "a", count: 20), 21, true), ("1", 1, true), ("hello world", 11, true), ("hello1", 6, true),
+            ("@" + String(repeating: "a", count: 65), 66, true), ("1", 1, true), ("hello world", 11, true), ("hello1", 6, true),
             ("snake_case", 10, true), ("john_doe@mail_ru", 16, true), ("/start@my_bot", 13, true), (":thumbs_up", 10, true), ("hi :_", 5, true)
         ] {
             XCTAssertNil(textInputContextQueryRangeAndType(in: text, selection: cursor ..< cursor, includeContext: includeContext), text)
@@ -33,7 +33,7 @@ final class ChatInterfaceInputContextTests: XCTestCase {
             ("hello @alice", 12 ..< 12, true, "alice", .mention, nil),
             ("hello\n@alice", 12 ..< 12, true, "alice", .mention, nil),
             ("hello @alicebob", 12 ..< 12, true, "alice", .mention, nil),
-            ("@" + String(repeating: "a", count: 19), nil, true, String(repeating: "a", count: 19), [.mention], nil),
+            ("@" + String(repeating: "a", count: 64), nil, true, String(repeating: "a", count: 64), [.mention], nil),
             ("@john_", nil, true, "john_", .mention, nil),
             ("hello @_john_smith", nil, true, "_john_smith", .mention, nil),
             ("#", 1 ..< 1, true, "", .hashtag, nil),
