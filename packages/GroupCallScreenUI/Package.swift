@@ -87,11 +87,11 @@ if portableOnly {
         package.targets = [
             .target(
                 name: "GroupCallScreenUI",
-                dependencies: [.product(name: "LoomApp", package: "Loom"), "PlatformServices"],
+                dependencies: ["PlatformServices"],
                 path: "Sources/GroupCallScreenUI/Portable"),
             .testTarget(
                 name: "GroupCallScreenUITests",
-                dependencies: [.product(name: "LoomApp", package: "Loom"), "GroupCallScreenUI", "PlatformServices"],
+                dependencies: ["GroupCallScreenUI", "PlatformServices"],
                 path: "Tests/GroupCallScreenUITests/Portable"),
         ]
     } else {

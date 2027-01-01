@@ -101,7 +101,7 @@ package = Package(
 )
 } else {
 package = Package(name: "FeatureScreensUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: crashSignalMarker + [
-    .target(name: "FeatureScreensUI", dependencies: [.product(name: "LoomApp", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
-    .testTarget(name: "FeatureScreensUITests", dependencies: [.product(name: "LoomApp", package: "Loom"), "FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
+    .target(name: "FeatureScreensUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
+    .testTarget(name: "FeatureScreensUITests", dependencies: ["FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
 ])
 }

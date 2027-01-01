@@ -17,7 +17,7 @@ package = Package(
     ],
     dependencies: [.package(path: "../PlatformServices"), .package(path: "../Strings"), .package(path: "../TelegramRust")],
     targets: [
-        .target(name: "WebAppUI", dependencies: [.product(name: "LoomApp", package: "Loom"), "PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
+        .target(name: "WebAppUI", dependencies: ["PlatformServices", "Strings"], path: "Sources/WebAppUI/Portable"),
         .testTarget(name: "BrowserShortcutTests", dependencies: ["WebAppUI", "PlatformServices"], path: "Tests/WebAppUITests/Portable"),
         .target(name: "BrowserFind", path: "BrowserFind"),
         .target(name: "MiniAppSecurity", dependencies: ["PlatformServices", "TelegramRust"]),
