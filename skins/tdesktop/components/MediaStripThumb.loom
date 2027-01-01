@@ -1,0 +1,6 @@
+component MediaStripThumb(selected) {
+    ZStack {
+        content
+        Rect().frame(width: 80, height: 80).color("#000000").opacity(selected ? 0 : 0.35)
+    }.frame(width: selected ? 80 : viewerThumbWidth, height: 80).clip()
+}

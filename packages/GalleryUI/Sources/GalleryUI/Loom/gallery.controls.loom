@@ -153,7 +153,13 @@ func author() {
         "date": date, "dateLink": date != "" && data.entry.kind != "photo"
     ]
 }
-func stripWidth() = count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selectedKey == nil ? 0 : 40)) : 0
+func thumbWidth(item) = item.id == strip.selectedKey ? 80 : viewerThumbWidth
+func thumbRoom(current) = current ? viewerThumbRoom : viewerThumbGap
+func thumbGap(index) {
+    let next = strip.items[index + 1]
+    return thumbRoom(next != nil && (strip.items[index].id == strip.selectedKey || next.id == strip.selectedKey))
+}
+func stripWidth() = count(strip.items) > 1 ? min(400, reduce(range(count(strip.items)), 0, (sum, index) => sum + thumbWidth(strip.items[index]) + thumbGap(index))) : 0
 func tools() = ["width": viewWidth, "stripWidth": stripWidth(),
     "zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
 
@@ -310,7 +316,7 @@ component Thumbs() {
                         MediaStripThumb(selected: item.id == strip.selectedKey) {
                             if item.hasImage {
                                 Picture(name: "media:" + item.id).frame(width: 80, height: 80).contentMode("fill").preventsCapture(item.protected)
-                                    .offset(x: item.id == strip.selectedKey ? 0 : -20)
+                                    .offset(x: (thumbWidth(item) - 80) / 2)
                                     .animation(strip.animated ? "snappy" : 0)
                             }
                             if item.id == strip.selectedKey {
@@ -321,7 +327,7 @@ component Thumbs() {
                         .accessibility(thumbName(named.index + index, named.total), role: "button", selected: item.id == strip.selectedKey)
                         .animation(strip.animated ? "snappy" : 0)
                         .onTap { ui.publish(["select": item.id]) }
-                        .margin(trailing: 4)
+                        .margin(trailing: thumbGap(index))
                     }
                 }
             }.fillWidth().frame(height: 80).layoutDirection(.leftToRight)
