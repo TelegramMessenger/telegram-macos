@@ -9,6 +9,7 @@ import FoundationUtils
 import TelegramMediaResources
 import TelegramUtils
 import TelegramTheme
+import TelegramRust
 
 private final class ProgressiveEmissionState {
     private let lock = NSLock()
@@ -424,9 +425,7 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
 }
 
 public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMediaReference, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    let signal = chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference)
-    
-    return signal |> map { data in
+    chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference) |> map { data in
         return ImageDataTransformation(data: data, prepare: { _, data, completion in
             let needsThumbnail = !(data.fullSizeComplete && data.fullSizeData != nil)
             let inputs = [(needsThumbnail ? data.thumbnailData : nil, data.thumbnailIdentity), (data.fullSizeComplete ? data.fullSizeData : nil, data.fullSizeIdentity)]
@@ -438,7 +437,7 @@ public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMed
             }
             ImageDecodeClient.shared.prefetchBatch(requests, completion: completion)
         }, execute: { arguments, data in
-            return drawChatMessagePhotoThumbnail(arguments: arguments, data: data, scale: scale)
+            drawChatMessagePhotoThumbnail(arguments: arguments, data: data, scale: scale)
         })
     }
 }
@@ -452,9 +451,17 @@ func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: Ima
 }
 
 public func drawMediaThumbnail(_ thumbnail: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, coversThumbnail: Bool = false, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
-    arguments.layered(scale: scale, rect: arguments.centered(snappedToBoundingSize(arguments.imageSize, arguments), scale: scale),
-                      blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }, image: image, isHighQuality: isHighQuality, coversThumbnail: coversThumbnail) { drawing in
-        if arguments.underfills { drawing.fill(arguments.drawingRect, blend: .copy) }
+    let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }
+    let facts = [arguments.imageSize.width, arguments.imageSize.height, arguments.boundingSize.width, arguments.boundingSize.height, scale].map(Double.init) + [blurred == nil ? 0 : 1, image == nil ? 0 : 1, coversThumbnail ? 1 : 0]
+    var layers = [Double](repeating: 0, count: 18)
+    guard telegram_image_blur_plan(1, facts, facts.count * 8, &layers, layers.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+    return arguments.picture(scale: scale, isHighQuality: isHighQuality) { drawing in
+        for start in stride(from: 0, to: layers.count, by: 6) {
+            let rect = CGRect(x: layers[start + 1], y: layers[start + 2], width: layers[start + 3], height: layers[start + 4]), blend: LoomPictureDrawing.Blend = layers[start + 5] == 0 ? .copy : .normal
+            if layers[start] == 1 { drawing.fill(rect, blend: blend) }
+            if layers[start] == 2, let blurred { drawing.draw(blurred, in: rect, quality: .low, blend: blend) }
+            if layers[start] == 3, let image { drawing.draw(image, in: rect, quality: .medium, blend: blend) }
+        }
     }
 }
 
