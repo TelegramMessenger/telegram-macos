@@ -285,3 +285,9 @@ test "a failed pending giveaway can be retried after its answer" {
     handle("purchaseResult", args: ["cancelled"])
     expect(canSubmit && !buying && !button.loading)
 }
+
+test "the star stands in the middle of its box, clear of the title" {
+    scenario("prepaid")
+    expect(element("star.scene").frame.width == 340 && element("star.scene").frame.height == 180)
+    expect(element("star.scene").frame.y == -40)
+}
