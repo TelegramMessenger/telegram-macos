@@ -29,8 +29,7 @@ final class FormulaTextTests: XCTestCase {
     }
 
     func testWordsInAFormulaLookLikeTheSameWordsInAMessage() throws {
-        let pictures = try LoomHostPictures(size: CGSize(width: 100, height: 100), title: "Formulas")
-        defer { withExtendedLifetime(pictures) {} }
+        _ = try LoomHostProgram([], size: CGSize(width: 100, height: 100))
         AppHooks.installTexts()
         func formula(_ words: String) throws -> [[Int]] {
             ink(try XCTUnwrap(instantPageMathImageForAuthoring(latex: "\\text{\(words)}", fontSize: 40 / 1.12, color: .black, mode: .inline), words))
@@ -49,8 +48,7 @@ final class FormulaTextTests: XCTestCase {
     }
 
     func testEmojiAndTextKeepTheirColorsInBothThemes() throws {
-        let pictures = try LoomHostPictures(size: CGSize(width: 100, height: 100), title: "Formulas")
-        defer { withExtendedLifetime(pictures) {} }
+        _ = try LoomHostProgram([], size: CGSize(width: 100, height: 100))
         AppHooks.installTexts()
         let font = LoomFont.systemFont(ofSize: 40)
         let colored = LoomTextShapers.current.clusters(of: "😀", style: LoomClusterStyle(font: font)).contains(where: \.hasColor)
