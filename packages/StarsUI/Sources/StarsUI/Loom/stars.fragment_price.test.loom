@@ -13,6 +13,16 @@ test "the initial amount fills the field on appear" {
     expect(amountText == "1234.56")
 }
 
+test "Save Price follows the locale and the limits that arrive after the window opened" {
+    scenario("late")
+    handle("appear")
+    expect(amountText == "12.5" && !button.enabled)
+    advance(150)
+    expect(locale != nil && button.enabled && button.title == "FragmentGift.Price.SavePrice")
+    advance(200)
+    expect(configMin == 20000000000 && !button.enabled)
+}
+
 test "a valid amount closes with the nanotons" {
     set(locale: ["decimalSeparator": ".", "groupingSeparator": ","], amountText: "12.5")
     handle("primary")
