@@ -226,7 +226,11 @@ impl FileHeader {
                     }
                     if kind == 0x4558_4946 && length > 0 {
                         if header.exif_blocks.is_empty() {
-                            header.orientation = orientation(chunk);
+                            let mut exif = chunk;
+                            if exif.integer(4) != Some(0x4578_6966) || exif.integer(2) != Some(0) {
+                                exif = chunk;
+                            }
+                            header.orientation = orientation(exif);
                         }
                         header.exif_blocks.push(chunk.position());
                     }
