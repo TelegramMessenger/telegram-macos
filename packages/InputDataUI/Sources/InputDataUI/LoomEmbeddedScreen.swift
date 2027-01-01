@@ -15,7 +15,7 @@ public final class LoomEmbeddedScreen {
     public private(set) var document: Document
     public weak var account: AnyObject?
     public var externalScroll: ((PlatformInputEvent) -> Bool)?
-    public var bindLazyRowResources: ((LoomView) -> Void)?
+    public var bindLazyRowResources: ((any LoomPageView) -> Void)?
     public var onEvent: ((String, [Value]) -> Void)? {
         get { application.onEvent }
         set { application.onEvent = newValue }
