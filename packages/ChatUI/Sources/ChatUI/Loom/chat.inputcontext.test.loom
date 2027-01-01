@@ -1217,3 +1217,13 @@ test "Up on the first quick reply goes round to the last one, as Down on the las
     handle("navKey", args: ["up"])
     expect(selected == "hello")
 }
+
+test "sender suggestions do not take the selected message index" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[["id": "a", "kind": "message", "detail": "First"], ["id": "b", "kind": "message", "detail": "Second"]], "searchMessages", 0, true, "anna"])
+    expect(selected == "a")
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], rows[0], rows[1]], "searchMessages", 0, false, "anna"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["anna", false, ""], count: 0)
+    expectCall("ui.chooseSuggestion", args: ["a", false, ""], count: 1)
+}
