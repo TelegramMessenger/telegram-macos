@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, mem::take};
 
 use super::{
     element::{BREAKING, CELL, Element, FORMATTING, GRID, HEADING, Name, PART, SCOPE, SPECIAL, TABLE_ROW},
+    list::Marker,
     output::{Output, Style},
     style::{HIDDEN, PREFORMATTED},
     tags::{Tag, Target},
@@ -38,6 +39,7 @@ struct Frame<'a> {
     spans: Option<Box<RowSpans>>,
     start: usize,
     unfinished: Vec<Tag<'a>>,
+    ordinal: Option<i32>,
 }
 
 impl<'a> Frame<'a> {
@@ -50,6 +52,7 @@ impl<'a> Frame<'a> {
             spans: None,
             start: 0,
             unfinished: Vec::new(),
+            ordinal: if tag.reversed { tag.ordinal } else { Some(tag.ordinal.unwrap_or(1)) },
         }
     }
 }
@@ -59,6 +62,7 @@ pub(super) struct Tree<'a, 'b> {
     pub style: Style,
     stack: Vec<Frame<'a>>,
     unfinished: Vec<Tag<'a>>,
+    marker: Option<String>,
 }
 
 fn is_implied(element: Element) -> bool {
@@ -68,7 +72,7 @@ fn is_implied(element: Element) -> bool {
 
 impl<'a, 'b> Tree<'a, 'b> {
     pub fn new(output: Output<'b>) -> Self {
-        Self { output, style: Style::default(), stack: Vec::new(), unfinished: Vec::new() }
+        Self { output, style: Style::default(), stack: Vec::new(), unfinished: Vec::new(), marker: None }
     }
 
     pub fn last(&self) -> Option<&Tag<'a>> {
@@ -110,7 +114,53 @@ impl<'a, 'b> Tree<'a, 'b> {
         if self.stack.len() >= DEEPEST {
             return Err(Refused);
         }
-        self.open_deeper(tag)
+        self.open_deeper(tag)?;
+        if tag.name.element == Element::Li && tag.makes_marker && !self.style.has(HIDDEN) {
+            self.start_marker(tag);
+        }
+        Ok(())
+    }
+
+    fn start_marker(&mut self, item: Tag<'a>) {
+        let is_list = |frame: &Frame<'_>| matches!(frame.tag.name.element, Element::Ol | Element::Ul);
+        let depth = self.stack.iter().filter(|frame| is_list(frame)).count();
+        let Some(list) = self
+            .stack
+            .iter_mut()
+            .rev()
+            .skip(1)
+            .take_while(|frame| frame.tag.name.element != Element::Li && !frame.tag.has(CELL))
+            .find(|frame| is_list(frame))
+        else {
+            return;
+        };
+        let default = match (list.tag.name.element, depth) {
+            (Element::Ol, _) => Marker::Decimal,
+            (_, 1) => Marker::Disc,
+            (_, 2) => Marker::Circle,
+            _ => Marker::Square,
+        };
+        let marker = item.marker.or(list.tag.marker).unwrap_or(default);
+        let ordinal = item.ordinal.or(list.ordinal);
+        list.ordinal = ordinal.map(|number| number.saturating_add(if list.tag.reversed { -1 } else { 1 }));
+        self.marker = marker.label(ordinal, depth.saturating_sub(1) * 2);
+    }
+
+    pub fn flush_marker(&mut self) -> Result<(), Refused> {
+        if let Some(marker) = self.marker.take() {
+            let plain = Style::default();
+            let styled = !self.output.is_same(self.style, plain);
+            self.output.space = None;
+            if styled {
+                self.output.end_run(self.style)?;
+            }
+            self.output.push(plain, marker.as_bytes(), true)?;
+            if styled {
+                self.output.end_run(plain)?;
+            }
+            self.output.push_space(plain);
+        }
+        Ok(())
     }
 
     fn open_deeper(&mut self, tag: Tag<'a>) -> Result<(), Refused> {
@@ -157,6 +207,9 @@ impl<'a, 'b> Tree<'a, 'b> {
     }
 
     fn unwind(&mut self, place: usize, is_adopting: bool) -> Result<(), Refused> {
+        if self.marker.is_some() && self.stack[place..].iter().any(|frame| frame.tag.name.element == Element::Li) {
+            self.flush_marker()?;
+        }
         let inner = self.style;
         let mut inside = self.stack.split_off(place + 1);
         let Some(closed) = self.stack.pop() else {

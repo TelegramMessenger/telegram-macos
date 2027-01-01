@@ -5,6 +5,7 @@ use super::{
     css::Css,
     element::{Element, HIDDEN, IN_HEAD, Look, Name, kind},
     is_name_byte, is_space,
+    list::Marker,
 };
 use crate::{
     Span,
@@ -34,6 +35,10 @@ pub(super) struct Tag<'a> {
     pub alt: Option<&'a [u8]>,
     pub column_span: Option<u16>,
     pub row_span: Option<u16>,
+    pub marker: Option<Marker>,
+    pub ordinal: Option<i32>,
+    pub reversed: bool,
+    pub makes_marker: bool,
 }
 
 impl Tag<'_> {
@@ -46,6 +51,10 @@ impl Tag<'_> {
         alt: None,
         column_span: None,
         row_span: None,
+        marker: None,
+        ordinal: None,
+        reversed: false,
+        makes_marker: true,
     };
 
     pub fn has(&self, traits: u16) -> bool {
@@ -130,14 +139,28 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 tag.column_span.get_or_insert_with(|| span(value, 1000).max(1));
             } else if matches!(tag.name.element, Element::Td | Element::Th) && key.eq_ignore_ascii_case(b"rowspan") {
                 tag.row_span.get_or_insert_with(|| span(value, 65_534));
+            } else if matches!(tag.name.element, Element::Ol | Element::Ul | Element::Li)
+                && key.eq_ignore_ascii_case(b"type")
+                && tag.marker.is_none()
+            {
+                tag.marker = Marker::from_type(&decoded(value));
+            } else if (tag.name.element == Element::Ol && key.eq_ignore_ascii_case(b"start")
+                || tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"value"))
+                && tag.ordinal.is_none()
+            {
+                tag.ordinal = std::str::from_utf8(&decoded(value)).ok().and_then(|value| value.trim().parse().ok());
+            } else if tag.name.element == Element::Ol && key.eq_ignore_ascii_case(b"reversed") {
+                tag.reversed = true;
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
         }
-        let displayed = css.and_then(|css| self.css.apply(&decoded(css), &mut tag.look));
+        let (displayed, makes_marker) =
+            css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
         tag.is_hidden = displayed.or(hidden).unwrap_or(false);
+        tag.makes_marker = makes_marker;
         Some(cursor + 1)
     }
 
