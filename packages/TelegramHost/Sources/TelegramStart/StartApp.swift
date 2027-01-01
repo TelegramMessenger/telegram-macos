@@ -175,8 +175,8 @@ final class StartApp {
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: systemIsDark))
         subscriptions.add(AppTheme.follow(shared.accountManager, launch: .read(shared.accountManager, systemIsDark: systemIsDark()), scale: scale) { [window] in $0(window) })
-        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
-            window.root.backgroundColor = $0.presentation.colors.background.cgColor
+        subscriptions.add(StartTheme.colorTitleBar(of: window))
+        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation] in
             navigation.applyAppearance($0.presentation)
             self?.main?.appearance.applyTheme()
         }))
