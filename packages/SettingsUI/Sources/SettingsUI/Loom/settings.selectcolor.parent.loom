@@ -4,6 +4,7 @@ meta doneState = "bar"
 meta closable = "canClose"
 requires account
 
+import "telegram:refusals"
 import account
 import navigate
 import selectColor
@@ -42,8 +43,11 @@ exclusive on done() {
         saving = true
         bar = applyBar()
         try {
-            let result = await selectColor.apply()
-            if result == "gift" {
+            let result = await race(selectColor.apply(), time.sleep(saveReplyTimeout))
+            if result == true {
+                finishApply()
+                ui.toast(refusal("timeout"))
+            } else if result == "gift" {
                 let loaded = await selectColor.prepareBuy()
                 finishApply()
                 if loaded != nil { await askToBuy(loaded) }
