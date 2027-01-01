@@ -905,7 +905,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "media.preview_album", "news.home", "news.reader",
         "peermedia.polls", "peermedia.savedmessages",
         "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
-        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts", "stats.sections",
+        "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts",
         "stories.viewer.chrome", "stories.viewers",
         "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer",
         "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.agent-glow", "chat.input.rich-draft", "chat.input.rich-draft.readonly", "chat.input.accessory", "chat.input.chips",
