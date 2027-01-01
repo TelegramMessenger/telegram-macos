@@ -462,7 +462,7 @@ fn reads_encodings_and_marks() {
         (&[Part::Bits(0x31234, 20), Part::Digits("12")], Some("12")),
         (&[Part::Bits(0x71A, 12), Part::Bytes(&[0xE9])], None),
         (&[Part::Bits(0x71B, 12), Part::Bytes(&[0xE9])], None),
-        (&[Part::Bits(0x71E, 12), Part::Bytes(&[0x41])], None),
+        (&[Part::Bits(0x71E, 12), Part::Bytes(&[0x41])], Some("A")),
         (&[Part::Bits(0x7E0, 12)], None),
         (&[Part::Bits(0b1_0000_0000_1111_1110_1000, 24)], None),
         (&[Part::Bits(0b10_0000_0001_0111_1110_1001, 24)], None),
@@ -517,6 +517,20 @@ fn reads_codes_that_name_their_character_set() {
         let data = Drawing::codewords(&Drawing::content(&parts, 5), 40);
         assert!(QrMessage::decode(&data, 5).is_none(), "{designator}");
     }
+}
+
+fn drawn(parts: &[Part<'_>]) -> Vec<String> {
+    let drawing = Drawing::new(parts, &QrVersion::new(3).unwrap(), 0, 3);
+    let mut painting = Painting::new(300, 300, 255.0);
+    painting.add(&drawing, &Pose::new([150.0, 150.0], 6.0, 0.0, 0.0, 1000.0, false), 0.0, 255.0, 0.0, 0.0);
+    texts(&painting, 0)
+}
+
+#[test]
+fn reads_codes_that_name_the_korean_character_set() {
+    let hello = [0xBE, 0xC8, 0xB3, 0xE7, 0xC7, 0xCF, 0xBC, 0xBC, 0xBF, 0xE4];
+    assert_eq!(drawn(&[Part::Bits(0x71E, 12), Part::Bytes(&hello)]), ["안녕하세요"]);
+    assert!(drawn(&[Part::Bits(0x71E, 12), Part::Bytes(&[0xBE])]).is_empty());
 }
 
 #[test]

@@ -28,6 +28,7 @@ impl QrMessage {
             27 => Some(Encoding::Ascii),
             28 => Some(Encoding::Named(Charset::Big5)),
             29 => Some(Encoding::Named(Charset::Gb18030)),
+            30 => Some(Encoding::Named(Charset::EucKr)),
             _ => None,
         }
     }
