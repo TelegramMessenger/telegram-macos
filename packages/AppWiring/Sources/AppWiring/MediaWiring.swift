@@ -190,7 +190,7 @@ private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
     private let isEmoji: Bool
     let playsInBackgroundWindow: Bool
     var followsAncestorOpacity = false
-    var view: LoomPlatformView { screen.view }
+    var view: LoomPlatformView { screen.platformView }
     var nativeHost: LoomHost { view }
 
     init?(context: any AppAccountContext, emoji: Int64? = nil, menu: Bool = false) {
@@ -205,7 +205,7 @@ private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
         self.screen = screen
         isEmoji = emoji != nil
         playsInBackgroundWindow = menu
-        screen.view.hitTestRegions = []
+        screen.platformView.hitTestRegions = []
         images.register("stickerFallback") { [weak self] _, _, _, update in
             let emoji = self?.file.flatMap { $0.customEmojiText ?? $0.stickerText }
             update(emoji.flatMap(editImageCanvasEmojiImage), false)
@@ -213,7 +213,7 @@ private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
         }
     }
 
-    func setPlayable(_ playable: Bool) { screen.view.publish("playing", .bool(playable)) }
+    func setPlayable(_ playable: Bool) { screen.platformView.publish("playing", .bool(playable)) }
 
     func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         view.alphaValue = element.opacity
@@ -269,7 +269,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
     private var frames: EmojiFrameRegistration?
     private let disposable = MetaDisposable()
 
-    var view: LoomPlatformView { screen.view }
+    var view: LoomPlatformView { screen.platformView }
     var nativeHost: LoomHost { view }
 
     init?(_ peerId: EnginePeer.Id, left: Bool, selected: Bool, context: any AppAccountContext) {
@@ -280,8 +280,8 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
         self.left = left
         self.selected = selected
         self.screen = screen
-        screen.view.hitTestRegions = []
-        screen.view.pausesWhenInactive = true
+        screen.platformView.hitTestRegions = []
+        screen.platformView.pausesWhenInactive = true
     }
 
     deinit { disposable.dispose() }
