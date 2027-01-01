@@ -27,6 +27,22 @@ fn a_web_link_names_its_target() {
 }
 
 #[test]
+fn a_topic_link_keeps_the_requested_comment() {
+    for name in ["alice", "book_club", "news2026"] {
+        for (thread, comment) in [(5, 7), (42, 123), (1000, 12345)] {
+            for query in [format!("topic={thread}&comment={comment}"), format!("comment={comment}&topic={thread}")] {
+                let expected = Some(Link::Comments { name: name.into(), thread, comment: Some(comment) });
+                assert_eq!(scheme_link(&format!("tg://resolve?domain={name}&{query}"), ALL), expected);
+                assert_eq!(web(&format!("{name}?{query}")), expected);
+            }
+            let topic = Some(Link::Topic { name: name.into(), thread, comment: None });
+            assert_eq!(web(&format!("{name}?topic={thread}")), topic);
+            assert_eq!(web(&format!("{name}?topic={thread}&comment=")), topic);
+        }
+    }
+}
+
+#[test]
 fn an_encoded_plus_opens_the_invitation_or_the_phone_number() {
     let invitation = Some(Link::Named(Named::JoinChat, "AbC-d_12".into()));
     for plus in ["+", "%2B", "%2b"] {

@@ -159,6 +159,9 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
         return Some(Link::Story { name: name.to_owned(), story });
     }
     if let Some(thread) = query.number("topic") {
+        if let Some(comment) = query.number("comment").filter(|&id| id > 0) {
+            return Some(Link::Comments { name: name.to_owned(), thread, comment: Some(comment) });
+        }
         return Some(Link::Topic { name: name.to_owned(), thread, comment: None });
     }
     paid_token(name).or_else(|| Some(resolved(name, action)))
