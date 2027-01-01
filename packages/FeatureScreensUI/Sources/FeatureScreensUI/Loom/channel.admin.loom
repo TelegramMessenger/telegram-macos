@@ -247,8 +247,9 @@ on transferConfirmed() {
     if busy == "" && !updating {
         busy = "transfer"
         try {
-            await channelAdmin.checkTransfer(adminId)
+            let late = await race(channelAdmin.checkTransfer(adminId), time.sleep(saveReplyTimeout))
             busy = ""
+            if late != nil { ui.info(refusal("timeout")) }
         } catch e {
             if e != "cancelled" { emit("transferChecked", e) } else { busy = "" }
         }

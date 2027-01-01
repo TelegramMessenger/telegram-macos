@@ -1,12 +1,8 @@
+import PlatformServices
 import XCTest
 @testable import HTMLBubbles
 
 final class DemoCatalogTests: WidgetTestCase {
-    override class func setUp() {
-        super.setUp()
-        DemoFixtures.install()
-    }
-
     func testAppBundleShipsNoHTMLBubblesResources() throws {
         let manifestURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Package.swift").standardized
         let manifest = try String(contentsOf: manifestURL, encoding: .utf8)
@@ -18,11 +14,18 @@ final class DemoCatalogTests: WidgetTestCase {
         XCTAssertEqual(shipped.filter { $0 != "Loom" && !$0.hasSuffix(".loomb") }, [], "only the target's screens ship with it")
     }
 
-    func testEveryCommandHasATwidgetPort() {
-        for command in HTMLDemoCatalog.commands {
-            for index in command.messageIndices {
-                XCTAssertNotNil(HTMLDemoCatalog.portedHTML(conversationId: command.conversationId, index: index), "/\(command.command) message \(index + 1) of \(command.conversationId)")
+    func testClosedGalleriesReleaseAllStates() {
+        for engine in [HTMLRenderEngine.twidget, .webKit] {
+            var released: [DemoFixtures.Weak<HTMLBubbleState>] = []
+            autoreleasepool {
+                let states = DemoFixtures.states(engine)
+                released = states.map(DemoFixtures.Weak.init)
+                XCTAssertFalse(states.isEmpty)
+                XCTAssertTrue(states.allSatisfy { $0.engine == engine })
+                XCTAssertEqual(states.map { $0.source }, DemoFixtures.files.map { $0.html })
             }
+            pump(2) { released.allSatisfy { $0.value == nil } }
+            XCTAssertTrue(released.allSatisfy { $0.value == nil }, engine.title)
         }
     }
 }

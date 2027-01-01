@@ -1,5 +1,0 @@
-import PlatformServices
-
-public typealias LinuxAccessibilityState = DesktopAccessibilityState
-public typealias LinuxAccessibilitySource = DesktopAccessibilitySource
-public typealias LinuxAccessibility = DesktopAccessibility

@@ -8,7 +8,6 @@ import InAppSettings
 import Foundation; import InputTextView
 import InputView
 import InstantPageRendering
-import SwiftSignalKit
 import PlatformServices
 import TelegramContext
 import TelegramCore
@@ -26,15 +25,6 @@ struct ChatLoomDrawnPreview: Equatable {
 
 final class DrawnRowLease {
     init() {}
-}
-
-protocol ChatDrawnVideoAutoplayPlayer: AnyObject {
-    var status: Signal<MediaPlayerStatus, NoError> { get }
-    func attachPlayerSurface(_ surface: MediaPlayerSurface)
-    func setActionAtEnd(_ action: MediaPlayerActionAtEnd)
-    func play()
-    func pause()
-    func seek(timestamp: Double, play: Bool?)
 }
 
 extension ChatCompactTextItem {

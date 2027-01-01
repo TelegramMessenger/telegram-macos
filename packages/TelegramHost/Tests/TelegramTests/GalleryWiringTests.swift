@@ -45,7 +45,7 @@ final class GalleryWiringTests: OfflineWindowTests {
     private let filmWindows = HeadlessWindows()
     private var item: MGalleryVideoItem?
     private func screens(_ screens: PlatformScreen...) -> PlatformServicing {
-        Platform.headless(windows: filmWindows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} }), input: WindowInput.start())
+        Platform.headless(windows: filmWindows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), screens: HeadlessScreens(screens), input: WindowInput.start())
     }
 
     private static let film = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL

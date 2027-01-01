@@ -98,17 +98,4 @@ final class MediaDecodeMetadataTests: XCTestCase {
         let oversized = MediaDecodeChunkInput(size: 4, label: "test.oversized") { _, length in Data(count: length + 1) }
         XCTAssertNil(read(oversized, offset: 0, count: 2))
     }
-
-    func testVideoEncoderUsesPlatformProviderWhenInstalled() throws {
-        final class StubEncoder: PlatformVideoEncoder {
-            func start(on _: DispatchQueue, cancelled _: @escaping () -> Bool, next _: @escaping () -> PlatformVideoEncodingFrame, completed: @escaping (Bool) -> Void) { completed(true) }
-            func cancel() {}
-        }
-        let installed = Platform.current
-        let stub = StubEncoder()
-        Platform.install(Platform.headless(videoEncoder: { _ in stub }))
-        defer { Platform.install(installed) }
-        let config = try XCTUnwrap(PlatformVideoEncoderConfiguration(output: FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4"), width: 64, height: 64, codec: .h264, bitRate: 100_000, keyFrameInterval: 30))
-        XCTAssertTrue((MediaEncoders.video(config) as AnyObject?) === stub)
-    }
 }

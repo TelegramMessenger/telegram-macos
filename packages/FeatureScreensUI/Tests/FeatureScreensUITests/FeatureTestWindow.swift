@@ -25,6 +25,12 @@ final class FeatureTestWindow: Window {
         let place = CGPoint(x: point.x, y: frame.height - point.y)
         sendEvent(NSEvent.mouseEvent(with: types[kind]!, location: place, modifierFlags: [], timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
     }
+
+    func click(_ view: NSView, at point: CGPoint, count: Int) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            sendEvent(NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!)
+        }
+    }
 }
 
 final class TestMapSurface: LoomHostView {
@@ -34,6 +40,7 @@ final class TestMapSurface: LoomHostView {
 }
 #else
 import LoomSignalBridge
+import LoomUI
 
 final class FeatureTestWindow: PortableWindow {
     var pointer: CGPoint {
@@ -47,6 +54,15 @@ final class FeatureTestWindow: PortableWindow {
 
     func send(_ kind: PlatformEventKind, at point: CGPoint) {
         sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: self, clickCount: 1, location: point))
+    }
+
+    func click(_ view: LoomHostView, at point: CGPoint, count: Int) {
+        (view as? LoomView)?.updateNow()
+        let place = view.convert(point, to: nil), hit = host(at: place)
+        for kind in [PlatformEventKind.mouseDown, .mouseUp] {
+            guard let event = DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: self, clickCount: count, location: place).loomEvent else { continue }
+            if !send(event) { (hit as? LoomHostView)?.deliver(event) }
+        }
     }
 }
 

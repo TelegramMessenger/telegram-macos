@@ -31,7 +31,7 @@ buffered-ranges checks of the macOS view. `swift test --package-path packages/HL
 
 ## The macOS side
 
-Two packages feed the controller and `ChunkMediaPlayerV2` (through its `.custom` source). Both parts are ported from
+Two packages feed the controller and `ChunkMediaPlayerV2`. Both parts are ported from
 telegram-ios `TelegramUniversalVideoContent/Sources/HLSNative/`:
 
 - `packages/TelegramMedia/HLSStreaming`: the environment over MediaBox, the playlist loader, the choice of the quality

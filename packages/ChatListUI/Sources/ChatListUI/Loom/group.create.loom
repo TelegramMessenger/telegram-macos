@@ -96,11 +96,13 @@ on done() {
         if title == "" {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if needsSlot() {
             ui.alert(l10n("CreateGroup.Username.Error"))
         } else if requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
             scroll.to("username")
+            ui.focus("username")
         } else {
             creating = true
             submitted = name

@@ -6,11 +6,6 @@ import HTMLBubblePolicy
 @testable import HTMLBubbles
 
 final class LongArticleTests: NovaTestCase {
-    override class func setUp() {
-        super.setUp()
-        DemoFixtures.install()
-    }
-
     private final class DocumentView: NSView {
         override var isFlipped: Bool { true }
     }
@@ -59,7 +54,7 @@ final class LongArticleTests: NovaTestCase {
 
     @MainActor
     func testLongArticleFitsBothRenderersAcrossWidthsAndThemes() async throws {
-        let article = try XCTUnwrap(HTMLDemoCatalog.widgetFiles(.allWidgets).first { $0.name.hasSuffix("04-long-article.html") })
+        let article = try XCTUnwrap(DemoFixtures.files.first { $0.name.hasSuffix("04-long-article.html") })
         let corpusURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../../third-party/widget-sandbox/corpus/common/heavy/04-long-article.html").standardized
         XCTAssertEqual(article.html, try String(contentsOf: corpusURL, encoding: .utf8))
@@ -159,7 +154,7 @@ final class LongArticleTests: NovaTestCase {
 
     @MainActor
     func testBackgroundPreparedArticleKeepsItsFullHeight() async throws {
-        let article = try XCTUnwrap(HTMLDemoCatalog.widgetFiles(.allWidgets).first { $0.name.hasSuffix("04-long-article.html") })
+        let article = try XCTUnwrap(DemoFixtures.files.first { $0.name.hasSuffix("04-long-article.html") })
         let state = HTMLBubbleState(html: article.html, outgoing: false, engine: .twidget, selfContained: true)
         let appearance = HTMLBubbleAppearance(key: "prepared-article", css: "", dark: false, incoming: true)
         let oldWindow = TwidgetPrepareBudget.window

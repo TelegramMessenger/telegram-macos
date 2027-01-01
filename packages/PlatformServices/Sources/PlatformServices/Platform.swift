@@ -20,12 +20,9 @@ public protocol PlatformServicing: AnyObject {
     func makePreviewMap(showsPitchControl: Bool, showsBuildings: Bool) -> PlatformPreviewMap?
     var filePanels: PlatformFilePanels { get }
     var filePreviews: PlatformFilePreviews? { get }
-    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer?
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder?
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder?
     var videoMedia: PlatformVideoMedia? { get }
-    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport?
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
     var sharing: PlatformSharing { get }
     var mediaControls: PlatformMediaControls { get }
@@ -90,7 +87,6 @@ public protocol PlatformServicing: AnyObject {
     var processUsage: PlatformProcessUsage { get }
     var modelPreview: PlatformModelPreview? { get }
     var codeSigning: PlatformCodeSigning { get }
-    var blockCipher: PlatformBlockCipher? { get }
 }
 
 public extension PlatformServicing {
@@ -116,14 +112,11 @@ public extension PlatformServicing {
     func sampleVideoLayer(_ nativeLayer: AnyObject) -> PlatformSampleVideoLayer? { nil }
     var biometricsAvailable: Bool { false }
     var filePreviews: PlatformFilePreviews? { nil }
-    func makeExternalVideoPlayer() -> PlatformExternalVideoPlayer? { nil }
     func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? { nil }
     func makeRemoteWidgetHost(width: CGFloat) -> PlatformRemoteWidgetHost? { nil }
     func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { nil }
     func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { nil }
     var videoMedia: PlatformVideoMedia? { nil }
-    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { nil }
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { nil }
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { nil }
     var passkeys: PlatformPasskeys { UnavailablePasskeys() }
     var store: PlatformStore? { nil }
@@ -137,7 +130,6 @@ public extension PlatformServicing {
     var webViews: PlatformWebViews? { nil }
 
     var codeSigning: PlatformCodeSigning { Platform.installedCodeSigning ?? UnsignedCode() }
-    var blockCipher: PlatformBlockCipher? { nil }
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
@@ -218,7 +210,6 @@ public enum Platform {
                                 capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
                                 cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil,
                                 audio: PlatformAudio? = nil, mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
-                                videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
                                 geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
                                 captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
                                 modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
@@ -226,7 +217,7 @@ public enum Platform {
         HeadlessPlatform(windows: windows, isolatedHelpers: isolatedHelpers, speech: speech, webViews: webViews, workspace: workspace, pasteboard: pasteboard, screens: screens,
                          notifications: notifications, mapSnapshots: mapSnapshots, filePanels: filePanels, appearance: appearance, input: input, network: network, passkeys: passkeys, location: location,
                          capturePermissions: capturePermissions, captureDevices: captureDevices, cameraSession: cameraSession, videoSamples: videoSamples, fonts: fonts, audio: audio,
-                         mediaControls: mediaControls, videoMedia: videoMedia, videoEncoder: videoEncoder,
+                         mediaControls: mediaControls, videoMedia: videoMedia,
                          geocoder: geocoder, sharing: sharing, captureProtection: captureProtection, callSound: callSound, codeSigning: codeSigning, modelPreview: modelPreview, screenSharing: screenSharing, films: films, systemProxy: systemProxy, accessibility: accessibility)
     }
 

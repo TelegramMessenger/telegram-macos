@@ -12,6 +12,7 @@ meta host = "ChatListUI.DialogAvatars"
 meta ready = "list"
 
 import ui
+import app
 import account
 import peers
 import chats
@@ -21,6 +22,7 @@ import names from "telegram:names"
 import usernames from "telegram:usernames"
 
 state mode = "quick"
+state appLocale = nil from app.locale()
 state query = ""
 state connection = nil from account.connection()
 state list = ["ready": false, "query": "", "complete": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(usernames.searched(query), mode == "accounts")
@@ -259,7 +261,7 @@ component AddAccountItem(item, selected) {
 
 component HeaderItem(item) {
     Surface(role: .surface) { HStack(spacing: 0) {
-        Label(text: upper(l10n(item.id == "recently" ? "QuickSwitcher.Recently" : "QuickSwitcher.Popular")), role: .caption).lineLimit(1).padding(leading: 10, trailing: 10)
+        Label(text: capitals(l10n(item.id == "recently" ? "QuickSwitcher.Recently" : "QuickSwitcher.Popular"), appLocale.language), role: .caption).lineLimit(1).padding(leading: 10, trailing: 10)
         Spacer()
     }.pixelCenter("round").frame(height: 20).fillWidth() }.frame(height: 20).fillWidth().id("row_\(item.id)")
 }

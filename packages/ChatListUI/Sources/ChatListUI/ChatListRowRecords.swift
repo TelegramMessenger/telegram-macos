@@ -8,7 +8,6 @@ import Localization
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
-import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
 import LoomApp; import LoomCore
@@ -48,7 +47,6 @@ enum ChatListLoomRows {
         case .grace: return "grace"
         case .custom: return "custom"
         case .auction: return "auction"
-        case let .htmlDemo(id): return "html.\(id)"
         case .aiAssistant: return "aiAssistant"
         case let .aiChat(id): return "aiChat.\(id)"
         }
@@ -83,7 +81,7 @@ enum ChatListLoomRows {
             return group.id == .root ? .none : .archive
         case .space:
             return .space
-        case .aiAssistant, .aiChat, .htmlDemo:
+        case .aiAssistant, .aiChat:
             return .synthetic
         case .empty, .loading, .grace, .custom, .birthdays, .suspicious, .systemDeprecated, .sharedFolderUpdated, .auction:
             return .state
@@ -114,9 +112,6 @@ enum ChatListLoomRows {
             return (chat(item.peer, AIAssistantChatListRowItem.previewMessages(item), readState: AIAssistantChatListRowItem.readState(item)), Synthetic(title: nil, pinned: true, card: true))
         case let .aiChat(item, appearMode, hideContent):
             return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
-        case let .htmlDemo(_, id):
-            guard let demo = HTMLDemoCatalog.chat(id) else { return nil }
-            return (chat(EnginePeer(demo.peer), HTMLDemoChatListRowItem.previewMessages(demo), readState: nil), Synthetic(title: nil, pinned: false, card: false))
         default:
             return nil
         }

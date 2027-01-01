@@ -64,6 +64,10 @@ on reconcile(current, mine, opened, appends) {
         }
         let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
         let complete = mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete
+        let lost = map(filter(mine.tasks, t => t.taskId != nil && latest[str(t.taskId)] == nil && before[str(t.taskId)] != nil
+            && (t.text != before[str(t.taskId)][0].text || (t.entities ?? []) != (before[str(t.taskId)][0].entities ?? []))), t => [...t, "taskId": nil])
+        let room = max(0, (mine.taskLimit ?? 30) - count(tasksToSave))
+        tasksToSave = tasksToSave + slice(lost, 0, min(room, count(lost)))
         result = [...current,
             "title": titleChanged ? mine.title : current.title,
             "titleEntities": titleChanged ? mine.titleEntities : current.titleEntities,
@@ -121,7 +125,8 @@ func savedTodo(replacement) {
         "titleEntities": heading.entities,
         "tasks": map(sentTasks(), (task, i) => [...trimmedInput((rewritten == nil ? nil : rewritten.tasks[i]) ?? task.text, task.entities), "taskId": task.taskId]),
         "othersCanComplete": othersCanComplete,
-        "othersCanAdd": othersCanComplete && othersCanAdd
+        "othersCanAdd": othersCanComplete && othersCanAdd,
+        ...(data.mode == "edit" ? ["taskLimit": data.taskLimit] : [:])
     ]
 }
 

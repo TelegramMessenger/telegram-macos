@@ -15,7 +15,7 @@ final class GalleryPictureInPictureTests: XCTestCase {
 
     private func installTestScreen() -> PlatformScreen {
         let bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]
-        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        Platform.install(Platform.headless(screens: HeadlessScreens(screens)))
         return screens[0]
     }
 

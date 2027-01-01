@@ -21,14 +21,18 @@ fn east_asian_mark(u: u16) -> bool {
 }
 
 fn before_code(u: u16) -> bool {
-    matches!(u, 40 | 91 | 123 | 0x300c | 0x3010 | 0xff08) || east_asian_mark(u) || quote(u)
+    matches!(u, 40 | 91 | 123 | 0x200b | 0x300c | 0x300e | 0x3010 | 0xff08) || east_asian_mark(u) || quote(u)
 }
 
 fn after_code(u: u16) -> bool {
-    matches!(u, 41 | 93 | 125 | 0x300d | 0x3011 | 0xff09)
-        || matches!(u, 0x060c | 0x061b | 0x061f | 0x2026)
+    matches!(u, 41 | 93 | 125 | 0x200b | 0x300d | 0x300f | 0x3011 | 0xff09)
+        || matches!(u, 0x060c | 0x061b | 0x061f | 0x06d4 | 0x0964 | 0x0965 | 0x2026)
         || east_asian_mark(u)
         || quote(u)
+}
+
+fn direction(u: u16) -> bool {
+    matches!(u, 0x200e | 0x200f | 0x2066..=0x2069)
 }
 
 fn fences(text: &[u16]) -> Vec<Match> {
@@ -85,10 +89,28 @@ pub fn scan(text: &[u16]) -> impl Iterator<Item = Match> + '_ {
     scanner(if text.len() <= LIMIT { text } else { &[] })
 }
 
+fn wide_fence(text: &[u16]) -> Vec<u16> {
+    let mut end = text.len();
+    while end > 0 {
+        let run = text[..end].iter().rev().take_while(|&&u| u == TICK).count();
+        if run >= 4 {
+            let language = text[end..].iter().position(|&u| u == 10).map(|stop| &text[end..end + stop]);
+            let opens = language.is_some_and(|word| word.iter().all(|&u| u8::try_from(u).is_ok_and(|b| b.is_ascii_alphanumeric())));
+            if opens && (end == run || text[end - run - 1] == 10) {
+                return [&[10][..], &text[end - run..end]].concat();
+            }
+            break;
+        }
+        end -= run.max(1);
+    }
+    Vec::new()
+}
+
 pub fn ends_in_code(mut text: Vec<u16>) -> bool {
     let len = text.len();
     let Some(last) = len.checked_sub(1) else { return false };
-    for closing in [&[TICK][..], &[10, TICK, TICK, TICK]] {
+    let wide = wide_fence(&text);
+    for closing in [&[TICK][..], &[10, TICK, TICK, TICK], &wide] {
         text.truncate(len);
         text.extend_from_slice(closing);
         if scanner(&text).any(|m| matches!(m.kind, Kind::Code | Kind::Pre) && m.body.contains(&last)) {
@@ -153,7 +175,11 @@ impl Scanner<'_> {
             };
             let leading = i == cursor
                 || space(text[i - 1])
-                || (unit == TICK && before_code(text[i - 1]));
+                || (unit == TICK
+                    && text[cursor..i]
+                        .iter()
+                        .rfind(|&&u| !direction(u))
+                        .is_none_or(|&u| space(u) || before_code(u)));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
@@ -174,8 +200,9 @@ impl Scanner<'_> {
                 *close = body + 1;
                 while *close < text.len() && text[*close] != 10 {
                     if text.get(*close..*close + width) == Some(&text[i..body])
-                        && text
-                            .get(*close + width)
+                        && text[*close + width..]
+                            .iter()
+                            .find(|&&u| unit != TICK || !direction(u))
                             .is_none_or(|&u| trailing(u) || (unit == TICK && after_code(u)))
                     {
                         break;

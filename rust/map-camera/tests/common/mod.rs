@@ -1,4 +1,3 @@
-//! One line of words is one case; compare.py's Swift program reads the same lines and prints the same answers.
 use std::str::SplitWhitespace;
 use telegram_map_camera::{Camera, Coordinate, Point, Size};
 

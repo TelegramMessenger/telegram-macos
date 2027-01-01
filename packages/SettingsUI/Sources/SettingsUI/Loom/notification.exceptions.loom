@@ -1,4 +1,5 @@
 import people from "telegram:people"
+import names from "telegram:names"
 
 func userTitle(user) = user.firstName == "" || user.lastName == "" ? people.shortName(user) : people.longName(user)
 export func namedPeer(peer) = peer.user == nil ? peer : [...peer, "title": userTitle(peer.user), "user": nil]
@@ -12,9 +13,9 @@ export func belongsToCategory(kind, category) =
     category == "groupChats" ? contains(["legacyGroup", "supergroup"], kind) :
     category == "channels" && kind == "broadcast"
 
-export func orderedExceptions(list, category) {
+export func orderedExceptions(list, category, language) {
     let configured = category == "stories"
         ? filter(list, e => storiesConfigured(e.kind, e.storyMute, e.hideSender, e.storySound))
         : filter(list, e => belongsToCategory(e.kind, category) && messageConfigured(e.mute, e.tone, e.previews))
-    return sortBy(map(configured, e => namedPeer(e)), e => lower(e.title))
+    return sortBy(map(configured, e => namedPeer(e)), e => names.sortKey(e.title, language))
 }

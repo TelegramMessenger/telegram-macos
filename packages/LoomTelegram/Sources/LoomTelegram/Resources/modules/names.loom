@@ -1,16 +1,16 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
-let accentedLetters = "ıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
-let plainLetters = "iloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+let accentedLetters = "άέήίϊΐόύϋΰώəıłøđðħàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "αεηιιιουυυωeiloddhaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
     let point = codepoints(letter)[0]
-    return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 ? "" : letter)
+    return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 || (point >= 1425 && point <= 1469) || point == 1471 || point == 1473 || point == 1474 || point == 1476 || point == 1477 || point == 1479 ? "" : letter)
 }
 
-func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄəάέήίϊΐόύϋΰώà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
 
 func combiningMark(letter) {
     let point = codepoints(letter)[0]
@@ -29,7 +29,7 @@ func plainAccent(letter) {
 }
 
 func plainClusters(text) {
-    let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й|[ً-ْٰ]", 4096) ?? []
+    let letters = regexFindAll(text, "[əà-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й|[ً-ْٰ]", 4096) ?? []
     let longestFirst = sortBy(unique(letters), letter => -count(codepoints(letter)))
     return reduce(longestFirst, text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
 }
@@ -48,7 +48,22 @@ func latinKey(key) {
 
 func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(text, i, i + 1))), "")
 
-func searchable(text) = replace(lower(text ?? ""), "ß", "ss")
+func arabicLetters(text) = replace(replace(replace(replace(text, "ک", "ك"), "ی", "ي"), "ى", "ي"), "ـ", "")
+
+func ligatures(text) = replace(replace(replace(text, "æ", "ae"), "œ", "oe"), "ĳ", "ij")
+
+func asciiDigit(digit) {
+    let point = codepoints(digit)[0]
+    return str(point >= 2534 ? point - 2534 : point >= 2406 ? point - 2406 : point >= 1776 ? point - 1776 : point - 1632)
+}
+
+func asciiDigits(text) = reduce(unique(regexFindAll(text, "[٠-٩۰-۹०-९০-৯]", 4096) ?? []), text, (line, digit) => replace(line, digit, asciiDigit(digit)))
+
+func narrow(text) = reduce(unique(regexFindAll(text, "[！-～]", 4096) ?? []), text, (line, letter) => replace(line, letter, fromCodepoints([codepoints(letter)[0] - 65248]) ?? letter))
+
+func hiragana(text) = reduce(unique(regexFindAll(text, "[ァ-ヶ]", 4096) ?? []), text, (line, letter) => replace(line, letter, fromCodepoints([codepoints(letter)[0] - 96]) ?? letter))
+
+func searchable(text) = hiragana(replace(asciiDigits(ligatures(arabicLetters(replace(lower(narrow(text ?? "")), "ß", "ss")))), "ς", "σ"))
 
 export func typed(query) {
     let text = searchable(query)
@@ -75,8 +90,8 @@ export func matching(items, field, query) {
 }
 
 export func savedMessages(query) {
-    let text = lower(trim(query ?? ""))
-    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(lower(name), text))
+    let text = sortKey(trim(query ?? ""), nil)
+    return text != "" && any([l10n("Peer.SavedMessages"), "saved messages"], name => startsWith(sortKey(name, nil), text))
 }
 
 let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
@@ -108,3 +123,8 @@ func hintWithKey(text, key) {
 }
 
 export func searchHint(stored) = hintWithKey(l10n("ChatList.Search.Placeholder"), find(stored?.overrides ?? [], item => item.id == "quick_search")?.key)
+
+export func sortKey(text, language) {
+    let folded = searchable(text)
+    return contains(["sv", "da", "nb", "no", "nn", "fi"], first(split(language ?? "", "-"))) ? folded : plain(folded, accents(folded))
+}

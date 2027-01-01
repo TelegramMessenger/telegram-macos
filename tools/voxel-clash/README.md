@@ -1,19 +1,19 @@
 # Voxel Clash · The Floating Kingdoms
 
-A real-time, two-player strategy game rendered with the repository’s Three.js r160. The same scene and controls run inside Telegram’s native HTML bubble through its Metal renderer and in a browser through WebGL. A server owns the simulation, validates every action, and pushes snapshots through WebSockets. The Telegram conversation is a local mock; multiplayer networking is real.
+A real-time, two-player strategy game rendered with the repository’s Three.js r160. The scene and controls run in a browser through WebGL. A server owns the simulation, validates every action, and pushes snapshots through WebSockets. Telegram no longer contains the mock chat that opened the game.
 
 ## CEO demo
 
-1. Build and run the `Telegram` Debug scheme in `Telegram-Mac.xcworkspace` with Xcode 27. With the `dev` app-configuration flag enabled, open **Voxel Clash** at the top of the chat list. Any signed-in account can play.
-2. Choose **Match → Create match**, then **Copy invitation**. Share the link with anyone you want to play with. For a local rehearsal, `/rival` opens another signed-in account in a second window.
-3. Your rival can open the link in a browser, or open Voxel Clash on their own dev-enabled Telegram account and choose **Match → Join link** with the invitation on the clipboard. Pasting the invitation into the local game chat also joins it.
+1. Open the deployed game in a browser.
+2. Choose **Match → Create match**, then **Copy invitation**. Share the link with anyone you want to play with.
+3. Your rival opens the link in a browser.
 4. Choose **Copy spectator link** on either player. Open it in a browser to follow the same battle live without a player seat. Spectators can orbit and zoom, but cannot change the game.
-5. Build a cottage or windmill, select **Command army → Capture**, then select **Rival citadel → Attack**. Both native windows and the browser receive the same changes immediately.
+5. Build a cottage or windmill, select **Command army → Capture**, then select **Rival citadel → Attack**. Every browser window receive the same changes immediately.
 6. The host can choose **Match → Rematch** to reset the battle while keeping player sessions and both links.
 
-For a solo rehearsal, choose **Practice** while the rival seat is empty. Clockwork builds and commands armies. A person following the invitation can take over its seat. Opening the mock chat for the first time creates a private room for that account; later openings resume its saved match. **Create match** creates a separate private room.
+For a solo rehearsal, choose **Practice** while the rival seat is empty. Clockwork builds and commands armies. A person following the invitation can take over its seat. **Create match** creates a separate private room.
 
-Mock chats stay in the list after switching chats, including compact layouts. Their contents are retained for the account window’s lifetime. Match credentials survive app restarts, and the Railway volume preserves private rooms across redeployments. `/rival` uses Telegram’s existing account windows; copying the app is unnecessary.
+The Railway volume preserves private rooms across redeployments.
 
 ## Play
 
@@ -54,7 +54,7 @@ The only deployed service is **voxel-clash** in Railway project **tg-bubble-html
 
 Private rooms have separate random invitation and spectator capabilities. Player sessions use bearer tokens; browser WebSockets send the token through a subprotocol rather than the URL. Spectator snapshots omit the invitation and player credentials. Spectator actions are rejected by the server. Reconnection reuses credentials, and action identifiers prevent duplicate spending after a lost acknowledgement. Payload sizes, action frequency, and snapshot buffering are bounded. Player seats follow invitation capabilities and random client identities, independent of commander names. This is demo authentication, not Telegram-signed identity.
 
-Only a commander name and a random local client ID go to Railway. Telegram credentials, account IDs, and chat contents are not transmitted. The native bridge is restricted to the fixed demo HTTPS host; the HTML sandbox does not gain general network access. A browser invitation includes **Open in Telegram**, handled by the app’s `tg://voxelclash` route only when the current account has `dev == 1` and that app is registered for Telegram links. The same flag gates the mock-chat list. Both entry points require this flag in every build configuration.
+Only a commander name and a random local client ID go to Railway. No Telegram data is transmitted.
 
 Use Node 22 or later:
 
@@ -78,6 +78,6 @@ The demo intentionally runs as a single authoritative process with a persistent 
 
 ## Sources
 
-Edit `public/game.js` and `public/style.css`, then run **`npm run pack`** to regenerate `packages/HTMLBubbles/Tests/HTMLBubblesTests/Fixtures/multiplayer/voxel-clash.html`. `public/bridge.js` provides browser sessions and WebSockets; `HTMLMultiplayerDemoClient.swift` supplies the native equivalent. `engine.mjs` contains deterministic game rules, `store.mjs` persistence, and `api.mjs` HTTP/WebSocket transport.
+Edit `public/game.js` and `public/style.css`, then run **`npm run pack`** to regenerate `packages/HTMLBubbles/Tests/HTMLBubblesTests/Fixtures/multiplayer/voxel-clash.html`. `public/bridge.js` provides browser sessions and WebSockets. `engine.mjs` contains deterministic game rules, `store.mjs` persistence, and `api.mjs` HTTP/WebSocket transport.
 
 `public/assets/three.js` is three.js r160, first copied from the HTMLBubbles library, which now uses the copy in twidget's Twidget3D bundle. Three.js is MIT licensed, copyright 2010–2023 Three.js Authors; see `THIRD_PARTY_NOTICES.md`.

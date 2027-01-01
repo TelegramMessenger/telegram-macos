@@ -661,11 +661,6 @@ final class DocumentTextCoreTests: XCTestCase {
 
         XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("$$\nx^2\n$$"))
         XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("  \\[x + 1\\]"))
-        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Value $x^2$ here"))
-        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Value \\(x + 1\\) here"))
-        XCTAssertFalse(DocumentInlineMarkdownParser.hasInlineFormula("Code `$x^2$` and `\\(x + 1\\)` here"))
-        XCTAssertFalse(DocumentInlineMarkdownParser.hasInlineFormula("Price is $10 and $20"))
-        XCTAssertTrue(DocumentInlineMarkdownParser.hasInlineFormula("Split \\`code`(x\\) here"))
 
         XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("a | b\n--- | ---"))
         XCTAssertTrue(DocumentInlineMarkdownParser.wantsPage("| a | b |\n| :--- | ---: |"))

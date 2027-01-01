@@ -7,16 +7,15 @@ public protocol LinuxFileIconBus: LinuxIconTheme {
 
 public final class PortalWorkspace: DesktopWorkspace {
     private let bus: AnyObject
-    private let processShell: LinuxProcessShell?
     private let thumbnails: LinuxFileThumbnails?
 
-    public convenience init(bus: AnyObject, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil,
+    public convenience init(bus: AnyObject, base: PlatformWorkspace,
                             deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
-        self.init(bus: bus, base: base, processShell: processShell, thumbnails: (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0, deliver: deliver) })
+        self.init(bus: bus, base: base, thumbnails: (bus as? LinuxThumbnailBus).map { LinuxFileThumbnails(bus: $0, deliver: deliver) })
     }
 
-    init(bus: AnyObject, base: PlatformWorkspace, processShell: LinuxProcessShell? = nil, thumbnails: LinuxFileThumbnails?) {
-        (self.bus, self.processShell, self.thumbnails) = (bus, processShell, thumbnails)
+    init(bus: AnyObject, base: PlatformWorkspace, thumbnails: LinuxFileThumbnails?) {
+        (self.bus, self.thumbnails) = (bus, thumbnails)
         super.init(base: base)
     }
 
@@ -25,15 +24,6 @@ public final class PortalWorkspace: DesktopWorkspace {
               let type = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path)[.type] as? FileAttributeType,
               type == .typeRegular || (allowDirectory && type == .typeDirectory) else { return nil }
         return url.path
-    }
-
-    public override func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        processShell.map { LinuxRunningApplication.make(pid: processIdentifier, shell: $0) } ?? super.runningApplication(processIdentifier: processIdentifier)
-    }
-
-    public override var frontmostApplication: PlatformRunningApplication? {
-        guard let shell = processShell else { return super.frontmostApplication }
-        return shell.frontmostPID.flatMap { runningApplication(processIdentifier: $0) }
     }
 
     public override func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? {

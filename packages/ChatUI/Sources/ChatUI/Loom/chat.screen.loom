@@ -1857,7 +1857,7 @@ on newsBar(enabled, member, muted) {
 func composerPlaceholder(p) = p.stars != nil && !p.edit ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
     : p.mode == "comments" ? l10n("Messages.Placeholder.Comment")
     : p.mode == "replies" ? l10n("Messages.Placeholder.Reply")
-    : p.mode == "topic" || p.mode == "html" ? l10n("Messages.Placeholder.SentMessage")
+    : p.mode == "topic" ? l10n("Messages.Placeholder.SentMessage")
     : p.mode == "away" ? l10n("ChatInput.Business.Away")
     : p.mode == "greeting" ? l10n("ChatInput.Business.Greeting")
     : p.mode == "quickReply" ? l10n("ChatInput.Business.QuickReply")
