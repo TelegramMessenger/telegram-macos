@@ -1,7 +1,7 @@
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
-import ChatUI
+@testable import ChatUI
 import Foundation
 import LoomDesktop
 import PlatformServices
@@ -68,6 +68,12 @@ final class DraftTests: XCTestCase {
         func type(_ text: String) { change { $0.withUpdatedInputState(.init(inputText: text)) } }
         func send(_ text: String) { type(text); interaction.sendMessage(false, nil, nil) }
 
+        for range in [0 ..< 3, 0 ..< 0, 0 ..< 5] {
+            change { $0.withUpdatedInputState(.init(inputText: "draft", selectionRange: range, attributes: [])) }
+            XCTAssertTrue(context.window.makeFirstResponder(selectManager.focus))
+            XCTAssertTrue(context.window.makeFirstResponder(ChatController<StartContext>.binding(start.app?.main?.pages.controller)?.firstResponder()))
+            XCTAssertEqual(interaction.presentation.effectiveInput.selectionRange, 5 ..< 5, "a key that returns from the history writes at the end")
+        }
         type("typed before the end"); end()
         XCTAssertEqual(stored(context).draft?.text, "typed before the end")
 
