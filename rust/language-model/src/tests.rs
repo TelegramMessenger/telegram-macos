@@ -196,6 +196,21 @@ fn emoji_outside_the_symbol_blocks_stay_with_the_sentence_before_them() {
 }
 
 #[test]
+fn more_closing_quotes_and_brackets_stay_with_their_sentence() {
+    check_sentences(&[
+        &["他說〝明天見。〞 ", "This is the next sentence."],
+        &["他說〝明天見！〟", "This is the next sentence."],
+        &["〖明天見。〗", "This is the next sentence."],
+        &["〚明天見。〛 ", "This is the next sentence."],
+        &["﹙明天見。﹚ ", "This is the next sentence."],
+        &["｟明天見。｠ ", "This is the next sentence."],
+        &["﴿الحمد لله رب العالمين۔﴾ ", "This is the next sentence."],
+        &["⟨yes.⟩ ", "This is the next sentence."],
+        &["བཀྲ་ཤིས་བདེ་ལེགས།༽ ", "This is the next sentence."],
+    ]);
+}
+
+#[test]
 fn closing_quotes_and_brackets_stay_with_their_sentence() {
     assert!(!hides_a_language("„Wir treffen uns morgen am Bahnhof.“ Давайте встретимся там утром.", "ru"));
     check_sentences(&[

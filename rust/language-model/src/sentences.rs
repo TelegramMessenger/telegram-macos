@@ -47,7 +47,7 @@ fn mark(c: char) -> bool {
     spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།‽⸮᙮᠃᠉܀܁܂߹᥄᥅᭞᭟꧈꧉᱾᱿꘎꘏꓿꩝꩞꯫﹖﹗︒︕︖𑅁𑅂𑅃".contains(c))
 }
 fn closing(c: char) -> bool {
-    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
+    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙〛〞〟］｝｣﹂﹄﹚﹜﹞｠⟩⟧⟫﴾༽".contains(c)
 }
 fn emoji(c: char) -> bool {
     matches!(
