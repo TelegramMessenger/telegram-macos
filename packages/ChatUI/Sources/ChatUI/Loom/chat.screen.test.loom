@@ -4210,6 +4210,14 @@ test "A date stays centered in the viewport and moves aside for the vertical top
     expect(abs(dateLayout(dateRow(first(nearHeaders(state("headerRows"), "date", state("pinsNear"))), [...state("headerPage"), "w": 320], false, nil), state("headerPage").date).pill[0] + element("date:1").frame.width / 2 - 200) <= 1)
 }
 
+test "A long floating topic title leaves room for the chevron" {
+    scenario("pins-topics")
+    set(headerRows: [[...state("headerRows")[1], "title": "International engineering and design discussions for the new app"]])
+    expect(element("topic-title-2").frame.width > 0)
+    expect(element("topic-title-2").frame.width <= state("s").w - state("headerPage").topicInset)
+    expect(element("topic-title-2").frame.height <= element("topic-glass").frame.height)
+}
+
 test "A floating topic keeps its glass and its press and has no line" {
     scenario("pins-topics")
     expect(element("topic-glass").frame.height == 22)
