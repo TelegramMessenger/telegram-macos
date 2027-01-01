@@ -17,7 +17,7 @@ use super::shade::Shade;
 use super::text::{self, FontReader, TypeCase};
 use super::texture::{Texture, TexturePixels};
 use super::tint;
-use super::tree::Tree;
+use super::tree::{Declaration, Tree};
 use super::words::{Blend, Kind, Name};
 use crate::bounds::Bounds;
 use crate::line;
@@ -43,6 +43,7 @@ pub struct Painter<'a> {
     dashes: Lines,
     pub(super) pieces: Contours,
     pub(super) pixel: f64,
+    room: Option<[f32; 2]>,
     pub(super) layer: Affine,
     tiles: HashMap<TileKey, Rc<TexturePixels>>,
     pub(super) stops: HashMap<usize, KeptStops>,
@@ -182,6 +183,8 @@ impl<'a> Painter<'a> {
 
     pub(super) fn paint_viewport(&mut self, frame: Option<&Frame>, size: [f32; 2], scale: f64) {
         self.pixel = scale;
+        let declared = self.tree.attribute(0, Name::ViewBox).and_then(Frame::parse);
+        self.room = (declared.as_ref() == frame).then_some(size);
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
             self.fit(&mut spot, frame, size, 0);
@@ -226,6 +229,7 @@ impl<'a> Painter<'a> {
             dashes: Lines::new(),
             pieces: Contours::new(),
             pixel: 1.0,
+            room: None,
             layer: Affine::IDENTITY,
             tiles: HashMap::new(),
             stops: HashMap::new(),
@@ -855,11 +859,14 @@ impl<'a> Painter<'a> {
         if !spot.look.own.is_shown && !matches!(kind, Kind::ClipPath | Kind::Mask | Kind::Marker | Kind::Pattern) {
             return None;
         }
-        if !matches!(kind, Kind::Mask | Kind::Marker | Kind::Pattern)
+        if index == 0
+            && let Some(room) = self.room
+        {
+            self.turn_whole(&mut spot, &declarations, room);
+        } else if !matches!(kind, Kind::Mask | Kind::Marker | Kind::Pattern)
             && let Some(matrix) = spot.look.own.matrix
         {
-            let [x, y] = spot.look.own.origin;
-            let turned = Matrix::moved(-x, -y).followed_by(&matrix).followed_by(&Matrix::moved(x, y));
+            let turned = matrix.around(spot.look.own.origin.unwrap_or_default());
             spot.matrix = Affine::from(turned).followed_by(&spot.matrix);
         }
         let font_size = spot.look.font_size;
@@ -907,6 +914,23 @@ impl<'a> Painter<'a> {
             return None;
         }
         Some(spot)
+    }
+
+    fn turn_whole(&self, spot: &mut Spot, declarations: &[Declaration], room: [f32; 2]) {
+        let mut look = Look::PLAIN;
+        look.read(self.tree, declarations, room);
+        let Some(matrix) = look.own.matrix else {
+            return;
+        };
+        let middle = room.map(|side| side / 2.0);
+        let mut turned = Affine::from(matrix.around(look.own.origin.unwrap_or(middle)));
+        turned.origin = turned.origin.map(|place| place * self.pixel);
+        let matrix = spot.matrix.followed_by(&turned);
+        if !look.own.overflows {
+            spot.matrix = Affine::scaled(self.pixel).followed_by(&turned);
+            spot.set_window(room);
+        }
+        spot.matrix = matrix;
     }
 
     pub(super) fn children(&mut self, spot: &Spot) -> Vec<usize> {

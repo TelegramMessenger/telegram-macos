@@ -39,6 +39,10 @@ impl Matrix {
         }
     }
 
+    pub fn around(&self, [x, y]: [f32; 2]) -> Self {
+        Self::moved(-x, -y).followed_by(self).followed_by(&Self::moved(x, y))
+    }
+
     pub fn point(&self, x: f32, y: f32) -> (f32, f32) {
         (x * self.a + y * self.c + self.x, x * self.b + y * self.d + self.y)
     }
