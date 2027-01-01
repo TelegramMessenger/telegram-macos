@@ -267,7 +267,11 @@ let package = Package(
 
         .target(
             name: "WidgetEngineContract",
-            dependencies: [.product(name: "LoomWireBytes", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [
+                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",

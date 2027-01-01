@@ -1,6 +1,8 @@
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
+use telegram_widget_engine_messages::row as widget;
+use telegram_widget_wire::row as validator;
 
 pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     match input {
@@ -11,6 +13,12 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             Some(vec![u8::from(answer)])
         }),
         [3, reply @ ..] => bytes(|| check_counted_reply(reply).then(|| vec![1])),
+        [16, message @ ..] => bytes(|| widget::input(message)),
+        [17, message @ ..] => bytes(|| widget::event(message)),
+        [18, message @ ..] => bytes(|| widget::reply(message)),
+        [19, message @ ..] => bytes(|| validator::request(message)),
+        [20, message @ ..] => bytes(|| validator::reply(message)),
+        [21, message @ ..] => bytes(|| validator::open_options(message)),
         _ => bytes(|| None),
     }
 }
@@ -161,5 +169,33 @@ mod tests {
         let rows = |count: u32| (0..count).flat_map(|at| [at, 1, 1]).collect::<Vec<_>>();
         assert!(accepted(&reply(&[b'a'; 16385], &rows(16384))));
         assert!(!accepted(&reply(&[b'a'; 16385], &rows(16385))));
+    }
+
+    fn words(values: &[u32]) -> Option<Vec<u8>> {
+        Some(values.iter().flat_map(|value| value.to_le_bytes()).collect())
+    }
+
+    #[test]
+    fn widget_message_operations_answer_the_row_of_their_own_message() {
+        let row = |input: &[u8]| answer(rules(0, input));
+        assert_eq!(row(&[16, 12, 1]), words(&[12, 1]));
+        assert_eq!(row(&[17, 0, 5, 0, 0, 0, 1, b'x']), words(&[5, 4, 1]));
+        assert_eq!(row(&[18, 0, 1]), words(&[1]));
+        assert_eq!(row(&[18, 1, 1, 0, 0, 0, 1, b'x']), words(&[1, 5, 1]));
+        let warm = [&[19, 0, 0, 0, 4][..], b"warm", &[0; 6]].concat();
+        assert_eq!(row(&warm), words(&[4, 4, 0, 0, 0, 0, 0, 0]));
+        let reply = [&[20][..], &0x3152_5657_u32.to_le_bytes(), &[0; 16], &[255; 16], &[0; 4]].concat();
+        assert_eq!(row(&reply), words(&[0, 0, 0, 0, 0, 0, 0, 0, 0]));
+        assert_eq!(row(&[21, 0, 0, 0, 1, b'd', 1, 0]), words(&[4, 1, 1, 0]));
+        for input in [&[16, 12, 1][..], &[17, 0, 8], &[18, 0, 1], &warm, &reply, &[21, 0, 0, 0, 0, 1, 0]] {
+            assert!(row(input).is_some(), "{input:?}");
+            for cut in 0..input.len() {
+                assert_eq!(row(&input[..cut]), None, "{input:?} {cut}");
+            }
+            assert_eq!(row(&[input, &[0]].concat()), None, "{input:?}");
+        }
+        for operation in [0, 4, 15, 22, 255] {
+            assert_eq!(row(&[operation, 12, 1]), None, "{operation}");
+        }
     }
 }

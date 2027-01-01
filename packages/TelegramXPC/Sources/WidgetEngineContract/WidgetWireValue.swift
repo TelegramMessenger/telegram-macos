@@ -30,24 +30,6 @@ extension IsolatedWriter {
     package static func payload(_ values: [WidgetWireValue]) -> Data { write { $0.put(values) } }
 }
 
-extension IsolatedReader {
-    mutating func name<Name: RawRepresentable>(_: Name.Type = Name.self) throws -> Name where Name.RawValue == String {
-        guard let name = Name(rawValue: try string(maximum: WidgetEngineLimits.name)) else { throw IsolatedFailureCode.malformedInput }
-        return name
-    }
-
-    mutating func number(in range: ClosedRange<Int> = 1 ... .max) throws -> Int {
-        Int(try integer(in: Int64(range.lowerBound) ... Int64(range.upperBound)))
-    }
-
-    mutating func text(maximum: Int) throws -> String? { try optional { try $0.string(maximum: maximum) } }
-
-    mutating func strings() throws -> [String: String] {
-        let entries = try array(maximum: WidgetEngineXPCInterface.maxParams) { (try $0.string(maximum: WidgetEngineLimits.field), try $0.string(maximum: WidgetEngineLimits.message)) }
-        return try Dictionary(entries) { _, _ in throw IsolatedFailureCode.malformedInput }
-    }
-}
-
 extension String {
     package func cut(toBytes maximum: Int) -> String {
         let bytes = utf8

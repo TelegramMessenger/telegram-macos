@@ -74,6 +74,17 @@ final class WidgetEngineTeardownTests: XCTestCase {
         XCTAssertEqual(sink.reason, "invalid widget start options")
     }
 
+    func testCallsOverTheirLimitsAreNotSent() {
+        let stub = StubWidgetEngine()
+        let channel = WidgetEngineXPCChannel(channels: stub.rig.channels, features: [], backend: .nova, recovery: WidgetEngineRecovery())
+        channel.attach(Sink())
+        var answers: [String?] = []
+        channel.evaluateTrusted(String(repeating: "x", count: (1 << 20) + 1)) { answers.append($0) }
+        XCTAssertEqual(answers, [nil])
+        pumpMain(0.5) { stub.inputs.count > 1 }
+        XCTAssertEqual(stub.inputs.count, 1)
+    }
+
     func testSoleWidgetTeardownOrdersRecordTheCrash() {
         let c1 = run("culprit", completesTask: false); hostDestroyed(c1); helper.rig.crash(); settle(failures: 1)
         crashesAgainInAnotherHelper("culprit"); XCTAssertTrue(recovery.contains("culprit", scope: scope))

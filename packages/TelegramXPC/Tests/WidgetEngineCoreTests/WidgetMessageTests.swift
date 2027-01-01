@@ -26,7 +26,7 @@ final class WidgetMessageTests: XCTestCase {
             ($0.chatData, $0.publicData, $0.chatType) = ("chat", "public", "group")
             ($0.viewerID, $0.viewerFirstName, $0.viewerLastName, $0.viewerUsername) = (-7, "First", "Last", "user")
         }
-        let messages: [WidgetEngineMessage<WidgetEngineConfiguration>] = [
+        let messages: [WidgetEngineMessage] = [
             .prewarm, .start(html: "<p>я</p>", config: configuration), .event("{}"), .activationEvent("{}", gesture: 3), .frame(-1.5),
             .viewport(width: 1, height: 2, dpr: 3), .resize("[]"), .theme("light", params: ["k": "v"]), .contentSafeArea([0, 1, 2, 3, 4, 5]),
             .data(chat: nil, public: "p"), .visible(true), .press(began: false), .stop("why"),
@@ -62,9 +62,23 @@ final class WidgetMessageTests: XCTestCase {
             { $0.features = Set((0 ... 256).map(String.init)) }, { $0.features = [String(repeating: "x", count: 4097)] },
             { $0.localStorage = ["": String(repeating: "x", count: (1 << 20) + 1)] },
             { $0.publicData = String(repeating: "x", count: (1 << 20) + 1) }, { $0.viewerUsername = String(repeating: "x", count: 4097) },
+            { $0.height = 16385 }, { $0.scale = 4.5 }, { $0.memoryLimitBytes = (512 << 20) + 1 }, { $0.contentSafeArea += [0] },
+            { $0.localStorage = [String(repeating: "x", count: 4097): ""] }, { value in value.sessionStorage = Dictionary(uniqueKeysWithValues: (0 ... 4096).map { (String($0), "") }) },
         ]
+        let limits: [(inout WidgetEngineConfiguration) -> Void] = [
+            { $0.width = 4096 }, { $0.height = 16384 }, { $0.scale = 4 }, { $0.theme = String(repeating: "x", count: 64) },
+            { $0.locale = String(repeating: "x", count: 128) }, { $0.cpuQuota = 1e9 }, { $0.memoryLimitBytes = 512 << 20 }, { $0.maximumTimers = 4096 },
+            { $0.features = Set((0 ..< 256).map(String.init)) }, { $0.features = [String(repeating: "x", count: 4096)] },
+            { $0.localStorage = [String(repeating: "x", count: 4096): String(repeating: "x", count: 1 << 20)] },
+            { value in value.sessionStorage = Dictionary(uniqueKeysWithValues: (0 ..< 4096).map { (String($0), "") }) },
+            { $0.publicData = String(repeating: "x", count: 1 << 20) }, { $0.viewerUsername = String(repeating: "x", count: 4096) },
+        ]
+        for (index, change) in limits.enumerated() { XCTAssertNotNil(received(.small.with(change)), "\(index)") }
         XCTAssertEqual(received(.small), .small)
-        for (index, change) in changes.enumerated() { XCTAssertNil(received(.small.with(change)), "\(index)") }
+        for (index, change) in changes.enumerated() {
+            XCTAssertNil(received(.small.with(change)), "\(index)")
+            XCTAssertFalse(WidgetEngineMessage.start(html: "", config: .small.with(change)).isAdmitted, "\(index)")
+        }
     }
 
     func testMessagesOutsideTheirLimitsAreRefused() {
@@ -76,6 +90,7 @@ final class WidgetMessageTests: XCTestCase {
             WidgetEngineWire.encodeOpen(features: text(4097), backend: "nova"), WidgetEngineWire.encodeOpen(features: "", backend: text(65)),
         ]
         for (index, bytes) in refused.enumerated() { XCTAssertNil(WidgetEngineWire.input(bytes), "\(index)") }
+        XCTAssertNotNil(WidgetEngineWire.input(WidgetEngineWire.encodeOpen(features: text(4096), backend: text(64))))
         let theme = WidgetEngineWire.encode(.theme("light", params: ["a": "1", "b": "2"]))
         XCTAssertNotNil(WidgetEngineWire.input(theme))
         XCTAssertNil(WidgetEngineWire.input(Data(theme.map { $0 == UInt8(ascii: "b") ? UInt8(ascii: "a") : $0 })))

@@ -155,6 +155,8 @@ telegram-studio-lookup = { path = "../studio-lookup" }
 telegram-compact-rows = { path = "../compact-rows" }
 telegram-storage-usage = { path = "../storage-usage" }
 telegram-widget-render-wire = { path = "../widget-render-wire" }
+telegram-widget-engine-messages = { path = "../widget-engine-messages" }
+telegram-widget-wire = { path = "../widget-wire" }
 
 telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }

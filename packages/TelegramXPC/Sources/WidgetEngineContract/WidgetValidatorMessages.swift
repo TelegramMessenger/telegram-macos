@@ -18,7 +18,7 @@ public enum WidgetValidatorXPCInterface {
     }
 
     public static func decode(_: WidgetValidatorRequest.Type, from data: Data, max: Int) -> WidgetValidatorRequest? {
-        data.count <= max ? IsolatedReader.read(data) { try WidgetValidatorRequest(&$0) } : nil
+        data.count <= max ? WidgetRow.read(.request, data) { WidgetValidatorRequest(&$0) } : nil
     }
 
     public static func encode(_ reply: WidgetValidatorReply) -> Data {
@@ -26,7 +26,7 @@ public enum WidgetValidatorXPCInterface {
     }
 
     public static func decode(_: WidgetValidatorReply.Type, from data: Data, max: Int) -> WidgetValidatorReply? {
-        WidgetValidatorReplyWire.decode(data, maximum: max)
+        data.count <= max ? WidgetRow.read(.validatorReply, data) { WidgetValidatorReply(&$0) } : nil
     }
 
     package static func replyFits(_ reply: WidgetValidatorReply?, requestBytes: Int) -> Bool {
@@ -100,12 +100,10 @@ extension WidgetValidatorRequest: WidgetWireValue {
         writer.put([call.rawValue, text, texts, flag, words, strings, canvas])
     }
 
-    init(_ reader: inout IsolatedReader) throws {
-        typealias Limits = WidgetValidatorXPCInterface
-        self.init(call: try reader.name(), text: try reader.text(maximum: Limits.maxRequestBytes),
-                  texts: try reader.optional { try $0.array(maximum: Limits.maxListEntries) { try $0.string(maximum: Limits.maxRequestBytes) } },
-                  flag: try reader.optional { try $0.bool() })
-        for part in [\Self.words, \.strings, \.canvas] { self[keyPath: part] = try reader.optional { try $0.slice(maximum: Limits.maxRequestBytes) } }
+    init?(_ row: inout WidgetRow) {
+        guard let call = Call(rawValue: row.text()) else { return nil }
+        self.init(call: call, text: row.optional { $0.text() }, texts: row.optional { $0.list { $0.text() } }, flag: row.optional { $0.flag() },
+                  words: row.optional { $0.slice() }, strings: row.optional { $0.slice() }, canvas: row.optional { $0.slice() })
     }
 }
 
@@ -126,5 +124,11 @@ public struct WidgetValidatorReply: Codable, Equatable {
         self.stopped = stopped
         self.cpuMs = cpuMs
         self.diagnostics = diagnostics
+    }
+    fileprivate init(_ row: inout WidgetRow) {
+        (nodes, cpuMs) = (row.number(), row.double())
+        (text, stopped) = (row.optional { $0.text() }, row.optional { $0.text() })
+        (canvasIds, canvasKeys) = (row.optional { $0.list { $0.number() } }, row.optional { $0.list { $0.number() } })
+        diagnostics = row.list { $0.list { $0.text() } }
     }
 }

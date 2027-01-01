@@ -32,13 +32,14 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         self.priority = WidgetEnginePriority { channels.holdPriority($0 == .hold, for: channel) }
     }
 
-    private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
-        guard message.isAdmitted else {
+    private func send(_ message: WidgetEngineMessage) {
+        let bytes = WidgetEngineWire.encode(message)
+        guard WidgetEngineWire.admits(bytes) else {
             guard case .start = message else { return }
             receiver.disconnected(reason: "invalid widget start options")
             return channel.close()
         }
-        channel.send(WidgetEngineWire.input, WidgetEngineWire.encode(message))
+        channel.send(WidgetEngineWire.input, bytes)
     }
 
     private let closeOnce = Once()
@@ -135,6 +136,11 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
 
     private func request<Answer>(_ call: WidgetEngineCall, decode: @escaping (Data) -> Answer?, completion: @escaping (Answer?) -> Void) {
         let once = Once(), channel = self.channel
+        let bytes = WidgetEngineWire.encode(call)
+        guard WidgetEngineWire.admits(bytes) else {
+            completion(nil)
+            return channel.close()
+        }
         let work = DispatchWorkItem { [weak self] in
             self?.recordTimeoutWakeup()
             guard once.claim() else { return }
@@ -143,7 +149,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         }
         once.attachTimeout(work)
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + requestTimeout, execute: work)
-        channel.call(WidgetEngineWire.input, WidgetEngineWire.encode(call)) { data in
+        channel.call(WidgetEngineWire.input, bytes) { data in
             guard once.claim() else { return }
             let answer = data.flatMap(decode)
             completion(answer)
