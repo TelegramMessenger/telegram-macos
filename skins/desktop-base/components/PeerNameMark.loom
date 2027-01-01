@@ -1,0 +1,26 @@
+component PeerNameMark(mark) {
+    ZStack(alignment: .leading) {
+        if mark.image == nil {
+            Media(mark.source).frame(width: mark.width, height: mark.height)
+        } else {
+            if mark.stars != nil {
+                HStack(spacing: 0, alignment: .top) {
+                    if mark.image != "" { Picture(name: mark.image).opacity(0) }
+                    StatusStars(base: mark.stars, side: mark.side, playing: mark.playing)
+                        .offset(x: mark.inset, y: mark.inset)
+                }.fillHeight()
+            }
+            HStack(spacing: -(mark.overlap ?? 0), alignment: .center) {
+                if mark.image == "icon.statusPremium" || mark.image == "icon.statusPremiumLarge" {
+                    let side = mark.image == "icon.statusPremiumLarge" ? 24 : 16
+                    Glyph(name: mark.image, color: mark.ink ?? "accent").frame(width: side, height: side)
+                } else if mark.image != "" {
+                    Picture(name: mark.image)
+                }
+                if mark.source != nil {
+                    TintedMedia(name: mark.source, ink: mark.ink ?? "accent").frame(width: mark.width, height: mark.height)
+                }
+            }
+        }
+    }.frame(width: mark.width, height: mark.height).layoutDirection(.leftToRight)
+}

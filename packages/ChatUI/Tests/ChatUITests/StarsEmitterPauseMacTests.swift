@@ -22,4 +22,17 @@ extension StarsEmitterPauseTests {
         XCTAssertTrue(cell.birthRate == 20 && cell.lifetime == 1.5 && cell.velocity == 10 && cell.contents != nil)
     }
 
+    func testGiftStatusEmitterStopsWhenNotPlaying() throws {
+        let view = try giftStars()
+        let star = themeImage(.starReactionParticle).precomposed(.white, scale: 2)
+        view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "icon.statusStarParticle" ? star : nil })
+        view.updateNow()
+        let layer = try XCTUnwrap(view.layer)
+        XCTAssertFalse(emitters(layer).isEmpty)
+        XCTAssertGreaterThan(sparkleRate(layer), 0)
+        view.publish("playing", .bool(false)); view.updateNow()
+        XCTAssertEqual(sparkleRate(layer), 0)
+        view.publish("playing", .bool(true)); view.updateNow()
+        XCTAssertGreaterThan(sparkleRate(layer), 0)
+    }
 }

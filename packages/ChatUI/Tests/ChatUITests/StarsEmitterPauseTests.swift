@@ -1,4 +1,6 @@
 import Foundation
+import LoomCompiler
+import LoomTelegram
 import InputDataUI
 import LoomCore
 @testable import LoomUI
@@ -30,5 +32,24 @@ final class StarsEmitterPauseTests: ChatUITestCase {
         XCTAssertEqual(try XCTUnwrap(values["width"]?.asDouble), 0.7, accuracy: 0.001)
         XCTAssertEqual(["birthRate", "lifetime", "velocity"].map { values[$0]?.asDouble }, [20, 1.5, 10])
         XCTAssertEqual(values["image"]?.text ?? sparkles.style.image, "theme:star_reaction_particle:white")
+    }
+
+    func giftStars() throws -> LoomView {
+        let source = """
+        state playing = true
+        StatusStars(base: "#FFCC00", side: 25, playing: playing)
+        """
+        return LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram),
+                        frame: CGRect(x: 0, y: 0, width: 25, height: 25), trust: .app)
+    }
+
+    func testGiftStatusStarsAreBornOnlyWhilePlaying() throws {
+        let view = try giftStars()
+        func births() throws -> Double { try XCTUnwrap(asked(view.runtime)["birthRate"]?.asDouble) }
+        XCTAssertGreaterThan(try births(), 0)
+        view.publish("playing", .bool(false)); view.updateNow()
+        XCTAssertEqual(try births(), 0)
+        view.publish("playing", .bool(true)); view.updateNow()
+        XCTAssertGreaterThan(try births(), 0)
     }
 }

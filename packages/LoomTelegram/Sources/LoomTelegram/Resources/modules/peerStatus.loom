@@ -1,5 +1,7 @@
 let badges = ["verified": "icon.peerVerified", "scam": "icon.peerScam", "fake": "icon.peerFake", "premium": "icon.peerPremium"]
 
+let selectedBadges = ["verified": "icon.peerVerifiedActive", "scam": "icon.peerScamActive", "fake": "icon.peerFakeActive"]
+
 func flag(mask, bit) = floor(mask / bit) % 2 == 1
 
 func bit(value, other, weight) = (value ?? other) ? weight : 0
@@ -78,6 +80,22 @@ func row(peer, id) {
     return ["badge": emoji ? "" : badges[p.badge] ?? "", "mark": emoji ? status : "", "markWidth": emoji ? p.smallWidth : 16,
         "status": p.shown ? status : "", "statusWidth": p.smallWidth,
         "leftMark": presentation(mask(peer, true)).shown ? status + ":left" : "", "trust": spoken(p.trust)]
+}
+
+func inlineMark(peer, left) = drawableMark(peer, left, false)
+
+func drawableMark(peer, left, large) {
+    let p = presentation(mask(peer, left))
+    let key = left ? peer.verificationKey : peer.statusKey
+    let mode = peer.still ? "still" : "once:count=2:end=first"
+    let source = p.emoji != "" && key != nil ? "frames:" + key + ":" + mode + ":rate=30:tint" : nil
+    let icon = p.badge == "premium" ? (large ? "icon.statusPremiumLarge" : "icon.statusPremium")
+        : (peer.selected ? selectedBadges[p.badge] : badges[p.badge]) ?? ""
+    let ink = peer.selected ? "listSelectionText" : "accent"
+    let sparkles = p.stars && peer.giftColor != nil ? (peer.selected ? ink : peer.giftColor) : nil
+    return !p.shown ? nil : ["label": spoken(p.label), "width": large ? p.bigWidth : p.smallWidth, "height": large ? p.bigHeight : p.smallHeight,
+        "image": icon, "ink": ink, "source": source, "overlap": p.emojiOverlap,
+        "stars": sparkles, "side": p.starsSide, "inset": (p.starsArea - p.starsSide) / 2, "playing": !peer.still]
 }
 
 func rowBadges(peer, selected, still, stock) {
