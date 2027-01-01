@@ -57,6 +57,16 @@ pub enum SystemKind {
 }
 
 impl SystemKind {
+    pub fn current() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(any(target_os = "linux", target_os = "android")) {
+            Self::Linux
+        } else {
+            Self::Mac
+        }
+    }
+
     pub fn from_code(code: u8) -> Option<Self> {
         match code {
             0 => Some(Self::Mac),

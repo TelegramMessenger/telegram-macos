@@ -5,7 +5,8 @@ use telegram_export_text::{
     ListEntry, Marks, MenuItem, Node, PreparedDownloadName, Profile, Story, SystemKind, auto_download_allowed,
     can_open_risky_extension, chat_footer, chat_header, chat_media, chat_message, chat_service, chats_page,
     clamp_downloaded_timestamp, download_candidate, escape, finish_download_name, index_page, is_allowed_href,
-    is_danger_auto_download_extension, is_document, is_risky_file_extension, is_risky_for_linux, is_risky_for_windows,
+    is_danger_auto_download_extension, is_document, is_risky_file_extension, is_risky_for_linux, is_risky_for_system,
+    is_risky_for_windows,
     is_windows_device_name, list_page, neutral_suffix, path_starts_with, prepare_download_name, profile_page,
     restore_folder_parents, saved_file_verdict, script, single_message_html, single_message_runs, single_rich_body,
     stories_page, style, windows_component,
@@ -348,26 +349,28 @@ fn run_download_name(op: u64, mut input: &[u8]) -> Option<Vec<u8>> {
                 9 => is_danger_auto_download_extension(text, SystemKind::Mac),
                 10 => is_danger_auto_download_extension(text, SystemKind::Linux),
                 11 => is_danger_auto_download_extension(text, SystemKind::Windows),
+                12 => is_document(text, cfg!(target_os = "windows")),
+                13 => is_risky_for_system(text, SystemKind::current()),
+                14 => is_risky_file_extension(text, SystemKind::current()),
                 _ => return None,
             };
             Some(vec![u8::from(result)])
         }
         10 => {
-            let system = SystemKind::from_code(read_u8(&mut input)?)?;
             let flags = read_u8(&mut input)?;
-            let raw_name = read_opt_str(&mut input)?;
-            let mime_ext = read_opt_str(&mut input)?;
+            let raw_name = read_str(&mut input)?;
+            let mime_ext = read_str(&mut input)?;
             let date_name = read_str(&mut input)?;
             if !input.is_empty() {
                 return None;
             }
             let verdict = saved_file_verdict(
-                raw_name,
-                mime_ext,
+                (!raw_name.is_empty()).then_some(raw_name),
+                (!mime_ext.is_empty()).then_some(mime_ext),
                 date_name,
                 (flags & 1) != 0,
                 (flags & 2) != 0,
-                system,
+                SystemKind::current(),
             );
             let mut out = Vec::new();
             out.push(
@@ -376,13 +379,12 @@ fn run_download_name(op: u64, mut input: &[u8]) -> Option<Vec<u8>> {
                     | (u8::from(verdict.is_danger_auto_download) << 2),
             );
             push_str(&mut out, &verdict.saved_name)?;
-            push_str(&mut out, &verdict.saved_extension)?;
             push_str(&mut out, &verdict.save_panel_extension)?;
             Some(out)
         }
         11 => {
             let step = read_u8(&mut input)?;
-            let windows = read_bool(&mut input)?;
+            let windows = cfg!(target_os = "windows");
             match step {
                 0 => {
                     let folder = read_str(&mut input)?;
