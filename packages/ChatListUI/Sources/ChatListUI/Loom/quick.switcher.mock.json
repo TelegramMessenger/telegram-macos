@@ -30,7 +30,9 @@
       ]
     }
   },
+  "libraries": {"app.locale": {"value": {"language": "en"}}},
   "scenarios": {
+    "turkish": {"libraries": {"app.locale": {"value": {"language": "tr"}}}, "strings": {"QuickSwitcher.Recently": "Son Kişiler", "QuickSwitcher.Popular": "Sık Kişiler"}},
     "pending": {
       "state": {
         "forum": "40",
