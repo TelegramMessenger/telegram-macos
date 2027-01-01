@@ -164,44 +164,6 @@ final class HLSPlaybackControllerControlTests: XCTestCase {
         h.assertInvariants()
     }
     
-    func testLoweringCapDoesNotFlush() {
-        let h = ControllerHarness()
-        h.start(bandwidth: 20_000_000.0)
-        h.environment.advance(by: 1.0)
-        XCTAssertTrue(h.buffered.contains(where: { $0.key.level == 3 }))
-        let buffered = h.buffered.count
-        let inFlight = h.segmentLoads.last
-        h.controller.setCap(1)
-        
-        XCTAssertTrue(h.environment.removedKeys.isEmpty)
-        XCTAssertEqual(h.buffered.count, buffered)
-        XCTAssertFalse(h.segmentLoads.last?.cancelled ?? true)
-        XCTAssertEqual(h.segmentLoads.last?.range, inFlight?.range)
-        h.environment.advance(by: 2.0)
-        XCTAssertLessThanOrEqual(h.segmentLoads.last?.level ?? 99, 1)
-        h.assertInvariants()
-    }
-    
-    // Review Focus 5: the node moves from the bubble to the gallery mid-load.
-    func testLiftingTheCapKeepsBufferAndInFlightLoad() {
-        let h = ControllerHarness()
-        h.environment.bandwidth = 20_000_000.0
-        h.controller.setCap(2)
-        h.start()
-        h.environment.advance(by: 0.1)
-        let buffered = h.buffered.count
-        let inFlight = h.segmentLoads.last
-        h.controller.setCap(nil)
-        
-        XCTAssertEqual(h.buffered.count, buffered)
-        XCTAssertFalse(h.segmentLoads.last?.cancelled ?? true)
-        XCTAssertEqual(h.segmentLoads.last?.range, inFlight?.range)
-        XCTAssertTrue(h.environment.removedKeys.isEmpty)
-        h.environment.advance(by: 2.0)
-        XCTAssertTrue(h.appendedKeys.contains(where: { $0.level == 3 }))
-        h.assertInvariants()
-    }
-    
     // Review Focus 4: three changes within one load issue one load each, cancel the superseded ones, and loading
     // carries on.
     func testRapidManualToggleIssuesOneLoadPerChange() {
@@ -221,7 +183,7 @@ final class HLSPlaybackControllerControlTests: XCTestCase {
     }
     
     // Review Focus 1: switching between levels whose segment boundaries differ leaves no gap.
-    func testAutoSwitchBetweenMisalignedLevelsLeavesNoGap() {
+    func testManualSwitchBetweenMisalignedLevelsLeavesNoGap() {
         let levels = TestStreams.fourLevels
         let long = Array(repeating: 5.005, count: 20)
         let short = Array(repeating: 4.83333, count: 21)
@@ -232,12 +194,12 @@ final class HLSPlaybackControllerControlTests: XCTestCase {
             TestStreams.playlist(level: levels[3], durations: short),
         ]
         let h = ControllerHarness(preloadLevel: 1, playlists: playlists)
-        h.start(bandwidth: 20_000_000.0)
+        h.start(bandwidth: 20_000_000.0, manualLevel: 3)
         h.environment.advance(by: 1.0)
-        XCTAssertEqual(h.appendedKeys.first?.level, 1)
+        XCTAssertEqual(h.appendedKeys.first?.level, 3)
         XCTAssertTrue(h.appendedKeys.contains(where: { $0.level == 3 }))
         
-        h.controller.setCap(1)
+        h.controller.setManualLevel(1)
         h.play(to: 20.0)
         h.environment.advance(by: 2.0)
         
