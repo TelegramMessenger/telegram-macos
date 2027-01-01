@@ -27,7 +27,8 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     static let document = try? source.bundledDocument()
 
     private let owner: ChatLoomDrawnRows
-    public let view: LoomView
+    public var view: any LoomPageView { page.platformView }
+    let page: LoomApplicationPage
     private var installed = false
     private var request: ChatLoomMediaArtwork.RenderInput?
     private lazy var artwork = ChatLoomMediaArtwork(owner: owner)
@@ -38,9 +39,18 @@ public final class ChatLoomMediaView: ChatMediaHostView {
 
     public init?(frame frameRect: NSRect) {
         let owner = ChatLoomDrawnRows(textOffset: 0, options: .init(families: .all))
-        guard let view = Self.makeLoom(frame: frameRect, owner: owner) else { return nil }
+        guard let document = Self.document else { return nil }
+        let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
         self.owner = owner
-        self.view = view
+        page = LoomApplicationPage(id: Self.documentId, document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images),
+                                   initialState: [:], frame: frameRect, layers: { [weak owner] element in
+                                       owner?.hostedLayer(source: element.style.image, size: element.frame.size)
+                                   }, trust: .app, hostTextRegistry: owner.registry)
+        view.backgroundToken = "clear"
+        view.acceptsFocus = false
+        view.passesThroughUnpainted = true
+        view.allowsHitTest = { _ in false }
+        page.startSources()
         owner.visual.attach(refresh: { [weak self] _ in
             self?.render()
         })
@@ -49,7 +59,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
             self?.resize(size)
         }
         view.onWindowChange = { [weak self] change in
-            guard let self, case .attachment(let window) = change, window != nil, request != nil, view.theme.identity != artwork.themeIdentity else { return }
+            guard let self, case .attachment(let window) = change, window != nil, request != nil, self.view.theme.identity != artwork.themeIdentity else { return }
             render()
         }
     }
@@ -88,28 +98,15 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         artwork.clear(on: view)
     }
 
-    private static func makeLoom(frame: NSRect, owner: ChatLoomDrawnRows) -> LoomView? {
-        guard let document = Self.document else { return nil }
-        let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
-        let view = LoomView(document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images), frame: frame,
-                            trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.passesThroughUnpainted = true
-        view.allowsHitTest = { _ in false }
-        return view
-    }
-
     private func install(context: any AccountContextProtocol) -> Bool {
         guard !installed else { return true }
         let provider = context as? LoomUIContextProviding
         if ChatLoomHistoryList.themeContext(theme) == nil {
             guard let base = provider?.loomUI.context else { return false }
-            view.theme = ChatLoomMediaArtwork.imageContext(base, images: owner.images).theme
+            page.update(context: ChatLoomMediaArtwork.imageContext(base, images: owner.images), themeOnly: true)
         }
         installed = true
         view.images = owner.imageChain(context: context, base: provider?.loomImages)
-        owner.installHostedLayers(on: view)
         return true
     }
 
@@ -163,7 +160,7 @@ final class ChatLoomMediaArtwork {
         return context
     }
 
-    func clear(on view: LoomView) {
+    func clear(on view: any LoomPageView) {
         if let lease {
             owner.end(lease)
             self.lease = nil
@@ -173,7 +170,7 @@ final class ChatLoomMediaArtwork {
         view.updateNow()
     }
 
-    func render(_ input: RenderInput, on view: LoomView) {
+    func render(_ input: RenderInput, on view: any LoomPageView) {
         themeIdentity = view.theme.identity
         revision += 1
         if input.kind != .sticker { stickerFrames.removeAll() }

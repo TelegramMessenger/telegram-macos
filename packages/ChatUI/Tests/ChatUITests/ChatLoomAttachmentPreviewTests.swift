@@ -116,17 +116,17 @@ extension ChatHistoryMediaModeTests {
                 let legacy = try XCTUnwrap(ChatLoomMediaView(frame: CGRect(origin: .zero, size: size)))
                 legacy.update(with: EngineMedia(media), size: size, context: context, parameters: parameters)
                 if let artwork {
-                    let old = try XCTUnwrap(legacy.view.element(id: artwork), kind.rawValue)
+                    let old = try XCTUnwrap(legacy.view.pageRect(id: artwork), kind.rawValue)
                     let new = try XCTUnwrap(preview.view.element(id: artwork), kind.rawValue)
-                    XCTAssertEqual(preview.view.rect(of: new), legacy.view.rect(of: old))
+                    XCTAssertEqual(preview.view.rect(of: new), old)
                     XCTAssertNil(preview.view.nativeView(for: new))
                 } else {
                     XCTAssertEqual(preview.view.runtime.value(of: "media"), .null)
                 }
                 if kind == .music {
-                    for (view, icon) in [(preview.view, theme.icons[.chatMusicPlaceholder]), (legacy.view, ChatMediaPresentation.make(theme: theme).playThumb)] {
-                        let name = try LoomRecordFields(view.runtime.value(of: "media")).text("icon")
-                        XCTAssertEqual(view.theme.images?(name), icon)
+                    let (passive, playing) = (theme.icons[.chatMusicPlaceholder], ChatMediaPresentation.make(theme: theme).playThumb)
+                    for (fields, view, icon) in [(preview.view.runtime.value(of: "media"), preview.view as any LoomPageView, passive), (legacy.page.value(of: "media"), legacy.view, playing)] {
+                        XCTAssertEqual(view.theme.images?(try LoomRecordFields(fields).text("icon")), icon)
                     }
                 }
                 if kind == .voice {
