@@ -53,21 +53,6 @@ final class GlassGroupTests: WindowTestCase {
         func layout(size: CGSize) { self.size = size; layouts += 1 }
     }
 
-    private final class PlacementClock {
-        var now: CFTimeInterval = 100
-        var deadline: CFTimeInterval?
-        var work: DispatchWorkItem?
-        init(_ renderer: LoomPipelineHost) {
-            renderer.glassPlacementClock = { [self] in now }
-            renderer.scheduleGlassPlacement = { [self] delay, item in deadline = now + delay; work = item }
-        }
-        func advance(by interval: CFTimeInterval) {
-            now += interval
-            guard let deadline, now >= deadline, let work else { return }
-            self.deadline = nil; self.work = nil; work.perform()
-        }
-    }
-
     private var groups: [FakeGroup] = []
 
     override func tearDown() {
@@ -244,10 +229,7 @@ final class GlassGroupTests: WindowTestCase {
 
     func testMembershipWalksComposerReorderTierOrderAndLifecycle() throws {
         let v1 = try makeView(uiFixture("glass-membership"))
-        let field = try layer(v1, "field"), tier1 = try XCTUnwrap(glass(v1, "field").group)
-        LoomView.pressScale(field, 1.1, true)
-        v1.renderer.pressGlassGroups(field, scale: 1.1, on: true)
-        XCTAssertEqual(try XCTUnwrap(glass(v1, "field").pressTransform).m11, 1.1, accuracy: 0.0001)
+        let tier1 = try XCTUnwrap(glass(v1, "field").group)
         v1.runtime.set("wide", .bool(true)); v1.updateNow()
         v1.theme = .dark
         XCTAssertTrue(try glass(v1, "field").group === tier1)
@@ -258,17 +240,6 @@ final class GlassGroupTests: WindowTestCase {
         for tick in 1...5 { hidden.runtime.set("tick", .int(tick)); hidden.updateNow() }
         hidden.runtime.set("recording", .bool(true)); hidden.runtime.set("tick", .int(0)); hidden.updateNow()
         try assertOrder(["nested", "member"], in: hidden)
-
-        let comp = try makeView("""
-        ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("blending") }.glassGroup(spacing: 5).id("group"); ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("pooled") }.glassGroup() }
-        """)
-        comp.renderer.pluginsMoveGlass = true
-        comp.forceUpdate()
-        XCTAssertNil(try glass(comp, "blending").group)
-        XCTAssertNotNil(try glass(comp, "pooled").group)
-        comp.renderer.pluginsMoveGlass = false
-        comp.forceUpdate()
-        try assertOrder(["blending"], in: comp)
 
         groups.removeAll()
         let toggle = try makeView(uiFixture("glass-toggle"))
@@ -287,7 +258,7 @@ final class GlassGroupTests: WindowTestCase {
         reorder.runtime.set("items", .list([.string("c"), .string("a"), .string("b")])); reorder.updateNow()
         XCTAssertTrue(rSlot.membershipDirty)
         rg.rejectsOrder = false
-        reorder.renderer.placeGlassGroups(blendingOnly: true)
+        reorder.renderer.placeGlassGroups()
         XCTAssertTrue(try glass(reorder, "a") === rA)
         try assertOrder(["c", "a", "b"], in: reorder)
 
@@ -455,13 +426,6 @@ final class GlassGroupTests: WindowTestCase {
         XCTAssertEqual(try XCTUnwrap(second).transform.m41, 0.1 * offset, accuracy: 0.000001)
         XCTAssertEqual(ph.presses.count, 4)
 
-        let nb = try makeView("ZStack { ZStack { ZStack {}.frame(width: 20, height: 20).glass(radius: 10).offsetX(28).id(\"offset\") }.frame(width: 120, height: 80).pressScale(1.1).onTap { }.id(\"card\") }.frame(width: 200, height: 100).glassGroup(spacing: 0).id(\"group\")")
-        let nbCard = try layer(nb, "card"), nbMem = try glass(nb, "offset"), nbOrig = nbMem.placed
-        nb.renderer.pressGlassGroups(nbCard, scale: 1.1, on: true)
-        XCTAssertEqual(nbMem.placed.width, nbOrig.width * 1.1, accuracy: 0.0001)
-        nb.renderer.pressGlassGroups(nbCard, scale: 1.1, on: false)
-        XCTAssertEqual(nbMem.placed, nbOrig)
-
         let zView = try interactiveGlass(spacing: 0)
         XCTAssertNil(try glass(zView, "member").group)
 
@@ -494,11 +458,9 @@ final class GlassGroupTests: WindowTestCase {
         groups.removeAll()
         let wr = try makeView(uiFixture("glass-resizing"))
         let wg = try XCTUnwrap(groups.first), tier = try XCTUnwrap(groupSlot(wr).tiers.first), layouts = wg.layouts, pCount = wg.placements.count
-        let clock = PlacementClock(wr.renderer)
         wr.runtime.set("width", .int(160)); wr.updateNow()
         XCTAssertTrue((wg.placements.count, wg.layouts, wg.size) == (pCount + 1, layouts, CGSize(width: 200, height: 80)))
         XCTAssertEqual(tier.pendingSize, CGSize(width: 160, height: 80))
-        XCTAssertNil(clock.work)
         wr.runtime.set("width", .int(200)); wr.updateNow()
         XCTAssertNil(tier.pendingSize)
         wr.runtime.set("width", .int(240)); wr.updateNow()
@@ -519,77 +481,7 @@ final class GlassGroupTests: WindowTestCase {
         XCTAssertEqual(pv.metrics.textLayouts, shapes)
     }
 
-    func testFreshJoinDelayedPlacementSpeedsCurvesAndRetirement() throws {
-        let join = try makeView("state shown = false\nZStack(alignment: .topLeading) { ZStack(alignment: .topLeading) { if shown { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(\"member\") } }.frame(width: 90, height: 60).animation(duration: 1, curve: \"linear\").id(\"parent\") }.frame(width: 200, height: 100).glassGroup(spacing: 5).id(\"group\")")
-        let jClock = PlacementClock(join.renderer), parent = try layer(join, "parent")
-        let move = CABasicAnimation(keyPath: "position")
-        move.fromValue = NSValue(point: CGPoint(x: parent.position.x + 30, y: parent.position.y))
-        move.duration = 2; move.beginTime = parent.convertTime(jClock.now, from: nil) + 0.5; move.fillMode = .backwards; move.isRemovedOnCompletion = false
-        parent.add(move, forKey: "position")
-        join.runtime.set("shown", .bool(true)); join.updateNow()
-        let jHost = try XCTUnwrap(groups.last), jMem = try glass(join, "member")
-        XCTAssertEqual(try XCTUnwrap(jHost.placements.first).frame.minX - jMem.placed.minX, 30, accuracy: 1)
-        jClock.advance(by: 1)
-        XCTAssertEqual(try XCTUnwrap(jHost.placements.last?.transition?.duration), 1.5, accuracy: 0.0001)
-
-        final class DisplayedLayer: CALayer {
-            var displayed: DisplayedLayer?
-            override func presentation() -> Self? { displayed as? Self }
-        }
-        let dGroup = CALayer(), dParent = DisplayedLayer(), dMember = CALayer(), disp = DisplayedLayer()
-        dParent.frame = CGRect(x: 10, y: 15, width: 90, height: 60); dMember.frame = CGRect(x: 5, y: 5, width: 40, height: 40)
-        dGroup.addSublayer(dParent); dParent.addSublayer(dMember)
-        disp.position = CGPoint(x: dParent.position.x + 30, y: dParent.position.y); disp.transform = CATransform3DMakeTranslation(70, 0, 0)
-        dParent.displayed = disp
-        let now: CFTimeInterval = 100
-        let mAnim = CABasicAnimation(keyPath: "position"); mAnim.beginTime = dParent.convertTime(now, from: nil) - 0.5; mAnim.duration = 2; dParent.add(mAnim, forKey: "position")
-        let tAnim = CABasicAnimation(keyPath: "transform"); tAnim.beginTime = mAnim.beginTime; tAnim.duration = 5; dParent.add(tAnim, forKey: "transform")
-        let motion = try XCTUnwrap(LoomGlassPlacementMotion.placement(from: dMember, to: dGroup, joining: true, now: now, passStart: nil, scale: 2))
-        XCTAssertEqual(motion.initialFrame, CGRect(x: 45, y: 20, width: 40, height: 40))
-
-        groups.removeAll()
-        let matched = try makeView("state moved = false\nZStack(alignment: .topLeading) { if moved { ZStack {}.frame(width: 80, height: 40).margin(leading: 70).glass(radius: 16).matchedGeometry(\"field\").animation(duration: 0.5, curve: \"easeOut\").id(\"new\") } else { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).matchedGeometry(\"field\").id(\"old\") } }.frame(width: 200, height: 80).glassGroup(spacing: 5).id(\"group\")")
-        let mg = try XCTUnwrap(groups.first), prevFrame = try glass(matched, "old").placed
-        mg.placements.removeAll()
-        matched.runtime.set("moved", .bool(true)); matched.updateNow()
-        XCTAssertEqual(mg.placements.first?.frame, prevFrame)
-        XCTAssertEqual(try XCTUnwrap(mg.placements.last?.transition).duration, 0.5, accuracy: 0.001)
-
-        groups.removeAll()
-        let del = try makeView("state width = 40\nstate shown = true\nZStack(alignment: .topLeading) { if shown { ZStack {}.frame(width: width, height: 40).glass(radius: 16, tint: \"accent\").animation(duration: 0.5, curve: \"easeOut\", delay: 0.1).id(\"member\") } }.frame(width: 200, height: 80).glassGroup(spacing: 5).id(\"group\")")
-        let dg = try XCTUnwrap(groups.first), dm = try glass(del, "member"), dClock = PlacementClock(del.renderer)
-        del.runtime.set("width", .int(80)); del.updateNow()
-        XCTAssertEqual(dg.placements.last?.frame.width, 40)
-        del.theme = .dark
-        XCTAssertEqual(dg.placements.last?.frame.width, 40)
-        dClock.advance(by: 0.25)
-        XCTAssertEqual(dg.placements.last?.frame.width, 80)
-        XCTAssertEqual(try XCTUnwrap(dg.placements.last?.transition).duration, 0.35, accuracy: 0.0001)
-        del.runtime.set("width", .int(100)); del.updateNow()
-        let work = try XCTUnwrap(dm.pendingPlacement?.work)
-        del.runtime.set("shown", .bool(false)); del.updateNow()
-        XCTAssertTrue(work.isCancelled)
-
-        for (ls, aspd): (Float, Float) in [(0, 1), (0.5, 1), (1, 0), (1, 0.5)] {
-            let sv = try resizingGlass(animation: "")
-            let sc = PlacementClock(sv.renderer), sl = try layer(sv, "member"), sg = try XCTUnwrap(groups.last)
-            sl.speed = ls; sv.renderer.glassMotionPassStart = sc.now
-            let a = CABasicAnimation(keyPath: "bounds"); a.fromValue = NSValue(rect: sl.bounds); a.duration = 1; a.speed = aspd
-            a.setValue(sc.now, forKey: LoomGlassPlacementScanPolicy.installationKey); sl.add(a, forKey: "testBounds")
-            CATransaction.begin(); CATransaction.setDisableActions(true); sl.bounds.size.width = 100; CATransaction.commit()
-            sv.renderer.placeGlassGroups(blendingOnly: true); sv.renderer.glassMotionPassStart = nil
-            XCTAssertNil(sg.placements.last?.transition)
-            XCTAssertEqual(sg.placements.last?.frame.width, 100)
-        }
-
-        groups.removeAll()
-        let springV = try resizingGlass(animation: ".animation(spring: 0.4, bounce: 0.2)")
-        springV.runtime.set("width", .int(80)); springV.updateNow()
-        let st = try XCTUnwrap(groups.first?.placements.last?.transition)
-        XCTAssertEqual(st.duration, 0.4, accuracy: 0.001)
-        var p1: [Float] = [0, 0]; st.timingFunction.getControlPoint(at: 1, values: &p1)
-        XCTAssertEqual(p1, [0.5, 1.133])
-
+    func testHeaderPressAndRetirement() throws {
         groups.removeAll()
         let hdr = try makeView(uiFixture("glass-header"))
         let backM = try glass(hdr, "back"), panelsM = try glass(hdr, "panels"), hTier = try XCTUnwrap(panelsM.group), hHost = try XCTUnwrap(hTier.group as? FakeGroup)

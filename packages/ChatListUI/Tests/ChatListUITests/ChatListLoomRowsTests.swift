@@ -482,7 +482,6 @@ final class ChatListLoomRowsTests: ChatListTestCase {
             XCTAssertEqual(ChatListLoomRows.route(state), .state)
         }
         XCTAssertEqual(ChatListLoomRows.route(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil)), .none)
-        XCTAssertNil(ChatListLoomRows.synthesized(.htmlDemo(0, "missing-demo")))
 
         let assistant = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me", timestamp: 1_700_000_000, unread: 2))))
         XCTAssertEqual(assistant.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: true, card: true))

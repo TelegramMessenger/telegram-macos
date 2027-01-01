@@ -8,7 +8,6 @@ import Localization
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
-import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
 import LoomApp; import LoomCore
@@ -48,7 +47,6 @@ enum ChatListLoomRows {
         case .grace: return "grace"
         case .custom: return "custom"
         case .auction: return "auction"
-        case let .htmlDemo(id): return "html.\(id)"
         case .aiAssistant: return "aiAssistant"
         case let .aiChat(id): return "aiChat.\(id)"
         }
@@ -83,7 +81,7 @@ enum ChatListLoomRows {
             return group.id == .root ? .none : .archive
         case .space:
             return .space
-        case .aiAssistant, .aiChat, .htmlDemo:
+        case .aiAssistant, .aiChat:
             return .synthetic
         case .empty, .loading, .grace, .custom, .birthdays, .suspicious, .systemDeprecated, .sharedFolderUpdated, .auction:
             return .state
@@ -96,21 +94,24 @@ enum ChatListLoomRows {
         let card: Bool
     }
 
+    static func plainItem(_ id: EngineChatList.Item.Id, messages: [EngineMessage], readState: EnginePeerReadCounters? = nil, thread: MessageHistoryThreadData? = nil, renderedPeer: EngineRenderedPeer) -> EngineChatList.Item {
+        let index = EngineChatListIndex(pinningIndex: nil, messageIndex: messages.first?.index ?? EngineMessage.Index.absoluteLowerBound())
+        return EngineChatList.Item(id: id, index: .chatList(index), messages: messages, readCounters: readState, isMuted: false, draft: nil, threadData: thread, renderedPeer: renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+    }
+
+    static func plainEntry(_ item: EngineChatList.Item, activities: [PeerListState.InputActivities.Activity] = [], appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
+        .chat(item, activities, nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+    }
+
     static func synthesized(_ entry: UIChatListEntry, messages: [EngineMessage]? = nil) -> (entry: UIChatListEntry, synthetic: Synthetic)? {
         func chat(_ peer: EnginePeer, _ preview: @autoclosure () -> [EngineMessage], readState: EnginePeerReadCounters?, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
-            let shown = messages ?? preview()
-            let index = EngineChatListIndex(pinningIndex: nil, messageIndex: shown.first?.index ?? EngineMessage.Index.absoluteLowerBound())
-            let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: shown, readCounters: readState, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peer: peer), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-            return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+            plainEntry(plainItem(.chatList(peer.id), messages: messages ?? preview(), readState: readState, renderedPeer: EngineRenderedPeer(peer: peer)), appearMode: appearMode, hideContent: hideContent)
         }
         switch entry {
         case let .aiAssistant(item):
             return (chat(item.peer, AIAssistantChatListRowItem.previewMessages(item), readState: AIAssistantChatListRowItem.readState(item)), Synthetic(title: nil, pinned: true, card: true))
         case let .aiChat(item, appearMode, hideContent):
             return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
-        case let .htmlDemo(_, id):
-            guard let demo = HTMLDemoCatalog.chat(id) else { return nil }
-            return (chat(EnginePeer(demo.peer), HTMLDemoChatListRowItem.previewMessages(demo), readState: nil), Synthetic(title: nil, pinned: false, card: false))
         default:
             return nil
         }
@@ -138,8 +139,6 @@ enum ChatListLoomRows {
         _ = communityDropdownCache.swap((key, image))
         return image
     }
-
-    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     static func rgba(_ color: PlatformColor) -> UInt32 {
         let c = color.sRGB
@@ -503,7 +502,7 @@ enum ChatListLoomRows {
         "activity", "archived", "assistant", "avatar", "avatarVideo", "badge", "badgeMuted", "call", "canDrop", "canMove",
         "canPreview", "chatType", "closed", "closedTopic", "community", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
-        "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
+        "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
         "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "spoken", "stack", "star", "statusTitle",
         "story", "storyReply", "swipe", "tagLayout", "tags", "text", "timer", "title", "titleColor",
         "topic", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
@@ -711,8 +710,6 @@ enum ChatListLoomRows {
         let poll = item.hasUnseenPollVotes && !hasGram
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: hasGram)
         let miniApp = !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram
-        let miniAppCaption = miniApp ? ChatListMiniAppCaption() : nil
-        let miniAppWidth = miniAppCaption?.size.width ?? 0
         let pinned = addition == nil && entry.index.pinningIndex != nil
         let inset: CGFloat = isTopic ? (appearMode == .short ? 35 : 50) : 70
         let folderTags = isTopic ? [] : matchingFolderTags(entry, peer: peer)
@@ -798,7 +795,6 @@ enum ChatListLoomRows {
         let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId, isTopic: isTopic, liteEmoji: context.isLite(.emoji))
 
         let muted = item.isMuted
-        let monoforumCaption = peer.isMonoForum ? ChatListMonoForumCaption() : nil
         let titlePeer = renderedPeer.chatOrMonoforumMainPeer?._asPeer() ?? peer
         let stateIsRead = message.map { message in
             thread.map { $0.data.maxOutgoingReadId >= message.id.id } ?? isRead(peer: peer, message: message, readState: item.readCounters, context: context)
@@ -866,9 +862,7 @@ enum ChatListLoomRows {
             .list(mediaPreviews),
             .bool(mention),
             .bool(miniApp),
-            miniAppCaption?.button(rowHeight: 70, margin: 9, pinned: pinned) ?? .null,
-            .double(Double(miniAppWidth)),
-            monoforumCaption?.record ?? .null,
+            .bool(peer.isMonoForum),
             .bool(muted),
             myNotes,
             .string(next),
@@ -907,7 +901,7 @@ enum ChatListLoomRows {
         if topics, let message, let first = item.topForumTopicItems.first {
             var reserved = badge.isEmpty ? (pinned ? 20 : 0) : legacyBadgeWidth(badge) + 5
             reserved += previewMarkWidth(mentionOrGram: mention || hasGram, reaction: reaction, poll: poll, assistantReply: assistantReply)
-            if miniApp { reserved += miniAppWidth + 28 }
+            if miniApp { reserved += LoomTextMetrics.hostSize(L.chatList.openMiniApp, font: .init(size: 13, weight: "medium")).width + 28 }
             let previewWidth = max(200, width) - 27 - reserved - (inset - 20)
             let preview = topicPreview(message: message, first: first, remaining: item.topForumTopicItems.dropFirst(), draft: draft, width: previewWidth, context: context, cache: topicCache(), emoji: emoji)
             fields = preview.applying(to: fields)
@@ -1073,15 +1067,4 @@ enum ChatListLoomRows {
         if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
         return readState?.isOutgoingMessageIndexRead(EngineMessage.Index(message)) ?? false
     }
-
-    static func hex(_ color: PlatformColor) -> String {
-        let v = rgba(color)
-        let d = hexDigits
-        let r = Int((v >> 24) & 0xff), g = Int((v >> 16) & 0xff), b = Int((v >> 8) & 0xff), a = Int(v & 0xff)
-        if a == 255 {
-            return String(decoding: [0x23, d[r >> 4], d[r & 15], d[g >> 4], d[g & 15], d[b >> 4], d[b & 15]], as: UTF8.self)
-        }
-        return String(decoding: [0x23, d[r >> 4], d[r & 15], d[g >> 4], d[g & 15], d[b >> 4], d[b & 15], d[a >> 4], d[a & 15]], as: UTF8.self)
-    }
-
 }

@@ -32,11 +32,11 @@ final class PeerCallFrameTests: PeerCallTestCase {
         return true
     }
 
-    func surface(_ size: CGSize) throws -> (PeerCallSurface, LoomView) {
+    func surface(_ size: CGSize) throws -> (PeerCallSurface, any LoomPageView) {
         let surface = try XCTUnwrap(PeerCallSurface(environment: environment))
         window = hostCall(surface.view, size: size)
         surface.frame = CGRect(origin: .zero, size: size)
-        return (surface, try XCTUnwrap(surface.loomView))
+        return (surface, try XCTUnwrap(surface.pageView))
     }
 
     let arguments = Arguments(openSettings: {}, addMembers: { _ in })
@@ -77,16 +77,16 @@ final class PeerCallFrameTests: PeerCallTestCase {
             view.updateNow()
         }
         render()
-        XCTAssertNotNil(view.element(withId: "video_v1"))
+        XCTAssertNotNil(view.pageRect(id: "video_v1"))
         #if canImport(AppKit)
         XCTAssertTrue(camera.isWatched)
         #endif
-        XCTAssertEqual(view.element(withId: "videoHandle")?.style.accessibilityLabel, L.voiceOver.commonExpand)
+        XCTAssertEqual(view.rowLabel("videoHandle"), L.voiceOver.commonExpand)
         XCTAssertEqual(surface.controller.platformView?.dragThreshold, 0)
         call.isOutgoingVideoPaused = true
         render()
-        XCTAssertNil(view.element(withId: "video_v1"))
-        XCTAssertNil(view.element(withId: "videoHandle"))
+        XCTAssertNil(view.pageRect(id: "video_v1"))
+        XCTAssertNil(view.pageRect(id: "videoHandle"))
         XCTAssertTrue(wait { !camera.isWatched })
     }
 
@@ -106,22 +106,22 @@ final class PeerCallFrameTests: PeerCallTestCase {
                 let call = makeExternal(phase)
                 host.updateState(peerCallState(PeerCallState(), applying: call), videoViewState: .init(), arguments: args)
                 host.layout()
-                host.loomSurface?.loomView?.updateNow()
+                host.loomSurface?.pageView?.updateNow()
             }
             host.subscribeCaptions(stream)
             render(.active(startTime: startedSecondsAgo(5), reception: 3, emoji: ""))
-            let view = try XCTUnwrap(host.loomSurface?.loomView)
-            XCTAssertEqual(view.element(withId: "callCaptionText_7")?.style.text, "Ready")
+            let view = try XCTUnwrap(host.loomSurface?.pageView)
+            XCTAssertEqual(view.rowText("callCaptionText_7"), "Ready")
             host.subscribeCaptions(stream)
             XCTAssertEqual(releases, 1)
             host.frame.size = CGSize(width: 380, height: 600)
             render(.terminated(.error(.disconnected)))
             XCTAssertEqual(releases, 2)
-            XCTAssertNil(view.element(withId: "callCaptions"))
-            XCTAssertNotNil(view.element(withId: "action_redial"))
+            XCTAssertNil(view.pageRect(id: "callCaptions"))
+            XCTAssertNotNil(view.pageRect(id: "action_redial"))
             render(.ringing)
-            XCTAssertNotNil(view.element(withId: "action_accept"))
-            XCTAssertNil(view.element(withId: "action_redial"))
+            XCTAssertNotNil(view.pageRect(id: "action_accept"))
+            XCTAssertNil(view.pageRect(id: "action_redial"))
             host.subscribeCaptions(stream)
         }
         XCTAssertNil(released)

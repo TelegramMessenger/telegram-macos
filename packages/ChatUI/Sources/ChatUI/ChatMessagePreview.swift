@@ -599,7 +599,7 @@ private enum ChatPreviewRowPlan {
             "listHeader": .bool(item.listHeader != nil), "floatingAvatar": .bool(item.canHasFloatingPhoto),
             "premium": .bool(premium), "video": .bool(video),
             "animationsLite": .bool(isLite(.animations)),
-            "stampHeight": .double(Double(ChatCompactRowGeometry.rightHeight)), "rtl": .bool(LoomView.interfaceRightToLeft),
+            "stampHeight": .double(Double(ChatCompactRowGeometry.rightHeight)), "rtl": .bool(LoomPlatformView.interfaceRightToLeft),
             "state": right?.state.map(rect) ?? .null, "read": right?.read.map(rect) ?? .null
         ])])
     }

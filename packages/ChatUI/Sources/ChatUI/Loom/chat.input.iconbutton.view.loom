@@ -26,7 +26,6 @@ component ChatInputIconButtonPartBody(key, st) {
                 .onTap { emit("partTap", key) }
                 .onLongPress { emit("partLong", key) }
                 .onMenu { emit("partMenu", key) }
-                .onDrag { if key != "" { emit("partDrag", key, dx, dy, ended) } }
                 .id(idp + "button")
         } else {
             ComposerButtonGlyph(icon: icon, hover: "", width: size[0], height: size[1], picture: true)

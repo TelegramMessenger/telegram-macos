@@ -79,6 +79,8 @@ fn known_service(service: &str) -> Cow<'_, str> {
         "ymsgr" => "Yahoo".into(),
         "gtalk" => "GoogleTalk".into(),
         "qq" => "QQ".into(),
+        "matrix" => "Matrix".into(),
+        "sip" => "SIP".into(),
         _ => service.into(),
     }
 }
@@ -97,8 +99,13 @@ pub(crate) fn messenger<'a>(
         "X-SKYPE" | "X-SKYPE-USERNAME" => "Skype",
         "X-MSN" => "MSN",
         "X-YAHOO" => "Yahoo",
-        "X-GOOGLE-TALK" => "GoogleTalk",
+        "X-GOOGLE-TALK" | "X-GOOGLE TALK" => "GoogleTalk",
+        "X-NETMEETING" => "NetMeeting",
         "X-QQ" => "QQ",
+        "X-TWITTER" => "Twitter",
+        "X-MATRIX" => "Matrix",
+        "X-MS-IMADDRESS" => "IM",
+        "X-SIP" => "SIP",
         "IMPP" => {
             let value = value();
             let service = match property.parameter("X-SERVICE-TYPE") {

@@ -164,7 +164,7 @@ extension ChatHistoryMediaModeTests {
             layout(280)
             XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 280, height: 140))
             if startsBlank {
-                XCTAssertEqual(top.runtime.root.kind, .spacer)
+                XCTAssertEqual(top.pageDocument?.nodes.first?.kind, .spacer)
                 ChatLoomHistoryList.themeContext = { _ in .init(theme: .dark, localize: { $0 }) }
                 layout(300)
                 XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 300, height: 150) && top.runtime.value(of: "media")?.isTruthy == true)
@@ -249,8 +249,8 @@ extension ChatHistoryMediaModeTests {
         return try XCTUnwrap(preview.screen.platformView.nativeView(id: "rich-draft-editor") as? LoomView)
     }
 
-    private func editableTiles(in view: LoomPlatformView) -> [LoomView] {
-        (view as? LoomView).flatMap { $0.slotName == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
+    private func editableTiles(in view: LoomPlatformView) -> [any LoomPageView] {
+        (view as? any LoomPageView).flatMap { $0.slotName == ChatLoomAttachmentPreview.identifier ? [$0] : nil } ?? view.subviews.flatMap { editableTiles(in: $0) }
     }
 
     private func deletesBackward(in window: TestWindow) -> Bool {
@@ -262,7 +262,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     @available(macOS 12, *)
-    private func clickEditableTile(_ tile: LoomView, in editorView: LoomPlatformView, window: TestWindow) throws {
+    private func clickEditableTile(_ tile: any LoomPageView, in editorView: LoomPlatformView, window: TestWindow) throws {
         let editorPoint = tile.convert(CGPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: editorView)
         let hit = try XCTUnwrap(editorView.hitTest(editorView.convert(editorPoint, to: editorView.superview)))
         XCTAssertFalse(hit === tile || hit.isDescendant(of: tile))

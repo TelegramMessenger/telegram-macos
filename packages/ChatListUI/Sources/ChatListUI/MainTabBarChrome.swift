@@ -188,7 +188,7 @@ final class MainTabBarModel {
         switch name {
         case "selectTab", "selectTabKey":
             if let index = index(of: args.first) { container.selectTab(at: index) }
-        case "menuPick":
+        case "tabMenuPick":
             guard let id = args.first, let pick = menus?.pick else { return }
             menus?.pick = nil
             pick(id)

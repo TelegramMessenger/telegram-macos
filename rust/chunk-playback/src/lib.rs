@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod player;
+
 const GAP: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

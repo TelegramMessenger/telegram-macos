@@ -802,7 +802,7 @@ on peerMenuPicked(id, peerId) {
     } else if id == "pinScreencast" {
         emit("pinVideo", member.presentationEndpoint)
     } else if id == "unpinVideo" || id == "unpinScreencast" {
-        emit("unpinVideo")
+        if pin.permanent == (id == "unpinVideo" ? member.videoEndpoint : member.presentationEndpoint) { emit("unpinVideo") }
     } else if id == "muteForMe" || id == "mutePeer" {
         calls.mutePeer(peerId, true)
     } else if id == "unmuteForMe" || id == "unmutePeer" {

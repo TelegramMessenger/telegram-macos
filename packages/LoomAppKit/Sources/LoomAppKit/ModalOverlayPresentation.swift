@@ -1,44 +1,28 @@
 import AppKit
+import SharedCore
 
-public final class ModalOverlayPresentation {
+final class ModalOverlayPresentation: ModalOverlay {
     private final class OverlayWindow: Window {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
     }
 
-    public static func resolve(for requestedWindow: Window) -> ModalOverlayPresentation? {
-        if let existing = requestedWindow.modalOverlayPresentation {
-            return existing.isClosing ? nil : existing
-        }
-        let hostWindow: Window?
-        let mainWindow: Window
-        if let parent = requestedWindow.modalPresentationParent {
-            hostWindow = requestedWindow
-            mainWindow = parent
-        } else {
-            mainWindow = requestedWindow
-            let keyWindow = NSApp.keyWindow as? Window
-            hostWindow = keyWindow?.modalPresentationParent === requestedWindow ? keyWindow : nil
-        }
-        if let existing = mainWindow.modalOverlayPresentation,
-           hostWindow == nil || existing.hostWindow === hostWindow {
-            return existing.isClosing ? nil : existing
-        }
-        guard let hostWindow, hostWindow.isVisible else { return nil }
-        return ModalOverlayPresentation(mainWindow: mainWindow, hostWindow: hostWindow)
+    static func resolve(for requested: Window) -> ModalOverlayPresentation? {
+        if let existing = requested.modalOverlayPresentation { return existing.isClosing ? nil : existing }
+        let parent = requested.modalPresentationParent, key = NSApp.keyWindow as? Window, main = parent ?? requested
+        let host = parent != nil ? requested : key?.modalPresentationParent === requested ? key : nil
+        if let existing = main.modalOverlayPresentation, host == nil || existing.hostWindow === host { return existing.isClosing ? nil : existing }
+        return host.flatMap { $0.isVisible ? ModalOverlayPresentation(mainWindow: main, hostWindow: $0) : nil }
     }
 
-    public let window: Window
-    public private(set) weak var hostWindow: Window?
-    public private(set) weak var mainWindow: Window?
-    private var observers: [NSObjectProtocol] = []
-    private var closeHandler: ((Window) -> Void)?
-    private var isClosing = false
+    private let window = OverlayWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+    private weak var hostWindow: Window?, mainWindow: Window?
+    private var observers: [NSObjectProtocol] = [], closeHandler: ((HandlerWindow) -> Void)?, isClosing = false
+    var overlay: HandlerWindow { window }
+    var main: HandlerWindow? { mainWindow }
 
-    public init(mainWindow: Window, hostWindow: Window) {
-        self.mainWindow = mainWindow
-        self.hostWindow = hostWindow
-        self.window = OverlayWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+    private init(mainWindow: Window, hostWindow: Window) {
+        (self.mainWindow, self.hostWindow) = (mainWindow, hostWindow)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
@@ -50,34 +34,21 @@ public final class ModalOverlayPresentation {
         window.contentView?.wantsLayer = true
         updateFrame()
         hostWindow.addChildWindow(window, ordered: .above)
-        mainWindow.modalOverlayPresentation = self
-        window.modalOverlayPresentation = self
+        (mainWindow.modalOverlayPresentation, window.modalOverlayPresentation) = (self, self)
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: mainWindow, queue: .main) { [weak self] _ in
-                self?.updateFrame()
-            })
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: mainWindow, queue: .main) { [weak self] _ in self?.updateFrame() })
         }
         for owner in [mainWindow, hostWindow, window] {
             observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: owner, queue: .main) { [weak self, weak owner] _ in
-                guard let owner else { return }
-                self?.windowWillClose(owner)
+                guard let self, let owner, !isClosing else { return }
+                isClosing = true
+                closeHandler?(owner)
             })
         }
     }
 
-    public func contains(_ window: Window) -> Bool {
-        return self.window === window || mainWindow === window || hostWindow === window
-    }
-
-    public func setCloseHandler(_ close: @escaping (Window) -> Void) {
-        closeHandler = close
-    }
-
-    private func windowWillClose(_ owner: Window) {
-        guard !isClosing else { return }
-        isClosing = true
-        closeHandler?(owner)
-    }
+    func covers(_ window: HandlerWindow) -> Bool { [self.window, mainWindow, hostWindow].contains { $0 === window } }
+    func onClose(_ close: @escaping (HandlerWindow) -> Void) { closeHandler = close }
 
     private func updateFrame() {
         guard let mainWindow, let view = mainWindow.contentView else { return }
@@ -88,13 +59,7 @@ public final class ModalOverlayPresentation {
         let wasKey = window.isKeyWindow
         window.parent?.removeChildWindow(window)
         window.orderOut(nil)
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        observers.removeAll()
-        if wasKey, let hostWindow, hostWindow.isVisible {
-            hostWindow.makeKey()
-        }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        if wasKey, let hostWindow, hostWindow.isVisible { hostWindow.makeKey() }
     }
-
 }

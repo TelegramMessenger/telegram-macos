@@ -8,20 +8,10 @@ import InputDataUI
 final class ChatInputBotMenuModel {
     let screen = ChatInputPartScreen(kind: "botmenu", state: [:], images: nil)
     private let chatInteraction: ChatInteraction
-    private let glassDrag = ChatInputGlassDrag()
 
-    init(chatInteraction: ChatInteraction, press: @escaping ChatInputGlassPress) {
+    init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
-        glassDrag.press = press
-        glassDrag.size = { [weak self] in self?.screen.documentHost?.placement("botmenu")?.inputFrame("frame").size ?? NSMakeSize(40, 40) }
-        screen.onEvent = { [weak self] name, args in
-            if name == "partTap" {
-                self?.open()
-            } else if name == "partDrag" {
-                let delta = ChatInputButtonsLoomForward.drag(Array(args.dropFirst()))
-                self?.glassDrag.drag(delta.dx, delta.dy, delta.ended)
-            }
-        }
+        screen.onEvent = { [weak self] name, _ in if name == "partTap" { self?.open() } }
     }
 
     private var button: (title: String, url: String)? {

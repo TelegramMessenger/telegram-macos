@@ -63,8 +63,7 @@ public final class ChatMessagePreviewWidgetItem: HostedRowItem {
     }
 
     private func measured(_ size: NSSize) -> (height: CGFloat, rowHeight: CGFloat)? {
-        ChatPreviewWidgetLayout.measured(size, width: renderWidth, scrollInset: HTMLBubbleView.scrollIndicatorInset,
-                                         stats: state.statsReservedHeight)
+        ChatPreviewWidgetLayout.measured(size, width: renderWidth, scrollInset: HTMLBubbleView.scrollIndicatorInset)
     }
 
     private func observeTwidget() {
@@ -147,8 +146,8 @@ private enum ChatPreviewWidgetLayout {
         plan("measureWidth", [.double(width), .double(declared), .double(HTMLWidgetSize.minimumWidth)])?.asFiniteDouble.map { CGFloat($0) }
     }
 
-    static func measured(_ size: CGSize, width: CGFloat, scrollInset: CGFloat, stats: CGFloat) -> (height: CGFloat, rowHeight: CGFloat)? {
-        guard let values = plan("measureHeight", [.double(size.width), .double(size.height), .double(width), .double(scrollInset), .double(stats)])?.asList,
+    static func measured(_ size: CGSize, width: CGFloat, scrollInset: CGFloat) -> (height: CGFloat, rowHeight: CGFloat)? {
+        guard let values = plan("measureHeight", [.double(size.width), .double(size.height), .double(width), .double(scrollInset)])?.asList,
               values.count == 2, let height = values[0].asFiniteDouble, let rowHeight = values[1].asFiniteDouble else { return nil }
         return (CGFloat(height), CGFloat(rowHeight))
     }

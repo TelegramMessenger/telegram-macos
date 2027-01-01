@@ -137,6 +137,7 @@ func validateProxy(r, share) {
 }
 on saveWeb() { proxy.save(kind, host, port, username, hasPassword) }
 on saved() { navigate.back() }
+on proxyUnavailable() { ui.alert(l10n("UnknownError")) }
 
 on select(id) {
     if id == "copy" {

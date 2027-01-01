@@ -1079,3 +1079,22 @@ test "switching from a quiz to multiple choice respects anonymity and the origin
     tap("multipleChoice")
     expect(pollDraft().mode == "multiple" && pollDraft().isAnonymous && !pollDraft().allowAddingOptions)
 }
+
+test "submitting more than eight empty poll fields shakes every one without emitting to the host" {
+    set(question: "", options: [
+        ["id": "opt_1", "text": "", "entities": [], "selected": false],
+        ["id": "opt_2", "text": "", "entities": [], "selected": false],
+        ["id": "opt_3", "text": "", "entities": [], "selected": false],
+        ["id": "opt_4", "text": "", "entities": [], "selected": false],
+        ["id": "opt_5", "text": "", "entities": [], "selected": false],
+        ["id": "opt_6", "text": "", "entities": [], "selected": false],
+        ["id": "opt_7", "text": "", "entities": [], "selected": false],
+        ["id": "opt_8", "text": "", "entities": [], "selected": false],
+        ["id": "opt_9", "text": "", "entities": [], "selected": false],
+        ["id": "opt_10", "text": "", "entities": [], "selected": false]
+    ])
+    handle("returnPressed")
+    expectCall("ui.shake", count: 11)
+    expectCall("ui.shake", args: ["opt_10"], count: 1)
+    expectEvent("shakeFields", count: 0)
+}

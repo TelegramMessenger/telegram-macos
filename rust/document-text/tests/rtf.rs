@@ -428,6 +428,40 @@ fn only_a_narrow_font_of_one_width_makes_code() {
 }
 
 #[test]
+fn common_editor_and_terminal_fonts_make_code() {
+    for (font, is_code) in [
+        (r"\fnil\fcharset0 SourceCodePro-Regular", true),
+        (r"\fnil\fcharset0 FiraCode-Retina", true),
+        (r"\fnil\fcharset0 FiraMono-Regular", true),
+        (r"\fnil\fcharset0 Inconsolata", true),
+        (r"\fnil\fcharset0 IBMPlexMono-Text", true),
+        (r"\fnil\fcharset0 RobotoMono-Regular", true),
+        (r"\fnil\fcharset0 Ubuntu Mono", true),
+        (r"\fnil\fcharset0 NotoSansMono-Regular", true),
+        (r"\fnil\fcharset0 Droid Sans Mono", true),
+        (r"\fnil\fcharset0 SpaceMono-Regular", true),
+        (r"\fnil\fcharset128 Osaka-Mono", true),
+        (r"\fnil\fcharset0 Lucida Sans Typewriter", true),
+        (r"\fnil\fcharset0 Bitstream Vera Sans Mono", true),
+        (r"\fnil\fcharset0 Nimbus Mono PS", true),
+        (r"\fnil\fcharset0 FreeMono", true),
+        (r"\fnil\fcharset0 Cousine", true),
+        (r"\fnil\fcharset0 Monospace", true),
+        (r"\fnil\fcharset0 SFNSMono-Regular", true),
+        (r"\fnil\fcharset128 Osaka", false),
+        (r"\fnil\fcharset0 FiraSans-Regular", false),
+        (r"\fnil\fcharset0 RobotoSlab-Regular", false),
+        (r"\fnil\fcharset0 NotoSans-Regular", false),
+        (r"\fnil\fcharset0 SourceSansPro-Regular", false),
+    ] {
+        let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
+        for sanitized in [false, true] {
+            assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().runs[0].monospaced, is_code, "{font}");
+        }
+    }
+}
+
+#[test]
 fn thick_and_long_dashed_underlines_are_kept() {
     for (word, style) in [
         ("ulldash", 0x201),

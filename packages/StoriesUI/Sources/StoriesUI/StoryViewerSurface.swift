@@ -312,7 +312,7 @@ func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePee
     }
 }
 
-private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
+private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomPlatformView?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = Reactions.recentItems(view.lists.last { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
@@ -958,7 +958,7 @@ public enum StoryViewerLoomLibrary {
 
             let parabollic = makeParabollic
             let play: (LoomHostView, TelegramMediaFile) -> Void = { [weak self] container, icon in
-                let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: icon.fileId.id, file: icon, emoji: ""), size: NSMakeSize(100, 100), playPolicy: .once)
+                let layer = InlineStickerItemLayer(account: context.account, file: icon, size: NSMakeSize(100, 100), playPolicy: .once)
                 layer.isPlayable = true
                 layer.frame = NSMakeRect((container.frame.width - layer.frame.width) / 2, (container.frame.height - layer.frame.height) / 2, layer.frame.width, layer.frame.height)
                 container.layer?.addSublayer(layer)
@@ -1213,7 +1213,7 @@ public enum StoryViewerLoomLibrary {
             })
         }
 
-        private func showReactions(_ view: LoomView) {
+        private func showReactions(_ view: LoomPlatformView) {
             guard current != nil, !interactions.presentation.hasReactions, reactionsControl == nil else { return }
             reactionsControl = StoryViewerReactionsControl(view)
             interactions.update { $0.hasReactions = true }
@@ -2227,7 +2227,6 @@ public enum StoryViewerLoomLibrary {
 }
 
 private final class StoryViewerReactionsControl: LoomHostedControl, LoomNativeMotionControl {
-    init(_ view: LoomView) { super.init(view) }
     func invokeFirst() { ContextAddReactionsListView.owner(of: view)?.invokeFirst() }
     var appearanceSpringPivot: CGPoint? { CGPoint(x: floorToScreenPixels(view.bounds.width / 2), y: floorToScreenPixels(view.bounds.height / 2)) }
     func move(to frame: CGRect, curve: LoomCurve?) { view.frame = frame }

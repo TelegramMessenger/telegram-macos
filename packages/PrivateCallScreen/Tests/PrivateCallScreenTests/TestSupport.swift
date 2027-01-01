@@ -4,7 +4,7 @@ import XCTest
 import TelegramCore
 import Localization
 import LoomCore
-import LoomUI
+@_spi(LoomTools) import LoomUI
 #if !canImport(AppKit)
 import LoomSignalBridge
 import PlatformServices
@@ -123,7 +123,7 @@ extension Arguments {
 }
 
 extension PeerCallSurface {
-    var loomView: LoomView? { controller.loomView }
+    var pageView: (any LoomPageView)? { controller.platformView }
     func update(_ state: PeerCallState, arguments: Arguments, faded: Bool = false, duration: Double = 0, videos: [PeerCallVideoFrames.Video] = []) {
         var state = state
         var videos = videos
@@ -137,7 +137,34 @@ extension PeerCallSurface {
         update(PeerCallSurfaceUpdate(state: state, arguments: arguments, size: frame.size, animated: duration > 0, videos: videos))
     }
 
-    var keyShown: Bool { loomView?.runtime.value(of: "keyShown")?.isTruthy == true }
+    var keyShown: Bool { pageView?.value(of: "keyShown")?.isTruthy == true }
+}
+
+extension LoomPageView {
+    func row(_ id: String) -> [String: Any]? { inspectionRows().first { $0["id"] as? String == id } }
+    func rowText(_ id: String) -> String? { row(id)?["text"] as? String }
+    func rowLabel(_ id: String) -> String? { row(id)?["label"] as? String }
+    func rowStyle(_ id: String) -> [String: Any]? { row(id)?["style"] as? [String: Any] }
+    func rowColor(_ id: String, key: String = "foreground") -> String? {
+        guard let raw = rowStyle(id)?[key] as? String else { return nil }
+        return raw.count == 9 && raw.hasSuffix("FF") ? String(raw.prefix(7)) : raw
+    }
+    func click(at point: CGPoint) throws {
+        #if canImport(AppKit)
+        let location = convert(point, to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            type == .leftMouseDown ? mouseDown(with: event) : mouseUp(with: event)
+        }
+        #else
+        perform(LoomInputEvent(kind: .pointerDown, point: point))
+        perform(LoomInputEvent(kind: .pointerUp, point: point))
+        #endif
+    }
+    func click(_ id: String) throws {
+        let rect = try XCTUnwrap(pageRect(id: id), id)
+        try click(at: CGPoint(x: rect.midX, y: rect.midY))
+    }
 }
 
 extension PeerCallPresenter {
@@ -145,7 +172,7 @@ extension PeerCallPresenter {
         guard let content = loomSurface?.view else { return nil }
         let location = content.superview.map { content.convert(point, to: $0) } ?? point
         guard let hit = content.hitTest(location) else { return nil }
-        if let loomView = loomSurface?.loomView, hit === loomView, loomView.interactiveElement(at: loomView.convert(point, from: content)) == nil {
+        if let page = loomSurface?.pageView, hit === page, page.interactiveRegion(at: page.convert(point, from: content)) == nil {
             return self
         }
         return hit

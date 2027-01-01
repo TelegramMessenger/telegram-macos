@@ -3,7 +3,7 @@ import XCTest
 
 final class PlaybackSoundTests: XCTestCase {
     private func makePlayer(_ source: StubPlayerSource, sound: Bool = false) -> ChunkMediaPlayerV2 {
-        ChunkMediaPlayerV2(params: .init(), source: .custom(source), video: true, enableSound: sound, playerSurface: .init())
+        ChunkMediaPlayerV2(params: .init(), source: source, enableSound: sound, playerSurface: .init())
     }
 
     private func playToEnd(sound: Bool = false) -> (StubPlayerSource, ChunkMediaPlayerV2) {

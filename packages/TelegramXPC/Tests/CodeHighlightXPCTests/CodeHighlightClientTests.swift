@@ -77,6 +77,27 @@ final class CodeHighlightClientTests: XCTestCase {
         highlight(client, expectsValue: true)
     }
 
+    func testTheReplyCheckAtAByteOrderMarkBeforeASurrogatePair() throws {
+        #if canImport(Darwin)
+        let pair: UInt8 = 1
+        #else
+        let pair: UInt8 = 0
+        #endif
+        let request = try XCTUnwrap(CodeHighlightRequest(code: "\u{FEFF}🐻", language: "swift"))
+        for start: UInt8 in [0, 1] {
+            let helpers = helpers { _ in .reply(Data([start, 0, 0, 0, 2, 0, 0, 0, 25, 0, 0, 0])) }, done = expectation(description: "checked")
+            let service = Platform.headless(isolatedHelpers: helpers).isolatedService(.codeHighlight)
+            service.submit(.codeHighlight, payload: request.payload, timeout: 3) {
+                if case let .failure(error) = $0 { XCTAssertEqual(error, .rejected(.internalError)) }
+                XCTAssertEqual((try? $0.get()) != nil, start == pair)
+                _ = service
+                done.fulfill()
+            }
+            wait(for: [done], timeout: 3)
+            highlight(client(helpers), request.code, expectsValue: start == 1 && pair == 1)
+        }
+    }
+
     func testAMissingHelperFailsWithoutParsingInTheApp() {
         highlight(client(HeadlessIsolatedHelpers()), expectsValue: false)
     }

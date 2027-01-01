@@ -8,9 +8,7 @@ final class ChatSelectionCoordinatesMacTests: XCTestCase {
     }
 
     func testDrawnSelectionAndWidgetGeometryMatchTheUnflippedDocumentDuringScroll() {
-        let window = NSWindow(contentRect: NSRect(x: 40, y: 60, width: 400, height: 300),
-                              styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
+        let window = UITestBootstrap.window(size: CGSize(width: 400, height: 300), deferred: false)
         defer { window.close() }
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         window.contentView = content

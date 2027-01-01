@@ -71,7 +71,7 @@ public final class CodeHighlightClient {
         var spans: [CodeHighlightSpan]?
         switch result {
         case let .success(reply):
-            spans = CodeHighlightLimits.decode(reply, code: request.code)
+            spans = request.code.utf16.first == 0xfeff ? CodeHighlightLimits.decode(reply, code: request.code) : CodeHighlightLimits.unpack(reply)
             if let spans { store(spans, key: key) }
             failurePolicy.succeeded(key: key)
         case let .failure(error):

@@ -101,6 +101,8 @@ final class RefusedSignInTests: XCTestCase {
 
     func testARefusedAddressIsNamedOnTheCodePage() throws {
         try openCode(.email(emailPattern: "a***@example.com", length: 5, resetAvailablePeriod: nil, resetPendingDate: nil, appleSignInAllowed: false, setup: true))
+        try perform(.authSubmitSecret, [.string("code")])
+        try wait { self.steps["code"]?["error"] == "generic" }
         for (error, name) in [("EMAIL_NOT_ALLOWED", "invalidEmailAddress"), ("CODE_INVALID", "invalidCode"), ("PHONE_CODE_EXPIRED", "codeExpired"), ("FLOOD_WAIT_9", "limitExceeded"), ("INTERNAL", "generic")] as [(String, Value)] {
             refuse(error)
             backend.submitSecret("12345", step: "code")

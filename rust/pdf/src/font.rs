@@ -183,6 +183,15 @@ impl Encoding {
         self.names.get(code)?.as_deref()
     }
 
+    fn text(&self, code: usize) -> Option<Rc<str>> {
+        if let Some(name) = self.name(code)
+            && let Some(text) = GLYPHS.text(name)
+        {
+            return Some(Rc::from(text));
+        }
+        self.scalar(code).map(|c| Rc::from(c.encode_utf8(&mut [0; 4]) as &str))
+    }
+
     fn scalar(&self, code: usize) -> Option<char> {
         if let Some(name) = self.name(code) {
             return GLYPHS.scalar(name).or_else(|| dingbat(name).filter(|_| self.dingbats));
@@ -497,9 +506,7 @@ impl<'a> Font<'a> {
         } else {
             let advance =
                 self.metrics.widths.get(&code).copied().unwrap_or_else(|| self.advance(code as usize, budget));
-            let text = self
-                .translated(code, budget)
-                .or_else(|| self.names.scalar(code as usize).map(|c| Rc::from(c.encode_utf8(&mut [0; 4]) as &str)));
+            let text = self.translated(code, budget).or_else(|| self.names.text(code as usize));
             Letter { code, is_space: code == 32, advance, origin: [0.; 2], text }
         };
         if self.letter_count > CACHE_SIZE {

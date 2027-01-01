@@ -3,13 +3,13 @@ state loaded = [:]
 state area = [0, 0, 0, 0]
 
 on frameEvent(key, event) {
-    if frameSourceSettled(event) { loaded[key] = true }
+    if frameSourceSettled(event) { loaded[key] = event == "load" }
 }
 
 ZStack(alignment: .topLeading) {
     Spacer()
     for e in emojis key e.id {
-        if e.p && !loaded[e.k] {
+        if e.p && loaded[e.k] == nil {
             ShimmerDisc(size: min(e.w, e.h), area: area, at: [e.x, e.y])
                 .offset(x: e.x, y: e.y)
                 .hitThrough()
@@ -17,11 +17,19 @@ ZStack(alignment: .topLeading) {
                 .id("\(e.id)-p")
         }
         TintedMedia(name: "frames:\(e.k):\(e.m)", ink: nil, tint: e.c)
+            .opacity(loaded[e.k] == false ? 0 : 1)
             .frame(width: e.w, height: e.h)
             .offset(x: e.x, y: e.y)
             .hitThrough()
             .accessibility(role: "none")
             .id(e.id)
-            .onChange { if e.p { emit("frameEvent", e.k, newValue.event) } }
+            .onChange { if loaded[e.k] != true { emit("frameEvent", e.k, newValue.event) } }
+        if loaded[e.k] == false {
+            ZStack { TintedLabel(text: e.t, font: floor(min(e.w, e.h) * 0.7)).lineLimit(1).accessibility(role: "none").id("\(e.id)-text") }
+                .frame(width: e.w, height: e.h)
+                .offset(x: e.x, y: e.y)
+                .hitThrough()
+                .accessibility(role: "none")
+        }
     }
 }

@@ -216,7 +216,7 @@ final class ChatHistoryLoader {
     private func answers(to input: ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError> {
         let context = self.context, floor = self.floor, cache = machine.rules.isProfile ? nil : context.diceCache, contents = mode.customChatContents
         let hiddenChats = HiddenChatsContext.context(for: context.account)
-        let main = floor != nil && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) |> map { $0.map { $0._asMessage() } } : .single([])
+        let main = floor != nil && !machine.rules.isProfile && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) |> map { $0.map { $0._asMessage() } } : .single([])
         let account = context.account, count = input.content.count, tag = input.tag
         let data = chatHistoryAdditionalData(input.chatLocation, mode: mode, profile: machine.rules.isProfile)
         let reads: ChatHistoryReads = (

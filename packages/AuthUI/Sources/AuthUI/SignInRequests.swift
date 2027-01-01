@@ -206,9 +206,9 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         case .authSubmitEmail(let inputEmail):
             submitEmailSetup(inputEmail)
         case .authClearError(let inputStep):
-            clearError(step: inputStep)
+            updateError(step: inputStep)
         case .authSubmitSecret(let inputStep):
-            secrets[inputStep]?.submit()
+            if let secret = secrets[inputStep], secret.isAttached { secret.submit() } else { updateError(step: inputStep, unreadable: true) }
         case .authClearSecret(let inputStep):
             secrets[inputStep]?.clear()
         case .authCheckWord:
@@ -275,9 +275,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         secret.onSubmit = { [weak self] in self?.submitSecret($0, step: step) }
         secrets[step] = secret
         guard step == "code" else { return }
-        secret.onAttach = { [weak self] in
-            DispatchQueue.main.async { self?.flushPendingExternalCode() }
-        }
+        secret.onAttach = { [weak self] in DispatchQueue.main.async { self?.flushPendingExternalCode() } }
         flushPendingExternalCode()
     }
 
@@ -404,14 +402,14 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         stepStates["phone"]?.set(.record(phoneRecord))
     }
 
-    private func clearError(step: String) {
+    private func updateError(step: String, unreadable: Bool = false) {
         switch step {
         case "phone": updateState { $0.error = nil }
         case "signup": updateState { $0.signError = nil }
         case "emailSetup": updateState { $0.emailSetupError = nil }
-        case "email": updateState { $0.emailError = nil }
-        case "password": if !stateValue.with({ $0.locked }) { updateState { $0.locked = false; $0.passwordError = nil } }
-        case "code", "word": updateState { $0.codeError = nil }
+        case "email": updateState { $0.emailError = unreadable ? .generic : nil }
+        case "password": if !stateValue.with({ $0.locked }) { updateState { $0.locked = false; $0.passwordError = unreadable ? .generic : nil } }
+        case "code", "word": updateState { $0.codeError = unreadable ? .generic : nil }
         default: break
         }
     }

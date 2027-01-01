@@ -137,7 +137,7 @@ private final class ProxyCredential {
     private var preload: ProxyPreload
 
     init(_ text: String) { preload = ProxyPreload(text) }
-    var text: String { preload.pending ?? field.text }
+    var text: String? { preload.pending ?? (field.isAttached ? field.text : nil) }
 
     func bind(_ name: String, to view: any LoomSecretFieldHost, refresh: @escaping () -> Void) {
         preload.rebind()
@@ -181,16 +181,17 @@ final class ProxyEditorDraft: LoomAppDataHost, LoomBoundLibrary {
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         switch request.fields {
         case let .checkProxy(event, kind, host, port, user, hasPassword):
-            call.send(event, [form.check(LoomProxyFields(kind, host, port, user, hasPassword), secret: secret.text, password: password.text)])
+            guard let typed = typed(kind) else { return call.send("proxyUnavailable", []) }
+            call.send(event, [form.check(LoomProxyFields(kind, host, port, user, hasPassword), secret: typed.secret, password: typed.password)])
         case .clearProxySecrets:
             _ = qr.image(for: "")
-            secret.clear()
-            password.clear()
+            [secret, password].forEach { $0.clear() }
         case let .copyProxyLink(kind, host, port, user, hasPassword):
-            let link = link(LoomProxyFields(kind, host, port, user, hasPassword))
+            guard let link = link(kind, LoomProxyFields(kind, host, port, user, hasPassword)) else { return call.send("proxyUnavailable", []) }
             if !link.isEmpty { Platform.current.pasteboard.copy(link) }
         case let .saveProxy(kind, host, port, user, hasPassword):
-            let server = ProxyForm.server(LoomProxyFields(kind, host, port, user, hasPassword), secret: secret.text, password: password.text)
+            guard let typed = typed(kind) else { return call.send("proxyUnavailable", []) }
+            let server = ProxyForm.server(LoomProxyFields(kind, host, port, user, hasPassword), secret: typed.secret, password: typed.password)
             accountManager.changeProxies({ [original = settings] settings in
                 guard let original else {
                     if !settings.servers.contains(server) { settings.servers.append(server) }
@@ -203,7 +204,11 @@ final class ProxyEditorDraft: LoomAppDataHost, LoomBoundLibrary {
         }
     }
 
-    private func link(_ fields: LoomProxyFields) -> String { ProxyForm.link(fields, secret: secret.text, password: password.text) }
+    private func typed(_ kind: String) -> (secret: String, password: String)? {
+        let secret = secret.text, password = password.text
+        return (kind == "socks5" ? password : secret) == nil ? nil : (secret ?? "", password ?? "")
+    }
+    private func link(_ kind: String, _ fields: LoomProxyFields) -> String? { typed(kind).map { ProxyForm.link(fields, secret: $0.secret, password: $0.password) } }
 
     func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         guard case let .proxyPreview(kind, host, port, user, hasPassword, _) = request.fields else { return {} }
@@ -216,15 +221,9 @@ final class ProxyEditorDraft: LoomAppDataHost, LoomBoundLibrary {
         }
         generation += 1
         let current = generation
-        refresh = { [weak self] in
-            guard let self else { return }
-            update(.record(["qr": .string(qr.image(for: link(fields)))]))
-        }
+        refresh = { [weak self] in if let self { update(.record(["qr": .string(qr.image(for: link(kind, fields) ?? ""))])) } }
         refresh?()
-        return { [weak self] in
-            guard let self = self, self.generation == current else { return }
-            self.refresh = nil
-        }
+        return { [weak self] in if self?.generation == current { self?.refresh = nil } }
     }
 
     func imageLink(_ name: String) -> String? { qr.link(for: name) }

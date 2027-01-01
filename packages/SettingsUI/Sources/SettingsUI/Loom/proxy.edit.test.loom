@@ -256,3 +256,9 @@ test "a Web proxy keeps its address whole" {
     handle("input", args: ["host", "10.0.0.2:1080"])
     expect(host == "10.0.0.2:1080" && port == "443")
 }
+
+test "a secret that can't be read is said and keeps the editor open" {
+    handle("proxyUnavailable")
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("navigate.back", count: 0)
+}

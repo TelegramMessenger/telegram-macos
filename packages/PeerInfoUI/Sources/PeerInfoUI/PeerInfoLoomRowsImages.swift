@@ -49,7 +49,7 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard size.width > 10, size.height > 0, let context, let fileId = Int64(id),
               let sticker = inlineStickers[fileId], let emoji = sticker.item.customEmojiAttribute else { return nil }
-        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext,
+        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: .shared(for: context.engine),
                                            emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.textColor,
                                            isSelected: profileLabelTint != nil && emoji.file?.mimeType == "bundle/jpeg")
         return LoomAnimatedEmoji(layer)

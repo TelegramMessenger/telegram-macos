@@ -67,10 +67,9 @@ public final class LoomChatRows {
         drawnCache.removeAll()
         drawnItems = []
         guard let view else { return }
-        let isDirect = !(view is LoomView)
-        if isDirect, pageEvents == nil { pageEvents = .some(screen?.onEvent) }
+        if pageEvents == nil { pageEvents = .some(screen?.onEvent) }
         drawnList = ChatLoomHistoryList(attaching: view, presentation: referencePresentation ?? theme, owner: drawnOwner, context: interaction.interactionContext, emit: pageEvents ?? nil)
-        if isDirect { screen?.onEvent = { [weak self] in self?.drawnList?.onEmit?($0, $1) } }
+        screen?.onEvent = { [weak self] in self?.drawnList?.onEmit?($0, $1) }
         view.onFrameSizeChange = { [weak self] _, _ in
             guard let self, let view = self.view, view.bounds.width != self.drawnWidth, !self.drawnRowsList.isEmpty else { return }
             _ = self.update(self.drawnRowsList)

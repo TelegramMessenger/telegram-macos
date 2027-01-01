@@ -261,7 +261,7 @@ extension ChatHistoryMediaModeTests {
 
     func testPhoneDraftSurvivesAnEditOpenHere() throws {
         let chat = try openAnna(draft("old", at: longAgo))
-        let undo = { _ = (chat.chat.genericView.inputView.textView.view.textView.surface as? LoomView)?.documentTextInput?.performCommand("undo:") }
+        let undo = { _ = (chat.chat.genericView.inputView.textView.view.textView.surface as? any LoomPageView)?.documentTextInput?.performCommand("undo:") }
         undo(); chat.expectField("old")
         chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(EngineMessage.Id(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) })
         undo()

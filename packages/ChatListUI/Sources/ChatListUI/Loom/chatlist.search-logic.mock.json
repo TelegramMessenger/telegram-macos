@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "polish": {"strings": {"Peer.SavedMessages": "Zapisane wiadomości"}},
+    "turkish": {"strings": {"Peer.SavedMessages": "Kayıtlı Mesajlar"}}
+  }
+}

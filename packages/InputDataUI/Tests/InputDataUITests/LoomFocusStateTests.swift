@@ -104,7 +104,7 @@ final class LoomFocusStateTests: XCTestCase {
         TimePicker(time: ["hours": 9, "minutes": 5]).id("time")
         """, in: window)
         let page = try XCTUnwrap(screen.loomView)
-        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: .none), field = try XCTUnwrap(editor.surface as? LoomView)
+        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: .none), field = try XCTUnwrap(editor.surface as? any LoomPageView)
         page.addSubview(field)
 
         window.makeFirstResponder(field)

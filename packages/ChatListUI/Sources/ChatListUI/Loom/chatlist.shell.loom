@@ -67,7 +67,7 @@ on rowPlan(s) {
     decision = [
         "groups": groups, "archive": groups && s.plain && s.all && !s.groups && s.stories,
         "assistant": main && s.all && s.assistant, "chats": main && s.chats,
-        "demo": main && s.dev, "extras": !s.later && s.all
+        "extras": !s.later && s.all
     ]
 }
 

@@ -4,19 +4,6 @@ import XCTest
 @testable import ChatListUI
 
 final class ChatListSearchCaptionLayoutTests: XCTestCase {
-    func testSearchRowMeasuresItsTitleWhileLayingOut() throws {
-        TestTheme.scaledOnce
-        let accountId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
-        let user = TelegramUser(id: peerId, accessHash: nil, firstName: "Alice", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        let topic = EngineChatList.ForumTopicData(id: 1, title: "Topic", iconFileId: nil, iconColor: 0, maxOutgoingReadMessageId: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), isUnread: false, threadPeer: nil)
-        let item = ChatListRowItem(CGSize(width: 320, height: 60), context: SearchCaptionTestContext(peerId: accountId), stableId: .chatId(.chatList(peerId), peerId, 1), mode: .chat, messages: [], renderedPeer: EngineRenderedPeer(peer: EnginePeer(user)), forumTopicItems: [topic], projectsSearchCaptions: true)
-        let captions = try XCTUnwrap(item.searchCaptions)
-        XCTAssertEqual(captions.title, "Alice"); XCTAssertGreaterThan(captions.titleHeight, 0)
-        item.makeSize(480)
-        XCTAssertEqual(item.searchCaptions?.titleHeight, captions.titleHeight)
-    }
-
     func testCollapsedArchiveTakesAWholeRowInTheNarrowList() {
         let context = SearchCaptionTestContext(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
         let archive = ChatListRowItem(CGSize(width: 90, height: 70), context: context, stableId: .groupId(.archive), pinnedType: .none, groupId: .archive, messages: [], unreadCount: 0, hideStatus: .collapsed)

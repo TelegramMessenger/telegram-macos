@@ -75,14 +75,13 @@ extension ChatLoomHistoryListHost {
     public var surfaceHasLoomScroll: Bool { true }
 
     public func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {
-        guard rowCount > 0, let scroll = list.scrollElement, let top = surfaceContentTop else { return nil }
+        guard rowCount > 0, let shown = surfaceView.shownScroll(in: list.scope), let top = surfaceContentTop else { return nil }
         let modelOffset = scale.px(Double(-top))
-        let residual = surfaceView.visualScrollOffset(of: scroll).y - surfaceView.restingScrollOffset(of: scroll)
-        return (modelOffset, modelOffset + scale.px(Double(residual)))
+        return (modelOffset, modelOffset + scale.px(Double(shown.offset - shown.rest)))
     }
 
     public func surfaceLoomDistance(for target: Px, scale: PixelScale) -> CGFloat? {
-        guard let scroll = list.scrollElement else { return nil }
+        guard let scroll = surfaceView.scrollView(list.scope) else { return nil }
         let loomTarget = CGFloat(scale.points(target)) + list.insets.top + scroll.contentLead
         return max(0, scroll.maxScrollOffset - loomTarget)
     }

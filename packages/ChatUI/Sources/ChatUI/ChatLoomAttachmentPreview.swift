@@ -14,15 +14,14 @@ import TelegramTheme
 public final class ChatLoomAttachmentPreview {
     static let identifier = "chat.attachment.preview"
 
-    public let view: LoomView
+    private let page: LoomApplicationPage
+    public var view: any LoomPageView { page.platformView }
     private let owner: ChatLoomDrawnRows
     private let context: any AccountContextProtocol
     private let artwork: ChatLoomMediaArtwork
     private let document: Document?
-    private var isBlank: Bool
-    private var parameters: ChatMediaLayoutParameters?
-    private var spoiler = false
-    private var size: NSSize = .zero
+    private var isBlank: Bool, spoiler = false
+    private var parameters: ChatMediaLayoutParameters?, size: NSSize = .zero
     public private(set) var media: EngineRawMedia?
     private var kind: ChatLoomMediaView.Kind = .none
     private let archive = MetaDisposable()
@@ -48,15 +47,11 @@ public final class ChatLoomAttachmentPreview {
         isBlank = initialDocument == nil
         artwork = ChatLoomMediaArtwork(owner: owner)
         let initialContext = uiContext ?? LoomUIContext(theme: .light, localize: { $0 })
-        view = LoomView(document: initialDocument ?? Document(),
-                        context: ChatLoomMediaArtwork.imageContext(initialContext, images: owner.images), frame: .zero,
-                        images: owner.imageChain(context: context, base: provider?.loomImages),
-                        trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
-        view.slotName = Self.identifier
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.hitTestRegions = []
-        view.pointerTrackingRects = []
+        page = LoomApplicationPage(id: ChatLoomMediaView.documentId, document: initialDocument ?? Document(),
+                                   context: ChatLoomMediaArtwork.imageContext(initialContext, images: owner.images), initialState: [:], frame: .zero,
+                                   images: owner.imageChain(context: context, base: provider?.loomImages), trust: .app, hostTextRegistry: owner.registry)
+        (view.slotName, view.backgroundToken, view.acceptsFocus) = (Self.identifier, "clear", false)
+        (view.hitTestRegions, view.pointerTrackingRects) = ([], [])
         owner.installHostedLayers(on: view)
         owner.visual.attach(refresh: { [weak self] _ in self?.render() })
         view.onFrameSizeChange = { [weak self] _, size in self?.resize(size) }
@@ -131,7 +126,7 @@ public final class ChatLoomAttachmentPreview {
         if isBlank {
             guard let document, let uiContext = Self.presentationContext(context) else { return }
             isBlank = false
-            view.update(context: ChatLoomMediaArtwork.imageContext(uiContext, images: owner.images), document: document)
+            page.reload(context: ChatLoomMediaArtwork.imageContext(uiContext, images: owner.images), document: document, preservingInteraction: false)
         }
         artwork.render(.init(media: media, kind: kind, context: context, size: size, parameters: parameters,
                              spoiler: spoiler, payAmount: parameters?.payAmount, packedBytes: archived?.bytes, passiveMusic: true), on: view)

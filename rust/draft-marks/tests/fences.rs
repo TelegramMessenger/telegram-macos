@@ -124,3 +124,48 @@ fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
         assert!(scan(&units).next().is_none(), "{input:?}");
     }
 }
+
+#[test]
+fn inline_code_inside_double_corner_brackets() {
+    let text: Vec<_> = "『`ls`』".encode_utf16().collect();
+    let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+    assert_eq!(actual, [(Code, 1..5, 2..4)]);
+}
+
+#[test]
+fn inline_code_before_danda_and_urdu_full_stop() {
+    for mark in ["।", "॥", "۔"] {
+        let input = format!("`ls`{mark}");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
+    }
+}
+
+#[test]
+fn inline_code_beside_zero_width_word_breaks() {
+    for (input, full) in [("`ls`\u{200b}แล้ว", 0..4), ("ใช้\u{200b}`ls`", 4..8)] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full)).collect();
+        assert_eq!(actual, [(Code, full)], "{input:?}");
+    }
+}
+
+#[test]
+fn typing_inside_a_wider_fence_is_in_code() {
+    for text in ["````md\n```\ncurl --", "````md\n```\n- demo"] {
+        assert!(telegram_draft_marks::ends_in_code(text.encode_utf16().collect()), "{text}");
+    }
+    assert!(!telegram_draft_marks::ends_in_code("````\nx\n````\nafter".encode_utf16().collect()));
+}
+
+#[test]
+fn inline_code_between_direction_controls() {
+    for (left, right) in [("\u{200e}", "\u{200e}"), ("\u{200f}", "\u{200f}"), ("\u{2066}", "\u{2069}")] {
+        let text: Vec<u16> = format!("اكتب {left}`ls`{right} الآن").encode_utf16().collect();
+        let found: Vec<_> = telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        assert_eq!(found, ["ls"], "{left:?}");
+    }
+    let joined: Vec<u16> = "a\u{200e}`ls` `ls`\u{200e}b".encode_utf16().collect();
+    assert!(telegram_draft_marks::scan(&joined).next().is_none());
+}

@@ -384,7 +384,7 @@ test "a task moved in an edited checklist keeps its number and counts as unsaved
     expect(!hasDraft())
     move("inputRow.task.3", to: 0)
     handle("primary")
-    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Taxi", "entities": [], "taskId": 2], ["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
+    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Taxi", "entities": [], "taskId": 2], ["text": "Pack", "entities": [], "taskId": 1], ["text": "Tickets", "entities": [["type": "bold", "offset": 0, "length": 7]], "taskId": 4]], "othersCanComplete": true, "othersCanAdd": true, "taskLimit": data.taskLimit]], count: 1)
 }
 
 test "saving a title keeps the order another device gave the tasks" {
@@ -460,6 +460,33 @@ test "a retried checklist keeps remote removals, edits and additions alongside t
     expect(state("result").title == "Now" && state("result").titleEntities == [2])
     expect(!state("result").othersCanComplete && !state("result").othersCanAdd)
     expect(state("result").tasks == [["taskId": 1, "text": "Renamed"], ["taskId": 3, "text": "My edit"], ["text": "New"], ["taskId": 4, "text": "Friend"]])
+}
+
+test "an edited task deleted on another device is kept as a new task" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 1, "text": "Pack"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Call hotel", "entities": []], ["taskId": 3, "text": "Taxi", "entities": [["type": "bold", "offset": 0, "length": 4]]]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Hotel", "entities": []], ["taskId": 3, "text": "Taxi", "entities": []]]],
+        false])
+    expect(state("result").tasks == [["taskId": 1, "text": "Pack"], ["taskId": nil, "text": "Call hotel", "entities": []], ["taskId": nil, "text": "Taxi", "entities": [["type": "bold", "offset": 0, "length": 4]]]])
+}
+
+test "bringing back a deleted task keeps the order another device gave the others" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 3, "text": "Taxi"], ["taskId": 1, "text": "Pack"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Call hotel"], ["taskId": 3, "text": "Taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Hotel"], ["taskId": 3, "text": "Taxi"]]],
+        false])
+    expect(state("result").tasks == [["taskId": 3, "text": "Taxi"], ["taskId": 1, "text": "Pack"], ["taskId": nil, "text": "Call hotel"]])
+}
+
+test "bringing back deleted tasks does not go over the task limit" {
+    handle("reconcile", args: [
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 4, "text": "Maps"]]],
+        ["taskLimit": 3, "tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Call hotel"], ["taskId": 3, "text": "Book taxi"]]],
+        ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Hotel"], ["taskId": 3, "text": "Taxi"]]],
+        false])
+    expect(state("result").tasks == [["taskId": 1, "text": "Pack"], ["taskId": 4, "text": "Maps"], ["taskId": nil, "text": "Call hotel"]])
 }
 
 test "a retried checklist cannot let others add tasks once another device stopped them marking tasks" {
@@ -566,7 +593,7 @@ test "an edited checklist is saved without the spaces typed around a task" {
     handle("change", args: ["premium"])
     handle("input", args: ["task.1", "   Pack ", []])
     handle("primary")
-    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": true]], count: 1)
+    expectCall("ui.done", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": 1]], "othersCanComplete": true, "othersCanAdd": true, "taskLimit": data.taskLimit]], count: 1)
 }
 
 test "a checklist title and a task of only spaces are not an unsaved change" {
@@ -605,4 +632,23 @@ test "premium gives the title and each task an emoji button that opens the picke
     expectCall("ui.insertEmoji", args: ["title", "title.emoji", true], count: 1)
     tap("task.1.emoji")
     expectCall("ui.insertEmoji", args: ["task.1", "task.1.emoji", true], count: 1)
+}
+
+test "submitting more than eight invalid checklist fields shakes every one without emitting to the host" {
+    set(data: [...data, "taskTextLimit": 4], checklistTitle: "Trip", tasks: [
+        ["id": "task.1", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.2", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.3", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.4", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.5", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.6", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.7", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.8", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.9", "text": "too long", "entities": [], "enabled": true],
+        ["id": "task.10", "text": "too long", "entities": [], "enabled": true]
+    ])
+    handle("returnPressed")
+    expectCall("ui.shake", count: 10)
+    expectCall("ui.shake", args: ["task.10"], count: 1)
+    expectEvent("shakeFields", count: 0)
 }

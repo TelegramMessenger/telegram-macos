@@ -133,7 +133,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
               
               message.timestamp != scheduleWhenOnlineTimestamp || scheduled, message.media.count == 1,
               message.groupingKey == nil, message.activeEphemeralReplacementMessage == nil, message.scheduleRepeatPeriod == nil || scheduled,
-              message.pendingProcessingAttribute == nil, message.htmlBubbleState == nil else { return false }
+              message.pendingProcessingAttribute == nil else { return false }
         let additional = data.additionData
         guard additional.highlightFoundText == nil || isContact || interaction.isLogInteraction,
               additional.eventLog == nil || interaction.isLogInteraction,

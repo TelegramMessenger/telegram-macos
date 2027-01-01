@@ -49,7 +49,7 @@ impl LengthUnit {
     }
 }
 
-fn clusters(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn clusters(text: &str) -> impl Iterator<Item = &str> {
     let mut start = 0;
     std::iter::from_fn(move || {
         let end = cluster_end(text, start);
@@ -59,7 +59,7 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn is_bidi_control(character: char) -> bool {
+pub(crate) fn is_bidi_control(character: char) -> bool {
     matches!(character, '\u{61C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
@@ -113,7 +113,7 @@ fn clean(name: &str) -> String {
     if safe.is_empty() { "chat" } else { safe }.into()
 }
 
-fn last_dot(name: &str) -> Option<usize> {
+pub(crate) fn last_dot(name: &str) -> Option<usize> {
     name.rmatch_indices('.')
         .map(|(index, _)| index)
         .find(|&index| !name[..index].ends_with(joins_the_next) && !name[index + 1..].starts_with(joins_the_last))

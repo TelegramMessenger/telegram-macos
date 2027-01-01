@@ -326,3 +326,20 @@ test "a release that succeeds after the message still frees the slot" {
     expect(element("username").exists)
     expectCall("ui.alert", count: 1)
 }
+
+test "Next moves the keyboard to the field it refuses" {
+    scenario("empty")
+    focus("name")
+    set(name: "Evening book club", about: padEnd("", 256, "a"))
+    handle("done")
+    expectCall("ui.focus", args: ["about"], count: 1)
+    set(name: "", about: "")
+    handle("done")
+    expectCall("ui.focus", args: ["name"], count: 1)
+}
+
+test "Next moves the keyboard to a refused link" {
+    scenario("usernameTaken")
+    handle("done")
+    expectCall("ui.focus", args: ["username"], count: 1)
+}

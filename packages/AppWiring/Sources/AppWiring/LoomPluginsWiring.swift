@@ -597,7 +597,7 @@ public final class PluginMount: LoomScreenLibrary {
         case "stopRouting": for key in Self.arrowKeys { screen.window?.remove(key, of: screen) }
         case "close": release()
         case "checkStack": if screen.navigationController?.stack.firstIndex(of: screen) == nil { release() }
-        case "removed": if screen.view.window == nil { release() }
+        case "pageRemoved": if screen.view.window == nil { release() }
         case "fallback": onEnded?()
         case "dismiss":
             guard let navigation = screen.navigationController, navigation.stack.firstIndex(of: screen) != nil else { return }

@@ -39,7 +39,7 @@ final class ComposerHostingTests: ComposerEditorTestCase {
             XCTAssertIdentical(ChatInputTextView.owner(of: view), input)
             let document = input.containerView
             XCTAssertTrue(view.isDescendant(of: document))
-            XCTAssertNotNil((view as? LoomView)?.documentTextInput)
+            XCTAssertNotNil((view as? any LoomPageView)?.documentTextInput)
             XCTAssertTrue(window.focus(input.editorResponder))
             XCTAssertTrue(window.focuses(view))
             XCTAssertTrue(window.takesTyping)
@@ -75,13 +75,14 @@ final class ComposerHostingTests: ComposerEditorTestCase {
         input.loomEditor.editor.pasteboard = native
         Platform.install(Platform.headless(pasteboard: pasteboard))
         let paste = NSMenuItem(title: "", action: #selector(NSText.paste(_:)), keyEquivalent: "")
+        let page = input.loomEditor.view as? LoomPageHostView
         withExtendedLifetime(host) {
-            XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))
+            XCTAssertEqual(page?.validateUserInterfaceItem(paste), false)
             XCTAssertTrue(pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png))
             XCTAssertEqual(pasteboard.types, [.png])
-            XCTAssertTrue(input.loomEditor.view.validateUserInterfaceItem(paste))
+            XCTAssertEqual(page?.validateUserInterfaceItem(paste), true)
             input.loomEditor.isEditable = false
-            XCTAssertFalse(input.loomEditor.view.validateUserInterfaceItem(paste))
+            XCTAssertEqual(page?.validateUserInterfaceItem(paste), false)
         }
     }
     #endif

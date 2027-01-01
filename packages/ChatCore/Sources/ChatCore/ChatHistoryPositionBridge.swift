@@ -502,8 +502,7 @@ public final class ChatHistoryPositionBridge {
     public func hold(for decision: Decision) -> ChatHistoryRowPosition? {
         if decision.mode.tracking == .trackpad,
            let view = model.surface?.surfaceView,
-           let scroll = view.firstScroll(),
-           view.overscroll(of: scroll) > 0 {
+           view.overscroll(in: "history.rows") > 0 {
             return nil
         }
         if let displayed, displayed.sequence == decision.sequence {
@@ -667,7 +666,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func distance(forEngineOffset offset: Px) -> CGFloat {
-        let distance = model.listHeight + model.contentInsets.bottom - model.frame.height - CGFloat(engine.lines.scale.points(offset))
+        let distance = model.listHeight + model.contentInsets.bottom + sectionGap - model.frame.height - CGFloat(engine.lines.scale.points(offset))
         return max(0, distance)
     }
 

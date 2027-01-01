@@ -37,15 +37,15 @@ public final class PeerInfoSpawnEmojiPattern {
         Self.layout.with { $0.evaluate("prepare", [.double(size.width), .double(size.height), .bool(darkensCover)]) }
     }
 
-    public func set(fileId: Int64, tint: LoomColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
-        set(fileId: fileId, color: PlatformColor(tint), context: context, inlinePacksContext: inlinePacksContext, animated: animated)
+    public func set(fileId: Int64, tint: LoomColor, context: any AccountContextProtocol, animated: Bool) {
+        set(fileId: fileId, color: PlatformColor(tint), context: context, animated: animated)
     }
 
-    public func set(fileId: Int64, color: PlatformColor, context: any AccountContextProtocol, inlinePacksContext: InlineStickersContext, animated: Bool) {
+    public func set(fileId: Int64, color: PlatformColor, context: any AccountContextProtocol, animated: Bool) {
         let color: PlatformColor = prepare().layoutName("tint") == "black" ? .black : color
         self.patternColor = color
         if patternTarget?.fileId != fileId || patternTarget?.textColor != color {
-            let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: clown), size: CGSize(width: 64, height: 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
+            let patternTarget:InlineStickerItemLayer = .init(account: context.account, inlinePacksContext: EmojiFrames.files(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: clown), size: CGSize(width: 64, height: 64), playPolicy: .loop, textColor: color, contentDidUpdate: { [weak self] content in
                 self?.avatarPatternContentLayers.forEach { $0.contents = content }
             })
             patternTarget.noDelayBeforeplay = true

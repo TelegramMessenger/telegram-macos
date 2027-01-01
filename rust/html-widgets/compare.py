@@ -57,24 +57,13 @@ func answer(_ i:Int)->String{
         let s="__-\(n)_0__\(i)_.json"
         let m=HTMLWidgetMessage(fileName:s)!
         return HTMLWidgetKey(basePath:"x",accountPeerId:2,message:m,isProfile:b).path
-    case 7:
-        let c=HTMLDemoConversation.parse(id:"a",text:"@participant b|Bob\r\n--- b delay=0.25 on=k,y\n"+t+"\n@on k\n--- me bare\nhello")
-        let m=c.messages[0]
-        return "\(c.participants.count) \(m.html.utf8.count) \(m.delay.bitPattern) \(m.activeKeys.count) \(c.actions["k"]!.count)"
+    case 7, 9, 10, 16:
+        return ""
     case 8:
         var c=HTMLWidgetCache<Int,Int,Int>(capacity:n%7-1)
         for j in 0..<8 { _=c.insert(j,j%5,j%2) }
         _=c.use(n%5,n%2)
         return "c"+c.newestFirst.map{String($0.state)}.joined()
-    case 9:
-        let link=HTMLMultiplayerLink("https://x/play/g-1?key="+String(repeating:"k",count:n%110),host:"x",forceWatch:b)
-        return link?.path ?? "-"
-    case 10:
-        var c=HTMLMultiplayerConnection()
-        _=c.receive(["type":"state"])
-        let p=c.takePing(at:x)
-        for _ in 0...n%7 {c.readFailed(at:0)}
-        return "\(p) \(c.canRetry(at:Double(n%150)/10))"
     case 11:
         let z=[Double.nan, -0.0, .infinity, -.infinity, 0.5, 0.51, Double.greatestFiniteMagnitude][n%7]
         let a=HTMLBubbleLayoutPolicy.contentSafeArea(timestampWidth:z,timestampHeight:z,overlays:true,rightToLeft:b)
@@ -103,13 +92,6 @@ func answer(_ i:Int)->String{
         let c=HTMLWidgetCrashes()
         for j in 0...n%5 {if j==2 && b {c.reset(t)}; _=c.record(t)}
         return String(c.reachedLimit(t))
-    case 16:
-        var c=HTMLMultiplayerConnection()
-        _=c.receive(["type":"state"])
-        for j in 0...n%12 {_=c.send(["type":"raid"],id:String(j))}
-        c.writeFailed(at:x)
-        _=c.receive(["type":"ack","requestId":String(n%9)])
-        return c.receive(["type":"state"]).compactMap{$0["requestId"] as? String}.sorted().joined(separator:",")+"!"
     default:
         typealias R=HTMLTwidgetFeedWindow.Rect
         let r=R(x:0,y:x,width:1,height: -x*2)

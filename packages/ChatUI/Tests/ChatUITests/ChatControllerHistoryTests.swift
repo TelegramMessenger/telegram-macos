@@ -184,7 +184,8 @@ final class OpenChat {
         return true
     }
 
-    var scroll: Element { history.surface!.surfaceView.firstScroll()! }
+    var list: any LoomPageView { history.surface!.surfaceView }
+    var scroll: any LoomScrollMetrics { list.scrollView("history.rows")! }
     var distanceToNewest: CGFloat { scroll.maxScrollOffset - scroll.scrollOffset.y }
     var isPinned: Bool { history.positionBridge.isPinned }
 
@@ -305,11 +306,12 @@ extension ChatHistoryMediaModeTests {
     }
     #endif
 
-    func makeChat(isMain: Bool = false) throws -> OpenChat {
+    func makeChat(isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
         installPreviewHooks()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let chat = OpenChat(try openAccount(at: root.path), isMain: isMain)
+        if let environment { chat.context.loomUI = environment }
         addTeardownBlock {
             chat.close()
             chat.window.close()
@@ -318,12 +320,12 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func openAnna(_ count: Int32 = 400, unread: Int32 = 0, isMain: Bool = false) throws -> OpenChat {
-        try openAnna((1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread, isMain: isMain)
+    func openAnna(_ count: Int32 = 400, unread: Int32 = 0, isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
+        try openAnna((1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread, isMain: isMain, in: environment)
     }
 
-    private func openAnna(_ messages: [EngineTestStoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil, isMain: Bool = false) throws -> OpenChat {
-        let chat = try makeChat(isMain: isMain)
+    private func openAnna(_ messages: [EngineTestStoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil, isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
+        let chat = try makeChat(isMain: isMain, in: environment)
         chat.seed([anna], messages, unread: unread, hole: hole)
         chat.open(anna)
         return chat
@@ -387,6 +389,25 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(ready, true, "\(peer.id) \(pushes)")
                 XCTAssertEqual(first, try frame(), "\(peer.id) \(pushes)")
             }
+        }
+    }
+
+    func testEveryRunKeepsItsAvatarWhenTheRestOfTheHistoryArrives() throws {
+        ChatLoomScreens.register()
+        showTheme(dayClassicPalette, bubbled: true)
+        let chat = try makeChat(), groups: [EngineRawPeer] = [31, 32].map { channel($0, .group(TelegramChannelGroupInfo(flags: []))) }
+        chat.seed([anna, boris] + groups, groups.flatMap { group in (1 ... 120).map { message($0, in: group, from: $0 / 4 % 2 == 0 ? anna : boris) } })
+        func pins(in layer: CALayer) -> Int {
+            (layer.sublayers ?? []).reduce("\(type(of: layer))" == "LoomPinnedLayer" ? 1 : 0) { $0 + pins(in: $1) }
+        }
+        for round in 0 ..< 12 {
+            let id = groups[round % 2].id
+            chat.context.openChat(.peer(id), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: id, namespace: cloud, id: 60)))
+            XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == id && chat.presented?.chatHistory.count ?? 0 > 60 })
+            chat.reach(within: 0.1) { false }
+            let view = try XCTUnwrap(chat.presented?.genericView.loomHistoryList.pins.view), photos = try XCTUnwrap(view.value(of: "senderPhotos")?.asList)
+            XCTAssertGreaterThanOrEqual(pins(in: try XCTUnwrap(view.layer)), photos.count, "\(round)")
+            XCTAssertGreaterThan(photos.count, 9)
         }
     }
 
@@ -786,7 +807,7 @@ extension ChatHistoryMediaModeTests {
             let list = tab.chat.genericView.loomHistoryList.list
             let keys = try ids.map { id in try XCTUnwrap(list.order.first { list.drawnRowItem(for: $0)?.message?.id == id }) }
             func spinning(_ index: Int) -> Bool {
-                guard case let .record(pending)? = list.loomView?.runtime.value(of: "pend") else { return false }
+                guard case let .record(pending)? = list.root.value(of: "pend") else { return false }
                 return pending[String(keys[index])] != nil
             }
             let retractions = ids.map { Api.functions.messages.sendVote(peer: inputPeer, msgId: $0.id, options: []).1.makeData() }
@@ -966,13 +987,13 @@ extension ChatHistoryMediaModeTests {
         chat.delete(me, [60] + Array(101 ... 340))
         chat.write { $0.addHole(peerId: me.id, threadId: anna.id.toInt64(), namespace: cloud, space: .everywhere, range: 1 ... (Int32.max - 1)) }
         chat.push(anna, profile: "saved", embedded: true)
-        let loadingPage = try XCTUnwrap(chat.chat.page), runtime = try XCTUnwrap(loadingPage.loomView).runtime
+        let loadingPage = try XCTUnwrap(chat.chat.page), loadingView = try XCTUnwrap(loadingPage.platformView)
         loadingPage.handle("savedEditSearch", [.bool(true), .string("Missing"), .bool(false)])
         try reply("Missing", total: 0)
-        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(false) && chat.chat.loader?.machine.answer == nil }
-        XCTAssertEqual(runtime.value(of: "profileEmpty"), .bool(true))
+        chat.assertReachesAndSettles { loadingView.value(of: "profileLoading") == .bool(false) && chat.chat.loader?.machine.answer == nil }
+        XCTAssertEqual(loadingView.value(of: "profileEmpty"), .bool(true))
         loadingPage.handle("savedEditSearch", [.bool(false), .string(""), .bool(false)])
-        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(true) && chat.chat.loader?.machine.answer == nil }
+        chat.assertReachesAndSettles { loadingView.value(of: "profileLoading") == .bool(true) && chat.chat.loader?.machine.answer == nil }
     }
 
     private func savedMessage(_ id: Int32, selected: UInt8? = nil, optionCount: Int = 3) -> Api.Message {
@@ -1161,7 +1182,7 @@ extension ChatHistoryMediaModeTests {
     func testTheReaderScrollsAwayFromAMovingChat() throws {
         let chat = try openAnna(45)
         let turns: [(OpenChat) -> Void] = [
-            { chat in chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: -300) },
+            { chat in chat.list.scrollRows(in: "history.rows", to: chat.scroll.scrollOffset.y - 300, animated: false) },
             { $0.scroll(by: 300) },
             { $0.history.scrollPage(up: true) },
         ]
@@ -1179,14 +1200,13 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testDayNightSwitchRedrawsEachRowOnce() throws {
-        let chat = try openAnna(45), previous = theme
-        defer { telegramUpdateTheme(previous, animated: false) }
+        let chat = try openAnna(45)
         var drawn: [AnyHashable: [HostedRowItem]] = [:]
         func note() {
             for row in chat.history.list where drawn[row.stableId]?.last !== row { drawn[row.stableId, default: []].append(row) }
         }
         note()
-        telegramUpdateTheme(generateTheme(palette: theme.colors.isDark ? dayClassicPalette : nightAccentPalette, cloudTheme: nil, bubbled: theme.bubbled, fontSize: 13, wallpaper: theme.wallpaper, liquidGlass: false), animated: false)
+        showTheme(theme.colors.isDark ? dayClassicPalette : nightAccentPalette, bubbled: theme.bubbled)
         chat.reach(within: 1) { note(); return false }
         XCTAssertEqual(Set(drawn.values.map(\.count)), [2])
     }
@@ -1207,6 +1227,28 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(chat.isWaiting(for: .date))
     }
 
+    #if os(macOS)
+    func testAWheelTurnTheListCannotUseIsHandedToItOnce() throws {
+        showTheme(dayClassicPalette, bubbled: true)
+        for count in [2, 60] as [Int32] {
+            let chat = try makeChat(in: UITestBootstrap.environment(direct: true)), group = channel(33, .group(.init(flags: [])))
+            chat.seed([group, boris], (1 ... count).map { message($0, in: group, from: boris) })
+            chat.open(group)
+            let list = chat.list, page = try XCTUnwrap(chat.chat.genericView.loomHistoryList.pins.view), shouldScroll = list.shouldScroll
+            guard case let .record(photo)? = page.value(of: "senderPhotos")?.asList?.last, let id = photo["id"]?.asString else { return XCTFail("\(count)") }
+            let picture = try XCTUnwrap(page.pageRect(id: "photo:" + id))
+            for (view, point) in [(list, CGPoint(x: list.bounds.midX, y: list.bounds.midY)), (page, CGPoint(x: picture.midX, y: picture.midY))] {
+                var turns = 0
+                list.shouldScroll = { turns += 1; return turns < 9 && shouldScroll?($0) != false }
+                let place = view.convert(point, to: nil)
+                XCTAssertTrue(chat.window.host(at: place) === view, "\(count)")
+                view.scrollWheel(with: try WheelReplay.event(-40, at: place))
+                XCTAssertTrue(1 ... 2 ~= turns, "\(count) messages: \(turns) turns")
+            }
+        }
+    }
+    #endif
+
     func testJumpToDateSearchesInsideATopic() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
         chat.seed([forum, boris], (1 ... 60).map { message($0, in: forum, from: boris, thread: 2) })
@@ -1223,11 +1265,10 @@ extension ChatHistoryMediaModeTests {
             chat.seed([news], (1 ... 120).map { message($0, in: news, tags: pinned && $0 == 110 ? .pinned : [], text: $0 == (tall ? 120 : 119) ? text : nil) }, unread: Int32(unread))
             chat.push(news)
             XCTAssertTrue(chat.reach { chat.chat.page?.didSetReady == true && !chat.history.isEmpty })
-            let view = chat.history.surface!.surfaceView
             func placement() throws -> [CGFloat] {
                 let row = try XCTUnwrap(chat.history.list.firstIndex { $0 is ChatLoomUnreadRowItem })
-                let scroll = chat.scroll, offset = view.visualScrollOffset(of: scroll).y
-                XCTAssertNil(view.scrollFlight(of: scroll))
+                let scroll = chat.scroll, shown = try XCTUnwrap(chat.list.shownScroll(in: "history.rows")), offset = shown.offset
+                XCTAssertFalse(shown.jumps)
                 let top = scroll.contentLead + scroll.contentInsetTop + chat.history.listHeight - chat.history.rectOf(index: row).maxY - offset
                 XCTAssertTrue(unread == 1 && !tall ? chat.isPinned && top > chat.history.frame.height / 2 : abs(top - scroll.contentInsetTop) <= 0.5, "\(top)")
                 XCTAssertEqual(scroll.contentInsetTop, pinned ? 102 : 62)
@@ -1261,7 +1302,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.shown.contains(target))
             let position = chat.top(target), inset = chat.history.contentInsets.top, lines = chat.history.positionBridge.engine.lines
             XCTAssertEqual(lines.bottomPx, lines.scale.px(Double(chat.history.frame.height - chat.chat.chatInteraction.bottomInset.with { $0 })))
-            XCTAssertNil(chat.history.surface!.surfaceView.scrollFlight(of: chat.scroll))
+            XCTAssertEqual(chat.list.shownScroll(in: "history.rows")?.jumps, false)
             chat.settle()
             XCTAssertEqual(chat.top(target), position, accuracy: 0.5)
             XCTAssertEqual(chat.history.contentInsets.top, inset)

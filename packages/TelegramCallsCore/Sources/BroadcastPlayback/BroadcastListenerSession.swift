@@ -65,7 +65,7 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
             })
         }
 
-        func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+        func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
             return self.platform.loadPart(request, completion: { [weak self] outcome, part in
                 guard let self, self.isCurrent, let session = self.session else {
                     return
