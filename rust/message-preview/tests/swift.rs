@@ -173,6 +173,22 @@ fn empty_items_do_not_leave_numbers_or_separators() {
 }
 
 #[test]
+fn invisible_paragraphs_do_not_hide_the_next_block() {
+    for mark in ["\u{200c}", "\u{200d}", "\u{2060}", "\u{feff}"] {
+        let title = "a".repeat(140);
+        let page = [Text(&title), Text(mark), Text("Next")];
+        assert_eq!(preview(&page, true, false).text, format!("{title} Next"));
+        let blocks = [Text("Go"), Text(mark), Emoji(42, "🧑‍💻")];
+        let result = preview(&blocks, true, true);
+        assert_eq!(result.text, "Go 🧑‍💻");
+        assert_eq!(result.emoji[0].range, 3..8);
+        assert_eq!(preview(&[Text(mark)], false, false).text, "");
+        let word = format!("a{mark}b");
+        assert_eq!(preview(&[Text(&word)], false, false).text, word);
+    }
+}
+
+#[test]
 fn trim_the_single_paragraph_by_scalar_value() {
     let text = "\u{200b}\u{3000}\u{10020}🧑‍💻\u{202f}";
     let r = preview(&[Text(text)], true, true);
