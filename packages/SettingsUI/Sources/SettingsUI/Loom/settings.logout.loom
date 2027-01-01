@@ -42,8 +42,8 @@ component LogoutOption(id, icon, title, description) {
     Row(id: id, height: 49) {
         RowIcon(name: icon)
         VStack(spacing: 4, alignment: .leading) {
-            Label(text: title, role: .row).lineLimit(1)
-            Label(text: description, role: .primary).lineLimit(4)
+            Label(text: title, role: accountInfoLayout == 1 ? "primary" : "row").lineLimit(1)
+            Label(text: description, role: accountInfoLayout == 1 ? "secondary" : "primary").lineLimit(4)
         }.justify(.spaceBetween).padding(top: 5, bottom: 5).fillHeight().accessibility(title, help: description)
         Spacer()
         RowNext(gap: 3)

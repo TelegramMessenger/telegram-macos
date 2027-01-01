@@ -14,5 +14,5 @@ component AlertActions(ok, confirm = nil, enabled = true, destructive = false, m
             }
             TextButton(title: ok, size: 14, weight: "semibold", color: destructive ? "red" : "accent", hover: destructive ? "dangerHover" : "buttonHover", highlight: destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: enabled).ripple(destructive ? "red@0.2" : "buttonRipple").onTap { emit("primary") }.id("primary")
         }.pixelCenter("round").fillWidth()
-    }.padding(h: infoInset - 15, v: 10).fillWidth()
+    }.padding(leading: 6, trailing: 10, v: 10).fillWidth()
 }

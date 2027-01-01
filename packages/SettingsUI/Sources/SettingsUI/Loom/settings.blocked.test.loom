@@ -177,3 +177,9 @@ test "Return is left to the page while editing" {
     expect(editing)
     expectCall("ui.pass", count: 1)
 }
+
+test "a blocked person has the row of the contacts in the desktop look" {
+    scenario("default")
+    expect(peerHeight() == (grouped ? 56 : 46))
+    expect(element("99").frame.y - element("42").frame.y == peerHeight())
+}
