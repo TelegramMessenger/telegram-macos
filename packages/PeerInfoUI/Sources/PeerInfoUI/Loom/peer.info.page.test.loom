@@ -1877,3 +1877,45 @@ test "the note's emoji button opens the picker at itself" {
     tap("a/note.emoji")
     expectCall("ui.insertEmoji", args: ["a/note", "a/note.emoji", true], count: 1)
 }
+
+test "A block without an answer gives the button back after thirty seconds and takes a second press" {
+    scenario("header-block-silent")
+    set(headerPresentation: [:])
+    advance(29900)
+    expect(state("headerBusy") == "2:menu_restrict")
+    expectCall("ui.info", count: 0)
+    advance(100)
+    expect(state("headerBusy") == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("peerHeader:action:2:menu_restrict")
+    expectCall("ui.request", args: [["runAction", 2]], count: 2)
+}
+
+test "A block answered after twenty nine seconds ends as before" {
+    scenario("header-block-intime")
+    advance(31000)
+    expect(state("headerBusy") == "")
+    expectCall("ui.info", count: 0)
+}
+
+test "A late first answer leaves the second block attempt waiting for its own" {
+    scenario("header-block-late")
+    set(headerPresentation: [:])
+    advance(30000)
+    tap("peerHeader:action:2:menu_restrict")
+    advance(20000)
+    expect(state("headerBusy") == "2:menu_restrict")
+    advance(10000)
+    expect(state("headerBusy") == "")
+    expectCall("ui.info", count: 2)
+}
+
+test "Restarting a bot keeps the button off because a repeat would start it twice" {
+    scenario("header-restart-silent")
+    set(headerPresentation: [:])
+    advance(31000)
+    expect(state("headerBusy") == "2:menu_restrict")
+    expectCall("ui.info", count: 0)
+    tap("peerHeader:action:2:menu_restrict")
+    expectCall("ui.request", args: [["runAction", 2]], count: 1)
+}

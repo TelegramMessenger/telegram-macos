@@ -115,7 +115,7 @@ component HeaderActionButtons(buttons, busy = "", pending = -1, menuMotion = nil
             } else if b.subItems == [] {
                 PeerHeaderAction(b: b, busy: busy == b.id || pending == b.index).margin(leading: b.x)
                     .pressOpacity(b.tile == true ? 0.8 : 1).busy(pending == b.index)
-                    .onTap { if b.waits == true { emit("headerRun", b.source ?? b.index, b.id) } else { emit("headerTap", b.index) } }.id("peerHeader:action:" + b.id)
+                    .onTap { if b.waits == true { emit("headerRun", b.source ?? b.index, b.id, b.restarts) } else { emit("headerTap", b.index) } }.id("peerHeader:action:" + b.id)
             } else {
                 let motion = menuMotion.anchor == headerActionShape(b.id) ? menuMotion : nil
                 PeerHeaderAction(b: [...b, "menuMotion": motion], busy: pending == b.index).margin(leading: b.x)
