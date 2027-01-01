@@ -448,7 +448,7 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
     doublecup mbox pmb mathord mathbin mathrel mathopen mathclose mathpunct mathinner mathstrut checkmark digamma Alpha
     Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi flat natural sharp clubsuit diamondsuit heartsuit
-    spadesuit enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\})")
+    spadesuit vcentcolon enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\}|begin\{array\}\{[lcr ]*\|)")
 
 
 def original(path, revision):

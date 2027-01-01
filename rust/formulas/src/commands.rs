@@ -96,7 +96,7 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("hookrightarrow", '\u{21AA}'), ("hookleftarrow", '\u{21A9}'), ("leq", '\u{2264}'), ("geq", '\u{2265}'),
         ("leqslant", '\u{2A7D}'), ("geqslant", '\u{2A7E}'), ("neq", '\u{2260}'), ("in", '\u{2208}'),
         ("notin", '\u{2209}'), ("ni", '\u{220B}'), ("propto", '\u{221D}'), ("mid", '\u{2223}'),
-        ("parallel", '\u{2225}'), ("sim", '\u{223C}'), ("simeq", '\u{2243}'), ("cong", '\u{2245}'),
+        ("parallel", '\u{2225}'), ("vcentcolon", '\u{2236}'), ("sim", '\u{223C}'), ("simeq", '\u{2243}'), ("cong", '\u{2245}'),
         ("approx", '\u{2248}'), ("asymp", '\u{224D}'), ("doteq", '\u{2250}'), ("equiv", '\u{2261}'),
         ("gg", '\u{226B}'), ("ll", '\u{226A}'), ("prec", '\u{227A}'), ("succ", '\u{227B}'), ("preceq", '\u{2AAF}'),
         ("succeq", '\u{2AB0}'), ("subset", '\u{2282}'), ("supset", '\u{2283}'), ("subseteq", '\u{2286}'),
