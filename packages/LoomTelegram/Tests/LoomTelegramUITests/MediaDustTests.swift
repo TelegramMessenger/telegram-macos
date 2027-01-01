@@ -73,7 +73,7 @@ final class MediaDustTests: WindowTestCase {
     func testUltraDarkMaterialKeepsTheSystemGroup() throws {
         let view = try render("ZStack { Text(\"a\") }.frame(width: 120, height: 30).backdrop(material: \"ultraDark\").cornerRadius(15).id(\"m\")")
         let m = try XCTUnwrap(try layer(view, "m").surface?.material)
-        XCTAssertEqual(m.key?.material, LoomMaterialTemplates.ultraDarkRaw)
+        XCTAssertEqual(m.key?.material, LoomMaterialTemplatePlan.ultraDarkRaw)
         XCTAssertNotNil(m.backdrop)
         XCTAssertEqual(m.root.cornerRadius, 15)
         XCTAssertEqual(m.tint.backgroundColor?.alpha ?? 0, 0, "no extra tint over the system material")
@@ -94,7 +94,7 @@ final class MediaDustTests: WindowTestCase {
         XCTAssertEqual(pill.frame.height, 30)
         XCTAssertEqual(pill.frame.minY, 65)
         let pillLayer = try layer(view, "s")
-        XCTAssertEqual(pillLayer.surface?.material?.key?.material, LoomMaterialTemplates.ultraDarkRaw)
+        XCTAssertEqual(pillLayer.surface?.material?.key?.material, LoomMaterialTemplatePlan.ultraDarkRaw)
         XCTAssertFalse(pillLayer.masksToBounds, "the material clips itself; a second clip would thin the capsule edge")
         let frame = try XCTUnwrap(view.pageRect(id: "s"))
         XCTAssertTrue(try XCTUnwrap(view.pageRect(id: "m")).contains(frame))
