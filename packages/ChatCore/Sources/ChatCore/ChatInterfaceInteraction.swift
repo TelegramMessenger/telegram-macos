@@ -163,7 +163,6 @@ public final class ChatInteraction {
     public let isLogInteraction:Bool
     public let disableSelectAbility: Bool
     public var isMemberTagPreview = false
-    public let isGlobalSearchMessage: Bool
     public let isPeerSavedMessages: Bool
     public let bottomInset = Atomic(value: CGFloat(ChatPresentationDocument.historyHeader.initial("initialBottomInset")?.asInt ?? 0))
     public let readingSpace: Atomic<CGFloat> = Atomic(value: 0)
@@ -198,7 +197,7 @@ public final class ChatInteraction {
     }
 
     private func open(_ url: String, confirm: Bool = false) {
-        inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
+        inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: { _ in }, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
     }
 
     public func processMessageLink(_ link: Any, messageId: EngineMessage.Id) {
@@ -456,11 +455,10 @@ public final class ChatInteraction {
 
     public func leaveUnfinishedEdit() { editOwner = nil }
 
-    public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isGlobalSearchMessage: Bool = false, isPeerSavedMessages: Bool = false) {
+    public init(chatLocation: ChatLocation, context: any AccountContextProtocol, mode: ChatMode = .history, isLogInteraction: Bool = false, disableSelectAbility: Bool = false, isPeerSavedMessages: Bool = false) {
         self.context = context
         self.disableSelectAbility = disableSelectAbility || mode == .preview
         self.isLogInteraction = isLogInteraction
-        self.isGlobalSearchMessage = isGlobalSearchMessage
         self.isPeerSavedMessages = isPeerSavedMessages
         var initial = ChatPresentationInterfaceState(chatLocation: chatLocation, chatMode: mode)
         let composer = mode.customChatContents as? ChatCustomComposer
@@ -721,7 +719,6 @@ public final class ChatInteraction {
     public var sendInlineResult:(ChatContextResultCollection,ChatContextResult) -> Void = {_,_  in}
     public var scrollToLatest:(Bool)->Void = {_ in}
     public var shareSelfContact:(EngineMessage.Id?)->Void = {_ in}
-    public var modalSearch:(String)->Void = {_ in }
     public var sendCommand:(ChatInputCommand)->Void = {_ in }
     public var switchInlinePeer:(EnginePeer.Id, ChatInitialAction)->Void = {_,_  in}
     public var presentPreviewSender:([URL], Bool, Updated_ChatTextInputState?, AnalyticsContext)->Void = {_,_,_,_ in}

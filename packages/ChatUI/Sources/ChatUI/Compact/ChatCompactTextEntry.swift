@@ -28,7 +28,7 @@ enum ChatCompactTextEntry {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry else { return false }
         let editor = businessInput(interaction.mode) || interaction.mode.customChatContents?.kind == .welcomeMessages
         guard interaction.mode == .scheduled || editor ? interaction.chatLocation.threadMsgId == nil : ChatCompactChrome.supportsHistory(message, interaction: interaction, threadRoot: true),
-              !interaction.isGlobalSearchMessage, !interaction.isMemberTagPreview,
+              !interaction.isMemberTagPreview,
               admitsMessageId(message, mode: interaction.mode), message.adAttribute == nil,
               ChatCompactChrome.chat(message, interaction: interaction, text: true) != nil else { return false }
         let restricted = message.restrictedText(context.contentSettings) != nil

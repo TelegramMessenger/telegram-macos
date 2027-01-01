@@ -8,7 +8,7 @@ state output = nil
 
 func clickDirectly(facts) = facts.floating && !facts.visibleDate
 func dateAction(facts) = facts.direct ? "direct"
-    : (facts.mode == "history" || facts.mode == "thread") && !facts.log && !facts.search ? "calendar" : "jump"
+    : (facts.mode == "history" || facts.mode == "thread") && !facts.log ? "calendar" : "jump"
 
 func dateTitlePattern(language, withYear, fullDate) {
     let localized = fullDate || language != "en" && !(withYear && language == "ru") ? datePattern(withYear ? "dMMMMyyyy" : "dMMMM", language) : nil

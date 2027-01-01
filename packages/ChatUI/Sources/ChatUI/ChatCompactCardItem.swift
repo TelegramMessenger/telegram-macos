@@ -105,7 +105,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     static func eligibleAd(_ entry: ChatHistoryEntry, interaction: ChatInteraction) -> Bool {
         guard case let .MessageEntry(message, _, _, _, _, _, data) = entry, message.adAttribute != nil,
-              ChatCompactChrome.historyMode(interaction), !interaction.isLogInteraction, !interaction.isGlobalSearchMessage,
+              ChatCompactChrome.historyMode(interaction), !interaction.isLogInteraction,
               !interaction.isMemberTagPreview, !interaction.assistantLayout, interaction.mode.customChatContents == nil,
               interaction.chatLocation.threadMsgId == nil, interaction.peerId == message.id.peerId,
               message.peers[message.id.peerId] != nil,
@@ -124,7 +124,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let scheduled = interaction.mode == .scheduled && interaction.chatLocation.threadMsgId == nil && Namespaces.Message.allScheduled.contains(message.id.namespace)
             && (isContact || ChatCompactPollCard.handles(message) || ChatCompactTodoCard.handles(message))
         let secretContact = isContact && ChatCompactTextEntry.secret(message)
-        guard ChatCompactChrome.historyMode(interaction) || scheduled, !interaction.isGlobalSearchMessage,
+        guard ChatCompactChrome.historyMode(interaction) || scheduled,
               !interaction.isMemberTagPreview, interaction.mode.customChatContents == nil || ChatCompactChrome.localConversation(interaction.mode),
               message.id.namespace == Namespaces.Message.Cloud || scheduled || secretContact || ChatCompactChrome.localMessage(message, mode: interaction.mode) || (message.id.namespace == Namespaces.Message.Local && !message.flags.isDisjoint(with: [.Unsent, .Failed])),
               ChatCompactChrome.chat(message, interaction: interaction) != nil else { return false }

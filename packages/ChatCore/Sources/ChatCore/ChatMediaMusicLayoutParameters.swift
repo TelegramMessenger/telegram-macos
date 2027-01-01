@@ -10,7 +10,6 @@ import LoomUI
 
 public class ChatMediaMusicLayoutParameters : ChatMediaLayoutParameters {
     public let file: TelegramMediaFile
-    public var resource: TelegramMediaResource { file.resource }
     public let title:String?
     public let performer:String?
     public let isWebpage: Bool

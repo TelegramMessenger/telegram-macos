@@ -362,9 +362,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     }
 
     private func highlight(at time: TimeInterval, for source: ChatMediaLayoutParameters) -> TranscriptHighlight? {
-        let data = (source as? ChatMediaVoiceLayoutParameters)?.transcribeData
-            ?? (source as? ChatCompactAttachmentParameters)?.voice?.transcription
-        guard let data, data.text != nil, !data.timedWords.isEmpty else { return nil }
+        guard let data = (source as? ChatCompactAttachmentParameters)?.voice?.transcription, data.text != nil, !data.timedWords.isEmpty else { return nil }
         let next = data.timedWords.first { $0.end > time }
         player?.add(listener: self, progressFrom: next.map { $0.start > time ? $0.start : $0.end } ?? .infinity)
         guard let highlight = Self.highlight(at: time, in: data, replacing: transcriptHighlight) else { return nil }
@@ -495,7 +493,6 @@ final class ChatLoomDrawnAudioLive: APDelegate {
                !data.isPending, let text = data.text, text.lineCount > 3 {
                 return item.chatInteraction.transcribeAudio(entry.message, .fold)
             }
-            (entry.parameters as? ChatMediaVoiceLayoutParameters)?.transcribe()
             (entry.parameters as? ChatCompactAttachmentParameters)?.voice?.transcribe()
             (entry.parameters as? ChatMediaVideoMessageLayoutParameters)?.transcribe()
         case "finder":

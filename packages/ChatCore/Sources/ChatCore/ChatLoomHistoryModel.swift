@@ -161,8 +161,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: LoomView?
     private let initialViewportFrame: NSRect
-    public var onFrameSize: ((NSSize) -> Void)?
-    public var onWindowChange: ((PlatformWindow?) -> Void)?
     private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
 
@@ -205,9 +203,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         view.onWindowWillChange = { [weak self] _ in
             self?.surface?.surfaceHistoryDetached()
         }
-        view.onWindowChange = { [weak self, weak view] event in
+        view.onWindowChange = { [weak self] event in
             guard let self, case .attachment = event else { return }
-            self.onWindowChange?(view?.hostWindow)
             self.containerDidMoveToWindow()
         }
         view.onLiveResize = { [weak self] event in
@@ -225,10 +222,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
                 }
             }
         }
-        view.onFrameSizeChange = { [weak self] previous, current in
-            guard let self else { return }
-            self.frameDidChange(from: previous)
-            self.onFrameSize?(current)
+        view.onFrameSizeChange = { [weak self] previous, _ in
+            self?.frameDidChange(from: previous)
         }
         view.hostedAccessibilityList = LoomHostedAccessibilityList(
             isEnabled: { Platform.accessibilityTreeEnabled },
@@ -317,7 +312,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public var onEmpty: ((_ empty: Bool, _ animated: Bool) -> Void)?
     public var emptyChecker: (([HostedRowItem]) -> Bool)?
     public weak var delegate: ChatHistoryGroupResolver?
-    public var onScroll: (() -> Void)?
     public var instantRowGeometry = false
 
     public convenience init() {
@@ -480,8 +474,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         return rows(in: rect)
     }
 
-    public func rowOwnerVisibleRows() -> NSRange { visibleRows() }
-
     public func visibleItems() -> [(HostedRowItem, CGFloat, CGFloat)] {
         let visible = visibleRows(), offset = documentOffset.y
         return (visible.min ..< visible.max).map { index in
@@ -540,8 +532,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    public func enumerateVisibleItems(inset: CGFloat = 0, with callback: (HostedRowItem) -> Bool) {
-        let visible = visibleRows(inset)
+    public func enumerateVisibleItems(with callback: (HostedRowItem) -> Bool) {
+        let visible = visibleRows()
         for item in list[visible.min ..< visible.max] where !callback(item) { break }
     }
 
@@ -599,7 +591,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     private func clipDidChange(updateSurface: Bool = true) {
         publishViewportChange()
-        onScroll?()
         if updateSurface {
             scrollCrossing = nil
             surface?.surfaceDidChange()

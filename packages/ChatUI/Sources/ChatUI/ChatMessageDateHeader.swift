@@ -37,7 +37,7 @@ extension ChatLoomHistoryDateItem {
         default: mode = "other"
         }
         let action = chatDatePillDocument.value("activate", [.record(["direct": .bool(jumpDirectly), "mode": .string(mode),
-                                                                       "log": .bool(interaction.isLogInteraction), "search": .bool(interaction.isGlobalSearchMessage)])], slot: "output")?.asString
+                                                                       "log": .bool(interaction.isLogInteraction)])], slot: "output")?.asString
             ?? (jumpDirectly ? "direct" : "jump")
         if action == "direct" {
             beforeCalendarOrDirectJump()
@@ -53,7 +53,7 @@ extension ChatLoomHistoryDateItem {
     }
 
     var messageCountLocation: SearchMessagesLocation? {
-        guard let interaction = chatInteraction, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage,
+        guard let interaction = chatInteraction, !interaction.isLogInteraction,
               interaction.peerId.namespace != Namespaces.Peer.SecretChat, interaction.hiddenChatsFloor == nil,
               interaction.mode == .history || interaction.mode.threadMode != nil,
               let range = chatDateMessageRange(timestamp: timestamp, timeDifference: interaction.interactionContext.timeDifference) else {

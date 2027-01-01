@@ -236,7 +236,7 @@ struct ChatLoomDrawnAudio {
         guard let parameters = source as? ChatMediaVoiceLayoutParameters else { return false }
         let duration = parameters.durationLabel(width: max(1, size.width - Self.leftInset))
         return addVoice(scale: item.presentation.scaleFactor, presentation: parameters.presentation, waveform: parameters.waveform,
-                        waveformWidth: parameters.waveformWidth, duration: duration, transcription: parameters.transcribeData,
+                        waveformWidth: parameters.waveformWidth, duration: duration, transcription: nil,
                         size: size, message: message)
     }
 

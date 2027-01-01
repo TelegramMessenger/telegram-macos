@@ -8,7 +8,6 @@ test "Calendar availability respects thread, history and read-only surfaces" {
     expect(dateAction(["direct": true, "mode": "history"]) == "direct")
     expect(dateAction(["direct": false, "mode": "thread"]) == "calendar")
     expect(dateAction(["direct": false, "mode": "history", "log": true]) == "jump")
-    expect(dateAction(["direct": false, "mode": "history", "search": true]) == "jump")
     expect(dateAction(["direct": false, "mode": "other"]) == "jump")
 }
 

@@ -27,17 +27,11 @@ public final class MessageReadMetricsManager {
         public let itemHeight: CGFloat
         public let visibleRect: NSRect
         public let viewportHeight: CGFloat
-        let visibleRanges: [Range<CGFloat>]?
         public init(messageId: EngineMessage.Id, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat) {
-            self.init(messageId: messageId, itemHeight: itemHeight, visibleRect: visibleRect, viewportHeight: viewportHeight, visibleRanges: nil)
-        }
-
-        init(messageId: EngineMessage.Id, itemHeight: CGFloat, visibleRect: NSRect, viewportHeight: CGFloat, visibleRanges: [Range<CGFloat>]?) {
             self.messageId = messageId
             self.itemHeight = itemHeight
             self.visibleRect = visibleRect
             self.viewportHeight = viewportHeight
-            self.visibleRanges = visibleRanges
         }
     }
 
@@ -52,7 +46,6 @@ public final class MessageReadMetricsManager {
         public var viewportHeight: CGFloat
         public var seenTop: CGFloat
         public var seenBottom: CGFloat
-        var seenRanges: [Range<CGFloat>]?
         let attribution: EngineFeedAttribution?
         public var confirmed: Bool
         public var startGraceTimer: SwiftSignalKit.Timer?
@@ -105,17 +98,6 @@ public final class MessageReadMetricsManager {
                 }
                 state.seenTop = min(state.seenTop, info.visibleRect.minY)
                 state.seenBottom = max(state.seenBottom, info.visibleRect.maxY)
-                if let visibleRanges = info.visibleRanges {
-                    var merged: [Range<CGFloat>] = []
-                    for range in ((state.seenRanges ?? []) + visibleRanges).sorted(by: { $0.lowerBound < $1.lowerBound }) {
-                        if let last = merged.last, last.upperBound >= range.lowerBound {
-                            merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
-                        } else {
-                            merged.append(range)
-                        }
-                    }
-                    state.seenRanges = merged
-                }
                 trackingStates[info.messageId] = state
             } else {
                 beginTracking(info, attribution: attribution)
@@ -193,7 +175,6 @@ public final class MessageReadMetricsManager {
             viewportHeight: info.viewportHeight,
             seenTop: info.visibleRect.minY,
             seenBottom: info.visibleRect.maxY,
-            seenRanges: info.visibleRanges,
             attribution: attribution,
             confirmed: false,
             startGraceTimer: nil,
@@ -249,7 +230,7 @@ public final class MessageReadMetricsManager {
                 let heightToViewportRatio = state.viewportHeight > 0 ? Double(state.postHeight) / Double(state.viewportHeight) : 0
                 let seenRangeRatio: Double
                 if state.postHeight > 0 {
-                    let seenHeight = state.seenRanges?.reduce(CGFloat.zero) { $0 + ($1.upperBound - $1.lowerBound) } ?? (state.seenBottom - state.seenTop)
+                    let seenHeight = state.seenBottom - state.seenTop
                     seenRangeRatio = min(max(Double(seenHeight / state.postHeight), 0), 1)
                 } else {
                     seenRangeRatio = 0

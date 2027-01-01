@@ -208,7 +208,7 @@ extension ChatLoomDrawnWebpageMedia {
             return .music(file, parameters)
         }
         if type == .voice {
-            guard let parameters = layout.parameters as? ChatMediaVoiceLayoutParameters, parameters.transcribeData == nil else { return nil }
+            guard let parameters = layout.parameters as? ChatMediaVoiceLayoutParameters else { return nil }
             return .voice(file, parameters)
         }
         if file.isVideo || file.isAnimated, type != .sticker, isSpoiler(layout) || layout.parent.containsSecretMedia {

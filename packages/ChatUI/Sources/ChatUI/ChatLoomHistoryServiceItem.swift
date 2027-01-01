@@ -276,7 +276,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
                 return info.flags.contains(.messagesShouldHaveProfiles)
             }
         }
-        return interaction.isGlobalSearchMessage
+        return false
     }
 
     private static func shape(_ text: ChatTextSpans, width: CGFloat) -> LoomCoreTextLayout? {

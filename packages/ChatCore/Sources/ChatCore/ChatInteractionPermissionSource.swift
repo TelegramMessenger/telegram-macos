@@ -9,7 +9,4 @@ extension ChatInteraction: MessagePermissionSource {
     public var permissionCachedData: EngineCachedPeerData? {
         return self.presentation.cachedData
     }
-    public var permissionContext: any AccountContextProtocol {
-        return self.context
-    }
 }
