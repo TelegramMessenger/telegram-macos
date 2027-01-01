@@ -95,7 +95,7 @@ final class WalletCollectablesStage {
         let answer = tutorialAnswer(offered: nil)
         tutorial.updateVisibility(answer?["visible"]?.isTruthy == true)
         guard let id = answer?["gift"]?.asString, let gift = collectibles[id], let card, let grid = gridView,
-              let spot = card.spreadSticker(excluding: id, aim: nil, scale: 1) else { return }
+              let spot = card.spreadSticker(excluding: id) else { return }
         tutorial.start(card: card, grid: grid, gift: gift, spot: spot, canStart: { [weak self] in
             self?.tutorialAnswer(offered: id)?["holds"]?.isTruthy == true
         })
@@ -275,7 +275,7 @@ final class WalletCollectablesStage {
     func placeFromDetails(_ id: String, color: Bool, source: any LoomPageView, sourceRect: CGRect) -> Bool {
         guard !sourceRect.isEmpty, placements.count < WalletCollectablesStage.limit, canPlace(id, color: color),
               let gift = collectibles[id], let window = card?.view?.hostWindow, source.window === window,
-              let spot = card?.spreadSticker(excluding: id, aim: nil, scale: 1), let overlay = prepareOverlay(window) else { return false }
+              let spot = card?.spreadSticker(excluding: id), let overlay = prepareOverlay(window) else { return false }
         let frame = overlay.view.convert(sourceRect, from: source)
         let origin = WalletStickerPose(x: frame.midX, y: frame.midY, side: frame.width, border: 0)
         place(gift, from: origin.loomValue, spot: spot, angle: 0, cause: "added", style: color ? WalletCollectibleArtworks.shared.current(id).style : nil)
@@ -314,7 +314,7 @@ final class WalletCollectablesStage {
             commit()
             sync()
         } else {
-            guard let gift = collectibles[id], let grid = gridView, grid.coordinateView?.window === window, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay), let spot = card.spreadSticker(excluding: id, aim: nil, scale: 1) else {
+            guard let gift = collectibles[id], let grid = gridView, grid.coordinateView?.window === window, let overlay = prepareOverlay(window), let cell = tileRect(id, in: overlay), let spot = card.spreadSticker(excluding: id) else {
                 WalletCollectablesStage.haptic()
                 return
             }

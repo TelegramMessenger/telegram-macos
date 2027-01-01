@@ -23,7 +23,6 @@ final class WalletStickerTutorial {
     private weak var grid: WalletCollectablesGrid?
     private var offer: Offer?
     private var sticker: WalletContext.CardSticker?
-    private var visible = false
     private var shown = false
     private var tip: LoomApplicationPage?
     private var tipGeometry: [Value] = []
@@ -37,7 +36,6 @@ final class WalletStickerTutorial {
     }
 
     func updateVisibility(_ visible: Bool) {
-        self.visible = visible
         if !visible, offer == nil { end() }
     }
 

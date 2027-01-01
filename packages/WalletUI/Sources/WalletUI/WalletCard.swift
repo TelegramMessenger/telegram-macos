@@ -289,9 +289,9 @@ final class WalletCardSession {
         return view.value(of: "takesStickers")?.isTruthy == true
     }
 
-    func spreadSticker(excluding id: String, aim: CGPoint?, scale: CGFloat) -> StickerSpot? {
+    func spreadSticker(excluding id: String) -> StickerSpot? {
         guard let view, view.frame.width > 0 else { return nil }
-        send("spreadSticker", [.string(id), aim.map { .list([.double(Double($0.x)), .double(Double($0.y))]) } ?? .null, .double(Double(scale)), .int(Int.random(in: 0 ..< 1 << 40))])
+        send("spreadSticker", [.string(id), .null, .double(1), .int(Int.random(in: 0 ..< 1 << 40))])
         guard case let .list(spot)? = view.value(of: "stickerSpot"), spot.count == 3, let x = spot[0].asDouble, let y = spot[1].asDouble, let s = spot[2].asDouble else { return nil }
         return StickerSpot(center: CGPoint(x: x, y: y), scale: CGFloat(s))
     }
