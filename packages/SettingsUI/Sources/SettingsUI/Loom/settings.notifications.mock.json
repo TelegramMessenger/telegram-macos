@@ -1,6 +1,8 @@
 {
   "state": {"prefs": {"loaded": true, "exceptions": [], "authorization": "authorized", "accountCount": 1, "allAccounts": true, "privateChatsEnabled": true, "groupChatsEnabled": true, "channelsEnabled": false, "storiesMute": "default", "reactionMessages": "contacts", "enabled": true, "previews": true, "tone": "default", "file": null, "attention": false, "showNotificationsOutOfFocus": true, "session": null, "inAppSounds": true, "badge": true, "unreadTags": ["group"], "unreadCountCategory": "chats", "contactsJoined": true}},
   "scenarios": {
+    "acceptLater": {"libraries": {"ui.confirm": {"value": true, "delayMs": 1000}}},
+    "cancelChange": {"libraries": {"ui.confirm": {"value": false}}},
     "reactionsForEveryone": {"libraries": {"store.watch": "everyone"}},
     "denied": {"state": {"prefs": {"loaded": true, "exceptions": [
       {"kind": "user", "mute": "muted", "sound": "default", "storyMute": "default", "storyHideSender": "default"},

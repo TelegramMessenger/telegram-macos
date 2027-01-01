@@ -88,6 +88,36 @@ test "bottom rows reach the same calls" {
     handle("resetConfirmed")
     expectCall("notifications.resetAll", count: 1)
 }
+test "a category change waits for confirmation of the new exception count" {
+    scenario("acceptLater")
+    set(prefs: [...prefs, "exceptions": [["kind": "user", "mute": "muted", "sound": "default"]]])
+    handle("categoryToggle", args: ["privateChats"])
+    set(prefs: [...prefs, "exceptions": prefs.exceptions + [["kind": "user", "mute": "unmuted", "sound": "default"]]])
+    advance(1000)
+    expectCall("notifications.toggleCategory", count: 0)
+    expectCall("ui.confirm", args: [l10n("NotificationSettings.ExceptionsTitle"), l10n("NotificationSettings.ManyUnaffected", 2), l10n("Alert.OK")], count: 1)
+    advance(1000)
+    expectCall("notifications.toggleCategory", args: ["privateChats"], count: 1)
+}
+
+test "confirming after the last exception disappears still switches the category" {
+    scenario("acceptLater")
+    set(prefs: [...prefs, "exceptions": [["kind": "user", "mute": "muted", "sound": "default"]]])
+    handle("categoryToggle", args: ["privateChats"])
+    set(prefs: [...prefs, "exceptions": []])
+    advance(1000)
+    expectCall("ui.confirm", count: 1)
+    expectCall("notifications.toggleCategory", args: ["privateChats"], count: 1)
+}
+
+test "cancelling the exception warning leaves the category alone" {
+    scenario("cancelChange")
+    set(prefs: [...prefs, "exceptions": [["kind": "user", "mute": "muted", "sound": "default"]]])
+    handle("categoryToggle", args: ["privateChats"])
+    expectCall("ui.confirm", count: 1)
+    expectCall("notifications.toggleCategory", count: 0)
+}
+
 test "notification reset asks again for a newly received exception" {
     set(prefs: [...prefs, "exceptions": []])
     handle("open", args: ["reset"])

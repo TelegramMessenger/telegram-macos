@@ -75,6 +75,8 @@ func categoryDetail(id, count, value) {
     return l10n("NotificationSettings.CategorySummary", value, l10nPlural("StorageUsage.KeepMedia.Exceptions", count))
 }
 
+func categoryExceptions(id) = id == "stories" ? storyExceptions() : exceptionCount(id)
+
 on categoryToggle(id) {
     if id == "reactions" {
         if categoryOn(id) {
@@ -83,11 +85,16 @@ on categoryToggle(id) {
         }
         notifications.setReactions(categoryOn(id) ? "nobody" : previousReactionAudience)
     } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
-        let count = id == "stories" ? storyExceptions() : exceptionCount(id)
+        let count = categoryExceptions(id)
         let previous = categoryOn(id)
         if count > 0 {
             let confirmed = await ui.confirm(l10n("NotificationSettings.ExceptionsTitle"), l10n(count == 1 ? "NotificationSettings.OneUnaffected" : "NotificationSettings.ManyUnaffected", count), l10n("Alert.OK"))
             if !confirmed || previous != categoryOn(id) { return }
+            let current = categoryExceptions(id)
+            if current != count {
+                emit("categoryToggle", id)
+                return
+            }
         }
         notifications.toggleCategory(id)
     }
