@@ -1,0 +1,17 @@
+func waveFrame(t, reach, feather, band) {
+    let u = 1 - (1 - t) * (1 - t)
+    let radius = max(0.01, (reach + feather) * u)
+    let peak = max(0.01, radius - feather / 2)
+    return ["edge": [0, max(0, radius - feather), radius], "ring": [max(0, peak - band), peak, peak + band], "glow": sin(3.141592653589793 * min(1, u * 1.15))]
+}
+
+func wavePlan(center, size, duration) {
+    let dx = max(center[0], size[0] - center[0])
+    let dy = max(center[1], size[1] - center[1])
+    let frames = map(range(31), i => waveFrame(i / 30, sqrt(dx * dx + dy * dy), 70, 12))
+    let edge = last(last(frames).edge)
+    let ring = last(last(frames).ring)
+    return ["duration": duration, "start": [center[0] / size[0], center[1] / size[1]],
+        "edgeEnd": [(center[0] + edge) / size[0], (center[1] + edge) / size[1]], "ringEnd": [(center[0] + ring) / size[0], (center[1] + ring) / size[1]],
+        "edge": map(frames, f => map(f.edge, r => r / edge)), "ring": map(frames, f => map(f.ring, r => r / ring)), "glow": map(frames, f => f.glow)]
+}
