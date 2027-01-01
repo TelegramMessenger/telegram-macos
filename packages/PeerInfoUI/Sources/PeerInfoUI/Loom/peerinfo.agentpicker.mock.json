@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "silentSave": {"libraries": {"agents.configure": {"value": null, "delayMs": 45000}}, "state": {"picker": {"active": true, "ready": true, "models": [{"id": "gpt-5", "name": "GPT-5"}, {"id": "mini", "name": "Mini"}, {"id": "claude-sonnet", "name": "Claude Sonnet"}], "loading": false, "configuration": {"modelId": "claude-sonnet", "effortSupported": false}, "draft": {"kind": "model", "id": "gpt-5"}}}},
     "lastPage": {
       "state": {
         "picker": {
