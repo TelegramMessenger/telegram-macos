@@ -72,7 +72,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
 
     weak var window: CallWindow?
     private weak var originView: LoomView?
-    private var cancelFrameObserver = {}
     private let avatars: any LoomPeerAvatarSource
     private let imageSource: GroupCallImageSource
     private let displayAwake = PlatformDisplayAwake(reason: "Group Call")
@@ -106,7 +105,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         self.avatars = LoomPeerAvatars.make(account: data.call.account, fallback: images)
         self.imageSource = GroupCallImageSource(avatars: avatars, context: context)
         super.init(data.call)
-        size = window.frame.size
     }
 
     func makeScreen() -> LoomScreenController? {
@@ -131,7 +129,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         screen.onPublish = { [weak self] in self?.publish($0) }
         screen.onStateUpdate = { [weak self] in self?.updateControlsAfterLayout() }
         screen.insets = NSEdgeInsets()
-        screen._frameRect = CGRect(origin: .zero, size: size)
+        screen._frameRect = CGRect(origin: .zero, size: window?.frame.size ?? .zero)
         screen.loadViewIfNeeded()
         if let view = screen.loomView { attach(view) }
     }
@@ -315,7 +313,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         if pushToTalkIsActive { data.call.setIsMuted(action: .muted(isPushToTalkActive: false)) }
         displayAwake.hold(false)
         window?.removeAllHandlers(for: self)
-        cancelFrameObserver()
     }
 
     private func setupCaptions() {
@@ -424,10 +421,6 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     private func setupWindowHandlers() {
-        if let originView {
-            cancelFrameObserver = Hosts.current.observeFrame(of: originView) { [weak self] in if let self, let view = self.originView { resize(view.frame.size) } }
-            resize(originView.frame.size)
-        }
         guard let window = resolvedWindow() else { return }
 
         let onPointer: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in

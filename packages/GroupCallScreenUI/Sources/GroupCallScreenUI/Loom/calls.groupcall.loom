@@ -1,8 +1,6 @@
 title "Call.GroupCall"
 meta analytics = "group_call.active"
 meta ready = "data"
-meta widthState = "width"
-meta heightState = "height"
 meta background = "clear"
 meta containerCornerRadius = 0
 meta keepsTimers = true
@@ -35,8 +33,12 @@ state attempt = 0
 state removingPeer = ""
 state menuMember = nil
 state participantsScroll = nil
-state width = 380
-state height = 600
+state windowGeometry = nil
+func windowWidth() = floor(windowGeometry.width ?? 380)
+func windowHeight() = floor(windowGeometry.height ?? 600)
+func callWidth() = windowGeometry.width * 1.0
+func callHeight() = windowGeometry.height * 1.0
+func validWindowGeometry(g) = g != nil && g.width > 0 && g.height > 0
 state call = nil from calls.room(8)
 state levels = nil from calls.levels()
 state connection = nil from calls.connection()
@@ -268,21 +270,21 @@ func callStatus() =
     data.participantCount == nil ? l10n("VoiceChat.Status.Loading") :
     data.participantCount == 0 ? l10n("VoiceChat.Status.Stream") :
     counts.grouped(l10nPlural(data.isStream ? "VoiceChat.Status.Viewers" : "VoiceChat.Status.Members", data.participantCount), data.participantCount)
-func isFullScreenView() = data.isStream || data.isFullScreen || width >= 500
+func isFullScreenView() = data.isStream || data.isFullScreen || windowWidth() >= 500
 func showHidePeersButton() = data.mode == "video" && data.hasActiveVideos && isFullScreenView() && !data.isStream
-func isControlsFullscreen() = (data.isFullScreen || width >= 500) && data.hasMainVideo
+func isControlsFullscreen() = (data.isFullScreen || windowWidth() >= 500) && data.hasMainVideo
 func playerControlsCanAutoHide() = data.hasMainVideo && data.networkState != "connecting" && !data.messageInputOpen
 func playerControlsHidden() = controlsHidden && playerControlsCanAutoHide()
 func controlsAutoHidden() = playerControlsHidden() && isFullScreenView() && data.controlsTooltip == ""
 func hasVideoButtons() = data.mode == "video" && !data.isStream
-func participantWidth() = min(width - 40, 600)
+func participantWidth() = min(windowWidth() - 40, 600)
 func participantBottom() = 126
-func narrowParticipantBottom(captionsVisible) = captionsVisible ? max(participantBottom(), height - captionExclusionTop()) : participantBottom()
+func narrowParticipantBottom(captionsVisible) = captionsVisible ? max(participantBottom(), windowHeight() - captionExclusionTop()) : participantBottom()
 func participantRowsHeight() = (data.hasVerticalPeers ? sum(data.members, p => p.isVertical ? 120 : 48) : count(data.members) * 48) + (canInvite(data) ? (data.isConference ? 84 : 42) : 0)
-func scrollsNarrowVideo() = hasMultipleUnpinnedVideos(data) && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= height - (data.isConference ? 220 : 180)
+func scrollsNarrowVideo() = hasMultipleUnpinnedVideos(data) && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= windowHeight() - (data.isConference ? 220 : 180)
 func fullWidthVideo() = isFullScreenView() && data.hasMainVideo && !isScheduled()
 func captionTop() = fullWidthVideo() && data.tooltipSpeaker != nil ? 114 : 66
-func captionBottom() = min(height - (fullWidthVideo() ? 135 : 110), data.controlsTooltip != "" && tooltipBox != nil ? tooltipBox.rootY - 10 : height)
+func captionBottom() = min(windowHeight() - (fullWidthVideo() ? 135 : 110), data.controlsTooltip != "" && tooltipBox != nil ? tooltipBox.rootY - 10 : windowHeight())
 func captionMaximumHeight() = 72
 func captionFace() = ["size": 15, "weight": "medium"]
 func captionWrapped(line, w) = filter(text.lines(line, captionFace(), w), l => l.ink != nil)
@@ -346,7 +348,7 @@ func stagedIndex(tiles, videos) = count(tiles) == 0 ? nil : count(videos) == 1 ?
     : any(tiles, t => t.pinMode != nil) ? findIndex(tiles, t => t.pinMode != nil) : nil
 
 func presentCall(now) {
-    let fullscreen = call.width >= 500
+    let fullscreen = callWidth() >= 500
     let hidden = peersHidden || call.isStream
     let staged = dominantVideo(call, pin)
     let members = callRoster(call, staged, fullscreen, shownHands, draggedVolume)
@@ -354,7 +356,7 @@ func presentCall(now) {
     let presenters = videoMembers(call, members, "main")
     let mainVideos = filter(call.activeVideos, v => v.mode == "main")
     let tiles = callTiles(call, members, staged)
-    let layout = tileLayout(count(tiles), call.width, call.height,
+    let layout = tileLayout(count(tiles), callWidth(), callHeight(),
         ["fullscreen": fullscreen, "stream": call.isStream, "hideParticipants": hidden, "conference": call.isConference],
         stagedIndex(tiles, mainVideos))
     let speaker = count(call.activeVideos) > 0 && fullscreen && peersHidden ? outsideSpeaker(call, members, staged, data.tooltipSpeaker) : nil
@@ -398,7 +400,7 @@ func tracksScheduledStart() = data.ready && !call.canManageCall && startHeld != 
 func holdsScheduledStart() = tracksScheduledStart() && callJustStarted() && call.networkState == "connecting"
 
 func refreshCall() {
-    if call != nil {
+    if call != nil && validWindowGeometry(windowGeometry) {
         let held = holdsScheduledStart()
         if tracksScheduledStart() { startHeld = callJustStarted() ? (held ? true : nil) : false }
         if !held {
@@ -412,7 +414,8 @@ func refreshCall() {
                 presentCall(now)
             }
             pin = restoredPin(pin, dominant, now)
-            ui.publish(["requestVideo", videoRequests(call.width, call.height,
+            if !before.ready && levels != nil { applyLevels() }
+            ui.publish(["requestVideo", videoRequests(callWidth(), callHeight(),
                 ["fullscreen": data.isFullScreen, "stream": call.isStream, "hideParticipants": data.hideParticipants, "conference": call.isConference],
                 data.isFullScreen, videoRequesters(call), dominant.endpoint ?? pin.permanent ?? pin.focused.id, call.isStream)])
             ui.publish(["updateSharing", call.hasScreencast, call.hasVideo,
@@ -525,6 +528,14 @@ func playConnectionSounds() {
     }
 }
 
+func applyLevels() {
+    data = mergeRecord(data, [
+        "myAudioLevel": levels.own,
+        "memberLevels": levels.peers,
+        "tooltipSpeaker": data.tooltipSpeaker == nil ? nil : mergeRecord(data.tooltipSpeaker, ["audioLevel": levels.peers[data.tooltipSpeaker.peerId]]),
+    ])
+}
+
 on change(name) {
     if name == "connection" { playConnectionSounds() }
     if name == "call" && call.windowShown == false {
@@ -532,13 +543,7 @@ on change(name) {
         controlsIdleTimer = nil
     }
     if name == "call" { refreshCall() }
-    if name == "levels" && data.ready {
-        data = mergeRecord(data, [
-            "myAudioLevel": levels.own,
-            "memberLevels": levels.peers,
-            "tooltipSpeaker": data.tooltipSpeaker == nil ? nil : mergeRecord(data.tooltipSpeaker, ["audioLevel": levels.peers[data.tooltipSpeaker.peerId]]),
-        ])
-    }
+    if name == "levels" && data.ready { applyLevels() }
     if name == "clock" && data.ready { data.clock = callClock(data, clock) }
     if name == "handClock" && call != nil && count(handsShownLongEnough(raisedHands, app.now())) > 0 { trackRaisedHands() }
 }
@@ -1056,7 +1061,7 @@ component TitleBar() {
     let showHide = showHidePeersButton()
     let buttonCount = showHide ? 3 : 2
     let titleReserve = 125 + 41 * buttonCount
-    let titleWidth = max(0, width - titleReserve - (data.isRecording ? 48 : 0))
+    let titleWidth = max(0, windowWidth() - titleReserve - (data.isRecording ? 48 : 0))
     ZStack(alignment: .center) {
         VStack(spacing: 0, alignment: .center) {
             VStack(spacing: 0, alignment: .center) {
@@ -1084,7 +1089,7 @@ component TitleBar() {
                         Label(speaking, role: "text", tone: "positive").lineLimit(1).frame(maxWidth: 200).offset(x: -2).id("title-speaking-names")
                     }
                 } else {
-                    Label(callStatus(), role: "secondary").lineLimit(1).counter(count: isScheduled() ? "0" : counts.grouped(str(data.participantCount ?? 0), data.participantCount ?? 0)).frame(maxWidth: width - 140).id("call-status")
+                    Label(callStatus(), role: "secondary").lineLimit(1).counter(count: isScheduled() ? "0" : counts.grouped(str(data.participantCount ?? 0), data.participantCount ?? 0)).frame(maxWidth: windowWidth() - 140).id("call-status")
                 }
             }.frame(height: 27).justify(.start)
         }.frame(height: 54).fillWidth()
@@ -1203,7 +1208,7 @@ component SpeakingTooltip() {
 component ScheduleView() {
     let remaining = scheduleRemaining(data)
     CallSchedule(title: l10n(remaining < 0 ? "VoiceChat.Scheduled.HeaderLate" : "VoiceChat.Scheduled.Header"), timer: timerText(remaining), date: scheduleDateText(data), width: participantWidth())
-        .frame(width: participantWidth(), height: max(0, height - 54 - participantBottom()), alignment: .center).id("schedule-view")
+        .frame(width: participantWidth(), height: max(0, windowHeight() - 54 - participantBottom()), alignment: .center).id("schedule-view")
 }
 
 func streamErrorText(peer) = peer.isCreator ? markdown.plain(l10n("VoiceChat.RTMP.Error"))
@@ -1213,7 +1218,7 @@ component NoStreamView() {
     let errorText = streamErrorText(data.streamPeer)
     ZStack(alignment: .top) {
         let didTimeOut = streamTimedOut(data) && errorText != ""
-        let centerY = round(height / 2)
+        let centerY = round(windowHeight() / 2)
         CallProgress(tone: "onColor").frame(width: 30, height: 30)
             .margin(top: centerY - (didTimeOut ? 34 : 15)).animation(duration: 0.2, curve: "easeOut").id("no-stream-spinner")
         if errorText != "" {
@@ -1742,7 +1747,7 @@ component MessagesList(maxHeight) {
 func messageOverlayBackdropName() = l10n("VoiceOver.Common.Close")
 
 component SendMessageOverlay(sidebar = false) {
-    let leading = round((width - 350) / 2) - (sidebar ? 100 : 0)
+    let leading = round((windowWidth() - 350) / 2) - (sidebar ? 100 : 0)
     let bottom = isFullScreenView() && data.hasMainVideo ? 129 : 104
     ZStack(alignment: .bottomLeading) {
         CallBackdrop(kind: "scrim").fillWidth().fillHeight()
@@ -1796,7 +1801,7 @@ ZStack(alignment: .topLeading) {
         let fs = isFullScreenView()
         let fullscreenVideo = fullWidthVideo()
         let showSidebar = fullscreenVideo && !data.hideParticipants && !data.isStream
-        let controlsViewportWidth = width - (showSidebar ? 200 : 0)
+        let controlsViewportWidth = windowWidth() - (showSidebar ? 200 : 0)
         let captionRight = controlsViewportWidth - (showSidebar ? 17 : 18)
         let caption = captionText() != "" && !data.messageInputOpen && !data.showConferenceKey
             ? captionLayout(captionText(), captionRight - 18, captionBottom() - captionTop())
@@ -1831,13 +1836,13 @@ ZStack(alignment: .topLeading) {
                                     }
                                 }.frame(height: 36).fillWidth()
                             }
-                            ParticipantsList(viewportHeight: height - (data.isConference ? 95 : 59)).grow()
+                            ParticipantsList(viewportHeight: windowHeight() - (data.isConference ? 95 : 59)).grow()
                         }.frame(width: 200).fillHeight()
                     }
                 }.padding(leading: 5, trailing: 5, bottom: 5).fillWidth().grow()
             } else if !data.isStream {
                 let listBottom = narrowParticipantBottom(caption != nil)
-                let viewportHeight = max(0, height - 54 - listBottom - (data.isConference ? 40 : 0))
+                let viewportHeight = max(0, windowHeight() - 54 - listBottom - (data.isConference ? 40 : 0))
                 VStack(spacing: 0, alignment: .center) {
                     if data.isConference {
                         Spacer().frame(height: 40)
@@ -1870,7 +1875,7 @@ ZStack(alignment: .topLeading) {
         }
 
         let overlayBottom = fs && playerControlsHidden() ? 20 : (fullscreenVideo ? 135 : 110)
-        let messageBottom = caption != nil ? min(height - overlayBottom, captionExclusionTop()) : height - overlayBottom
+        let messageBottom = caption != nil ? min(windowHeight() - overlayBottom, captionExclusionTop()) : windowHeight() - overlayBottom
         let messageMaximumHeight = caption != nil ? max(0, min(overlayBottom + 35, messageBottom - 54)) : overlayBottom + 35
         ZStack(alignment: .bottom) {
             for flight in loadingFlights key flight.id {
@@ -1887,7 +1892,7 @@ ZStack(alignment: .topLeading) {
             }
             VStack(spacing: 0, alignment: .center) {
                 MessagesList(maxHeight: messageMaximumHeight)
-            }.fillWidth().margin(bottom: height - messageBottom)
+            }.fillWidth().margin(bottom: windowHeight() - messageBottom)
             ControlsBar(viewportWidth: controlsViewportWidth)
         }.frame(width: controlsViewportWidth).fillHeight()
 
@@ -1899,4 +1904,14 @@ ZStack(alignment: .topLeading) {
             ConferenceKeyOverlay()
         }
     }
-}.fillWidth().fillHeight()
+}.fillWidth().fillHeight().geometry($windowGeometry)
+    // The geometry event supplies the first size; later changes compare the complete pair.
+    .onChange { if !data.ready && validWindowGeometry(newValue) { refreshCall() } }
+    .onChange(of: windowGeometry) {
+        if !validWindowGeometry(newValue) {
+            // A zero-size host used to keep the last valid pair. Restore this same slot.
+            if validWindowGeometry(oldValue) { windowGeometry = oldValue }
+        } else if validWindowGeometry(oldValue) && (newValue.width != oldValue.width || newValue.height != oldValue.height) {
+            refreshCall()
+        }
+    }

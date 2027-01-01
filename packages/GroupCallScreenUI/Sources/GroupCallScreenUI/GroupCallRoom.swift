@@ -35,7 +35,6 @@ public class GroupCallRoom: LoomPageBackend {
     private(set) var newestMessages = 0
     private(set) var isStopped = false
     private var isStarted = false
-    var size = CGSize()
 
     private let openedAt = Date().timeIntervalSince1970
     private let messages = ValuePromise<[GroupCallMessagesContext.Message]>([], ignoreRepeated: true)
@@ -363,8 +362,6 @@ public class GroupCallRoom: LoomPageBackend {
         let configuration = session.configuration
         var record = facts.record
         for (key, value) in hostRecord { record[key] = value }
-        record["width"] = .double(Double(size.width))
-        record["height"] = .double(Double(size.height))
         record["hasChat"] = .bool(session.peerId != nil)
         record["callStartedAt"] = .double(openedAt)
         record["videoLimit"] = .int((configuration.data?["groupcall_video_participants_max"] as? Double).flatMap(Int.init(exactly:)) ?? 30)
@@ -375,12 +372,6 @@ public class GroupCallRoom: LoomPageBackend {
         guard value != published else { return }
         published = value
         subscribers.values.forEach { $0(value) }
-    }
-
-    func resize(_ size: CGSize) {
-        guard size.width > 0, size.height > 0, size != self.size else { return }
-        self.size = size
-        publish()
     }
 }
 

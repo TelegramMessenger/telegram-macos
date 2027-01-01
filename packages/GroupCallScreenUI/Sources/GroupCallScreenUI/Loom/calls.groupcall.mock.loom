@@ -2,7 +2,7 @@ scenario "default" {
     theme("dark")
     width(380)
     height(600)
-    state(width: 380, height: 600, data: [
+    state(data: [
         "ready": true,
         "title": "Design Sync",
         "participantCount": 2,
@@ -63,7 +63,7 @@ scenario "connection-publication" {
     library("calls.room", [
         "publish": [
             ["delayMs": 10, "value": [
-        "width": 380, "height": 600, "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connecting", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
         "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
@@ -76,7 +76,7 @@ scenario "connection-publication" {
         "invited": [], "activeVideos": [], "messages": [], "captions": [],
     ]],
             ["delayMs": 25, "value": [
-        "width": 380, "height": 600, "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
         "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
@@ -95,7 +95,27 @@ scenario "connection-publication" {
 scenario "live-facts" {
     state(data: ["ready": false])
     library("calls.room", ["value": [
-        "width": 380, "height": 600, "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
+        "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
+        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
+        "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
+        "participants": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1101, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+            ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1100, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+        ],
+        "invited": [], "activeVideos": [], "messages": [], "captions": [],
+    ]])
+    library("calls.levels", ["value": ["own": 0.4, "peers": ["100": 0.4, "101": 0.2]]])
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "live-facts-wide" {
+    width(720)
+    state(data: ["ready": false])
+    library("calls.room", ["value": [
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
         "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
@@ -181,7 +201,7 @@ scenario "localized-voice" {
 
 scenario "wide-video" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video",
         "isFullScreen": true,
         "hasActiveVideos": true,
@@ -220,7 +240,7 @@ scenario "wide-video" {
 
 scenario "video-hidden-controls" {
     width(720)
-    state(width: 720, controlsHidden: true, data: [
+    state(controlsHidden: true, data: [
         "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
         "hideParticipants": true,
     ])
@@ -235,7 +255,7 @@ scenario "title-bar-controls" {
 
 scenario "video-controls-idle" {
     width(720)
-    state(width: 720, data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
+    state(data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
     library("ui.pointerState", ["sequence": [
         ["inside": true, "keyWindow": true, "menuOpen": false],
         ["inside": true, "keyWindow": true, "menuOpen": false],
@@ -248,7 +268,7 @@ scenario "video-controls-idle" {
 
 scenario "video-controls-hover" {
     width(720)
-    state(width: 720, data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
+    state(data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
     library("ui.pointerState", ["sequence": [
         ["inside": true, "keyWindow": true, "menuOpen": false],
         ["inside": true, "keyWindow": true, "menuOpen": false],
@@ -261,7 +281,7 @@ scenario "video-controls-hover" {
 scenario "video-reconnecting" {
     strings(["VoiceChat.Status.Loading": "Connecting"])
     width(720)
-    state(width: 720, controlsHidden: true, data: [
+    state(controlsHidden: true, data: [
         "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
         "hideParticipants": true, "networkState": "connecting",
         "participantCount": nil,
@@ -274,7 +294,7 @@ scenario "video-reconnecting" {
 
 scenario "video-tooltip" {
     width(720)
-    state(width: 720, controlsHidden: true, data: [
+    state(controlsHidden: true, data: [
         "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
         "hideParticipants": true, "controlsTooltip": "camera",
     ])
@@ -297,18 +317,18 @@ scenario "video-decline-share" {
 scenario "stream-loading" {
     strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
     width(720)
-    state(width: 720, data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 20, "networkState": "connecting"])
+    state(data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 20, "networkState": "connecting"])
 }
 
 scenario "stream-timeout" {
     strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
     width(720)
-    state(width: 720, data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 21])
+    state(data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 21])
 }
 
 scenario "stream-playing" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video",
         "isStream": true,
         "hasMainVideo": true,
@@ -377,7 +397,7 @@ scenario "conference-pending" {
 
 scenario "conference-sidebar-pending" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
         "isConference": true,
     ])
@@ -385,7 +405,7 @@ scenario "conference-sidebar-pending" {
 
 scenario "conference-sidebar" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
         "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
     ])
@@ -393,7 +413,7 @@ scenario "conference-sidebar" {
 
 scenario "conference-no-sidebar" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "hideParticipants": true,
         "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
     ])
@@ -403,7 +423,7 @@ scenario "captions-preparing" {}
 
 scenario "captions-and-comments" {
     width(720)
-    state(width: 720, data: [
+    state(data: [
         "mode": "video",
         "hasMainVideo": true,
         "hasActiveVideos": true,
@@ -423,12 +443,12 @@ scenario "captions-and-comments" {
 
 scenario "captions-three-speakers" {
     width(720)
-    state(width: 720, data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "You", "text": "hello"], ["name": "Dora", "text": "good morning"], ["name": nil, "text": "Third line"]]])
+    state(data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "You", "text": "hello"], ["name": "Dora", "text": "good morning"], ["name": nil, "text": "Third line"]]])
 }
 
 scenario "captions-one-line" {
     width(720)
-    state(width: 720, data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "Dora", "text": "good morning"]]])
+    state(data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "Dora", "text": "good morning"]]])
 }
 
 scenario "captions-with-composer" {
@@ -463,14 +483,14 @@ scenario "composer-geometry-wide" {
     width(720)
     height(700)
     strings(["GroupCall.Input.Placeholder": "Message..."])
-    state(width: 720, height: 700, data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+    state(data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
 }
 
 scenario "composer-geometry-tight-sidebar" {
     width(500)
     height(700)
     strings(["GroupCall.Input.Placeholder": "Message..."])
-    state(width: 500, height: 700, data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+    state(data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
 }
 
 scenario "pending" {
