@@ -205,3 +205,10 @@ test "An amount in TON copied with its groups stays the same amount" {
     expect(latinAmount("1,250.75") == "1250.75" && latinAmount("1.250,75") == "1250,75" && latinAmount("١٬٢٥٠٫٧٥") == "1250.75")
     expect(typedGrams("1,250", 2) == "1.25" && typedGrams("12,34.5", 2) == "12.34" && latinAmount("1,250") == "1,250")
 }
+
+test "A whole amount in TON with two or more groups stays the same amount" {
+    expect(typedGrams("1,234,567", 2) == "1234567" && typedGrams("1.234.567", 2) == "1234567" && typedGrams("12,345,678 TON", 9) == "12345678")
+    expect(latinAmount("1,234,567") == "1234567" && latinAmount("1.234.567") == "1234567" && latinAmount("１，２３４，５６７") == "1234567")
+    expect(typedGrams("1,250", 2) == "1.25" && typedGrams("1.250", 9) == "1.250" && latinAmount("1.250") == "1.250")
+    expect(typedGrams("0.123.456", 9) == "0.123456" && typedGrams("1,234,56", 2) == "1.23" && typedGrams("1,234.567", 9) == "1234.567")
+}
