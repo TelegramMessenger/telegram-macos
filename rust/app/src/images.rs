@@ -1,5 +1,76 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_images::{bitstream, heif, icns, pdf_image::PdfImageHeader, pdf_scan, picture_header};
+use telegram_images::{bitstream, heif, icns, pdf_image::PdfImageHeader, pdf_scan, picture_header, previews};
+
+fn read_u8(rest: &mut &[u8]) -> Option<u8> {
+    let (&byte, tail) = rest.split_first()?;
+    *rest = tail;
+    Some(byte)
+}
+
+fn read_u32(rest: &mut &[u8]) -> Option<u32> {
+    let (head, tail) = rest.split_first_chunk::<4>()?;
+    *rest = tail;
+    Some(u32::from_le_bytes(*head))
+}
+
+fn read_i32(rest: &mut &[u8]) -> Option<i32> {
+    let (head, tail) = rest.split_first_chunk::<4>()?;
+    *rest = tail;
+    Some(i32::from_le_bytes(*head))
+}
+
+fn read_str<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
+    let len = usize::try_from(read_u32(rest)?).ok()?;
+    let (head, tail) = rest.split_at_checked(len)?;
+    *rest = tail;
+    std::str::from_utf8(head).ok()
+}
+
+fn push_str(out: &mut Vec<u8>, s: &str) -> Option<()> {
+    out.extend_from_slice(&u32::try_from(s.len()).ok()?.to_le_bytes());
+    out.extend_from_slice(s.as_bytes());
+    Some(())
+}
+
+fn run_wallpaper_op(mut input: &[u8]) -> Option<Vec<u8>> {
+    match read_u8(&mut input)? {
+        0 => {
+            let directory = read_str(&mut input)?;
+            let resource_id = read_str(&mut input)?;
+            let settings_value = read_str(&mut input)?;
+            let gift = read_str(&mut input)?;
+            let color_count = read_u32(&mut input)?;
+            let has_intensity = read_u8(&mut input)?;
+            let intensity = if has_intensity == 1 { Some(read_i32(&mut input)?) } else if has_intensity == 0 { None } else { return None };
+            if !input.is_empty() {
+                return None;
+            }
+            let plan = previews::wallpaper_cache_plan(
+                directory,
+                resource_id,
+                settings_value,
+                (!gift.is_empty()).then_some(gift),
+                color_count,
+                intensity,
+            );
+            let mut out = Vec::new();
+            out.push(u8::from(plan.is_pattern) | (u8::from(plan.apply_overlay) << 1));
+            out.extend_from_slice(&plan.overlay_opacity.to_le_bytes());
+            push_str(&mut out, &plan.light_path)?;
+            push_str(&mut out, &plan.dark_path)?;
+            Some(out)
+        }
+        1 => {
+            let is_pattern = read_u8(&mut input)?;
+            let floating = read_u8(&mut input)?;
+            if !input.is_empty() || is_pattern > 1 || floating > 1 {
+                return None;
+            }
+            Some(vec![previews::wallpaper_cache_format(is_pattern == 1, floating == 1) as u8])
+        }
+        _ => None,
+    }
+}
 
 fn put_u64(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
@@ -9,8 +80,14 @@ fn put_i64(out: &mut Vec<u8>, value: i64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-pub fn file_header(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn file_header(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
+        if id == 2 {
+            return run_wallpaper_op(input);
+        }
+        if id != 0 {
+            return None;
+        }
         let header = picture_header::FileHeader::parse(input)?;
         let kind: u64 = match header.kind {
             picture_header::Kind::Jpeg => 0,
@@ -241,6 +318,8 @@ mod tests {
     fn roundtrips_gif_pdf_and_icns() {
         let gif = b"GIF89a\x04\x00\x05\x00";
         assert!(is_done(file_header(0, gif)));
+        assert!(is_done(file_header(2, &[1, 1, 0])));
+        assert!(!is_done(file_header(99, &[])));
 
         assert!(pdf_hides_filter(0, b"aFilteXb", &mut []));
         assert!(!pdf_hides_filter(0, b"aFilterb", &mut []));

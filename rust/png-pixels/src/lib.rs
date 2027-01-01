@@ -253,6 +253,17 @@ struct Pass {
     stride: usize,
 }
 
+pub fn header_channel_depth(bytes: &[u8]) -> Option<u8> {
+    const SIGNATURE: [u8; 16] = [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+    ];
+    if bytes.len() < 25 || !bytes.starts_with(&SIGNATURE) {
+        return None;
+    }
+    let depth = bytes[24];
+    matches!(depth, 1 | 2 | 4 | 8 | 16).then_some(depth)
+}
+
 pub fn dimensions(bytes: &[u8], pixel_limit: usize) -> Option<(usize, usize)> {
     let png = Png::read(bytes, pixel_limit, None)?;
     Some((png.width, png.height))

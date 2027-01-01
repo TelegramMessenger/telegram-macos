@@ -9,4 +9,5 @@ pub mod pdf_budget;
 pub mod pdf_image;
 pub mod pdf_scan;
 pub mod picture_header;
+pub mod previews;
 mod reader;

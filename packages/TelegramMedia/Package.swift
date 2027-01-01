@@ -6,8 +6,6 @@ let loopTargets: [Target] = [
     .target(name: "GIFTiming", path: "GIFTiming"),
     .target(name: "VideoTrimCore", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "VideoTrimCore"),
     .testTarget(name: "VideoTrimCoreTests", dependencies: ["VideoTrimCore"]),
-    .target(name: "WallpaperCacheCore", path: "WallpaperCacheCore"),
-    .testTarget(name: "WallpaperCacheCoreTests", dependencies: ["WallpaperCacheCore"]),
     .testTarget(name: "GIFTimingTests", dependencies: ["GIFTiming"]),
     .target(name: "AudioFeatureExtraction", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "AudioFeatureExtraction"),
     .target(name: "ProfileMusicAnalysis", dependencies: ["AudioFeatureExtraction", .product(name: "TelegramRust", package: "TelegramRust")], path: "ProfileMusicAnalysis"),
@@ -34,7 +32,7 @@ let hostMedia: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalB
 let media: Target = .target(
     name: "TelegramMedia",
     dependencies: [
-        "GIFTiming", "InlineResultRules", "VideoTrimCore", "WallpaperCacheCore", "HLSStreaming",
+        "GIFTiming", "InlineResultRules", "VideoTrimCore", "HLSStreaming",
         "AudioFeatureExtraction",
         "VideoTrimming",
         .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LockdownDialogs", package: "LockdownMode"),

@@ -1,80 +1,63 @@
-import ImageDecodeXPC
-import TelegramCore
-import SwiftSignalKit
-import ThemeSettings
-import TelegramUtils
-import PlatformServices
-import WallpaperCacheCore
-import Foundation
 import ApiCredentials
+import Foundation
+import ImageDecodeXPC
+import PlatformServices
+import SwiftSignalKit
+import TelegramCore
+import TelegramRust
+import TelegramUtils
+import ThemeSettings
 
-enum WallpaperCacheSource : Equatable {
-    case basic
-    case pattern
-    case gift(StarGift.UniqueGift)
-    
-    public var gift: StarGift.UniqueGift? {
-        switch self {
-        case let .gift(gift):
-            return gift
-        default:
-            return nil
-        }
-    }
+enum WallpaperCacheSource: Equatable {
+    case basic, pattern, gift(StarGift.UniqueGift)
+    var gift: StarGift.UniqueGift? { if case let .gift(gift) = self { gift } else { nil } }
 }
 
 func moveWallpaperToCache(engine: TelegramEngine, resource: TelegramMediaResource, reference: WallpaperReference?, settings: WallpaperSettings, source: WallpaperCacheSource = .basic) -> Signal<String, NoError> {
     let wrapped = EngineMediaResource(resource)
     let resourceData: Signal<EngineMediaResource.ResourceData, NoError>
-    if source == .pattern  {
+    switch source {
+    case .pattern:
         resourceData = engine.resources.cachedRepresentation(resource: wrapped, representation: CachedPatternWallpaperMaskRepresentation(size: nil, settings: settings), complete: true)
-    } else if case let .gift(gift) = source  {
+    case let .gift(gift):
         resourceData = engine.resources.cachedRepresentation(resource: wrapped, representation: CachedPatternWallpaperMaskRepresentation(size: nil, settings: settings, model: gift.file, pattern: gift.pattern), complete: true)
-    } else if settings.blur {
+    case .basic where settings.blur:
         resourceData = engine.resources.cachedRepresentation(resource: wrapped, representation: CachedBlurredWallpaperRepresentation(), complete: true)
-    } else {
+    case .basic:
         resourceData = engine.resources.data(resource: wrapped)
     }
-
-    var fetch: [Signal<EngineFetchResourceSourceType, EngineFetchResourceError>] = []
-    
-    fetch.append(engine.resources.fetch(reference: .wallpaper(wallpaper: reference, resource: resource), userLocation: .other, userContentType: .other, reportResultStatus: true))
-    
+    var fetch = [engine.resources.fetch(reference: .wallpaper(wallpaper: reference, resource: resource), userLocation: .other, userContentType: .other, reportResultStatus: true)]
     if case let .gift(gift) = source, let file = gift.file, let pattern = gift.pattern {
         fetch.append(engine.resources.fetch(reference: .standalone(resource: file.resource), userLocation: .other, userContentType: .other, reportResultStatus: true))
         fetch.append(engine.resources.fetch(reference: .standalone(resource: pattern.resource), userLocation: .other, userContentType: .other, reportResultStatus: true))
     }
-    
-    let signal: Signal<EngineFetchResourceSourceType, EngineFetchResourceError> = combineLatest(fetch) |> mapToSignal { values in
-        return .single(values.allSatisfy({ $0 == .local }) ? .local : .remote)
-    }
-   
-    return combineLatest(signal |> `catch` { _ in
-        return .single(.local)
-    }, resourceData) |> mapToSignal { _, data in
-        if data.isComplete {
-            return moveWallpaperToCache(path: data.storagePath, resource: resource, settings: settings, gift: source.gift)
-        } else {
-            return .complete()
-        }
+    let ready: Signal<EngineFetchResourceSourceType, NoError> = combineLatest(fetch) |> map { $0.allSatisfy { $0 == .local } ? .local : .remote } |> `catch` { _ in .single(.local) }
+    return combineLatest(ready, resourceData) |> mapToSignal { _, data in
+        data.isComplete ? moveWallpaperToCache(path: data.storagePath, resource: resource, settings: settings, gift: source.gift) : .complete()
     }
 }
 
 public func moveWallpaperToCache(engine: TelegramEngine, wallpaper: Wallpaper) -> Signal<Wallpaper, NoError> {
     switch wallpaper {
     case let .image(reps, settings):
-        return moveWallpaperToCache(engine: engine, resource: largestImageRepresentation(reps)!.resource, reference: nil, settings: settings, source: .basic) |> map { _ in return wallpaper}
+        return moveWallpaperToCache(engine: engine, resource: largestImageRepresentation(reps)!.resource, reference: nil, settings: settings) |> map { _ in wallpaper }
     case let .custom(representation, blurred):
-        return moveWallpaperToCache(engine: engine, resource: representation.resource, reference: nil, settings: WallpaperSettings(blur: blurred), source: .basic) |> map { _ in return wallpaper}
+        return moveWallpaperToCache(engine: engine, resource: representation.resource, reference: nil, settings: WallpaperSettings(blur: blurred)) |> map { _ in wallpaper }
     case let .file(slug, file, settings, isPattern, gift):
-        return moveWallpaperToCache(engine: engine, resource: file.resource, reference: .slug(slug), settings: settings, source: gift != nil ? .gift(gift!) : isPattern ? .pattern : .basic) |> map { _ in return wallpaper}
+        return moveWallpaperToCache(engine: engine, resource: file.resource, reference: .slug(slug), settings: settings, source: gift.map(WallpaperCacheSource.gift) ?? (isPattern ? .pattern : .basic)) |> map { _ in wallpaper }
     default:
-       return .single(wallpaper)
+        return .single(wallpaper)
     }
 }
 
+func pngChannelDepth(_ header: Data) -> Int? {
+    let bytes = Array(header)
+    var depth: [UInt8] = [0]
+    return telegram_png_dimensions(0, bytes, bytes.count, &depth, 1) == TELEGRAM_RUST_DONE ? Int(depth[0]) : nil
+}
+
 func imageChannelDepth(atPath path: String) -> Int? {
-    if let header = EngineMediaBoxContent.read(path: path, offset: 0, count: 33), let depth = pngHeaderChannelDepth(header) {
+    if let header = EngineMediaBoxContent.read(path: path, offset: 0, count: 33), let depth = pngChannelDepth(header) {
         return depth
     }
     return EngineMediaBoxContent.read(path: path).flatMap { isolatedImageChannelDepth(data: $0) }
@@ -82,9 +65,7 @@ func imageChannelDepth(atPath path: String) -> Int? {
 
 @discardableResult
 func rewritePNGWithEightBitChannels(atPath path: String) -> Bool {
-    guard let depth = imageChannelDepth(atPath: path), depth > 8 else {
-        return false
-    }
+    guard let depth = imageChannelDepth(atPath: path), depth > 8 else { return false }
     guard let data = EngineMediaBoxContent.read(path: path),
           let image = isolatedPlatformImage(data: data, preservingSourceColorSpace: true), !image.storage.hasFloatingPointComponents,
           let encoded = Platform.current.pngData((image.storage.eightBitChannels() ?? image).storage.identity) else { return false }
@@ -93,49 +74,56 @@ func rewritePNGWithEightBitChannels(atPath path: String) -> Bool {
 
 @discardableResult
 public func migrateWallpapersToEightBitChannels(directory: String? = nil) -> Int {
-    guard let directory = directory ?? ApiEnvironment.containerURL?.appendingPathComponent("Wallpapers").path else {
-        return 0
-    }
+    guard let directory = directory ?? ApiEnvironment.containerURL?.appendingPathComponent("Wallpapers").path else { return 0 }
     let files = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-    var rewritten = 0
-    for file in files where file.hasSuffix(".png") {
-        if rewritePNGWithEightBitChannels(atPath: directory + "/" + file) {
-            rewritten += 1
-        }
+    return files.reduce(0) { $0 + ($1.hasSuffix(".png") && rewritePNGWithEightBitChannels(atPath: directory + "/" + $1) ? 1 : 0) }
+}
+
+func wallpaperCachePlan(directory: String, resourceId: String, settingsValue: String, giftSlug: String?, colorCount: Int, intensity: Int32?) -> (light: String, dark: String, isPattern: Bool, applyOverlay: Bool, opacity: CGFloat)? {
+    var input: [UInt8] = [0]
+    input.append(counted: directory.utf8)
+    input.append(counted: resourceId.utf8)
+    input.append(counted: settingsValue.utf8)
+    input.append(counted: (giftSlug ?? "").utf8)
+    input.append(littleEndian: UInt32(colorCount))
+    if let intensity {
+        input.append(1)
+        input.append(littleEndian: intensity)
+    } else {
+        input.append(0)
     }
-    return rewritten
+    guard let out = telegram_images_file_header(2, input, input.count).bytes else { return nil }
+    var reader = TelegramRustReader(out)
+    guard let flags = reader.u8(), let opacity = reader.f64(), let light = reader.string(), let dark = reader.string() else { return nil }
+    return (light, dark, (flags & 1) != 0, (flags & 2) != 0, CGFloat(opacity))
 }
 
 func moveWallpaperToCache(path: String, resource: TelegramMediaResource, settings: WallpaperSettings, gift: StarGift.UniqueGift? = nil) -> Signal<String, NoError> {
-    return Signal { subscriber in
-        
+    Signal { subscriber in
         let wallpapers = ApiEnvironment.containerURL!.appendingPathComponent("Wallpapers").path
-        try? FileManager.default.createDirectory(at: URL(fileURLWithPath: wallpapers), withIntermediateDirectories: true, attributes: nil)
-        
-        let base = wallpapers + "/" + resource.id.stringRepresentation + "\(settings.stringValue)_isDark__"
-        let suffix = (gift.map { "-" + $0.slug } ?? "") + ".png"
-        let out = base + "0" + suffix
-        WallpaperCacheFiles.prepare(light: out, dark: base + "1" + suffix,
-            exists: { FileManager.default.fileExists(atPath: $0) }, source: { EngineMediaBoxContent.read(path: path) },
-            read: { EngineMediaBoxContent.read(path: $0) }, write: { _ = EngineMediaBoxContent.write($0, to: $1) },
-            normalize: { _ = rewritePNGWithEightBitChannels(atPath: $0) }) { data in
-            guard var image = isolatedPlatformImage(data: data, preservingSourceColorSpace: true) else { return nil }
-            let intensity = CGFloat((settings.intensity ?? 0).magnitude) / 100
-            let isPattern = settings.colors.count > 1
-            if isPattern || intensity > 0 {
-                guard let shaded = image.storage.blackOverlay(opacity: 1 - intensity, asMask: isPattern) else { return nil }
+        let manager = FileManager.default
+        try? manager.createDirectory(at: URL(fileURLWithPath: wallpapers), withIntermediateDirectories: true, attributes: nil)
+        guard let plan = wallpaperCachePlan(directory: wallpapers, resourceId: resource.id.stringRepresentation, settingsValue: settings.stringValue, giftSlug: gift?.slug, colorCount: settings.colors.count, intensity: settings.intensity) else {
+            subscriber.putCompletion()
+            return EmptyDisposable
+        }
+        if !manager.fileExists(atPath: plan.light), let original = EngineMediaBoxContent.read(path: path) {
+            _ = EngineMediaBoxContent.write(original, to: plan.light)
+        }
+        _ = rewritePNGWithEightBitChannels(atPath: plan.light)
+        if !manager.fileExists(atPath: plan.dark), let lightData = EngineMediaBoxContent.read(path: plan.light), var image = isolatedPlatformImage(data: lightData, preservingSourceColorSpace: true) {
+            let shaded = plan.applyOverlay ? image.storage.blackOverlay(opacity: plan.opacity, asMask: plan.isPattern) : image
+            if let shaded {
                 image = shaded
-            }
-            switch WallpaperCacheEncoding(isPattern: isPattern, floatingPoint: image.storage.hasFloatingPointComponents) {
-            case .png: return Platform.current.pngData(image.storage.identity)
-            case .tiff: return Platform.current.tiffData(image.storage.identity)
-            case .jpeg: return Platform.current.jpegData(image.storage.identity, quality: 0.7, preservingColorProfile: true)
+                let format = telegram_images_file_header(2, [1, plan.isPattern ? 1 : 0, image.storage.hasFloatingPointComponents ? 1 : 0], 3).bytes?.first
+                let encoded = format == 0 ? Platform.current.pngData(image.storage.identity)
+                    : format == 2 ? Platform.current.tiffData(image.storage.identity)
+                    : Platform.current.jpegData(image.storage.identity, quality: 0.7, preservingColorProfile: true)
+                if let encoded { _ = EngineMediaBoxContent.write(encoded, to: plan.dark) }
             }
         }
-        subscriber.putNext(out)
-        
+        subscriber.putNext(plan.light)
         subscriber.putCompletion()
         return EmptyDisposable
-        
     } |> runOn(Queue(queue: ImageDecodeClient.synchronousQueue))
 }
