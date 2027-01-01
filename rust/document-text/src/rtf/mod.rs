@@ -785,22 +785,23 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
+        let joined = family.replace(' ', "");
         font.fixed |= [
-            "andale mono",
+            "andalemono",
             "cascadia",
             "consolas",
             "courier",
-            "dejavu sans mono",
-            "jetbrains mono",
-            "liberation mono",
-            "lucida console",
+            "dejavusansmono",
+            "jetbrainsmono",
+            "liberationmono",
+            "lucidaconsole",
             "menlo",
             "monaco",
-            "sf mono",
+            "ptmono",
             "sfmono",
         ]
         .iter()
-        .any(|prefix| family.starts_with(prefix));
+        .any(|prefix| joined.starts_with(prefix));
         if let Some((_, suffix)) = family.rsplit_once('-') {
             font.bold = suffix.contains("bold");
             font.italic = suffix.contains("italic") || suffix.contains("oblique");

@@ -412,6 +412,13 @@ fn only_a_narrow_font_of_one_width_makes_code() {
         (r"\fmodern Any", true),
         (r"\fmodern\fcharset128\fprq1 Consolas", true),
         (r"\fnil\fcharset0\fprq2 Courier New", true),
+        (r"\fnil\fcharset0 AndaleMono", true),
+        (r"\fnil\fcharset204 PTMono-Regular", true),
+        (r"\fnil\fcharset0 JetBrainsMono-Regular", true),
+        (r"\fnil\fcharset0 DejaVuSansMono-Bold", true),
+        (r"\fnil\fcharset0 SF Mono", true),
+        (r"\fnil\fcharset0 PTSans-Regular", false),
+        (r"\fnil\fcharset0 DejaVuSans", false),
     ] {
         let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
         for sanitized in [false, true] {
