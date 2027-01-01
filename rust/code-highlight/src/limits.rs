@@ -56,6 +56,11 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "ada95" | "ada2005" => "ada",
         "nimrod" => "nim",
         "mdx" => "markdown",
+        "rst" | "restructuredtext" => "rest",
+        "mma" => "mathematica",
+        "nixos" => "nix",
+        "graphviz" => "dot",
+        "octave" => "matlab",
         label => label,
     };
     SUPPORTED.binary_search(&grammar).ok()?;
