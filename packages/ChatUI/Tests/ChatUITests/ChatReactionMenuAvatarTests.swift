@@ -3,7 +3,6 @@ import AppKit
 #endif
 import ColorPalette
 import Foundation
-import InlineStickerLayer
 import LoomCore
 import LoomSignalBridge
 import LoomTelegram
