@@ -293,47 +293,6 @@ final class MacVideoEncoder: PlatformVideoEncoder {
     }
 }
 
-final class MacVideoFileExport: PlatformVideoFileExport {
-    private let session: AVAssetExportSession
-    private(set) var duration: Double?
-
-    init?(_ request: PlatformVideoFileExportRequest) {
-        guard let asset = request.asset as? AVAsset, let composition = request.composition as? AVVideoComposition,
-              let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetMediumQuality),
-              session.supportedFileTypes.contains(.mp4) else { return nil }
-        let start = CMTime(value: request.startTime.ticks, timescale: request.startTime.timescale)
-        let end = CMTime(value: request.endTime.ticks, timescale: request.endTime.timescale)
-        guard start.isNumeric, end.isNumeric, end > start else { return nil }
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        session.outputURL = request.output
-        session.videoComposition = composition
-        session.timeRange = CMTimeRange(start: start, end: end)
-        if #available(macOS 10.14, *) { session.fileLengthLimit = request.maximumBytes }
-        self.session = session
-    }
-
-    var progress: Double { Double(session.progress) }
-
-    func start(completed: @escaping (Bool) -> Void) {
-        let session = self.session
-        session.exportAsynchronously {
-            var success = session.status == .completed && session.error == nil
-            if success, let url = session.outputURL {
-                let asset = AVURLAsset(url: url)
-                let duration = asset.duration.seconds
-                success = duration.isFinite && duration > 0 && !asset.tracks(withMediaType: .video).isEmpty
-                if success { self.duration = duration }
-            } else {
-                success = false
-            }
-            completed(success)
-        }
-    }
-
-    func cancel() { session.cancelExport() }
-}
-
 final class MacVideoEditSession: PlatformVideoEditSession {
     private let holder: AVAsset
     private let asset: AVMutableComposition

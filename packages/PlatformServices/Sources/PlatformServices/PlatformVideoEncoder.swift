@@ -95,40 +95,6 @@ public protocol PlatformVideoEncoder: AnyObject {
     func cancel()
 }
 
-public struct PlatformVideoFileExportRequest {
-    public let asset: AnyObject
-    public let composition: AnyObject
-    public let output: URL
-    public let startTime: PlatformVideoTime
-    public let endTime: PlatformVideoTime
-    public var start: Double { startTime.seconds }
-    public var end: Double { endTime.seconds }
-    public let maximumBytes: Int64
-
-    public init?(asset: AnyObject, composition: AnyObject, output: URL, start: Double, end: Double, maximumBytes: Int64) {
-        guard let startTime = PlatformVideoTime(seconds: start, timescale: 1000),
-              let endTime = PlatformVideoTime(seconds: end, timescale: 1000) else { return nil }
-        self.init(asset: asset, composition: composition, output: output, startTime: startTime, endTime: endTime, maximumBytes: maximumBytes)
-    }
-
-    public init?(asset: AnyObject, composition: AnyObject, output: URL, startTime: PlatformVideoTime, endTime: PlatformVideoTime, maximumBytes: Int64) {
-        guard output.isFileURL, endTime.isLater(than: startTime), maximumBytes > 0 else { return nil }
-        self.asset = asset
-        self.composition = composition
-        self.output = output
-        self.startTime = startTime
-        self.endTime = endTime
-        self.maximumBytes = maximumBytes
-    }
-}
-
-public protocol PlatformVideoFileExport: AnyObject {
-    var progress: Double { get }
-    var duration: Double? { get }
-    func start(completed: @escaping (Bool) -> Void)
-    func cancel()
-}
-
 public protocol PlatformVideoEditSession: AnyObject {
     var duration: Double { get }
     var naturalSize: CGSize { get }
