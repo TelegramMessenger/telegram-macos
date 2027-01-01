@@ -82,6 +82,10 @@ def placeholders(text):
     return collections.Counter(token for _, token, _, _ in tokens(text) if token != '%%')
 
 
+def token_kind(token):
+    return KIND[PLACEHOLDER.match(token).group(3)]
+
+
 def normalized(text):
     parts = []
     last = 0
@@ -90,7 +94,7 @@ def normalized(text):
         if index is None:
             parts.append(token)
         else:
-            parts.append('{%d%s}' % (index, KIND[PLACEHOLDER.match(token).group(3)]))
+            parts.append('{%d%s}' % (index, token_kind(token)))
         last = end
     parts.append(text[last:])
     return ''.join(parts)
@@ -109,30 +113,43 @@ def allowed_sets(english):
 def convert_text(text, english):
     mapping = {}
     positional = False
+    sequential = False
     for form in texts(english):
         for index, token, _, _ in tokens(form):
             if index is None:
                 continue
             if '$' in token:
                 positional = True
+            else:
+                sequential = True
             if mapping.get(index, token) != token:
                 return None
             mapping[index] = token
+    if positional and sequential:
+        return None
     parts = []
     last = 0
     order = []
+    saw_positional = False
+    saw_sequential = False
     for index, token, start, end in tokens(text):
         parts.append(text[last:start])
         if index is None:
             parts.append(token)
         else:
-            if index not in mapping:
+            if '$' in token:
+                saw_positional = True
+            else:
+                saw_sequential = True
+            if index not in mapping or token_kind(token) != token_kind(mapping[index]):
                 return None
             parts.append(mapping[index])
             order.append(index)
         last = end
     parts.append(text[last:])
-    if not positional and order != sorted(order):
+    if saw_positional and saw_sequential:
+        return None
+    if not positional and order != list(range(1, len(order) + 1)):
         return None
     return ''.join(parts)
 
