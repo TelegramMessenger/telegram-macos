@@ -206,9 +206,8 @@ final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
                 if change == nil { call.reply(.string(result)) } else if result == "ok" { call.reply() } else { call.fail(.string(result)) }
             }
             guard call.ownerScreen?.screenId == "hiddenchats.phrase" else { done("unavailable"); return true }
-            let view = call.origin as? LoomView
-            HiddenChatsEntry.shared.updatePhrase(account: context.account, phrase: view?.secretField("hiddenchats.phrase").text ?? "",
-                                                 repeated: view?.secretField("hiddenchats.repeat").text ?? "", change: change, reply: done)
+            guard let phrase = call.secret("hiddenchats.phrase"), let repeated = call.secret("hiddenchats.repeat") else { done(change == nil ? "unavailable" : "failed"); return true }
+            HiddenChatsEntry.shared.updatePhrase(account: context.account, phrase: phrase, repeated: repeated, change: change, reply: done)
         case let .clearHistory(peerId, everyone):
             let forEveryone = everyone == true, window = context.window, clear = localizedString("PeerInfo.Confirm.Clear")
             backend.whenClearable(peerId, forEveryone: forEveryone, call) { id, title in

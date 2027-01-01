@@ -21,10 +21,10 @@ final class PasscodeFormHost: LoomBoundLibrary, LoomAppDataHost {
 
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         if request.operation == .measurePasscode {
-            call.send("measured", [.int(PasscodeStrengthEstimator.level(secret(call, "passcode.new")))])
+            call.send("measured", [.int(PasscodeStrengthEstimator.level(call.secret("passcode.new") ?? ""))])
             return
         }
-        guard let view = call.origin as? LoomView,
+        guard let view = call.origin as? any LoomSecretFieldHost,
               let mode = PasscodeMode(id: view.value(of: "mode")?.asString, enabled: view.value(of: "enabled")?.isTruthy == true) else { return }
         switch request.fields {
         case let .checkNewPasscode(event, walletResetConfirmed): checkNew(event, walletResetConfirmed, call)
@@ -34,21 +34,20 @@ final class PasscodeFormHost: LoomBoundLibrary, LoomAppDataHost {
         }
     }
 
-    private func secret(_ call: LoomCall, _ name: String) -> String { (call.origin as? LoomView)?.secretField(name).text ?? "" }
     private func checkNew(_ event: String, _ walletResetConfirmed: Bool, _ call: LoomCall) {
-        let code = secret(call, "passcode.new"), again = secret(call, "passcode.again")
+        let code = call.secret("passcode.new") ?? "", again = call.secret("passcode.again") ?? ""
         call.send(event, [.bool(code.isEmpty), .bool(again.isEmpty), .bool(code != again), .bool(code == AppEncryptionParameters.defaultKey()), .bool(walletResetConfirmed)])
     }
     private func verifyCurrent(_ event: String, _ call: LoomCall) {
-        let current = secret(call, "passcode.current"), rootPath = self.rootPath
+        let current = call.secret("passcode.current") ?? "", rootPath = self.rootPath
         if !verification.run({
             guard !current.isEmpty, current != AppEncryptionParameters.defaultKey() else { return false }
             let encryption = AppEncryptionParameters(path: rootPath); encryption.applyPasscode(current); return encryption.decrypt() != nil
         }, completion: { call.send(event, [.bool($0)]) }) { call.send(event, [.bool(false)]) }
     }
     private func apply(_ event: String, _ walletResetConfirmed: Bool, _ mode: PasscodeMode, installsForWallet: Bool, _ call: LoomCall) {
-        let current = secret(call, "passcode.current"), replacement = secret(call, "passcode.new"), hooks = PasscodeCredentialHooks.shared
-        let sharedContext = self.sharedContext
+        guard let current = mode == .install ? "" : call.secret("passcode.current"), let replacement = mode == .install || mode == .change ? call.secret("passcode.new") : "" else { return call.send(event, ["failed", 0]) }
+        let sharedContext = self.sharedContext, hooks = PasscodeCredentialHooks.shared
         let operation: (@escaping PasscodeCredentialSyncCompletion) -> Void = switch mode {
         case .install: { hooks.passcodeInstalled(replacement, $0) }
         case .change: { hooks.passcodeChanged(current, replacement, $0) }
