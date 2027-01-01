@@ -27,6 +27,21 @@ fn a_web_link_names_its_target() {
 }
 
 #[test]
+fn an_encoded_plus_opens_the_invitation_or_the_phone_number() {
+    let invitation = Some(Link::Named(Named::JoinChat, "AbC-d_12".into()));
+    for plus in ["+", "%2B", "%2b"] {
+        for end in ["", "/", "?utm_source=qr", "#top"] {
+            assert_eq!(web(&format!("{plus}AbC-d_12{end}")), invitation, "{plus} {end}");
+            assert_eq!(web(&format!("{plus}12025550123{end}")), chat("12025550123", None, None), "{plus} {end}");
+        }
+        let draft = Some(Action::Draft("Hi".into()));
+        assert_eq!(web(&format!("{plus}12025550123?text=Hi")), chat("12025550123", None, draft), "{plus}");
+    }
+    assert_eq!(web("%20AbC-d_12"), invitation);
+    assert_eq!(web("%2DAbC"), chat("%2DAbC", None, None));
+}
+
+#[test]
 fn a_scheme_link_names_its_target() {
     for (address, link) in [
         ("tg://addemoji?set=Cats", Some(Link::Stickers { set: "Cats".into(), is_emoji: true })),
