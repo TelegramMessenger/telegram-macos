@@ -4,6 +4,7 @@ pub(super) enum Marker {
     Circle,
     Square,
     Decimal,
+    DecimalLeadingZero,
     Alpha(bool),
     Roman(bool),
     None,
@@ -27,6 +28,7 @@ impl Marker {
             b"circle" => Self::Circle,
             b"square" => Self::Square,
             b"decimal" => Self::Decimal,
+            b"decimal-leading-zero" => Self::DecimalLeadingZero,
             b"lower-alpha" | b"lower-latin" => Self::Alpha(false),
             b"upper-alpha" | b"upper-latin" => Self::Alpha(true),
             b"lower-roman" => Self::Roman(false),
@@ -41,9 +43,10 @@ impl Marker {
             Self::Disc => '•',
             Self::Circle => '◦',
             Self::Square => '▪',
-            Self::Decimal | Self::Alpha(_) | Self::Roman(_) => {
+            Self::Decimal | Self::DecimalLeadingZero | Self::Alpha(_) | Self::Roman(_) => {
                 let number = number?;
                 let label = match self {
+                    Self::DecimalLeadingZero => format!("{number:02}"),
                     Self::Alpha(upper) if number > 0 => alpha(number, upper),
                     Self::Roman(upper) if (1..=3999).contains(&number) => roman(number, upper),
                     _ => number.to_string(),
