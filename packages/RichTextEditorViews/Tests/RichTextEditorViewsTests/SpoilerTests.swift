@@ -75,9 +75,9 @@ final class SpoilerTests: AppKitTestCase {
 @available(macOS 12, *)
 final class SpoilerOverlayTests: AppKitTestCase {
     private final class Effect: SpoilerEffect {
-        let surface = LoomView(document: LoomCore.Document(), trust: .app)
-        var isRevealed = false
-        var updates = 0
+        private let page = LoomApplicationPage(id: "test.spoiler", document: LoomCore.Document(), context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        var surface: any LoomPageView { page.platformView }
+        var isRevealed = false, updates = 0
         var lines: [CGRect] = []
         var color: LoomColor?
 

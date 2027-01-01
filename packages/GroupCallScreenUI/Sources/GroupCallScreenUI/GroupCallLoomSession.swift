@@ -71,7 +71,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     public let data: GroupCallUIController.UIData
 
     weak var window: CallWindow?
-    private weak var originView: LoomView?
+    private weak var originView: (any LoomPageView)?
     private let avatars: any LoomPeerAvatarSource
     private let imageSource: GroupCallImageSource
     private let displayAwake = PlatformDisplayAwake(reason: "Group Call")
@@ -131,7 +131,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         screen.insets = NSEdgeInsets()
         screen._frameRect = CGRect(origin: .zero, size: window?.frame.size ?? .zero)
         screen.loadViewIfNeeded()
-        if let view = screen.loomView { attach(view) }
+        if let view = screen.platformView { attach(view) }
     }
 
     deinit { stop() }
@@ -179,7 +179,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         }
     }
 
-    func attach(_ view: LoomView) {
+    func attach(_ view: any LoomPageView) {
         originView = view
         view.overlayEffects = { [weak self] name, size in self?.makeOverlayEffect(name, size: size) }
         if window == nil { window = view.window as? CallWindow }
@@ -260,7 +260,7 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
         messageEmojiPicker = nil
         publish()
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isComposerOpen, let view = self.originView, view.element(id: "reactions-list") == nil else { return }
+            guard let self, !self.isComposerOpen, let view = self.originView, view.pageRect(id: "reactions-list") == nil else { return }
             view.childDocuments[Self.reactionStripId] = nil
         }
     }
@@ -466,9 +466,9 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
     }
 
     private func containsMouse(in elementID: String, window: CallWindow) -> Bool? {
-        guard let view = originView, view.window === window, let element = view.element(id: elementID) else { return nil }
+        guard let view = originView, view.window === window, let rect = view.pageRect(id: elementID) else { return nil }
         let location = view.convert(window.pointerLocation, from: nil)
-        return view.bounds.contains(location) && view.rect(of: element).contains(location)
+        return view.bounds.contains(location) && rect.contains(location)
     }
 
     override func leave(terminate: Bool) { _ = data.call.sharedContext.endGroupCall(terminate: terminate).start() }

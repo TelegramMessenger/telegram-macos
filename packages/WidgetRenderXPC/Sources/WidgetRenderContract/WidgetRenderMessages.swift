@@ -159,13 +159,11 @@ public struct WidgetClientFrames: Equatable {
 
     private var slots: [Int: SlotBuffer] = [:]
     public private(set) var lastFrameNumber = 0
-    public private(set) var displayedSlot: Int?
 
     public init() {}
 
     public mutating func resetSlots() {
         slots.removeAll()
-        displayedSlot = nil
     }
 
     @discardableResult
@@ -185,7 +183,6 @@ public struct WidgetClientFrames: Equatable {
             return nil
         }
         lastFrameNumber = number
-        displayedSlot = slot
         return geometry
     }
 }

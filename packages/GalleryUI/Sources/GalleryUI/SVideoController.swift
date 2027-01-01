@@ -203,7 +203,7 @@ public final class SVideoController {
         else { view.mediaPlayer.play() }
         isPaused = false
         frameStepTimestamp = nil
-        view.hideFrameStepOverlay()
+        view.hideFrame("stepFrame")
     }
 
     public func setBaseRate(_ baseRate: Double) {
@@ -216,7 +216,7 @@ public final class SVideoController {
         activateMediaControls()
         isPaused.toggle()
         frameStepTimestamp = nil
-        if !isPaused { view.hideFrameStepOverlay() }
+        if !isPaused { view.hideFrame("stepFrame") }
         mediaPlayer.togglePlayPause()
     }
 
@@ -410,7 +410,7 @@ public final class SVideoController {
             if let result {
                 self.view.setCurrentScrubblingState(result, live: live)
             } else {
-                self.view.hideScrubblerPreviewIfNeeded(live: live)
+                self.view.hideFrame(live ? "scrubFrame" : "previewFrame")
             }
         })
 
@@ -421,7 +421,7 @@ public final class SVideoController {
             guard let self else { return }
             self.frameStepTimestamp = timestamp
             self.frameStepDisposable.set(nil)
-            self.view.hideFrameStepOverlay()
+            self.view.hideFrame("stepFrame")
             self.mediaPlayer.seek(timestamp)
         }, scrobbling: { [weak self] timecode in
             guard let self else { return }
@@ -494,7 +494,7 @@ public final class SVideoController {
         mediaPlayer.seek(timestamp)
         if isHLSVideo(file: reference.media), let videoFramePreview {
             frameStepDisposable.set((firstFrameStepImage(from: videoFramePreview.generatedFrames) |> deliverOnMainQueue).start(next: { [weak self] in
-                self?.view.showFrameStepImage($0)
+                self?.view.showFrame($0, place: "stepFrame")
             }))
             videoFramePreview.generateFrame(at: timestamp)
         }

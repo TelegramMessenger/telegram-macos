@@ -281,6 +281,13 @@ final class SendWindowWiringTests: WiringTestCase {
         }
         XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
         waitUntil("the second file joins the window, closing would lose it") { session("mediaCount", modal) == .int(2) && session("hasChanges", modal) == .bool(true) }
+        func keys() -> [Value] { session("rows", modal)?.asList?.compactMap { fields($0)["key"] } ?? [] }
+        waitUntil("both files have a row") { keys().count == 2 }
+        let kept = try XCTUnwrap(keys().first), removed = try XCTUnwrap(keys().last)
+        modal.screen.loomView?.handle("delete", [removed])
+        XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
+        modal.screen.loomView?.handle("delete", [removed])
+        waitUntil("the second file, removed, pasted back and removed again, leaves the window") { keys() == [kept] && session("mediaCount", modal) == .int(1) }
     }
 
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {

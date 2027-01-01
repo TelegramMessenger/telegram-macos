@@ -38,23 +38,17 @@ struct GalleryVideoRotation {
     var preview: (LoomPixelImage) -> LoomPixelImage = { $0 }
     var isQuarterTurn: Bool { abs(degrees) == 90 }
 
-    func frames(in size: CGSize, initial: CGSize) -> (player: CGRect, visual: CGRect) {
-        guard isQuarterTurn else { return (size.bounds, size.bounds) }
+    func playerFrame(in size: CGSize, initial: CGSize) -> CGRect {
+        guard isQuarterTurn else { return size.bounds }
         let video = initial == .zero ? size : initial
         let visual = CGSize(width: video.height, height: video.width).aspectFitted(size)
-        func centered(_ w: CGFloat, _ h: CGFloat) -> CGRect {
-            CGRect(x: floor((size.width - w) / 2), y: floor((size.height - h) / 2), width: w, height: h)
-        }
-        return (centered(visual.height, visual.width), centered(visual.width, visual.height))
+        return CGRect(x: floor((size.width - visual.height) / 2), y: floor((size.height - visual.width) / 2), width: visual.height, height: visual.width)
     }
 }
 
 public class SVideoView: LoomHostView {
     public var initialedSize: CGSize = .zero
-    private var playerVisualFrame: CGRect = .zero
     public private(set) var mediaPlayer: UniversalVideoContentView
-    private var overlayPreview: LoomPresentationHost?
-    private var frameStepOverlay: LoomPresentationHost?
     weak var messageCaption: GalleryCaptionPanel? {
         didSet {
             messageCaption?.onResize = { [weak self] in self?.refreshCaptions() }
@@ -67,7 +61,12 @@ public class SVideoView: LoomHostView {
     private var controlsMouseTracking = false
     private var isInFullScreen = false
 
-    var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size) } }
+    var rotation = GalleryVideoRotation() {
+        didSet {
+            hideFrame("stepFrame")
+            updateLayout(size: frame.size)
+        }
+    }
     var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
     public var isStreamable = true { didSet { videoPlayback?.set(["streamable": .bool(isStreamable)]) } }
     public var isControlsLimited = false { didSet { videoPlayback?.set(["isControlsLimited": .bool(isControlsLimited)]) } }
@@ -77,7 +76,7 @@ public class SVideoView: LoomHostView {
             guard let status, status != oldValue else { return }
             videoPlayback?.setStatus(status)
             guard status.status != oldValue?.status, !mouseDownIncontrols else { return }
-            if status.status == .playing || status.status == .paused { hideScrubblerPreviewIfNeeded(live: true) }
+            if status.status == .playing || status.status == .paused { hideFrame("scrubFrame") }
         }
     }
 
@@ -94,19 +93,19 @@ public class SVideoView: LoomHostView {
     }
 
     func trackControlsMouse(_ event: PlatformInputEvent) -> Bool {
-        let loomView = videoPlayback?.loomView
+        let page = videoPlayback?.page
         switch event.kind {
         case .mouseDown:
             controlsMouseTracking = false
-            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, videoPlayback?.isPipMode == false, loomView != nil, containsControls(at: event.locationInWindow) else { return false }
+            guard event.hostWindow === window, event.hostWindow.map({ !LoomModals.has(in: $0) }) == true, videoPlayback?.isPipMode == false, page != nil, containsControls(at: event.locationInWindow) else { return false }
             controlsMouseTracking = true
         case .mouseDragged, .mouseUp:
-            guard controlsMouseTracking, event.kind == .mouseUp || loomView != nil else { return false }
+            guard controlsMouseTracking, event.kind == .mouseUp || page != nil else { return false }
             controlsMouseTracking = event.kind == .mouseDragged
         default:
             return false
         }
-        loomView?.deliver(event)
+        page?.deliver(event)
         return true
     }
 
@@ -131,12 +130,11 @@ public class SVideoView: LoomHostView {
             }
             playback.mediaPlayer = mediaPlayer
             playback.windowProvider = { [weak self] in self?.hostWindow }
-            playback.onHideLivePreview = { [weak self] in self?.hideScrubblerPreviewIfNeeded(live: true) }
             if let environment = (context as? LoomUIContextProviding)?.loomUI,
                let controller = LoomScreens.make(.bundled(id: "gallery.video", bundle: .module), environment: environment, account: context, images: playback.images) as? LoomScreenController {
                 controller.onPublish = playback.perform
                 controller.loadViewIfNeeded(bounds)
-                playback.attach(controller.loomView)
+                playback.attach(controller.platformView)
                 controller.view.frame = bounds
                 addSubview(controller.view)
                 overlayController = controller
@@ -147,9 +145,9 @@ public class SVideoView: LoomHostView {
     func replace(mediaPlayer: UniversalVideoContentView) {
         let previous = self.mediaPlayer
         guard previous !== mediaPlayer else { return }
-        hideFrameStepOverlay()
-        hideScrubblerPreviewIfNeeded(live: true)
-        hideScrubblerPreviewIfNeeded(live: false)
+        hideFrame("stepFrame")
+        hideFrame("scrubFrame")
+        hideFrame("previewFrame")
         self.mediaPlayer = mediaPlayer
         videoPlayback?.mediaPlayer = mediaPlayer
         videoPlayback?.refreshOptions()
@@ -169,14 +167,11 @@ public class SVideoView: LoomHostView {
     }
 
     private func updateLayout(size: CGSize) {
-        let frames = rotation.frames(in: size, initial: initialedSize)
+        let playerFrame = rotation.playerFrame(in: size, initial: initialedSize)
         let video = mediaPlayer.view
         video.frameCenterRotation = 0
-        if video.frame != frames.player { video.frame = frames.player }
+        if video.frame != playerFrame { video.frame = playerFrame }
         video.frameCenterRotation = rotation.degrees
-        playerVisualFrame = frames.visual
-        overlayPreview?.frame = playerVisualFrame
-        frameStepOverlay?.frame = playerVisualFrame
         if let overlayView = overlayController?.view {
             if overlayView.frame != size.bounds { overlayView.frame = size.bounds }
             (overlayController as? LoomScreenController)?.viewDidResized(size)
@@ -191,9 +186,6 @@ public class SVideoView: LoomHostView {
 
     public func set(isInFullScreen: Bool) {
         self.isInFullScreen = isInFullScreen
-        for overlay in [overlayPreview, frameStepOverlay] {
-            overlay?.layer?.contentsGravity = isInFullScreen ? .resizeAspect : .resize
-        }
         videoPlayback?.setStyle(.isFullscreen, enabled: isInFullScreen)
         background = isInFullScreen ? .black : .clear
     }
@@ -203,48 +195,19 @@ public class SVideoView: LoomHostView {
     func refreshCaptions() { videoPlayback?.refreshCaptions() }
     public func refreshOptions() { videoPlayback?.refreshOptions() }
 
-    private func makeMediaOverlay(background: PlatformColor? = nil) -> LoomPresentationHost {
-        let overlay = LoomPresentationHost(frame: playerVisualFrame)
-        overlay.layer?.contentsGravity = isInFullScreen ? .resizeAspect : .resize
-        overlay.layer?.masksToBounds = true
-        addSubview(overlay, positioned: .above, relativeTo: mediaPlayer.view)
-        if let background { overlay.background = background.cgColor }
-        return overlay
-    }
-
     func setCurrentScrubblingState(_ state: MediaPlayerFramePreviewResult, live: Bool) {
-        if live {
-            if overlayPreview == nil { overlayPreview = makeMediaOverlay(background: theme.colors.blackTransparent) }
-            videoPlayback?.hidePreview()
-        }
-        guard case let .image(image) = state else { return }
-        let previewImage = rotation.preview(image)
-        if live {
-            overlayPreview?.layer?.contents = previewImage
-        } else {
-            let useFrame = initialedSize == .zero
-            videoPlayback?.updatePreviewFrame(previewImage, size: useFrame ? frame.size : initialedSize, quarterTurn: !useFrame && rotation.isQuarterTurn)
+        if live { videoPlayback?.hidePreview() }
+        if case let .image(image) = state {
+            showFrame(image, place: live ? "scrubFrame" : "previewFrame")
+        } else if live {
+            showFrame(nil, place: "scrubFrame")
         }
     }
 
-    public func hideScrubblerPreviewIfNeeded(live: Bool) {
-        if live {
-            overlayPreview?.removeFromSuperview()
-            overlayPreview = nil
-        } else {
-            videoPlayback?.hidePreview()
-        }
+    func showFrame(_ image: LoomPixelImage?, place: String) {
+        let useFrame = initialedSize == .zero
+        videoPlayback?.updatePreviewFrame(image.map(rotation.preview), size: useFrame ? frame.size : initialedSize, quarterTurn: !useFrame && rotation.isQuarterTurn, place: place)
     }
 
-    public func showFrameStepImage(_ image: LoomPixelImage) {
-        let overlay = frameStepOverlay ?? makeMediaOverlay()
-        frameStepOverlay = overlay
-        overlay.layer?.contents = rotation.preview(image)
-    }
-
-    public func hideFrameStepOverlay() {
-        frameStepOverlay?.removeFromSuperview()
-        frameStepOverlay = nil
-    }
+    func hideFrame(_ place: String) { videoPlayback?.hidePreview(place) }
 }
-

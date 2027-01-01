@@ -49,11 +49,11 @@ final class EditorWindow {
 
 func clips(_ view: any LoomPageView) -> Bool { view.layer?.masksToBounds ?? true }
 
-func paste(_ text: String, into view: LoomView) throws {
+func paste(_ text: String, into view: any LoomPageView) throws {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     XCTAssertTrue(pasteboard.setString(text, forType: .string))
-    XCTAssertTrue(view.readSelection(from: pasteboard))
+    XCTAssertEqual((view as? LoomPageHostView)?.readSelection(from: pasteboard), true)
 }
 #else
 import Foundation
@@ -63,7 +63,7 @@ import PlatformServices
 @testable import LoomUI
 
 extension PlatformTextEditor {
-    var history: EditHistory { EditHistory(editor: (surface as! LoomView).documentTextInput as! LoomTypesetEditor) }
+    var history: EditHistory { EditHistory(editor: (surface as! any LoomPageView).documentTextInput as! LoomTypesetEditor) }
 }
 
 struct EditHistory {
@@ -87,10 +87,10 @@ final class EditorWindow {
 
     var content: LoomHost? { window.root }
     func add(_ view: LoomHostView) { window.root.addSubview(view) }
-    func focus(_ view: LoomView?) { _ = window.makeFirstResponder(view) }
+    func focus(_ view: (any LoomPageView)?) { _ = window.makeFirstResponder(view) }
     func press(_ view: any LoomPageView, at point: CGPoint) throws { window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: window, clickCount: 1, location: view.convert(point, to: nil))) }
 
-    func pressShiftReturn(in view: LoomView) throws {
+    func pressShiftReturn(in view: any LoomPageView) throws {
         XCTAssertTrue(window.makeFirstResponder(view))
         window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "\r", charactersIgnoringModifiers: "\r",
                                            keyPress: 36, modifiers: .shift, location: .zero))
@@ -99,7 +99,7 @@ final class EditorWindow {
 
 func clips(_ view: any LoomPageView) -> Bool { view.masksToBounds }
 
-func paste(_ text: String, into view: LoomView) throws {
+func paste(_ text: String, into view: any LoomPageView) throws {
     defer { Platform.current.pasteboard.declareTypes([]) }
     XCTAssertTrue(Platform.current.pasteboard.setString(text, forType: .string))
     XCTAssertEqual(view.documentTextInput?.performCommand("paste:"), true)

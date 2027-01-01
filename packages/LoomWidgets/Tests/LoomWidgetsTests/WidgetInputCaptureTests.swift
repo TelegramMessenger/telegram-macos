@@ -143,7 +143,7 @@ final class WidgetInputCaptureTests: XCTestCase {
         XCTAssertEqual(unlocks, 1)
     }
 
-    func testViewportControlsWidgetPlaybackAndFocusInBothThemes() throws {
+    func testPlayabilityControlsWidgetPlaybackAndFocusInBothThemes() throws {
         for theme in [LoomTheme.light, .dark] {
             let (host, view, window, _) = try makeHost(game, theme: theme)
             XCTAssertTrue(view.playbackActive)
@@ -158,12 +158,12 @@ final class WidgetInputCaptureTests: XCTestCase {
             XCTAssertTrue(view.inputCaptureHintShown)
             XCTAssertTrue(host.route(try key(0, "a", window)))
             XCTAssertEqual(view.runtime.value(of: "held"), .bool(true))
-            host.setInViewport(false)
+            host.setPlayable(false)
             XCTAssertEqual(view.runtime.value(of: "held"), .bool(false))
             XCTAssertFalse(view.playbackActive)
             XCTAssertFalse(view.pointerLocked)
             XCTAssertFalse(window.firstResponder === view)
-            host.setInViewport(true)
+            host.setPlayable(true)
             XCTAssertTrue(view.playbackActive)
             try click(view)
             XCTAssertTrue(view.pointerLocked)

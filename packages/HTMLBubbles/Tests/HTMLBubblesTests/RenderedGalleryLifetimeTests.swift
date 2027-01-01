@@ -1,25 +1,15 @@
 import Cocoa
-import TelegramCore
 import TwidgetRenderer
 import WidgetSandbox
 import XCTest
 @testable import HTMLBubbles
 
 final class RenderedGalleryLifetimeTests: NovaTestCase {
-    override class func setUp() {
-        super.setUp()
-        DemoFixtures.install()
-    }
-
-    private let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(987654))
-
     @MainActor
     func testRepeatedGalleryCloseReleasesRenderedHostsSnapshotsAndPendingPreparation() throws {
-        let cache = HTMLDemoChatCache()
-        let chat = try XCTUnwrap(HTMLDemoCatalog.chat("html-all-widgets"))
-        let files = HTMLDemoCatalog.widgetFiles(.allWidgets)
-        let liveIndex = try XCTUnwrap(files.firstIndex { $0.name == "showcase/life/06-music-player.html" })
-        let pendingIndex = try XCTUnwrap(files.firstIndex { $0.name == "showcase/commerce/02-product-configurator.html" })
+        let files = DemoFixtures.files
+        let liveIndex = try XCTUnwrap(files.firstIndex { $0.name == "widget-sandbox/showcase/life/06-music-player.html" })
+        let pendingIndex = try XCTUnwrap(files.firstIndex { $0.name == "widget-sandbox/showcase/commerce/02-product-configurator.html" })
         let appearance = HTMLBubbleAppearance(key: "gallery-lifetime", css: "", dark: false, incoming: true)
         let feed = HTMLTwidgetTableSpace.feed(for: .twidget)
         let liveBefore = feed.liveCount
@@ -32,7 +22,6 @@ final class RenderedGalleryLifetimeTests: NovaTestCase {
         defer { window.close() }
 
         for cycle in 0..<10 {
-            weak var closed: HTMLDemoChatContents?
             weak var live: WidgetHost?
             weak var renderer: LiteHTMLWidgetRenderer?
             weak var pending: WidgetPrepared?
@@ -41,9 +30,7 @@ final class RenderedGalleryLifetimeTests: NovaTestCase {
             weak var snapshot: AnyObject?
             var released: [DemoFixtures.Weak<HTMLBubbleState>] = []
             try autoreleasepool {
-                let contents = cache.contents(chat: chat, accountPeerId: peerId)
-                closed = contents
-                let states = DemoFixtures.states(contents)
+                let states = DemoFixtures.states(.twidget)
                 released = states.map(DemoFixtures.Weak.init)
                 let bubble = states[liveIndex].twidgetBubble(appearance: appearance, width: 440)
                 let host = try XCTUnwrap(bubble.ensureHost())
@@ -75,21 +62,18 @@ final class RenderedGalleryLifetimeTests: NovaTestCase {
                 XCTAssertGreaterThan(WidgetPreparer.outstandingCount, preparedBefore)
             }
             pump(10) {
-                closed == nil && live == nil && renderer == nil && pending == nil && pendingHost == nil && pendingRenderer == nil && snapshot == nil && released.allSatisfy { $0.value == nil }
+                live == nil && renderer == nil && pending == nil && pendingHost == nil && pendingRenderer == nil && snapshot == nil && released.allSatisfy { $0.value == nil }
             }
-            withExtendedLifetime(cache) {
-                XCTAssertNil(closed, "cycle \(cycle)")
-                XCTAssertTrue(released.allSatisfy { $0.value == nil }, "cycle \(cycle)")
-                XCTAssertNil(live, "cycle \(cycle)")
-                XCTAssertNil(renderer, "cycle \(cycle)")
-                XCTAssertNil(pending, "cycle \(cycle)")
-                XCTAssertNil(pendingHost, "cycle \(cycle)")
-                XCTAssertNil(pendingRenderer, "cycle \(cycle)")
-                XCTAssertNil(snapshot, "cycle \(cycle)")
-                XCTAssertEqual(feed.liveCount, liveBefore)
-                XCTAssertEqual(feed.snapshotBytes, snapshotsBefore)
-                XCTAssertEqual(WidgetPreparer.outstandingCount, preparedBefore)
-            }
+            XCTAssertTrue(released.allSatisfy { $0.value == nil }, "cycle \(cycle)")
+            XCTAssertNil(live, "cycle \(cycle)")
+            XCTAssertNil(renderer, "cycle \(cycle)")
+            XCTAssertNil(pending, "cycle \(cycle)")
+            XCTAssertNil(pendingHost, "cycle \(cycle)")
+            XCTAssertNil(pendingRenderer, "cycle \(cycle)")
+            XCTAssertNil(snapshot, "cycle \(cycle)")
+            XCTAssertEqual(feed.liveCount, liveBefore)
+            XCTAssertEqual(feed.snapshotBytes, snapshotsBefore)
+            XCTAssertEqual(WidgetPreparer.outstandingCount, preparedBefore)
         }
     }
 }

@@ -239,3 +239,23 @@ fn keeps_every_size_of_an_icon_with_packed_masks() {
         assert_eq!((picture.width, picture.height), (side, side));
     }
 }
+
+#[test]
+fn skips_the_optional_palette_of_truecolor_icons() {
+    // A 24-bit, 16-bit or 32-bit bitmap may still carry `biClrUsed` palette entries before its pixels.
+    for (depth, pixel, expected) in [
+        (24u16, vec![0, 0, 255, 0], [255, 0, 0, 255]),
+        (32, vec![0, 0, 255, 255], [255, 0, 0, 255]),
+        (16, vec![0, 0x7c], [255, 0, 0, 255]),
+    ] {
+        let mut bitmap = dib32(1, 1, &[], &[]);
+        bitmap[14..16].copy_from_slice(&depth.to_le_bytes());
+        bitmap[32..36].copy_from_slice(&2u32.to_le_bytes());
+        bitmap.extend([9u8; 8]);
+        bitmap.extend(&pixel);
+        bitmap.extend([0u8; 4]);
+        let icon = pack_ico(&[(1, 1, depth, &bitmap)]);
+        assert_eq!(frame_count(&icon), Some(1), "{depth}");
+        assert_eq!(decode(&icon, None, 1, None, stored).unwrap().rgba, expected, "{depth}");
+    }
+}

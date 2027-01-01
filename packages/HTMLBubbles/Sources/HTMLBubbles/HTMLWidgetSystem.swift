@@ -14,14 +14,6 @@ enum HTMLWidgetSystem {
         #endif
     }
 
-    static var webKitPool: (ready: Int, reused: Int) {
-        #if canImport(WebKit) && !LOOM_PORTABLE
-        (RendererPool.shared.count, RendererPool.shared.recycled)
-        #else
-        (0, 0)
-        #endif
-    }
-
     static func prepareWebKitPool(width: CGFloat, theme: String) {
         #if canImport(WebKit) && !LOOM_PORTABLE
         RendererPool.shared.width = width

@@ -9,14 +9,12 @@ public extension GroupCallParticipantsContext.Participant {
 public struct PresentationGroupCallSummaryState: Equatable {
     public var info: GroupCallInfo?
     public var participantCount: Int
-    public var callState: PresentationGroupCallState
     public var topParticipants: [GroupCallParticipantsContext.Participant]
     public var activeSpeakers: Set<EnginePeer.Id>
 
-    package init(info: GroupCallInfo?, participantCount: Int, callState: PresentationGroupCallState, topParticipants: [GroupCallParticipantsContext.Participant], activeSpeakers: Set<EnginePeer.Id>) {
+    package init(info: GroupCallInfo? = nil, participantCount: Int, topParticipants: [GroupCallParticipantsContext.Participant], activeSpeakers: Set<EnginePeer.Id>) {
         self.info = info
         self.participantCount = participantCount
-        self.callState = callState
         self.topParticipants = topParticipants
         self.activeSpeakers = activeSpeakers
     }
@@ -64,9 +62,9 @@ public struct PresentationGroupCallState: Equatable {
     
     public var sources: VideoSources = .init()
 
-    public init(myPeerId: EnginePeer.Id, networkState: NetworkState, canManageCall: Bool, adminIds: Set<EnginePeer.Id>, muteState: GroupCallParticipantsContext.Participant.MuteState?, defaultParticipantMuteState: DefaultParticipantMuteState?,
-                messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?, recordingStartTimestamp: Int32?, title: String?, raisedHand: Bool, scheduleTimestamp: Int32?, subscribedToScheduled: Bool,
-                isVideoEnabled: Bool, isStream: Bool, isChannel: Bool, isConference: Bool, defaultSendAs: EnginePeer.Id?, sendPaidMessageStars: Int64?, sendAs: [SendAsPeer]) {
+    public init(myPeerId: EnginePeer.Id, networkState: NetworkState = .connecting, canManageCall: Bool = false, adminIds: Set<EnginePeer.Id> = [], muteState: GroupCallParticipantsContext.Participant.MuteState?, defaultParticipantMuteState: DefaultParticipantMuteState? = nil,
+                messagesEnabled: GroupCallParticipantsContext.State.MessagesAreEnabled?, recordingStartTimestamp: Int32? = nil, title: String?, raisedHand: Bool = false, scheduleTimestamp: Int32?, subscribedToScheduled: Bool,
+                isVideoEnabled: Bool = false, isStream: Bool, isChannel: Bool, isConference: Bool, defaultSendAs: EnginePeer.Id? = nil, sendPaidMessageStars: Int64? = nil, sendAs: [SendAsPeer] = []) {
         self.myPeerId = myPeerId
         self.networkState = networkState
         self.canManageCall = canManageCall

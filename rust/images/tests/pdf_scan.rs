@@ -1,5 +1,5 @@
 use std::thread;
-use telegram_images::pdf_scan::{self, Filter, PdfStreamScan};
+use telegram_images::pdf_scan::{self, Filter, PdfStreamScan, Structure};
 
 fn on_small_stack(work: impl FnOnce() + Send + 'static) {
     thread::Builder::new().stack_size(512 * 1024).spawn(work).unwrap().join().unwrap();
@@ -82,5 +82,233 @@ fn pdf_scan_finds_the_keyword_at_every_offset() {
         assert!(scan.hides(0..data.len()), "{padding}");
         let cut = data.len() - b"\nabc".len() - 1;
         assert!(!PdfStreamScan::parse(&data[..cut]).unwrap().hides(0..cut), "{padding}");
+    }
+}
+
+fn object(dictionary: &str, body: &str, line_ending: &str) -> Vec<u8> {
+    format!("1 0 obj\n<< {dictionary} >>\nstream{line_ending}{body}\nendstream\nendobj\n").into_bytes()
+}
+
+fn structure(dictionary: &str) -> Structure {
+    PdfStreamScan::parse(&object(dictionary, "abc", "\n")).unwrap().structures[0]
+}
+
+fn hidden(data: &[u8]) -> Vec<u8> {
+    let mut hidden = data.to_vec();
+    PdfStreamScan::parse(data).unwrap().hide(&mut hidden);
+    hidden
+}
+
+fn renamed(text: &str) -> Vec<u8> {
+    text.replace("/Filter", "/FilteX").into_bytes()
+}
+
+fn position(data: &[u8], word: &[u8]) -> usize {
+    data.windows(word.len()).position(|window| window == word).unwrap()
+}
+
+#[test]
+fn ordinary_stream_leaves_bytes_unchanged() {
+    let data = object("/Length 3", "abc", "\n");
+    let scan = PdfStreamScan::parse(&data).unwrap();
+    assert_eq!(hidden(&data), data);
+    assert!(scan.structures.is_empty());
+    assert!(!pdf_scan::hides_filter(&data));
+    assert!(!scan.hides(0..data.len()));
+}
+
+#[test]
+fn direct_flate_name_is_hidden_in_place() {
+    let data = object("/Length 3 /Filter /FlateDecode", "abc", "\n");
+    let scan = PdfStreamScan::parse(&data).unwrap();
+    assert_eq!(hidden(&data), renamed(std::str::from_utf8(&data).unwrap()));
+    assert!(!pdf_scan::hides_filter(&data));
+    assert!(pdf_scan::hides_filter(&hidden(&data)));
+    let name = position(&data, b"/Filter") + 1;
+    assert!(scan.hides(name..name + 6));
+    assert!(!scan.hides(0..name));
+    assert!(!scan.hides(name + 6..data.len()));
+}
+
+#[test]
+fn object_stream_structure_keeps_filter_kind_length_and_body_start() {
+    for line_ending in ["\n", "\r\n", "\r"] {
+        let data = object("/Type /ObjStm /Length 3 /Filter /FlateDecode", "abc", line_ending);
+        let structure = PdfStreamScan::parse(&data).unwrap().structures[0];
+        assert_eq!(structure.start, position(&data, b"stream") + 6 + line_ending.len(), "{line_ending:?}");
+        assert_eq!((structure.filter, structure.length), (Filter::Flate, Some(3)), "{line_ending:?}");
+        assert_eq!(hidden(&data)[structure.start], b'a', "{line_ending:?}");
+    }
+}
+
+#[test]
+fn multiple_indirect_escaped_nested_and_unknown_filters_are_other() {
+    for (filter, expected) in [
+        ("", Filter::None),
+        ("/Filter /FlateDecode", Filter::Flate),
+        ("/Filter /Fl", Filter::Flate),
+        ("/Filter /DCTDecode", Filter::Other),
+        ("/Filter [/FlateDecode]", Filter::Flate),
+        ("/Filter [/FlateDecode /FlateDecode]", Filter::Other),
+        ("/Filter [/FlateDecode /DCTDecode]", Filter::Other),
+        ("/Filter 2 0 R", Filter::Other),
+        ("/Filter 2 0 R /Filter /FlateDecode", Filter::Other),
+    ] {
+        assert_eq!(structure(&format!("/Type /XRef {filter}")).filter, expected, "{filter}");
+    }
+    for filter in [
+        "/Fi#6cter /FlateDecode",
+        "/Filter << /FlateDecode >>",
+        "/Filter /FlateDecode /DecodeParms 2 0 R",
+        "/Filter /FlateDecode /DP << /Columns 513 >>",
+    ] {
+        assert_eq!(structure(&format!("/Type /ObjStm {filter}")).filter, Filter::Other, "{filter}");
+    }
+}
+
+#[test]
+fn escaped_structure_names_are_recognized() {
+    let value = structure("/Type /Obj#53tm /Length 3");
+    assert_eq!((value.filter, value.length), (Filter::None, Some(3)));
+}
+
+#[test]
+fn filter_tokens_inside_strings_and_comments_do_not_count() {
+    let value = structure("/Type /ObjStm /Note ( /Filter /DCTDecode ) /Filter /FlateDecode % /Filter /DCTDecode\n");
+    assert_eq!(value.filter, Filter::Flate);
+}
+
+#[test]
+fn lengths_come_only_from_single_direct_numbers() {
+    assert_eq!(structure("/Type /ObjStm /Length 12").length, Some(12));
+    assert_eq!(structure("/Type /ObjStm /Length 2 0 R").length, None);
+    assert_eq!(structure("/Type /ObjStm /Length /Unknown").length, None);
+}
+
+#[test]
+fn encoded_bytes_use_declared_length_and_stream_terminator() {
+    let data = object("/Type /ObjStm /Length 2", "abcdef", "\n");
+    let structure = PdfStreamScan::parse(&data).unwrap().structures[0];
+    assert_eq!(pdf_scan::encoded_bytes(structure, &data), 7);
+    let open = b"1 0 obj\n<< /Type /ObjStm /Length 500 >>\nstream\nabc";
+    let structure = PdfStreamScan::parse(open).unwrap().structures[0];
+    assert_eq!(pdf_scan::encoded_bytes(structure, open), open.len() - structure.start);
+}
+
+#[test]
+fn malformed_objects_are_rejected() {
+    for text in [
+        "<< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length 3 >>\nstream abc",
+        "1 0 obj\n<< /Length 3 >>\nstream\tabc",
+        "1 0 obj\n< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length (abc >>\nstream\nabc",
+    ] {
+        assert!(PdfStreamScan::parse(text.as_bytes()).is_none(), "{text}");
+    }
+}
+
+#[test]
+fn bytes_that_do_not_form_stream_syntax_are_ignored() {
+    for text in [
+        "1 0 obj\n<< /Length 3 >>\nstream",
+        "1 0 obj\n<< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length 3 >\nstream\nabc",
+        "plain stream text",
+    ] {
+        assert!(PdfStreamScan::parse(text.as_bytes()).unwrap().structures.is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn stream_tokens_inside_bodies_do_not_start_dictionaries() {
+    let data = object("/Length 20 /Filter /FlateDecode", "abc stream xyz", "\n");
+    assert!(hidden(&data).windows(7).any(|window| window == b"/FilteX"));
+    assert!(PdfStreamScan::parse(&data).unwrap().structures.is_empty());
+}
+
+#[test]
+fn stream_keyword_is_found_at_every_distance() {
+    for before in 0..13 {
+        for after in 0..13 {
+            let (spaces, body) = (" ".repeat(before), "x".repeat(after));
+            let text = format!(
+                "1 0 obj\n<< /Filter /Fl >>{spaces}stream\n{body}\nendstream\nendobj\n\
+                 2 0 obj\n<< /Filter /DCTDecode >>\nstream\nabc\nendstream\nendobj\n"
+            );
+            assert_eq!(hidden(text.as_bytes()), renamed(&text), "{text}");
+        }
+    }
+}
+
+#[test]
+fn parts_of_the_keyword_before_it_do_not_hide_it() {
+    for part in [
+        "s",
+        "st",
+        "str",
+        "stre",
+        "strea",
+        "stream",
+        "tream",
+        "eam",
+        "am",
+        "m",
+        "sst",
+        "strstr",
+        "streastrea",
+        "ssssss",
+        "mmmmmm",
+        "Stream",
+        "stxeam",
+        "strexm",
+        "xtream",
+        "\u{e9}m",
+    ] {
+        for space in 0..6 {
+            let spaces = " ".repeat(space);
+            let text = format!("1 0 obj\n<< /Filter /Fl >> %{spaces}{part}\nstream\n{part}\nendstream\nendobj\n");
+            assert_eq!(hidden(text.as_bytes()), renamed(&text), "{text}");
+        }
+    }
+}
+
+#[test]
+fn words_like_the_keyword_do_not_start_streams() {
+    for word in ["xtream", "sxream", "stxeam", "strxam", "strexm", "streax", "Stream", "system", "stream"] {
+        for space in 0..6 {
+            let spaces = " ".repeat(space);
+            let text = format!("{spaces}1 0 obj\n<< /Filter /Fl >>\n{word}\nabc\nendstream\nendobj\n");
+            let expected = if word == "stream" { renamed(&text) } else { text.clone().into_bytes() };
+            assert_eq!(hidden(text.as_bytes()), expected, "{text}");
+        }
+    }
+}
+
+#[test]
+fn every_stream_of_a_document_is_read() {
+    let (mut text, mut expected) = ("%PDF-1.5\n".to_owned(), Vec::new());
+    for index in 1..=40 {
+        let kind = if index % 3 == 0 { "/Type /ObjStm " } else { "" };
+        text += &format!("{index} 0 obj\n<< {kind}/Length {index} /Filter /FlateDecode >>\r\nstream\r\n");
+        if index % 3 == 0 {
+            expected.push((text.len(), Filter::Flate, Some(index)));
+        }
+        text += &"stream ".repeat(index as usize % 5);
+        text += "\r\nendstream\r\nendobj\r\n";
+    }
+    let scan = PdfStreamScan::parse(text.as_bytes()).unwrap();
+    let found: Vec<_> = scan.structures.iter().map(|value| (value.start, value.filter, value.length)).collect();
+    assert_eq!(found, expected);
+    let hidden = hidden(text.as_bytes());
+    assert_eq!(hidden.iter().filter(|&&byte| byte == b'X').count(), 27);
+    assert_eq!(hidden.len(), text.len());
+}
+
+#[test]
+fn data_shorter_than_the_keyword_has_no_streams() {
+    for text in ["", "m", "strea", "tream", "stream", "xstream"] {
+        assert_eq!(hidden(text.as_bytes()), text.as_bytes(), "{text}");
+        assert!(PdfStreamScan::parse(text.as_bytes()).unwrap().structures.is_empty(), "{text}");
     }
 }

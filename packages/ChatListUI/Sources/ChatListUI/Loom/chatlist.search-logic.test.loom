@@ -91,3 +91,15 @@ test "the messages header has a source menu only when the source filters the sea
     expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
         "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].source == "allChats")
 }
+
+test "Saved Messages is found by its Polish name typed without the marks" {
+    scenario("polish")
+    expect(buildActiveRows(["target": "common", "query": "zapisane wiadomosci", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
+    expect(buildActiveRows(["target": "common", "query": "zapisane wiadomosci x", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].kind == "empty")
+}
+
+test "Saved Messages is found by its Turkish name typed without the marks" {
+    scenario("turkish")
+    expect(buildActiveRows(["target": "common", "query": "kayitli mesajlar", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
+    expect(buildActiveRows(["target": "common", "query": "kayitli mesajlar x", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].kind == "empty")
+}

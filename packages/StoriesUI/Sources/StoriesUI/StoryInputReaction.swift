@@ -43,7 +43,7 @@ final class StoryInputReactionLayer: LoomSlotArtwork {
         let size = NSMakeSize(25, 25)
         switch reaction {
         case let .custom(fileId):
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .onceEnd)
+            return InlineStickerItemLayer(account: context.account, inlinePacksContext: .shared(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .onceEnd)
         case .builtin:
             if reaction == .defaultStoryLike {
                 let file = TelegramMediaFile(fileId: .init(namespace: 0, id: 0), partialReference: nil, resource: LocalBundleResource(name: "Icon_StoryLike_Holder", ext: "", color: darkAppearance.colors.redUI), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])

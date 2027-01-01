@@ -5,6 +5,7 @@ import chats
 import text
 import counts from "telegram:counts"
 import ui
+import time
 import removals from "telegram:removals"
 import "./chat.header.part.common.loom"
 import "./chat.header.part.panelcontent.loom"
@@ -158,10 +159,12 @@ component HeaderRemovePaid(p, width, ns, feePhase) {
                         feePhase = "loading"
                         let spinner = after(0.1) { feePhase = "waiting" }
                         try {
-                            let request = await peers.prepareFeeException(p.scopeId, p.targetId)
+                            let request = await race(peers.prepareFeeException(p.scopeId, p.targetId), time.sleep(30000))
                             spinner.cancel()
                             feePhase = "confirming"
-                            if request != nil {
+                            if request == true {
+                                ui.info(l10n("Email.NetworkError"))
+                            } else if request != nil {
                                 try {
                                     let answer = await ui.ask(headerRemoveFeeQuestion([...request, "title": p.title ?? p.peerTitle, "monoforum": p.monoforum]))
                                     let confirmed = answer.button == "ok"

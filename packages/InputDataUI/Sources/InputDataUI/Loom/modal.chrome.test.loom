@@ -1,3 +1,28 @@
+test "a masked sheet covers the rows under its title when transparency is reduced" {
+    scenario("reduced")
+    set(headerH: 56)
+    expect(element("modal.headerBacking").exists)
+    expect(element("modal.headerBacking").frame.width == 380 && element("modal.headerBacking").frame.height == 56)
+    set(edgeOnlyActive: true, active: false)
+    expect(!element("modal.headerBacking").exists)
+    set(active: true)
+    expect(element("modal.headerBacking").exists)
+}
+
+test "a narrow right-to-left sheet leaves clear and missing headers alone" {
+    scenario("reducedRTL")
+    expect(element("modal.headerBacking").frame.width == 300)
+    set(filled: false)
+    expect(!element("modal.headerBacking").exists)
+    set(filled: true, header: nil)
+    expect(!element("modal.headerBacking").exists)
+}
+
+test "a masked sheet keeps the ordinary blur when transparency is allowed" {
+    set(footer: nil, edgeBlur: true)
+    expect(element("modal.headerBlur").exists && !element("modal.headerBacking").exists)
+}
+
 test "isolated dim covers the same area when a page shrinks and expands" {
     set(dimmed: true, blur: false, isolatedDim: true, requested: [400, 670])
     expect(element("modal.dim.fill").frame == element("modal.dim").frame)

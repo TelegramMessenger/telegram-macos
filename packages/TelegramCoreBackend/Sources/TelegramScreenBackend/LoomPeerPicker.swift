@@ -481,18 +481,17 @@ public enum LoomPeerPicker {
         window: PlatformWindow, context: any AccountContextProtocol, title: String, status: String? = nil,
         source: PeerPickerSource = .contacts(), limit: Int32 = .max, query: String = "",
         confirmation: @escaping ([EnginePeer.Id]) -> Signal<Bool, NoError> = { _ in .single(true) },
-        selectedPeerIds: Set<EnginePeer.Id> = [], purpose: String = "", bot: TelegramUser? = nil, dark: Bool = false,
-        presentation: TelegramPresentationTheme? = nil, morphSource: LoomModalSource = .automatic
+        selectedPeerIds: Set<EnginePeer.Id> = [], purpose: String = "", bot: TelegramUser? = nil, presentation: TelegramPresentationTheme? = nil
     ) -> Signal<[EnginePeer.Id], NoError> {
         let resultPromise = Promise<[EnginePeer.Id]>(), dismissed = DisposableSet(), selected = Atomic(value: false), closed = Atomic(value: false)
-        var native: [String: Any] = ["source": source, "limit": limit, "title": title, "selectedPeerIds": selectedPeerIds, "dark": dark, "confirmation": confirmation, "onResult": { (ids: [EnginePeer.Id]) in _ = selected.swap(true); resultPromise.set(.single(ids)) }, "onClose": { if !selected.with({ $0 }) { _ = closed.swap(true); dismissed.dispose() } }]
+        var native: [String: Any] = ["source": source, "limit": limit, "title": title, "selectedPeerIds": selectedPeerIds, "confirmation": confirmation, "onResult": { (ids: [EnginePeer.Id]) in _ = selected.swap(true); resultPromise.set(.single(ids)) }, "onClose": { if !selected.with({ $0 }) { _ = closed.swap(true); dismissed.dispose() } }]
         if let status { native["status"] = status }
         if let presentation { native["presentation"] = presentation }
         let state: [String: Value] = [
             "purpose": .string(purpose), "query": .string(query),
             "bot": bot.map { ["id": .string(String($0.id.toInt64())), "title": .string($0.displayTitle)] } ?? .null
         ]
-        let open = { if LoomScreens.present("app.peer_picker", context: context, state: state, native: native, source: morphSource, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
+        let open = { if LoomScreens.present("app.peer_picker", context: context, state: state, native: native, window: window) == nil { _ = closed.swap(true); dismissed.dispose() } }
         if Thread.isMainThread { open() } else { Queue.mainQueue().async(open) }
         return Signal { subscriber in
             if closed.with({ $0 }) { subscriber.putCompletion(); return EmptyDisposable }

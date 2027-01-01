@@ -1,5 +1,4 @@
 import FoundationUtils
-import HTMLBubbles
 import InputDataUI
 import SwiftSignalKit
 import TelegramCore
@@ -172,8 +171,7 @@ struct ChatListFeed {
                 "all": .bool(filterData.filter == .allChats),
                 "later": .bool(list.hasLater), "empty": .bool(mapped.isEmpty), "groups": .bool(!list.groupItems.isEmpty),
                 "stories": .bool(inputs.storyState?.items.isEmpty == false), "agents": .bool(showsOnlyAgents),
-                "assistant": .bool(inputs.aiAssistant?.showsRow == true), "chats": .bool(ChatListAgentsFolder.showsAgents(in: filterData.filter)),
-                "dev": .bool(inputs.appConfiguration.getGeneralValue("dev", orElse: 0) == 1)
+                "assistant": .bool(inputs.aiAssistant?.showsRow == true), "chats": .bool(ChatListAgentsFolder.showsAgents(in: filterData.filter))
             ])))
             if plan["extras"] {
                 var index = list.groupItems.count
@@ -194,9 +192,6 @@ struct ChatListFeed {
                 for item in filterAIChatsForWindow(inputs.aiChats, list: list) {
                     mapped.append(.aiChat(item, appearMode: state.controllerAppear, hideContent: state.appear == .short))
                 }
-            }
-            if plan["demo"] {
-                for (index, chat) in HTMLDemoCatalog.chats.enumerated() { mapped.append(.htmlDemo(index, chat.id)) }
             }
             let freezeTime = inputs.appConfiguration.getGeneralValue("freeze_since_date", orElse: 0)
             let hiddenVisibility = HiddenChatsContext.context(for: context.account).current

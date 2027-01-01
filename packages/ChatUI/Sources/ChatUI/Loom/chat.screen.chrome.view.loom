@@ -11,7 +11,6 @@ let noticeTimeout = 5
 func region(r) = [r.x, r.y, r.w, r.h]
 
 func hoverRegions(nav, notices) = map(nav, b => [b.x, b.y, navSize, navSize]) + map(notices, p => region(p))
-func pressRegions(notices) = map(notices, p => region(p) + [panelPressScale])
 
 func overlayText(value, size, weight, color, lines, width) {
     let measured = text.measure(value, ["size": size, "weight": weight], width, lines)

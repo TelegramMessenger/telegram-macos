@@ -218,9 +218,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
         }
         pane.forwardLoomListScroll = { [weak self] event in
-            guard let view = self?.loomRows?.screen.platformView, let input = event.loomEvent as? LoomPlatformEvent else { return false }
-            if let view = view as? LoomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) }
-            else { view.scrollWheel(with: input) }
+            guard let view = self?.loomRows?.screen.platformView else { return false }
+            view.scrollPage(with: event)
             return true
         }
         moveListSelection = { [weak self] direction, wraps in self?.moveLoomSelection(direction, wraps: wraps) ?? false }
@@ -661,7 +660,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             _ = processScroll(event)
             return true
         }
-        return (loomView as? LoomView)?.handlesReveal(event, at: point) == true
+        return loomView.handlesReveal(event, at: point)
     }
 
     private func selectFolderBySwipe(_ folder: ChatListFilter) -> Bool {

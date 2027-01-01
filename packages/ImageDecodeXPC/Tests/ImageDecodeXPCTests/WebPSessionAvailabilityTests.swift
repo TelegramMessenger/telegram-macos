@@ -24,6 +24,15 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         withFakeClient(service) { client, service in body(client, service, release) }
     }
 
+    private func probe(_ data: Data, client: ImageDecodeClient, timeout: TimeInterval = 2, completion: @escaping (ImageDecodeOutcome) -> Void) -> ImageDecodeTask {
+        let client = client.uncached()
+        var options = ImageDecodeOptions(probeOnly: true, format: .webP)
+        options.webPSession = true
+        return client.decodeWithStatus(data, options: options, timeout: timeout) { outcome in
+            withExtendedLifetime(client) { completion(outcome) }
+        }
+    }
+
     private func sessionOptions() throws -> DecodeOptions {
         var options = ImageDecodeOptions(maxPixelSize: 32, probeOnly: true, format: .webP)
         options.webPSession = true
@@ -41,10 +50,10 @@ final class WebPSessionAvailabilityTests: XCTestCase {
             let state = Locked<(tasks: [ImageDecodeTask], ready: Int, busy: Int)>(([], 0, 0))
             for index in 0 ..< 24 {
                 workers.addOperation {
-                    let task = RemoteWebPImageDecoder.prepare(data: Data([UInt8(index)]), client: client) { result in
+                    let task = self.probe(Data([UInt8(index)]), client: client) { result in
                         state.withLock {
                             switch result {
-                            case .ready: $0.ready += 1
+                            case let .success(result) where result.frameCount > 0: $0.ready += 1
                             case .busy: $0.busy += 1
                             default: XCTFail("Expected admission or retryable busy")
                             }
@@ -71,7 +80,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         let cancelSent = expectation(description: "probe sent")
         fixture(onRequest: { cancelSent.fulfill() }) { client, _, release in
             let cancelled = expectation(description: "cancelled probe")
-            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), client: client) {
+            let task = probe(Data([1]), client: client) {
                 if case .unavailable = $0 {} else { XCTFail("Cancelled preparation published a result") }
                 cancelled.fulfill()
             }
@@ -85,7 +94,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         fixture { client, _, _ in
             let completed = expectation(description: "bounded probe")
             let start = ProcessInfo.processInfo.systemUptime
-            let task = RemoteWebPImageDecoder.prepare(data: Data([1]), client: client, timeout: 0.1) {
+            let task = probe(Data([1]), client: client, timeout: 0.1) {
                 if case .busy = $0 {} else { XCTFail("Expected retryable busy after deadline") }
                 completed.fulfill()
             }
@@ -99,7 +108,7 @@ final class WebPSessionAvailabilityTests: XCTestCase {
         stuck.onDecode = { [weak stuck] _, request, reply in stuck?.hold(reply, FakeImageDecodeService.onePixelReply(request)); timedSent.fulfill() }
         withFakeClient(stuck) { client, service in
             let timedOut = expectation(description: "probe deadline")
-            let task = RemoteWebPImageDecoder.prepare(data: Data([31]), client: client, timeout: 0.05) {
+            let task = probe(Data([31]), client: client, timeout: 0.05) {
                 if case .busy = $0 {} else { XCTFail("Expected retryable deadline") }
                 timedOut.fulfill()
             }

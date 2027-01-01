@@ -25,7 +25,9 @@ public extension AppHooks {
         FrameSource.shared?.resolve("status") { [weak shared] name in
             guard let id = Int64(name) else { return nil }
             return EmojiFrames.resolved(EmojiFrames.descriptor(fileId: id), fileId: id, engine: {
-                DispatchQueue.main.sync { shared?.openAccounts?.state?.primary.map { TelegramEngine(account: $0) } }
+                let primary: () -> Account? = { shared?.openAccounts?.state?.primary }
+                let account = Thread.isMainThread ? primary() : DispatchQueue.main.sync(execute: primary)
+                return account.map { TelegramEngine(account: $0) }
             })
         }
     }
@@ -33,7 +35,8 @@ public extension AppHooks {
 
 public extension AppAccountContext {
     func pageImages(_ more: [LoomNamedPictures] = []) -> LoomImageSource? {
-        let messages = LoomMessageImages.namedPictures(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
+        let engine = self.engine
+        let messages = LoomMessageImages.namedPictures(account: account, emoji: { EmojiFrames.file(id: $0, engine: engine) })
         let pictures = loomNamedPictures(messages + [.plain("qr:", loomQrCode)] + more) { [weak self] id, size, tint in
             self.flatMap { loomInlinePicture(id, size: size, tint: PlatformColor(tint), context: $0) }
         }

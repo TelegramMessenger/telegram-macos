@@ -55,7 +55,6 @@ public final class BroadcastPlaybackController {
         let request: BroadcastPartRequest
         var info: BroadcastPartInfo?
         var bytes: Int64 = 0
-        var progressBytes: Int64 = 0
         var task: BroadcastCancellable?
         var retry: BroadcastCancellable?
         var issueTime: Double = 0.0
@@ -135,14 +134,7 @@ public final class BroadcastPlaybackController {
     let bandwidthStore: HLSBandwidthStore
     let configuration: Configuration
 
-    public private(set) var state: State = .idle {
-        didSet {
-            if self.state != oldValue {
-                self.onStateChanged?(self.state)
-            }
-        }
-    }
-    public var onStateChanged: ((State) -> Void)?
+    public private(set) var state: State = .idle
     public private(set) var stallCount = 0
 
     // The live edge (ms) as last reported, and when.
@@ -242,11 +234,6 @@ public final class BroadcastPlaybackController {
         return edgeMs + Int64(((self.environment.now - self.edgeHostTime) * 1000.0 + 1e-3).rounded(.down))
     }
 
-    // The level last chosen for an endpoint's video (`"unified"` for a stream).
-    public func quality(endpointId: String) -> BroadcastQuality? {
-        return self.lastChosen[endpointId]
-    }
-
     public func setNetworkClass(_ networkClass: HLSNetworkClass) {
         if networkClass == self.networkClass {
             return
@@ -311,7 +298,7 @@ public final class BroadcastPlaybackController {
             self.lastChosen[removed] = nil
         }
         for channel in channels {
-            guard let old = previous.first(where: { $0.endpointId == channel.endpointId }), channel.maxQuality.isHigher(than: old.maxQuality) else {
+            guard let old = previous.first(where: { $0.endpointId == channel.endpointId }), channel.maxQuality > old.maxQuality else {
                 continue
             }
             for segment in self.loading {
@@ -520,13 +507,13 @@ public final class BroadcastPlaybackController {
         }
         let ordered = channels.sorted(by: { lhs, rhs in
             if lhs.maxQuality != rhs.maxQuality {
-                return lhs.maxQuality.isLower(than: rhs.maxQuality)
+                return lhs.maxQuality < rhs.maxQuality
             }
             return lhs.endpointId < rhs.endpointId
         })
         let bitsPerSecond = self.videoBitsPerSecond
         let inputs = ordered.map { channel in
-            BroadcastChannelLevelInput(floor: BroadcastQuality.lower(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: bitsPerSecond)
+            BroadcastChannelLevelInput(floor: min(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: bitsPerSecond)
         }
         let fixed = self.format == .listener ? self.timeline.bitsPerSecond(level: BroadcastPartKind.audio.level) : 0.0
         let chosen = BroadcastQualityChooser.choose(inputs, fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
@@ -539,7 +526,7 @@ public final class BroadcastPlaybackController {
 
     private func currentQuality(for channel: BroadcastVideoChannelRequest) -> BroadcastQuality {
         let quality = self.lastChosen[channel.endpointId] ?? channel.maxQuality
-        return BroadcastQuality.lower(BroadcastQuality.higher(quality, BroadcastQuality.lower(channel.minQuality, channel.maxQuality)), channel.maxQuality)
+        return min(max(quality, min(channel.minQuality, channel.maxQuality)), channel.maxQuality)
     }
 
     private var loadsInFlight: Int {
@@ -561,16 +548,13 @@ public final class BroadcastPlaybackController {
         let now = self.environment.now
         load.retry = nil
         load.issueTime = now
-        load.progressBytes = 0
         load.issuedWhileIdle = self.loadsInFlight == 0
         load.token = self.bandwidthStore.beginLoad(networkClass: self.networkClass, now: now)
         load.tokenClass = self.networkClass
         // An answer inside the call (SwiftSignalKit failures often come synchronously) has already been handled: the
         // task returned after it must not mark the load in flight again.
         var isAnswered = false
-        let task = self.environment.loadPart(load.request, progress: { [weak load] bytes in
-            load?.progressBytes = bytes
-        }, completion: { outcome in
+        let task = self.environment.loadPart(load.request, completion: { outcome in
             isAnswered = true
             completion(outcome)
         })
@@ -751,7 +735,7 @@ public final class BroadcastPlaybackController {
         }
         // Segments still loading: replace the part in place.
         for segment in self.loading {
-            guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality.isLower(than: choice) else {
+            guard let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.request.kind, quality < choice else {
                 continue
             }
             segment.isSampled = false
@@ -759,10 +743,10 @@ public final class BroadcastPlaybackController {
         }
         // Delivered segments not yet playing: fetch again, and deliver again when it lands.
         for timestampMs in self.timeline.queue {
-            guard let segment = self.delivered[timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality.isLower(than: choice) else {
+            guard let segment = self.delivered[timestampMs], let existing = segment.video[endpointId], case let .video(channelId, quality) = existing.kind, quality < choice else {
                 continue
             }
-            if self.refetches.contains(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId && !($0.quality ?? .thumbnail).isLower(than: choice) }) {
+            if self.refetches.contains(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId && ($0.quality ?? .thumbnail) >= choice }) {
                 continue
             }
             self.dropRefetches(where: { $0.request.timestampMs == timestampMs && $0.endpointId == endpointId })
@@ -865,16 +849,16 @@ public final class BroadcastPlaybackController {
                 guard load.isInFlight, let quality = load.quality, let channel = segment.channels.first(where: { $0.endpointId == endpointId }), let current = self.bandwidthStore.estimator(for: self.networkClass) else {
                     continue
                 }
-                let floor = BroadcastQuality.lower(channel.minQuality, channel.maxQuality)
-                if !quality.isHigher(than: floor) {
+                let floor = min(channel.minQuality, channel.maxQuality)
+                if quality <= floor {
                     continue
                 }
                 let start = max(load.issueTime, watchedSince ?? load.issueTime)
                 let levels = zip([180, 360, 720], self.videoBitsPerSecond).map { HLSLevel(key: $0, width: $0 * 16 / 9, height: $0, bandwidth: Int($1.rounded())) }
                 let context = HLSAbrContext(levels: levels, averageSegmentDuration: [1.0, 1.0, 1.0], levelErrors: [0, 0, 0], minAutoLevel: floor.rawValue, maxAutoLevel: channel.maxQuality.rawValue, lastLoadedLevel: self.lastChosen[endpointId]?.rawValue, currentSegmentDuration: 1.0, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0, lastLevelLoadSeconds: 0.0)
                 let expectedBytes = Int64(self.timeline.bitsPerSecond(level: load.request.kind.level) / 8.0)
-                let input = HLSAbandonInput(fragmentLevel: quality.rawValue, fragmentDuration: 1.0, expectedBytes: expectedBytes, loadedBytes: load.progressBytes, elapsedMs: (now - start) * 1000.0, estimator: current, playbackRate: 1.0, isPaused: false, context: context)
-                guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level.isLower(than: quality) else {
+                let input = HLSAbandonInput(fragmentLevel: quality.rawValue, fragmentDuration: 1.0, expectedBytes: expectedBytes, loadedBytes: 0, elapsedMs: (now - start) * 1000.0, estimator: current, playbackRate: 1.0, isPaused: false, context: context)
+                guard let decision = HLSAbr.abandonDecision(input), let level = BroadcastQuality(rawValue: min(max(decision.level, floor.rawValue), channel.maxQuality.rawValue)), level < quality else {
                     continue
                 }
                 self.cancel(load)

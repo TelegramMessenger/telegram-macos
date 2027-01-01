@@ -1,6 +1,7 @@
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramUtils
 
 enum SelectColorSaveError {
     case generic
@@ -32,7 +33,7 @@ enum SelectColorStatusUpdate {
         case "accountEmoji":
             guard let status else { return engine.accountData.setEmojiStatusWithResult(file: nil, expirationDate: nil) |> mapError { _ in .generic } }
             let fileId = status.fileId
-            return context.inlinePacksContext.load(fileId: fileId)
+            return EmojiFrames.file(id: fileId, context: context)
                 |> then(.single(nil))
                 |> take(1)
                 |> castError(SelectColorSaveError.self)

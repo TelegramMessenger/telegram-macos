@@ -15,7 +15,7 @@ extension LoomRustPage {
 final class ChatInputComposerMotionMacTests: XCTestCase {
     func testTypingErasingAndRetypingKeepTheComposerMotionInPlace() throws {
         let scene = try ComposerMotionScene(), document = scene.document, sendPrefix = scene.send.prefix, btnPrefix = scene.buttons.prefix
-        let view = document.view, page = try XCTUnwrap(view.rustPage), layer = view.attachmentLayer(id:)
+        let view = document.loom, page = try XCTUnwrap(view.rustPage), layer = view.attachmentLayer(id:)
         let boxID = sendPrefix + "box", fieldID = sendPrefix + "field", giftID = btnPrefix + "fade.gift", emojiID = btnPrefix + "fade.entertainments"
         page.advanceMotion(by: 0); XCTAssertNil(layer(fieldID))
         let box = try XCTUnwrap(view.element(id: boxID)), emoji = try XCTUnwrap(layer(emojiID)), gift = try XCTUnwrap(layer(giftID))

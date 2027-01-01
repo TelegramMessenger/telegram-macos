@@ -166,32 +166,10 @@ public final class ChatInputPartScreen {
     }
 }
 
-typealias ChatInputGlassPress = (GlassTransform?, LoomGlassPressMotion) -> Void
-
 var composerNow: Value { .double(PlatformClock.now) }
 
-final class ChatInputGlassDrag {
-    var press: ChatInputGlassPress?
-    var size: () -> NSSize = { NSMakeSize(40, 40) }
-    private var active = false
-
-    func drag(_ dx: CGFloat, _ dy: CGFloat, _ ended: Bool) {
-        guard let press else { return }
-        if ended {
-            active = false
-            press(nil, .liftOff)
-            return
-        }
-        if !active {
-            active = true
-            press(LoomView.glassPressTransform(size: size(), stretch: .zero), .liftOn)
-        }
-        press(LoomView.glassPressTransform(size: size(), stretch: CGPoint(x: dx, y: dy)), .immediate)
-    }
-}
-
 public final class ChatInputDocumentHost {
-    public let view: LoomView
+    public let view: any LoomPageView
     public var fieldView: LoomView { fieldControl.surface }
     private let fieldControl: ChatInputDocumentTextControl
     private let scene: ChatComposerScene
@@ -251,13 +229,10 @@ public final class ChatInputDocumentHost {
         composerFrame = frame
         scene.sources.field = fieldControl
         scene.sources.host = self
-        let updated = view.onUpdate, pressed = view.externalGlassPress
+        let updated = view.onUpdate
         view.onUpdate = { [weak self] metrics in
             updated?(metrics)
             self?.notifyRenderedParts()
-        }
-        view.externalGlassPress = { [weak self] element, transform, motion in
-            self?.pressGlass(from: element, transform: transform, motion: motion) == true || pressed?(element, transform, motion) == true
         }
         if stripMetrics != .record(LoomRecord()) { planningRuntime.set("stripMetrics", stripMetrics) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
@@ -451,28 +426,12 @@ public final class ChatInputDocumentHost {
         flush()
     }
 
-    private func pressGlass(from element: any LoomMediaSlot, transform: GlassTransform?, motion: LoomGlassPressMotion) -> Bool {
-        func role(_ id: String) -> String? { id.hasSuffix(".box") ? registered.first(where: { $0.prefix + "box" == id })?.role : nil }
-        guard let rootGlass, let role = role(element.slotId) ?? element.ancestorValue(role),
-              case let .record(targets)? = planningRuntime.value(of: "glassPressTargets"),
-              let slot = ChatInputRootGlassLoomHost.Slot.allCases.first(where: { $0.id == targets[role]?.asString }) else { return false }
-        rootGlass.press(slot, transform: transform, motion: motion)
-        return true
-    }
-
-    func pressContent(over glass: String, transform: GlassTransform?, motion: LoomGlassPressMotion) {
-        guard case let .record(targets)? = planningRuntime.value(of: "glassPressTargets") else { return }
-        for part in registered where part.role.flatMap({ targets[$0]?.asString }) == glass {
-            for name in ["icon", "botmenu"] { view.pressGlass(id: part.prefix + name, transform: transform, motion: motion) }
-        }
-    }
-
     public var isHidden: Bool { planningRuntime.value(of: "composerOff")?.isTruthy == true }
 
     public func claims(_ point: NSPoint) -> Bool {
         guard !isHidden, scene.viewport().contains(point) else { return false }
         if composerFrame.contains(point) { return true }
-        guard point.y < composerFrame.minY, view.interactiveElement(at: point) != nil else { return false }
+        guard point.y < composerFrame.minY, view.interactiveRegion(at: point) != nil else { return false }
         let overhang = ChatInputRootPlanner.shared.resolve("overhang", [], document: self, cache: false).length("height")
         let reach = NSRect(x: composerFrame.minX, y: composerFrame.minY - overhang, width: composerFrame.width, height: overhang)
         return reach.contains(point)

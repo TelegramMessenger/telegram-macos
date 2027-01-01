@@ -38,34 +38,23 @@ final class ChatQuickForwardAction {
         guard pending == generation else { return }
         subscription.set(origin.preservingPresentation(signal |> take(1) |> deliverOnMainQueue).start(next: { [weak self] result in
             guard let self, self.pending == generation else { return }
-            switch result {
-            case .draftPrepared: self.finish(.draftPrepared, .draftPrepared, .success)
-            case .destinationReady: self.finish(.destinationReady, .destinationReady, .success)
-            case .accepted: self.finish(.accepted, .accepted, .success)
-            case .partiallyAccepted: self.finish(.partiallyAccepted, .partiallyAccepted, .fail)
-            case .rejected: self.finish(.rejected, .rejected, .fail)
-            case .acceptanceUnknown: self.finish(.acceptanceUnknown, .acceptanceUnknown, .fail)
-            case .sourceUnavailable: self.finish(.sourceUnavailable, .sourceUnavailable, .fail)
-            case .targetUnavailable: self.finish(.targetUnavailable, .targetUnavailable, .fail)
-            case .restricted: self.finish(.restricted, .restricted, .fail)
-            case .completionUnknown: self.finish(.completionUnknown, .completionUnknown, .fail)
-            }
+            self.finish(result)
         }, error: { [weak self] _ in
             guard let self, self.pending == generation else { return }
-            self.finish(.operationFailed, .operationFailed, .fail)
+            self.finish(.operationFailed)
         }, completed: { [weak self] in
             guard let self, self.pending == generation else { return }
             self.reset()
         }))
     }
 
-    private func finish(_ result: Spec.Result, _ step: Spec.Step, _ outcome: AnalyticsFlowOutcome) {
+    private func finish(_ result: Spec.Result) {
         let flow = self.flow
         self.flow = nil
         flow?.set(result: result)
-        flow?.step(step)
+        if let step = Spec.Step(rawValue: result.rawValue) { flow?.step(step) }
         reset()
-        flow?.finish(outcome)
+        flow?.finish([.draftPrepared, .destinationReady, .accepted].contains(result) ? .success : .fail)
     }
 
     deinit {

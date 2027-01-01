@@ -24,3 +24,11 @@ test "over-limit language shakes, repeat appear keeps baseline, and submit close
     expectCall("ui.done", args: ["python3"], count: 1)
     expect(!hasDraft())
 }
+
+test "padding the language does not change the code block" {
+    scenario("filled")
+    handle("appear")
+    type("language", " ")
+    expect(language == "python " && trim(language) == openedLanguage)
+    expect(!hasDraft())
+}

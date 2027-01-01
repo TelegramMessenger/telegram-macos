@@ -16,7 +16,7 @@ private final class WallpaperFixture {
 
     var source: Signal<ImageRenderData, NoError> { Signal { s in self.subscriber = s; return ActionDisposable { self.disposals += 1 } } }
     func transformations(_ src: Signal<ImageRenderData, NoError>? = nil) -> Signal<ImageDataTransformation, NoError> {
-        chatWallpaperInternal(src ?? source, prominent: false, scale: 1, drawPatternOnly: false, palette: dayClassicPalette, decodeImages: { [weak self] req, done in
+        chatWallpaperInternal(src ?? source, scale: 1, drawPatternOnly: false, palette: dayClassicPalette, decodeImages: { [weak self] req, done in
             guard let self else { return }
             self.requests.append(req)
             if self.delayed { self.pending.append(done) } else { done(self.images()) }

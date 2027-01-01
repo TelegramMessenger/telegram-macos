@@ -1,6 +1,8 @@
 import AccountTestSupport
 import FeatureNavigation
 import InputDataUI
+import LoomCore
+import LoomTelegram
 import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -25,10 +27,10 @@ final class GalleryAdReportTests: XCTestCase {
     private let ad = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: OfflineAccount.ownId, namespace: Namespaces.Message.Local, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "Ad", attributes: [AdMessageAttribute(opaqueId: Data([5]), messageType: .sponsored, url: "", buttonText: "", sponsorInfo: nil, additionalInfo: nil, canReport: true, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)], media: [], peers: .init(), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
 
     func testTheAdGoesOnlyWithAnAcceptedReportAndEndsAWaitingOne() throws {
-        let playback = GalleryVideoPlayback(context: Context()), view = try page(), film = HeadlessWindow()
+        let playback = GalleryVideoPlayback(context: Context()), page = try Self.page(), film = HeadlessWindow()
         var window: HeadlessWindow? = HeadlessWindow()
         playback.windowProvider = { window }
-        playback.attach(view)
+        playback.attach(page.platformView)
         var accepted: [() -> Void] = [], finished: [() -> Void] = [], ended = 0, removed: [EngineRawMessage] = []
         AppActions.register(.featureReportAd) { _, report in
             for shown in [film, nil] {
@@ -45,9 +47,9 @@ final class GalleryAdReportTests: XCTestCase {
         defer { AppActions.unregister(.featureReportAd) }
         playback.setAd(message: ad, arguments: SVideoAdsArguments(removeAd: { removed.append($0) }, markAsSeen: { _ in }, invoke: { _ in }))
         playback.perform(["reportAd"])
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), true)
+        XCTAssertEqual(page.slotValue("reportingAd"), true)
         finished[0]()
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), false)
+        XCTAssertEqual(page.slotValue("reportingAd"), false)
         XCTAssertTrue(removed.isEmpty)
         accepted[0]()
         XCTAssertEqual(removed, [ad])
@@ -55,15 +57,15 @@ final class GalleryAdReportTests: XCTestCase {
         XCTAssertEqual(ended, 1)
         playback.setAd(message: nil, arguments: nil)
         XCTAssertEqual(ended, 2)
-        XCTAssertEqual(view.runtime.value(of: "reportingAd"), false)
+        XCTAssertEqual(page.slotValue("reportingAd"), false)
     }
 
     func testAClosedViewerEndsAWaitingReport() throws {
         var viewer: Viewer? = Viewer(), ended = false
         weak var closed = viewer
-        let view = try page()
+        let page = try Self.page()
         viewer?.playback.windowProvider = { [weak viewer] in viewer }
-        viewer?.playback.attach(view)
+        viewer?.playback.attach(page.platformView)
         AppActions.register(.featureReportAd) { _, report in
             Signal { _ in ActionDisposable { withExtendedLifetime(report) { ended = true } } }
         }
@@ -86,7 +88,12 @@ final class GalleryAdReportTests: XCTestCase {
         XCTAssertNil(view)
     }
 
-    private func page() throws -> LoomView {
-        LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), frame: CGRect(x: 0, y: 0, width: 640, height: 360), trust: .app)
+    static func page(_ state: [String: Value] = [:], size: CGSize = CGSize(width: 640, height: 360), publish: @escaping (Value) -> Void = { _ in }) throws -> LoomScreenController {
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.libraries = LoomTelegramLibraries.registry()
+        context.libraries.implementAction("ui.publish") { arguments, _ in publish(arguments[0]) }
+        let page = try LoomScreenController(.bundled(id: "gallery.video", bundle: .module), environment: LoomUIEnvironment { context }, state: state)
+        page.loadViewIfNeeded(CGRect(origin: .zero, size: size))
+        return page
     }
 }

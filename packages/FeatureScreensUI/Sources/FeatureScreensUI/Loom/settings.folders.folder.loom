@@ -61,6 +61,7 @@ state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
 state linkDeletionPending = false
+state linkDeletionAttempt = 0
 
 func selectedCategories(peers) = filter(peers, "id")
 
@@ -213,7 +214,8 @@ on peerMenu(kind, id) {
 }
 
 on peerMenuPicked(pick) {
-    emit("removePeer", pick[0], pick[1])
+    let rows = pick[0] == "include" ? includedRows(data.categoryPeers) : excludedRows(data.categoryPeers)
+    if any(rows, r => r.id == pick[1]) { emit("removePeer", pick[0], pick[1]) }
 }
 
 on pickColor(index) {
@@ -287,6 +289,14 @@ on deleteLinkConfirmed() {
     deletingLink = ""
     if !linkDeletionPending && target != "" && hasInviteLink(target) {
         linkDeletionPending = true
+        linkDeletionAttempt += 1
+        let own = linkDeletionAttempt
+        after(saveReplyTimeout / 1000) {
+            if linkDeletionAttempt == own && linkDeletionPending {
+                linkDeletionPending = false
+                ui.info(refusal("timeout"))
+            }
+        }
         folderEditor.deleteLink("deleteLinkResult", target)
     }
 }

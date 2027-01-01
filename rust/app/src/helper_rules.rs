@@ -10,10 +10,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [1] => keep(|_| 0, || Some(Mutex::new(Recovery::default()))),
         [2, event @ ..] => bytes(|| {
             let held = find::<Mutex<Recovery>>(id)?;
-            let answer = held
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .step(event)?;
+            let answer = held.lock().unwrap_or_else(PoisonError::into_inner).step(event)?;
             Some(vec![u8::from(answer)])
         }),
         [3, reply @ ..] => bytes(|| check_counted_reply(reply).then(|| vec![1])),
@@ -49,12 +46,7 @@ mod tests {
 
     fn open() -> u64 {
         let text = format!("{:?}", rules(0, &[1]));
-        text.split(['{', ':', ','])
-            .nth(2)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap()
+        text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap()
     }
 
     fn answer(answer: LoomBridgeAnswer) -> Option<Vec<u8>> {
@@ -68,24 +60,11 @@ mod tests {
     }
 
     fn event(kind: u8, now: f64, language: &[u8], key: &[u8]) -> Vec<u8> {
-        [
-            &[2, kind][..],
-            &now.to_le_bytes(),
-            &[language.len() as u8],
-            language,
-            &[key.len() as u8],
-            key,
-        ]
-        .concat()
+        [&[2, kind][..], &now.to_le_bytes(), &[language.len() as u8], language, &[key.len() as u8], key].concat()
     }
 
     fn send(id: u64, kind: u8, name: &str, language: &str, now: f64) -> bool {
-        match answer(rules(
-            id,
-            &event(kind, now, language.as_bytes(), key(name).as_bytes()),
-        ))
-        .as_deref()
-        {
+        match answer(rules(id, &event(kind, now, language.as_bytes(), key(name).as_bytes()))).as_deref() {
             Some([value @ (0 | 1)]) => *value == 1,
             other => panic!("{other:?}"),
         }
@@ -103,6 +82,11 @@ mod tests {
         assert!(contains("other", "swift", 901.));
         assert!(!contains("other", "c", 901.));
         assert!(!contains("other", "swift", 902.));
+        let near = open();
+        for (name, time) in [("a", 0.), ("b", 1.), ("c", 599.75)] {
+            send(near, 1, name, "swift", time);
+        }
+        assert!(send(near, 0, "other", "swift", 599.75));
         for delay in [0.25, 0.5, 1., 2., 4., 8., 16., 30., 30.] {
             send(id, 2, "a", "", 10.);
             assert!(contains("a", "c", 10. + delay - 0.01));
@@ -180,25 +164,13 @@ mod tests {
         assert!(accepted(&reply(b"", &[])));
         assert!(accepted(&reply("\u{feff}🐻".as_bytes(), &[1, 2, 1])));
         assert!(!accepted(&reply("\u{feff}🐻".as_bytes(), &[0, 2, 1])));
-        for row in [
-            [0, 0, 1],
-            [0, 3, 1],
-            [3, 1, 1],
-            [4, 2, 1],
-            [0, 1, 0],
-            [0, 1, 32],
-            [1, u32::MAX, 1],
-        ] {
+        for row in [[0, 0, 1], [0, 3, 1], [3, 1, 1], [4, 2, 1], [0, 1, 0], [0, 1, 32], [1, u32::MAX, 1]] {
             assert!(!accepted(&reply(code, &row)), "{row:?}");
         }
         assert!(!accepted(&reply(code, &[0, 2, 1, 1, 1, 1])));
         assert!(!accepted(&reply(code, &[2, 2, 1, 0, 1, 1])));
         for cut in 1..good.len() {
-            assert_eq!(
-                accepted(&good[..cut]),
-                cut >= 5 + code.len() && (cut - 5 - code.len()) % 12 == 0,
-                "{cut}"
-            );
+            assert_eq!(accepted(&good[..cut]), cut >= 5 + code.len() && (cut - 5 - code.len()).is_multiple_of(12), "{cut}");
         }
         assert!(!accepted(&[&good[..], &[0]].concat()));
         assert!(!accepted(&reply(&[0xff], &[])));
@@ -211,12 +183,7 @@ mod tests {
     }
 
     fn words(values: &[u32]) -> Option<Vec<u8>> {
-        Some(
-            values
-                .iter()
-                .flat_map(|value| value.to_le_bytes())
-                .collect(),
-        )
+        Some(values.iter().flat_map(|value| value.to_le_bytes()).collect())
     }
 
     #[test]
@@ -228,24 +195,10 @@ mod tests {
         assert_eq!(row(&[18, 1, 1, 0, 0, 0, 1, b'x']), words(&[1, 5, 1]));
         let warm = [&[19, 0, 0, 0, 4][..], b"warm", &[0; 6]].concat();
         assert_eq!(row(&warm), words(&[4, 4, 0, 0, 0, 0, 0, 0]));
-        let reply = [
-            &[20][..],
-            &0x3152_5657_u32.to_le_bytes(),
-            &[0; 16],
-            &[255; 16],
-            &[0; 4],
-        ]
-        .concat();
+        let reply = [&[20][..], &0x3152_5657_u32.to_le_bytes(), &[0; 16], &[255; 16], &[0; 4]].concat();
         assert_eq!(row(&reply), words(&[0, 0, 0, 0, 0, 0, 0, 0, 0]));
         assert_eq!(row(&[21, 0, 0, 0, 1, b'd', 1, 0]), words(&[4, 1, 1, 0]));
-        for input in [
-            &[16, 12, 1][..],
-            &[17, 0, 8],
-            &[18, 0, 1],
-            &warm,
-            &reply,
-            &[21, 0, 0, 0, 0, 1, 0],
-        ] {
+        for input in [&[16, 12, 1][..], &[17, 0, 8], &[18, 0, 1], &warm, &reply, &[21, 0, 0, 0, 0, 1, 0]] {
             assert!(row(input).is_some(), "{input:?}");
             for cut in 0..input.len() {
                 assert_eq!(row(&input[..cut]), None, "{input:?} {cut}");
@@ -263,12 +216,7 @@ mod tests {
         let ask = |id: u64, input: &[u8]| answer(rules(id, input));
         let object = |input: &[u8]| {
             let text = format!("{:?}", rules(0, input));
-            text.split(['{', ':', ','])
-                .nth(2)
-                .unwrap()
-                .trim()
-                .parse::<u64>()
-                .unwrap()
+            text.split(['{', ':', ',']).nth(2).unwrap().trim().parse::<u64>().unwrap()
         };
         let request = [&[48][..], &[0, 0, 0, 1, 0, 0, 0, 3], b"obj", &[0, 0, 0, 1]].concat();
         assert_eq!(ask(0, &request), words(&[128 << 20]));
@@ -277,24 +225,12 @@ mod tests {
         assert_eq!(ask(admission, &[52]), None);
         let page = |total: u64, count: u8| {
             let header = [0, 0, 0, 0, 0, 0, 0, count, 0, 0, 0, count];
-            [
-                &[49][..],
-                &take,
-                &number(0),
-                &number(9),
-                &number(total),
-                &number(u64::from(count)),
-                &header,
-            ]
-            .concat()
+            [&[49][..], &take, &number(0), &number(9), &number(total), &number(u64::from(count)), &header].concat()
         };
         let verdict = |id: u64, input: &[u8]| ask(id, input).unwrap()[0];
         assert_eq!(verdict(admission, &page(u64::MAX, 6)), 2);
         assert_eq!(verdict(admission, &page(u64::MAX, 10)), 0);
-        assert_eq!(
-            ask(admission, &page(u64::MAX, 5)),
-            Some([&[1][..], &number(5)].concat())
-        );
+        assert_eq!(ask(admission, &page(u64::MAX, 5)), Some([&[1][..], &number(5)].concat()));
         assert_eq!(verdict(admission, &page(u64::MAX, 5)), 2);
         assert_eq!(verdict(0, &page(5, 5)), 1);
         let reserve = [&[53][..], &take, &number(1)].concat();
@@ -304,20 +240,11 @@ mod tests {
         let next = [&[50][..], &number(0), &number(0), &number(7)].concat();
         assert_eq!(ask(0, &next), Some(vec![7, 0, 0, 0, 1]));
         assert_eq!(ask(0, &[&[55, 0][..], &number(0)].concat()), Some(vec![1]));
-        assert_eq!(
-            ask(0, &[&[55, 1][..], &number(0)].concat()),
-            Some(0.0_f64.to_le_bytes().to_vec())
-        );
+        assert_eq!(ask(0, &[&[55, 1][..], &number(0)].concat()), Some(0.0_f64.to_le_bytes().to_vec()));
         assert_eq!(ask(0, &[56, 1, 1]), Some(vec![1]));
         assert_eq!(ask(0, &[56, 4, 1]), None);
         assert_eq!(ask(0, &[56, 1, 2]), None);
-        for input in [
-            &request[..],
-            &reserve,
-            &finish,
-            &[56, 1, 1],
-            &[&[55, 0][..], &number(0)].concat(),
-        ] {
+        for input in [&request[..], &reserve, &finish, &[56, 1, 1], &[&[55, 0][..], &number(0)].concat()] {
             for cut in 0..input.len() {
                 assert_eq!(ask(admission, &input[..cut]), None, "{input:?} {cut}");
             }

@@ -37,13 +37,13 @@ on sync(items) {
     for e in items {
         let fit = aspectFit(e.d, e.s)
         let r = centered([e.w, e.h], fit)
-        emojis.append(["id": e.id, "k": e.k, "m": e.m, "c": e.c, "o": e.o, "x": e.x + r[0], "y": e.y + r[1], "w": r[2], "h": r[3]])
-        if prev[e.k] { settled[e.k] = true }
+        emojis.append(["id": e.id, "k": e.k, "m": e.m, "c": e.c, "o": e.o, "t": e.t, "x": e.x + r[0], "y": e.y + r[1], "w": r[2], "h": r[3]])
+        if prev[e.k] != nil { settled[e.k] = prev[e.k] }
     }
 }
 
-on settle(k) {
-    settled[k] = true
+on settle(k, event) {
+    if frameSourceSettled(event) { settled[k] = event == "load" }
 }
 
 ZStack(alignment: .topLeading) {
@@ -53,7 +53,7 @@ ZStack(alignment: .topLeading) {
     if count(emojis) > 0 {
         ZStack(alignment: .topLeading) {
             for e in emojis key e.id {
-                if !settled[e.k] {
+                if settled[e.k] == nil {
                     ShimmerDisc(size: min(e.w, e.h), area: [0, 0, textViewport[2], textViewport[3]], at: [e.x, e.y])
                         .offset(x: e.x, y: e.y)
                         .hitThrough()
@@ -61,13 +61,21 @@ ZStack(alignment: .topLeading) {
                         .id("\(e.id)-p")
                 }
                 TintedMedia(name: "frames:\(e.k):\(e.m)", ink: nil, tint: e.c)
-                    .opacity(e.o ?? 1)
+                    .opacity(settled[e.k] == false ? 0 : e.o ?? 1)
                     .frame(width: e.w, height: e.h)
                     .offset(x: e.x, y: e.y)
                     .hitThrough()
                     .accessibility(role: "none")
                     .id(e.id)
-                    .onChange { if frameSourceSettled(newValue.event) { settled[e.k] = true } }
+                    .onChange { if settled[e.k] != true { emit("settle", e.k, newValue.event) } }
+                if settled[e.k] == false {
+                    ZStack { TintedLabel(text: e.t, font: floor(min(e.w, e.h) * 0.7)).lineLimit(1).accessibility(role: "none").id("\(e.id)-text") }
+                        .opacity(e.o ?? 1)
+                        .frame(width: e.w, height: e.h)
+                        .offset(x: e.x, y: e.y)
+                        .hitThrough()
+                        .accessibility(role: "none")
+                }
             }
         }
         .frame(width: textViewport[2], height: textViewport[3])

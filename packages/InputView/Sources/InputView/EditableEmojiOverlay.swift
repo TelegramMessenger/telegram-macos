@@ -26,9 +26,10 @@ final class EditableEmojiOverlay {
         let color: PlatformColor?
         let theme: InputViewTheme
         let emoji: InputEmojiFrame
-        var frame: CGRect
-        var mediaSize: CGSize
-        var sourceRect: CGRect
+        let text: String
+        let frame: CGRect
+        let mediaSize: CGSize
+        let sourceRect: CGRect
 
         func matches(_ attribute: TextInputTextCustomEmojiAttribute, theme: InputViewTheme) -> Bool {
             fileId == attribute.fileId && hasFile == (attribute.file != nil) && color == attribute.color && self.theme == theme
@@ -83,11 +84,11 @@ final class EditableEmojiOverlay {
         documentView.updateNow()
     }
 
-    func update(emojiRects: [(CGRect, TextInputTextCustomEmojiAttribute)], theme: InputViewTheme) {
+    func update(emojiRects: [(CGRect, TextInputTextCustomEmojiAttribute, String)], theme: InputViewTheme) {
         if emojiRects.count == entryOrder.count && emojiRects.indices.allSatisfy({ index in
             guard let entry = entries[entryOrder[index]] else { return false }
-            let (rect, attribute) = emojiRects[index]
-            return entry.sourceRect == rect && entry.matches(attribute, theme: theme)
+            let (rect, attribute, text) = emojiRects[index]
+            return entry.sourceRect == rect && entry.text == text && entry.matches(attribute, theme: theme)
         }) { return }
         var nextEntries: [String: Entry] = [:]
         var nextOrder: [String] = []
@@ -95,27 +96,18 @@ final class EditableEmojiOverlay {
             documentView.dispatch("reset")
             for start in stride(from: 0, to: emojiRects.count, by: 64) {
                 let batch = emojiRects[start ..< min(start + 64, emojiRects.count)]
-                let input: [Value] = batch.map { rect, attr in
+                let input: [Value] = batch.map { rect, attr, _ in
                     .list([.string(String(attr.fileId)), .list([.double(rect.minX), .double(rect.minY), .double(rect.width), .double(rect.height)])])
                 }
                 documentView.dispatch("place", [.list(input)])
                 for (index, value) in (documentView.value(of: "placements")?.asList ?? []).enumerated() where index < batch.count {
                     guard case let .record(placement) = value, let key = placement["key"]?.asString,
                           let frame = Self.rect(placement["frame"]), let size = Self.size(placement["mediaSize"]) else { continue }
-                    let (sourceRect, attribute) = emojiRects[start + index]
-                    let entry: Entry
-                    if var existing = entries[key], existing.matches(attribute, theme: theme) {
-                        existing.sourceRect = sourceRect
-                        existing.frame = frame
-                        existing.mediaSize = size
-                        entry = existing
-                    } else if let created = emojiFrameProvider?(attribute, size, theme) {
-                        entry = Entry(fileId: attribute.fileId, hasFile: attribute.file != nil, color: attribute.color, theme: theme,
-                                      emoji: created, frame: frame, mediaSize: size, sourceRect: sourceRect)
-                    } else {
-                        continue
-                    }
-                    nextEntries[key] = entry
+                    let (sourceRect, attribute, text) = emojiRects[start + index]
+                    let known = entries[key].flatMap { $0.matches(attribute, theme: theme) ? $0.emoji : nil }
+                    guard let emoji = known ?? emojiFrameProvider?(attribute, size, theme) else { continue }
+                    nextEntries[key] = Entry(fileId: attribute.fileId, hasFile: attribute.file != nil, color: attribute.color, theme: theme,
+                                             emoji: emoji, text: text, frame: frame, mediaSize: size, sourceRect: sourceRect)
                     nextOrder.append(key)
                 }
             }
@@ -133,7 +125,7 @@ final class EditableEmojiOverlay {
         for (index, key) in entryOrder.enumerated() {
             guard let entry = entries[key] else { continue }
             var fields: [String: Value] = [
-                "id": .string(key), "k": .string(entry.emoji.key), "m": .string(entry.emoji.mode),
+                "id": .string(key), "k": .string(entry.emoji.key), "m": .string(entry.emoji.mode), "t": .string(entry.text),
                 "x": .double(entry.frame.minX), "y": .double(entry.frame.minY),
                 "w": .double(entry.frame.width), "h": .double(entry.frame.height),
                 "s": .list([.double(entry.mediaSize.width), .double(entry.mediaSize.height)]),

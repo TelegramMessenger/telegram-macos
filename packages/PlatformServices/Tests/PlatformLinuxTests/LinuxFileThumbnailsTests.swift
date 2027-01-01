@@ -329,7 +329,7 @@ final class LinuxFileThumbnailsTests: XCTestCase {
     }
 
     private lazy var thumbnails = LinuxFileThumbnails(bus: bus, directory: cache, work: { $0() }, deliver: { $0() }, schedule: { [unowned self] in self.timers.append($1) })
-    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace, processShell: nil, thumbnails: thumbnails)
+    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace, thumbnails: thumbnails)
 
     private func load(side: CGFloat, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) {
         workspace.thumbnail(for: file, size: CGSize(width: side, height: side), scale: scale, completion: completion)

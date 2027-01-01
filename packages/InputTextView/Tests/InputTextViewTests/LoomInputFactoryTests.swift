@@ -36,7 +36,7 @@ final class LoomInputFactoryTests: XCTestCase {
         let view = try show()
         let input = try XCTUnwrap(LoomRichInputControl.find(in: view, id: "title"))
         XCTAssertNil(LoomRichInputControl.find(in: view, id: "plain"))
-        let editor = try XCTUnwrap(ChatInputTextView.owner(of: try XCTUnwrap(input.focusTarget as? LoomView))).textView
+        let editor = try XCTUnwrap(ChatInputTextView.owner(of: try XCTUnwrap(input.focusTarget as? any LoomPageView))).textView
         editor.setSelectedRange(NSRange(location: 1, length: 0))
         input.insert(.init(string: "🙂"))
         XCTAssertEqual(view.runtime.value(of: "title"), .string("a🙂b"))

@@ -19,13 +19,8 @@ final class PortableTextFocusTests: XCTestCase {
         return (editor, view)
     }
 
-    private final class System: DesktopAccessibility {
-        var caret: TimeInterval?
-        override var caretBlinkInterval: TimeInterval? { caret }
-    }
-
     func testTheCaretTakesTheSpeedOfTheSystemAtEachFocusAndEachReturnToTheProgram() {
-        let previous = Platform.current, system = System(source: StandInAccessibility()), input = LoomPortableInput.shared
+        let previous = Platform.current, system = StandInAccessibility(), input = LoomPortableInput.shared
         Platform.install(Platform.headless(accessibility: system))
         defer { Platform.install(previous) }
         let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: .none)
@@ -34,7 +29,7 @@ final class PortableTextFocusTests: XCTestCase {
         window.isKeyWindow = true
         let focus = { [nil, editor.view].forEach { window.makeFirstResponder($0) } }, comeBack = { [false, true].forEach { input.isActive = $0 } }
         for (arrive, answer, milliseconds) in [(focus, 1.2, 1200), (focus, 0, nil), (comeBack, 0.8, 800), (comeBack, 0, nil), (comeBack, nil, 500)] as [(() -> Void, TimeInterval?, Double?)] {
-            system.caret = answer
+            system.caretBlinkInterval = answer
             arrive()
             XCTAssertEqual(editor.view.subviews.count, 2)
             XCTAssertEqual(editor.view.subviews.last?.blink.map { (($0.upperBound - $0.lowerBound) * 1000).rounded() }, milliseconds)

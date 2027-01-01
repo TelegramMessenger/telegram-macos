@@ -39,6 +39,33 @@ fn span_width(widths: &[i64], border: i64) -> i64 {
     widths.iter().sum::<i64>() + (widths.len() as i64 - 1).max(0) * border
 }
 
+fn narrow(widths: &mut [i64], floors: &[i64], spanned: &mut [&TableCell], room: i64, border: i64) {
+    spanned.sort_by_key(|c| c.columns.end);
+    let mut cells = spanned.iter().peekable();
+    let mut least = vec![0; widths.len() + 1];
+    for end in 1..=widths.len() {
+        least[end] = least[end - 1] + floors[end - 1];
+        while let Some(cell) = cells.next_if(|c| c.columns.end == end) {
+            let gaps = (cell.columns.end - cell.columns.start) as i64 - 1;
+            least[end] = least[end].max(least[cell.columns.start] + cell.minimum - gaps * border);
+        }
+    }
+    let narrowest = least[widths.len()];
+    let excess = widths.iter().sum::<i64>() - narrowest;
+    if excess <= 0 {
+        return;
+    }
+    let kept = i128::from((room - narrowest).max(0));
+    let mut before = 0;
+    let mut placed = 0;
+    for (width, &low) in widths.iter_mut().zip(&least[1..]) {
+        before += *width;
+        let end = low + (i128::from(before - low) * kept).div_euclid(i128::from(excess)) as i64;
+        *width = end - placed;
+        placed = end;
+    }
+}
+
 /// `None` for a cell outside the columns, more than 2^20 columns or cells, or a number beyond 2^32.
 pub fn column_widths(
     cells: &[TableCell],
@@ -74,6 +101,7 @@ pub fn column_widths(
         }
     }
     spanned.sort_by_key(|c| (span(c), c.row, c.columns.start));
+    let floors = widths.clone();
 
     // Keeps every sum inside i64.
     let too_wide = |widths: &[i64]| widths.iter().any(|&w| !(-LIMIT * 16..=LIMIT * 16).contains(&w));
@@ -86,6 +114,9 @@ pub fn column_widths(
     }
 
     let mut extra = available - (widths.iter().sum::<i64>() + (columns as i64 + 1) * border);
+    if extra < 0 && !spanned.is_empty() {
+        narrow(&mut widths, &floors, &mut spanned, available - (columns as i64 + 1) * border, border);
+    }
     if extra <= 0 {
         return Some(widths);
     }
@@ -289,6 +320,23 @@ fn block_spacing(block: Block) -> Spacing {
         _ => {}
     }
     result
+}
+
+/// The gap between two blocks inside one item of a list, as on iOS: what both blocks add, without
+/// the base gap. The first block of an item starts at its top.
+pub fn item_spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
+    let (Some(upper), Some(lower)) = (upper, lower) else {
+        return 0.0;
+    };
+    if upper == Block::Unsupported || lower == Block::Unsupported {
+        return 4.0;
+    }
+    let above = block_spacing(upper);
+    let below = block_spacing(lower);
+    if above.raw_media && below.raw_media {
+        return 1.0;
+    }
+    above.padding + if above.credit { 2.0 } else { 0.0 } + below.padding
 }
 
 /// The gap between two blocks; `None` is the edge of the page.

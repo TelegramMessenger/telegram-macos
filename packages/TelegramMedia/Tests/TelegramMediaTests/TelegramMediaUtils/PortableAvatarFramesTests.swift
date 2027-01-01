@@ -2,7 +2,6 @@
 import Foundation
 import LoomApp
 import PlatformServices
-import PlatformTestSupport
 import SwiftSignalKit
 import XCTest
 @testable import TelegramMedia

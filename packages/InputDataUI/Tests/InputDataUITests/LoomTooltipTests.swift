@@ -29,7 +29,7 @@ final class LoomTooltipTests: XCTestCase {
         defer { window.close() }
         var opened: [String] = []
         let context = LoomUIContext(theme: .light, localize: { $0 })
-        let footer = try XCTUnwrap(LoomScreens.footerView(text: "Open [account settings](settings) now", width: 80, context: context) { opened.append($0) })
+        let page = try XCTUnwrap(LoomScreens.footerView(text: "Open [account settings](settings) now", width: 80, context: context) { opened.append($0) }), footer = try XCTUnwrap(page.platformView)
         window.contentView?.addSubview(footer)
         footer.updateNow()
 

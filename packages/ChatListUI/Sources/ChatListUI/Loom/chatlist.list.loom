@@ -1,5 +1,4 @@
 meta analytics = "chat_list"
-meta chatListFolderDrag = true
 meta background = "clear"
 meta accessibilityLinkFrames = true
 
@@ -20,6 +19,7 @@ import "telegram:refusals"
 import motion
 import ui
 import text
+import theme
 import markdown from "telegram:markdown"
 import marks from "./chatlist.row-marks.loom"
 import rowFields from "./chatlist.row-fields.loom"
@@ -30,6 +30,7 @@ state paging = nil
 state rows = ["head": [], "pinned": [], "rest": []]
 state smoothText = false
 state tokens = [:]
+state pixelScale = 2 from theme.scale()
 state reduceMotion = false from motion.reduced()
 state savedMessages = false
 state liteAnimations = false
@@ -254,7 +255,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
             else { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
         }
         if chat.monoforum {
-            let holder = chat.monoforum
+            let holder = rowFields.monoforumTag()
             ZStack(alignment: .topLeading) {
                 MonoforumTag(text: holder.text, active: active, width: holder.width, height: holder.height, smooth: smoothText)
                     .id("mono-forum-" + chat.id).accessibility(role: "none").margin(top: 2)
@@ -453,14 +454,15 @@ func chatSpoken(chat) {
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
 func avatarMark(chat) = chat.gram ? "gram" : chat.mention ? "mention" : chat.reaction ? "reaction" : chat.poll ? "poll" : chat.assistant ? "assistant" : ""
 func isUnread(chat) = chat.badge != "" || hasUnreadIcons(chat)
+func miniAppButton(pinned) = rowFields.openButton(pinned, pixelScale)
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
     (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) +
     (chat.poll ? 24 : 0) + (chat.assistant ? 24 : 0) +
-    (chat.miniApp ? (chat.miniAppTextWidth ?? 0) + 28 : 0)
+    (chat.miniApp ? miniAppButton(false).width + 12 : 0)
 
 component ChatMiniAppButton(chat, active) {
-    let button = chat.miniAppButton
+    let button = miniAppButton(chat.pinned)
     MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText)
         .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}.windowPointerPress()
         .onMenu { emit("miniAppMenu", chat.id, button.text) }
@@ -499,12 +501,12 @@ component ChatBadges(chat, active, unread, dense = false) {
                     .id("preview-" + chat.id).accessibility(l10n("ChatList.Context.Preview"), role: "button")
             } else { UnreadCount(variant: .row, text: chat.badge, state: rowFields.badgeState(chat, active), smooth: smoothText) }
         }
-        if chat.miniAppButton != nil && dense { ChatMiniAppButton(chat: chat, active: active).offset(y: -2) }
-        else if chat.miniAppButton != nil {
-            Spacer().frame(width: chat.miniAppButton.width, height: 20)
+        if chat.miniApp && dense { ChatMiniAppButton(chat: chat, active: active).offset(y: -2) }
+        else if chat.miniApp {
+            Spacer().frame(width: miniAppButton(false).width, height: 20)
                 .margin(leading: chat.pinned ? 7 : 12, trailing: chat.pinned ? 1 : 0)
         }
-        if chat.pinned && !unread && !(dense && chat.miniAppButton != nil) {
+        if chat.pinned && !unread && !(dense && chat.miniApp) {
             if dense { ChatPinnedGlyph(active: active) }
             else { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
         }
@@ -653,7 +655,7 @@ func foldedPlate() = 4 + 169 * fold
 func foldingWidth() = fold > 0 ? foldedSpan(viewportWidth, fold) : nil
 func rowNarrow(row) = narrowForm || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
-func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
+func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
 func chatRowHeight(chat) = railRow(chat) ? (tokens.chatRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
     : chat.topics ? (tokens.chatRowForumHeight ?? tokens.chatRowHeight)
     : denseTopicRow(chat) ? tokens.chatTopicRowHeight
@@ -692,7 +694,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
         : filter([topicAction, communityAction, muteName], name => name != "")
     let rowHeight = chatRowHeight(chat)
     let slides = fold > 0 && !chat.hidden
-    let miniApp = full ? chat.miniAppButton : nil
+    let miniApp = full && chat.miniApp ? miniAppButton(chat.pinned) : nil
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ChatListRowContent(compact: chat.hidden || folded && tokens.chatRowHeight == nil, height: rowHeight) {

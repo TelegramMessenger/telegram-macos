@@ -3,6 +3,7 @@ import FoundationUtils
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramRust
 import TelegramUtils
 
 enum APPlaylistSource {
@@ -10,16 +11,17 @@ enum APPlaylistSource {
     case profile(EnginePeer, ProfileSavedMusicContext, TelegramMediaFile?)
     case single(APSingleWrapper)
 
-    var kind: APPlayback.Kind {
+    var kind: UInt8 {
         switch self {
-        case let .chat(_, _, _, _, voice): return voice ? .voice : .music
-        case .profile: return .profile
-        case .single: return .single
+        case let .chat(_, _, _, _, voice): return voice ? 1 : 0
+        case .profile: return 2
+        case .single: return 3
         }
     }
 
     static func queues(_ file: TelegramMediaFile, voice: Bool) -> Bool {
-        voice ? file.isVoice || file.isInstantVideo : file.isMusicFile
+        let req: [UInt8] = [3, 1, voice ? 1 : 0, file.isVoice ? 1 : 0, file.isInstantVideo ? 1 : 0, file.isMusicFile ? 1 : 0]
+        return telegram_audio_playback(0, req, req.count).bytes?.first == 1
     }
 
     struct Snapshot {

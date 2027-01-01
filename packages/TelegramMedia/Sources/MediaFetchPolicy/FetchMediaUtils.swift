@@ -45,12 +45,17 @@ public func toggleInteractiveFetchPaused(context: any AccountContextProtocol, fi
     accountFetchManager(for: context)?.toggleInteractiveFetchPaused(resourceId: file.resource.id.stringRepresentation, isPaused: isPaused)
 }
 
-public func messageMediaFileStatus(context: any AccountContextProtocol, messageId: EngineMessage.Id, fileReference: FileMediaReference) -> Signal<EngineMediaResourceStatus, NoError> {
-    let file = fileReference.media
+func resolveChatMessageFileStatus(messageId: EngineMessage.Id, file: TelegramMediaFile, fetchStatus: (FetchManagerCategory, EngineMessage.Id, TelegramMediaResource) -> Signal<EngineMediaResourceStatus, NoError>) -> Signal<EngineMediaResourceStatus, NoError> {
     if file.resource is LocalFileReferenceMediaResource {
         return .single(.Local)
     }
-    return fetchStatus(context: context, category: fetchCategoryForFile(file), messageId: messageId, resource: file.resource)
+    return fetchStatus(fetchCategoryForFile(file), messageId, file.resource)
+}
+
+public func chatMessageFileStatus(context: any AccountContextProtocol, messageId: EngineMessage.Id, file: TelegramMediaFile) -> Signal<EngineMediaResourceStatus, NoError> {
+    resolveChatMessageFileStatus(messageId: messageId, file: file) { category, messageId, resource in
+        fetchStatus(context: context, category: category, messageId: messageId, resource: resource)
+    }
 }
 
 func fetchStatus(context: any AccountContextProtocol, category: FetchManagerCategory, messageId: EngineMessage.Id, resource: TelegramMediaResource) -> Signal<EngineMediaResourceStatus, NoError> {

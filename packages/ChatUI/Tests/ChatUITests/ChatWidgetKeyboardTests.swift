@@ -97,11 +97,11 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         XCTAssertFalse(window.firstResponder === view)
         try click(CGPoint(x: 40, y: 95))
         window.sendEvent(try key(0, "a"))
-        host.setInViewport(false)
+        host.setPlayable(false)
         XCTAssertFalse(window.firstResponder === view)
         XCTAssertFalse(view.frameClockRunning)
         XCTAssertEqual(view.runtime.value(of: "held"), .bool(false))
-        host.setInViewport(true)
+        host.setPlayable(true)
         try click(CGPoint(x: 40, y: 95))
         window.sendEvent(try key(49, " "))
         window.active = false

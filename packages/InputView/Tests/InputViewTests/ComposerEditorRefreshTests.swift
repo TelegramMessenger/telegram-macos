@@ -491,15 +491,16 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
             InputEmojiFrame(key: "k\(attr.fileId)", mode: "loop", tint: "#112233ff", dimensions: CGSize(width: 100, height: 60),
                             registration: FrameSourceRegistration(key: "k\(attr.fileId)", onRelease: { released += 1 }))
         }
-        storage.setAttributedString(chatInputStateText("a😀b", attributes: [.animated(1 ..< 3, "😀", 55, nil, nil)]))
+        storage.setAttributedString(chatInputStateText("a😀b", attributes: [.animated(1 ..< 3, "7", 55, nil, nil)]))
         input.updateTextElements()
         let initial = try XCTUnwrap(input.emojiFrames.first)
         let rendered = try XCTUnwrap(input.containerView.pageRect(id: "55:0"))
         XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0")?.image, "frames:k55:loop")
         XCTAssertGreaterThan(rendered.width, rendered.height)
         XCTAssertNotNil(input.containerView.visualStyle(ofElement: "55:0-p"))
-        input.containerView.dispatch("settle", [.string("k55")])
+        input.containerView.dispatch("settle", [.string("k55"), .string("failed")])
         input.containerView.updateNow()
+        XCTAssertEqual(input.containerView.visualStyle(ofElement: "55:0-text")?.text, "😀")
         XCTAssertNil(input.containerView.visualStyle(ofElement: "55:0-p"))
         input.updateLayout(size: CGSize(width: 300, height: 80), textHeight: 40, curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         XCTAssertEqual(input.containerView.value(of: "motion")?.asDouble, 0)

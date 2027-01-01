@@ -4,7 +4,7 @@ use crate::{
     names::{GLYPHS, MAC, WINDOWS},
 };
 use path_raster::{CharacterMap, Contours, Outlines, uint};
-use std::{borrow::Cow, collections::HashMap};
+use std::{borrow::Cow, cell::OnceCell, collections::HashMap, rc::Rc};
 use telegram_characters::{cluster_end, is_number};
 
 struct Directory<'b, 'a> {
@@ -186,6 +186,8 @@ pub(super) struct TrueType<'a> {
     advances: Option<Bytes<'a>>,
     post: Option<Bytes<'a>>,
     names: Option<Names>,
+    cmap: Option<Bytes<'a>>,
+    reverse: OnceCell<HashMap<usize, String>>,
 }
 
 impl<'a> TrueType<'a> {
@@ -202,8 +204,9 @@ impl<'a> TrueType<'a> {
             return None;
         }
         let mut maps = Vec::new();
-        if let Some(cmap) = face.table(b"cmap") {
-            for (kind, part) in subtables(&cmap, 64) {
+        let cmap = face.table(b"cmap");
+        if let Some(cmap) = &cmap {
+            for (kind, part) in subtables(cmap, 64) {
                 let map = Map::new(part);
                 budget.charge(map.segments(), 4);
                 maps.push((kind, map));
@@ -218,6 +221,8 @@ impl<'a> TrueType<'a> {
             advances: face.table(b"hmtx"),
             post: face.table(b"post"),
             names: None,
+            cmap,
+            reverse: OnceCell::new(),
         })
     }
 
@@ -239,6 +244,93 @@ impl<'a> TrueType<'a> {
             .or_else(|| self.map(0x30001))
             .or_else(|| self.maps.iter().find(|(kind, _)| *kind < 0x10000).map(|(_, map)| map))?;
         map.lookup(code, budget)
+    }
+
+    /// The text a glyph is drawn for, read backwards from the Unicode character map of the font and then from
+    /// the glyph names of its `post` table. Used when the PDF gives no `ToUnicode` for glyph numbers.
+    pub(super) fn text_of(&self, glyph: usize, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        self.reverse.get_or_init(|| self.invert(budget)).get(&glyph).map(|text| Rc::from(text.as_str()))
+    }
+
+    fn invert(&self, budget: &mut Budget<'_>) -> HashMap<usize, String> {
+        let mut found: HashMap<usize, String> = HashMap::new();
+        let mut place = |glyph: usize, ch: char| {
+            if glyph != 0 && !ch.is_control() && !(0xe000..=0xf8ff).contains(&u32::from(ch)) {
+                match found.get(&glyph) {
+                    Some(old) if old.chars().next() <= Some(ch) => {}
+                    _ => {
+                        found.insert(glyph, ch.to_string());
+                    }
+                }
+            }
+        };
+        let parts: Vec<_> = self.cmap.iter().flat_map(|cmap| subtables(cmap, 64)).collect();
+        let chosen = [0x3000a, 0x30001]
+            .iter()
+            .find_map(|&id| parts.iter().find(|(kind, _)| *kind == id))
+            .or_else(|| parts.iter().find(|(kind, _)| *kind < 0x10000));
+        if let Some((_, part)) = chosen {
+            let word = |at: usize| uint(part, at, 2);
+            let long = |at: usize| uint(part, at, 4);
+            match word(0) {
+                Some(4) => {
+                    let count = word(6).unwrap_or(0) / 2;
+                    let map = CharacterMap::new(part);
+                    for segment in 0..count {
+                        let (Some(last), Some(first)) = (word(14 + segment * 2), word(16 + count * 2 + segment * 2))
+                        else {
+                            break;
+                        };
+                        let last = last.min(0xfffe);
+                        if first > last || !budget.charge(last - first + 1, 4) {
+                            continue;
+                        }
+                        for code in first..=last {
+                            if let (Some(glyph), Some(ch)) = (map.glyph(code), char::from_u32(code as u32)) {
+                                place(glyph, ch);
+                            }
+                        }
+                    }
+                }
+                Some(12) => {
+                    for group in 0..long(12).unwrap_or(0).min(part.len() / 12) {
+                        let at = 16 + group * 12;
+                        let (Some(first), Some(last), Some(start)) = (long(at), long(at + 4), long(at + 8)) else {
+                            break;
+                        };
+                        let last = last.min(0x10ffff);
+                        if first > last || !budget.charge(last - first + 1, 4) {
+                            continue;
+                        }
+                        for code in first..=last {
+                            if let Some(ch) = char::from_u32(code as u32) {
+                                place(start + code - first, ch);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let read;
+        let names = match (&self.names, &self.post) {
+            (Some(names), _) => Some(names),
+            (None, Some(post)) => {
+                read = Names::read(post, budget);
+                read.as_ref()
+            }
+            _ => None,
+        };
+        if let Some(names) = names {
+            for (name, &glyph) in &names.indices {
+                if !found.contains_key(&glyph)
+                    && let Some(text) = GLYPHS.text(name)
+                {
+                    found.insert(glyph, text);
+                }
+            }
+        }
+        found
     }
 
     fn named(&mut self, name: &str, budget: &mut Budget<'_>) -> Option<usize> {

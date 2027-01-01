@@ -81,10 +81,53 @@ test "a list finds names with accents and a very long one is still searched" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учёт")) == 999)
 }
 
+test "German ae, oe and ue typed for the umlauts find names with the umlauts" {
+    expect(fits("Müller", typed("mueller")))
+    expect(fits("Jürgen Köhler", typed("juergen koehler")))
+    expect(fits("Bärbel", typed("baerbel")))
+    expect(fits("Mueller", typed("mueller")))
+    expect(fits("Manuel", typed("manuel")))
+    expect(!fits("Müller", typed("mueler")))
+    expect(!fits("Manuel", typed("maneul")))
+}
+
 test "Sharp s matches the uppercase spelling in either direction" {
     expect(fits("Straße", typed("STRASSE")))
     expect(fits("STRASSE", typed("Straße")))
     expect(count(matching(range(1000) + [["name": "Straße"]], "name", "STRASSE")) == 1)
+}
+
+test "French oe, Danish ae and Dutch ij ligatures are found by their two letters and back" {
+    expect(fits("Cœur", typed("coeur")))
+    expect(fits("Œuvre", typed("oeuvre")))
+    expect(fits("Coeur", typed("cœur")))
+    expect(fits("Ærø", typed("aero")))
+    expect(fits("Aero", typed("ærø")))
+    expect(fits("Ĳsselmeer", typed("ijssel")))
+    expect(fits("IJsselmeer", typed("ĳssel")))
+    expect(!fits("Cœur", typed("cour")))
+}
+
+test "Greek names are found without the tonos and with either sigma" {
+    expect(fits("Ελλάδα", typed("ελλαδα")))
+    expect(fits("Ελλάδα", typed("ΕΛΛΑΔΑ")))
+    expect(fits("ΕΛΛΑΔΑ", typed("Ελλάδα")))
+    expect(fits("Οδός Αθηνών", typed("οδοσ αθηνων")))
+    expect(fits("Οδοσ", typed("οδός")))
+    expect(fits("ΟΔΟΣ", typed("οδός")))
+    expect(fits("Μαΐου", typed("μαιου")))
+    expect(fits("Ζωή", typed("ζωη")))
+    expect(!fits("Ζωή", typed("ζωα")))
+}
+
+test "Vietnamese d with a stroke and Icelandic eth fold to d" {
+    expect(fits("Đà Nẵng", typed("da nang")))
+    expect(fits("Da Nang", typed("Đà Nẵng")))
+    expect(fits("Đường Láng", typed("duong lang")))
+    expect(fits("Nguyễn Đình", typed("nguyen dinh")))
+    expect(fits("Guðrún", typed("gudrun")))
+    expect(fits("Gudrun", typed("Guðrún")))
+    expect(!fits("Đà Nẵng", typed("ta nang")))
 }
 
 test "Topic search folds stroked letters along with accents" {
@@ -132,6 +175,34 @@ test "accent folding on names stops above one thousand rows" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Resume.pdf"]], "name", "resume")) == 1)
 }
 
+test "Hebrew vowel points in a name or query are optional" {
+    expect(fits("שָׁלוֹם עֲלֵיכֶם", typed("שלום עליכם")))
+    expect(fits("שלום", typed("שָׁלוֹם")))
+    expect(fits("בְּרֵאשִׁית", typed("בראשית")))
+    expect(fits("Café שָׁלוֹם", typed("שלום cafe")))
+    expect(!fits("שלום", typed("שמות")))
+    expect(!fits("שלום", typed("ֹ")))
+}
+
+test "Azeri schwa is found by the letter e typed on a Turkish keyboard" {
+    expect(fits("Əli Məmmədov", typed("eli memmedov")))
+    expect(fits("Bakı Şəhər", typed("baki seher")))
+    expect(fits("Eli", typed("Əli")))
+    expect(fits("ƏLİ", typed("eli")))
+    expect(!fits("Əli", typed("ali")))
+}
+
+test "Japanese full-width letters and katakana are found by the plain forms and back" {
+    expect(fits("ＴＯＫＹＯ Ｔｏｗｅｒ", typed("tokyo tower")))
+    expect(fits("Tokyo Tower", typed("ＴＯＫＹＯ")))
+    expect(fits("Room １２", typed("12")))
+    expect(fits("Room 12", typed("１２")))
+    expect(fits("ひらがな", typed("ヒラガナ")))
+    expect(fits("ヒラガナ", typed("ひらがな")))
+    expect(fits("ラーメン", typed("らーめん")))
+    expect(!fits("ヒラガナ", typed("カタカナ")))
+}
+
 test "a phone has no key hints and a computer names its keys" {
     expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
     expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))
@@ -150,4 +221,25 @@ test "the search field names the key Quick Search has now, and none after it was
 test "Saved Messages is found by the start of its name, with spaces around it and in English" {
     expect(savedMessages("saved") && savedMessages("Saved Messages ") && savedMessages(" Saved Messages "))
     expect(!savedMessages("messages") && !savedMessages("   ") && !savedMessages("") && !savedMessages(nil))
+}
+
+test "Persian and Arabic spellings of kaf and yeh find each other" {
+    expect(fits("کتاب", typed("كتاب")))
+    expect(fits("كتاب", typed("کتاب")))
+    expect(fits("علی رضایی", typed("علي")))
+    expect(fits("علي", typed("علی")))
+    expect(fits("على", typed("علي")))
+    expect(fits("محـــمد", typed("محمد")))
+    expect(!fits("کتاب", typed("كتب")))
+}
+
+test "Arabic-Indic, Persian and Devanagari digits are found by their Latin digits and back" {
+    expect(fits("غرفة ١٢", typed("12")))
+    expect(fits("اتاق ۱۲", typed("12")))
+    expect(fits("कमरा १२", typed("12")))
+    expect(fits("কক্ষ ১২", typed("12")))
+    expect(fits("Room 12", typed("۱۲")))
+    expect(fits("Room 12", typed("١٢")))
+    expect(fits("اتاق ۱۲", typed("١٢")))
+    expect(!fits("اتاق ۱۲", typed("13")))
 }

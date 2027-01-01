@@ -58,7 +58,7 @@ private func leaveCurrentCall(context: any AccountContextProtocol, for peerId: E
     }
 }
 
-public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo? = nil, joinHash: String? = nil, isConference: Bool = false, reference: InternalGroupCallReference?, agreedToLeave: CallSessionInternalId? = nil) -> Signal<GroupCallContext, NoError> {
+public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo? = nil, joinHash: String? = nil, reference: InternalGroupCallReference?, agreedToLeave: CallSessionInternalId? = nil) -> Signal<GroupCallContext, NoError> {
     guard let peerId else { return .complete() }
     let sharedContext = context.sharedContext
     let account = context.account
@@ -70,7 +70,7 @@ public func requestOrJoinGroupCall(context: any AccountContextProtocol, peerId: 
         }
         return leaveCurrentCall(context: context, for: peerId, agreed: agreedToLeave)
             |> map { _ in
-                startGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialInfo.map(activeCall) ?? initialCall, initialInfo: initialInfo, joinHash: joinHash, isConference: isConference, isChannel: peer._asPeer().isChannel, reference: reference)
+                startGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialInfo.map(activeCall) ?? initialCall, initialInfo: initialInfo, joinHash: joinHash, isConference: false, isChannel: peer._asPeer().isChannel, reference: reference)
             }
     } |> deliverOnMainQueue |> beforeNext(applyGroupCallResult)
 }
@@ -89,14 +89,14 @@ public func requestOrJoinConferenceCall(context: any AccountContextProtocol, ini
     } |> deliverOnMainQueue |> beforeNext(applyGroupCallResult)
 }
 
-private func startGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo?, internalId: CallSessionInternalId = CallSessionInternalId(), joinHash: String? = nil, isConference: Bool, isChannel: Bool, reference: InternalGroupCallReference?) -> GroupCallContext {
+private func startGroupCall(context: any AccountContextProtocol, peerId: EnginePeer.Id?, joinAs: EnginePeer.Id, initialCall: CachedChannelData.ActiveCall?, initialInfo: GroupCallInfo?, joinHash: String? = nil, isConference: Bool, isChannel: Bool, reference: InternalGroupCallReference?) -> GroupCallContext {
     let keyPair: TelegramKeyPair? = isConference ? makeCallKeyPair() : nil
     let initial: (description: EngineGroupCallDescription, reference: InternalGroupCallReference)? = initialCall.map { call in
         let ref = reference ?? .id(id: call.id, accessHash: call.accessHash)
         return (EngineGroupCallDescription(id: call.id, accessHash: call.accessHash, title: call.title, scheduleTimestamp: call.scheduleTimestamp, subscribedToScheduled: call.subscribedToScheduled, isStream: call.isStream), ref)
     }
     return GroupCallContext(
-        call: PresentationGroupCall(accountContext: context, initialCall: initial, internalId: internalId, peerId: peerId, isChannel: isChannel, invite: joinHash, joinAsPeerId: joinAs, initialInfo: initialInfo, isStream: initialInfo?.isStream ?? initialCall?.isStream ?? false, streamPeerId: peerId, keyPair: keyPair, conferenceSourceId: nil, isConference: isConference, initialOutput: .init(isMuted: true), isLiveStream: false),
+        call: PresentationGroupCall(accountContext: context, initialCall: initial, internalId: CallSessionInternalId(), peerId: peerId, isChannel: isChannel, invite: joinHash, joinAsPeerId: joinAs, initialInfo: initialInfo, isStream: initialInfo?.isStream ?? initialCall?.isStream ?? false, streamPeerId: peerId, keyPair: keyPair, conferenceSourceId: nil, isConference: isConference, initialOutput: .init(isMuted: true), isLiveStream: false),
         peerMemberContextsManager: context.peerChannelMemberCategoriesContextsManager,
         window: makeGroupWindow(isStream: false)
     )

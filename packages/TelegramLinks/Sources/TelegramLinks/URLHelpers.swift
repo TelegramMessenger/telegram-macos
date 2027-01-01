@@ -10,8 +10,8 @@ public func escape(with link:String, addPercent: Bool = true) -> String {
     return escaped.removingPercentEncoding ?? escaped
 }
 
-public func urlVars(with url: String, formEncoded: Bool = false) -> ([String: String], Set<String>) {
-    var fields = LinkFields(telegram_link_query(formEncoded ? 1 : 0, Array(url.utf8), url.utf8.count))
+public func urlVars(with url: String) -> ([String: String], Set<String>) {
+    var fields = LinkFields(telegram_link_query(0, Array(url.utf8), url.utf8.count))
     var vars: [String: String] = [:], flags: Set<String> = []
     while let name = fields.maybeText() {
         if let value = fields.maybeText() { vars[name] = value } else { flags.insert(name) }

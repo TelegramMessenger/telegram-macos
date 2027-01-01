@@ -33,7 +33,6 @@ public enum HTMLBubbleView {
     private static let source = LoomScreenSource.bundled(id: "chat.html.bubble", bundle: .module)
     private static let metrics = (try? source.bundledDocument())?.state
     public static let scrollIndicatorInset = metric("scrollInset")
-    static let statsHeight = metric("statsHeight")
     static let placeholderHeight = metric("placeholderHeight")
     static let twidgetReleased = Notification.Name("HTMLBubbleView.twidgetReleased")
 

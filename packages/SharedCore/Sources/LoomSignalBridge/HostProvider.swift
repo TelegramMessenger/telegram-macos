@@ -18,15 +18,12 @@ public protocol HostProvider: AnyObject {
     var flipsScreenY: Bool { get }
     func controlClickHandled()
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
     func layOut(_ host: LoomPlatformView)
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)
-    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?)
-    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
     func windowImage(of window: PlatformWindow) -> LoomPixelImage?
@@ -38,8 +35,7 @@ public protocol HostProvider: AnyObject {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
     func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?)
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface
@@ -66,12 +62,11 @@ public protocol HostProvider: AnyObject {
 
 public extension HostProvider {
     func beforeCommit(_ action: @escaping () -> Void) -> () -> Void { beforeCommit(order: 1_999_999, idle: false, action) }
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
     func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { HandlerPlugin(handler) }
     func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(HandlerPlugin.self)?.handler }
-    func attach(_ accessory: AnyObject, to view: LoomView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
-    func accessory(of view: LoomView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
+    func attach(_ accessory: AnyObject, to view: any LoomPageView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
+    func accessory(of view: any LoomPageView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
     func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
 
     func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {

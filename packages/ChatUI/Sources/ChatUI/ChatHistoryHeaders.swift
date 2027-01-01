@@ -64,11 +64,11 @@ final class ChatHistoryHeaders {
         switch (name, item) {
         case let ("openDate", date as ChatLoomHistoryDateItem):
             let click = chatDatePillDocument.value("click", [.record(["floating": .bool(true), "visibleDate": .bool(isVisible(date))])], slot: "output")
-            date.activateDate(jumpDirectly: arguments.last?.isTruthy != true && click?.isTruthy == true) { [weak pins] in pins?.view?.handle("dateOpened") }
+            date.activateDate(jumpDirectly: arguments.last?.isTruthy != true && click?.isTruthy == true) { [weak pins] in pins?.view?.dispatch("dateOpened") }
         case let ("countDate", date as ChatLoomHistoryDateItem):
             guard let interaction = date.interaction, let location = date.messageCountLocation else { break }
             countRequest.set((chatDateMessageCount(context: interaction.interactionContext, location: location) |> deliverOnMainQueue).start(next: { [weak self] count in
-                self?.pins.view?.handle("dateCounted", [.string(id), count.map(Value.int) ?? .null])
+                self?.pins.view?.dispatch("dateCounted", [.string(id), count.map(Value.int) ?? .null])
             }))
         case let ("openTopic", topic as ChatLoomHistoryTopicItem):
             _ = topic.accessibilityPerformPress()
@@ -84,7 +84,7 @@ final class ChatHistoryHeaders {
 
     private func float(_ key: Int, _ floats: Bool) {
         if floats { floating.insert(key) } else { floating.remove(key) }
-        guard list?.isUpdating == true || pins.view?.isUpdating == true else { return hideRows() }
+        guard list?.isUpdating == true || pins.isUpdating else { return hideRows() }
         guard !hidingScheduled else { return }
         hidingScheduled = true
         DispatchQueue.main.async { [weak self] in self?.hideRows() }

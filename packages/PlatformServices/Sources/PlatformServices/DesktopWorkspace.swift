@@ -1,6 +1,11 @@
 import Dispatch
 import Foundation
 
+public protocol DesktopSessionSource: AnyObject {
+    var isScreenLocked: Bool? { get }
+    func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation
+}
+
 open class DesktopWorkspace: PlatformWorkspace {
     private let base: PlatformWorkspace
     private let browserScheme: String?

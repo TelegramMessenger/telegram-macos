@@ -1,10 +1,15 @@
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_export_text::{
-    Account, ChatEntry, ChatStream, Colors, ExportName, IndexPage, InfoRow, JsonText, LengthUnit, ListEntry, Marks, MenuItem,
-    Node, Profile, Story, chat_footer, chat_header, chat_media, chat_message, chat_service, chats_page, escape,
-    index_page, is_allowed_href, list_page, profile_page, script, single_message_html, single_message_runs,
-    single_rich_body, stories_page, style,
+    Account, AutoDownloadRule, ChatEntry, ChatStream, Colors, ExportName, IndexPage, InfoRow, JsonText, LengthUnit,
+    ListEntry, Marks, MenuItem, Node, PreparedDownloadName, Profile, Story, SystemKind, auto_download_allowed,
+    can_open_risky_extension, chat_footer, chat_header, chat_media, chat_message, chat_service, chats_page,
+    clamp_downloaded_timestamp, download_candidate, escape, finish_download_name, index_page, is_allowed_href,
+    is_danger_auto_download_extension, is_document, is_risky_file_extension, is_risky_for_linux, is_risky_for_system,
+    is_risky_for_windows,
+    is_windows_device_name, list_page, neutral_suffix, path_starts_with, prepare_download_name, profile_page,
+    restore_folder_parents, saved_file_verdict, script, single_message_html, single_message_runs, single_rich_body,
+    stories_page, style, windows_component,
 };
 
 border! {
@@ -276,8 +281,183 @@ fn read_unit(rest: &mut &[u8]) -> Option<LengthUnit> {
     }
 }
 
+fn run_download_name(op: u64, mut input: &[u8]) -> Option<Vec<u8>> {
+    match op {
+        4 => {
+            let windows = read_bool(&mut input)?;
+            let raw = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let mut out = Vec::new();
+            match prepare_download_name(raw, windows) {
+                PreparedDownloadName::Invalid => out.push(0),
+                PreparedDownloadName::Ready { stem, suffix } => {
+                    out.push(1);
+                    push_str(&mut out, &stem)?;
+                    push_str(&mut out, &suffix)?;
+                }
+                PreparedDownloadName::NeedsFallback { stem } => {
+                    out.push(2);
+                    push_str(&mut out, &stem)?;
+                }
+            }
+            Some(out)
+        }
+        5 => {
+            let windows = read_bool(&mut input)?;
+            let stem = read_str(&mut input)?;
+            let fallback = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let (stem, suffix) = finish_download_name(stem, fallback, windows)?;
+            let mut out = Vec::new();
+            push_str(&mut out, &stem)?;
+            push_str(&mut out, &suffix)?;
+            Some(out)
+        }
+        6 => {
+            let windows = read_bool(&mut input)?;
+            let stem = read_str(&mut input)?;
+            let suffix = read_str(&mut input)?;
+            let index = read_u32(&mut input)?;
+            let folder = read_opt_str(&mut input)?;
+            input.is_empty().then(|| download_candidate(stem, suffix, windows, index, folder).into_bytes())
+        }
+        7 => {
+            let suffix = std::str::from_utf8(input).ok()?;
+            Some(neutral_suffix(suffix).as_bytes().to_vec())
+        }
+        8 => {
+            let raw = std::str::from_utf8(input).ok()?;
+            windows_component(raw).map(String::into_bytes)
+        }
+        9 => {
+            let kind = read_u8(&mut input)?;
+            let text = std::str::from_utf8(input).ok()?;
+            let result = match kind {
+                0 => is_windows_device_name(text),
+                1 => is_document(text, false),
+                2 => is_document(text, true),
+                3 => is_risky_for_windows(text),
+                4 => is_risky_for_linux(text),
+                5 => is_risky_file_extension(text, SystemKind::Mac),
+                6 => is_risky_file_extension(text, SystemKind::Linux),
+                7 => is_risky_file_extension(text, SystemKind::Windows),
+                8 => can_open_risky_extension(text),
+                9 => is_danger_auto_download_extension(text, SystemKind::Mac),
+                10 => is_danger_auto_download_extension(text, SystemKind::Linux),
+                11 => is_danger_auto_download_extension(text, SystemKind::Windows),
+                12 => is_document(text, cfg!(target_os = "windows")),
+                13 => is_risky_for_system(text, SystemKind::current()),
+                14 => is_risky_file_extension(text, SystemKind::current()),
+                _ => return None,
+            };
+            Some(vec![u8::from(result)])
+        }
+        10 => {
+            let flags = read_u8(&mut input)?;
+            let raw_name = read_str(&mut input)?;
+            let mime_ext = read_str(&mut input)?;
+            let date_name = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let verdict = saved_file_verdict(
+                (!raw_name.is_empty()).then_some(raw_name),
+                (!mime_ext.is_empty()).then_some(mime_ext),
+                date_name,
+                (flags & 1) != 0,
+                (flags & 2) != 0,
+                SystemKind::current(),
+            );
+            let mut out = Vec::new();
+            out.push(
+                u8::from(verdict.needs_preview_warning)
+                    | (u8::from(verdict.can_open_in_lockdown) << 1)
+                    | (u8::from(verdict.is_danger_auto_download) << 2),
+            );
+            push_str(&mut out, &verdict.saved_name)?;
+            push_str(&mut out, &verdict.save_panel_extension)?;
+            Some(out)
+        }
+        11 => {
+            let step = read_u8(&mut input)?;
+            let windows = cfg!(target_os = "windows");
+            match step {
+                0 => {
+                    let folder = read_str(&mut input)?;
+                    let standard = read_str(&mut input)?;
+                    let home = read_str(&mut input)?;
+                    if !input.is_empty() {
+                        return None;
+                    }
+                    let Some((is_standard, parents)) = restore_folder_parents(folder, standard, home, windows) else {
+                        return Some(vec![0]);
+                    };
+                    let mut out = Vec::new();
+                    out.push(1);
+                    out.push(u8::from(is_standard));
+                    out.extend_from_slice(&u32::try_from(parents.len()).ok()?.to_le_bytes());
+                    for parent in &parents {
+                        push_str(&mut out, parent)?;
+                    }
+                    Some(out)
+                }
+                1 => {
+                    let path = read_str(&mut input)?;
+                    let prefix = read_str(&mut input)?;
+                    input.is_empty().then(|| vec![u8::from(path_starts_with(path, prefix, windows))])
+                }
+                2 => {
+                    let value = read_f64(&mut input)?;
+                    input.is_empty().then(|| clamp_downloaded_timestamp(value).to_le_bytes().to_vec())
+                }
+                _ => None,
+            }
+        }
+        12 => {
+            let flags = read_u8(&mut input)?;
+            let peer_kind = read_u8(&mut input)?;
+            let media_kind = read_u8(&mut input)?;
+            let photo_flags = read_u8(&mut input)?;
+            let video_flags = read_u8(&mut input)?;
+            let files_flags = read_u8(&mut input)?;
+            let file_size = read_i64(&mut input)?;
+            let video_limit = read_i64(&mut input)?;
+            let files_limit = read_i64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            let allowed = auto_download_allowed(
+                AutoDownloadRule {
+                    enabled: (flags & 1) != 0,
+                    lockdown_restricts: (flags & 2) != 0,
+                    trusts_image: (flags & 4) != 0,
+                    peer_kind,
+                    media_kind,
+                    is_local_file: (flags & 8) != 0,
+                    file_size,
+                    photo_flags,
+                    video_flags,
+                    files_flags,
+                    video_limit,
+                    files_limit,
+                },
+                (flags & 16) != 0,
+            );
+            Some(vec![u8::from(allowed)])
+        }
+        _ => None,
+    }
+}
+
 pub fn run_name(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
+        if op >= 4 {
+            return run_download_name(op, input);
+        }
         let is_folder = read_bool(&mut input)?;
         let name = read_str(&mut input)?;
         let prefix = read_str(&mut input)?;
@@ -523,5 +703,21 @@ mod tests {
         assert_eq!(start, b"{\n\"about\": \"demo\"");
         let end = bytes_of(json_step(handle, &[8])).unwrap();
         assert_eq!(end, b"\n}\n");
+        let mut req = vec![0];
+        push_str(&mut req, "a.tar.gz").unwrap();
+        let prep = bytes_of(run_name(4, &req)).unwrap();
+        assert_eq!(prep[0], 1);
+        assert_eq!(bytes_of(run_name(7, b".pdf")), Some(b".pdf".to_vec()));
+        assert_eq!(bytes_of(run_name(8, b"CON.txt")), Some(b"_CON.txt".to_vec()));
+        assert_eq!(bytes_of(run_name(8, b"   ")), None);
+        assert_eq!(bytes_of(run_name(9, b"\x00CON.txt")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x01a//b.pdf")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x03hta")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x04snap")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x05command")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x08html")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\x09osx")), Some(vec![1]));
+        assert_eq!(bytes_of(run_name(9, b"\xffx")), None);
+        assert_eq!(bytes_of(run_name(99, b"")), None);
     }
 }

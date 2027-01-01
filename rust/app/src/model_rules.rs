@@ -38,8 +38,7 @@ pub fn page(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
         let Some(count) = preview::check_page(input, size, received, total, maximum) else {
             return Some(vec![0]);
         };
-        let fits = total.is_some()
-            || admission(id, |admission| admission.reserve(ticket, count)).unwrap_or(false);
+        let fits = total.is_some() || admission(id, |admission| admission.reserve(ticket, count)).unwrap_or(false);
         Some([&[if fits { 1 } else { 2 }][..], &count.to_le_bytes()].concat())
     })
 }
@@ -59,9 +58,7 @@ pub fn open(mut input: &[u8]) -> LoomBridgeAnswer {
         || {
             let requests = number(&mut input)?;
             let budget = number(&mut input)?;
-            input
-                .is_empty()
-                .then(|| Mutex::new(Admission::new(requests, budget)))
+            input.is_empty().then(|| Mutex::new(Admission::new(requests, budget)))
         },
     )
 }
@@ -82,9 +79,7 @@ pub fn reserve(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
         if !input.is_empty() {
             return None;
         }
-        Some(vec![u8::from(admission(id, |admission| {
-            admission.reserve(ticket, count)
-        })?)])
+        Some(vec![u8::from(admission(id, |admission| admission.reserve(ticket, count))?)])
     })
 }
 
@@ -111,12 +106,7 @@ pub fn failures(mut input: &[u8]) -> LoomBridgeAnswer {
         let times: Vec<f64> = times.iter().map(|time| f64::from_le_bytes(*time)).collect();
         match record {
             0 => Some(vec![u8::from(preview::allows_connection(&times, now))]),
-            1 => Some(
-                preview::record_failure(&times, now)
-                    .into_iter()
-                    .flat_map(f64::to_le_bytes)
-                    .collect(),
-            ),
+            1 => Some(preview::record_failure(&times, now).into_iter().flat_map(f64::to_le_bytes).collect()),
             _ => None,
         }
     })
@@ -134,9 +124,6 @@ pub fn blames(input: &[u8]) -> LoomBridgeAnswer {
             3 => Failure::Other,
             _ => return None,
         };
-        Some(vec![u8::from(preview::blames_file(
-            failure,
-            has_whole_file == 1,
-        ))])
+        Some(vec![u8::from(preview::blames_file(failure, has_whole_file == 1))])
     })
 }

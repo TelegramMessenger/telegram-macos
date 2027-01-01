@@ -15,6 +15,7 @@ public enum StoryVolumeLoomMenu {
         items.first?.contextObject = (change, keep)
         let menu = LoomMenuHost.menu(items)
         menu.name = name
+        StoryViewerLoomMenus.prepare(menu)
         return menu
     }
 
@@ -37,7 +38,7 @@ public enum StoryVolumeLoomMenu {
         }
         listen(presenter, changeEvent: changeEvent, keep: keep, change: change)
         presenter.name = name
-        presenter.blocksParentInput = true
+        (presenter.blocksParentInput, presenter.announceAccessibility) = (menu.options.blocksParentInput, menu.options.announceAccessibility)
         presenter.onShow = { [weak anchor] in
             menu.isShown = true
             menu.options.onShow?()
@@ -48,10 +49,6 @@ public enum StoryVolumeLoomMenu {
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(false)
             if active === presenter { active = nil }
             menu.options.onClose?()
-        }
-        presenter.announceAccessibility = { view in
-            guard Platform.accessibilityTreeEnabled, Platform.current.accessibility.voiceOverEnabled else { return }
-            view.announceLayoutChange(focusingFirst: true)
         }
         Platform.current.cursor.set(.arrow)
         active = presenter

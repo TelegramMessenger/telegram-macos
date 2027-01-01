@@ -57,10 +57,7 @@ public final class ChatInputRootGlassLoomHost {
         document.glassChanged(immediate: false)
     }
 
-    func start() {
-        stopAnimations()
-        document?.glassChanged(immediate: true)
-    }
+    func start() { document?.glassChanged(immediate: true) }
 
     var visibleFrames: Value {
         guard let document, visibleFrame(.text, in: document.view) != nil else { return .null }
@@ -69,40 +66,15 @@ public final class ChatInputRootGlassLoomHost {
         })
     }
 
-    public func stopAnimations() { for slot in Slot.allCases { stopAnimations(slot) } }
-
-    private var presenter: LoomView? { document?.view }
-
-    private func stopAnimations(_ slot: Slot) {
-        guard let presenter = self.presenter else { return }
-        presenter.removeLayerAnimations(id: slot.id)
-        let ghost = presenter.hostedGlassView(id: slot.id) as? PlatformGlassSurface
-        ghost?.stopAnimations()
-    }
-
-    func textShape(in view: LoomView) -> (rect: CGRect, radius: CGFloat)? {
-        guard isVisible(.text), let presenter,
-              let ghost = presenter.hostedGlassView(id: Slot.text.id),
-              let surface = ghost as? PlatformGlassSurface, !ghost.isHidden, ghost.frame.width > 0, ghost.window != nil else { return nil }
-        return (view.convert(ghost.bounds, from: ghost), surface.cornerRadius)
-    }
-
-    func press(_ slot: Slot, transform: GlassTransform?, motion: LoomGlassPressMotion) {
-        guard isVisible(slot) else { return }
-        document?.pressContent(over: slot.id, transform: transform, motion: motion)
-        presenter?.pressGlass(id: slot.id, transform: transform, motion: motion)
+    func textShape() -> (rect: CGRect, radius: CGFloat)? {
+        guard let document, document.view.window != nil, let rect = visibleFrame(.text, in: document.view), rect.width > 0 else { return nil }
+        return (rect, min(20, rect.height / 2))
     }
 
     public func visibleFrame(_ slot: Slot, in view: PlatformHost) -> NSRect? {
-        guard let presenter = self.presenter else { return nil }
-        guard isVisible(slot), mergesGlass, presenter.isGlassGrouped(id: slot.id), let rect = presenter.hostedGlassFrame(id: slot.id) else { return nil }
-        return view.rect(rect, fromHost: presenter)
+        guard let page = document?.view, isVisible(slot), mergesGlass, let rect = page.pageRect(id: slot.id) else { return nil }
+        return view.rect(rect, fromHost: page)
     }
 
-    public var mergesGlass: Bool {
-        if let presenter, let group = presenter.hostedGlassGroup(id: Slot.text.id)?.view as? PlatformGlassGroup {
-            return group.mergesGhosts
-        }
-        return Platform.current.glass.enabled
-    }
+    public var mergesGlass: Bool { Platform.current.glass.enabled }
 }

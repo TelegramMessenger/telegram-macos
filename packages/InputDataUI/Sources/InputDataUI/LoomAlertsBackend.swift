@@ -123,9 +123,6 @@ public final class LoomQuestion: LoomScreenLibrary {
                   let screen = LoomEmbeddedScreen(region.source, environment: env, account: region.account, frame: CGRect(origin: .zero, size: size), state: region.state, images: region.images, layers: region.layers, automaticallyUpdatesAppearance: look == nil, rendersInitially: false) else { return nil }
             if let look { screen.presentationOverride = look }
             let view = screen.platformView; view.backgroundToken = "clear"; view.acceptsFocus = false; screen.onEvent = region.onEvent
-            #if os(macOS) && !LOOM_PORTABLE
-            screen.legacyView?.shapesOffMain = false
-            #endif
             (self.screen, state, control) = (screen, region.state, LoomHostedControl(view))
         }
         func height(_ width: CGFloat) -> CGFloat {

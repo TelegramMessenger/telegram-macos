@@ -13,15 +13,23 @@ final class NetworkAvailabilityTests: XCTestCase, MTNetworkAvailabilityDelegate 
         }
     }
 
-    private let network = Network()
+    private final class Session: DesktopSessionSource {
+        let isScreenLocked: Bool? = nil
+        private(set) var send: [PlatformWorkspaceEvent: () -> Void] = [:]
+
+        func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+            send[event] = handler
+            return PlatformBlockObservation {}
+        }
+    }
+
+    private let network = Network(), session = Session()
     private let cable = PlatformNetworkPath(isConnected: true, isMetered: false, address: Data([10, 0, 0, 2]))
     private let phone = PlatformNetworkPath(isConnected: true, isMetered: true, address: Data([172, 20, 10, 2]))
     private let none = PlatformNetworkPath(isConnected: false, isMetered: false)
     private var heard: [Bool] = [], renewals = 0
-    private var send: ((DesktopSessionChange, @escaping () -> Void) -> Void)?
 
     override func setUp() {
-        let session = DesktopSessionEventStream(bus: network, observe: { send = $0; return PlatformBlockObservation {} }, translate: { $0 }, deliver: { $0() })
         Platform.install(Platform.headless(workspace: DesktopWorkspace(base: Platform.headless().workspace, sessionEvents: session), network: network))
     }
 
@@ -71,7 +79,7 @@ final class NetworkAvailabilityTests: XCTestCase, MTNetworkAvailabilityDelegate 
             _ = hear(path) {
                 for (isAsleep, expected) in [(true, []), (false, afterSleep)] {
                     (heard, renewals) = ([], 0)
-                    send?(.sleeping(isAsleep)) {}
+                    session.send[isAsleep ? .willSleep : .didWake]?()
                     network.report?(path)
                     XCTAssertEqual(heard, expected, "asleep: \(isAsleep)")
                 }

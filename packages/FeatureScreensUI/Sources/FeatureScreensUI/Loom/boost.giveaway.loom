@@ -209,7 +209,7 @@ on launch() {
         button = ["loading": true]
         if mode == "prepaid" {
             closable = false
-            limit = after(saveReplyTimeout / 1000) { closable = true }
+            limit = after(saveReplyTimeout / 1000) { emit("purchaseResult", "pending") }
         } else {
             canSubmit = false
         }
@@ -224,7 +224,9 @@ on purchaseResult(status) {
             giveaway.celebrate()
             ui.alert(l10n("Giveaway.Alert.Created"))
             ui.done()
-        } else if status != "pending" {
+        } else if status == "pending" {
+            if mode == "prepaid" { ui.info(l10n("Monetization.Transaction.Pending")) }
+        } else {
             buying = false
             emit("change", "stars")
             button = ["loading": false]

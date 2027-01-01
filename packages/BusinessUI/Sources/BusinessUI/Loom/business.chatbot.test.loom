@@ -243,3 +243,18 @@ test "the chatbot recipients show the peer record trust and status marks" {
     scroll(600)
     expect(element("include:42.verification.frames").exists && element("include:42.status.frames").exists)
 }
+
+test "a click on the switch of a group of rights switches the group and leaves it closed" {
+    scenario("connected")
+    set(cfg: [...cfg, "rights": ["reply"]])
+    tap("message.switch")
+    expect(count(cfg.rights) == 4 && expanded == [])
+}
+
+test "a second click on the switch of a group of rights switches the group off" {
+    scenario("connected")
+    set(cfg: [...cfg, "rights": ["reply"]])
+    tap("message.switch")
+    tap("message.switch")
+    expect(cfg.rights == [] && expanded == [])
+}

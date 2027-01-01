@@ -20,36 +20,16 @@ package struct ChatRichTextDraftKey: Hashable {
     }
 }
 
-package final class ChatRichTextDraftRevision {
-    private let lock = NSLock()
-    private var valid = true
-
-    package var isValid: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return valid
-    }
-
-    fileprivate func invalidate() {
-        lock.lock()
-        valid = false
-        lock.unlock()
-    }
-}
-
-private final class WeakChatRichTextDraftRevision {
-    weak var value: ChatRichTextDraftRevision?
-
-    init(_ value: ChatRichTextDraftRevision) {
-        self.value = value
-    }
+package struct ChatRichTextDraftRevision {
+    fileprivate let isCurrent: () -> Bool
+    package var isValid: Bool { isCurrent() }
 }
 
 package final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
     private let lock = NSLock()
     private var values: [ChatRichTextDraftKey: Value] = [:]
     private var origins: [ChatRichTextDraftKey: Origin] = [:]
-    private var revisions: [ChatRichTextDraftKey: [WeakChatRichTextDraftRevision]] = [:]
+    private var revisions: [ChatRichTextDraftKey: Int] = [:]
 
     package init() {}
 
@@ -74,21 +54,18 @@ package final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> 
         guard values[key] != value || origins[key] !== origin else { return false }
         values[key] = value
         origins[key] = origin
-        for revision in revisions.removeValue(forKey: key) ?? [] {
-            revision.value?.invalidate()
-        }
+        revisions[key, default: 0] += 1
         return true
     }
 
     package func captureRevision(for key: ChatRichTextDraftKey) -> ChatRichTextDraftRevision {
+        let captured = revision(for: key)
+        return ChatRichTextDraftRevision { self.revision(for: key) == captured }
+    }
+
+    private func revision(for key: ChatRichTextDraftKey) -> Int {
         lock.lock()
         defer { lock.unlock() }
-        revisions = revisions.compactMapValues { values in
-            let live = values.filter { $0.value != nil }
-            return live.isEmpty ? nil : live
-        }
-        let revision = ChatRichTextDraftRevision()
-        revisions[key, default: []].append(WeakChatRichTextDraftRevision(revision))
-        return revision
+        return revisions[key, default: 0]
     }
 }
