@@ -80,11 +80,11 @@ final class PluginTests: PluginExampleTestCase {
     }
 
     func testAChangedListReachesAnAddOnWholeAndOnce() throws {
-        let source = "import telegram\nstate contacts = [] from telegram.contacts.list()\nstate changes = 0\n"
-            + "Text(\"list\").onChange(of: contacts) { changes += 1 }"
+        let source = "import telegram\nstate contacts = [] from telegram.contacts.list()\nText(\"list\")"
         let package = try LoomPluginPackage(files: files(source: source, grants: ["contacts.read"]))
         let backend = DeferredContactRead()
-        let runtime = try pluginTestRuntime(package, backend: { backend })
+        var checkedRows = 0
+        let runtime = try pluginTestRuntime(package, backend: { backend }, isPeerVisible: { _ in checkedRows += 1; return true })
         let session = try runtime.open(.settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 180)))
         let emit = try XCTUnwrap(backend.reply)
@@ -95,7 +95,7 @@ final class PluginTests: PluginExampleTestCase {
             emit(value)
             view.updateNow()
             XCTAssertEqual(view.runtime.value(of: "contacts"), value)
-            XCTAssertEqual(view.runtime.value(of: "changes"), .int(count + 1))
+            XCTAssertEqual(checkedRows, 3 * (count + 1))
         }
         session.cancel()
     }
