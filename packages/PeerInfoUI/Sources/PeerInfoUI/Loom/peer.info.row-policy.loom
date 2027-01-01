@@ -10,14 +10,16 @@ func profileUsername(d) {
         "text": multiple ? l10n("PeerInfo.Usernames.List", primary, join(slice(links, 1), ", ")) : primary,
         "label": publicLink ? l10n("RichTextEditor.Link") : d.share ? l10n("PeerInfo.sharelink") : l10n("PeerInfo.username"),
         "copyTitle": d.share ? l10n("Text.CopyLabel_ShareLink") : l10n("Text.CopyLabel_Username"),
-        "selectable": !d.share || multiple, "copyButton": d.share && !publicLink, "selectWhole": d.share
+        "selectable": !d.share || multiple, "copyButton": d.share && !publicLink, "selectWhole": d.share,
+        "shareTitle": d.share && d.fieldLayout == 1 ? l10n("ManageLinks.Context.Share") : nil
     ]
 }
 
 func profileUsernameAction(d) {
     let name = replace(d.link, "@", "")
     let index = indexOf(d.usernames, name)
-    return ["fragment": index >= 0, "main": index == 0, "username": name]
+    let primary = d.share && replace(d.link, "https://", "") == replace(d.prefix, "https://", "") + first(d.usernames)
+    return ["fragment": index >= 0, "main": index == 0, "username": name, "link": primary ? d.prefix + first(d.usernames) : d.link]
 }
 
 func profileBirthday(d) {
