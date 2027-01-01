@@ -80,3 +80,44 @@ fn items_that_wait_in_an_outer_array_leave_less_room() {
     assert_eq!(inner(1), [Ask::List(0, 0)]);
     assert_eq!(inner(2), [Ask::Refuse]);
 }
+
+const STRUCTURE: &str = "1 0 obj<</Type/ObjStm/Length 3/Filter/Fl>>stream\nabc\nendstream\n";
+
+fn structures(text: &str, consumed: i64) -> (Vec<Ask>, Option<Vec<u8>>) {
+    let mut budget = PdfBudget::new(0);
+    let mut asks = budget.step(Message::Structures(text.into())).unwrap();
+    if let [Ask::Inflate(..)] = asks[..] {
+        let numbers = [Value::Integer(100), Value::Integer(consumed), Value::Boolean(true)];
+        asks = budget.step(Message::Reply(numbers.map(|value| (Key::Other, value)).to_vec())).unwrap();
+    }
+    (asks, budget.hidden(text.as_bytes()))
+}
+
+#[test]
+fn a_structure_may_reach_the_next_one_but_not_enter_it() {
+    let text = STRUCTURE.repeat(2);
+    let start = STRUCTURE.find("abc").unwrap();
+    let next = STRUCTURE.len() + start;
+    let charge = Ask::Reserve(100 * 256 + 4096);
+    assert_eq!(structures(&text, STRUCTURE.len() as i64).0, [charge, Ask::Inflate(next, next + 4)]);
+    assert_eq!(structures(&text, STRUCTURE.len() as i64 + 1).0, [charge, Ask::Refuse]);
+    assert_eq!(structures(&text, -1).0, [Ask::Refuse]);
+}
+
+#[test]
+fn a_structure_may_reach_a_hidden_filter_but_not_cover_it() {
+    let text = format!("{STRUCTURE}2 0 obj<</Filter/Fl>>stream\nabc\nendstream\n");
+    let room = (text.rfind("Filter").unwrap() - text.find("abc").unwrap()) as i64;
+    let hidden = text.replace("<</Filter", "<</FilteX").into_bytes();
+    assert_eq!(structures(&text, room), (vec![Ask::Reserve(100 * 256 + 4096), Ask::Done], Some(hidden)));
+    assert_eq!(structures(&text, room + 1), (vec![Ask::Refuse], None));
+}
+
+#[test]
+fn structures_are_refused_before_anything_is_inflated() {
+    for text in [&STRUCTURE.replace("/Fl>", "/LZW>"), &STRUCTURE.replace("stream\nabc", "stream abc")] {
+        assert_eq!(structures(text, 3), (vec![Ask::Refuse], None), "{text}");
+    }
+    let plain = STRUCTURE.replace("/Filter/Fl", "");
+    assert_eq!(structures(&plain, 3), (vec![Ask::Done], Some(plain.into_bytes())));
+}

@@ -16,11 +16,9 @@ extension PortableImageDecodeService {
         guard !isCancelled(), let options = allowedPortableOptions(request, anyFrame: true) else { return nil }
         let type = "com.adobe.pdf", bytes = [UInt8](request.source), data = Data(bytes)
         try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: bytes.count, type: type) + bytes.count * 3)
-        guard let scan = ImageDecodePDFStreamScan(data) else { return nil }
-        try workingSet.reserve(structuresOf: scan, in: data) { structure, limit in
-            let encoded = ImageDecodePDFStreamScan.encodedBytes(structure, in: data)
-            let output = BoundedInflate.decompress(bytes, in: structure.start ..< structure.start + encoded, format: .zlib, maximumOutputSize: limit, allowsTrailingBytes: true)
-            return (output?.count ?? 0, encoded, output != nil)
+        try workingSet.reserve(structuresOf: data) { encoded, limit in
+            let output = BoundedInflate.decompress(bytes, in: encoded, format: .zlib, maximumOutputSize: limit, allowsTrailingBytes: true)
+            return (output?.count ?? 0, encoded.count, output != nil)
         }
         #if os(Windows)
         guard !isCancelled(), let count = UInt32(exactly: bytes.count), let document = document_windows_pdf_open(bytes, count) else { return nil }

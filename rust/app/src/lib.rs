@@ -160,7 +160,7 @@ loom_bridge::border! {
     answer telegram_code_highlight_languages = code_highlight::languages;
     answer telegram_images_file_header = images::file_header;
     answer telegram_images_icns_elements = images::icns_elements;
-    answer telegram_images_pdf_stream_scan = images::pdf_stream_scan;
+    answer telegram_images_pdf_stream_scan = pdf_budget::hidden;
     answer telegram_images_heif_parse = images::heif_parse;
     answer telegram_inflate = inflate::decompress;
     answer telegram_models_read = models::read_sync;

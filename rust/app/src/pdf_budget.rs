@@ -1,6 +1,6 @@
 use std::sync::{Mutex, PoisonError};
 
-use loom_bridge::{LoomBridgeAnswer, find, keep};
+use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use telegram_images::pdf_budget::{Ask, Entry, Key, Message, Object, PdfBudget, Value};
 
 loom_bridge::border! {
@@ -60,6 +60,9 @@ fn entry(input: &mut &[u8]) -> Option<Entry> {
 
 fn message(input: &[u8]) -> Option<Message> {
     let (&kind, mut input) = input.split_first()?;
+    if kind == 2 {
+        return Some(Message::Structures(input.to_vec()));
+    }
     let mut entries = Vec::new();
     while !input.is_empty() {
         entries.push(entry(&mut input)?);
@@ -80,6 +83,15 @@ fn open(input_bytes: u64, _: &[u8]) -> LoomBridgeAnswer {
         |_| 0,
         || Some(Mutex::new(PdfBudget::new(i64::try_from(input_bytes).ok()?))),
     )
+}
+
+pub fn hidden(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        find::<Mutex<PdfBudget>>(id)?
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .hidden(input)
+    })
 }
 
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -114,6 +126,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             Ask::Ancestor(dictionary) => (9, dictionary),
             Ask::Measure(stream) => (10, stream),
             Ask::Image(stream) => (11, stream),
+            Ask::Inflate(start, end) => (13 | (start as u64) << 8, end as u64),
         };
         slot[..8].copy_from_slice(&kind.to_le_bytes());
         slot[8..].copy_from_slice(&argument.to_le_bytes());

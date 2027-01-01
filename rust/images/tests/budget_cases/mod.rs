@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use telegram_images::pdf_budget::{
-    Ask, Entry, Key, LIST_PART, Measured, Message, Object, PdfBudget, Refusal, Value, WorkingSet,
+    Ask, Entry, Key, LIST_PART, Measured, Message, Object, PARSED_OBJECT_FACTOR, PdfBudget, Refusal, Value, WorkingSet,
 };
 use telegram_images::pdf_image::PdfImageHeader;
 use telegram_images::pdf_scan::{PdfStreamScan, hides_filter};
@@ -167,6 +167,32 @@ fn outcome(result: Result<(), Refusal>) -> &'static str {
     }
 }
 
+fn structures(data: &[u8], set: &mut WorkingSet) -> Result<(), Refusal> {
+    let mut budget = PdfBudget::new(data.len() as i64);
+    let mut message = Message::Structures(data.to_vec());
+    loop {
+        let mut reply = Vec::new();
+        for ask in budget.step(message).ok_or(Refusal::Limit)? {
+            match ask {
+                Ask::Done => return Ok(()),
+                Ask::Reserve(bytes) => set.reserve(bytes)?,
+                Ask::Inflate(start, end) => {
+                    assert!(start <= end && end <= data.len());
+                    let measured = set.measure(PARSED_OBJECT_FACTOR, |_| measured(&data[start..]))?;
+                    let numbers = [measured.length, measured.consumed].map(Value::Integer);
+                    reply = numbers
+                        .into_iter()
+                        .chain([Value::Boolean(measured.complete)])
+                        .map(|value| (Key::Other, value))
+                        .collect();
+                }
+                _ => return Err(Refusal::Limit),
+            }
+        }
+        message = Message::Reply(reply);
+    }
+}
+
 pub struct Case {
     maximum: i64,
     shared: i64,
@@ -222,8 +248,10 @@ impl Case {
         });
         match &self.kind {
             Kind::Structures(data) => {
-                let Some(scan) = PdfStreamScan::parse(data) else { return "noscan".to_owned() };
-                let result = set.reserve_structures(&scan, data, |structure, _| measured(&data[structure.start..]));
+                if PdfStreamScan::parse(data).is_none() {
+                    return "noscan".to_owned();
+                }
+                let result = structures(data, &mut set);
                 format!("{} {}", outcome(result), set.bytes())
             }
             Kind::Page { input, objects, encoded, page, inline } => {
