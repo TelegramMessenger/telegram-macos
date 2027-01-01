@@ -81,9 +81,9 @@ public final class TextView_Interactions {
 
 public final class InputEditingSession: ChatInputTextViewDelegate {
     weak var richInputControl: LoomRichInputControl?
-    private static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
+    static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
 
-    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil, masksToBounds: Bool = true) -> LoomView? {
+    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> LoomView? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
         let editor = scrollView
         let control = nativeControl ?? LoomHostedControl(editor)
@@ -94,7 +94,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         surface.acceptsFocus = false
         surface.usesAppKitAccessibility = true
         surface.structuralAnimation = 0
-        surface.layer?.masksToBounds = masksToBounds
+        surface.layer?.masksToBounds = true
         if #available(macOS 14.0, *) { surface.clipsToBounds = false }
         surface.updateNow()
         return surface

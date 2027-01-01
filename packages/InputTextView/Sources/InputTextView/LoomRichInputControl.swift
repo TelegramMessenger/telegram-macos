@@ -32,10 +32,19 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private let textView: InputEditingSession
-    private lazy var loomSurface: LoomView = {
-        guard let surface = textView.makeLoomSurface(masksToBounds: false) else {
+    private lazy var loomPage: LoomApplicationPage = {
+        guard let document = InputEditingSession.loomSurfaceDocument else {
             preconditionFailure("Rich input Loom surface is missing")
         }
+        let editor = textView.scrollView, control = LoomHostedControl(editor)
+        let page = LoomApplicationPage(id: "input.rich.surface", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [
+            "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
+        ], frame: editor.frame, media: { _, _ in control }, trust: .app)
+        let surface: any LoomPageView = page.platformView
+        page.startSources()
+        surface.backgroundToken = "clear"
+        surface.acceptsFocus = false
+        surface.clipsContent(false)
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
         surface.onWindowChange = { [weak self] _ in self?.attachContext() }
         surface.onHostPrimaryPointer = { [weak self] event, point in
@@ -43,8 +52,10 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             let frame = textView.scrollView.frame
             return point.y >= frame.maxY && textView.focus()
         }
-        return surface
+        surface.updateNow()
+        return page
     }()
+    private var loomSurface: any LoomPageView { loomPage.platformView }
     private let changed: (Value) -> Void
     private var applied: (text: String, entities: Value)?
     private var reported: (text: String, entities: Value)?
@@ -235,10 +246,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         let surface = loomSurface
         let editor = textView.scrollView
         let previousFrame = editor.frame
-        surface.performPresentationUpdate {
-            surface.set("editorSize", [.double(Double(size.width)), .double(Double(size.height))])
-            surface.updateNow()
-        }
+        surface.set("editorSize", [.double(Double(size.width)), .double(Double(size.height))])
+        surface.updateNow()
         let placedFrame = editor.frame
         if curve != nil, placedFrame != previousFrame, !previousFrame.isEmpty {
             editor.frame = previousFrame
