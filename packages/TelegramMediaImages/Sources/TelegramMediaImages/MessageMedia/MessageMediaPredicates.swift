@@ -5,13 +5,10 @@ public extension EngineRawMedia {
 
 
     var canHaveCaption: Bool {
-        if supposeToBeSticker {
-            return false
-        }
         if self is TelegramMediaImage {
             return true
         } else if let file = self as? TelegramMediaFile {
-            if file.isInstantVideo || file.isAnimatedSticker || file.isStaticSticker || file.isVoice {
+            if file.mimeType.hasPrefix("image/webp") || file.isInstantVideo || file.isAnimatedSticker || file.isStaticSticker || file.isVoice {
                 return false
             } else {
                 return true
@@ -60,15 +57,6 @@ public extension EngineRawMedia {
                 if case let .Video(_, _, flags, _, _, _, _) = attr {
                     return flags.contains(.isSilent)
                 }
-            }
-        }
-        return false
-    }
-
-    var supposeToBeSticker:Bool {
-        if let media = self as? TelegramMediaFile {
-            if media.mimeType.hasPrefix("image/webp") {
-                return true
             }
         }
         return false
