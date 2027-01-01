@@ -414,8 +414,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         pushBackdrop = PeerInfoBackdrop(frame: .zero, environment: environment)
         list = PeerInfoLoomPage(frame: frameRect.size.bounds)
         list.profileOwner = self
-        profileBackdrop.screen?.view.layer?.masksToBounds = true
-        pushBackdrop.screen?.view.alphaValue = 0
+        profileBackdrop.screen?.platformView.layer?.masksToBounds = true
+        pushBackdrop.screen?.platformView.alphaValue = 0
         navigationBar.set("surface", .bool(false))
     }
 
@@ -428,7 +428,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func slot(_ key: String) -> LoomNativeControl? {
         switch key {
-        case "profile:backdrop": return profileBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+        case "profile:backdrop": return profileBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.platformView) }
         case "profile:list": return list.screen.map { LoomDocumentModalView.HostedControl(view: $0.view) }
         default: return LoomDocumentModalView.HostedControl(view: navigationBar)
         }
@@ -451,12 +451,12 @@ final class PeerInfoView<Context: AccountContextProtocol> {
             profileCardAppearance = nil
         }
         let hasColor = profileCardAppearance != nil
-        guard let pageClient = profileBackdrop.screen?.view, pageClient.dispatch("cover", [.bool(hasColor), .bool(editingContact)]),
+        guard let pageClient = profileBackdrop.screen?.platformView, pageClient.dispatch("cover", [.bool(hasColor), .bool(editingContact)]),
               case let .record(decor)? = pageClient.value(of: "decor") else { return }
         page?.set("backdrop", .bool(hasColor))
         showsProfilePattern = decor["pattern"]?.isTruthy == true
         updateProfileCover()
-        if hadColor != hasColor { pushBackdrop.screen?.view.alphaValue = decor.dimension("opacity") }
+        if hadColor != hasColor { pushBackdrop.screen?.platformView.alphaValue = decor.dimension("opacity") }
         if !showsProfilePattern { setProfileMusicLighting(night: 0, scene: [:]) }
         if gradientChanged || hadColor != hasColor {
             updateNavigationBackdrop()
@@ -467,15 +467,15 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func setProfileMusicLighting(night: Double, scene: LoomRecord) {
         let available = night > 0 && showsProfilePattern && LoomShaders.isAvailable
-        guard let local = profileBackdrop.screen?.view, local.dispatch("music", [.double(night), .bool(available)]),
+        guard let local = profileBackdrop.screen?.platformView, local.dispatch("music", [.double(night), .bool(available)]),
               case let .record(light)? = local.value(of: "light") else { return }
         hasProfileLighting = light["active"]?.isTruthy == true
         let amount = Value.double(hasProfileLighting ? Double(light.dimension("amount")) : 0)
-        local.handle("club", [.record(scene), amount, .double(0), .double(0)])
-        if let shared = pushBackdrop.screen?.view {
+        profileBackdrop.screen?.handle("club", [.record(scene), amount, .double(0), .double(0)])
+        if let shared = pushBackdrop.screen?.platformView {
             let covers = shared.window != nil && shared.window === local.window && shared.bounds.width > local.bounds.width
             let offset = shared.convert(NSPoint.zero, from: local)
-            shared.handle("club", [.record(scene), covers ? amount : .double(0), .double(Double(offset.x)), .double(Double(offset.y))])
+            pushBackdrop.screen?.handle("club", [.record(scene), covers ? amount : .double(0), .double(Double(offset.x)), .double(Double(offset.y))])
         }
         if light["updateCover"]?.isTruthy == true { updateProfileCover() }
         if light["updateCards"]?.isTruthy == true { updateProfileCards() }
@@ -650,7 +650,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         page.analyticsScreen = threadInfo != nil ? .peerInfoTopic : (initialState == .Edit ? .peerInfoManage : .peerInfo)
         page.analyticsPeer = AnalyticsValues.PeerType(peer: peer, accountPeerId: context.peerId)
         page.hostedAgentPeerID = peerId.toInt64()
-        page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+        page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.platformView) }
         page.hostedTransitionLock = { [weak list = surface.list] in list?.isDynamicContentLocked = $0 }
         page.hostedNavigation = { [weak self] _ in self?.mediaController?.navigationController = self?.navigationController }
         page.hostedHeaderOffset = { [weak self] overflow, _ in
