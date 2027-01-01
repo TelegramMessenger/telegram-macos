@@ -34,6 +34,21 @@ final class StickerPreviewPlacementTests: XCTestCase {
         XCTAssertEqual(PickerPressPreview(view: page, picker: .grid) { _ in nil }.media(at: point), "stickerPanel:c:saved:2")
     }
 
+    func testAHeldStickerOfASetIsFoundOnADirectPage() throws {
+        let cells = ["1", "2"].map { name in
+            Node(kind: .media, props: [Prop(.image, .constant(.string("still" + name))), Prop(.id, .constant(.string("packFile:7/" + name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
+        }
+        let app = LoomApplicationPage(id: "set", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
+                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let page = try XCTUnwrap(app.platformView)
+        XCTAssertNil(app.view)
+        app.startSources()
+        page.updateNow()
+        let rect = try XCTUnwrap(page.pageRect(id: "packFile:7/2")), preview = PickerPressPreview(view: page, picker: .pack) { _ in nil }
+        XCTAssertEqual(preview.media(at: page.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)), "packFile:7/2")
+        XCTAssertNil(preview.media(at: page.convert(CGPoint(x: rect.midX, y: rect.maxY + 200), to: nil)))
+    }
+
     func testTheRuleIsTheSameForARectangleInsideTheSticker() {
         let content = view(NSRect(x: 0, y: 0, width: 400, height: 300))
         let sticker = view(content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))

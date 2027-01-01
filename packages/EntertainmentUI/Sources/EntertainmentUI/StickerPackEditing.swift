@@ -446,7 +446,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func peek(_ call: LoomCall) {
-        guard let view = call.origin as? LoomView, let window = view.hostWindow else { return }
+        guard let view = call.origin as? any LoomPageView, let window = call.hostWindow else { return }
         startModalPreviewHandle(PickerPressPreview(view: view, picker: .pack) { [weak self] in self?.file($0) }, window: window, context: context)
     }
 
@@ -459,7 +459,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             chat.appendTextObserved(.animated(file, text: file.customEmojiText ?? ""), selectedRange: nil, analyticsContext: origin)
             chat.showEmojiUseTooltip()
         } else if let slowMode = chat.presentationSlowMode, slowMode.hasLocked {
-            if let view = call.origin as? LoomView { showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: view.bounds)) }
+            if let view = call.origin as? any LoomPageView { showSlowModeTimeoutTooltip(slowMode, at: .init(view: view, rect: view.bounds)) }
             return false
         } else {
             chat.sendFile(file, silent: silent, scheduled: scheduled, analyticsContext: origin)
@@ -491,7 +491,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
                 completed: { submission?.end() }))
         }
         if operation == "existing" {
-            guard let anchor = (call.origin as? LoomView)?.popoverAnchor(id: "addSticker") else { return }
+            guard let anchor = (call.origin as? any LoomPageView)?.popoverAnchor(id: "addSticker") else { return }
             showExistingStickerPicker(context: context, control: anchor, analyticsContext: analytics, journey: journey) { submit(importSticker(existing: $0)) }
         } else {
             AppActions.perform(.entertainmentMakeStickerImage, context, (call.ownerScreen?.window ?? context.window, analytics, journey, nil, {

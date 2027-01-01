@@ -28,12 +28,12 @@ final class PickerPressPreview: QuickPreviewSource {
         })
     }()
 
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private let plan: Plan?
     private let file: (String) -> TelegramMediaFile?
     private let cell: (String) -> PlatformHost?
 
-    init(view: LoomView, picker: Picker, cell: @escaping (String) -> PlatformHost? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
+    init(view: any LoomPageView, picker: Picker, cell: @escaping (String) -> PlatformHost? = { _ in nil }, file: @escaping (String) -> TelegramMediaFile?) {
         self.view = view
         self.plan = Self.plans[picker]
         self.file = file
@@ -44,8 +44,14 @@ final class PickerPressPreview: QuickPreviewSource {
 
     private func hit<T>(at point: NSPoint, resolve: (String) -> T?) -> T? {
         guard let view, let plan else { return nil }
+        let point = view.convert(point, from: nil)
+        guard view is LoomView else {
+            var found: T?
+            _ = view.hitID(at: point) { found = resolve($0); return found != nil }
+            return found
+        }
         return pickerHit(
-            at: view.convert(point, from: nil), visible: view.visibleRect, root: Element?.none, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
+            at: point, visible: view.visibleRect, root: Element?.none, cellPrefix: plan.cellAnchor ? stickerCellPrefix : nil,
             mediaKey: { element in
                 guard let style = element?.style else { return nil }
                 if plan.cellAnchor, style.id.hasPrefix("cell."), let end = style.id.lastIndex(of: "."), end > style.id.index(style.id.startIndex, offsetBy: 4) {
