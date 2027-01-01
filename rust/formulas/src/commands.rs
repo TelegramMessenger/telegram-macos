@@ -221,6 +221,7 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
 #[rustfmt::skip]
 const ALIASES: &[(&str, &str)] = &[
     ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
+    ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
     ("lnot", "neg"), ("land", "wedge"), ("lor", "vee"), ("ne", "neq"), ("le", "leq"), ("ge", "geq"), ("lbrace", "{"),
     ("rbrace", "}"), ("Vert", "|"), ("gets", "leftarrow"), (":", ">"), ("to", "rightarrow"),
     ("iff", "Longleftrightarrow"), ("AA", "angstrom"), ("dots", "ldots"), ("dotsc", "ldots"), ("dotso", "ldots"),
@@ -292,6 +293,8 @@ pub(crate) fn text_command(name: &str) -> Option<Command> {
 
 #[rustfmt::skip]
 const OTHERS: &[(&str, Command)] = &[
+    ("N", Command::Sign(Kind::Ordinary, '\u{2115}')), ("R", Command::Sign(Kind::Ordinary, '\u{211D}')),
+    ("Z", Command::Sign(Kind::Ordinary, '\u{2124}')), ("Complex", Command::Sign(Kind::Ordinary, '\u{2102}')),
     ("tiny", Command::Size(500)), ("sixptsize", Command::Size(600)), ("scriptsize", Command::Size(700)),
     ("footnotesize", Command::Size(800)), ("small", Command::Size(900)), ("normalsize", Command::Size(1000)),
     ("large", Command::Size(1200)), ("Large", Command::Size(1440)), ("LARGE", Command::Size(1728)),

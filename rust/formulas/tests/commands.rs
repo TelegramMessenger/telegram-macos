@@ -499,3 +499,19 @@ fn dots_follow_the_next_math_symbol() {
         assert_same(input, expected);
     }
 }
+
+#[test]
+fn number_sets_have_blackboard_letters() {
+    for (name, letter) in [
+        ("N", "N"),
+        ("natnums", "N"),
+        ("R", "R"),
+        ("reals", "R"),
+        ("Reals", "R"),
+        ("Z", "Z"),
+        ("Complex", "C"),
+        ("cnums", "C"),
+    ] {
+        assert_same(&format!(r"x\in\{name}^n"), &format!(r"x\in\mathbb{{{letter}}}^n"));
+    }
+}
