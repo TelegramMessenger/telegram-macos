@@ -6,11 +6,13 @@ meta heightState = "h"
 state w = 0
 state h = 0
 state slides = []
+state loaded = []
 state page = 0
 state canPage = false
 state radius = 8
 
-on configure(ids) {
+on configure(ids, ready) {
+    loaded = ready
     if slides != ids {
         slides = ids
         page = 0
@@ -28,7 +30,7 @@ RoundedFrame(width: w, height: h, radius: radius) {
     if count(slides) > 0 {
         Pager(selection: $page) {
             for slide in slides key slide {
-                Media("articleSlide:\(slide)").frame(width: w, height: h)
+                Media(contains(loaded, slide) ? "articleSlide:\(slide)" : "").frame(width: w, height: h)
             }
         }.frame(width: w, height: h).id("slides")
     }

@@ -32,10 +32,10 @@ final class ChatRichNestedActionsTests: ChatUITestCase {
         #if canImport(AppKit)
         window.click(page.view, at: point)
         #else
-        guard let target = page.view.deepestElement(at: point, where: { !$0.style.disabled && $0.style.onPress != nil }), let press = target.style.onPress else { return XCTFail("nothing to press at \(point)") }
-        let origin = page.view.rect(of: target).origin
+        guard let view = page.view as? LoomView, let target = view.deepestElement(at: point, where: { !$0.style.disabled && $0.style.onPress != nil }), let press = target.style.onPress else { return XCTFail("nothing to press at \(point)") }
+        let origin = view.rect(of: target).origin
         for down in [true, false] {
-            page.view.runtime.perform(action: press, on: target, arguments: [.bool(down), .double(Double(point.x - origin.x)), .double(Double(point.y - origin.y))])
+            view.runtime.perform(action: press, on: target, arguments: [.bool(down), .double(Double(point.x - origin.x)), .double(Double(point.y - origin.y))])
         }
         #endif
     }

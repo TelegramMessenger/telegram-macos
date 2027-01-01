@@ -13,7 +13,7 @@ extension DocumentCanvasSession {
             if group.kind == .slideshow {
                 guard controlIndex == 0,
                       let hosted = mediaGroupTileViews["\(id.rawValue)#slider"], hosted.mediaIDs == group.mediaIDs,
-                      let index = (hosted.view as? MediaGroupSliderSelectionProviding)?.currentMediaIndex,
+                      let index = mediaGroupSliderIndex?(hosted.view),
                       group.mediaIDs.indices.contains(index) else { return nil }
                 return index
             }

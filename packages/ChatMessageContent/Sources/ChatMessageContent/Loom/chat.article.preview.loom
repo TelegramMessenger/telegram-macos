@@ -58,7 +58,10 @@ func clearSelection() {
     }
 }
 on selectionChanged(active) { hasSelection = active }
-on pressOutside() { if clicks == 1 { clearSelection() } }
+func pressOutside() {
+    if clicks == 1 { clearSelection() }
+    emit("pass")
+}
 
 func openLink(l, x, top, height) {
     let name = startsWith(l.url, "#") ? substring(l.url, 1, count(l.url)) : nil
@@ -266,7 +269,7 @@ component ArticleBlock(b) {
                             TemplateIcon(name: "Icon_CopyCode", ink: b.ink)
                         }.padding(leading: 8, trailing: 6).frame(width: b.w, height: b.headerHeight)
                     }.frame(width: b.w, height: b.headerHeight).id("copy.\(b.index)").disabled(!canCopy)
-                        .tapOnPress().onTap { emit("copy", b.index) }
+                        .tapOnPress().onTap { if canCopy { emit("copy", b.index) } else { pressOutside() } }
                 }
             }.frame(width: b.w, height: b.h)
         }
@@ -442,6 +445,7 @@ component ArticleTable(t) {
 }
 
 ZStack(alignment: .topLeading) {
+    ZStack {}.fillWidth().fillHeight().accessibility(role: "none").tapOnPress().onTap { pressOutside() }
     for b, i in blocks key i {
         ZStack(alignment: .topLeading) {
             ArticleBlock(b: b)
@@ -469,7 +473,7 @@ ZStack(alignment: .topLeading) {
         }
     }
     for area, i in dusted ? articleDust() : [] key i {
-        Media("articleInk:\(foreground)").frame(width: area.w, height: area.h).offset(x: area.x, y: area.y)
+        Media("layer:articleInk:\(foreground)").frame(width: area.w, height: area.h).offset(x: area.x, y: area.y)
             .opacity(revealed ? 0 : 1).animation(duration: revealed ? 0.3 : 0, curve: "linear").accessibility(role: "none").hitThrough().id("ink.\(i)")
     }
     for body in bodies key body.index {

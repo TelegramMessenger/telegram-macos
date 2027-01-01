@@ -24,7 +24,7 @@ extension ChatHistoryMediaModeTests {
         let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 0), content: .Pending(0, nil))
         let articleMedia = InstantPageMedia(index: 7, media: webpage, webpage: webpage, url: nil, caption: nil, credit: nil)
         let size = NSSize(width: 320, height: 180)
-        let pager = try XCTUnwrap(ArticleSlides.make(frame: CGRect(origin: .zero, size: size))), slider = try XCTUnwrap(ArticleSlides.of(pager))
+        let slider = try XCTUnwrap(ArticleSlides(frame: CGRect(origin: .zero, size: size))), pager = slider.view
         let installed = ChatMessageContentHooks.makeMediaView
         var created: [ChatLoomMediaView] = []
         let makeMediaView: (CGRect) -> (any ChatMediaHostView)? = { frame in
@@ -36,26 +36,20 @@ extension ChatHistoryMediaModeTests {
         func configure() {
             slider.configure(medias: [articleMedia], context: context, config: { media, _, _, _ in (EngineMessage(parent), ChatMediaLayoutParameters(presentation: .Empty, media: media._asMedia(), automaticDownload: false)) }, size: size)
         }
-        let makeSlide = try XCTUnwrap(pager.media)
-        var slide: Element?
-        pager.media = { element, send in
-            if element.style.image == "articleSlide:7" { slide = element }
-            return makeSlide(element, send)
-        }
-        func mountedMedia() -> LoomPlatformView? { slide.flatMap { pager.nativeView(for: $0) } }
+        func mountedMedia() -> LoomPlatformView? { created.last { $0.view.isDescendant(of: pager) }?.view }
         configure()
         let media = try XCTUnwrap(created.first)
-        XCTAssertTrue(mountedMedia() === media.view && media.view.frame.size == size && pager.currentMediaIndex == 7)
+        XCTAssertTrue(mountedMedia() === media.view && media.view.frame.size == size && slider.currentMedia?.index == 7)
         configure()
         XCTAssertTrue(created.count == 1 && mountedMedia() === media.view)
         slider.clean()
-        XCTAssertTrue(mountedMedia() == nil && media.view.superview == nil && media.media == nil && pager.currentMediaIndex == nil)
+        XCTAssertTrue(mountedMedia() == nil && media.view.superview == nil && media.media == nil && slider.currentMedia == nil)
         ChatMessageContentHooks.makeMediaView = { _ in nil }
         configure()
-        XCTAssertTrue(mountedMedia() == nil && pager.currentMediaIndex == 7)
+        XCTAssertTrue(mountedMedia() == nil && slider.currentMedia?.index == 7)
         ChatMessageContentHooks.makeMediaView = makeMediaView
         configure()
-        XCTAssertTrue(created.count == 2 && mountedMedia() === created.last?.view && pager.currentMediaIndex == 7)
+        XCTAssertTrue(created.count == 2 && mountedMedia() === created.last?.view && slider.currentMedia?.index == 7)
     }
 
     func testGramTransferReactionsStandUnderTheCard() throws {

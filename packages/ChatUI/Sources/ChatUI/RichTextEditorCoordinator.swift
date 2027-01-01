@@ -21,11 +21,6 @@ import LoomApp
 import LoomUI
 
 @available(macOS 12, *)
-extension LoomView: @retroactive MediaGroupSliderSelectionProviding {
-    public var currentMediaIndex: Int? { ArticleSlides.of(self)?.currentMedia?.index }
-}
-
-@available(macOS 12, *)
 private struct EditedMediaTile {
     weak var editor: RichTextEditorView?
     let blockID: String, index: Int?, mediaID: String
@@ -161,7 +156,7 @@ final class RichTextEditorCoordinator {
 
     static func install(on editor: RichTextEditorView, context: (any AccountContextProtocol)?, inField: Bool = false,
                         theme: @escaping () -> TelegramPresentationTheme, emoji: @escaping (String) -> TelegramMediaFile? = { _ in nil },
-                        media: @escaping (String) -> EngineRawMedia?, teardownOtherMedia: ((LoomHost) -> Void)? = nil) {
+                        media: @escaping (String) -> EngineRawMedia?) {
         editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
         editor.canvas.emojiFrameProvider = { [weak context] id, _ in
@@ -181,11 +176,14 @@ final class RichTextEditorCoordinator {
                 DispatchQueue.main.async { completion(highlighted.map { $0.spans.map { RichTextSyntaxToken(range: $0.range, color: $0.color) } }) }
             }
         }
+        var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:], sliders: [ObjectIdentifier: ArticleSlides] = [:]
+        editor.registerMediaGroupSliderIndex { sliders[ObjectIdentifier($0)]?.currentMedia?.index }
         editor.registerMediaGroupSliderProvider { [weak context] mediaIDs, spoilers, width, view in
-            guard let context else { return nil }
-            return makeSliderView(mediaIDs: mediaIDs, width: width, media: media, context: context, spoilers: inField ? [] : spoilers, view: inField ? nil : view as? LoomView)
+            let current = inField ? nil : view.flatMap { sliders[ObjectIdentifier($0)] }
+            guard let context, let slides = makeSlides(mediaIDs: mediaIDs, width: width, media: media, context: context, spoilers: inField ? [] : spoilers, reusing: current) else { return nil }
+            sliders[ObjectIdentifier(slides.view)] = slides
+            return slides.view
         }
-        var mountedMedia: [ObjectIdentifier: ChatLoomAttachmentPreview] = [:]
 
         func mount(_ media: EngineRawMedia, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
                    parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
@@ -217,7 +215,7 @@ final class RichTextEditorCoordinator {
             if let preview = mountedMedia.removeValue(forKey: ObjectIdentifier(view)) {
                 preview.clear()
             } else {
-                teardownOtherMedia?(view)
+                sliders.removeValue(forKey: ObjectIdentifier(view))?.clean()
             }
         }
         editor.canvas.mediaGroupMosaic = { ids, width in
@@ -237,7 +235,7 @@ final class RichTextEditorCoordinator {
         }
     }
 
-    static func makeSliderView(mediaIDs: [String], width: CGFloat, media: @escaping (String) -> EngineRawMedia?, context: any AccountContextProtocol, spoilers: [Bool] = [], view existingView: LoomView? = nil) -> LoomView? {
+    static func makeSlides(mediaIDs: [String], width: CGFloat, media: @escaping (String) -> EngineRawMedia?, context: any AccountContextProtocol, spoilers: [Bool] = [], reusing current: ArticleSlides? = nil) -> ArticleSlides? {
         installChatCoreHooksIfNeeded()
         let webpage = TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: Namespaces.Media.LocalWebpage, id: 0), content: .Pending(0, nil))
         var medias: [InstantPageMedia] = []
@@ -254,11 +252,10 @@ final class RichTextEditorCoordinator {
         guard !medias.isEmpty else { return nil }
         if height <= 0 { height = 240 }
         let size = CGSize(width: width, height: height)
-        let reused = ArticleSlides.of(existingView) == nil ? nil : existingView
-        guard let view = reused ?? ArticleSlides.make(frame: CGRect(origin: .zero, size: size)), let slides = ArticleSlides.of(view) else { return nil }
+        guard let slides = current ?? ArticleSlides(frame: CGRect(origin: .zero, size: size)) else { return nil }
         let previousIndex = slides.currentMedia?.index
         let previousMedia = slides.currentMedia?.media
-        view.setFrameSize(size)
+        slides.view.setFrameSize(size)
         slides.cornerRadius = 0
         slides.configure(medias: medias, context: context, config: { media, _, index, _ in
             let parent = EngineRawMessage(media._asMedia(), stableId: .random(in: .min ... .max),
@@ -276,7 +273,7 @@ final class RichTextEditorCoordinator {
             } ?? medias.last(where: { $0.index <= previousIndex })?.index ?? medias[0].index
             slides.select(index)
         }
-        return view
+        return slides
     }
 
     static func presentEditorContextMenu(_ editor: RichTextEditorView, media: EditorMediaContext?, hasSelection: Bool, event: PlatformInputEvent, context: any AccountContextProtocol, cache: MediaFileCache, disposable: MetaDisposable, analyticsContext: AnalyticsContext) {

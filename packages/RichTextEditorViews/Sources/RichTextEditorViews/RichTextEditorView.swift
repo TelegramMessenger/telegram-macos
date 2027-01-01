@@ -159,6 +159,7 @@ public final class RichTextEditorView {
             provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) }
         }
     }
+    public func registerMediaGroupSliderIndex(_ index: @escaping (LoomHost) -> Int?) { canvas.mediaGroupSliderIndex = index }
     public func registerMediaGroupSliderProvider(_ provider: @escaping (_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ view: LoomHost?) -> LoomHost?) {
         canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, current in
             provider(ids, spoilers, width, current?.view).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }

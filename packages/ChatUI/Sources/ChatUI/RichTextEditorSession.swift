@@ -152,8 +152,6 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
         RichTextEditorCoordinator.install(on: editor, context: context, theme: { theme }, emoji: { emojiCache.files[$0] }, media: {
             mediaCache.media[$0]?._asMedia()
-        }, teardownOtherMedia: {
-            ArticleSlides.of($0)?.clean()
         })
         editor.registerMediaControlsProvider { [weak editor, weak context] ctx in
             guard editor != nil, context != nil else { return nil }

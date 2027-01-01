@@ -24,7 +24,7 @@ extension ChatHistoryMediaModeTests {
         _ = draft.page.swap((1, InstantPage(blocks: [.paragraph(.plain("This is a draft preview with enough words to wrap at a narrow width."))], media: [:], isComplete: true, rtl: false, url: "", views: nil)))
         let first = try previewElement("richTextCompose.preview:1")
         let control = try XCTUnwrap(media(first, { _ in }))
-        let rich = try XCTUnwrap(control.view as? LoomView)
+        let rich = try XCTUnwrap(control.view as? any LoomPageView)
         var measuredHeights: [CGFloat] = []
         for width: CGFloat in [320, 94, 320] {
             let measurement = try XCTUnwrap(measure(first, width))
@@ -32,7 +32,8 @@ extension ChatHistoryMediaModeTests {
             let frame = control.frame(for: CGRect(origin: CGPoint(x: 12, y: 30), size: measurement))
             control.view.frame = frame
             XCTAssertTrue(control.view === rich)
-            XCTAssertNotNil(rich.runtime.value(of: "articleButtons"))
+            rich.updateNow()
+            XCTAssertNotNil(rich.pageRect(id: "article-paragraph/0"))
             XCTAssertEqual(frame.origin, CGPoint(x: 12, y: 30))
             XCTAssertEqual(frame.width, width)
             XCTAssertEqual(ceil(frame.height), measurement.height)

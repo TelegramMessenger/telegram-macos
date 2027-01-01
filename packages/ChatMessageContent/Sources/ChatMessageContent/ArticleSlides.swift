@@ -10,27 +10,22 @@ public final class ArticleSlides {
     private typealias Slide = ArticleAttachment<any ChatMediaHostView>
     public typealias Configuration = (EngineMedia, CGSize, Int, Bool) -> (parent: EngineMessage, parameters: ChatMediaLayoutParameters)?
 
-    private static let mounted = NSMapTable<LoomView, ArticleSlides>.weakToWeakObjects()
     private static let document = try? LoomScreenSource.bundled(id: "chat.article.slides", bundle: .module).bundledDocument()
 
-    private weak var view: LoomView?
+    private(set) var page: LoomApplicationPage!
     private var medias: [InstantPageMedia] = []
     private var slides: [Int: Slide] = [:]
 
-    private init() {}
+    public var view: any LoomPageView { page.platformView }
 
-    public static func of(_ view: AnyObject?) -> ArticleSlides? { (view as? LoomView).flatMap { mounted.object(forKey: $0) } }
-
-    public static func make(frame: CGRect) -> LoomView? {
-        let slides = ArticleSlides()
-        guard let document else { return nil }
-        let view = LoomView(document: document, context: articleEnvironment.context, initialState: ["w": .int(Int(frame.width)), "h": .int(Int(frame.height))], frame: frame,
-                            media: { element, _ in slides.slide(element.style.image) }, trust: .app, rendersInitially: false)
+    public init?(frame: CGRect) {
+        guard let document = Self.document else { return nil }
+        page = LoomApplicationPage(id: "chat.article.slides", document: document, context: articleEnvironment.context, initialState: ["w": .int(Int(frame.width)), "h": .int(Int(frame.height))],
+                                   frame: frame, media: { [weak self] element, _ in self?.slide(element.style.image) }, trust: .app)
+        guard page.platformView != nil else { return nil }
         (view.backgroundToken, view.acceptsFocus) = ("clear", false)
-        slides.view = view
-        mounted.setObject(slides, forKey: view)
-        view.horizontalScrollClaim = { [weak view] _ in view?.value(of: "canPage")?.isTruthy == true }
-        return view
+        view.horizontalScrollClaim = { [weak page] _ in page?.value(of: "canPage")?.isTruthy == true }
+        page.startSources()
     }
 
     private func slide(_ source: String) -> Slide? {
@@ -38,17 +33,17 @@ public final class ArticleSlides {
     }
 
     public var cornerRadius: CGFloat = 8 {
-        didSet { view?.set("radius", .double(cornerRadius)) }
+        didSet { page.set(["radius": .double(cornerRadius)]) }
     }
 
     public var currentMedia: InstantPageMedia? {
-        guard let page = view?.value(of: "page")?.asInt, medias.indices.contains(page) else { return nil }
-        return medias[page]
+        guard let index = page.value(of: "page")?.asInt, medias.indices.contains(index) else { return nil }
+        return medias[index]
     }
 
     public func select(_ index: Int) {
-        view?.handle("select", [.int(index)])
-        view?.updateNow()
+        page.handle("select", [.int(index)])
+        view.updateNow()
     }
 
     public func configure(medias next: [InstantPageMedia], context: any AccountContextProtocol, config: Configuration, size: NSSize) {
@@ -83,7 +78,7 @@ public final class ArticleSlides {
     }
 
     private func publish() {
-        view?.handle("configure", [.list(medias.map { .int($0.index) })])
-        view?.updateNow()
+        page.handle("configure", [.list(medias.map { .int($0.index) }), .list(slides.keys.map { .int($0) })])
+        view.updateNow()
     }
 }

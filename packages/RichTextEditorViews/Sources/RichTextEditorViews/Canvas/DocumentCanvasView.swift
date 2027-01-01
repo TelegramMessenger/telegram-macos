@@ -64,6 +64,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     var mediaBlockViewResize: ((HostedMediaBlock, CGFloat, CGFloat) -> Bool)?
     var mediaBlockViewWillRemove: ((HostedMediaBlock) -> Void)?
     var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
+    var mediaGroupSliderIndex: ((LoomHost) -> Int?)?
     var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
     public var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?

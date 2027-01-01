@@ -2,22 +2,14 @@ import AppKit
 import InputDataUI
 import InstantPageRendering
 import LoomCore
-import LoomUI
+@testable import LoomUI
 import TelegramCore
 import XCTest
 @testable import ChatMessageContent
 
 final class InstantPageOverlayTests: ArticleTestCase {
-    private func mouseDown(_ view: ArticlePreview, at point: CGPoint, in window: NSWindow, clicks: Int = 1) throws {
-        let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.view.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clicks, pressure: 1))
-        view.view.updateNow()
-        view.view.mouseDown(with: event)
-        view.view.updateNow()
-    }
-
     private func tooltip(_ view: ArticlePreview, at point: CGPoint) -> String? {
-        view.view.updateNow()
-        return view.view.tooltipRegions.first { $0.rect.contains(point) }?.text
+        tooltips(view).first { $0.rect.contains(point) }?.text
     }
 
     func testMixedTextUsesLoomAndKeepsLinkAndSpoilerRouting() throws {
@@ -28,9 +20,9 @@ final class InstantPageOverlayTests: ArticleTestCase {
         defer { window.close() }
         let preview = view.view
         preview.updateNow()
-        XCTAssertNotNil(preview.element(id: "article-paragraph/0"))
-        XCTAssertNotNil(preview.element(id: "article-paragraph/1"))
-        XCTAssertNil(preview.element(id: "article-fallback-ink"))
+        XCTAssertNotNil(preview.pageRect(id: "article-paragraph/0"))
+        XCTAssertNotNil(preview.pageRect(id: "article-paragraph/1"))
+        XCTAssertNil(preview.pageRect(id: "article-fallback-ink"))
         XCTAssertFalse(preview.subviews.contains { String(describing: type(of: $0)) == "ArticleTextControl" })
 
         func point(_ itemIndex: Int) throws -> CGPoint {
@@ -43,17 +35,17 @@ final class InstantPageOverlayTests: ArticleTestCase {
             return CGPoint(x: frame.minX + 5, y: frame.midY)
         }
         let linkPoint = try point(0)
-        XCTAssertEqual(target(view, at: linkPoint)?.style.cursor, "pointingHand")
+        XCTAssertEqual(try cursor(view, at: linkPoint), "pointingHand")
         var tapped: String?
         view.openUrl = { value, _ in tapped = value.url }
-        try mouseDown(view, at: linkPoint, in: window)
+        try press(view, at: linkPoint)
         XCTAssertEqual(tapped, url)
 
-        _ = preview.handle("reveal")
+        view.screen.handle("reveal")
         preview.updateNow()
         guard case let .text(item) = sample.items[1] else { return XCTFail("Missing spoiler paragraph") }
         XCTAssertTrue(item.textItem.isSpoilerRevealed)
-        XCTAssertNotNil(preview.element(id: "article-paragraph/1"))
+        XCTAssertNotNil(preview.pageRect(id: "article-paragraph/1"))
     }
 
     func testThinkingParagraphUsesLoomShimmerAndKeepsTextInteraction() throws {
@@ -64,15 +56,14 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let preview = view.view
         preview.updateNow()
 
-        let shimmer = try XCTUnwrap(preview.element(id: "article-thinking/0/shimmer"))
         let expanded = thinking.frame.insetBy(dx: -4, dy: -4)
-        XCTAssertEqual(preview.rect(of: shimmer), expanded)
-        let layer = try XCTUnwrap(shimmer.renderObject as? CALayer)
-        let mask = try XCTUnwrap(layer.mask as? CAGradientLayer)
+        XCTAssertEqual(preview.pageRect(id: "article-thinking/0/shimmer"), expanded)
+        let layer = try XCTUnwrap(preview.attachmentLayer(id: "article-thinking/0/shimmer"))
+        let mask = try XCTUnwrap((layer.mask ?? layer.sublayers?.first?.mask) as? CAGradientLayer)
         XCTAssertEqual(mask.bounds.width, expanded.width + 2 * (expanded.width + 200))
         XCTAssertEqual(mask.bounds.height, expanded.height)
         XCTAssertEqual(mask.position, CGPoint(x: -100, y: expanded.height / 2))
-        let sweep = try XCTUnwrap(mask.animation(forKey: "pendingShimmer") as? CABasicAnimation)
+        let sweep = try XCTUnwrap(mask.animationKeys()?.first.flatMap(mask.animation) as? CABasicAnimation)
         XCTAssertTrue(sweep.isAdditive)
         XCTAssertEqual(sweep.duration, 1)
         XCTAssertEqual(sweep.repeatCount, .infinity)
@@ -82,7 +73,7 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let line = try XCTUnwrap(thinking.textItem.lines.first)
         let lineFrame = thinking.textItem.alignedLineFrame(line).offsetBy(dx: thinking.frame.minX, dy: thinking.frame.minY)
         let point = CGPoint(x: lineFrame.midX, y: lineFrame.midY)
-        XCTAssertEqual(target(view, at: point)?.style.cursor, "iBeam")
+        XCTAssertEqual(try cursor(view, at: point), "iBeam")
     }
 
     func testDraggingTheTableThumbScrollsTheTable() throws {
@@ -93,18 +84,15 @@ final class InstantPageOverlayTests: ArticleTestCase {
         defer { window.close() }
         let preview = view.view
         preview.updateNow()
-        let track = preview.rect(of: try XCTUnwrap(preview.element(id: "track.0")))
-        let thumb = try XCTUnwrap(preview.element(id: "thumb.0"))
-        func mouse(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
-            let location = preview.convert(CGPoint(x: x, y: track.midY), to: nil)
-            return try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-        }
-        let start = preview.rect(of: thumb).midX
-        preview.mouseDown(with: try mouse(.leftMouseDown, x: start))
-        preview.mouseDragged(with: try mouse(.leftMouseDragged, x: start + 27))
-        preview.mouseUp(with: try mouse(.leftMouseUp, x: start + 27))
+        let track = try XCTUnwrap(preview.pageRect(id: "track.0"))
+        func thumb() throws -> CGRect { try XCTUnwrap(preview.pageRect(id: "thumb.0")) }
+        func move(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent { try mouse(type, view, at: CGPoint(x: x, y: track.midY)) }
+        let start = try thumb().midX
+        preview.mouseDown(with: try move(.leftMouseDown, x: start))
+        preview.mouseDragged(with: try move(.leftMouseDragged, x: start + 27))
+        preview.mouseUp(with: try move(.leftMouseUp, x: start + 27))
         preview.updateNow()
-        XCTAssertEqual(preview.rect(of: thumb).midX, start + 27, accuracy: 0.5)
+        XCTAssertEqual(try thumb().midX, start + 27, accuracy: 0.5)
     }
 
     func testHiddenTableTitleAndVisibleCellLinkUseDifferentConfirmation() throws {
@@ -131,7 +119,7 @@ final class InstantPageOverlayTests: ArticleTestCase {
             let point = CGPoint(x: table.frame.minX + offset.x + text.frame.minX + frame.minX + 10,
                                 y: table.frame.minY + offset.y + text.frame.minY + frame.midY)
             XCTAssertEqual(tooltip(view, at: point), confirmations.isEmpty ? url : nil)
-            try mouseDown(view, at: point, in: window)
+            try press(view, at: point)
         }
         XCTAssertEqual(confirmations, [true, false])
     }
@@ -149,7 +137,7 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let (view, window) = try host(layout)
         defer { window.close() }
         XCTAssertFalse(text.textItem.isSpoilerRevealed)
-        try mouseDown(view, at: point, in: window)
+        try press(view, at: point)
         XCTAssertTrue(text.textItem.isSpoilerRevealed)
     }
 
@@ -168,29 +156,24 @@ final class InstantPageOverlayTests: ArticleTestCase {
         defer { window.close() }
         var actions: [ReplyMarkupButtonAction] = []
         view.buttonTapped = { actions.append($0.action) }
-        func mouseUp(at point: CGPoint) throws {
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: view.view.convert(point, to: nil),
-                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
-            view.view.mouseUp(with: event)
-        }
+        func mouseUp(at point: CGPoint) throws { view.view.mouseUp(with: try mouse(.leftMouseUp, view, at: point)) }
 
-        try mouseDown(view, at: targets[0], in: window)
+        try press(view, at: targets[0])
         try mouseUp(at: targets[1])
-        try mouseDown(view, at: targets[1], in: window)
+        try press(view, at: targets[1])
         try mouseUp(at: targets[1])
         XCTAssertTrue(actions.isEmpty)
-        try mouseDown(view, at: targets[0], in: window)
+        try press(view, at: targets[0])
         try mouseUp(at: targets[0])
         XCTAssertEqual(actions, [.url(url)])
 
-        try mouseDown(view, at: targets[0], in: window)
+        try press(view, at: targets[0])
         let slid = CGPoint(x: targets[0].x + 9, y: targets[0].y + 2)
-        view.view.mouseDragged(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDragged, location: view.view.convert(slid, to: nil),
-            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+        view.view.mouseDragged(with: try mouse(.leftMouseDragged, view, at: slid))
         try mouseUp(at: slid)
         XCTAssertEqual(actions, [.url(url), .url(url)])
 
-        try mouseDown(view, at: targets[0], in: window)
+        try press(view, at: targets[0])
         view.update(layout: self.layout([.buttonRow(alignment: .left, buttons: [open, disabled])]), theme: pageTheme)
         try mouseUp(at: targets[0])
         XCTAssertEqual(actions.count, 2)
@@ -208,12 +191,12 @@ final class InstantPageOverlayTests: ArticleTestCase {
                             y: table.frame.minY + cell.frame.minY + text.frame.minY + frame.midY)
         let (view, window) = try host(layout)
         defer { window.close() }
-        try mouseDown(view, at: point, in: window, clicks: 2)
+        try press(view, at: point, clicks: 2)
         let wordWidth = line.selectRect.width
         XCTAssertGreaterThan(wordWidth, 0)
-        try mouseDown(view, at: point, in: window, clicks: 3)
+        try press(view, at: point, clicks: 3)
         XCTAssertGreaterThan(line.selectRect.width, wordWidth)
-        try mouseDown(view, at: point, in: window)
+        try press(view, at: point)
         XCTAssertEqual(line.selectRect, .zero)
     }
 
@@ -237,7 +220,7 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let spoiler = try XCTUnwrap(text.textItem.lines.first?.spoilerItems.first)
         let (view, window) = try host(layout)
         defer { window.close() }
-        try mouseDown(view, at: CGPoint(x: text.frame.minX + spoiler.frame.midX, y: text.frame.minY + spoiler.frame.midY), in: window)
+        try press(view, at: CGPoint(x: text.frame.minX + spoiler.frame.midX, y: text.frame.minY + spoiler.frame.midY))
         XCTAssertEqual(texts(layout).map(\.isSpoilerRevealed), Array(repeating: true, count: 6))
     }
 
@@ -257,27 +240,23 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let parent = Responder(frame: view.view.frame)
         window.contentView = parent
         parent.addSubview(view.view)
-        func up(at point: CGPoint) throws {
-            view.view.mouseUp(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: view.view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)))
-        }
+        func up(at point: CGPoint) throws { view.view.mouseUp(with: try mouse(.leftMouseUp, view, at: point)) }
         guard case let .text(plain) = sample.items[0], case let .text(linked) = sample.items[1] else { return XCTFail("Missing paragraphs") }
         let text = CGPoint(x: plain.frame.minX + 8, y: plain.frame.midY)
-        try mouseDown(view, at: text, in: window)
+        try press(view, at: text)
         try up(at: text)
         XCTAssertEqual([parent.presses, parent.releases], [1, 1])
         let gap = CGPoint(x: sample.contentSize.width - 2, y: plain.frame.maxY + 1)
-        try mouseDown(view, at: gap, in: window)
+        try press(view, at: gap)
         try up(at: gap)
         XCTAssertEqual([parent.presses, parent.releases], [2, 2])
         let target = CGPoint(x: linked.frame.minX + 8, y: linked.frame.midY)
-        try mouseDown(view, at: target, in: window)
+        try press(view, at: target)
         try up(at: target)
         XCTAssertEqual([parent.presses, parent.releases], [2, 2])
         var opened = 0
         view.openUrl = { _, _ in opened += 1 }
-        view.view.mouseDown(with: try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: view.view.convert(target, to: nil), modifierFlags: .control,
-            timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+        view.view.mouseDown(with: try mouse(.leftMouseDown, view, at: target, flags: .control))
         XCTAssertEqual(opened, 1)
         XCTAssertTrue(view.view.trackingAreas.contains { $0.options.contains(.activeInActiveApp) })
     }
@@ -292,11 +271,11 @@ final class InstantPageOverlayTests: ArticleTestCase {
         guard case let .text(outer) = sample.items[0], case let .text(inner)? = view.bodies.values.first.flatMap({ _ in
             sample.items.compactMap { item -> InstantPageV2LaidOutItem? in if case let .details(d) = item { return d.innerLayout?.items.first }; return nil }.first
         }) else { return XCTFail("Missing text") }
-        try mouseDown(view, at: CGPoint(x: outer.frame.minX + 8, y: outer.frame.midY), in: window, clicks: 2)
+        try press(view, at: CGPoint(x: outer.frame.minX + 8, y: outer.frame.midY), clicks: 2)
         let line = try XCTUnwrap(outer.textItem.lines.first)
         XCTAssertFalse(line.selectRect.isEmpty)
         let body = try XCTUnwrap(view.bodies.values.first)
-        try mouseDown(body, at: CGPoint(x: inner.frame.minX + 8, y: inner.frame.midY), in: window)
+        try press(body, at: CGPoint(x: inner.frame.minX + 8, y: inner.frame.midY))
         XCTAssertEqual(parent.presses, 0)
         XCTAssertFalse(line.selectRect.isEmpty)
     }
@@ -316,11 +295,11 @@ final class InstantPageOverlayTests: ArticleTestCase {
         let point = CGPoint(x: frame.minX + 6, y: frame.midY)
         var opened = 0
         view.openUrl = { _, _ in opened += 1 }
-        try mouseDown(view, at: point, in: window)
+        try press(view, at: point)
         XCTAssertEqual(opened, 1)
         XCTAssertTrue(shown.isEmpty)
-        view.view.runtime.set("anchors", .list([.record(["name": "part", "rect": .null, "text": "Inside text"])]))
-        try mouseDown(view, at: point, in: window)
+        view.screen.set("anchors", .list([.record(["name": "part", "rect": .null, "text": "Inside text"])]))
+        try press(view, at: point)
         XCTAssertEqual(opened, 1)
         XCTAssertEqual(shown.first?.text, "Inside text")
         XCTAssertEqual(try XCTUnwrap(shown.first?.rect).minY, frame.minY, accuracy: 0.5)

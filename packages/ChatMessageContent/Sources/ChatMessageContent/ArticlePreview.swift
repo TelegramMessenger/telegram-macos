@@ -82,7 +82,7 @@ private final class ArticleDust: LoomSlotLayer {
 }
 
 public final class ArticlePreview {
-    private static let dustPrefix = "articleInk:"
+    private static let dustPrefix = "layer:articleInk:"
 
     public var mediaContentConfig: ArticleSlides.Configuration?
     public var openUrl: ((InstantPageUrlItem, _ confirm: Bool) -> Void)?
@@ -110,9 +110,9 @@ public final class ArticlePreview {
         }
     }
 
-    public var view: LoomView { screen.view }
+    public var view: any LoomPageView { screen.platformView }
 
-    private var screen: LoomEmbeddedScreen!
+    private(set) var screen: LoomEmbeddedScreen!
     private let formulas = ArticleFormulaImages()
     private let registry = LoomHostText(keepsTextForRegistration: true)
     private var current: (layout: InstantPageV2Layout, theme: InstantPageTheme)?
@@ -139,25 +139,22 @@ public final class ArticlePreview {
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.article.preview", bundle: .module), environment: articleEnvironment, account: nil, frame: .zero, images: formulas,
             media: { [weak self] element, _ in self?.hosted(element) },
-            layers: { [weak self] _ in self?.current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } },
+            layers: { [weak self] in $0.style.image.hasPrefix(Self.dustPrefix) ? self?.current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } : nil },
             automaticallyUpdatesAppearance: false, rendersInitially: false, hostTextRegistry: registry
         ) else { return nil }
         self.screen = screen
-        let view = screen.view
-        view.nativesFollowPaintOrder = true
         view.tracksPointerInActiveApp = true
-        view.hostedLayerFilter = { $0.style.image.hasPrefix(Self.dustPrefix) }
         view.onHostPrimaryPointer = { [weak self] event, point in event.platformEvent.flatMap { self?.route($0, at: point) } ?? false }
         view.onHostScrollWheel = { [weak self] event in event.platformEvent.flatMap { self?.scroll($0) } ?? false }
         view.horizontalScrollClaim = { [weak self] point in
             guard let self else { return false }
             let local = self.view.convert(point, from: nil)
-            self.view.dispatch("wheelProbe", [.double(local.x), .double(local.y)])
+            self.screen.handle("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
         }
-        screen.platformView.onWindowChange = { [weak self] change in
+        view.onWindowChange = { [weak self] change in
             if case let .attachment(window) = change { self?.set("thinkingAttached", .bool(window != nil)) }
-            self?.publishScale(self?.screen.platformView.hostWindow)
+            self?.publishScale(self?.view.hostWindow)
         }
         screen.onEvent = { [weak self] in self?.perform($0, $1) }
         highlightObserver = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] in
@@ -184,14 +181,14 @@ public final class ArticlePreview {
         set("blocks", .list(facts.blocks))
         set("expanded", .record(LoomRecord()))
         set("anchors", .list(layout.anchors()))
-        view.dispatch("layoutTables", [.list(facts.tables)])
+        screen.handle("layoutTables", [.list(facts.tables)])
         publishButtons(layout, theme: theme)
         refreshText()
         publishHosted(layout, theme: theme)
     }
 
-    private func set(_ name: String, _ value: Value) { view.set(name, value) }
-    private func isTrue(_ name: String) -> Bool { view.value(of: name)?.isTruthy == true }
+    private func set(_ name: String, _ value: Value) { screen.set(name, value) }
+    private func isTrue(_ name: String) -> Bool { screen.slotValue(name)?.isTruthy == true }
     private var concealsSpoilers: Bool { !isTrue("revealed") }
     private var selectionInk: LoomColor { theme.colors.selectText.cgColor }
 
@@ -255,14 +252,8 @@ private extension ArticlePreview {
             forwards = false
             set("clicks", .int(event.clickCount))
             set("pressPoint", .list([.double(point.x), .double(point.y)]))
-            let target = view.deepestElement(at: point) { !$0.style.disabled && ($0.style.onTap != nil || $0.style.onPress != nil) }
-            if let target {
-                if target.style.id.contains("/spoiler.") { return view.dispatch("reveal") }
-                return replaysPress ? false : replay(event, cursor: target.style.cursor)
-            }
-            view.dispatch("pressOutside")
-            forwardPress()
-            return true
+            let id = view.interactiveRegion(at: point)?.id ?? ""
+            return id.contains("/spoiler.") ? screen.handle("reveal") : !replaysPress && replay(event, over: id)
         case .mouseDragged:
             if forwards { view.parentHost?.deliver(event) }
         case .mouseUp:
@@ -274,8 +265,8 @@ private extension ArticlePreview {
         return false
     }
 
-    func replay(_ event: PlatformInputEvent, cursor: String) -> Bool {
-        guard event.modifiers.contains(.control), ["iBeam", "pointingHand", "arrow"].contains(cursor),
+    func replay(_ event: PlatformInputEvent, over id: String) -> Bool {
+        guard event.modifiers.contains(.control), !id.hasPrefix("details-"), !id.hasPrefix("copy."),
               let press = event.removingModifiers(.control) else { return false }
         replaysPress = true
         defer { replaysPress = false }
@@ -293,7 +284,7 @@ private extension ArticlePreview {
 
     func scroll(_ event: PlatformInputEvent) -> Bool {
         let point = view.convert(event.locationInWindow, from: nil)
-        view.dispatch("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
+        screen.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
         view.updateNow()
         return true
@@ -303,7 +294,7 @@ private extension ArticlePreview {
         guard let text = texts[id], text.lines.indices.contains(line), let range = text.selectionRange(line: text.lines[line], x: x, byWord: byWord) else { return false }
         ChatMessageContentHooks.clearChatTextSelection()
         text.select(range)
-        view.dispatch("selectionChanged", [.bool(true)])
+        screen.handle("selectionChanged", [.bool(true)])
         refreshText()
         return true
     }
@@ -311,7 +302,7 @@ private extension ArticlePreview {
     func clearSelection() {
         current?.layout.forEachVisibleText { $0.lines.forEach { $0.selectRect = .zero } }
         for body in bodies.values {
-            body.view.dispatch("selectionChanged", [.bool(false)])
+            body.screen.handle("selectionChanged", [.bool(false)])
             body.clearSelection()
         }
         refreshText()
@@ -354,7 +345,7 @@ private extension ArticlePreview {
         set("bodies", .list(frames))
         set("mediaReady", .bool(context != nil && mediaContentConfig != nil))
         set("liteEmoji", .bool(context?.isLite(.emoji) == true))
-        view.dispatch("mediaChanged", [.list(layout.attachments)])
+        screen.handle("mediaChanged", [.list(layout.attachments)])
         view.updateNow()
     }
 
@@ -366,8 +357,8 @@ private extension ArticlePreview {
         case "articleMedia":
             guard let item = item(element) else { return nil }
             if case .mediaPlaceholder = item {
-                return ArticleSlides.make(frame: item.frame).map {
-                    ArticleAttachment($0, $0, apply: { [weak self] in self?.showSlides($0, element: $1) }, clean: { ArticleSlides.of($0)?.clean() })
+                return ArticleSlides(frame: item.frame).map {
+                    ArticleAttachment($0.view, $0, apply: { [weak self] in self?.showSlides($0, element: $1) }, clean: { $0.clean() })
                 }
             }
             return ChatMessageContentHooks.makeMediaView(item.frame).map {
@@ -384,8 +375,8 @@ private extension ArticlePreview {
         return items[index]
     }
 
-    func showSlides(_ view: LoomView, element: any LoomMediaSlot) {
-        guard let context, let mediaContentConfig, case let .mediaPlaceholder(item)? = item(element), let slides = ArticleSlides.of(view) else { return }
+    func showSlides(_ slides: ArticleSlides, element: any LoomMediaSlot) {
+        guard let context, let mediaContentConfig, case let .mediaPlaceholder(item)? = item(element) else { return }
         slides.cornerRadius = item.cornerRadius
         slides.configure(medias: item.slideshowMedias, context: context, config: mediaContentConfig, size: item.frame.size)
     }
@@ -413,7 +404,7 @@ private extension ArticlePreview {
                                    frame: entry.frame.offsetBy(dx: row.frame.minX, dy: row.frame.minY)))
             }
         }
-        if let pressed = view.value(of: "pressedButton")?.asString, buttons[pressed] !== previous[pressed] { set("pressedButton", "") }
+        if let pressed = screen.slotValue("pressedButton")?.asString, buttons[pressed] !== previous[pressed] { set("pressedButton", "") }
         set("articleButtons", .list(rows))
     }
 
