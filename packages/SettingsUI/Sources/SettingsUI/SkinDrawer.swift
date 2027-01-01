@@ -39,7 +39,8 @@ final class SkinDrawer {
     }
 
     private init(_ context: any AccountContextProtocol, package: LoomSkinPackage) {
-        (self.context, self.package) = (context, package)
+        self.context = context
+        self.package = package
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in self?.drawer?.removeImmediately() }
     }
 
@@ -60,7 +61,8 @@ final class SkinDrawer {
                 }
                 let picker = SettingsRootAccountPicker(accounts: accounts.accounts, current: context.account.id, support: context.isSupport,
                                                        hiddenChatsPrivate: false, premiumBlocked: context.premiumIsBlocked)
-                (self.picker, self.peer) = (picker, current?._asPeer() as? TelegramUser)
+                self.picker = picker
+                self.peer = current?._asPeer() as? TelegramUser
                 self.avatarNames = ["skin.avatar": SettingsRootImages.avatarName(account: context.account.id.int64, peerId: context.peerId)]
                 if let peer = self.peer { self.avatars.avatars(for: context.account).update([peer]) }
                 let choices: [Value] = accounts.accounts.map { info in
