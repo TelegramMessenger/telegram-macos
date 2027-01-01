@@ -57,7 +57,7 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
-        } else if (surrogate(unit) || delimiter(unit, punctuation))
+        } else if (surrogate(unit) || delimiter(unit, punctuation) || chapter_mark(unit))
             && let Some(range) = active.take()
         {
             let candidate = &text[range.clone()];
@@ -66,7 +66,7 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
                 continue;
             }
             let Some(seconds) = parse_timecode(candidate) else { continue };
-            if matches!(unit, 44 | 45) {
+            if chapter_mark(unit) {
                 next_chapter = Some(i + 1);
             }
             if f64::from(seconds) > duration {
@@ -114,6 +114,10 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
         }
     }
     result
+}
+
+fn chapter_mark(unit: u16) -> bool {
+    matches!(unit, 44 | 45 | 126 | 0x60c | 0x2010..=0x2015 | 0x3001 | 0x301c | 0xff0c | 0xff5e)
 }
 
 fn valid_before_timecode(unit: u16) -> bool {

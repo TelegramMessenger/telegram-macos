@@ -134,3 +134,17 @@ fn emoji_end_story_mentions_before_the_next_word() {
         assert_eq!(scan("@alice🎵/start@my_bot @bob"), [0..6, 22..26]);
     }
 }
+
+#[test]
+fn video_chapters_joined_by_dashes_and_east_asian_marks() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for mark in ["\u{2010}", "\u{2013}", "\u{2014}", "、", "，", "،", "〜", "～", "~"] {
+            let text: Vec<_> = format!("0:10{mark}1:30").encode_utf16().collect();
+            let first = Timecode { range: 0..4, seconds: 10 };
+            let second = Timecode { range: 5..9, seconds: 90 };
+            assert_eq!(timecodes(&text, &[], 90.0, punctuation), [first, second], "{mark}");
+            let text: Vec<_> = format!("0:10{mark}16:9 a{mark}1:30").encode_utf16().collect();
+            assert_eq!(timecodes(&text, &[], 3600.0, punctuation), [Timecode { range: 0..4, seconds: 10 }], "{mark}");
+        }
+    }
+}
