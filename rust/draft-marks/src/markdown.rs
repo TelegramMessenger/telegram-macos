@@ -52,7 +52,7 @@ fn bracket(u: u16, closing: bool) -> bool {
 }
 
 fn before_code(u: u16) -> bool {
-    bracket(u, false) || u == 0x200b || east_asian_mark(u) || quote(u)
+    bracket(u, false) || matches!(u, 0xa1 | 0xbf | 0x200b) || east_asian_mark(u) || quote(u)
 }
 
 fn after_code(u: u16) -> bool {

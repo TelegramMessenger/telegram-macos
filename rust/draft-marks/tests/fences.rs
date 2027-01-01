@@ -230,3 +230,17 @@ fn inline_code_between_invisible_marks() {
         }
     }
 }
+
+#[test]
+fn inline_code_after_inverted_spanish_marks() {
+    for input in ["¿`ls`?", "¡`ls`!"] {
+        let text: Vec<u16> = input.encode_utf16().collect();
+        let found: Vec<_> =
+            telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        assert_eq!(found, ["ls"], "{input}");
+    }
+    for input in ["`ls`¿", "`ls`¡", "¿a`ls`", "¿`ls"] {
+        let text: Vec<u16> = input.encode_utf16().collect();
+        assert!(telegram_draft_marks::scan(&text).next().is_none(), "{input}");
+    }
+}
