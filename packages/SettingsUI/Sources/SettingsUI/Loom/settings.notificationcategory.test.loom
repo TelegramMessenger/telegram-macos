@@ -214,3 +214,25 @@ test "exceptions are listed by their names without the accents, and Swedish keep
     set(appLocale: ["language": "sv"])
     expect(exceptionIds() == ["3", "1", "4", "2"])
 }
+
+test "Sound restores the last tone when silenced through the tone chooser" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("open", args: ["sound"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.2"], count: separateSound() ? 1 : 0)
+}
+
+test "Sound restores the tone chosen last, not an earlier one" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.3", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.3"], count: separateSound() ? 1 : 0)
+}
