@@ -8,6 +8,7 @@ state page = nil
 state side = nil
 state dissolveRun = 0
 state fade = nil
+state flight = nil
 
 on pagePush(width, morph, dx, dy, resize, radius) {
     page = ["kind": morph ? "morphPush" : "push", "w": width, "shift": [dx ?? 0, dy ?? 0, resize ?? 0, radius ?? 0], "n": page == nil ? 1 : page.n + 1]
@@ -27,6 +28,10 @@ on dissolve() {
 
 on fade(from, to, duration, curve) {
     fade = ["from": from, "to": to, "duration": duration, "curve": curve ?? "easeOut", "n": fade == nil ? 1 : fade.n + 1]
+}
+
+on fly(source, target, duration) {
+    flight = ["source": source, "target": target, "duration": duration, "n": flight == nil ? 1 : flight.n + 1]
 }
 
 on menuSideHide() {
@@ -67,6 +72,12 @@ func pageOutgoing(p) = p.kind == "push"
             ? leaving(pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), []), p.shift)
             : leaving(pageTrack(0.2, [], map(clock(0.2), t => 1 - fadeProgress(t, 0.2)), map(clock(0.2), t => 1 - 0.06 * springProgress(t, 0.3))), p.shift)))
 
+func flown(f) {
+    let steps = map(clock(f.duration), t => t >= f.duration ? 1 : springProgress(t, f.duration))
+    return ["x": map(steps, p => (f.target[0] - f.source[0]) * p), "y": map(steps, p => (f.target[1] - f.source[1]) * p),
+        "scaleX": map(steps, p => 1 + (f.target[2] / f.source[2] - 1) * p), "scaleY": map(steps, p => 1 + (f.target[3] / f.source[3] - 1) * p)]
+}
+
 func sideScales() = map(clock(0.28), t => 0.3 + 0.7 * bounceProgress(t, 0.28))
 
 func menuSide(s) = s.kind == "show"
@@ -97,6 +108,12 @@ ZStack(alignment: .topLeading) {
         Spacer().frame(width: 0, height: 0)
             .keyframes(opacity: [fade.from, fade.to], duration: fade.duration, curve: fade.curve, restart: fade.n)
             .id("fade")
+    }
+    if flight != nil {
+        let track = flown(flight)
+        Spacer().frame(width: 0, height: 0)
+            .keyframes(x: track.x, y: track.y, scaleX: track.scaleX, scaleY: track.scaleY, duration: flight.duration, curve: "linear", restart: flight.n)
+            .id("fly")
     }
     if side != nil {
         let sideMotion = menuSide(side)

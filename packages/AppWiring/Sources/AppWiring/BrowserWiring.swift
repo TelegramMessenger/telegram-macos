@@ -72,15 +72,15 @@ private final class AppBrowserSharePreviewHost: HostedRowOwner, HTMLTwidgetHisto
         let rect = CGRect(x: 0, y: 0, width: width, height: item.height)
         if let widget = (item as? ChatMessagePreviewWidgetItem)?.mount() {
             mount = .widget(widget)
-            control = LoomDocumentModalView.HostedControl(view: widget.view)
+            control = LoomHostedControl(widget.view)
         } else if item is ChatMessagePreviewWidgetItem {
             return nil
         } else if let preview = (item as? HostedRowPreviewItem)?.mountPreview(in: rect) {
             mount = .preview(preview)
-            control = LoomDocumentModalView.HostedControl(view: preview.view)
+            control = LoomHostedControl(preview.view)
         } else if item.hostsRowView, let row = HostedRowView(frame: rect.size.bounds) {
             mount = .row(row)
-            control = LoomDocumentModalView.HostedControl(view: row.view)
+            control = LoomHostedControl(row.view)
         } else {
             return nil
         }

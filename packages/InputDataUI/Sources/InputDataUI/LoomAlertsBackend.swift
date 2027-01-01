@@ -12,26 +12,6 @@ import TelegramTheme
 import TelegramUtils
 
 enum LoomAlertsBackend {
-    private final class NoticeModal: LoomScreenModal {
-        private let clickable: Bool
-        init(_ screen: LoomScreenController, size: CGSize, clickable: Bool) { self.clickable = clickable; super.init(screen, size: size) }
-        override var background: PlatformColor { .clear }
-        override var contentBelowBackground: Bool { true }
-        override var redirectMouseAfterClosing: Bool { true }
-        override var shouldCloseAllTheSameModals: Bool { true }
-        override var responderPriority: HandlerPriority { .modal }
-        override var canBecomeResponder: Bool { false }
-        override func firstResponder() -> LoomFocusTarget? { nil }
-        override func becomeFirstResponder() -> Bool? { nil }
-        override func returnKeyAction() -> KeyHandlerResult { .rejected }
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            for host: LoomPlatformView? in [view, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
-            if !clickable { screen.platformView?.allowsHitTest = { _ in false }; (view as? LoomHostView)?.isEventLess = true }
-        }
-    }
-
     static func present(_ screen: LoomScreenController, element: String, for window: PlatformWindow, clickable: Bool = true, fades: Bool = false, isNotice: Bool = true) -> (() -> Void)? {
         guard let window = window as? HandlerWindow else { return nil }
         let target = LoomDocumentModal.windowRedirect?(window) ?? window
@@ -44,9 +24,11 @@ enum LoomAlertsBackend {
         let measured = view.pageRect(id: element).flatMap { $0.isEmpty ? nil : $0.size } ?? view.measurePage(in: room)
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         screen.view.setFrameSize(size)
-        let notice = NoticeModal(screen, size: size, clickable: clickable)
+        let notice = LoomScreenModal(screen, size: size, isPassive: true)
         notice.isNotice = isNotice
         guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: isNotice ? false : nil, ordersFront: isNotice ? false : nil) else { return nil }
+        for host: LoomPlatformView? in [screen.view.superview, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
+        if !clickable { notice.modal?.view?.allowsHitTest = { _ in false } }
         return { [weak notice] in notice?.close() }
     }
 
@@ -133,7 +115,7 @@ public enum LoomTooltipCall {
 
 public final class LoomQuestion: LoomScreenLibrary {
     private final class Mounted {
-        let screen: LoomEmbeddedScreen, control: LoomDocumentModalView.HostedControl
+        let screen: LoomEmbeddedScreen, control: LoomHostedControl
         private var state: [String: Value]
         var isPlaced = false
         init?(_ region: LoomAskRegion, look: TelegramPresentationTheme?, size: CGSize) {
@@ -144,7 +126,7 @@ public final class LoomQuestion: LoomScreenLibrary {
             #if os(macOS) && !LOOM_PORTABLE
             screen.legacyView?.shapesOffMain = false
             #endif
-            (self.screen, state, control) = (screen, region.state, LoomDocumentModalView.HostedControl(view: view))
+            (self.screen, state, control) = (screen, region.state, LoomHostedControl(view))
         }
         func height(_ width: CGFloat) -> CGFloat {
             if let slot = screen.document.meta["widthState"]?.asString { screen.set(slot, .int(Int(width))) }
@@ -178,7 +160,7 @@ public final class LoomQuestion: LoomScreenLibrary {
     deinit { close() }
 
     static func open(for owner: AnyObject) -> LoomQuestion? {
-        LoomDocumentModal.presented.reversed().lazy.compactMap { ($0.content as? LoomScreenModal)?.screen.host(LoomQuestion.self) }.first { $0.host?.owner === owner && $0.reply != nil }
+        LoomModals.sheets.reversed().lazy.compactMap { ($0.content as? LoomScreenModal)?.screen.host(LoomQuestion.self) }.first { $0.host?.owner === owner && $0.reply != nil }
     }
 
     func present(_ spec: Value, appName: String, images: LoomImageSource?, host: LoomAskHost?, for window: PlatformWindow, closed: (() -> Void)?, reply: @escaping (Value) -> Void) {

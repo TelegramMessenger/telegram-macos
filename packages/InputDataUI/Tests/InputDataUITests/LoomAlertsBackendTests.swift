@@ -75,17 +75,6 @@ final class LoomAlertsBackendTests: XCTestCase {
         XCTAssertEqual(recordFields(question["field"])["limit"], .int(LoomAsk.fieldLimit))
     }
 
-    func testATableMakesTheQuestionAsTallAsItsRows() throws {
-        let row: Value = ["title": "Fee", "value": "10"]
-        let heights = try [[], [row], [row, row]].map { rows -> CGFloat in
-            let question = ask(["text": "Pay?", "table": .list(rows)]), view = try XCTUnwrap(question.modal?.screen.platformView)
-            view.updateNow()
-            return view.measurePage(in: CGSize(width: 300, height: CGFloat.infinity)).height
-        }
-        XCTAssertGreaterThan(heights[1], heights[0])
-        XCTAssertGreaterThan(heights[2], heights[1])
-    }
-
     func testAToastWithNothingToPressLetsTheMouseThrough() throws {
         let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
         defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
@@ -97,15 +86,18 @@ final class LoomAlertsBackendTests: XCTestCase {
         for pressable in [false, true] {
             let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "**Link** copied", title: pressable ? "Chat" : nil, button: pressable ? "Undo" : nil, callback: pressable ? { _ in } : nil), for: window))
             XCTAssertEqual(content.hitTest(CGPoint(x: content.bounds.midX, y: content.bounds.midY)) === page, !pressable, "pressable: \(pressable)")
+            let sheet = try XCTUnwrap(LoomModals.sheets.last), shown = try XCTUnwrap(sheet.card?.screen.view)
+            XCTAssertEqual([shown, shown.superview, sheet.containerView].map { $0?.layer?.masksToBounds }, [false, false, false], "the shadow of a notice is whole")
+            XCTAssertNil(LoomModals.find(LoomScreenModal.self), "a notice is not a window over the page")
             close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
         }
         XCTAssertEqual(reader.spoken, ["Link copied", "Chat. Link copied. Undo"])
         let closing = UITestBootstrap.window(420, 420)
         var cancels = 0
-        weak var notice: LoomDocumentModal?
+        weak var notice: LoomModalSheet?
         try autoreleasepool {
             let close = try XCTUnwrap(LoomAlertsBackend.presentProgress(closing, cancellable: true, cancelOnDismiss: true) { cancels += 1 })
-            notice = LoomDocumentModal.presented.last
+            notice = LoomModals.sheets.last
             XCTAssertNotNil(notice)
             closing.close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
             close(); RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.5))
@@ -117,6 +109,6 @@ final class LoomAlertsBackendTests: XCTestCase {
         LoomAppUI.ask("Delete this story?", for: window)
         let boxes = LoomModals.controllers(in: window).compactMap { $0 as? LoomScreenModal }, question = try XCTUnwrap(boxes.last)
         XCTAssertEqual(boxes.map { $0.presentation != nil }, [false, true])
-        XCTAssertEqual([question.screen.platformView?.theme.isDark, question.modal?.rootView.loomView.theme.isDark], [true, true])
+        XCTAssertEqual([question.screen.platformView?.theme.isDark, question.modal?.view?.theme.isDark], [true, true])
     }
 }

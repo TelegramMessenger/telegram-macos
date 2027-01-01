@@ -10,7 +10,7 @@ import LoomUI
 final class BotProfileWidgetTitleBar {
     private let avatars: any LoomPeerAvatarSource
     private let screen: LoomScreenController
-    let slot: LoomDocumentModalView.HostedControl
+    let slot: LoomHostedControl
 
     init?(context: any AccountContextProtocol, navigation: LoomView, openChat: @escaping () -> Void) {
         avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(12) })
@@ -19,7 +19,7 @@ final class BotProfileWidgetTitleBar {
         screen.isEmbeddedPage = true
         screen.scrollElasticity = .none
         screen.pageExternalScroll = { _ in true }
-        slot = LoomDocumentModalView.HostedControl(view: screen.view)
+        slot = LoomHostedControl(screen.view)
         (screen.view as? LoomHostView)?.isEventLess = true
         screen.platformView?.allowsHitTest = { [weak screen] in screen?.platformView?.pageRect(id: "pill")?.contains($0) == true }
         screen.platformView?.onHostLayout = { [weak screen, weak navigation] in

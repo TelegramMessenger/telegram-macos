@@ -302,10 +302,10 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         for _ in 0..<100 where places.count < 3 || places.contains(-1) {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
             let views = window.contentHost?.subhosts ?? []
-            places = LoomDocumentModal.presented.filter { $0.isPresented(in: window.native()) }.map { modal in views.firstIndex { $0 === modal.rootView.view } ?? -1 }
+            places = LoomModals.sheets.filter { $0.window === window }.map { modal in views.firstIndex { $0 === modal.view } ?? -1 }
         }
         XCTAssertEqual(places, [1, 0, 2])
-        XCTAssertEqual(LoomDocumentModal.presented.suffix(3).map { ($0.content as? LoomScreenModal)?.responderPriority }, [.supreme, .modal, .supreme])
+        XCTAssertEqual(LoomModals.sheets.suffix(3).map { ($0.content as? LoomScreenModal)?.responderPriority }, [.supreme, .modal, .supreme])
         session.dismissQuestion?()
         lock.close()
     }

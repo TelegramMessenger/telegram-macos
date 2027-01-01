@@ -29,7 +29,7 @@ final class EditImageCutoutScreenTests: XCTestCase {
     private lazy var window = PortableWindow(size: CGSize(width: 800, height: 700))
     #endif
     private let mouse = Mouse(), helpers = HeadlessIsolatedHelpers(), points = Atomic<[CGPoint?]>(value: []), found = Atomic<CGRect?>(value: nil)
-    private var toasts: [String] = [], restore: [() -> Void] = [], modal: LoomDocumentModal?
+    private var toasts: [String] = [], restore: [() -> Void] = [], modal: LoomModalSheet?
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -45,7 +45,7 @@ final class EditImageCutoutScreenTests: XCTestCase {
     }
 
     override func tearDown() {
-        modal?.dismiss(.noneDelayed(duration: 0))
+        modal?.close(animationType: .none)
         restore.forEach { $0() }
         super.tearDown()
     }
@@ -72,7 +72,7 @@ final class EditImageCutoutScreenTests: XCTestCase {
                                                        state: config.state, libraries: libraries, images: config.images,
                                                        onResult: cutout.finish, onClose: cutout.close) as? LoomScreenModal)
         cutout.attach(controller.screen)
-        let modal = LoomDocumentModal(controller: controller, for: window, animated: false, isOverlay: false, animationType: .bottomToCenter)
+        let modal = try XCTUnwrap(LoomModalSheet(controller, for: window, style: .sheet.animated(false)))
         modal.show()
         self.modal = modal
         try XCTUnwrap(controller.screen.platformView).updateNow()

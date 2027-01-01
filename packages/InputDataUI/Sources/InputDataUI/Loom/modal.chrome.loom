@@ -9,6 +9,7 @@ import motion
 state w = 340
 state h = 300
 state requested = nil
+state modal = nil
 state headerOverlay = false
 state full = false
 state radius = 20
@@ -48,7 +49,6 @@ state dimMotion = nil
 state titleRun = 0
 state titleDepth = 1
 state titleSlide = 0
-state flight = nil
 state immediateDismiss = false
 state chrome = nil
 
@@ -67,14 +67,6 @@ on dismiss(kind, layer) {
         dimLevel = 0
         dimMotion = dimTrack(moves.dim)
     }
-}
-
-on reveal() {
-    moves = move(run() + 1, "content", still(), still(), still(), frames(motionStyle.reveal, "linear", springIn(motionStyle.startAlpha, motionStyle.reveal, motionStyle.reveal), [], [], [], [], []))
-}
-
-on fly(steps) {
-    flight = mergeRecord(flightFrames(steps), ["n": (flight == nil ? 0 : flight.n) + 1])
 }
 
 on retitle(depth, reduced) {
@@ -105,8 +97,6 @@ func fade(duration, curve, from, to) = frames(duration, curve, [from, to], [], [
 
 func still() = frames(0.01, "linear", [], [], [], [], [], [])
 
-func landed(t, d) = t >= d ? 1 : spring(t, d)
-
 func springIn(start, d, total) = map(clock(total), t => start + (1 - start) * spring(t, d))
 
 func shift(step, axis) = step.source[axis] + step.source[axis + 2] / 2 - step.target[axis] - step.target[axis + 2] / 2
@@ -126,32 +116,25 @@ func boxOpen(steps) {
             count(steps) > 3 ? springIn(steps[3].from, steps[3].duration, d) : [])
 }
 
-func flightFrames(steps) {
-    let position = steps[0]
-    let d = position.duration
-    let times = clock(d)
-    return position.source[2] > 0 && position.source[3] > 0 ? frames(d, "linear", [],
-        map(times, t => -shift(position, 0) * landed(t, d)),
-        map(times, t => -shift(position, 1) * landed(t, d)), [],
-        map(times, t => 1 + (steps[1].to - 1) * landed(t, d)),
-        map(times, t => 1 + (steps[2].to - 1) * landed(t, d))) : still()
-}
+func move(n, done, dim, box, chrome) = ["n": n, "done": done, "dim": dim, "box": box, "chrome": chrome]
 
-func move(n, done, dim, box, chrome, content) = ["n": n, "done": done, "dim": dim, "box": box, "chrome": chrome, "content": content]
-
-func openMotion(steps, layer, n) = layer != nil
-    ? move(n, "box", fade(layer, "cubic-bezier(0, 0.55, 0.45, 1)", 0, 1), fade(layer, "linear", 0, 1), still(), still())
+func openMotion(steps, layer, n) = below
+    ? move(n, "box", still(), frames(motionStyle.reveal, "linear", springIn(motionStyle.startAlpha, motionStyle.reveal, motionStyle.reveal), [], [], [], [], []), still())
+    : layer != nil
+    ? move(n, "box", fade(layer, "cubic-bezier(0, 0.55, 0.45, 1)", 0, 1), fade(layer, "linear", 0, 1), still())
     : morphing
-    ? move(n, "chrome", fade(motionStyle.fade, motionStyle.dimCurve, 0, 1), still(), fade(motionStyle.fade, "linear", 1, 1), still())
-    : move(n, "chrome", still(), count(steps) == 0 ? still() : boxOpen(steps), fade(motionStyle.fade, motionStyle.dimCurve, 0, 1), still())
+    ? move(n, "chrome", fade(motionStyle.fade, motionStyle.dimCurve, 0, 1), still(), fade(motionStyle.fade, "linear", 1, 1))
+    : move(n, "chrome", still(), count(steps) == 0 ? still() : boxOpen(steps), fade(motionStyle.fade, motionStyle.dimCurve, 0, 1))
 
 func closeMotion(kind, layer, n) = immediateDismiss
-    ? move(n, "", still(), still(), still(), still())
+    ? move(n, "", still(), still(), still())
+    : below
+    ? move(n, "chrome", still(), still(), fade(motionStyle.dismiss, "linear", 1, 1))
     : layer != nil
-    ? move(n, "box", fade(layer, "linear", 1, 0), fade(layer, "linear", 1, 0), still(), still())
+    ? move(n, "box", fade(layer, "linear", 1, 0), fade(layer, "linear", 1, 0), still())
     : (kind == "morph"
-        ? move(n, "", fade(motionStyle.reveal, motionStyle.dimCurve, 1, 0), still(), still(), still())
-        : move(n, "chrome", still(), still(), fade(kind == "morphEnd" ? motionStyle.fade : motionStyle.dismiss, motionStyle.dimCurve, 1, 0), still()))
+        ? move(n, "", fade(motionStyle.reveal, motionStyle.dimCurve, 1, 0), still(), still())
+        : move(n, "chrome", still(), still(), fade(kind == "morphEnd" ? motionStyle.fade : motionStyle.dismiss, motionStyle.dimCurve, 1, 0)))
 
 func handoverAlpha(visible, other, p) = max(0, 1 - (1 - dimAlpha) / (1 - other * (visible ? 1 - p : p)))
 
@@ -341,7 +324,7 @@ func windowHeader(p, c) {
     let root = p.root
     let q = p.page ?? root
     let m = root.meta
-    let left = p.page != nil ? (q.meta.modalBack == nil ? nil : backButton(q.meta.modalBack)) : flag(root.state.closeButtonState) ?? (p.close || m.closeButton == true) ? closeButton() : nil
+    let left = p.page != nil ? (q.meta.modalBack == nil ? nil : backButton(q.meta.modalBack)) : flag(root.state.closeButtonState) ?? (m.closeButton == true) ? closeButton() : nil
     let owned = flag(root.state.headerState) ?? flag(m.header) ?? (left != nil || root.title != "" || m.titleState != nil || m.subtitle != nil || m.subtitleState != nil || m.rightButton != nil)
     let hidden = p.page != nil ? left == nil && q.meta.header == false : !owned
     return hidden ? nil : ["title": p.page == nil || p.shared ? pageTitle(q) : q.title, "subtitle": pageSubtitle(q), "badge": p.page == nil || p.shared ? pageBadge(q) : nil,
@@ -371,7 +354,7 @@ func windowChrome(p) {
     let root = p.root
     let m = root.meta
     let c = p.shared ? p.page ?? root : root
-    let header = windowHeader(p, c)
+    let header = p.below ? nil : windowHeader(p, c)
     let bar = windowFooter(p, c)
     let badge = header.badge
     let full = m.fullScreen == true
@@ -455,17 +438,17 @@ ZStack(alignment: .topLeading) {
             .keyframes(opacity: dimMotion == nil ? [] : dimMotion.opacity, duration: dimMotion == nil ? 0.01 : dimMotion.duration, curve: dimMotion == nil ? "linear" : dimMotion.curve, restart: dimMotion == nil ? 0 : dimMotion.n).opacity(dimLevel)
     }
     ZStack(alignment: .topLeading) { Spacer() }.fillWidth().fillHeight().onTap { emit("background", x, y) }.accessibility(role: "none").id("modal.dim")
-    if !below && placement == nil {
+    if placement == nil {
         VStack(spacing: 0, alignment: .center) {
             ModalBox(w: sheetWidth(), h: sheetHeight())
         }.justify(.center).pixelCenter("round").fillWidth().fillHeight()
     }
-    if !below && placement.kind == "modal" {
+    if placement.kind == "modal" {
         VStack(spacing: 0, alignment: .center) {
             ModalBox(w: boxWidth(placement), h: boxHeight(placement))
         }.justify(.center).pixelCenter("round").fillWidth().fillHeight()
     }
-    if !below && placement != nil && placement.kind != "modal" {
+    if placement != nil && placement.kind != "modal" {
         ZStack(alignment: .top) {
             ModalBox(w: layerWidth(placement), h: layerHeight(placement))
         }.padding(top: layerTop(placement)).pixelCenter("round").fillWidth().fillHeight()
@@ -476,13 +459,4 @@ ZStack(alignment: .topLeading) {
     Spacer().frame(width: 0, height: 0)
         .keyframes(opacity: moves == nil ? [] : moves.chrome.opacity, duration: moves == nil ? 0.01 : moves.chrome.duration, curve: moves == nil ? "linear" : moves.chrome.curve, restart: run())
         .accessibility(role: "none").id("modal.motion.chrome")
-    Spacer().frame(width: 0, height: 0)
-        .keyframes(opacity: moves == nil ? [] : moves.content.opacity, duration: moves == nil ? 0.01 : moves.content.duration, curve: moves == nil ? "linear" : moves.content.curve, restart: run())
-        .accessibility(role: "none").id("modal.motion.content")
-    Spacer().frame(width: 0, height: 0)
-        .keyframes(x: flight == nil ? [] : flight.x, y: flight == nil ? [] : flight.y, scaleX: flight == nil ? [] : flight.scaleX, scaleY: flight == nil ? [] : flight.scaleY, duration: flight == nil ? 0.01 : flight.duration, curve: "linear", restart: flight == nil ? 0 : flight.n)
-        .accessibility(role: "none").id("modal.motion.flight")
-    Spacer().frame(width: 0, height: 0)
-        .keyframes(opacity: titleRun > 0 ? [0, 1] : [], duration: motionStyle.resize, curve: motionStyle.resizeCurve, restart: titleRun)
-        .accessibility(role: "none").id("modal.motion.title")
 }.fillWidth().fillHeight().id("modal.root")
