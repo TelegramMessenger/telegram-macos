@@ -82,7 +82,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         var first: MediaPlayerAudioRenderer!
         queue.sync {
             player.play()
-            first = player.audioRenderer?.renderer
+            first = player.audioRenderer
         }
         let renderer = try XCTUnwrap(first)
         XCTAssertEqual(settledRate(renderer), 0)
@@ -90,7 +90,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         let playing = tick(renderer, at: 1)
         queue.sync { finishSeek(player) }
         wait(for: [playing], timeout: 4)
-        queue.sync { XCTAssertTrue(player.audioRenderer?.renderer === renderer) }
+        queue.sync { XCTAssertTrue(player.audioRenderer === renderer) }
 
         var faster: XCTestExpectation!
         queue.sync {
@@ -109,7 +109,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(CMTimebaseGetTime(renderer.audioTimebase).seconds, 5)
 
         queue.sync {
-            XCTAssertTrue(player.audioRenderer?.renderer === renderer)
+            XCTAssertTrue(player.audioRenderer === renderer)
             player.setSoundEnabled(false)
             finishSeek(player, at: 5)
             XCTAssertNil(player.audioRenderer)
@@ -117,7 +117,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
             player.setSoundEnabled(true)
             XCTAssertNil(player.audioRenderer)
             finishSeek(player, at: 5)
-            guard let restored = player.audioRenderer?.renderer else { return XCTFail("Missing renderer after seek") }
+            guard let restored = player.audioRenderer else { return XCTFail("Missing renderer after seek") }
             XCTAssertFalse(restored === renderer)
             XCTAssertEqual(settledRate(restored), 0)
         }
@@ -131,7 +131,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         var renderer: MediaPlayerAudioRenderer!
         queue.sync {
             player.play()
-            renderer = player.audioRenderer?.renderer
+            renderer = player.audioRenderer
         }
         let playing = tick(try XCTUnwrap(renderer), at: 1)
         queue.sync { finishSeek(player) }
@@ -310,16 +310,15 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     func testWaitingForInitialSeekStopsSilentOutputAndResumesAtTheFirstPacket() throws {
         let anchored = DispatchSemaphore(value: 0)
         let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
-        let output = MediaPlayerAudioRendererContext(renderer: renderer)
-        defer { output.stop() }
-        output.start()
+        defer { renderer.stop() }
+        renderer.start()
         try XCTSkipUnless(outputRunning(renderer), "Audio output is unavailable")
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 4.2))
         XCTAssertFalse(outputRunning(renderer))
         let target = CMTime(value: 7, timescale: 1)
         renderer.flushBuffers(at: target) {}
-        output.start()
-        output.setRate(1)
+        renderer.start()
+        renderer.setRate(1)
         XCTAssertTrue(outputRunning(renderer))
         XCTAssertEqual(CMTimebaseGetRate(renderer.audioTimebase), 0)
         XCTAssertEqual(CMTimebaseGetTime(renderer.audioTimebase), target)
@@ -331,7 +330,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
             return .frame(first)
         }
         XCTAssertEqual(anchored.wait(timeout: .now() + 3), .success)
-        output.start()
+        renderer.start()
         XCTAssertTrue(outputRunning(renderer))
         XCTAssertEqual(CMTimebaseGetRate(renderer.audioTimebase), 1)
         XCTAssertGreaterThanOrEqual(CMTimebaseGetTime(renderer.audioTimebase), target)
@@ -452,11 +451,10 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
     func testRepeatedRateUpdatesPreservePauseSeekAndOutputRestart() throws {
         let anchored = DispatchSemaphore(value: 0)
         let renderer = MediaPlayerAudioRenderer(baseRate: 1, volume: 0, updatedRate: { anchored.signal() })
-        let output = MediaPlayerAudioRendererContext(renderer: renderer)
-        defer { output.stop() }
+        defer { renderer.stop() }
         func tick(_ rate: Double) {
             for _ in 0 ..< 440 {
-                output.setRate(rate)
+                renderer.setRate(rate)
             }
         }
 
@@ -477,7 +475,7 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         renderer.setBaseRate(2)
         tick(2)
         XCTAssertTrue(outputRunning(renderer))
-        output.stop()
+        renderer.stop()
         XCTAssertFalse(outputRunning(renderer))
         try prefill(renderer)
         tick(2)

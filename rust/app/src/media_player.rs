@@ -1,3 +1,5 @@
+mod pcm;
+
 use crate::avatar_video::{words, write};
 use crate::chunk_playback::ENDS;
 use loom_bridge::{border, find, keep};
@@ -8,9 +10,12 @@ border! {
     fill telegram_player_step = step;
 }
 
-const ORDER_WORDS: usize = 21;
+const ORDER_WORDS: usize = 22;
 
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if id == 0 && input.len() == pcm::CALL_SIZE {
+        return pcm::step(input, output);
+    }
     if output.len() != ORDER_WORDS * 8 {
         return false;
     }
@@ -47,6 +52,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
             order.rate.to_bits(),
             order.timer.unwrap_or(-1.0).to_bits(),
             order.decode.delay.to_bits(),
+            u64::from(order.set_audio_rate),
         ],
     )
 }
@@ -166,6 +172,7 @@ mod tests {
         let flushed = send(id, [12, 1, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!((flushed[3], flushed[4], flushed[11]), (6, 2, 1));
         assert_eq!(flushed[18], 1.25_f64.to_bits());
+        assert_eq!(flushed[21], 0);
         let take = [13, 1, 1, 0, 0, 0, 0, 0, 0];
         assert_eq!(&send(id, take)[8..10], &[1, 0]);
         assert_eq!(send(id, take)[8], 0);

@@ -1,30 +1,13 @@
 import Foundation
 import PlatformServices
 
-struct OutputRetry {
-    static let longestWait = 60.0
-    private var wait = 2.0
-    private var opened = -Double.infinity
-
-    mutating func isDue(at now: Double) -> Bool {
-        guard now - opened >= wait else { return false }
-        wait = min(wait * 2, Self.longestWait)
-        return true
-    }
-
-    mutating func hasOpened(at now: Double) { opened = now }
-
-    mutating func hurry() { wait = 1 }
-}
-
 final class SilentPlayback {
-    static let tick = 0.1
     private(set) static var count = 0
     private let timer: DispatchSourceTimer
 
-    init(queue: DispatchQueue, tick: @escaping () -> Void) {
+    init(queue: DispatchQueue, interval: Double, tick: @escaping () -> Void) {
         timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: Self.tick, leeway: .milliseconds(10))
+        timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(10))
         timer.setEventHandler(handler: tick)
         timer.resume()
         Self.count += 1

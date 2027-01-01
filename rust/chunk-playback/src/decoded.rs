@@ -76,6 +76,7 @@ pub struct Order {
     pub rate: f64,
     pub timer: Option<f64>,
     pub request_audio: bool,
+    pub set_audio_rate: bool,
     pub show_video: bool,
 }
 
@@ -85,6 +86,23 @@ enum Phase {
     Opening,
     Flushing,
     Ready,
+}
+
+#[derive(PartialEq)]
+enum Output {
+    Closed,
+    Started,
+    Rate(f64),
+}
+
+impl Output {
+    fn request(&mut self, rate: f64) -> bool {
+        if *self == Self::Closed || *self == Self::Rate(rate) {
+            return false;
+        }
+        *self = Self::Rate(rate);
+        true
+    }
 }
 
 pub struct Player {
@@ -105,6 +123,7 @@ pub struct Player {
     source: Source,
     preroll: bool,
     audio_end: bool,
+    output: Output,
 }
 
 impl Player {
@@ -127,6 +146,7 @@ impl Player {
             source: Source::default(),
             preroll: false,
             audio_end: false,
+            output: Output::Closed,
         }
     }
 
@@ -229,6 +249,24 @@ impl Player {
         if matches!(order.action, Action::Tick | Action::Begin) {
             self.tick(time, end, &mut order);
         }
+        match order.action {
+            Action::StartAndOpen => self.output = Output::Started,
+            Action::AudioClock if self.output == Output::Closed => self.output = Output::Started,
+            Action::VideoClock => self.output = Output::Closed,
+            Action::Tick | Action::Begin if self.source.audio.is_some() => {
+                if order.action == Action::Begin {
+                    self.output = Output::Started;
+                }
+                order.set_audio_rate = self.output.request(order.rate);
+            }
+            Action::Failed | Action::OpenFailed => {
+                order.set_audio_rate = self.output.request(0.0);
+                if order.action == Action::Failed {
+                    self.output = Output::Closed;
+                }
+            }
+            _ => {}
+        }
         order.generation = self.generation;
         order.seek_id = self.seek_id;
         order.base_rate = self.base_rate;
@@ -280,6 +318,9 @@ impl Player {
     }
 
     fn seek(&mut self, to: f64, play: bool, order: &mut Order) {
+        if matches!(self.phase, Phase::Ready | Phase::Flushing) && self.source.audio.is_some() {
+            order.set_audio_rate = self.output.request(0.0);
+        }
         if self.phase == Phase::Ready {
             self.seek_id += 1;
         } else if self.phase == Phase::Empty {

@@ -13,7 +13,7 @@ let linuxOnly: [String] = []
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
-        dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
+        dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
@@ -91,6 +91,7 @@ package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
     ],

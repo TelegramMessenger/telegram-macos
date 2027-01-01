@@ -40,31 +40,6 @@ public enum MediaPlayerActionAtEnd {
     case stop
 }
 
-final class MediaPlayerAudioRendererContext {
-    let renderer: MediaPlayerAudioRenderer
-    private var requestedRate: Double?
-    
-    init(renderer: MediaPlayerAudioRenderer) {
-        self.renderer = renderer
-    }
-
-    func start() {
-        requestedRate = nil
-        renderer.start()
-    }
-
-    func stop() {
-        requestedRate = nil
-        renderer.stop()
-    }
-
-    func setRate(_ rate: Double) {
-        guard requestedRate != rate else { return }
-        requestedRate = rate
-        renderer.setRate(rate)
-    }
-}
-
 final class MediaPlayerTickTimer {
     private let timer: DispatchSourceTimer
 
@@ -95,7 +70,7 @@ final class MediaPlayerContext {
     private var sleepObservation: PlatformObservation?
 
     private(set) var source: IsolatedMediaFrameSource?
-    private(set) var audioRenderer: MediaPlayerAudioRendererContext?
+    private(set) var audioRenderer: MediaPlayerAudioRenderer?
     fileprivate let videoRenderer: VideoPlayerProxy<MediaPlayerSurface>
     fileprivate let timebasePromise = Promise<MediaPlayerClock?>()
     var actionAtEnd: MediaPlayerActionAtEnd = .stop
@@ -127,10 +102,6 @@ final class MediaPlayerContext {
         _ = loom_bridge_free(rules)
     }
 
-    func primeAudioFeatures() {
-        audioRenderer?.renderer.primeAudioFeatures()
-    }
-
     func play() {
         send(TelegramPlayerPlay)
     }
@@ -139,16 +110,8 @@ final class MediaPlayerContext {
         send(TelegramPlayerPause)
     }
 
-    fileprivate func togglePlayPause() {
-        send(TelegramPlayerToggle)
-    }
-
     func seek(timestamp: Double, play: Bool? = nil) {
         send(TelegramPlayerSeek, flags: play.map { $0 ? 3 : 1 } ?? 0, value: timestamp)
-    }
-
-    fileprivate func playOnceWithSound(playAndRecord: Bool) {
-        send(TelegramPlayerPlayOnce)
     }
 
     func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
@@ -157,15 +120,15 @@ final class MediaPlayerContext {
 
     func setBaseRate(_ rate: Double) {
         send(TelegramPlayerRate, value: rate)
-        audioRenderer?.renderer.setBaseRate(rate)
+        audioRenderer?.setBaseRate(rate)
     }
 
     fileprivate func setVolume(_ volume: Float) {
-        audioRenderer?.renderer.setVolume(volume)
+        audioRenderer?.setVolume(volume)
         send(TelegramPlayerVolume, value: Double(volume))
     }
 
-    private func send(_ event: TelegramPlayerEvent, generation: UInt64 = 0, flags: UInt64 = 0, value: Double = 0) {
+    fileprivate func send(_ event: TelegramPlayerEvent, generation: UInt64 = 0, flags: UInt64 = 0, value: Double = 0) {
         apply(step(event, generation: generation, flags: flags, value: value))
     }
 
@@ -192,7 +155,8 @@ final class MediaPlayerContext {
         switch order.action {
         case TelegramPlayerOpen, TelegramPlayerStartAndOpen:
             tickTimer = nil
-            if control?.isAudio == true { audioRenderer?.setRate(0) } else { control?.rate = 0 }
+            if order.set_audio_rate != 0 { audioRenderer?.setRate(0) }
+            if control?.isAudio == false { control?.rate = 0 }
             control = nil
             source = nil
             if order.action == TelegramPlayerStartAndOpen { _ = startAudio(order) }
@@ -202,7 +166,7 @@ final class MediaPlayerContext {
         case TelegramPlayerAudioClock:
             let renderer: MediaPlayerAudioRenderer
             if let audioRenderer {
-                renderer = audioRenderer.renderer
+                renderer = audioRenderer
                 renderer.endRequestingFrames()
                 videoRenderer.flush()
             } else {
@@ -231,13 +195,13 @@ final class MediaPlayerContext {
             tickTimer = nil
             if order.action == TelegramPlayerFailed {
                 control?.rate = 0
-                audioRenderer?.renderer.endRequestingFrames()
-                audioRenderer?.setRate(0)
+                audioRenderer?.endRequestingFrames()
+            }
+            if order.set_audio_rate != 0 { audioRenderer?.setRate(0) }
+            if order.action == TelegramPlayerFailed {
                 audioRenderer?.stop()
                 audioRenderer = nil
                 timebasePromise.set(.single(nil))
-            } else {
-                audioRenderer?.setRate(0)
             }
             control = nil
             videoRenderer.state = nil
@@ -266,8 +230,8 @@ final class MediaPlayerContext {
                                                 updatedRate: { [weak self, queue] in
             queue.async { [weak self] in self?.send(TelegramPlayerTick) }
         })
-        audioRenderer = MediaPlayerAudioRendererContext(renderer: renderer)
-        audioRenderer?.start()
+        audioRenderer = renderer
+        renderer.start()
         return renderer
     }
 
@@ -280,13 +244,14 @@ final class MediaPlayerContext {
         } else {
             tickTimer = MediaPlayerTickTimer(queue: queue, after: order.timer) { [weak self] in self?.send(TelegramPlayerTick) }
         }
-        if control.isAudio { audioRenderer?.setRate(order.rate) } else { control.rate = order.rate }
+        if order.set_audio_rate != 0 { audioRenderer?.setRate(order.rate) }
+        if !control.isAudio { control.rate = order.rate }
         if order.show_video != 0, let info = source?.video?.info {
             let aspect = info.height > 0 ? Double(info.width) / Double(info.height) : 1
             videoRenderer.state = (control.clock.nativeClock, true, info.rotationRadians, aspect)
         }
         if order.request_audio != 0, let source {
-            audioRenderer?.renderer.beginRequestingFrames(queue: queue.queue) { [weak source] in
+            audioRenderer?.beginRequestingFrames(queue: queue.queue) { [weak source] in
                 source?.takeAudio() ?? .noFrames
             }
         }
@@ -377,7 +342,7 @@ public final class MediaPlayer {
     public let audioFeatureTap: (any MediaPlayerAudioTap)?
 
     public func primeAudioFeatures() {
-        self.contextRef.with { $0.primeAudioFeatures() }
+        contextRef.with { $0.audioRenderer?.primeAudioFeatures() }
     }
 
     public var actionAtEnd: MediaPlayerActionAtEnd = .stop {
@@ -415,7 +380,7 @@ public final class MediaPlayer {
     }
 
     public func playOnceWithSound(playAndRecord: Bool) {
-        contextRef.with { $0.playOnceWithSound(playAndRecord: playAndRecord) }
+        contextRef.with { $0.send(TelegramPlayerPlayOnce) }
     }
 
     public func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
@@ -427,7 +392,7 @@ public final class MediaPlayer {
     }
 
     public func togglePlayPause() {
-        contextRef.with { $0.togglePlayPause() }
+        contextRef.with { $0.send(TelegramPlayerToggle) }
     }
 
     public func setVolume(_ volume: Float) {

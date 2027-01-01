@@ -316,3 +316,39 @@ fn full_video_waits_for_a_credit_and_audio_end_reaches_the_device_once() {
     assert_eq!((o.transfer, o.decode.video), (Transfer::Slot(0), Request::Read));
     assert_eq!(p.step(decoded(g, Video, frame(0.08, 0.02)), 0.0, Stop).transfer, Transfer::Slot(0));
 }
+
+#[test]
+fn repeated_ticks_only_change_the_output_rate_after_a_transition_or_restart() {
+    let mut p = player(true, false);
+    for pass in 0..2 {
+        let start = p.step(Play, 0.0, Stop);
+        assert_eq!(start.action, Action::StartAndOpen);
+        let g = start.generation;
+        p.step(decoded(g, Audio, Opened { duration: 10.0 }), 0.0, Stop);
+        let clock = p.step(decoded(g, Audio, frame(0.0, 3.0)), 0.0, Stop);
+        assert_eq!(clock.action, Action::AudioClock);
+        let first = p.step(Flushed { generation: g }, 0.0, Stop);
+        assert_eq!((first.action, first.rate, first.set_audio_rate), (Action::Begin, 1.0, true));
+        for (command, rate) in [(Pause, 0.0), (Play, 1.0), (Rate(2.0), 2.0), (Rate(1.0), 1.0)] {
+            let change = p.step(command, 0.0, Stop);
+            assert_eq!((change.rate, change.set_audio_rate), (rate, true));
+            for _ in 0..440 {
+                let next = p.step(Tick, 0.0, Stop);
+                assert_eq!((next.rate, next.set_audio_rate), (rate, false));
+            }
+        }
+        if pass == 0 {
+            let failed = p.step(decoded(g, Audio, Failed), 0.0, Stop);
+            assert_eq!((failed.action, failed.set_audio_rate), (Action::Failed, true));
+        }
+    }
+    let seek = p.step(Seek { to: 7.0, play: Some(false) }, 0.0, Stop);
+    assert!(seek.set_audio_rate);
+    let g = seek.generation;
+    p.step(decoded(g, Audio, Opened { duration: 10.0 }), 0.0, Stop);
+    p.step(decoded(g, Audio, Sought), 0.0, Stop);
+    p.step(decoded(g, Audio, frame(7.0, 3.0)), 0.0, Stop);
+    let paused = p.step(Flushed { generation: g }, 7.0, Stop);
+    assert_eq!((paused.rate, paused.set_audio_rate), (0.0, false));
+    assert!(p.step(Play, 7.0, Stop).set_audio_rate);
+}

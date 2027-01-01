@@ -711,7 +711,50 @@ typedef struct {
     TelegramPlayerTransfer transfer;
     uint64_t slot, request_audio, show_video, audio_slots, video_slots;
     double position, duration, base_rate, volume, rate, timer, delay;
+    uint64_t set_audio_rate;
 } TelegramPlayerOrder;
+
+typedef enum : uint64_t {
+    TelegramPCMEventSetup, TelegramPCMEventRender, TelegramPCMEventSilent, TelegramPCMEventStart,
+    TelegramPCMEventPlay, TelegramPCMEventRunning, TelegramPCMEventPause, TelegramPCMEventStop, TelegramPCMEventIdle,
+    TelegramPCMEventSpeed, TelegramPCMEventRetimed, TelegramPCMEventVolume, TelegramPCMEventOpened,
+    TelegramPCMEventRestarted, TelegramPCMEventRetry, TelegramPCMEventChanged, TelegramPCMEventLost,
+    TelegramPCMEventSilence, TelegramPCMEventFlush, TelegramPCMEventBegin, TelegramPCMEventEnd,
+    TelegramPCMEventRequest, TelegramPCMEventSamples, TelegramPCMEventEnqueue, TelegramPCMEventSkip,
+    TelegramPCMEventFinished, TelegramPCMEventPrime
+} TelegramPCMEvent;
+typedef enum : uint64_t {
+    TelegramPCMActionNone, TelegramPCMActionTime, TelegramPCMActionOpen, TelegramPCMActionRestart,
+    TelegramPCMActionClose, TelegramPCMActionSchedule, TelegramPCMActionStop, TelegramPCMActionSpeed,
+    TelegramPCMActionTry, TelegramPCMActionMissed, TelegramPCMActionReplace, TelegramPCMActionWait,
+    TelegramPCMActionSilence, TelegramPCMActionRead, TelegramPCMActionCopy, TelegramPCMActionFeed,
+    TelegramPCMActionRestartTap, TelegramPCMActionPrime
+} TelegramPCMAction;
+typedef enum : uint64_t {
+    TelegramPCMClockNone, TelegramPCMClockAnchor, TelegramPCMClockCorrect, TelegramPCMClockPause,
+    TelegramPCMClockResume, TelegramPCMClockReset, TelegramPCMClockResetPaused
+} TelegramPCMClock;
+typedef struct {
+    uint64_t words[12];
+} TelegramPCMState;
+typedef struct {
+    TelegramPCMEvent event;
+    TelegramPCMState state;
+    intptr_t count, limit;
+    int64_t sample;
+    double value, volume;
+    intptr_t overflow;
+    uint64_t flags;
+} TelegramPCMCall;
+typedef struct {
+    TelegramPCMState state;
+    TelegramPCMAction action;
+    TelegramPCMClock clock;
+    intptr_t offset, first, count;
+    int64_t sample, end;
+    double rate, volume, delay, time, hold;
+    uint64_t stalled, low;
+} TelegramPCMOrder;
 
 TELEGRAM_RUST_RAW_FILL(telegram_player_step);
 

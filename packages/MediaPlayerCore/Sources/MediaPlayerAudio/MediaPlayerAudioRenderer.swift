@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public func perceptualAudioGain(for volume: Float) -> Float {
     guard volume.isFinite else { return 0 }
@@ -7,182 +8,157 @@ public func perceptualAudioGain(for volume: Float) -> Float {
     return level * level * level
 }
 
-private let audioPlayerRendererQueue = SerialAudioQueue(label: "org.telegram.MediaPlayer.audio-renderer")
+private let rendererKey = DispatchSpecificKey<Void>()
+private let rendererQueue: DispatchQueue = {
+    let queue = DispatchQueue(label: "org.telegram.MediaPlayer.audio-renderer")
+    queue.setSpecific(key: rendererKey, value: ())
+    return queue
+}()
 
-private final class RequestingFramesContext {
+private final class FrameReader {
     let queue: DispatchQueue
-    let takeFrame: () -> PCMAudioResult
-    var isReading = false
+    let take: () -> PCMAudioResult
 
-    init(queue: DispatchQueue, takeFrame: @escaping () -> PCMAudioResult) {
+    init(_ queue: DispatchQueue, _ take: @escaping () -> PCMAudioResult) {
         self.queue = queue
-        self.takeFrame = takeFrame
+        self.take = take
     }
 }
 
 private final class AudioPlayerRendererContext {
-    private let format = PlatformPCMFormat(sampleRate: PCMAudioChunk.sampleRate, channels: PCMAudioChunk.channels)
+    let source: AudioPlayerRendererBufferContext
+    let tap: (any MediaPlayerAudioTap)?
+    var reader: FrameReader?
     private let audio: PlatformAudio
-    let audioFeatureTap: (any MediaPlayerAudioTap)?
-    private var primedAudioFeaturesActivation = -1
-    private var restartAudioFeatures = true
-    let bufferSizeInSeconds: Int = 5
-    let lowWaterSizeInSeconds: Int = 2
-    
-    let updatedRate: () -> Void
-    
-    var paused = true
-    var baseRate: Double
-    var volume: Float
-    
-    private var output: PlatformPCMOutput?
-    var isOutputStarted: Bool = false
-    var idleStopTimer: DispatchWorkItem?
-    static let idleStopDelay: Double = 3.0
+    private let format = PlatformPCMFormat(sampleRate: PCMAudioChunk.sampleRate, channels: PCMAudioChunk.channels)
+    private(set) var output: PlatformPCMOutput?
+    private var idle: DispatchWorkItem?
     private var silence: SilentPlayback?
     private var attempt: OutputAttempt?
-    private var retry = OutputRetry()
-    
-    let bufferContext: AudioPlayerRendererBufferContext
-    
-    var requestingFramesContext: RequestingFramesContext?
-    
-    init(clock: PlatformMediaClock, audio: PlatformAudio, baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)?, updatedRate: @escaping () -> Void) {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
+
+    init(_ source: AudioPlayerRendererBufferContext, _ audio: PlatformAudio, _ tap: (any MediaPlayerAudioTap)?) {
+        self.source = source
         self.audio = audio
-        self.baseRate = baseRate
-        
-        self.updatedRate = updatedRate
-        self.volume = volume
-        
-        self.audioFeatureTap = audioFeatureTap
-        
-        let bufferSize = format.sampleRate * self.bufferSizeInSeconds * format.bytesPerFrame
-        let lowWaterSize = format.sampleRate * self.lowWaterSizeInSeconds * format.bytesPerFrame
-        
-        var notifyLowWater: () -> Void = { }
-        
-        self.bufferContext = AudioPlayerRendererBufferContext(AudioPlayerRendererBufferState(clock: clock, buffer: PCMRingBuffer(size: bufferSize), lowWaterSize: lowWaterSize, notifyLowWater: {
-            notifyLowWater()
-        }, updatedRate: {
-            updatedRate()
-        }))
-        
-        notifyLowWater = { [weak self] in
-            audioPlayerRendererQueue.async {
-                if let strongSelf = self {
-                    strongSelf.checkBuffer()
-                }
-            }
-        }
-    }
-    
-    deinit {
-        self.closeOutput()
-    }
-    
-    fileprivate func setBaseRate(_ baseRate: Double) {
-        if !self.baseRate.isEqual(to: baseRate) {
-            self.baseRate = baseRate
-            self.output?.setSpeed(baseRate)
-            self.bufferContext.with { context in
-                if case .playing = context.state {
-                    context.state = .playing(rate: baseRate, didSetRate: false)
-                }
-            }
-            self.resumeClockAfterAudioEnd()
+        self.tap = tap
+        source.notifyLowWater = { [weak self] in
+            rendererQueue.async { [weak self] in self?.checkBuffer() }
         }
     }
 
-    private func resumeClockAfterAudioEnd() {
-        let changed = self.bufferContext.with { context -> Bool in
-            guard context.reachedAudioEnd, case let .playing(rate, _) = context.state,
-                  context.buffer.availableBytes == 0, context.overflowData.isEmpty,
-                  context.clock.rate != rate else { return false }
-            return context.clock.setRate(rate)
-        }
-        if changed {
-            self.updatedRate()
+    deinit { close() }
+
+    private func close() {
+        cancelIdle()
+        output?.close()
+        output = nil
+    }
+
+    private func cancelIdle() {
+        idle?.cancel()
+        idle = nil
+    }
+
+    func start() {
+        let order = source.step(TelegramPCMEventStart)
+        if order.action == TelegramPCMActionOpen {
+            open(order)
+            setRate(0)
         }
     }
-    
-    fileprivate func setRate(_ rate: Double) {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        let baseRate = self.baseRate
-        
+
+    func stop() {
+        if source.step(TelegramPCMEventStop, yes: output != nil).action == TelegramPCMActionClose {
+            silence = nil
+            attempt = nil
+            close()
+        }
+    }
+
+    func setBaseRate(_ rate: Double) {
+        guard source.step(TelegramPCMEventSpeed, value: rate).action == TelegramPCMActionSpeed else { return }
+        output?.setSpeed(rate)
+        source.step(TelegramPCMEventRetimed, value: rate)
+    }
+
+    func setRate(_ rate: Double) {
         if rate.isZero {
-            self.scheduleIdleStop()
+            let order = source.step(TelegramPCMEventPause, yes: output != nil)
+            if idle == nil, order.action == TelegramPCMActionSchedule {
+                let item = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.idle = nil
+                    if self.source.step(TelegramPCMEventIdle).action == TelegramPCMActionStop { self.output?.stop() }
+                }
+                idle = item
+                rendererQueue.asyncAfter(deadline: .now() + order.delay, execute: item)
+            }
         } else {
-            self.cancelIdleStop()
-            if self.paused {
-                self.start()
-            } else if self.output == nil, self.silence == nil {
-                self.openOutput()
-            } else if let output = self.output, !self.isOutputStarted {
-                if output.start() {
-                    self.isOutputStarted = true
-                } else {
-                    self.closeOutput(clearBuffer: false)
-                    self.openOutput()
+            cancelIdle()
+            let order = source.step(TelegramPCMEventPlay, yes: output != nil, also: silence != nil)
+            if order.action == TelegramPCMActionOpen {
+                open(order)
+            } else if order.action == TelegramPCMActionRestart, let output {
+                let started = output.start()
+                source.step(TelegramPCMEventRestarted, yes: started)
+                if !started {
+                    close()
+                    open(order)
                 }
             }
+            source.step(TelegramPCMEventRunning)
         }
-        
-        self.bufferContext.with { context in
-            if !rate.isZero {
-                if case .playing = context.state {
-                } else {
-                    context.state = .playing(rate: baseRate, didSetRate: false)
-                }
-            } else {
-                context.state = .paused
-                context.clock.setRate(0.0)
-            }
-        }
-        self.resumeClockAfterAudioEnd()
-        self.updateSilence()
+        updateSilence()
     }
 
-    private func updateSilence() {
-        guard self.output == nil, self.bufferContext.with({ $0.isPlaying }) else {
-            self.silence = nil
-            self.attempt = nil
-            if self.output == nil { self.retry = OutputRetry() }
-            return
-        }
-        guard self.silence == nil else { return }
-        self.silence = SilentPlayback(queue: audioPlayerRendererQueue.queue) { [weak self] in
-            guard let self else { return }
-            if self.attempt == nil, self.retry.isDue(at: PlatformClock.now) {
-                self.attemptOutput()
-            }
-            self.bufferContext.renderSilence()
+    func setVolume(_ volume: Float) {
+        source.step(TelegramPCMEventVolume, value: Double(volume))
+        output?.setVolume(perceptualAudioGain(for: volume))
+    }
+
+    func outputChanged() {
+        let stopped = output?.isRunning == false
+        let order = source.step(TelegramPCMEventChanged, value: stopped ? PlatformClock.now : 0, yes: silence != nil, also: stopped)
+        switch order.action {
+        case TelegramPCMActionMissed:
+            attempt?.missedChange = true
+        case TelegramPCMActionWait, TelegramPCMActionReplace:
+            close()
+            let next = source.step(TelegramPCMEventLost, yes: order.action == TelegramPCMActionWait)
+            if next.action == TelegramPCMActionOpen { open(next) }
+            updateSilence()
+        default:
+            break
         }
     }
 
-    private func attemptOutput() {
-        guard self.attempt == nil else { return }
+    private func open(_ order: TelegramPCMOrder) {
+        guard SilentPlayback.count == 0 else { return tryOutput(order) }
+        output = audio.makeOutput(format, speed: order.rate, gain: perceptualAudioGain(for: Float(order.volume)), source: source)
+        let started = output?.start() == true
+        if !started { close() }
+        source.step(TelegramPCMEventOpened, value: PlatformClock.now, yes: started)
+    }
+
+    private func tryOutput(_ order: TelegramPCMOrder) {
+        guard attempt == nil else { return }
         let attempt = OutputAttempt()
         self.attempt = attempt
-        let (audio, format, speed, gain) = (self.audio, self.format, self.baseRate, perceptualAudioGain(for: self.volume))
-        DispatchQueue.global().async { [weak self] in
-            let output = audio.makeOutput(format, speed: speed, gain: gain, source: attempt)
-            let isStarted = output?.start() ?? false
-            if !isStarted { output?.close() }
-            audioPlayerRendererQueue.queue.async {
+        DispatchQueue.global().async { [weak self, audio, format] in
+            let output = audio.makeOutput(format, speed: order.rate, gain: perceptualAudioGain(for: Float(order.volume)), source: attempt)
+            let started = output?.start() == true
+            if !started { output?.close() }
+            rendererQueue.async { [weak self] in
                 guard let self, self.attempt === attempt else {
-                    DispatchQueue.global().async { output?.close() }
+                    if started { DispatchQueue.global().async { output?.close() } }
                     return
                 }
                 self.attempt = nil
-                self.retry.hasOpened(at: PlatformClock.now)
-                if isStarted, let output {
-                    (self.output, self.isOutputStarted) = (output, true)
-                    output.setSpeed(self.baseRate)
-                    output.setVolume(perceptualAudioGain(for: self.volume))
-                    attempt.play(self.bufferContext)
+                let current = self.source.step(TelegramPCMEventOpened, value: PlatformClock.now, yes: started)
+                if started, let output {
+                    self.output = output
+                    output.setSpeed(current.rate)
+                    output.setVolume(perceptualAudioGain(for: Float(current.volume)))
+                    attempt.play(self.source)
                     self.updateSilence()
                 }
                 if attempt.missedChange { self.outputChanged() }
@@ -190,397 +166,135 @@ private final class AudioPlayerRendererContext {
         }
     }
 
-    private func scheduleIdleStop() {
-        guard self.idleStopTimer == nil, self.output != nil, self.isOutputStarted else { return }
-        let timer = DispatchWorkItem { [weak self] in
-            guard let self else {
-                return
-            }
-            self.idleStopTimer = nil
-            let isPaused = self.bufferContext.with { context -> Bool in
-                if case .paused = context.state {
-                    return true
-                } else {
-                    return false
-                }
-            }
-            if isPaused, let output = self.output, self.isOutputStarted {
-                output.stop()
-                self.isOutputStarted = false
-            }
-        }
-        self.idleStopTimer = timer
-        audioPlayerRendererQueue.queue.asyncAfter(deadline: .now() + AudioPlayerRendererContext.idleStopDelay, execute: timer)
-    }
-
-    private func cancelIdleStop() {
-        self.idleStopTimer?.cancel()
-        self.idleStopTimer = nil
-    }
-    
-    fileprivate var isOutputRunning: Bool {
-        return self.output?.isRunning ?? false
-    }
-    
-    fileprivate func flushBuffers(at timestamp: Double, completion: () -> Void) {
-        assert(audioPlayerRendererQueue.isCurrent)
-        restartAudioFeatures = true
-        
-        func reposition() {
-            self.bufferContext.with { context in
-                context.reachedAudioEnd = false
-                context.buffer.clear()
-                context.bufferMaxChannelSampleIndex = 0
-                context.notifiedLowWater = false
-                context.overflowData = Data()
-                context.overflowDataMaxChannelSampleIndex = 0
-                context.playedInSilence = false
-                if self.isOutputStarted, case .paused = context.state, context.clock.rate != 0 {
-                    context.clock.setRate(0)
-                }
-                context.clock.setTime(timestamp)
-            
-                switch context.state {
-                case let .playing(rate, _):
-                    context.state = .playing(rate: rate, didSetRate: false)
-                case .paused:
-                    break
-                }
-            }
-        }
-        if let output = self.output {
-            output.reset(reposition)
-        } else {
-            reposition()
-        }
-        
-        completion()
-    }
-    
-    fileprivate func start() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        if self.paused {
-            self.paused = false
-            self.openOutput()
-        }
-    }
-    
-    fileprivate func stop() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        if !self.paused {
-            self.paused = true
-            self.setRate(0.0)
-            self.closeOutput()
-        }
-    }
-    
-    private func openOutput() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        guard SilentPlayback.count == 0 else { return self.attemptOutput() }
-        defer { self.retry.hasOpened(at: PlatformClock.now) }
-        if self.output == nil {
-            self.output = self.audio.makeOutput(format, speed: self.baseRate, gain: perceptualAudioGain(for: self.volume), source: self.bufferContext)
-        }
-        if let output = self.output {
-            guard output.start() else {
-                self.closeOutput(clearBuffer: false)
-                return
-            }
-            self.isOutputStarted = true
-        }
-    }
-    
-    func setVolume(_ volume: Float)  {
-        assert(audioPlayerRendererQueue.isCurrent)
-        self.volume = volume
-        self.output?.setVolume(perceptualAudioGain(for: self.volume))
-    }
-    
-    func outputChanged() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        guard !self.paused else { return }
-        self.retry.hurry()
-        guard self.silence == nil else {
-            self.attempt?.missedChange = true
+    private func updateSilence() {
+        let order = source.step(TelegramPCMEventSilence, yes: output != nil)
+        guard order.action == TelegramPCMActionSilence else {
+            silence = nil
+            attempt = nil
             return
         }
-        let waits = self.isOutputStarted && !self.isOutputRunning && !self.retry.isDue(at: PlatformClock.now)
-        self.closeOutput(clearBuffer: false)
-        self.paused = true
-        let resume = self.bufferContext.with { context -> Bool in
-            guard case let .playing(rate, _) = context.state else { return false }
-            if context.buffer.availableBytes > 0 {
-                context.clock.setRate(0)
+        guard silence == nil else { return }
+        silence = SilentPlayback(queue: rendererQueue, interval: order.delay) { [weak self] in
+            guard let self else { return }
+            if self.attempt == nil {
+                let retry = self.source.step(TelegramPCMEventRetry, value: PlatformClock.now)
+                if retry.action == TelegramPCMActionTry { self.tryOutput(retry) }
             }
-            context.state = .playing(rate: rate, didSetRate: false)
-            return true
-        }
-        if resume {
-            if waits {
-                self.paused = false
-            } else {
-                self.start()
-            }
-        }
-        self.updateSilence()
-    }
-
-    private func closeOutput(clearBuffer: Bool = true) {
-        self.cancelIdleStop()
-        self.isOutputStarted = false
-        
-        if let output = self.output {
-            if clearBuffer {
-                self.bufferContext.with { context in
-                    context.buffer.clear()
-                }
-            }
-            output.close()
-            self.output = nil
-        }
-    }
-    
-    func primeAudioFeatures() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        guard let tap = audioFeatureTap, tap.tapIsActive else { return }
-        let activation = tap.tapActivation
-        guard primedAudioFeaturesActivation != activation else { return }
-        primedAudioFeaturesActivation = activation
-        restartAudioFeatures = true
-
-        let (bytes, end, overflow) = bufferContext.unreadSamples
-        if let bytes {
-            tap.feedAudioTap(bytes, sampleIndex: end - Int64(bytes.count / PCMAudioChunk.bytesPerFrame), restart: true)
-            restartAudioFeatures = false
-        }
-        if !overflow.isEmpty {
-            tap.feedAudioTap(overflow, sampleIndex: end, restart: restartAudioFeatures)
-            restartAudioFeatures = false
+            var empty: [UInt8] = []
+            _ = self.source.render(into: &empty, count: 0)
+            self.source.step(TelegramPCMEventSilent)
         }
     }
 
     func checkBuffer() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
         while true {
-            let bytesToRequest = self.bufferContext.with { context -> Int in
-                let availableBytes = context.buffer.availableBytes
-                if availableBytes <= context.lowWaterSize {
-                    return context.buffer.size - availableBytes
-                } else {
-                    return 0
+            let order = source.step(TelegramPCMEventRequest)
+            if order.action == TelegramPCMActionCopy { continue }
+            guard order.action == TelegramPCMActionRead, let reader else { return }
+            reader.queue.async { [weak self, weak reader] in
+                guard let reader else { return }
+                let frame = reader.take()
+                rendererQueue.async { [weak self] in
+                    guard let self, self.reader === reader else { return }
+                    self.accept(frame)
                 }
             }
-            
-            if bytesToRequest == 0 {
-                self.bufferContext.with { context in
-                    context.notifiedLowWater = false
-                }
-                break
-            }
-            
-            let overflow = self.bufferContext.with { context -> (Data, Int64)? in
-                let takeLength = min(context.overflowData.count, bytesToRequest)
-                guard takeLength > 0 else { return nil }
-                let start = context.overflowDataMaxChannelSampleIndex - Int64(context.overflowData.count / 4)
-                if takeLength == context.overflowData.count {
-                    let data = context.overflowData
-                    context.overflowData = Data()
-                    return (data, start)
-                }
-                let data = context.overflowData.subdata(in: 0 ..< takeLength)
-                context.overflowData.removeSubrange(0 ..< takeLength)
-                return (data, start)
-            }
-            if let (data, sampleIndex) = overflow {
-                self.enqueueSamples(data, sampleIndex: sampleIndex)
-                continue
-            }
-            
-            if let requestingFramesContext = self.requestingFramesContext {
-                guard !requestingFramesContext.isReading else { return }
-                requestingFramesContext.isReading = true
-                requestingFramesContext.queue.async { [weak self, weak requestingFramesContext] in
-                    guard let requestingFramesContext else { return }
-                    let takenFrame = requestingFramesContext.takeFrame()
-                    audioPlayerRendererQueue.async {
-                        guard let self, self.requestingFramesContext === requestingFramesContext else { return }
-                        requestingFramesContext.isReading = false
-                        switch takenFrame {
-                        case let .frame(chunk):
-                            let dataLength = chunk.samples.count
-                            let takeLength = min(dataLength, bytesToRequest)
-                            let bufferSampleIndex = chunk.sampleIndex ?? self.bufferContext.with { $0.bufferMaxChannelSampleIndex }
-                            
-                            self.primeAudioFeatures()
-                            let samples = chunk.samples.prefix(takeLength)
-                            let tail = chunk.samples.dropFirst(takeLength)
-                            if let tap = self.audioFeatureTap, tap.tapIsActive {
-                                tap.feedAudioTap(Data(samples), sampleIndex: bufferSampleIndex, restart: self.restartAudioFeatures)
-                                self.restartAudioFeatures = false
-                                if !tail.isEmpty {
-                                    tap.feedAudioTap(Data(tail), sampleIndex: bufferSampleIndex + Int64(takeLength / PCMAudioChunk.bytesPerFrame), restart: false)
-                                }
-                            }
-                            self.enqueueSamples(samples, sampleIndex: bufferSampleIndex)
-                            
-                            if !tail.isEmpty {
-                                self.bufferContext.with { context in
-                                    context.overflowDataMaxChannelSampleIndex = bufferSampleIndex + Int64(dataLength / PCMAudioChunk.bytesPerFrame)
-                                    context.overflowData.append(tail)
-                                }
-                            }
-                            
-                            self.checkBuffer()
-                        case .skipFrame:
-                            self.checkBuffer()
-                            break
-                        case .noFrames:
-                            self.requestingFramesContext = nil
-                        case .finished:
-                            self.requestingFramesContext = nil
-                            self.bufferContext.with { $0.reachedAudioEnd = true }
-                            self.resumeClockAfterAudioEnd()
-                        }
-                    }
-                }
-            } else {
-                self.bufferContext.with { context in
-                    context.notifiedLowWater = false
-                }
-            }
-            
-            break
-        }
-    }
-    
-    private func enqueueSamples(_ data: Data, sampleIndex: Int64) {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        self.bufferContext.with { context in
-            context.buffer.enqueue(data, count: data.count)
-            context.bufferMaxChannelSampleIndex = sampleIndex + Int64(data.count / PCMAudioChunk.bytesPerFrame)
-        }
-    }
-    
-    fileprivate func beginRequestingFrames(queue: DispatchQueue, takeFrame: @escaping () -> PCMAudioResult) {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        if let _ = self.requestingFramesContext {
             return
         }
-        
-        self.bufferContext.with { $0.reachedAudioEnd = false }
-        self.requestingFramesContext = RequestingFramesContext(queue: queue, takeFrame: takeFrame)
-        
-        self.checkBuffer()
     }
-    
-    func endRequestingFrames() {
-        assert(audioPlayerRendererQueue.isCurrent)
-        
-        self.requestingFramesContext = nil
+
+    private func accept(_ result: PCMAudioResult) {
+        switch result {
+        case let .frame(chunk):
+            source.prime(tap)
+            let bytes = chunk.samples
+            let order = source.step(TelegramPCMEventSamples, yes: chunk.sampleIndex != nil, also: tap?.tapIsActive == true,
+                                    sample: chunk.sampleIndex ?? 0, bytes: bytes)
+            if order.action == TelegramPCMActionRestartTap || order.action == TelegramPCMActionFeed {
+                tap?.feedAudioTap(Data(bytes.prefix(order.count)), sampleIndex: order.sample, restart: order.action == TelegramPCMActionRestartTap)
+                if bytes.count > order.count { tap?.feedAudioTap(Data(bytes.dropFirst(order.count)), sampleIndex: order.end, restart: false) }
+            }
+            source.step(TelegramPCMEventEnqueue, sample: order.sample, bytes: bytes)
+        case .skipFrame:
+            source.step(TelegramPCMEventSkip)
+        case .noFrames, .finished:
+            reader = nil
+            if case .finished = result { source.step(TelegramPCMEventFinished) } else { source.step(TelegramPCMEventEnd) }
+            return
+        }
+        rendererQueue.async { [weak self] in self?.checkBuffer() }
     }
 }
 
 public final class MediaPlayerAudioRenderer {
     private var context: AudioPlayerRendererContext?
-    private var outputObservers: [NSObjectProtocol] = []
-    
+    private var observer: NSObjectProtocol?
     public let clock: PlatformMediaClock
-    
+
     public init(baseRate: Double, volume: Float, audioFeatureTap: (any MediaPlayerAudioTap)? = nil, audio: PlatformAudio = Platform.current.audio, updatedRate: @escaping () -> Void) {
-        
-        
-        audioPlayerRendererQueue.drain()
-        
+        if DispatchQueue.getSpecific(key: rendererKey) == nil { rendererQueue.sync {} }
         let clock = audio.makeOutputClock()
         self.clock = clock
         clock.setRate(baseRate)
-        audioPlayerRendererQueue.async {
-            let context = AudioPlayerRendererContext(clock: clock, audio: audio, baseRate: baseRate, volume: volume, audioFeatureTap: audioFeatureTap, updatedRate: updatedRate)
-            self.context = context
-            context.setVolume(volume)
+        rendererQueue.async {
+            let source = AudioPlayerRendererBufferContext(clock: clock, rate: baseRate, volume: volume, updatedRate: updatedRate)
+            self.context = AudioPlayerRendererContext(source, audio, audioFeatureTap)
         }
-        
         AudioListener.retainOutputListener()
-
-        outputObservers = [NotificationCenter.default.addObserver(forName: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil, queue: nil) { [weak self] _ in
-            audioPlayerRendererQueue.queue.async { self?.context?.outputChanged() }
-        }]
+        observer = NotificationCenter.default.addObserver(forName: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil, queue: nil) { [weak self] _ in
+            rendererQueue.async { [weak self] in self?.context?.outputChanged() }
+        }
     }
 
     deinit {
-        outputObservers.forEach(NotificationCenter.default.removeObserver)
+        if let observer { NotificationCenter.default.removeObserver(observer) }
         AudioListener.releaseOutputListener()
-        let handoff = QueueHandoff(self.context)
-        self.context = nil
-        audioPlayerRendererQueue.async {
-            _ = handoff.take()
-        }
-    }
-    
-    private func withContext(_ action: @escaping (AudioPlayerRendererContext) -> Void) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                action(context)
-            }
-        }
+        let handoff = QueueHandoff(context)
+        context = nil
+        rendererQueue.async { _ = handoff.take() }
     }
 
-    public func start() {
-        self.withContext { context in
-            guard context.paused else { return }
-            context.start()
-            context.setRate(0)
-        }
+    private func withContext(_ action: @escaping (AudioPlayerRendererContext) -> Void) {
+        rendererQueue.async { if let context = self.context { action(context) } }
     }
-    
-    public func stop() {
-        self.withContext { $0.stop() }
-    }
-    
-    public func setVolume(_ volume: Float) {
-        self.withContext { $0.setVolume(volume) }
-    }
-    
-    public func setRate(_ rate: Double) {
-        self.withContext { $0.setRate(rate) }
-    }
-    
+
+    public func start() { withContext { $0.start() } }
+    public func stop() { withContext { $0.stop() } }
+    public func setVolume(_ volume: Float) { withContext { $0.setVolume(volume) } }
+    public func setRate(_ rate: Double) { withContext { $0.setRate(rate) } }
+    public func setBaseRate(_ baseRate: Double) { withContext { $0.setBaseRate(baseRate) } }
+
     public func isOutputRunning(_ completion: @escaping (Bool) -> Void) {
-        audioPlayerRendererQueue.async {
-            if let context = self.context {
-                completion(context.isOutputRunning)
-            } else {
-                completion(false)
-            }
-        }
+        withContext { completion($0.output?.isRunning == true) }
     }
-    
-    public func setBaseRate(_ baseRate: Double) {
-        self.withContext { $0.setBaseRate(baseRate) }
-    }
-    
+
     public func primeAudioFeatures() {
-        audioPlayerRendererQueue.async { [weak self] in
-            self?.context?.primeAudioFeatures()
+        rendererQueue.async { [weak self] in
+            if let context = self?.context { context.source.prime(context.tap) }
         }
     }
 
     public func beginRequestingFrames(queue: DispatchQueue, takeFrame: @escaping () -> PCMAudioResult) {
-        self.withContext { $0.beginRequestingFrames(queue: queue, takeFrame: takeFrame) }
+        withContext { context in
+            guard context.reader == nil else { return }
+            context.reader = FrameReader(queue, takeFrame)
+            context.source.step(TelegramPCMEventBegin)
+            context.checkBuffer()
+        }
     }
 
     public func endRequestingFrames() {
-        self.withContext { $0.endRequestingFrames() }
+        withContext { context in
+            context.reader = nil
+            context.source.step(TelegramPCMEventEnd)
+        }
     }
 
-
     public func flushBuffers(at timestamp: Double, completion: @escaping () -> Void) {
-        self.withContext { $0.flushBuffers(at: timestamp, completion: completion) }
+        withContext { context in
+            func reset() { context.source.step(TelegramPCMEventFlush, value: timestamp) }
+            if let output = context.output { output.reset(reset) } else { reset() }
+            completion()
+        }
     }
 }
