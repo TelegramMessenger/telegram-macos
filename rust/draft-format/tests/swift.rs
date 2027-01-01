@@ -115,6 +115,24 @@ fn clearing_inline_styles_does_not_split_a_line_at_a_nearby_quote() {
 }
 
 #[test]
+fn quoting_a_pasted_line_keeps_its_windows_line_break() {
+    let text = "one\r\ntwo";
+    let quote = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
+    let added = format(text, &[], 0..3, Command::Toggle(Kind::Quote));
+    assert_eq!(added.text, text);
+    assert_eq!(added.selection, 0..3);
+    assert_eq!(added.marks, [quote]);
+
+    let both = Mark { end: 8, ..quote };
+    for command in [Command::Toggle(Kind::Quote), Command::Clear(None), Command::Clear(Some(Kind::Quote))] {
+        let removed = format(text, &[both], 0..3, command);
+        assert_eq!(removed.text, text);
+        assert_eq!(removed.selection, 0..3);
+        assert_eq!(removed.marks, [Mark { start: 5, ..both }]);
+    }
+}
+
+#[test]
 fn removing_a_quote_does_not_split_a_surrogate_pair() {
     let marks = [Mark { kind: Kind::Quote, start: 0, end: 4, payload: 0 }];
     for selection in [2..4, 0..2] {
