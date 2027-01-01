@@ -29,6 +29,12 @@ test "popup centers on the glyph and clamps the notch at both edges" {
     expect(element("swap.popup").exists && element("swap.bubble").exists && element("swap.3").exists)
     tap("swap.2")
     expectEvent("select", args: ["2"])
+    handle("pictureReady", args: ["swapClue:1:r", "failed"])
+    handle("pictureReady", args: ["swapClue:2:r", "failed"])
+    expect(element("swap.1.text").text == "🙂" && element("swap.2.text").text == "🙂" && !element("swap.3.text").exists)
+    handle("pictureReady", args: ["swapClue:1:r", "load"])
+    handle("pictureReady", args: ["swapClue:1:r", "failed"])
+    expect(!element("swap.1.text").exists)
 
     handle("place", args: [2, 80, 300, true, true, false, nil])
     expect(spot == ["x": 10, "y": 25, "w": 130, "visible": true, "move": true])
