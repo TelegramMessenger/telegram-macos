@@ -166,6 +166,14 @@ impl<'a, 'b> Tree<'a, 'b> {
         }
     }
 
+    pub fn mark_task(&mut self, is_checked: bool, level: u8) {
+        if !self.style.has(HIDDEN) {
+            let indent = usize::from(level.saturating_sub(1)) * 2;
+            let mark = if is_checked { '\u{2611}' } else { '\u{2610}' };
+            self.marker = Some(format!("{:indent$}{mark}", ""));
+        }
+    }
+
     pub fn flush_marker(&mut self) -> Result<(), Refused> {
         if let Some(marker) = self.marker.take() {
             let plain = Style::default();

@@ -296,6 +296,36 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
     }
 }
 
+pub(super) fn attribute<'a>(tag: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
+    let mut rest = &tag[tag.iter().position(|&byte| is_space(byte))?..];
+    loop {
+        rest = &rest[rest.iter().position(|&byte| !is_space(byte) && byte != b'/')?..];
+        let end = rest.iter().skip(1).position(|&byte| is_space(byte) || b"/>=".contains(&byte))? + 1;
+        let (found, after) = rest.split_at(end);
+        if found == b">" {
+            return None;
+        }
+        rest = &after[after.iter().position(|&byte| !is_space(byte))?..];
+        let mut value: &[u8] = b"";
+        if rest[0] == b'=' {
+            rest = &rest[1 + rest[1..].iter().position(|&byte| !is_space(byte))?..];
+            let quote = rest[0];
+            if quote == b'"' || quote == b'\'' {
+                let close = rest[1..].iter().position(|&byte| byte == quote)? + 1;
+                value = &rest[1..close];
+                rest = &rest[close + 1..];
+            } else {
+                let close = rest.iter().position(|&byte| is_space(byte) || byte == b'>')?;
+                value = &rest[..close];
+                rest = &rest[close..];
+            }
+        }
+        if found.eq_ignore_ascii_case(key) {
+            return Some(value);
+        }
+    }
+}
+
 fn span(value: &[u8], limit: u16) -> u16 {
     let value = decoded(value);
     let value = &value[skip(&value, 0, is_space)..];

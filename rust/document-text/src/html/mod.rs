@@ -6,6 +6,7 @@ mod office;
 mod output;
 mod slack;
 mod tags;
+mod tasks;
 mod tree;
 mod word;
 
@@ -262,6 +263,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         tag.indent = slack::indent(element, &self.bytes[start..end]);
         tree.open(tag)?;
+        if element == Element::Li
+            && let Some((is_checked, level)) = tasks::list_item(&self.bytes[start..end])
+        {
+            tree.mark_task(is_checked, level);
+        }
         Ok(match element {
             Element::Pre => self.after_first_line_end(end),
             _ => end,
