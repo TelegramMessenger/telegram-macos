@@ -8,33 +8,33 @@ public enum DocumentHTMLParser {
         let source = [UInt8](data)
         let baseFlags: UInt64 = sanitized ? 1 : 0
         guard var raw = telegram_document_text_html(baseFlags, source, source.count).bytes else { return nil }
-        var reader = DocumentTextBytes(bytes: raw)
+        var reader = TelegramRustReader(raw)
         guard var tag = reader.u8() else { return nil }
         if tag == 1 {
-            guard let count = reader.u32() else { return nil }
+            guard let count = reader.count() else { return nil }
             var second: [UInt8] = []
-            DocumentTextBytes.appendU32(count, to: &second)
+            second.append(littleEndian: UInt32(count))
             for _ in 0 ..< count {
                 guard let address = reader.slice() else { return nil }
-                DocumentTextBytes.appendSlice(address, to: &second)
+                second.append(counted: address)
                 let text = String(decoding: address, as: UTF8.self)
                 second.append(DocumentTextPolicy.safeLink(text) != nil ? 1 : 0)
             }
             second.append(contentsOf: source)
             guard let retried = telegram_document_text_html(baseFlags | 2, second, second.count).bytes else { return nil }
             raw = retried
-            reader = DocumentTextBytes(bytes: raw)
+            reader = TelegramRustReader(raw)
             guard let nextTag = reader.u8() else { return nil }
             tag = nextTag
         }
         guard tag == 0,
               let textBytes = reader.slice(),
               let linksBytes = reader.slice(),
-              let runCount = reader.u32() else { return nil }
+              let runCount = reader.count() else { return nil }
         var runs: [DocumentTextRun] = []
         runs.reserveCapacity(runCount)
         for _ in 0 ..< runCount {
-            guard let location = reader.u32(), let length = reader.u32(), let style = reader.u8() else { return nil }
+            guard let location = reader.count(), let length = reader.count(), let style = reader.u8() else { return nil }
             let link = reader.span(in: linksBytes)
             runs.append(DocumentTextRun(
                 location: location,

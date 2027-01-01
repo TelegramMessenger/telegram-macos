@@ -13,8 +13,8 @@ public enum DocumentMarkdownHTML {
 
     private static func decodeBlocks(_ bytes: [UInt8]) -> [Block] {
         guard let raw = telegram_document_text_html_blocks(0, bytes, bytes.count).bytes else { return [] }
-        var reader = DocumentTextBytes(bytes: raw)
-        guard let count = reader.u32() else { return [] }
+        var reader = TelegramRustReader(raw)
+        guard let count = reader.count() else { return [] }
         var result: [Block] = []
         result.reserveCapacity(count)
         for _ in 0 ..< count {
