@@ -15,7 +15,7 @@ mod template;
 pub use assets::{Colors, script, style, userpic};
 pub use bodies::rich::{CaptionRanges, RichPage, RichRanges, rich_bodies, single_rich_body};
 pub use bodies::{
-    BodyFormat, BodyPage, BodyRanges, chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page,
+    BodyFormat, BodyPage, BodyRanges, ChatStream, chat_footer, chat_header, chat_json, chat_media, chat_message, chat_page,
     chat_service, is_allowed_href, message_bodies, single_message_html, single_message_runs,
 };
 pub use escape::{Marks, escape};

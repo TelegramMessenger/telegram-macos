@@ -79,128 +79,112 @@ struct ExportMessageModel {
 
 final class ChatExportHtmlWriter {
     let baseURL: URL
-    private let chatName: String
-    private let headerAvatarSrc: String?
-    private let headerColorIndex: Int
-    private let headerInitials: String
-    private let headerSubtitle: String?
-    private let messagesPerPage: Int
+    private let setup: [UInt8]
     private let themeColors: ExportThemeColors?
-
-    private var currentPageIndex: Int = 0
-    private var messagesInCurrentPage: Int = 0
-    private var pageIndexByMessageId: [Int32: Int] = [:]
+    private var session: UInt64 = 0
     var handle: FileHandle?
-
-    private var lastAuthorId: EnginePeer.Id?
-    private var lastViaBot: String?
-    private var lastTimestamp: Int32 = 0
-    private var lastDayKey: String = ""
-
     private let dividerFormatter = DateFormatter(), timeFormatter = DateFormatter(), fullTimeFormatter = DateFormatter()
 
     init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = exportLocale) {
         self.baseURL = baseURL
-        self.chatName = chatName
-        self.headerAvatarSrc = avatarSrc
-        self.headerColorIndex = colorIndex
-        self.headerInitials = initials
-        self.headerSubtitle = subtitle
-        self.messagesPerPage = max(1, messagesPerPage)
         self.themeColors = themeColors
+        var input: [UInt8] = []
+        ExportWire.appendU64(UInt64(max(1, messagesPerPage)), to: &input)
+        ExportWire.appendString(chatName, to: &input)
+        ExportWire.appendOptionalString(avatarSrc, to: &input)
+        ExportWire.appendI64(Int64(colorIndex), to: &input)
+        ExportWire.appendString(initials, to: &input)
+        ExportWire.appendOptionalString(subtitle, to: &input)
+        setup = input
         for formatter in [dividerFormatter, timeFormatter, fullTimeFormatter] { formatter.locale = locale }
         dividerFormatter.dateFormat = "d MMMM yyyy"
         timeFormatter.setLocalizedDateFormatFromTemplate("jmm")
         fullTimeFormatter.setLocalizedDateFormatFromTemplate("jmmss")
     }
 
+    deinit { if session != 0 { _ = loom_bridge_free(session) } }
+
     func begin() throws {
         try ExportHTMLAssets.write(to: baseURL, colors: themeColors)
         try openPage(0)
-    }
-
-    private func pageFileName(_ index: Int) -> String {
-        index == 0 ? "messages.html" : "messages\(index + 1).html"
+        if session != 0 { _ = loom_bridge_free(session); session = 0 }
+        guard let opened = telegram_export_text_chat(9, setup, setup.count).object else { throw CocoaError(.fileWriteUnknown) }
+        session = opened
+        try write(step(packet(0)))
     }
 
     private func openPage(_ index: Int) throws {
-        let url = baseURL.appendingPathComponent(pageFileName(index))
-        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        let url = baseURL.appendingPathComponent(index == 0 ? "messages.html" : "messages\(index + 1).html")
+        guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil) else { throw CocoaError(.fileWriteUnknown) }
         handle = try ExportFiles.openForWriting(to: url)
-        var input: [UInt8] = []
-        ExportWire.appendString(chatName, to: &input)
-        ExportWire.appendOptionalString(headerAvatarSrc, to: &input)
-        ExportWire.appendI64(Int64(headerColorIndex), to: &input)
-        ExportWire.appendString(headerInitials, to: &input)
-        ExportWire.appendOptionalString(headerSubtitle, to: &input)
-        guard let bytes = telegram_export_text_chat(0, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
-        try write(bytes)
-        lastAuthorId = nil
-        lastDayKey = ""
     }
 
-    private func closePage(hasNext: Bool) throws {
+    private func closePage(_ bytes: [UInt8]) throws {
         defer { handle?.closeFile(); handle = nil }
-        var input: [UInt8] = []
-        ExportWire.appendU32(currentPageIndex, to: &input)
-        ExportWire.appendBool(hasNext, to: &input)
-        guard let bytes = telegram_export_text_chat(3, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
         try write(bytes)
     }
 
     func finish() throws -> URL {
-        try closePage(hasNext: false)
-        return baseURL.appendingPathComponent(pageFileName(0))
+        defer {
+            handle?.closeFile(); handle = nil
+            if session != 0 { _ = loom_bridge_free(session); session = 0 }
+        }
+        try write(step(packet(3)))
+        return baseURL.appendingPathComponent("messages.html")
     }
 
-    private func beginMessage(id: Int32?, timestamp: Int32) throws -> Date {
-        if messagesInCurrentPage >= messagesPerPage {
-            try closePage(hasNext: true)
-            currentPageIndex += 1
-            messagesInCurrentPage = 0
-            try openPage(currentPageIndex)
-        }
-        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
-        let key = dividerFormatter.string(from: date)
-        if key != lastDayKey {
-            lastDayKey = key
-            try writeServiceBlock(id: nil, html: ExportHTMLAssets.escapePlain(key, convertNewlines: false))
-            lastAuthorId = nil
-        }
-        if let id { pageIndexByMessageId[id] = currentPageIndex }
-        return date
+    private func packet(_ kind: UInt8) -> [UInt8] {
+        var input: [UInt8] = []
+        ExportWire.appendU64(session, to: &input)
+        input.append(kind)
+        return input
+    }
+
+    private func step(_ input: [UInt8]) throws -> [UInt8] {
+        guard let bytes = telegram_export_text_chat(10, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
+        return bytes
+    }
+
+    private func appendRow(_ payload: [UInt8]) throws {
+        let bytes = try step(payload)
+        // A NUL prefix marks a page rollover; ordinary rows are already HTML.
+        guard bytes.first == 0 else { try write(bytes); return }
+        guard bytes.count >= 9 else { throw CocoaError(.fileWriteUnknown) }
+        var offset = 1
+        let page = Int(ExportWire.readU32(bytes, at: &offset))
+        let length = Int(ExportWire.readU32(bytes, at: &offset))
+        guard length <= bytes.count - offset else { throw CocoaError(.fileWriteUnknown) }
+        try closePage(Array(bytes[offset..<offset + length]))
+        offset += length
+        try openPage(page)
+        try write(Array(bytes[offset...]))
+    }
+
+    private func row(_ kind: UInt8, _ timestamp: Int32, _ date: Date) -> [UInt8] {
+        var input = packet(kind)
+        ExportWire.appendI32(timestamp, to: &input)
+        ExportWire.appendString(dividerFormatter.string(from: date), to: &input)
+        return input
     }
 
     func appendService(id: Int32?, html: String, timestamp: Int32) throws {
-        _ = try beginMessage(id: id, timestamp: timestamp)
-        try writeServiceBlock(id: id, html: html)
-        lastAuthorId = nil
-        lastTimestamp = timestamp
-        messagesInCurrentPage += 1
-    }
-
-    private func writeServiceBlock(id: Int32?, html: String) throws {
-        var input: [UInt8] = []
+        var input = row(1, timestamp, Date(timeIntervalSince1970: TimeInterval(timestamp)))
         if let id { ExportWire.appendBool(true, to: &input); ExportWire.appendI32(id, to: &input) } else { ExportWire.appendBool(false, to: &input) }
         ExportWire.appendString(html, to: &input)
-        guard let bytes = telegram_export_text_chat(1, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
-        try write(bytes)
+        try appendRow(input)
     }
 
     func appendMessage(_ message: ExportMessageModel) throws {
-        let date = try beginMessage(id: message.id, timestamp: message.timestamp)
-        let joined = message.authorId != nil && message.authorId == lastAuthorId && message.viaBot == lastViaBot && (message.timestamp - lastTimestamp) < 15 * 60
-        var input: [UInt8] = []
-        ExportWire.appendU32(currentPageIndex, to: &input)
-        ExportWire.appendBool(joined, to: &input)
+        let date = Date(timeIntervalSince1970: TimeInterval(message.timestamp))
+        var input = row(2, message.timestamp, date)
+        ExportWire.appendBool(message.authorId != nil, to: &input)
+        if let author = message.authorId { ExportWire.appendI64(chatExportPeerId(author), to: &input) }
         ExportWire.appendI32(message.id, to: &input)
         ExportWire.appendString(message.authorName, to: &input)
         ExportWire.appendI64(Int64(message.colorIndex), to: &input)
         ExportWire.appendString(message.initials, to: &input)
         ExportWire.appendOptionalString(message.avatarSrc, to: &input)
-        ExportWire.appendString(lastDayKey + ", " + fullTimeFormatter.string(from: date), to: &input)
+        ExportWire.appendString(fullTimeFormatter.string(from: date), to: &input)
         ExportWire.appendString(timeFormatter.string(from: date), to: &input)
         ExportWire.appendOptionalString(message.editedSuffix, to: &input)
         ExportWire.appendOptionalString(message.viaBot, to: &input)
@@ -210,7 +194,6 @@ final class ChatExportHtmlWriter {
         } else if let replyId = message.replyToId {
             input.append(2)
             ExportWire.appendI32(replyId, to: &input)
-            ExportWire.appendU32(pageIndexByMessageId[replyId] ?? currentPageIndex, to: &input)
         } else {
             input.append(0)
         }
@@ -223,12 +206,7 @@ final class ChatExportHtmlWriter {
             ExportWire.appendString(reaction.emoji, to: &input)
             ExportWire.appendI32(reaction.count, to: &input)
         }
-        guard let bytes = telegram_export_text_chat(2, input, input.count).bytes else { throw CocoaError(.fileWriteUnknown) }
-        try write(bytes)
-        lastAuthorId = message.authorId
-        lastViaBot = message.viaBot
-        lastTimestamp = message.timestamp
-        messagesInCurrentPage += 1
+        try appendRow(input)
     }
 
     func renderMedia(_ media: ExportMediaRender, unavailable: String? = nil) throws -> String {
