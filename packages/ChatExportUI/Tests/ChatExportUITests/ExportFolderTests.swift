@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import PlatformTestSupport
 import XCTest
 @testable import ChatExportUI
 

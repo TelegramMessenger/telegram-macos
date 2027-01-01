@@ -46,7 +46,7 @@ let chatExportUITests: Target = .testTarget(
         "ChatExportUI", "ChatExport",
         .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
         .product(name: "AccountTestSupport", package: "TelegramContext"),
-        .product(name: "PlatformTestSupport", package: "PlatformServices"),
+        .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "UITestSupport", package: "TelegramUtils"),
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "LoomApp", package: "Loom"),
