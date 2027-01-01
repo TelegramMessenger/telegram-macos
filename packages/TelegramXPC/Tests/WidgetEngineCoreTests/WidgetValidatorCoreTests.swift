@@ -113,6 +113,7 @@ final class WidgetValidatorCoreTests: XCTestCase {
                 XCTAssertEqual(Wire.encode(decoded), changed)
             }
         }
+        XCTAssertFalse(Wire.encode(WidgetValidatorReply(canvasIds: Array(repeating: 0, count: Wire.maxOpsPerBatch))).isEmpty)
         XCTAssertTrue(Wire.encode(WidgetValidatorReply(canvasIds: Array(repeating: 0, count: Wire.maxOpsPerBatch + 1))).isEmpty)
         XCTAssertTrue(Wire.encode(WidgetValidatorReply(text: String(repeating: "x", count: Wire.maxReplyBytes))).isEmpty)
     }

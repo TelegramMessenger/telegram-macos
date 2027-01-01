@@ -90,6 +90,7 @@ final class WidgetMessageTests: XCTestCase {
             WidgetEngineWire.encodeOpen(features: text(4097), backend: "nova"), WidgetEngineWire.encodeOpen(features: "", backend: text(65)),
         ]
         for (index, bytes) in refused.enumerated() { XCTAssertNil(WidgetEngineWire.input(bytes), "\(index)") }
+        XCTAssertNotNil(WidgetEngineWire.input(WidgetEngineWire.encodeOpen(features: text(4096), backend: text(64))))
         let theme = WidgetEngineWire.encode(.theme("light", params: ["a": "1", "b": "2"]))
         XCTAssertNotNil(WidgetEngineWire.input(theme))
         XCTAssertNil(WidgetEngineWire.input(Data(theme.map { $0 == UInt8(ascii: "b") ? UInt8(ascii: "a") : $0 })))
