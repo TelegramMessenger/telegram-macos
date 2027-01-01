@@ -680,6 +680,7 @@ on key(name, modifiers, repeated) {
             || (cursor != nil && (name == "left" || name == "right"))))) {
         emit("moveCursor", name)
     } else if name == "search" {
+        selectedCategory = ""
         searchFocused = true
         setSearchWindowFocused(true)
         ui.focus("searchField")

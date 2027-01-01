@@ -636,6 +636,20 @@ test "an unanswered emoji search shows a connection error and accepts a late ans
     expect(element("searchEmpty").exists && !element("searchUnavailable").exists)
 }
 
+test "Find replaces the active emoji category with the search field" {
+    set(data: ["mode": "emoji", "segments": [], "categories": [
+        ["id": "love", "title": "Love", "identifiers": ["❤️"]]
+    ]])
+    tap("cat.love")
+    expect(selectedCategory == "love" && !element("searchField").exists)
+    key("ctrl+f")
+    expectCall("ui.focus", args: ["searchField"], count: 1)
+    expect(element("searchField").visible && selectedCategory == "" && searchFocused)
+    handle("queryChanged", args: ["cat"])
+    key("ctrl+f")
+    expect(searchRequest() == "cat")
+}
+
 test "category search hides pack tabs until Escape restores the picker" {
     set(data: ["mode": "emoji", "segments": [], "categories": [
         ["id": "love", "title": "Love", "identifiers": ["❤️"]]
