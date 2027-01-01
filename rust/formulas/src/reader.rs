@@ -1202,7 +1202,7 @@ impl<'a> Reader<'a> {
 
     fn read_begin(&mut self) -> Fallible<Atom> {
         let name = self.read_environment()?;
-        if matches!(name, "alignat" | "alignat*" | "alignedat") {
+        if matches!(name, "alignat" | "alignat*" | "alignedat" | "xalignat" | "xalignat*" | "xxalignat" | "xxalignat*") {
             return self.read_alignment_at(name);
         }
         if name == "subarray" {
@@ -1376,7 +1376,7 @@ impl<'a> Reader<'a> {
     ) -> Fallible<Atom> {
         let outer = self.environment;
         self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into(), drops_empty_row: false });
-        let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat"));
+        let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat" | "flalign" | "flalign*" | "xalignat" | "xalignat*" | "xxalignat" | "xxalignat*"));
         let table = self.read_cells(first, separates_pairs)?;
         let has_ended = self.environment.is_some_and(|environment| environment.has_ended);
         self.environment = outer;
@@ -1400,8 +1400,21 @@ impl<'a> Reader<'a> {
         const DOUBLE_BAR: Delimiter = Delimiter::new('\u{2016}');
         let (left, right) = match name {
             "matrix" | "matrix*" | "array" => return Ok(self.table(matrix)),
-            "smallmatrix" => {
+            "smallmatrix" | "smallmatrix*" => {
                 return Ok(self.table(Table { cell_style: Some(LineStyle::Script), column_spacing: 6, ..matrix }));
+            }
+            "psmallmatrix" | "bsmallmatrix" | "Bsmallmatrix" | "vsmallmatrix" | "Vsmallmatrix" => {
+                let small = Table { cell_style: Some(LineStyle::Script), column_spacing: 6, ..matrix };
+                let (left, right) = match name {
+                    "psmallmatrix" => (Delimiter::new('('), Delimiter::new(')')),
+                    "bsmallmatrix" => (Delimiter::new('['), Delimiter::new(']')),
+                    "Bsmallmatrix" => (Delimiter::new('{'), Delimiter::new('}')),
+                    "vsmallmatrix" => (BAR, BAR),
+                    _ => (DOUBLE_BAR, DOUBLE_BAR),
+                };
+                let table = self.table(small);
+                let list = self.store(table);
+                return Ok(Atom::new(Kind::Inner, Content::Inner { list, left, right, size: DelimiterSize::Fitting }));
             }
             "subarray" => {
                 if matrix.columns > 1 {
@@ -1428,16 +1441,17 @@ impl<'a> Reader<'a> {
             if is_allowed { Ok(()) } else { Err(error(ErrorCode::InvalidColumnCount, message())) }
         };
         let table = match name {
-            "eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat" => {
+            "eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat" | "flalign" | "flalign*"
+            | "xalignat" | "xalignat*" | "xxalignat" | "xxalignat*" => {
                 limited(name != "split" || table.columns <= 2, "have at most 2 columns")?;
                 Table { row_spacing: 1, alignments: Columns::Alternating, ..table }
             }
-            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" => {
+            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" | "multline" | "multline*" => {
                 limited(table.columns == 1, "only have 1 column")?;
                 let cell_style = (name == "gathered").then_some(LineStyle::Display);
                 Table { row_spacing: 1, cell_style, ..table }
             }
-            "eqnarray" => {
+            "eqnarray" | "eqnarray*" => {
                 limited(table.columns == 3, "only have 3 columns")?;
                 Table { row_spacing: 1, column_spacing: 18, alignments: Columns::Equations, ..table }
             }
