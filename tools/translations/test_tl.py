@@ -273,5 +273,76 @@ class WorkerInputTests(unittest.TestCase):
                 self.assertEqual(result.stderr.decode('utf-8'), 'tl_worker.py: {}\n'.format(reason))
 
 
+class PlaceholderConversionTests(unittest.TestCase):
+    def test_convert_rejects_mismatched_placeholder_kinds(self):
+        cases = (
+            ('swapped unnumbered into positional', 'Пригласите в %@ до %d человек.', 'Choose up to %1$d people to invite to %2$@.'),
+            ('swapped positional types', '%2$@ (%1$d)', '%1$@ (%2$d)'),
+            ('swapped unnumbered types', '%d и %@', '%@ and %d'),
+        )
+        for name, candidate, english in cases:
+            with self.subTest(case=name):
+                self.assertIsNone(tl.tl_plan.convert(candidate, english, ['other']))
+
+    def test_convert_rejects_nonconsecutive_duplicate_and_mixed_placeholders(self):
+        plain_cases = (
+            ('duplicate positional into unnumbered', '%1$@ — %1$@', '%@ — %@'),
+            ('mixed sequential and positional into unnumbered', '%@ и %2$@', '%@ and %@'),
+            ('mixed sequential and positional into positional', '%@ и %2$@', '%1$@ and %2$@'),
+            ('mixed english placeholders', '%1$@ %2$d', '%@ and %2$d'),
+        )
+        for name, candidate, english in plain_cases:
+            with self.subTest(case=name):
+                self.assertIsNone(tl.tl_plan.convert(candidate, english, ['other']))
+        english_plural = {'one': '%@ joined', 'other': '%@ and %@ joined'}
+        with self.subTest(case='skipped leading positional index in plural'):
+            self.assertIsNone(tl.tl_plan.convert({'one': 'Присоединился %2$@', 'other': '%1$@ и %2$@ присоединились'}, english_plural, ['one', 'other']))
+
+    def test_convert_preserves_valid_equivalent_and_reordered_placeholders(self):
+        self.assertEqual(tl.tl_plan.convert('%2$@ (%1$d)', '%1$d: %2$@', ['other']), '%2$@ (%1$d)')
+        self.assertEqual(tl.tl_plan.convert('%d: %@', '%1$d: %2$@', ['other']), '%1$d: %2$@')
+        self.assertEqual(tl.tl_plan.convert('%1$s / %1$s', '%1$@ / %1$@', ['other']), '%1$@ / %1$@')
+        self.assertEqual(tl.tl_plan.convert('%2$s', '%2$@', ['other']), '%2$@')
+        self.assertEqual(tl.tl_plan.convert('%1$@ — %2$d', '%@ — %d', ['other']), '%@ — %d')
+        self.assertEqual(tl.tl_plan.convert('%1$lld из %2$s (100%%)', '%1$d of %2$@ (100%%)', ['other']), '%1$d из %2$@ (100%%)')
+        english_plural = {'one': '%@ sent 1', 'other': '%@ sent %d'}
+        self.assertEqual(
+            tl.tl_plan.convert({'one': '%1$@ отправил 1', 'other': '%1$@ отправил %2$lld'}, english_plural, ['one', 'other']),
+            {'one': '%@ отправил 1', 'other': '%@ отправил %d'},
+        )
+
+    def test_plan_does_not_reuse_ios_translation_with_swapped_or_duplicate_placeholders(self):
+        limit = {
+            'one': 'Choose up to %1$d person to invite to %2$@.',
+            'other': 'Choose up to %1$d people to invite to %2$@.',
+        }
+        en_mac = {
+            'Bot.InvitePicker.RecipientLimit': limit,
+            'Chat.Service.SecretChat.SetTimer1': '%@ set messages to auto-delete after %@',
+            'Valid.Pair': '%@ sent %d files',
+        }
+        en_ios = {
+            'Bot.InvitePicker.RecipientLimit': limit,
+            'Chat.Service.SecretChat.SetTimer1': '%1$@ set messages to auto-delete after %2$@',
+            'Valid.Pair': '%1$@ sent %2$lld files',
+        }
+        ios = {
+            'Bot.InvitePicker.RecipientLimit': {
+                'one': 'В %2$@ до %1$d.',
+                'few': 'В %2$@ до %1$d.',
+                'many': 'В %2$@ до %1$d.',
+                'other': 'Пригласите в %@ до %d человек.',
+            },
+            'Chat.Service.SecretChat.SetTimer1': '%1$@ установил таймер для %1$@',
+            'Valid.Pair': '%1$@ отправил %2$lld файлов',
+        }
+        info = {'name': 'Russian', 'plural_forms': ['one', 'few', 'many', 'other']}
+        language = tl.tl_plan.Language('ru', info, en_mac, en_ios, {}, ios, {}, {}, {'alwaysOn': '', 'rules': []})
+        reuse, items = language.plan(tl.tl_plan.by_english(en_ios), tl.tl_plan.by_english(en_mac))
+        self.assertEqual(list(reuse), ['Valid.Pair'])
+        self.assertEqual(reuse['Valid.Pair']['value'], '%@ отправил %d файлов')
+        self.assertEqual([item['k'] for item in items], ['Bot.InvitePicker.RecipientLimit', 'Chat.Service.SecretChat.SetTimer1'])
+
+
 if __name__ == '__main__':
     unittest.main()
