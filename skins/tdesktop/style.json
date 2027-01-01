@@ -226,6 +226,8 @@
     "mediaCornerInset": 0,
     "mediaDateGap": 12,
     "mediaCaptionGap": 8,
+    "stickerReactionGap": 7,
+    "bareMediaReactionGap": 8,
     "mediaOverlayInset": 4,
     "albumMaxWidth": 430,
     "albumMaxHeight": 430,

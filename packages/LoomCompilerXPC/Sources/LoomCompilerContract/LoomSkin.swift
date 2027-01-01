@@ -346,7 +346,7 @@ public struct LoomSkinPackage: Codable {
         "pollMediaPadding": 8...24, "pollMediaMinimum": 44...60, "pollMediaHeight": 100...240,
         "pollBarHeight": 3...8, "pollVoterSize": 14...20, "pollVoterStep": 10...18,
         "photoBubbleMinimum": 100...240, "photoMinimumHeight": 40...160, "videoMaxWidth": 240...480, "mediaAdaptiveWidth": 0...1,
-        "mediaCornerInset": 0...3, "mediaDateGap": 4...24, "mediaCaptionGap": 4...16, "mediaReactionGap": 0...16,
+        "mediaCornerInset": 0...3, "mediaDateGap": 4...24, "mediaCaptionGap": 4...16, "mediaReactionGap": 0...16, "stickerReactionGap": 0...16, "bareMediaReactionGap": 0...16,
         "mediaOverlayInset": 0...16, "albumMaxWidth": 240...480, "albumMaxHeight": 240...480, "albumGap": 0...8, "albumBareGap": 0...8,
         "mediaMaxSize": 240...480, "stickerSize": 128...320, "roundVideoSize": 160...360,
         "commentsTextWidthInset": 0...80, "commentsRowHeight": 24...64, "servicePillVerticalInset": 0...10,

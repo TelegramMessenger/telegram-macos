@@ -35,7 +35,7 @@ func stickerLayout(f) {
     let side = bubbleSide(f.bubbled ? m : [...m, "historyWideWidth": 0], f.width, f.incoming, f.left - m.historyInset, f.wide)
     let leading = side.leading
     let full = f.full
-    let gap = full || (f.bubbled && !f.map) ? 4 : 7
+    let gap = f.sticker ? m.stickerReactionGap ?? (f.bubbled ? 4 : 7) : full || (f.bubbled && !f.map) ? 4 : 7
     let reactions = f.reactions == nil ? 0 : gap + f.reactions[1]
     let mapWidth = f.map ? max(f.size[0], max(f.name, f.bubbled ? max(f.forward, max(f.reactions[0] ?? 0, f.replyWidth)) : 0)) : 0
     let extra = f.map ? (f.live ? (f.bubbled ? 46 : 40) : f.bubbled && f.venue != nil ? venueStampRow(f, mapWidth, f.top - 2 + reactions) : 0)

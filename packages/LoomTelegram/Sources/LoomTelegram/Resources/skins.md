@@ -276,6 +276,7 @@ The integer keys in `style.tokens` follow these ranges.
 | visibilityHeight, visibilityBottom, visibilityFont, visibilityWeight | 16–32, 0–16, 11–16, 500–600 | Label height, bottom space, font size and weight. Defaults are 20, 10, 12 and 500. |
 | photoBubbleMinimum, photoMinimumHeight, videoMaxWidth | 100–240, 40–160, 240–480 | Minimum photo width inside a bubble, minimum photo height and landscape video width limit. Defaults are 100, 46 and 420. |
 | mediaCornerInset, mediaCaptionGap, mediaDateGap, mediaReactionGap | 0–3, 4–16, 4–24, 0–16 | Photo and video edge inset, caption gap, time clearance and reaction gap. Defaults are 1, 7, 10 and 4. |
+| stickerReactionGap, bareMediaReactionGap | 0–16 | From a sticker, and from a photo, video or album without a bubble, to the reactions under it. Without them 4, in lists 7 under a sticker |
 | mediaAdaptiveWidth | 0–1 | Set to 1 to fit chat photos and videos within the media bounds without upscaling small sources. Single media bubbles can widen to accommodate measured captions and reactions. |
 | mediaOverlayInset | 0–16 | Distance from the media edges to the timestamp pill. Omit to use the message timestamp offsets. |
 | albumMaxWidth, albumMaxHeight, albumGap, albumBareGap | 240–480, 240–480, 0–8, 0–8 | Album bounds and spacing with and without a bubble. Defaults are 360, 320, 2 and 4. |

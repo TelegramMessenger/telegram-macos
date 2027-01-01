@@ -127,7 +127,7 @@ public struct ChatHistoryMetrics: Equatable {
                     "timestampBottomInset", "timestampBareOverlayInset", "timestampOverlayMinimumX", "timestampOverlayTrailingOffset", "timestampOverlayBottomOffset"] {
             media[key] = .double(try measure(key))
         }
-        for key in ["mediaOverlayInset", "mediaAdaptiveWidth", "reactionOutset"] { media[key] = overrides[key] }
+        for key in ["mediaOverlayInset", "mediaAdaptiveWidth", "reactionOutset", "stickerReactionGap", "bareMediaReactionGap"] { media[key] = overrides[key] }
         mediaLayout = .record(media)
         mediaCornerInset = try measure("mediaCornerInset")
         historyInset = try measure("historyInset")

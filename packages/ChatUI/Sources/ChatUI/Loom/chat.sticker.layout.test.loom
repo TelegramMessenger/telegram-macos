@@ -18,6 +18,11 @@ test "A side reply grows the sticker row without pushing reactions into the bubb
         "replyWidth": 0, "name": 0, "forward": 0, "comments": 0, "reactions": [60, 20]]])
     expect(plan.height == 116 && plan.bubble.h == 88 && plan.content.x == 302 && plan.measure == 294)
     expect(plan.reactions.x == 322 && plan.reactions.y == 46)
+    handle("measure", args: [["sticker": true, "bubbled": true, "incoming": false,
+        "m": ["historyWideWidth": 0, "historyInset": 12, "timestampBottomInset": 4, "stickerReactionGap": 7], "width": 400, "size": [80, 40],
+        "stamp": [45, 16], "inset": 8, "left": 12, "shift": 0, "top": 2, "header": 0, "replyBottom": 90,
+        "replyWidth": 0, "name": 0, "forward": 0, "comments": 0, "reactions": [60, 20]]])
+    expect(plan.height == 119 && plan.bubble.h == 88 && plan.reactions.y == 49)
 }
 test "Time and views stand right of a large emoji in the Desktop skin" {
     handle("measure", args: [["sticker": true, "bubbled": true, "incoming": true, "overlay": true,
