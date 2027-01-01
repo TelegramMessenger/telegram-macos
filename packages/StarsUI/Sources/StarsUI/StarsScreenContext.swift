@@ -216,11 +216,16 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         guard chooser != nil else { return }
         let window = call.window(in: context)
         presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)), window: window) { [weak self, weak window] password in
-            (self?.withdraw(amount, password) ?? .fail(.generic)) |> afterNext { _ in
+            guard let self, active, let ledger, ledger.wallet, amount > 0,
+                  let balance = ledger.available, balance >= amount else { return .fail(tonWalletWithdrawalPasswordError(.generic)) }
+            let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
+            return PendingPurchases.shared.withdrawal(context.account.id.int64, amount: amount, request: request) |> afterNext { _ in
                 if let window { LoomAppUI.toast(L.star.listScreenWithdrawalConfirmationInfo, title: L.star.listScreenWithdrawalSubmitted, forceDark: true, for: window) }
             } |> ignoreValues |> `catch` { error -> Signal<Never, String> in
                 switch error {
-                case .unavailable: if let window { LoomAppUI.toast(L.star.listScreenFragmentWithdrawalAvailable, title: L.star.listScreenDirectWithdrawalUnavailable, forceDark: true, for: window) }
+                case .unavailable:
+                    ledger.wallet = false
+                    if let window { LoomAppUI.toast(L.star.listScreenFragmentWithdrawalAvailable, title: L.star.listScreenDirectWithdrawalUnavailable, forceDark: true, for: window) }
                 case .outcomeUnknown: if let window { LoomAppUI.toast(L.star.listScreenCheckTransactionHistory, title: L.star.listScreenWithdrawalStatusUnknown, forceDark: true, for: window) }
                 default: return .fail(tonWalletWithdrawalPasswordError(error))
                 }

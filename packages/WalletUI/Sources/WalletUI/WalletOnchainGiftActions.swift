@@ -226,11 +226,6 @@ public func performOnchainGiftWalletAction(
     })
 }
 
-@available(macOS 10.15, *)
-public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, retry: (() -> Void)? = nil) {
-    fundOnchainGiftPurchase(context: context, window: window, required: required, retry: retry)
-}
-
 private func availableGramEarnings(context: any AccountContextProtocol) -> Signal<Int64?, NoError> {
     let revenue = context.engine.payments.peerStarsRevenueContext(peerId: context.peerId, ton: true)
     return revenue.state
@@ -247,8 +242,8 @@ private func availableGramEarnings(context: any AccountContextProtocol) -> Signa
 }
 
 @available(macOS 10.15, *)
-private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window: PlatformWindow, required: Int64, retry: (() -> Void)?,
-                                    form: StarGiftOnchainOfferFundingForm? = nil) {
+public func depositForOnchainGiftOffer(context: any AccountContextProtocol, window: PlatformWindow, required: Int64,
+                                       form: StarGiftOnchainOfferFundingForm? = nil, retry: (() -> Void)? = nil) {
     guard form?.isCurrent() != false else {
         form?.finishPreparation()
         return
@@ -284,6 +279,11 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
             deposit()
             return
         }
+        guard PendingPurchases.shared.withdrawing[context.account.id.int64] == nil else {
+            form?.finishPreparation()
+            showGiftNotice("withdrawalUnknown", context: context, for: window)
+            return
+        }
         form?.close()
         showGiftNotice("useEarnings", ["amount": .int(Int(amount))], context: context, for: window, answered: { answer in
             guard case let .record(texts) = answer else {
@@ -294,30 +294,23 @@ private func fundOnchainGiftPurchase(context: any AccountContextProtocol, window
             var passwordClosed = false
             let check: (String) -> Signal<Never, String> = { password in
                 Signal { subscriber in
-                    guard wallet.stateValue.walletAddress == address,
-                          let operation = GiftOfferOperation(account: context.account.id.int64, scope: "earnings-withdrawal", timestamp: context.timestamp, defaults: .settings) else {
+                    guard wallet.stateValue.walletAddress == address else {
                         subscriber.putError("")
                         return EmptyDisposable
                     }
                     withdrawalPending = true
                     let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
-                    |> timeout(60, queue: .mainQueue(), alternate: .fail(.outcomeUnknown))
-                    |> deliverOnMainQueue
-                    _ = request.startStandalone(error: { error in
-                        withExtendedLifetime(operation) {
-                            if error == .outcomeUnknown {
-                                operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
-                                subscriber.putCompletion()
-                                form?.reopen()
-                                showGiftNotice("withdrawalUnknown", context: context, for: window)
-                            } else {
-                                withdrawalPending = false
-                                if passwordClosed { form?.reopen() }
-                                subscriber.putError(tonWalletWithdrawalPasswordError(error))
-                            }
+                    _ = PendingPurchases.shared.withdrawal(context.account.id.int64, amount: amount, request: request).startStandalone(error: { error in
+                        if error == .outcomeUnknown {
+                            subscriber.putCompletion()
+                            form?.reopen()
+                            showGiftNotice("withdrawalUnknown", context: context, for: window)
+                        } else {
+                            withdrawalPending = false
+                            if passwordClosed { form?.reopen() }
+                            subscriber.putError(tonWalletWithdrawalPasswordError(error))
                         }
                     }, completed: {
-                        operation.hold(until: Int32(clamping: Int64(context.timestamp) + 60))
                         subscriber.putCompletion()
                         let refresh = wallet.refreshBalance()
                         let confirmed = wallet.state
@@ -361,13 +354,7 @@ public func canMakeStarGiftOnchainOffer(context: any AccountContextProtocol, gif
           case let .address(owner) = gift.owner else {
         return false
     }
-    let walletAddress: String?
-    if case let .wallet(info) = wallet.stateValue.phase {
-        walletAddress = info.address
-    } else {
-        walletAddress = nil
-    }
-    return !WalletContext.isSelfTransfer(recipient: owner, walletAddress: walletAddress)
+    return !WalletContext.isSelfTransfer(recipient: owner, walletAddress: wallet.stateValue.phase.walletInfo?.address)
 }
 
 @available(macOS 10.15, *)
@@ -392,7 +379,7 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
                 return
             }
             guard latestBalance >= grossAmount || (earnings ?? 0) >= grossAmount - max(0, latestBalance) else {
-                fundOnchainGiftPurchase(context: context, window: window, required: 0, retry: nil, form: fundingForm)
+                depositForOnchainGiftOffer(context: context, window: window, required: 0, form: fundingForm)
                 return
             }
             sendStarGiftOnchainOffer(context: context, window: window, gift: gift, amount: grossAmount, duration: duration,
@@ -621,7 +608,7 @@ private func performGiftOfferTransfer(
                 }
                 if case let .wallet(.insufficientBalance(required)) = error, decision == nil {
                     operation.finish()
-                    fundOnchainGiftPurchase(context: context, window: window, required: required, retry: retry, form: fundingForm)
+                    depositForOnchainGiftOffer(context: context, window: window, required: required, form: fundingForm, retry: retry)
                     return
                 }
                 fundingForm?.finishPreparation()

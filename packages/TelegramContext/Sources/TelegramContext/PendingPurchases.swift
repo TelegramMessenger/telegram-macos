@@ -7,6 +7,30 @@ public final class PendingPurchases {
     private let lock = NSLock()
     private var active: [String: AnyObject] = [:]
 
+    private let withdrawals = ValuePromise<[Int64: Int64]>([:])
+    public private(set) var withdrawing: [Int64: Int64] = [:] {
+        didSet { withdrawals.set(withdrawing) }
+    }
+
+    public func withdrawalAmount(_ account: Int64) -> Signal<Int64?, NoError> {
+        withdrawals.get() |> map { $0[account] } |> distinctUntilChanged
+    }
+
+    public func withdrawal(_ account: Int64, amount: Int64, request: Signal<Void, WithdrawTonRevenueToWalletError>) -> Signal<Void, WithdrawTonRevenueToWalletError> {
+        Signal { [self] subscriber in
+            guard withdrawing[account] == nil else {
+                subscriber.putError(.outcomeUnknown)
+                return EmptyDisposable
+            }
+            withdrawing[account] = amount
+            let send = request |> deliverOnMainQueue |> afterDisposed { [self] in withdrawing[account] = nil }
+            _ = send.startStandalone(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion)
+            return EmptyDisposable
+        }
+        |> timeout(60, queue: .mainQueue(), alternate: .fail(.outcomeUnknown))
+        |> runOn(.mainQueue())
+    }
+
     private final class Attempt<T> {
         var listeners: [(T?) -> Void] = []
         var selection: [Int64] = []
