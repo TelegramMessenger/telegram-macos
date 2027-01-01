@@ -4,7 +4,6 @@ import Foundation
 import InputDataUI
 import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -58,28 +57,28 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
         let libraries = audioPlayerLibraries { [player] in player }
         screen.libraries = libraries
         libraries.bind.audioPlayer.playback { [context, player] emit in AudioPlaybackObserver(player, peerId: context.peerId, update: { emit($0) }, completed: { _ in emit(.null) }).detach }
-        let images = LoomImagePipeline()
-        LoomMessageImages.register(images, prefix: "playlist-artwork:") { [weak self, context] name, scale in
-            guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))]?.message, let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
-            return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource), scale: scale))
-        }
-        LoomMessageImages.register(images, prefix: "playlist-cover:") { [weak self, player] name, scale in
-            guard let song = player.currentSong, case .song = song.entry else { return .single(nil) }
-            guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)", let reference = song.fileReference else { return .single(nil) }
-            return .single(self?.image(reference, scale: scale))
-        }
-        LoomMessageImages.register(images, prefix: "profile-artwork:") { [weak self, player] name, scale in
-            let id = String(name.dropFirst("profile-artwork:".count))
-            if case let .savedMusic(reference, _)? = player.currentSong?.entry, Self.profileKey(reference.media) == id { return .single(self?.image(reference, scale: scale)) }
-            return .single(self.flatMap { page in page.reference(id).map { page.image($0, scale: scale) } })
-        }
-        LoomMessageImages.register(images, prefix: "music-pattern:") { [context] name, scale in
-            guard let fileId = Int64(name.dropFirst("music-pattern:".count)) else { return .single(nil) }
-            return context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { files in
-                files[fileId].map { LoomMessageImages.emoji(engine: context.engine, file: $0, scale: scale) }
-            }
-        }
-        screen.images = images
+        screen.images = loomNamedPictures([
+            .baking("playlist-artwork:", LoomMessageImages.loader { [weak self, context] name, scale in
+                guard let message = self?.messages[String(name.dropFirst("playlist-artwork:".count))]?.message, let file = audioMessageFile(message), let resource = peerMediaMusicArtworkResource(file) else { return .single(nil) }
+                return .single(LoomMessageImages.file(account: context.account, reference: peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource), scale: scale))
+            }),
+            .baking("playlist-cover:", LoomMessageImages.loader { [weak self, player] name, scale in
+                guard let song = player.currentSong, case .song = song.entry else { return .single(nil) }
+                guard let resource = song.coverResource, name == "playlist-cover:\(resource.id.stringRepresentation)", let reference = song.fileReference else { return .single(nil) }
+                return .single(self?.image(reference, scale: scale))
+            }),
+            .baking("profile-artwork:", LoomMessageImages.loader { [weak self, player] name, scale in
+                let id = String(name.dropFirst("profile-artwork:".count))
+                if case let .savedMusic(reference, _)? = player.currentSong?.entry, Self.profileKey(reference.media) == id { return .single(self?.image(reference, scale: scale)) }
+                return .single(self.flatMap { page in page.reference(id).map { page.image($0, scale: scale) } })
+            }),
+            .baking("music-pattern:", LoomMessageImages.loader { [context] name, scale in
+                guard let fileId = Int64(name.dropFirst("music-pattern:".count)) else { return .single(nil) }
+                return context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { files in
+                    files[fileId].map { LoomMessageImages.emoji(engine: context.engine, file: $0, scale: scale) }
+                }
+            })
+        ])
         if let profile { screen.state["palette"] = palette(profile.peer) } else { screen.state["chatQueue"] = true }
     }
 

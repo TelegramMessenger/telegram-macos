@@ -70,7 +70,7 @@ public enum LoomMessageImages {
         pipeline.register(prefix, baking: loader(resolve))
     }
 
-    private static func loader(_ resolve: @escaping (_ name: String, _ scale: CGFloat) -> Signal<Source?, NoError>) -> LoomNamedPictures.BakingLoader {
+    public static func loader(_ resolve: @escaping (_ name: String, _ scale: CGFloat) -> Signal<Source?, NoError>) -> LoomNamedPictures.BakingLoader {
         { name, size, scale, options, deliver in
             let queue = queues[nextQueue.modify { ($0 + 1) % queues.count }]
             let renders = resolve(name, scale) |> mapToSignal { source -> Signal<(ImageDataTransformation, TransformImageArguments, Bool), NoError> in
