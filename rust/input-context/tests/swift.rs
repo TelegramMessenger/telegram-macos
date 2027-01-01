@@ -55,6 +55,18 @@ fn command_names_require_a_boundary_after_the_caret() {
 }
 
 #[test]
+fn the_part_alternation_mark_needs_emoji_presentation_for_suggestions() {
+    use telegram_input_context::{Found, STICKERS, SWAP_EMOJI, query_at};
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let query = |text: &str| query_at(text, text.len()..text.len(), true, &platform);
+    let emoji = "〽️";
+    assert_eq!(query(emoji), Some(Found { kinds: SWAP_EMOJI | STICKERS, range: 0..emoji.len(), query: None }));
+    for text in ["〽", "〽\u{fe0e}"] {
+        assert_eq!(query(text), None);
+    }
+}
+
+#[test]
 fn hand_gestures_with_a_skin_tone_offer_emoji_and_stickers() {
     use telegram_input_context::{Found, STICKERS, SWAP_EMOJI, query_at};
     let platform = line::Recorded::read(include_str!("classes.txt"));
