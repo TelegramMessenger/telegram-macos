@@ -1141,7 +1141,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return CGFloat(height)
     }
     var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (modal == nil && barHeight > 0 ? ContainerLayout.metric("top") : 0) }
-    public weak var embeddedScrollView: LoomView? {
+    public weak var embeddedScrollView: (any LoomPageView)? {
         didSet {
             embeddedScrollView?.passScroll { [weak self] in self?.pageExternalScroll?($0) }
             embeddedScrollView?.scrollElasticity = scrollElasticity
@@ -1310,7 +1310,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         let kept = focusesOnOpen ? keptField : nil
         guard let mount = application?.platformView, focusesOnOpen || loomView != nil, let first = kept ?? mount.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.focusTarget, current !== mount, window?.hasFocus(in: mount) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
+        if let current = window?.focusTarget, current !== mount, window?.hasFocus(in: mount) == true, kept == nil || (current as? any LoomPageView).map({ $0.focusedFieldId == nil }) != true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
@@ -1345,7 +1345,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard let presentationOverride, presentationOverride !== appAppearance.presentation else { return base }
         return LoomEmbeddedScreen.overrideContext(presentationOverride, language: appAppearance.language) ?? base
     }
-    private func viewContext(_ base: LoomUIContext) -> LoomUIContext {
+    func viewContext(_ base: LoomUIContext) -> LoomUIContext {
         let store = document.functions.contains { $0.hasPrefix("store.") } ? LoomScreenController.storeLibraries?(self) : nil
         return source.viewContext(overridden(base), document: document, origin: origin, libraries: libraries, store: store, resolver: environment.resolver)
     }
@@ -1400,7 +1400,7 @@ extension LoomScreenController {
     public func pageScrollWheel(with event: PlatformInputEvent) {
         guard !pageWheeling else { return }
         pageWheeling = true
-        if let view = embeddedScrollView ?? loomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) } else { scrollingPage?.deliver(event) }
+        scrollingPage?.scrollPage(with: event)
         pageWheeling = false
     }
     public func pageScroll(toY y: CGFloat) {

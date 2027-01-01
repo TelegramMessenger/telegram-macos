@@ -107,7 +107,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     init(size: CGSize, attributes: [NSAttributedString.Key: Any], rules: PlatformTextLineRules) {
         editor = LoomTypesetEditor(attributes: [NSAttributedString.Key.foregroundColor: PlatformColor.black.ink].merging(attributes) { $1 })
         textLayout = PortableTextLayout(editor.editedText, size: size, rules: rules)
-        super.init(editor, contents: textLayout.text, view: LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app))
+        super.init(editor, contents: textLayout.text)
         editor.attach(to: view)
         installHooks()
     }
@@ -135,7 +135,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
-        view.copyAttributedText = { [weak self] _ in
+        (view as? LoomView)?.copyAttributedText = { [weak self] _ in
             guard let host = self?.host else { return false }
             var isCopied = true
             host.copySelection { isCopied = false }

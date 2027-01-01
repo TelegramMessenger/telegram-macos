@@ -375,7 +375,7 @@ public extension ModalPresentable {
         LoomPlatformView.busyLoadingText = localizedString("VoiceOver.Common.Loading")
         LoomPlatformView.busyDoneText = localizedString("VoiceOver.Common.Done")
         guard let document = LoomModals.document(for: chromeScreenId) else { fatalError("modal.chrome.loomb is missing from InputDataUI's resources") }
-        return LoomDocumentModal.Chrome(document: document, state: chromeGeometry(bounds, size: modalSize), context: LoomModals.baseContext(self), footerView: (self as? LoomScreenModal)?.footerView)
+        return LoomDocumentModal.Chrome(document: document, state: chromeGeometry(bounds, size: modalSize), context: LoomModals.baseContext(self), footerView: (self as? LoomScreenModal)?.footer?.platformView)
     }
     internal func chromeGeometry(_ bounds: NSSize, size: NSSize) -> [String: Value] {
         ["requested": LoomDocumentModal.requested(size), "radius": .double(Double(cornerRadius)), "pixel": .double(Double(System.pixel)),
@@ -525,7 +525,6 @@ extension LoomDocumentModal {
         switch source {
         case .automatic:
             region = region ?? LoomModalMorphContext.currentRegion.map { src in { src().map { ModalMorphRegion(view: $0.view, rect: $0.rect) } } }
-        case let .element(id, view as LoomView): morphSource = { [weak view] in view?.interactionView(id: id) }
         case let .element(id, view):
             let location = view.popoverLocation(id)
             region = region ?? { [weak view] in view.flatMap { host in location?().map { ModalMorphRegion(view: host, rect: $0) } } }

@@ -59,23 +59,28 @@ public extension LoomPlatformView {
     static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
 }
 
-public extension LoomView {
-    func scroll(_ event: PlatformInputEvent, in scroll: Element) {
+public extension LoomPageView {
+    func scrollPage(with event: PlatformInputEvent) {
+        guard let view = self as? LoomView, let scroll = view.firstScroll() else {
+            (self as? PlatformHost)?.deliver(event)
+            return
+        }
         #if os(macOS) && !LOOM_PORTABLE
-        event.native().map { scrollWheel(with: $0, scrolling: scroll) }
+        event.native().map { view.scrollWheel(with: $0, scrolling: scroll) }
         #else
-        let shown = rect(of: scroll).intersection(bounds)
+        let shown = view.rect(of: scroll).intersection(bounds)
         guard let event = event.loomEvent, shouldScroll?(event) != false, !shown.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)
-        if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
+        if view.surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { view.updateIfPending() }
         #endif
     }
+
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE
-        event.native().map { handleRevealScrollWheel($0, at: point) } == true
+        return false
         #else
-        guard let point, let event = event.loomEvent, surface.scroll(event, at: point) else { return false }
-        updateIfPending()
+        guard let view = self as? LoomView, let point, let event = event.loomEvent, view.surface.scroll(event, at: point) else { return false }
+        view.updateIfPending()
         return true
         #endif
     }

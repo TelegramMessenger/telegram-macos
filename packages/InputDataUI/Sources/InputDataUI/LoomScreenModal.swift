@@ -19,7 +19,7 @@ open class LoomScreenModal: ModalPresentable {
     private var loaded = false
     static let minimumWidth: CGFloat = 280
     public let screen: LoomScreenController
-    var footerView: LoomView?
+    var footer: LoomApplicationPage?
     private var installsCloseButton = false
     public var meta: LoomRecord { didSet { refresh() } }
     public var onAppear: ((LoomScreenModal) -> Void)?
@@ -336,7 +336,7 @@ open class LoomScreenModal: ModalPresentable {
         return ["root": .record(screen.chromeFacts(meta)), "page": pages.last.map { .record($0.chromeFacts($0.meta)) } ?? .null,
                 "shared": .bool(usesActivePageChrome), "close": .bool(installsCloseButton),
                 "size": [.double(Double(frame.width)), .double(Double(frame.height))], "window": [.double(Double(window.width)), .double(Double(window.height))],
-                "footerView": footerView.map { [.double(Double($0.frame.width)), .double(Double($0.frame.height))] } ?? .null]
+                "footerView": footer.map { [.double(Double($0.platformView.frame.width)), .double(Double($0.platformView.frame.height))] } ?? .null]
     }
     public func chromeDidChange(_ answer: LoomRecord) {
         let top = answer["top"]?.asCoordinate ?? 0, pageTop = answer["pageTop"]?.asCoordinate ?? 0, bottom = answer["bottom"]?.asCoordinate ?? 0

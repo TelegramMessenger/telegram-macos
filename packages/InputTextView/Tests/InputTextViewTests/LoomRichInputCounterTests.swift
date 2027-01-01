@@ -27,24 +27,24 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         return LoomRustSession(document: document).root
     }
 
-    private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, LoomView) {
+    private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, any LoomPageView) {
         let control = LoomRichInputControl(element, changed: changed)
         let window = EditorWindow(size: CGSize(width: 300, height: 100))
         control.view.frame = control.frame(for: CGRect(x: 5, y: 10, width: 280, height: 42))
         window.add(control.view)
         control.update(element, theme: .light, animated: false)
-        let editor = try XCTUnwrap(control.focusTarget as? LoomView)
+        let editor = try XCTUnwrap(control.focusTarget as? any LoomPageView)
         window.focus(editor)
         return (control, window, editor)
     }
 
-    private func text(of editor: LoomView) throws -> PlatformTextEditor { try XCTUnwrap(ChatInputTextView.owner(of: editor)).textView }
+    private func text(of editor: any LoomPageView) throws -> PlatformTextEditor { try XCTUnwrap(ChatInputTextView.owner(of: editor)).textView }
 
     private struct Page {
         let view: LoomView
         let window: EditorWindow
         let control: LoomRichInputControl
-        let editor: LoomView
+        let editor: any LoomPageView
         var counter: Element? { view.element(id: "rich-input.counter") }
     }
 
@@ -65,7 +65,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         window.add(view)
         view.updateNow()
         let control = try XCTUnwrap(LoomRichInputControl.find(in: view, id: "rich-input"))
-        let editor = try XCTUnwrap(control.focusTarget as? LoomView)
+        let editor = try XCTUnwrap(control.focusTarget as? any LoomPageView)
         window.focus(editor)
         return Page(view: view, window: window, control: control, editor: editor)
     }
@@ -108,7 +108,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         }
     }
 
-    private func checkResize(_ control: LoomRichInputControl, surface: any LoomPageView, mounted: LoomView, input: PlatformTextEditor) {
+    private func checkResize(_ control: LoomRichInputControl, surface: any LoomPageView, mounted: any LoomPageView, input: PlatformTextEditor) {
         let width = mounted.frame.width
         input.setSelectedRange(NSRange(location: 8, length: 0))
         input.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: input.selectedRange())
@@ -165,7 +165,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     func testLoomSurfaceMountsTheEditorWithoutItsNativeAdapter() throws {
         let (control, window, editor) = try mount(field("abcdefgh"))
         let surface = try XCTUnwrap(control.view as? any LoomPageView)
-        let mounted = try XCTUnwrap(surface.nativeView(id: "rich-input-editor") as? LoomView)
+        let mounted = try XCTUnwrap(surface.nativeView(id: "rich-input-editor") as? any LoomPageView)
         let owner = try XCTUnwrap(ChatInputTextView.owner(of: editor))
         let session = try XCTUnwrap(owner.delegate as? InputEditingSession), input = owner.textView
         XCTAssertIdentical(session.inputView, input)
@@ -176,7 +176,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertNil(LoomRichInputControl.find(in: foreignRoot, id: "rich-input"))
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
         #endif
-        XCTAssertTrue(sequence(first: editor, next: \.superview).contains { $0 === mounted })
+        XCTAssertTrue(editor.isDescendant(of: mounted))
         XCTAssertIdentical(mounted.superview, surface)
         XCTAssertIdentical(window.content.flatMap { LoomRichInputControl.find(in: $0, id: "rich-input") }, control)
         checkResize(control, surface: surface, mounted: mounted, input: input)
@@ -187,7 +187,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         let (direct, window, editor) = try mount(field("abcdefgh"))
         let surface = try XCTUnwrap(direct.view as? any LoomPageView)
         #if os(macOS)
-        XCTAssertTrue(surface.accessibilityChildren()?.contains { ($0 as? LoomView) === ChatInputTextView.owner(of: editor)?.scrollView } == true || surface.accessibilityChildren()?.contains { ($0 as? LoomView) === editor } == true)
+        XCTAssertTrue(surface.accessibilityChildren()?.contains { ($0 as AnyObject) === ChatInputTextView.owner(of: editor)?.scrollView } == true || surface.accessibilityChildren()?.contains { ($0 as AnyObject) === editor } == true)
         XCTAssertEqual(editor.accessibilityRole(), .textArea)
         #endif
         window.focus(nil)

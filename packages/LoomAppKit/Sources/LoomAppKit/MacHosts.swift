@@ -167,13 +167,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
 
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
 
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
-        view.hostAccessibilityActions = [
-            #selector(NSAccessibilityProtocol.accessibilityPerformPress): press,
-            #selector(NSAccessibilityProtocol.accessibilityPerformShowMenu): showMenu
-        ]
-    }
-
     func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
         view.setAccessibilityRole(role.map(NSAccessibility.Role.init))
         view.setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))

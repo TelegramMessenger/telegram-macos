@@ -38,7 +38,6 @@ public protocol HostProvider: AnyObject {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
     func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
     func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
@@ -71,8 +70,8 @@ public extension HostProvider {
     func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
     func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { HandlerPlugin(handler) }
     func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(HandlerPlugin.self)?.handler }
-    func attach(_ accessory: AnyObject, to view: LoomView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
-    func accessory(of view: LoomView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
+    func attach(_ accessory: AnyObject, to view: any LoomPageView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
+    func accessory(of view: any LoomPageView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
     func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
 
     func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
