@@ -74,7 +74,7 @@ final class ReplyLayerBinding {
             node.measureSize(width)
             let title = node.measuredHistoryHeader?.layout.size ?? .zero, body = node.measuredHistoryMessage?.layout.size ?? .zero
             fields = fields.merging(["height": .double(node.size.height), "mediaInset": .double(node.mediaInset),
-                "headerWidth": .double(title.width), "messageHeight": .double(body.height)])
+                "headerWidth": .double(title.width), "headerHeight": .double(title.height), "messageHeight": .double(body.height)])
         }
         return .record(fields)
     }
