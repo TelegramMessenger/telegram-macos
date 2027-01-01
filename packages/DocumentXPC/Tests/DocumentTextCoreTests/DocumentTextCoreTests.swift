@@ -453,7 +453,7 @@ final class DocumentTextCoreTests: XCTestCase {
             ("&#147;Word&#148; &#150; it&#146;s&#133; &#x80;", "“Word” – it’s… €"),
             ("&#0; &#xD800; &#1114112; &#99999999999999999999;", "\u{fffd} \u{fffd} \u{fffd} \u{fffd}"),
             ("&copy 2026, Q&ampA, &#8364 5, &lt;b&gt;", "© 2026, Q&A, € 5, <b>"),
-            ("R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &", "R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &"),
+            ("R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &", "R&D &unknown; ⋉ &mdash &Mdash; &#; &#x; &#xyz; &"),
         ] {
             XCTAssertEqual(try text("<p>\(html)</p>"), expected + "\n")
         }
