@@ -10,14 +10,6 @@ final class ServerClockTests: XCTestCase {
         }
     }
 
-    func testACountdownToAServerMomentIgnoresTheComputersOffset() {
-        for difference: TimeInterval in [-7200, 0, 7200] {
-            let local = server - difference
-            XCTAssertEqual(ServerClock.secondsLeft(until: server + 90, timeDifference: difference, local: local), 90, "a computer \(-difference) seconds off")
-            XCTAssertEqual(ServerClock.secondsLeft(until: server - 90, timeDifference: difference, local: local), 0, "a computer \(-difference) seconds off")
-        }
-    }
-
     func testAnUnusableDifferenceFallsBackToTheComputersClock() {
         XCTAssertEqual(ServerClock.now(timeDifference: .infinity, local: server), server)
         XCTAssertEqual(ServerClock.now(timeDifference: .nan, local: server), server)

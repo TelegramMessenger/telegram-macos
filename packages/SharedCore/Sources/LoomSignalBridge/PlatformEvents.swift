@@ -126,7 +126,6 @@ public extension PlatformImage {
 
 public extension LoomPageView {
     @_disfavoredOverload func autoscroll(in scope: String, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(in: scope, with: $0) } }
-    @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
 }
 
 #if os(macOS) && !LOOM_PORTABLE
