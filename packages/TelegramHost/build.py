@@ -49,7 +49,7 @@ MEDIA_LIBRARIES = (
     ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
 )
 HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
-HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["AudioDecodeService", "LottieRenderService", "CodeHighlightService"]}
+HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService", "DocumentRecognitionService"], "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "TelegramXPC": ["AudioDecodeService", "LottieRenderService", "CodeHighlightService", "ModelPreviewService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"

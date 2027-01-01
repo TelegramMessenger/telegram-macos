@@ -59,9 +59,9 @@ public enum ModelPreviewLoomScreens {
     }
 }
 
-private final class ModelViewerSceneControl: LoomSlotControl {
-    private let sceneView: ModelPreviewSceneView
-    private var task: ModelPreviewTask?, resets: String?
+final class ModelViewerSceneControl: LoomSlotControl {
+    let sceneView: PlatformModelPreviewView
+    private var task: Progress?, resets: String?
     let nativeHost: LoomHost
 
     init?(source: ModelPreviewSource, changed: @escaping (Value) -> Void) {
@@ -74,32 +74,29 @@ private final class ModelViewerSceneControl: LoomSlotControl {
             self.task = nil
             guard let model else { return changed(["status": "failed", "stats": .null]) }
             self.sceneView.set(model: model, orbit: nil, lighting: self.sceneView.lighting, isDark: self.sceneView.isDark)
-            let stats = model.statistics
+            let stats = model.summary, size = model.dimensions
             let d = NumberFormatter(); d.numberStyle = .decimal; d.maximumSignificantDigits = 4; d.usesSignificantDigits = true
-            let dimensions = [stats.dimensions.x, stats.dimensions.y, stats.dimensions.z].map { Value.string(d.string(from: NSNumber(value: Float($0))) ?? "\(Float($0))") }
-            changed(["status": "loaded", "stats": ["vertices": .int(stats.vertexCount), "triangles": .int(stats.triangleCount), "meshes": .int(stats.meshCount), "dimensions": .list(dimensions)]])
+            let dimensions = [size.x, size.y, size.z].map { Value.string(d.string(from: NSNumber(value: Float($0))) ?? "\(Float($0))") }
+            changed(["status": "loaded", "stats": ["vertices": .int(stats.vertices), "triangles": .int(stats.triangles), "meshes": .int(stats.meshes), "dimensions": .list(dimensions)]])
         })
     }
 
     deinit { task?.cancel() }
 
     func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        guard let state = ModelViewerSceneState.parse(slot.image) else { return }
-        if sceneView.isWireframe != state.wireframe { sceneView.isWireframe = state.wireframe }
-        if sceneView.isAutoRotating != state.autoRotating { sceneView.isAutoRotating = state.autoRotating }
-        let lighting: ModelPreviewLighting = switch state.lighting {
-        case .soft: .soft
-        case .dramatic: .dramatic
-        case .studio: .studio
-        }
-        let (background, isDark): (PlatformColor, Bool) = switch state.background {
-        case .light: (PlatformColor(red: 0.94, green: 0.94, blue: 0.94), false)
-        case .dark: (PlatformColor(red: 0.1, green: 0.1, blue: 0.1), true)
-        case .theme: (PlatformColor(theme.color(nil, default: "background")), theme.isDark)
+        let state = slot.image.split(separator: ":")
+        guard state.count >= 6 else { return }
+        if sceneView.isWireframe != (state[1] == "1") { sceneView.isWireframe.toggle() }
+        if sceneView.isAutoRotating != (state[2] == "1") { sceneView.isAutoRotating.toggle() }
+        let lighting: PlatformModelLighting = state[3] == "soft" ? .soft : state[3] == "dramatic" ? .dramatic : .studio
+        let (background, isDark): (PlatformColor, Bool) = switch state[4] {
+        case "light": (PlatformColor(red: 0.94, green: 0.94, blue: 0.94), false)
+        case "dark": (PlatformColor(red: 0.1, green: 0.1, blue: 0.1), true)
+        default: (PlatformColor(theme.color(nil, default: "background")), theme.isDark)
         }
         sceneView.backgroundTint = background
         if sceneView.lighting != lighting || sceneView.isDark != isDark { sceneView.update(lighting: lighting, isDark: isDark) }
-        if let previous = resets, previous != state.resetToken { sceneView.resetCamera() }
-        resets = state.resetToken
+        if let previous = resets, previous != state[5] { sceneView.resetCamera() }
+        resets = String(state[5])
     }
 }

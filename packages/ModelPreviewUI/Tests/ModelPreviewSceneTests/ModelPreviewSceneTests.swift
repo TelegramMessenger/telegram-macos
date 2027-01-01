@@ -1,13 +1,12 @@
 import Foundation
 import Loom3D
+import LoomGLTF
 import LoomCompiler
 import LoomApp; import LoomCore
-import LoomModelPayload
 import LoomUI
-import ModelPreviewGLTF
 import PlatformServices
 import XCTest
-@testable import ModelPreviewCore
+import ModelPreviewCore
 @testable import ModelPreviewScene
 
 private enum Lighting: UInt32 { case blinn, physicallyBased, lambert, phong, constant }
@@ -76,7 +75,7 @@ final class ModelPreviewSceneTests: XCTestCase {
     }
 
     func testPreviewsASmallGLTFFileWithoutAWindow() throws {
-        let payload = try ModelPreviewGLTF.payload(data: DemoGLTF3D.glb(), limits: .standard)
+        let payload = try GLTFImporter.payload(from: DemoGLTF3D.glb(), options: GLTFImportOptions(limits: .standard))
         let preview = Preview(), model = try ModelPreviewModel(data: payload, preview: preview), scene = try XCTUnwrap(model.content as? ModelPreviewScene)
         let orbit = PlatformModelCameraState(radius: model.radius, aspect: 80.0 / 60), size = CGSize(width: 80, height: 60)
         let picture = try picture(scene, orbit, width: 80, height: 60)

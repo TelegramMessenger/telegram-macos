@@ -1,5 +1,5 @@
 {
-  "total": 360,
+  "total": 358,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -179,7 +179,7 @@
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
     "MediaRecorder": ["AppTooltips", "MediaRecorder", "VideoMessageRules", "VoiceRecording"],
-    "ModelPreviewUI": ["ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewMessages", "ModelPreviewPolicy", "ModelPreviewReaders", "ModelPreviewScene", "ModelPreviewUI"],
+    "ModelPreviewUI": ["ModelPreviewPolicy", "ModelPreviewScene", "ModelPreviewUI"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules", "NewsUI"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "SpeechRoutingCore", "TranslationLanguages"],
@@ -214,7 +214,7 @@
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],
     "TelegramUtils": ["LocalizedDateFormatting", "PeerDisplayName", "PeerPresenceRefresh", "RepliesPeerIds", "TelegramUtils", "TelegramUtilsShare"],
-    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
+    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "ModelPreviewCore", "ModelPreviewServer", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
     "ThemeSettings": ["ThemeSettings"],
     "UniqueGiftBackground": ["UniqueGiftBackground"],
     "WalletEngine": ["WalletEngineFFI"],

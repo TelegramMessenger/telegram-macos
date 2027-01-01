@@ -1,3 +1,3 @@
-import ModelPreviewImport
+import ModelPreviewServer
 
 ModelPreviewImportService.run()

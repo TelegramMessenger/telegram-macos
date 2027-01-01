@@ -3,14 +3,13 @@ import ImageDecodeXPC
 import Loom3D
 import LoomUI
 import ModelPreviewCore
-import PlatformServices
 
 public enum AppScenes {
     private static var pictures: [String: ImageDecodeImage?] = [:]
     public static func install() { Loom3D.modelLoader = load }
 
     public static func load(_ name: String, completion: @escaping (Data?) -> Void) {
-        guard ModelPreviewFormat.importExtensions.contains(name.pathWithSingleSlashes.pathExtension.lowercased()), let url = file(name) else { return completion(nil) }
+        guard let url = file(name) else { return completion(nil) }
         read(url, completion: completion)
     }
 

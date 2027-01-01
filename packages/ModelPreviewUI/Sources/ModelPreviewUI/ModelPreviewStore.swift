@@ -2,38 +2,6 @@ import Foundation
 import PlatformServices
 import ModelPreviewCore
 
-public final class ModelPreviewTask {
-    private let lock = NSLock()
-    private var _isCancelled = false
-    private var cancelHandler: (() -> Void)?
-
-    public var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return _isCancelled
-    }
-
-    public func cancel() {
-        lock.lock()
-        _isCancelled = true
-        let handler = cancelHandler
-        cancelHandler = nil
-        lock.unlock()
-        handler?()
-    }
-
-    func setCancelHandler(_ handler: @escaping () -> Void) {
-        lock.lock()
-        guard !_isCancelled else {
-            lock.unlock()
-            handler()
-            return
-        }
-        cancelHandler = handler
-        lock.unlock()
-    }
-}
-
 public struct ModelPreviewSource: Equatable {
     public let path: String
     public let fileName: String?
@@ -58,11 +26,11 @@ public final class ModelPreviewStore {
     private let decodeQueue = DispatchQueue(label: "org.telegram.modelpreview.decode", qos: .userInitiated)
     private let renderQueue = DispatchQueue(label: "org.telegram.modelpreview.render", qos: .userInitiated)
     private let models = PlatformCache<NSString, ModelPreviewModel>()
-    private let images = PlatformCache<NSString, ModelPreviewSnapshot>()
+    private let images = PlatformCache<NSString, PlatformModelSnapshot>()
     private struct Loading {
         let source: ModelPreviewSource
         var deadline: DispatchTime
-        var waiting: [(ModelPreviewTask, (ModelPreviewModel?, Bool) -> Void)]
+        var waiting: [(Progress, (ModelPreviewModel?, Bool) -> Void)] = []
         var retry = false
         var token = UUID()
         var requestID: UUID?
@@ -74,9 +42,9 @@ public final class ModelPreviewStore {
     private var retryScheduled = false
     private var loading: [String: Loading] = [:]
     private var failed = Set<String>()
-    private let renderSnapshot: (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot?
+    private let renderSnapshot: (ModelPreviewModel, CGSize, CGFloat, Bool) -> PlatformModelSnapshot?
 
-    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> ModelPreviewSnapshot? = ModelPreviewSnapshotRenderer().render) {
+    init(remote: ModelPreviewRemote = .shared, limits: ModelPreviewLimits = .standard, retryTimeout: TimeInterval = ModelPreviewRemote.clientTimeout, modelCostLimit: Int = 256 << 20, snapshotCostLimit: Int = 24 << 20, renderSnapshot: @escaping (ModelPreviewModel, CGSize, CGFloat, Bool) -> PlatformModelSnapshot? = { $0.snapshot(size: $1, scale: $2, isDark: $3) }) {
         self.remote = remote
         self.limits = limits
         self.renderSnapshot = renderSnapshot
@@ -118,12 +86,8 @@ public final class ModelPreviewStore {
     }
 
     @discardableResult
-    public func loadModel(_ source: ModelPreviewSource, completion: @escaping (ModelPreviewModel?) -> Void) -> ModelPreviewTask {
-        let task = ModelPreviewTask()
-        if let model = cachedModel(for: source) {
-            completion(model)
-            return task
-        }
+    public func loadModel(_ source: ModelPreviewSource, completion: @escaping (ModelPreviewModel?) -> Void) -> Progress {
+        let task = Progress()
         request(source, task: task) { model, _ in
             if !task.isCancelled {
                 completion(model)
@@ -132,7 +96,7 @@ public final class ModelPreviewStore {
         return task
     }
 
-    private func request(_ source: ModelPreviewSource, task: ModelPreviewTask, completion: @escaping (ModelPreviewModel?, Bool) -> Void) {
+    private func request(_ source: ModelPreviewSource, task: Progress, completion: @escaping (ModelPreviewModel?, Bool) -> Void) {
         assert(Thread.isMainThread)
         let key = source.path
         if let model = cachedModel(for: source) {
@@ -143,43 +107,31 @@ public final class ModelPreviewStore {
             completion(nil, true)
             return
         }
-        if var entry = loading[key] {
-            entry.waiting.removeAll { $0.0.isCancelled }
-            guard entry.waiting.count < Self.maximumWaiting else {
-                completion(nil, false)
-                return
-            }
-            entry.waiting.append((task, completion))
-            loading[key] = entry
-            observeCancellation(task, key: key)
-            return
-        }
-        guard loading.count < Self.maximumLoading else {
+        let known = loading[key]
+        var entry = known ?? Loading(source: source, deadline: .now() + retryTimeout)
+        entry.waiting.removeAll { $0.0.isCancelled }
+        guard known != nil || loading.count < Self.maximumLoading, entry.waiting.count < Self.maximumWaiting else {
             completion(nil, false)
             return
         }
-        loading[key] = Loading(source: source, deadline: .now() + retryTimeout, waiting: [(task, completion)])
-        observeCancellation(task, key: key)
-        start(source)
-    }
-
-    private func observeCancellation(_ task: ModelPreviewTask, key: String) {
-        task.setCancelHandler { [weak self] in
+        entry.waiting.append((task, completion))
+        loading[key] = entry
+        task.cancellationHandler = { [weak self] in
             DispatchQueue.main.async {
                 self?.withdrawIfAbandoned(key)
             }
+        }
+        if known == nil {
+            start(source)
         }
     }
 
     private func withdrawIfAbandoned(_ key: String) {
         guard var entry = loading[key] else { return }
         entry.waiting.removeAll { $0.0.isCancelled }
-        guard entry.waiting.isEmpty else {
-            loading[key] = entry
-            return
-        }
+        loading[key] = entry
+        guard entry.waiting.isEmpty else { return }
         if let requestID = entry.requestID {
-            loading[key] = entry
             remote.cancel(requestID)
         } else {
             loading.removeValue(forKey: key)
@@ -225,19 +177,10 @@ public final class ModelPreviewStore {
             }
             self.decodeQueue.async {
                 defer { release() }
-                var model: ModelPreviewModel?
-                var isFinal = false
-                switch result {
-                case let .success(data):
-                    model = autoreleasepool {
-                        try? ModelPreviewModel(data: data, limits: limits)
-                    }
-                    isFinal = true
-                case .failure(.service), .failure(.unavailable), .failure(.unreadable), .failure(.quarantined), .failure(.invalidPayload):
-                    isFinal = true
-                case .failure:
-                    isFinal = false
+                let model = (try? result.get()).flatMap { data in
+                    autoreleasepool { try? ModelPreviewModel(data: data, limits: limits) }
                 }
+                let isFinal = result != .failure(.connection) && result != .failure(.timeout)
                 DispatchQueue.main.async {
                     self.deliver(key, token: token, model: model, isFinal: isFinal)
                 }
@@ -288,21 +231,15 @@ public final class ModelPreviewStore {
         }
     }
 
-    func cachedSnapshot(for source: ModelPreviewSource, size: CGSize, isDark: Bool) -> ModelPreviewSnapshot? { images.object(forKey: snapshotKey(source, size: size, isDark: isDark)) }
+    func cachedSnapshot(for source: ModelPreviewSource, size: CGSize, isDark: Bool) -> PlatformModelSnapshot? { images.object(forKey: snapshotKey(source, size: size, isDark: isDark)) }
 
-    func storeSnapshot(_ image: ModelPreviewSnapshot, for source: ModelPreviewSource, size: CGSize, isDark: Bool) { images.setObject(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: ModelPreviewStore.snapshotCost(image)) }
-
-    static func snapshotCost(_ snapshot: ModelPreviewSnapshot) -> Int { snapshot.byteCost }
+    func storeSnapshot(_ image: PlatformModelSnapshot, for source: ModelPreviewSource, size: CGSize, isDark: Bool) { images.setObject(image, forKey: snapshotKey(source, size: size, isDark: isDark), cost: image.byteCost) }
 
     private func snapshotKey(_ source: ModelPreviewSource, size: CGSize, isDark: Bool) -> NSString { "\(source.path)|\(Int(size.width))x\(Int(size.height))|\(isDark)" as NSString }
 
     @discardableResult
-    func renderPreview(_ source: ModelPreviewSource, size: CGSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, ModelPreviewSnapshot?, Bool) -> Void) -> ModelPreviewTask {
-        let task = ModelPreviewTask()
-        if let model = cachedModel(for: source), let image = cachedSnapshot(for: source, size: size, isDark: isDark) {
-            completion(model, image, true)
-            return task
-        }
+    func renderPreview(_ source: ModelPreviewSource, size: CGSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, PlatformModelSnapshot?, Bool) -> Void) -> Progress {
+        let task = Progress()
         request(source, task: task) { [weak self] model, isFinal in
             guard let self = self, !task.isCancelled else {
                 return
@@ -319,7 +256,7 @@ public final class ModelPreviewStore {
                 guard !task.isCancelled else {
                     return
                 }
-                let image = self.renderSync(model: model, size: size, scale: scale, isDark: isDark)
+                let image = self.renderSnapshot(model, size, scale, isDark)
                 if let image = image {
                     self.storeSnapshot(image, for: source, size: size, isDark: isDark)
                 }
@@ -332,6 +269,4 @@ public final class ModelPreviewStore {
         }
         return task
     }
-
-    private func renderSync(model: ModelPreviewModel, size: CGSize, scale: CGFloat, isDark: Bool) -> ModelPreviewSnapshot? { renderSnapshot(model, size, scale, isDark) }
 }

@@ -2250,7 +2250,7 @@ Regression coverage: `CallbackAdmissionTests` stalls both the engine and downstr
 
 `WidgetEngineRecoveryTests` covers duplicate content in one failed process, frozen ambiguous attribution, shared live sessions around one active engine, completion → native failure → reopen quarantine, native ownership cleanup, independent callback-budget failures, callback-budget kills that quarantine without refusing other widgets and process failures that still fill the restart budget; `HTMLWidgetStopsTests.testServiceStopsNeverCountAsTheWidgetsOwnCrash` covers the bubble's outcomes. `CallbackAdmissionTests` drains oversized combining-grapheme logs and diagnostics through a live host, checks retained byte caps, and verifies Unicode boundaries and uncaught-error delivery. The signed lab measures peak RSS while draining distinct multi-megabyte grapheme clusters below the callback rate limit. `testHealthySessionsCanReopenAfterAnotherSessionFails` reopens duplicate and distinct healthy sessions across repeated shared disconnections. `DeferredNativeWatchdogTests` stalls deferred layout and raster execution while keeping scheduled waiting outside the deadline. `RemoteWidgetTaskTests` verifies operation/query ordering and one native layout for seventeen operation batches over the shared channels. The lab separately expires stalled timer, deferred-layout and raster child processes and records per-sample rendering phases without changing the existing latency budgets.
 
-#### ModelPreview import admission and recovery — `packages/ModelPreviewUI`
+#### ModelPreview import admission and recovery — `packages/TelegramXPC`
 
 | State / event | Guard and transition |
 |---|---|

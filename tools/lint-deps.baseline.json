@@ -136,7 +136,6 @@
     "MediaPlayerCore": ["LoomAppKit", "MediaDecodeXPC", "SharedCore"],
     "MediaRecorder": ["AppAnalytics", "InputDataUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "ModelPreviewCore": ["LoomModelPayload", "LoomPayloadTransport"],
-    "ModelPreviewImport": ["LoomGLTF", "LoomPayloadTransport", "LoomWireBytes"],
     "ModelPreviewUI": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore"],
     "NewsUI": ["ChatModeTypes", "HiddenChats", "InlineStickerLayer", "InputDataUI", "LocalAnimations", "LockdownDialogs", "LoomAppKit", "LoomCore", "LoomUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "OnDeviceSpeech": ["ApiCredentials", "SharedCore"],
