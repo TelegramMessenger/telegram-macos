@@ -55,12 +55,12 @@ package = Package(
             "TelegramLinks", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground",
             "DraftSaves",
             .product(name: "ChatHistoryChanges", package: "ChatHistoryPosition"), .product(name: "LockdownDialogs", package: "LockdownMode"),
-            .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
+            .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomApp", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             "TelegramRust",
         ]),
-        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "ChatHistoryPosition", "HostedRows", "SharedCore", "ChatModeTypes", "TelegramUtils", .product(name: "InputView", package: "InputView"), .product(name: "LoomCompiler", package: "Loom"), "PlatformServices"]),
+        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "ChatHistoryPosition", "HostedRows", "SharedCore", "ChatModeTypes", "TelegramUtils", .product(name: "InputView", package: "InputView"), .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomCore", package: "Loom"), "PlatformServices"]),
     ]
 )
 } else {
