@@ -9,7 +9,6 @@ public final class LoomWidgetHostView {
     public private(set) var game: (LoomView & PlatformWidgetSurface)?
     private var held: [UInt16: PlatformInputEvent] = [:]
     private var capturedGestures: [PlatformEventKind: Bool] = [:]
-    private var inViewport = true, playable = false
     private struct Router { weak var host: LoomWidgetHostView? }
     private static var routers: [ObjectIdentifier: Router] = [:]
 
@@ -45,15 +44,9 @@ public final class LoomWidgetHostView {
         self.game = nil
     }
 
-    public func setInViewport(_ visible: Bool) {
-        inViewport = visible
-        setPlayable(playable)
-    }
-
     public func setPlayable(_ playable: Bool) {
-        self.playable = playable
         guard let game else { return }
-        let active = inViewport && playable && game.hostWindow != nil && !game.isConcealed && !game.exposedBounds.isEmpty
+        let active = playable && game.hostWindow != nil && !game.isConcealed && !game.exposedBounds.isEmpty
         if !active { game.resignWidgetFocus() }
         game.setPlaybackActive(active)
     }

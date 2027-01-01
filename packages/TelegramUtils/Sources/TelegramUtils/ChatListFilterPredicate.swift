@@ -66,10 +66,6 @@ private func applyCommunityChatListSummaries(_ list: EngineChatList, account: Ac
     }
 }
 
-func forumTopicIsMuted(topic: TelegramPeerNotificationSettings, chat: TelegramPeerNotificationSettings?, peer: EngineRawPeer, global: GlobalNotificationSettingsSet, serverNow: Int32) -> Bool {
-    PeerMuteRules.isMuted(topic: topic.muteState, chat: chat?.muteState, byDefault: PeerMuteRules.Defaults(global).isMuted(peer), serverNow: serverNow)
-}
-
 public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListIndexRequest, filter: ChatListFilter?, account: Account) -> Signal<ChatListViewUpdate, NoError> {
     switch chatListLocation {
     case let .chatList(groupId):
