@@ -161,9 +161,7 @@ func drawMediaGridMessageVideo(arguments: TransformImageArguments, data: ImageRe
     let size = mediaGridVideoSize(arguments)
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
     let thumbnail = image == nil ? decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity) : nil
-    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }, image: image,
-                             isHighQuality: data.fullSizeComplete && image != nil, blend: arguments.fillsBackdrop ? .normal : .copy) { drawing in
-        arguments.drawBackdrop(thumbnail ?? image, in: &drawing)
-    }
+    return arguments.composed(PictureRule(under: .backdrop, blending: .overOnBackdrop), size: size, scale: scale, blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) },
+                              image: image, isHighQuality: data.fullSizeComplete && image != nil, backdrop: thumbnail ?? image)
 }
 

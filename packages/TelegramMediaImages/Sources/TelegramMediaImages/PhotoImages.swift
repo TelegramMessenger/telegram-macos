@@ -382,10 +382,8 @@ func drawMediaGridMessagePhoto(arguments: TransformImageArguments, data: ImageRe
     let covered = data.fullSizeComplete && image.map(\.isOpaque) == true
     let blurred = covered ? nil : decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity).flatMap { blurredMediaThumbnail($0, strong: true) }
     guard drawsPlaceholder || image != nil || blurred != nil else { return nil }
-    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: blurred, image: image, isHighQuality: data.fullSizeComplete && image != nil,
-                             coversThumbnail: covered && data.thumbnailData != nil) { drawing in
-        if arguments.boundingSize != arguments.imageSize || image == nil && blurred == nil { drawing.fill(arguments.drawingRect, blend: .copy) }
-    }
+    return arguments.composed(PictureRule(under: .differsOrEmpty), size: size, scale: scale, blurred: blurred, image: image,
+                              isHighQuality: data.fullSizeComplete && image != nil, covers: covered && data.thumbnailData != nil)
 }
 
 public func chatSecretPhoto(account: Account, imageReference: ImageMediaReference, scale:CGFloat, synchronousLoad: Bool = false, onlyThumbnail: Bool = true) -> Signal<ImageDataTransformation, NoError> {
