@@ -311,11 +311,11 @@ final class ChatLoomDrawnReveal {
 
 final class ChatLoomDrawnTextSelection {
     let layout: ChatDrawnSelectableText
-    private weak var root: LoomView?
+    private weak var root: (any LoomPageView)?
     private let frameInRoot: CGRect
     let changed: () -> Void
 
-    init(layout: ChatDrawnSelectableText, frameInRoot: CGRect, root: LoomView, changed: @escaping () -> Void) {
+    init(layout: ChatDrawnSelectableText, frameInRoot: CGRect, root: any LoomPageView, changed: @escaping () -> Void) {
         self.layout = layout
         self.frameInRoot = frameInRoot
         self.root = root
@@ -494,21 +494,21 @@ final class ChatLoomDrawnRowNative {
         }))
     }
 
-    private func exposedView(_ event: PlatformInputEvent, root: LoomView) -> PlatformHost? {
+    private func exposedView(_ event: PlatformInputEvent, root: any LoomPageView) -> PlatformHost? {
         exposedView(at: event.locationInWindow, in: event.hostWindow, root: root)
     }
 
-    private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: LoomView) -> PlatformHost? {
+    private func exposedView(at location: NSPoint, in eventWindow: PlatformWindow?, root: any LoomPageView) -> PlatformHost? {
         guard let window = root.hostWindow, (eventWindow ?? window) === window else { return nil }
         if LoomModals.blocksContent(in: window) { return nil }
         return window.host(at: location)
     }
 
-    private func hitTarget(for event: PlatformInputEvent) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
+    private func hitTarget(for event: PlatformInputEvent) -> (ChatLoomDrawnRowTarget, CGPoint, any LoomPageView, nativeContent: Bool)? {
         hitTarget(at: event.locationInWindow, in: event.hostWindow)
     }
 
-    private func hitTarget(at location: NSPoint, in window: PlatformWindow?, allowsHostedContent: Bool = false) -> (ChatLoomDrawnRowTarget, CGPoint, LoomView, nativeContent: Bool)? {
+    private func hitTarget(at location: NSPoint, in window: PlatformWindow?, allowsHostedContent: Bool = false) -> (ChatLoomDrawnRowTarget, CGPoint, any LoomPageView, nativeContent: Bool)? {
         guard let host, let root = host.drawnRoot, let hit = exposedView(at: location, in: window, root: root),
               hit.isWithin(root) else { return nil }
         let point = root.convert(location, from: nil)
@@ -553,8 +553,8 @@ final class ChatLoomDrawnRowNative {
         }
     }
 
-    private func scalePress(_ element: Element, key: Int, root: LoomView) {
-        if root.pressScale(element, on: true) {
+    private func scalePress(_ element: Element, key: Int) {
+        if let root = host?.root, root.pressScale(element, on: true) {
             scaledPresses.append((key, element))
             #if os(macOS) && !LOOM_PORTABLE
             if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(for: element) {
@@ -587,7 +587,7 @@ final class ChatLoomDrawnRowNative {
         richButtonRelease?()
         richButtonRelease = nil
         for press in scaledPresses {
-            host?.drawnRoot?.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
+            host?.root.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -602,7 +602,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func shown(_ element: Element, key: Int) -> Element? {
-        element.style.id.isEmpty ? (host?.drawnRoot?.isRendered(element) == true ? element : nil) : host?.drawnPressable(key: key, id: element.style.id)
+        element.style.id.isEmpty ? (host?.root.isRendered(element) == true ? element : nil) : host?.drawnPressable(key: key, id: element.style.id)
     }
 
     private func cancelHeldPress() {
@@ -700,7 +700,7 @@ final class ChatLoomDrawnRowNative {
             servicePress = ServicePress(key: hit.key, region: hit.region, window: event.locationInWindow)
             if (hit.item as? ChatHistoryMessageRow)?.chatInteraction.presentation.state != .selecting,
                let element = host.drawnPressable(key: hit.key, atRoot: root.convert(event.locationInWindow, from: nil)) {
-                scalePress(element, key: hit.key, root: root)
+                scalePress(element, key: hit.key)
             }
         }
         dropTextSelection(event)
@@ -744,14 +744,14 @@ final class ChatLoomDrawnRowNative {
             }
             if let anchor = target.anchors.last(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) {
                 let id = "mk" + anchor.id.dropFirst("markup:".count).replacingOccurrences(of: ":", with: "_")
-                if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, key: target.key, root: root) }
+                if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, key: target.key) }
             }
             if let index = ChatLoomDrawnRichText.buttonAnchor(at: local, in: target.anchors) {
                 richButtonRelease = (item as? ChatCompactTextItem)?.pressRichButton(index)
             }
             if let id = ChatLoomDrawnRowChrome.pressId(press?.region, key: target.key),
                let element = host?.drawnPressable(key: target.key, id: id) {
-                scalePress(element, key: target.key, root: root)
+                scalePress(element, key: target.key)
             }
         }
         return false
@@ -892,7 +892,7 @@ final class ChatLoomDrawnRowNative {
         selectManager.add(range: range, layout: layout, copyHeader: target.copyHeader, stableId: target.item.stableId, index: target.selectableIndex(layout))
     }
 
-    private func registerSelection(_ layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, root: LoomView) {
+    private func registerSelection(_ layout: ChatDrawnSelectableText, target: ChatLoomDrawnRowTarget, root: any LoomPageView) {
         guard root.window != nil, host != nil else { return }
         let range = layout.selectedRange.range
         guard range.location != NSNotFound, range.length > 0 else { return }
@@ -963,7 +963,7 @@ final class ChatLoomDrawnRowNative {
         return true
     }
 
-    private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: LoomView) {
+    private func showMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent, root: any LoomPageView) {
         cancelPendingMenu()
         if let (stableId, range) = menuSelection, host != nil, selectManager.contains(range, stableId: stableId) { clearTextSelection() }
         menuSelection = nil
@@ -993,7 +993,7 @@ final class ChatLoomDrawnRowNative {
         showRowMenu(target, local: local, event: event, root: root, copyLink: copyLink)
     }
 
-    private func showTextMenu(_ layout: ChatDrawnSelectableText, point: CGPoint, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: LoomView) -> Bool {
+    private func showTextMenu(_ layout: ChatDrawnSelectableText, point: CGPoint, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: any LoomPageView) -> Bool {
         guard layout.mayItems else { return false }
         if layout.hasSelectText, let link = layout.link(at: point), NSIntersectionRange(link.2, layout.selectedRange.range).length == 0 {
             layout.clearSelect()
@@ -1028,7 +1028,7 @@ final class ChatLoomDrawnRowNative {
         return true
     }
 
-    private func showFragmentAdMenu(_ item: HostedRowItem, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: LoomView) {
+    private func showFragmentAdMenu(_ item: HostedRowItem, target: ChatLoomDrawnRowTarget, event: PlatformInputEvent, root: any LoomPageView) {
         let version = beginMenuRequest(target, root: root, event: event, isFragmentAdOverflow: true)
         let key = target.key
         let items = item.menuItems(in: .zero) |> deliverOnMainQueue |> take(1)
@@ -1038,7 +1038,7 @@ final class ChatLoomDrawnRowNative {
         }, completed: menuCompletion(for: version)))
     }
 
-    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent?, root: LoomView, copyLink: ContextMenuItem? = nil,
+    private func showRowMenu(_ target: ChatLoomDrawnRowTarget, local: CGPoint, event: PlatformInputEvent?, root: any LoomPageView, copyLink: ContextMenuItem? = nil,
                              allowsHostedContent: Bool = false) {
         let item = target.item
         let key = target.key
@@ -1076,7 +1076,7 @@ final class ChatLoomDrawnRowNative {
         (signal |> then(.single(nil))) |> take(1)
     }
 
-    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: LoomView, event: PlatformInputEvent?, isFragmentAdOverflow: Bool = false,
+    private func beginMenuRequest(_ target: ChatLoomDrawnRowTarget, root: any LoomPageView, event: PlatformInputEvent?, isFragmentAdOverflow: Bool = false,
                                   allowsHostedContent: Bool = false) -> Int {
         cancelPendingMenu()
         menuVersion += 1
@@ -1097,7 +1097,7 @@ final class ChatLoomDrawnRowNative {
         { [weak self] in if let self, menuVersion == version { pendingMenu = nil } }
     }
 
-    private func pendingMenuLocation(_ request: MenuRequest, root: LoomView) -> NSPoint? {
+    private func pendingMenuLocation(_ request: MenuRequest, root: any LoomPageView) -> NSPoint? {
         guard let host, root === host.drawnRoot, let window = root.hostWindow, window === request.window,
               let target = host.drawnTarget(key: request.row.key),
               request.accepts(target.forceRow, visibleRect: root.visibleRect) else { return nil }
@@ -1126,7 +1126,7 @@ final class ChatLoomDrawnRowNative {
         cancelPendingMenu()
     }
 
-    private func finishMenuRequest(key: Int, version: Int, root: LoomView, event: PlatformInputEvent?) -> PlatformInputEvent? {
+    private func finishMenuRequest(key: Int, version: Int, root: any LoomPageView, event: PlatformInputEvent?) -> PlatformInputEvent? {
         guard menuVersion == version, let request = pendingMenu, request.row.key == key else { return nil }
         guard let window = root.hostWindow, let point = pendingMenuLocation(request, root: root) else {
             cancelPendingMenu()
@@ -1447,7 +1447,7 @@ final class ChatLoomDrawnRowNative {
         return Array(keys)
     }
 
-    private func value(for key: Int, item: any ChatHistoryMessageRow, size: CGSize, root: LoomView, voiceOver: Bool, handlers: inout [Int: [PlatformAccessibilityAction]]) -> Value? {
+    private func value(for key: Int, item: any ChatHistoryMessageRow, size: CGSize, root: any LoomPageView, voiceOver: Bool, handlers: inout [Int: [PlatformAccessibilityAction]]) -> Value? {
         var fields: [String: Value] = [:]
         var dx = ChatLoomDrawnRowMotion.selectionSlide(item, width: size.width)
         var duration: Double = animatedSlide ? 0.2 : 0, sliding = dx != 0

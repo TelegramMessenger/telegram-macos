@@ -231,7 +231,7 @@ extension ChatLoomHistoryList {
         ChatLoomDrawnRowSpace(row: rect, dx: drawnOffset(key), rightToLeft: root.pageRightToLeft)
     }
 
-    var drawnRoot: LoomView? { root }
+    var drawnRoot: (any LoomPageView)? { root }
 
     var drawnKeys: [Int] { order.filter { item(for: $0) is ChatHistoryMessageRow } }
 
