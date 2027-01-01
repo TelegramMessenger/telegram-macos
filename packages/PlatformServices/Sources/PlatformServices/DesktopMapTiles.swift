@@ -1,5 +1,17 @@
 import Foundation
 
+public struct DesktopMapTile: Hashable {
+    public let zoom: Int
+    public let x: Int
+    public let y: Int
+
+    public init(zoom: Int, x: Int, y: Int) { (self.zoom, self.x, self.y) = (zoom, x, y) }
+}
+
+public protocol DesktopMapTileTransport {
+    func load256RGBA(_ tile: DesktopMapTile, completion: @escaping ([UInt8]?) -> Void) -> PlatformObservation
+}
+
 public struct DesktopMapTiming {
     public typealias After = (_ seconds: Double, _ action: @escaping () -> Void) -> PlatformObservation
     public let now: () -> Double, after: After, deliver: (@escaping () -> Void) -> Void
