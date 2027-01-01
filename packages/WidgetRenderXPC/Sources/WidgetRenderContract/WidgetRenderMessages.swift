@@ -3,54 +3,31 @@ import PlatformServices
 import TelegramRust
 
 private extension WidgetRemoteInput.Kind {
-    var wireTag: UInt8 {
-        switch self {
-        case .down: return 1
-        case .drag: return 2
-        case .up: return 3
-        case .move: return 4
-        case .exit: return 5
-        case .scroll: return 6
-        }
-    }
-
+    var wireTag: UInt8 { [.down: 1, .drag: 2, .up: 3, .move: 4, .exit: 5, .scroll: 6][self]! }
     init?(wireTag: UInt8) {
-        switch wireTag {
-        case 1: self = .down
-        case 2: self = .drag
-        case 3: self = .up
-        case 4: self = .move
-        case 5: self = .exit
-        case 6: self = .scroll
-        default: return nil
-        }
+        let all: [Self] = [.down, .drag, .up, .move, .exit, .scroll]
+        guard (1 ... 6).contains(wireTag) else { return nil }
+        self = all[Int(wireTag - 1)]
     }
 }
 
 public enum WidgetRenderOperation: UInt16, Equatable, CaseIterable {
-    case decodePayload = 1
-    case input = 4
-
-    private var byteLimits: (request: Int, reply: Int) {
-        switch self {
-        case .decodePayload: return (5 + WidgetRenderLimits.maxPayloadBytes, 4 + WidgetRenderLimits.maxPayloadBytes)
-        case .input: return (62, 0)
-        }
-    }
-    public var maximumRequestBytes: Int { byteLimits.request }
-    public var maximumReplyBytes: Int { byteLimits.reply }
+    case decodePayload = 1, input = 4
+    public var maximumRequestBytes: Int { self == .decodePayload ? 5 + WidgetRenderLimits.maxPayloadBytes : 62 }
+    public var maximumReplyBytes: Int { self == .decodePayload ? 4 + WidgetRenderLimits.maxPayloadBytes : 0 }
 }
 
 public enum WidgetRenderReply: Equatable {
     case payload(String)
 
     public func encode() -> Data? {
-        switch self {
-        case let .payload(html):
-            let count = html.utf8.count
-            guard count >= 1, count <= WidgetRenderLimits.maxPayloadBytes else { return nil }
-            return IsolatedWriter.write(capacity: 4 + count) { $0.put(html) }
-        }
+        guard case let .payload(html) = self else { return nil }
+        let count = html.utf8.count
+        guard let header = WidgetRustRule.call(.encodeReplyPage, WidgetRustRule.words([UInt64(count)]), 4) else { return nil }
+        var data = Data(capacity: 4 + count)
+        data.append(contentsOf: header)
+        data.append(contentsOf: html.utf8)
+        return data
     }
 }
 
@@ -58,93 +35,68 @@ public enum WidgetRenderRequest: Equatable {
     case decodePayload(payload: Data, gzipOnly: Bool)
     case input(WidgetRemoteInput)
 
-    public var operation: WidgetRenderOperation {
-        switch self {
-        case .decodePayload: return .decodePayload
-        case .input: return .input
-        }
-    }
+    public var operation: WidgetRenderOperation { if case .decodePayload = self { return .decodePayload } else { return .input } }
 
     public var isValid: Bool {
         switch self {
-        case let .decodePayload(payload, _):
-            return !payload.isEmpty && payload.count <= WidgetRenderLimits.maxPayloadBytes
-        case let .input(event):
-            return event.isValid
+        case let .decodePayload(payload, _): return !payload.isEmpty && payload.count <= WidgetRenderLimits.maxPayloadBytes
+        case let .input(event): return event.isValid
         }
     }
 
     public func encode() -> (operation: WidgetRenderOperation, body: Data)? {
-        guard isValid else { return nil }
         switch self {
         case let .decodePayload(payload, gzipOnly):
-            return (.decodePayload, IsolatedWriter.write(capacity: 5 + payload.count) {
-                $0.put(gzipOnly)
-                $0.put(payload)
-            })
-        case let .input(event):
-            return (.input, IsolatedWriter.write(capacity: 62) {
-                $0.put(event.kind.wireTag)
-                $0.put(event.precise)
-                $0.put(event.x)
-                $0.put(event.y)
-                $0.put(Int32(event.clickCount))
-                $0.put(UInt64(event.modifiers))
-                $0.put(event.deltaX)
-                $0.put(event.deltaY)
-                $0.put(UInt64(event.phase))
-                $0.put(UInt64(event.momentumPhase))
-            })
+            guard let header = WidgetRustRule.call(.encodeDecodePayload, [gzipOnly ? 1 : 0] + WidgetRustRule.words([UInt64(payload.count)]), 5) else { return nil }
+            var data = Data(capacity: 5 + payload.count)
+            data.append(contentsOf: header)
+            data.append(payload)
+            return (.decodePayload, data)
+        case let .input(e):
+            let raw = [e.kind.wireTag, e.precise ? 1 : 0] + WidgetRustRule.words([e.x.bitPattern, e.y.bitPattern, WidgetRustRule.u(e.clickCount), UInt64(e.modifiers), e.deltaX.bitPattern, e.deltaY.bitPattern, UInt64(e.phase), UInt64(e.momentumPhase)])
+            return WidgetRustRule.call(.encodeInput, raw, 62).map { (.input, Data($0)) }
         }
     }
 
     public init?(_ operation: WidgetRenderOperation, body: Data) {
-        guard body.count <= operation.maximumRequestBytes,
-              let request = IsolatedReader.read(body, { reader -> WidgetRenderRequest in
-                  switch operation {
-                  case .decodePayload:
-                      let gzipOnly = try reader.bool()
-                      return .decodePayload(payload: try reader.bytes(maximum: WidgetRenderLimits.maxPayloadBytes), gzipOnly: gzipOnly)
-                  case .input:
-                      guard let kind = WidgetRemoteInput.Kind(wireTag: try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
-                      let precise = try reader.bool(), x = try reader.double(), y = try reader.double()
-                      let clicks = Int(try reader.integer(Int32.self))
-                      guard let modifiers = UInt(exactly: try reader.integer(UInt64.self)) else { throw IsolatedFailureCode.malformedInput }
-                      let deltaX = try reader.double(), deltaY = try reader.double()
-                      guard let phase = UInt(exactly: try reader.integer(UInt64.self)),
-                            let momentum = UInt(exactly: try reader.integer(UInt64.self)) else { throw IsolatedFailureCode.malformedInput }
-                      return .input(WidgetRemoteInput(kind: kind, x: x, y: y, clickCount: clicks, modifiers: modifiers, deltaX: deltaX, deltaY: deltaY, precise: precise, phase: phase, momentumPhase: momentum))
-                  }
-              }), request.isValid else { return nil }
-        self = request
-    }
-
-    static func validatesPayload(_ body: Data) -> Bool {
-        guard (5...WidgetRenderOperation.decodePayload.maximumRequestBytes).contains(body.count) else { return false }
-        let i = body.startIndex
-        let header = (UInt64(body.count) << 40) | (UInt64(body[i]) << 32) | (UInt64(body[i+1]) << 24) | (UInt64(body[i+2]) << 16) | (UInt64(body[i+3]) << 8) | UInt64(body[i+4])
-        var unused: UInt8 = 0
-        return telegram_widget_payload_header(header, [UInt8](), 0, &unused, 0) == TELEGRAM_RUST_DONE
-    }
-
-    static func decodePayloadReply(_ body: Data) -> WidgetRenderReply? {
-        guard body.count <= WidgetRenderOperation.decodePayload.maximumReplyBytes else { return nil }
-        return IsolatedReader.read(body) { reader in
-            let html = try reader.string(maximum: WidgetRenderLimits.maxPayloadBytes)
-            try reader.check(!html.isEmpty)
-            return .payload(html)
+        guard body.count <= operation.maximumRequestBytes else { return nil }
+        switch operation {
+        case .decodePayload:
+            guard Self.validatesPayload(body), let payload = WidgetRustRule.slice(body, 5, body.count - 5) else { return nil }
+            self = .decodePayload(payload: payload, gzipOnly: body[body.startIndex] != 0)
+        case .input:
+            guard let out = WidgetRustRule.call(.decodeInput, Array(body), 66) else { return nil }
+            var r = TelegramRustReader(out)
+            guard let tag = r.u8(), let kind = WidgetRemoteInput.Kind(wireTag: tag), let precise = r.u8(), precise <= 1,
+                  let x = r.f64(), let y = r.f64(), let clicks = r.i64(), let modsRaw = r.u64(),
+                  let dx = r.f64(), let dy = r.f64(), let phRaw = r.u64(), let momRaw = r.u64(),
+                  r.offset == out.count,
+                  let mods = UInt(exactly: modsRaw), let ph = UInt(exactly: phRaw), let mom = UInt(exactly: momRaw) else { return nil }
+            self = .input(WidgetRemoteInput(kind: kind, x: x, y: y, clickCount: clicks, modifiers: mods, deltaX: dx, deltaY: dy, precise: precise != 0, phase: ph, momentumPhase: mom))
         }
     }
 
+    static func validatesPayload(_ body: Data) -> Bool {
+        guard (5 ... WidgetRenderOperation.decodePayload.maximumRequestBytes).contains(body.count) else { return false }
+        let i = body.startIndex
+        return WidgetRustRule.check(.payloadHeader, WidgetRustRule.words([UInt64(body.count)]) + [body[i], body[i + 1], body[i + 2], body[i + 3], body[i + 4]])
+    }
+
+    static func decodePayloadReply(_ body: Data) -> WidgetRenderReply? {
+        guard (5 ... WidgetRenderOperation.decodePayload.maximumReplyBytes).contains(body.count) else { return nil }
+        let i = body.startIndex
+        guard WidgetRustRule.check(.validateReplyPage, WidgetRustRule.words([UInt64(body.count)]) + [body[i], body[i + 1], body[i + 2], body[i + 3]]),
+              let html = WidgetRustRule.text(body, 4, body.count - 4) else { return nil }
+        return .payload(html)
+    }
+
     public func decodeReply(_ body: Data) -> WidgetRenderReply? {
-        guard isValid, operation == .decodePayload else { return nil }
-        return Self.decodePayloadReply(body)
+        isValid && operation == .decodePayload ? Self.decodePayloadReply(body) : nil
     }
 }
 
 public enum WidgetRenderWire {
     public static func encodeInput(_ input: WidgetRemoteInput) -> Data? { WidgetRenderRequest.input(input).encode()?.body }
-
     public static func decodeInput(_ data: Data) -> WidgetRemoteInput? {
         guard case let .input(input)? = WidgetRenderRequest(.input, body: data) else { return nil }
         return input
@@ -152,37 +104,23 @@ public enum WidgetRenderWire {
 }
 
 public struct WidgetClientFrames: Equatable {
-    private struct SlotBuffer: Equatable {
-        let pixelWidth: Int
-        let pixelHeight: Int
-    }
-
-    private var slots: [Int: SlotBuffer] = [:]
+    private var state = WidgetRustRule.words(Array(repeating: 0, count: 9))
     public private(set) var lastFrameNumber = 0
 
     public init() {}
-
-    public mutating func resetSlots() {
-        slots.removeAll()
-    }
+    public mutating func resetSlots() { _ = WidgetRustRule.step(.clientFramesReset, &state) }
 
     @discardableResult
     public mutating func registerSlot(_ slot: Int, pixelWidth: Int, pixelHeight: Int, bytesPerRow: Int, allocationBytes: Int) -> Bool {
-        guard WidgetRenderLimits.accepts(slot: slot),
-              WidgetSurfaceLayout.acceptable(width: pixelWidth, height: pixelHeight, stride: bytesPerRow, allocation: allocationBytes) else {
-            return false
-        }
-        slots[slot] = SlotBuffer(pixelWidth: pixelWidth, pixelHeight: pixelHeight)
-        return true
+        WidgetRustRule.step(.clientFramesRegister, &state, [WidgetRustRule.u(slot), WidgetRustRule.u(pixelWidth), WidgetRustRule.u(pixelHeight), WidgetRustRule.u(bytesPerRow), WidgetRustRule.u(allocationBytes)])
     }
 
     public mutating func acceptFrame(number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) -> WidgetFrameGeometry? {
-        guard number > lastFrameNumber, sizes >= 0, width <= WidgetRenderLimits.maxWidth,
-              let owned = slots[slot],
-              let geometry = WidgetFrameGeometry(width: width, height: height, top: top, pixelWidth: owned.pixelWidth, pixelHeight: owned.pixelHeight) else {
-            return nil
-        }
-        lastFrameNumber = number
+        guard let out = WidgetRustRule.call(.clientFramesAccept, state + WidgetRustRule.words([WidgetRustRule.u(number), WidgetRustRule.u(slot), width.bitPattern, height.bitPattern, top.bitPattern, WidgetRustRule.u(sizes)]), 128) else { return nil }
+        var r = TelegramRustReader(out); r.offset = 64
+        guard let last = r.i64(), let geometry = WidgetFrameGeometry(from: &r), r.offset == out.count else { return nil }
+        state = Array(out.prefix(72))
+        lastFrameNumber = last
         return geometry
     }
 }

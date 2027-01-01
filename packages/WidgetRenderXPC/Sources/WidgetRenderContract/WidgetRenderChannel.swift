@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public protocol WidgetRenderServiceXPC: AnyObject {
     func open(theme: String, width: Double, scale: Double, settings: Data, reply: @escaping (String?) -> Void)
@@ -31,10 +32,19 @@ public protocol WidgetRenderClientXPC: AnyObject {
 public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
     fileprivate enum Kind: UInt16 {
         case open = 1, prewarm, load, send, setTheme, setVisible, setSize, setViewport, update, input, ask, shown, destroy
+        var replyBytes: Int {
+            switch self {
+            case .open, .setSize: return 24
+            case .prewarm, .setViewport: return 16
+            case .shown: return 8
+            case .send, .setTheme, .update, .input: return 4
+            case .setVisible: return 1
+            case .load, .ask, .destroy: return 0
+            }
+        }
     }
 
     private let channel: IsolatedChannel
-
     public init(_ channel: IsolatedChannel) { self.channel = channel }
 
     private func post(_ kind: Kind, capacity: Int = 0, _ write: (inout IsolatedWriter) -> Void = { _ in }) {
@@ -45,7 +55,13 @@ public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
         let body = IsolatedWriter.write { $0.put(theme); $0.put(width); $0.put(scale); $0.put(settings) }
         channel.call(Kind.open.rawValue, body) { answer in
             guard let answer else { return }
-            reply(IsolatedReader.read(answer) { try $0.optional { try $0.string(maximum: 4096) } } ?? "the widget render service sent an unreadable answer")
+            let unreadable = "the widget render service sent an unreadable answer"
+            guard let out = WidgetRustRule.call(.decodeOpenReply, WidgetRustRule.words([UInt64(answer.count)]) + answer.prefix(5), 5) else { return reply(unreadable) }
+            var r = TelegramRustReader(out)
+            guard let hasError = r.u8(), hasError <= 1, let len = r.count(), r.offset == out.count else { return reply(unreadable) }
+            if hasError == 0 { return reply(nil) }
+            guard let text = WidgetRustRule.text(answer, 5, len) else { return reply(unreadable) }
+            reply(text)
         }
     }
 
@@ -66,137 +82,140 @@ public final class WidgetRenderServiceChannel: WidgetRenderServiceXPC {
 public final class WidgetRenderClientChannel: WidgetRenderClientXPC {
     fileprivate enum Kind: UInt16 {
         case preparedMessage = 1, diag, reset, surface, frame, state, surfaces, menu
+        var replyBytes: Int {
+            switch self {
+            case .frame: return 44
+            case .preparedMessage: return 12
+            case .diag: return 8
+            case .surface, .state, .surfaces: return 4
+            case .reset, .menu: return 0
+            }
+        }
     }
 
     private weak var channel: IsolatedChannel?
-
     public init(_ channel: IsolatedChannel) { self.channel = channel }
 
     private func post(_ kind: Kind, capacity: Int = 0, attachments: IsolatedAttachments = IsolatedAttachments(), _ write: (inout IsolatedWriter) -> Void = { _ in }) {
         channel?.send(kind.rawValue, IsolatedWriter.write(capacity: capacity, write), attachments: attachments)
     }
 
-    public func preparedMessage(_ payload: Data, sourceBytes: Int) {
-        post(.preparedMessage, capacity: 12 + payload.count) { $0.put(Int64(sourceBytes)); $0.put(payload) }
-    }
-
+    public func preparedMessage(_ payload: Data, sourceBytes: Int) { post(.preparedMessage, capacity: 12 + payload.count) { $0.put(Int64(sourceBytes)); $0.put(payload) } }
     public func diag(_ kind: String, detail: String) { post(.diag) { $0.put(kind); $0.put(detail) } }
     public func reset() { post(.reset) }
     public func surface(_ slot: Int, surface: PlatformFrameSurface) { post(.surface, attachments: IsolatedAttachments(surfaces: [surface])) { $0.put(Int32(slot)) } }
-
-    public func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) {
-        post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) }
-    }
-
+    public func frame(_ number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) { post(.frame) { $0.put(Int64(number)); $0.put(Int32(slot)); $0.put(width); $0.put(height); $0.put(top); $0.put(Int64(sizes)) } }
     public func state(_ data: Data) { post(.state) { $0.put(data) } }
     public func surfaces(_ data: Data) { post(.surfaces) { $0.put(data) } }
 
     public func menu(_ data: Data, reply: @escaping (Int) -> Void) {
         guard let channel else { return reply(-1) }
         channel.call(Kind.menu.rawValue, data) { answer in
-            reply(answer.flatMap { IsolatedReader.read($0) { Int(try $0.integer(Int32.self)) } } ?? -1)
+            guard let answer, answer.count == 4, let out = WidgetRustRule.call(.decodeMenuReply, Array(answer), 4) else { return reply(-1) }
+            var r = TelegramRustReader(out)
+            guard let choice = r.i32(), r.offset == out.count else { return reply(-1) }
+            reply(choice)
         }
     }
 }
 
 public enum WidgetRenderChannel {
+    private static func header(_ message: IsolatedChannel.Message, frameSurface: Bool? = nil, prefix: Int, splitTail: Int = 0) -> [UInt8] {
+        let body = message.body
+        var input: [UInt8] = []
+        input.reserveCapacity(20 + max(prefix, splitTail + 4))
+        input.append(littleEndian: message.kind); input.append(message.reply != nil ? 1 : 0)
+        input.append(littleEndian: UInt32(message.attachments.files.count)); input.append(littleEndian: UInt32(message.attachments.surfaces.count))
+        if let frameSurface { input.append(frameSurface ? 1 : 0) }
+        input.append(littleEndian: UInt64(body.count))
+        if splitTail > 0 {
+            guard body.count >= 4 + splitTail else { return input }
+            let i = body.startIndex
+            let len = (Int(body[i]) << 24) | (Int(body[i + 1]) << 16) | (Int(body[i + 2]) << 8) | Int(body[i + 3])
+            if len <= body.count - 4 - splitTail {
+                input.append(contentsOf: body[i ..< i + 4]); input.append(contentsOf: body[i + 4 + len ..< i + 4 + len + splitTail])
+            }
+        } else if prefix > 0 { input.append(contentsOf: body.prefix(prefix)) }
+        return input
+    }
+
     public static func receive(_ message: IsolatedChannel.Message, for service: WidgetRenderServiceXPC) -> Bool {
-        guard message.attachments.isEmpty, let kind = WidgetRenderServiceChannel.Kind(rawValue: message.kind) else { return false }
-        if let reply = message.reply {
-            switch kind {
-            case .open:
-                guard let options = IsolatedReader.read(message.body, { reader in
-                    (theme: try reader.text(), width: try reader.number(), scale: try reader.number(), settings: try reader.payload())
-                }) else { return false }
-                service.open(theme: options.theme, width: options.width, scale: options.scale, settings: options.settings) { error in
-                    reply(IsolatedWriter.write { $0.put(error) { $0.put($1) } })
-                }
-            case .ask: service.ask(message.body, reply: reply)
-            default: return false
-            }
-            return true
+        guard let kind = WidgetRenderServiceChannel.Kind(rawValue: message.kind) else { return false }
+        let input = header(message, prefix: kind == .open ? 0 : kind.replyBytes, splitTail: kind == .open ? 20 : 0)
+        guard let out = WidgetRustRule.call(.decodeServiceChannel, input, kind.replyBytes) else { return false }
+        var r = TelegramRustReader(out); let body = message.body
+        switch kind {
+        case .open:
+            guard let reply = message.reply, let t = r.count(), let s = r.count(), let w = r.f64(), let sc = r.f64(), r.offset == out.count,
+                  let theme = WidgetRustRule.text(body, 4, t), let settings = WidgetRustRule.slice(body, 24 + t, s) else { return false }
+            service.open(theme: theme, width: w, scale: sc, settings: settings) { err in reply(IsolatedWriter.write { $0.put(err) { $0.put($1) } }) }
+        case .prewarm:
+            guard let w = r.f64(), let sc = r.f64(), r.offset == out.count else { return false }
+            service.prewarm(width: w, scale: sc)
+        case .load: service.load()
+        case .send:
+            guard let n = r.count(), r.offset == out.count, let json = WidgetRustRule.text(body, 4, n) else { return false }
+            service.send(json)
+        case .setTheme:
+            guard let n = r.count(), r.offset == out.count, let theme = WidgetRustRule.text(body, 4, n) else { return false }
+            service.setTheme(theme)
+        case .setVisible:
+            guard let v = r.u8(), v <= 1, r.offset == out.count else { return false }
+            service.setVisible(v != 0)
+        case .setSize:
+            guard let w = r.f64(), let h = r.f64(), let sc = r.f64(), r.offset == out.count else { return false }
+            service.setSize(width: w, height: h, scale: sc)
+        case .setViewport:
+            guard let top = r.f64(), let h = r.f64(), r.offset == out.count else { return false }
+            service.setViewport(top: top, height: h)
+        case .update:
+            guard let n = r.count(), r.offset == out.count, let settings = WidgetRustRule.slice(body, 4, n) else { return false }
+            service.update(settings: settings)
+        case .input:
+            guard let n = r.count(), r.offset == out.count, let event = WidgetRustRule.slice(body, 4, n) else { return false }
+            service.input(event)
+        case .ask:
+            guard let reply = message.reply else { return false }
+            service.ask(body, reply: reply)
+        case .shown:
+            guard let frame = r.i64(), r.offset == out.count else { return false }
+            service.shown(frame: frame)
+        case .destroy: service.destroy()
         }
-        return perform(message.body) { reader in
-            switch kind {
-            case .prewarm:
-                let (width, scale) = (try reader.number(), try reader.number())
-                return { service.prewarm(width: width, scale: scale) }
-            case .load: return service.load
-            case .send:
-                let json = try reader.text()
-                return { service.send(json) }
-            case .setTheme:
-                let theme = try reader.text()
-                return { service.setTheme(theme) }
-            case .setVisible:
-                let visible = try reader.bool()
-                return { service.setVisible(visible) }
-            case .setSize:
-                let (width, height, scale) = (try reader.number(), try reader.number(), try reader.number())
-                return { service.setSize(width: width, height: height, scale: scale) }
-            case .setViewport:
-                let (top, height) = (try reader.number(), try reader.number())
-                return { service.setViewport(top: top, height: height) }
-            case .update:
-                let settings = try reader.payload()
-                return { service.update(settings: settings) }
-            case .input:
-                let event = try reader.payload()
-                return { service.input(event) }
-            case .shown:
-                let frame = Int(try reader.integer(Int64.self))
-                return { service.shown(frame: frame) }
-            case .destroy: return service.destroy
-            case .open, .ask: throw IsolatedFailureCode.malformedInput
-            }
-        }
+        return true
     }
 
     public static func receive(_ message: IsolatedChannel.Message, for client: WidgetRenderClientXPC) -> Bool {
-        guard let kind = WidgetRenderClientChannel.Kind(rawValue: message.kind), message.attachments.files.isEmpty, message.attachments.surfaces.count == (kind == .surface ? 1 : 0) else { return false }
-        if let reply = message.reply {
-            guard kind == .menu else { return false }
-            client.menu(message.body) { choice in reply(IsolatedWriter.write { $0.put(Int32(truncatingIfNeeded: choice)) }) }
-            return true
+        guard let kind = WidgetRenderClientChannel.Kind(rawValue: message.kind) else { return false }
+        let surface = message.attachments.surfaces.first as? PlatformFrameSurface
+        let input = header(message, frameSurface: surface != nil, prefix: kind == .diag ? 0 : kind.replyBytes, splitTail: kind == .diag ? 4 : 0)
+        guard let out = WidgetRustRule.call(.decodeClientChannel, input, kind.replyBytes) else { return false }
+        var r = TelegramRustReader(out); let body = message.body
+        switch kind {
+        case .preparedMessage:
+            guard let src = r.i64(), let n = r.count(), r.offset == out.count, let payload = WidgetRustRule.slice(body, 12, n) else { return false }
+            client.preparedMessage(payload, sourceBytes: src)
+        case .diag:
+            guard let a = r.count(), let b = r.count(), r.offset == out.count,
+                  let name = WidgetRustRule.text(body, 4, a), let detail = WidgetRustRule.text(body, 8 + a, b) else { return false }
+            client.diag(name, detail: detail)
+        case .reset: client.reset()
+        case .surface:
+            guard let surface, let slot = r.i32(), r.offset == out.count else { return false }
+            client.surface(slot, surface: surface)
+        case .frame:
+            guard let n = r.i64(), let slot = r.i32(), let w = r.f64(), let h = r.f64(), let top = r.f64(), let sizes = r.i64(), r.offset == out.count else { return false }
+            client.frame(n, slot: slot, width: w, height: h, top: top, sizes: sizes)
+        case .state:
+            guard let n = r.count(), r.offset == out.count, let state = WidgetRustRule.slice(body, 4, n) else { return false }
+            client.state(state)
+        case .surfaces:
+            guard let n = r.count(), r.offset == out.count, let surfaces = WidgetRustRule.slice(body, 4, n) else { return false }
+            client.surfaces(surfaces)
+        case .menu:
+            guard let reply = message.reply else { return false }
+            client.menu(body) { choice in reply(IsolatedWriter.write { $0.put(Int32(truncatingIfNeeded: choice)) }) }
         }
-        return perform(message.body) { reader in
-            switch kind {
-            case .preparedMessage:
-                let (sourceBytes, payload) = (Int(try reader.integer(Int64.self)), try reader.payload())
-                return { client.preparedMessage(payload, sourceBytes: sourceBytes) }
-            case .diag:
-                let (kind, detail) = (try reader.text(), try reader.text())
-                return { client.diag(kind, detail: detail) }
-            case .reset: return client.reset
-            case .surface:
-                let slot = Int(try reader.integer(Int32.self))
-                guard let surface = message.attachments.surfaces[0] as? PlatformFrameSurface else { throw IsolatedFailureCode.malformedInput }
-                return { client.surface(slot, surface: surface) }
-            case .frame:
-                let (number, slot) = (Int(try reader.integer(Int64.self)), Int(try reader.integer(Int32.self)))
-                let (width, height, top) = (try reader.number(), try reader.number(), try reader.number())
-                let sizes = Int(try reader.integer(Int64.self))
-                return { client.frame(number, slot: slot, width: width, height: height, top: top, sizes: sizes) }
-            case .state:
-                let state = try reader.payload()
-                return { client.state(state) }
-            case .surfaces:
-                let surfaces = try reader.payload()
-                return { client.surfaces(surfaces) }
-            case .menu: throw IsolatedFailureCode.malformedInput
-            }
-        }
-    }
-
-    private static func perform(_ body: Data, _ read: (inout IsolatedReader) throws -> () -> Void) -> Bool {
-        guard let action = IsolatedReader.read(body, read) else { return false }
-        action()
         return true
     }
-}
-
-private extension IsolatedReader {
-    mutating func text() throws -> String { try string(maximum: WidgetServiceHelper.maximumMessageBytes) }
-    mutating func payload() throws -> Data { try bytes(maximum: WidgetServiceHelper.maximumMessageBytes) }
-    mutating func number() throws -> Double { Double(bitPattern: try integer()) }
 }

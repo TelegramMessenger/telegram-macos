@@ -326,7 +326,6 @@ loom_bridge::border! {
     fill telegram_compact_stream_prefix = compact_stream::map;
     fill telegram_storage_rows_order = storage_order::map;
     fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
-    fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
     fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_caption_wire_encode_samples = caption_wire::encode_samples;
     fill telegram_caption_wire_decode_samples = caption_wire::decode_samples;
