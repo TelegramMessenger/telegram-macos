@@ -9,6 +9,7 @@ use super::tree::Tree;
 use super::words::{Kind, Name};
 use crate::scan::trimmed;
 use path_raster::Point;
+use std::collections::HashSet;
 
 const MOST_LAYER: f64 = 6_291_456.0;
 const MOST_SIDE: f64 = 8192.0;
@@ -261,6 +262,9 @@ impl<'a> Painter<'a> {
                     if !self.canvas.budget.allows(tree.children(index).count()) {
                         return Some(None);
                     }
+                    if *self.image_only.entry(index).or_insert_with(|| reads_only_images(tree, index)) {
+                        return Some(None);
+                    }
                     let mut recipe = Recipe::new(units(is_box, bounds), Some(region), space);
                     let mut base = self.inherited(index);
                     self.read(index, &mut base);
@@ -294,6 +298,25 @@ impl<'a> Painter<'a> {
         }
         Some(Some(plans))
     }
+}
+
+fn reads_only_images(tree: &Tree, filter: usize) -> bool {
+    let mut images = HashSet::new();
+    let mut is_joined = false;
+    for child in tree.children(filter) {
+        match tree.elements()[child].kind {
+            Kind::EffectImage => images.extend(tree.attribute(child, Name::Result)),
+            Kind::Blend | Kind::Composite => {
+                let loaded = |name| tree.attribute(child, name).is_some_and(|input| images.contains(input));
+                if !loaded(Name::In) || !loaded(Name::In2) {
+                    return false;
+                }
+                is_joined = true;
+            }
+            _ => return false,
+        }
+    }
+    is_joined
 }
 
 fn scaled([x, y]: Point, origin: Point) -> Affine {
