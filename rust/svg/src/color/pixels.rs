@@ -64,6 +64,12 @@ pub fn lay(below: &mut [[u8; 4]], above: &[[u8; 4]], opacity: f32, veil: Option<
     }
 }
 
+pub fn add(below: &mut [[u8; 4]], above: &[[u8; 4]]) {
+    for (pixel, above) in below.iter_mut().zip(above) {
+        *pixel = std::array::from_fn(|lane| pixel[lane].saturating_add(above[lane]));
+    }
+}
+
 fn lay_by(below: &mut [[u8; 4]], above: &[[u8; 4]], covers: impl Iterator<Item = f32>, blend: Blend) {
     for ((pixel, above), cover) in below.iter_mut().zip(above).zip(covers) {
         if above[3] == 0 || cover <= 0.0 {

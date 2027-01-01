@@ -26,6 +26,7 @@ use crate::memory::{Error, Memory};
 use crate::number::{Reach, pixels, starts_number};
 use crate::scan::byte;
 use path_raster::{Bend, Cap, Contours, Join, Line, Lines, Point, Rule, Stroke};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -40,7 +41,7 @@ pub struct Painter<'a> {
     pub(super) path: Vec<usize>,
     pub(super) lines: Lines,
     dashes: Lines,
-    pieces: Contours,
+    pub(super) pieces: Contours,
     pub(super) pixel: f64,
     pub(super) layer: Affine,
     tiles: HashMap<TileKey, Rc<TexturePixels>>,
@@ -621,7 +622,7 @@ impl<'a> Painter<'a> {
         }
     }
 
-    fn cut_window(&mut self, part: &mut Part<'a>) -> bool {
+    pub(super) fn cut_window(&mut self, part: &mut Part<'a>) -> bool {
         let Some(window) = part.spot.window.take() else {
             return true;
         };
@@ -661,7 +662,7 @@ impl<'a> Painter<'a> {
         true
     }
 
-    fn veil(&mut self, rule: Rule, veil: Option<&Sheet>) -> Option<Sheet> {
+    pub(super) fn veil(&mut self, rule: Rule, veil: Option<&Sheet>) -> Option<Sheet> {
         self.canvas.begin();
         self.canvas.paint(&self.pieces, rule, &Shade::solid(tint::WHITE, 1.0), None);
         self.canvas.end_as_veil(true, veil)
@@ -968,7 +969,12 @@ impl<'a> Painter<'a> {
         if !self.canvas.budget.allows(element.cost as usize) {
             return;
         }
-        let attributes = self.tree.attributes(index).iter().map(|it| (it.name, self.tree.text(it.value())));
+        let mut declarations = Cow::Borrowed(self.tree.attributes(index));
+        if self.tree.sets_shapes && matches!(element.kind, Kind::Rect | Kind::Circle | Kind::Ellipse) {
+            let budget = &mut self.canvas.budget;
+            declarations = self.tree.declarations_below(spot.top, index, |cost| budget.allows(cost)).unwrap_or_default();
+        }
+        let attributes = declarations.iter().map(|it| (it.name, self.tree.text(it.value())));
         if trace(element.kind, attributes, spot.view, spot.look.font_size, records_joints, &mut self.outline).is_err() {
             self.outline.restart(Memory::of(0));
             self.canvas.budget.refuse();
