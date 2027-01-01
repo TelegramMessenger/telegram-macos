@@ -55,9 +55,10 @@ final class RevealTests: WindowTestCase {
         let view = try makeView(cards())
         XCTAssertTrue(view.reveal(id: "r20", animated: false, flash: false))
         let scroll = try XCTUnwrap(view.firstScroll()), page = try revealPage(view)
-        let frame = try XCTUnwrap(page.revealLocation("r20")).frame
+        var place = try XCTUnwrap(view.runtime.pageSession?.handle?.observe([.string("revealLocation"), .string("r20"), .null]))
+        let frame = try XCTUnwrap(place.rect())
         XCTAssertEqual(frame.height, 41, "the row and the divider under it, as TableView's row rect")
-        XCTAssertEqual(frame.y, (300 - 41) / 2, accuracy: 1)
+        XCTAssertEqual(frame.minY, (300 - 41) / 2, accuracy: 1)
         XCTAssertGreaterThan(scroll.scrollOffset.y, 0)
         XCTAssertFalse(page.scrollingToRow)
     }

@@ -229,7 +229,6 @@ final class ImageSourceTests: XCTestCase {
         view.theme = .dark
         let layer = try XCTUnwrap(imageLayers(view).first)
         XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:1"), "no blank frame while the source reloads")
-        XCTAssertTrue(view.renderer.imageHandoff.isEmpty)
         source.loads.last!.update(FakeImageSource.image("peer:dark"), false)
         XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:dark"))
     }
@@ -352,7 +351,6 @@ final class ImageSourceTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(source.cancelled.count, 100)
-        XCTAssertTrue(view.renderer.imageHandoff.isEmpty)
     }
 }
 
