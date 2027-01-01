@@ -188,6 +188,7 @@ impl Typesetter<'_> {
             Content::Overline(list) => self.overline(list, line),
             Content::Underline(list) => self.underline(list, line),
             Content::Boxed(list) => self.boxed(list, line),
+            Content::Rule { width, height, raise } => self.bar([width, height, raise], atom.scaled_size),
             Content::Accent { mark, list } => self.accent(index, mark, list, line),
             Content::Brace { list, is_above } => self.brace(list, is_above, line),
             Content::Phantom { list, has_width, has_height } => self.phantom(list, has_width, has_height, line),

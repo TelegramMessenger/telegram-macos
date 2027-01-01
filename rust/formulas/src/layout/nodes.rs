@@ -31,6 +31,7 @@ pub(super) enum Part {
     Limits { nucleus: Id, upper: Option<Id>, lower: Option<Id>, shift_and_gaps: Values<3> },
     Ruled { inner: Id, shift_thickness: Values<2> },
     Boxed { inner: Id, padding_thickness: Values<2> },
+    Bar { middle_thickness: Values<2> },
     Accented { inner: Id, mark: Id },
     Rule { thickness: Values<1> },
     Crossed { inner: Id, rises: bool, falls: bool, thickness: Values<1> },

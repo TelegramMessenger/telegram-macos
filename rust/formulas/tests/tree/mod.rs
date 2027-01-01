@@ -133,6 +133,7 @@ fn atom(bytes: &mut Vec<u8>, formula: &Formula, atom: &Atom) {
             bytes.push(b'M');
             boundary(bytes, delimiter);
         }
+        Content::Rule { width, height, raise } => write!(bytes, "R{width} {height} {raise}").unwrap(),
         Content::Space(space) => write!(bytes, "S{}", i32::from(space) * 10).unwrap(),
         Content::Style(style) => write!(bytes, "Y{}", style as u8).unwrap(),
         Content::Table(id) => table(bytes, formula, formula.table(id)),

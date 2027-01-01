@@ -101,6 +101,11 @@ impl Typesetter<'_> {
                 let (from, to) = (origin.moved(at, 0.0, 0.0), origin.moved(at, width, 0.0));
                 drawing.shapes.push(Shape::Line { from, to, thickness, has_round_ends: false });
             }
+            Part::Bar { middle_thickness } => {
+                let [middle, thickness] = nodes.kept(middle_thickness);
+                let (from, to) = (origin.moved(at, 0.0, middle), origin.moved(at, width, middle));
+                drawing.shapes.push(Shape::Line { from, to, thickness, has_round_ends: false });
+            }
             Part::Crossed { inner, rises, falls, thickness } => {
                 let [thickness] = nodes.kept(thickness);
                 self.draw_node(inner, origin, at, drawing);
