@@ -700,3 +700,15 @@ fn clips_whose_names_are_canonically_equal_are_refused() {
     payload.animations[1].name = "e".to_owned();
     assert_eq!(telegram_models::validate(&payload, &Limits::STANDARD), Ok(()));
 }
+
+#[test]
+fn obj_dissolve_makes_a_material_clear() {
+    let library = b"newmtl glass\nKd 1 1 1\nd 0.25\nnewmtl wall\nKd 1 1 1\n";
+    let text = format!("mtllib a.mtl\n{SQUARE}usemtl glass\nf 1 2 3\nusemtl wall\nf 1 3 4\n");
+    let resources = files(|path| (path == "a.mtl").then(|| library.to_vec()));
+    let payload = read(text.as_bytes(), "obj", Limits::STANDARD, &resources).expect("model");
+    let alphas: Vec<f32> = payload.materials.iter().map(|material| material.color[3]).collect();
+    assert_eq!(alphas, [0.25, 1.0]);
+    let shown = telegram_models::viewer::shown(&payload.encode(), ViewerLimits::STANDARD).expect("shown");
+    assert!(shown.is_clear);
+}

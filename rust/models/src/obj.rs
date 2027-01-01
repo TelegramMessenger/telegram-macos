@@ -24,13 +24,14 @@ const LIBRARY: u64 = key(b"mtllib");
 
 struct Definition {
     color: [f32; 3],
+    opacity: f32,
     texture: Option<String>,
     roughness: f32,
 }
 
 impl Definition {
     fn new() -> Definition {
-        Definition { color: [1.0; 3], texture: None, roughness: 0.9 }
+        Definition { color: [1.0; 3], opacity: 1.0, texture: None, roughness: 0.9 }
     }
 }
 
@@ -227,6 +228,11 @@ fn definitions(bytes: &[u8], limit: usize, into: &mut HashMap<String, Definition
                     definition.color = [color::clamped(red), color::clamped(green), color::clamped(blue)];
                 }
             }
+            b"d" => {
+                if let Some(value) = words.float_in(end) {
+                    definition.opacity = color::clamped(value);
+                }
+            }
             b"map_Kd" => {
                 let mut path = None;
                 while let Some(word) = words.word() {
@@ -399,7 +405,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
                     }
                     let rgb = if texture >= 0 { [1.0; 3] } else { color::from_gamma24(definition.color) };
                     Ok(Material {
-                        color: [rgb[0], rgb[1], rgb[2], 1.0],
+                        color: [rgb[0], rgb[1], rgb[2], definition.opacity],
                         metalness: 0.0,
                         roughness: definition.roughness,
                         texture,
