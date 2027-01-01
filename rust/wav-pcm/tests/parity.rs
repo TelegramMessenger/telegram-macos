@@ -138,6 +138,24 @@ fn piped_wave_uses_the_remaining_frames_only_for_paired_unknown_sizes() {
 }
 
 #[test]
+fn lame_stdout_uses_paired_sizes_for_unknown_length_pcm() {
+    let limits = telegram_wav_pcm::Limits::PLUGIN;
+    let mut file = wav(1, &[42, 214, 438, 663]);
+    let expected = decode_wav(&file, "wav", limits).unwrap();
+    file[4..8].copy_from_slice(&0x8000_0023u32.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits), Err(Failure::Malformed));
+    file[40..44].copy_from_slice(&0x7fff_ffffu32.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits).unwrap(), expected);
+    let short = telegram_wav_pcm::Limits { max_payload_bytes: 28, ..limits };
+    assert_eq!(decode_wav(&file, "wav", short), Err(Failure::TooLong));
+    file[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits), Err(Failure::Malformed));
+    file[4..8].copy_from_slice(&0x8000_0023u32.to_le_bytes());
+    file.pop();
+    assert_eq!(decode_wav(&file, "wav", limits), Err(Failure::Malformed));
+}
+
+#[test]
 fn an_odd_number_of_frames_keeps_the_planes_separate() {
     let data = [i16::MIN, 17, -10, 32767, 55, -78];
     for channels in [1, 2] {
