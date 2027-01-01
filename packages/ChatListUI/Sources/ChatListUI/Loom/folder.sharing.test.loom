@@ -13,6 +13,13 @@ test "a joined folder keeps the spinner, closes and shows the folder" {
     expectCall("ui.publish", args: [["navigate", 10]], count: 1)
 }
 
+test "a wide twelve-character folder name stays above the underline" {
+    set(folder: [...folder, "name": "世界各地旅行摄影交流群组"], selected: ["1", "2"])
+    expect(element("folder-name").frame.height > 0)
+    expect(element("folder-name").frame.height <= 24)
+    expect(element("folder-name").frame.x + element("folder-name").frame.width <= element("badge").frame.x)
+}
+
 test "the folder name keeps its custom emoji as spans" {
     set(folder: ["mode": "join", "name": "A😀 Work🙂", "nameEmoji": [["offset": 1, "length": 2, "emoji": "11"], ["offset": 8, "length": 2, "emoji": "22"]], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
     expect(count(folderNameSpans()) == 4)

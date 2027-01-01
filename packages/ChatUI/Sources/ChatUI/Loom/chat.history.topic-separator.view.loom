@@ -6,7 +6,8 @@ component TopicSeparatorContent(row) {
     ZStack(alignment: .topLeading) {
         TopicPill(row: row, frame: f.background, style: f.style)
         ServiceLayer(l: ["t": "topicIcon", "x": f.icon[0], "y": f.icon[1], "w": f.icon[2], "h": f.icon[3], "s": row.icon])
-        ServiceText(spans: row.spans, x: f.text[0], y: f.text[1]).accessibility(role: "none")
+        ServiceText(spans: row.spans, x: f.text[0], y: f.text[1])
+            .lineLimit(1).frame(maxWidth: row.text.w).accessibility(role: "none").id("topic-title-" + row.id)
         TopicChevron(frame: f.chevron, ink: row.chevronColor, image: row.chevronImage)
         if row.enabled {
             HitArea(width: row.w, height: row.h).accessibility(row.title, role: "button")

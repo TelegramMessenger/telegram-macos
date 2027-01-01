@@ -15,6 +15,13 @@ test "the question before a link is deleted has a delete button" {
     expectCall("ui.confirm", args: ["removeConfirmed", nil, "Are you sure you want to delete this link?", "Delete", true])
 }
 
+test "a 32-character link name keeps the click count inside the page" {
+    set(links: ["ready": true, "limit": 5, "items": [
+        ["link": "a", "name": "WORLDWIDE WHOLESALE WAREHOUSE NY", "text": "", "entities": [], "clicks": 1234567]
+    ]])
+    expect(element("clicks:a").frame.x + element("clicks:a").frame.width <= 400)
+}
+
 test "clicks are counted with a separator" {
     set(links: ["ready": true, "limit": 5, "items": [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 1234]]])
     expect(element("clicks:a").text == formatNumber(1234) + " clicks")
