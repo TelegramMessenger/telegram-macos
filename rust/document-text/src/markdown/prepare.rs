@@ -454,7 +454,8 @@ impl Formulas {
                 None
             } else if byte == b'$' {
                 is_kept &= address.is_some();
-                let found = if is_kept { None } else { find_dollars(text, next) };
+                let double = address.is_none().then(|| find_double_dollars(text, next)).flatten();
+                let found = if is_kept { None } else { double.or_else(|| find_dollars(text, next)) };
                 is_kept |= address.is_some()
                     && matches!(text[..index].last(), Some(b'?' | b'&' | b'/' | b'='))
                     && !found.as_ref().is_some_and(|&(_, end)| ends_address(&text[end..]));
@@ -543,6 +544,14 @@ fn find_dollars(text: &[u8], start: usize) -> Option<(Range<usize>, usize)> {
     let close = find_unescaped(text, start, b"$")?;
     let is_price = is_digit(text, start) && is_digit(text, close + 1);
     (!is_price && !is_space_before(text, close)).then_some((start..close, close + 1))
+}
+
+fn find_double_dollars(text: &[u8], second: usize) -> Option<(Range<usize>, usize)> {
+    if !is_mark(text, second, b"$") {
+        return None;
+    }
+    let (body, end) = find_dollars(text, second + 1)?;
+    is_mark(text, end, b"$").then_some((body, end + 1))
 }
 
 fn find_closer(text: &[u8], lines: &Lines, start: usize, mark: &[u8], longest: usize) -> Closer {
