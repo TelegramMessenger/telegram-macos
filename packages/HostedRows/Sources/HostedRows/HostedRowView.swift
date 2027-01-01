@@ -1,6 +1,7 @@
 import InputDataUI
 import PlatformServices; import FoundationUtils; import TelegramTheme
-import LoomUI
+import Foundation
+import LoomApp
 import SwiftSignalKit
 
 public final class HostedRowView {

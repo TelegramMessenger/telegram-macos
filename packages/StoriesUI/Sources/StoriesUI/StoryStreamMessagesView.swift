@@ -11,8 +11,7 @@ import Strings
 import InputDataUI
 import InputTextView
 import InputView
-import LoomCore
-import LoomUI
+import LoomApp
 
 struct StoryLiveStreamStarConfig {
     let period: Int

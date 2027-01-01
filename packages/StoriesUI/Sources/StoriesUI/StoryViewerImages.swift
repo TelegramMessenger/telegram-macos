@@ -3,9 +3,9 @@ import Colors; import FoundationUtils
 import HiddenChats
 import FeatureNavigation
 import InputDataUI
-import LoomApp; import struct LoomCore.LoomCall
+import Foundation
+import LoomApp
 import LoomTelegramAPI
-import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
