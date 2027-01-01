@@ -63,7 +63,8 @@ enum PeerInfoProfileTextRow {
 
     private static func username<Context: AccountContextProtocol>(_ size: NSSize, _ entry: PeerInfoEntry, _ usernames: [String], arguments: PeerInfoArguments<Context>, share: ((String) -> Void)?) -> TextAndLabelItem {
         let names = Value.list(usernames.map(Value.string))
-        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar), "prefix": .string(arguments.context.meUrlPrefix)])
+        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar),
+                                                           "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0), "prefix": .string(arguments.context.meUrlPrefix)])
         let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
         interactions.processURL = { link in

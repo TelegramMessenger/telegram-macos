@@ -66,4 +66,8 @@ test "Context menus preserve copy first and exclusion of protected or already tr
 test "Sidebar shows a compact public link and keeps the QR action" {
     handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": true, "prefix": "https://t.me/"]])
     expect(result.link == "https://t.me/channel" && result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+    handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": false, "fieldLayout": 1, "prefix": "https://t.me/"]])
+    expect(result.link == "https://t.me/channel" && result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+    handle("username", args: [["usernames": ["person"], "share": false, "sidebar": false, "fieldLayout": 1, "prefix": "https://t.me/"]])
+    expect(result.text == "@person" && !result.copyButton)
 }

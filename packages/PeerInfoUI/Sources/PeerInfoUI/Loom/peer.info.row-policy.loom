@@ -2,7 +2,7 @@ state result = nil
 
 func profileUsername(d) {
     let links = map(d.usernames, name => "@" + name)
-    let publicLink = d.sidebar && d.share
+    let publicLink = (d.sidebar || d.fieldLayout == 1) && d.share
     let primary = publicLink ? replace(d.prefix, "https://", "") + first(d.usernames) : first(links)
     let multiple = count(links) > 1
     return [
