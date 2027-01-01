@@ -55,7 +55,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
             return screen
         }
         XCTAssertNil(try fields(".rich([\"entities\": []])").loomView)
-        XCTAssertNotNil(try fields("", id: "settings.network_usage").loomView)
+        XCTAssertNotNil(try fields("", id: "scene.reaction.effect").loomView)
         let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
         XCTAssertNil(screen.loomView)
@@ -83,7 +83,7 @@ final class LoomScreenScrollEndTests: XCTestCase {
     #endif
 
     func testTheAssistantGetsTheTextUnderThePointer() throws {
-        for id in ["test.hovered", "settings.network_usage"] {
+        for id in ["test.hovered", "scene.reaction.effect"] {
             let window = UITestBootstrap.window(300, 200, key: true), source = "VStack(spacing: 0) { Text(\"Plain words\").id(\"plain\").frame(height: 60)\nButton(\"Press me\") {}.id(\"press\").frame(height: 60)\nSpacer() }.fillWidth().fillHeight()"
             let screen = try open(id, source)
             defer { window.close() }
