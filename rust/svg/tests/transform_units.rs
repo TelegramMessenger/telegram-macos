@@ -24,3 +24,12 @@ fn css_angles_turn_an_icon_around_its_origin() {
         }
     }
 }
+
+#[test]
+fn percentage_scales_keep_the_icon_in_view() {
+    let expected = painted("x='8' y='24' width='6' height='9'");
+    for scale in ["scale(.5,1.5)", "scale(50%,150%)", "scaleX(50%) scaleY(150%)"] {
+        let style = format!("transform:translate(4px,6px) {scale}");
+        assert!(transformed(&style) == expected, "{scale}");
+    }
+}

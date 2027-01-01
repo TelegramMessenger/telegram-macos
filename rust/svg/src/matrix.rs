@@ -133,6 +133,7 @@ impl Kind {
             Self::Rotate | Self::SkewX | Self::SkewY if index == 0 => {
                 crate::color::degrees(f64::from(value), unit) as f32
             }
+            Self::Scale | Self::ScaleX | Self::ScaleY if unit == b"%" => value / 100.0,
             _ => value,
         }
     }
