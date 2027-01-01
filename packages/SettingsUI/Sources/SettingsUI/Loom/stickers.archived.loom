@@ -5,7 +5,9 @@ meta swipeBackUsesDistanceThreshold = true
 meta heightState = "viewportHeight"
 
 import stickers
+import time
 import ui
+import "telegram:refusals"
 import "./stickers.shared.loom"
 
 state viewportHeight = 0
@@ -45,8 +47,8 @@ on removeConfirmed() {
     if pack != nil && !(removingIds[target] ?? false) {
         removingIds[target] = true
         try {
-            await stickers.removeArchived("stickers", target)
-            removedIds[target] = true
+            let late = await race(stickers.removeArchived("stickers", target), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) } else { removedIds[target] = true }
         } catch err {
             removedIds[target] = false
             if err != "cancelled" { ui.info(l10n("UnknownError")) }

@@ -75,3 +75,18 @@ test "the remove button of an archived pack says Remove and which pack" {
     expect(element("remove-19").exists && element("remove-27").exists)
     expect(removePackName("Cats") == "Remove, Cats")
 }
+
+test "a pack whose removal gets no answer can be opened and removed again after 30 seconds" {
+    scenario("noAnswer")
+    set(archive: [["id": "19", "shortName": "cats"], ["id": "27"]], removingIds: [:])
+    handle("change", args: ["archive"])
+    handle("removePack", args: ["19"])
+    handle("removeConfirmed")
+    advance(29999)
+    expect(removingIds["19"] == true)
+    advance(1)
+    expect(removingIds["19"] == false && count(data.items) == 2)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("pack-19")
+    expectCall("navigate.url", args: ["https://t.me/addstickers/cats"], count: 1)
+}
