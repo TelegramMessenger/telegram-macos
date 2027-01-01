@@ -43,7 +43,7 @@ on hostResized() {
 on update(v) {
     titleWidth = max(1, pw - 10)
     measuredFont = fontWidth()
-    m = [...v, "rows": map(v.rows, row => folderMetrics(row))]
+    m = [...v, "rows": map(v.rows, row => folderMetrics(row.all && v.tokens.allChatsUnread != 1 ? [...row, "unread": 0] : row))]
     selectedElementId = selectedFolderElementId()
     if paneTop() != pane {
         pane = paneTop()
@@ -143,7 +143,7 @@ if preview != nil {
         if menuHeight() > 0 {
             SidebarMenuArea(width: pw, height: menuHeight()) {
                 ChatListGlyphButton(label: l10n("Appearance.Skin.Menu"), id: "folders.drawer") {
-                    MenuIcon(variant: .sidebar)
+                    MenuIcon(variant: .sidebar, unread: m.otherUnread ?? false)
                 }.onTap { emit("drawer") }.onMenu { emit("compose") }
             }
         }

@@ -137,14 +137,10 @@ extension ChatTextSpans {
     private func copySelection(_ window: NSRange, fragment: String, linkURL: (Any) -> String?) -> ChatTextCopy? {
         let source = string as NSString
         var input: [UInt8] = []
-        func put32(_ v: Int) {
-            let u = UInt32(v)
-            input.append(UInt8(truncatingIfNeeded: u)); input.append(UInt8(truncatingIfNeeded: u >> 8))
-            input.append(UInt8(truncatingIfNeeded: u >> 16)); input.append(UInt8(truncatingIfNeeded: u >> 24))
-        }
+        func put32(_ value: Int) { input.append(littleEndian: UInt32(value)) }
         func putUTF16(_ s: String) {
             let units = Array(s.utf16); put32(units.count)
-            for u in units { input.append(UInt8(truncatingIfNeeded: u)); input.append(UInt8(truncatingIfNeeded: u >> 8)) }
+            for unit in units { input.append(littleEndian: unit) }
         }
         var urls: [String] = [], urlIds: [String: Int] = [:], mentions: [Int64] = [], mentionIds: [Int64: Int] = [:], langs: [String] = [], langIds: [String: Int] = [:]
         func urlId(_ u: String) -> Int { if let i = urlIds[u] { return i }; let i = urls.count; urls.append(u); urlIds[u] = i; return i }
@@ -190,25 +186,16 @@ extension ChatTextSpans {
         }
         input.reserveCapacity(32 + (source.length + fragment.utf16.count) * 2 + encoded.count * 13)
         putUTF16(string); put32(window.location); putUTF16(fragment)
-        put32(urls.count); for u in urls { put32(u.utf8.count); input.append(contentsOf: u.utf8) }
+        put32(urls.count); for url in urls { input.append(counted: url.utf8) }
         put32(emojiInfo.count); for info in emojiInfo { putUTF16(info.replaces ? info.text : "") }
         put32(encoded.count)
         for (k, lo, hi, p) in encoded { input.append(k); put32(lo); put32(hi); put32(p) }
         guard let bytes = telegram_selection_copy(0, input, input.count).bytes else { return nil }
-        var c = 0
-        func next32() -> Int? {
-            guard bytes.count - c >= 4 else { return nil }
-            let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24)
-            c += 4; return Int(v)
-        }
-        guard let len = next32(), bytes.count - c >= len else { return nil }
-        let text = String(decoding: bytes[c ..< c + len], as: UTF8.self); c += len
-        guard let count = next32() else { return nil }
+        var reader = TelegramRustReader(bytes)
+        guard let text = reader.string(), let count = reader.items(of: 13) else { return nil }
         var attributes: [ChatTextInputAttribute] = []; attributes.reserveCapacity(count)
         for _ in 0 ..< count {
-            guard c < bytes.count else { return nil }
-            let kind = bytes[c]; c += 1
-            guard let lo = next32(), let hi = next32(), let p = next32(), lo <= hi else { return nil }
+            guard let kind = reader.u8(), let lo = reader.count(), let hi = reader.count(), let p = reader.count(), lo <= hi else { return nil }
             let r = lo ..< hi
             switch kind {
             case 0: attributes.append(.bold(r)); case 1: attributes.append(.italic(r)); case 2: attributes.append(.strikethrough(r))
@@ -221,6 +208,6 @@ extension ChatTextSpans {
             default: return nil
             }
         }
-        return c == bytes.count ? ChatTextCopy(text: text, attributes: attributes) : nil
+        return reader.offset == bytes.count ? ChatTextCopy(text: text, attributes: attributes) : nil
     }
 }

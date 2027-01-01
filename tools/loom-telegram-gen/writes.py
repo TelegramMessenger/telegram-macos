@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 
 PERMISSIONS = {
-    "messages.write": "Send, edit, forward, react to or delete your own messages.",
+    "messages.write": "Send, edit, react to or delete your own messages.",
     "chats.write": "Change chat settings: archive, pin, mute, folders, read marks, and info or topics in chats you administer.",
     "drafts.write": "Save or clear a chat draft.",
     "messages.markRead": "Mark messages as read.",
@@ -74,10 +74,6 @@ WRITES = [
          "peerId:peerId replyToMessageId:messageId text:writeText threadId:int64?=nil silent:bool=false",
          "Reply to a message with exact preview.", 'let r = await telegram.write.reply("peer:2:42", "message:2:42:0:7", "Looks great!")',
          engine="Messages.enqueueOutgoingMessage", undoable=True),
-    hand("forward", "Forward Messages", "messages.write",
-         "fromPeerId:peerId messageIds:nonemptyMessageIds toPeerId:peerId hideAuthor:bool=false silent:bool=false",
-         "Forward messages to another chat.", 'let r = await telegram.write.forward("peer:2:42", ["message:2:42:0:7"], "peer:0:9")',
-         target="toPeerId", undoable=True),
     hand("react", "React to Message", "messages.write",
          "messageId:messageId reaction:reactionKey remove:bool=false",
          "Add or remove a reaction on a message.", 'let r = await telegram.write.react("message:2:42:0:7", "🔥")',

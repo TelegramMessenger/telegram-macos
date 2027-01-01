@@ -1,5 +1,6 @@
 import ChatModeTypes
 import Foundation
+import InputDataUI
 import LoomCore
 import TelegramCore
 import XCTest
@@ -21,6 +22,35 @@ final class ChatListTopicDayTests: ChatListTestCase {
             let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
             let expected = try [XCTUnwrap(day.year), XCTUnwrap(day.month), XCTUnwrap(day.day)].map(Value.int)
             XCTAssertEqual(field("topicYMD", of: item, message: item.messages[0]._asMessage().withUpdatedAuthor(nil)), .list(expected), "\(timestamp)")
+        }
+    }
+
+    func testADraftKeepsItsTimeAndGivesWayToUnreadMessagesWhenTheSkinAsks() throws {
+        let tokens = LoomSkinHost.tokens, dates = ChatListLoomRows.DateCache()
+        defer { LoomSkinHost.tokens = tokens }
+        let sample = try XCTUnwrap(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_780_000_000).first)
+        func row(_ text: String, unread: Int32) throws -> LoomRecord {
+            let message = sample.messages[0]._asMessage().withUpdatedAuthor(nil), edited = EngineMessage.Index(id: message.id, timestamp: message.timestamp + 86_400 * 40)
+            let chat = EngineChatList.Item(id: sample.id, index: .chatList(EngineChatListIndex(pinningIndex: nil, messageIndex: edited)), messages: [EngineMessage(message)], readCounters: EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 0, count: unread, markedUnread: false), isMuted: false, draft: .init(text: text, entities: []), threadData: nil, renderedPeer: sample.renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+            guard case let .record(fields) = try XCTUnwrap(ChatListLoomRows.record(ChatListLoomBench.sampleEntry(chat, index: 0, mix: ""), key: "row", groupId: .root, context: context, dates: dates)) else { throw CancellationError() }
+            return fields
+        }
+        let sent = dates.label(1_780_000_000), edited = dates.label(1_780_000_000 + 86_400 * 40)
+        XCTAssertNotEqual(sent, edited)
+        for (details, text, unread, expected, date) in [
+            (0, "Hello", 0, ["hasDraft": true, "showsDate": false, "emptyDraft": false], sent),
+            (0, "Hello", 3, ["hasDraft": true, "showsDate": false, "emptyDraft": false], sent),
+            (0, "", 0, nil, sent),
+            (1, "Hello", 0, ["hasDraft": true, "showsDate": true, "emptyDraft": false], edited),
+            (1, "", 0, ["hasDraft": true, "showsDate": true, "emptyDraft": true], edited),
+            (1, "Hello", 3, nil, sent),
+        ] as [(Int, String, Int32, [String: Bool]?, String)] {
+            LoomSkinHost.tokens["chatRowDraftDetails"] = details
+            let fields = try row(text, unread: unread), name = "\(details) \(text) \(unread)"
+            XCTAssertEqual(fields["date"], .string(date), name)
+            let marks: LoomRecord? = if case let .record(found)? = fields["dateContext"] { found } else { nil }
+            for key in ["hasDraft", "showsDate", "emptyDraft"] { XCTAssertEqual(marks?[key]?.isTruthy, expected?[key], name + key) }
+            XCTAssertEqual(fields["withoutDraft"] != nil, expected != nil && details == 0, name)
         }
     }
 

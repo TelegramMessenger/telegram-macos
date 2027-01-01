@@ -14,7 +14,7 @@ state ranked = nil from telegram.search.ranked(query: "release", count: 20)
 state tree = nil from telegram.messages.threadTree(peerId: peerId, rootMessageId: "message:2:42:0:7", maxDepth: 4, maxNodes: 100)
 ```
 
-This inventory covers explicitly public functions in the authorized and unauthorized engine façades, plus Round 3 event streams, app-confirmed write operations, off-main power queries and shared subscriptions (**247 functions total: 216 sources + 31 confirmed async writes**). The checked-in inventory uses the TelegramEngine sources pinned by this repository's `submodules/telegram-ios` gitlink.
+This inventory covers explicitly public functions in the authorized and unauthorized engine façades, plus Round 3 event streams, app-confirmed write operations, off-main power queries and shared subscriptions (**246 functions total: 216 sources + 30 confirmed async writes**). The checked-in inventory uses the TelegramEngine sources pinned by this repository's `submodules/telegram-ios` gitlink.
 
 The classification is conservative. Every read and event source is strictly read-only and non-sensitive; every write operation (`telegram.write.*`) requires explicit user approval in an app-rendered confirmation sheet (`trust: .app`) and a write permission (`messages.write`, `chats.write`, `contacts.write` or a narrower grant such as `drafts.write`, `messages.markRead` or `chats.mute`). Plugins remain untrusted `.loom` source only (no external `.loomb` bytecode), and nothing reaches native code, local files, or processes. Secret-chat peers and message namespaces, phone numbers, raw media bytes, file paths, access hashes, wallet/TON keys, payment forms, billing credentials, and gift ownership blockchain addresses are never exposed. Message text remains gated behind `messages.read` (never leaked into `chats.read`). Statistics endpoints (`stats.read`) are gated on `CachedChannelData.flags.contains(.canViewStats)` before constructing any stats context.
 
@@ -548,7 +548,7 @@ Event bus invariants (`TelegramEventBus`):
 - **Private space suspension**: unlocking Hidden Chats discards buffered coalesced events and emits `{status: "suspended", reason: "Hidden Chats is unlocked"}`.
 - **Per-plugin limits (`TelegramEventLimits`)**: plugin defaults cap `maxActiveStreams = 6`, `burst = 8`, `eventsPerSecond = 4`, `maxEventsPerMinute = 120`, `coalesceWindow = 0.25 s`, `maxPayloadBytes = 64 KiB`.
 
-### Confirmed writes (`telegram.write.*`, 31 async operations)
+### Confirmed writes (`telegram.write.*`, 30 async operations)
 
 Every write is an `async` function invoked with `await telegram.write.<op>(...)`. Every write MUST pass through `TelegramWriteBroker` and an explicit user confirmation sheet rendered by the app (`plugin.writeConfirm.loom` at `trust: .app`) — **a plugin can never auto-confirm or forge a `TelegramWriteConfirmationReceipt`** (its initializer is `fileprivate` and requires a matching structural proposal digest and the broker's unique `TelegramWriteHostAuthority`).
 
@@ -556,7 +556,6 @@ Every write is an `async` function invoked with `await telegram.write.<op>(...)`
 | --- | --- | --- | --- | --- |
 | `telegram.write.sendText` | `peerId, text, replyToMessageId=nil, threadId=nil, silent=false` | `messages.write` | Exact message text + resolved target chat + reply/silent flags | Yes (deletes sent message) |
 | `telegram.write.reply` | `peerId, replyToMessageId, text, threadId=nil, silent=false` | `messages.write` | Exact reply text + target chat + replied-to message ID | Yes (deletes sent reply) |
-| `telegram.write.forward` | `fromPeerId, messageIds, toPeerId, hideAuthor=false, silent=false` | `messages.write` | Source chat, message count, destination chat, author flag | Yes (deletes forwarded copies) |
 | `telegram.write.react` | `messageId, reaction, remove=false` | `messages.write` | Message ID, reaction key, add/remove action | Yes (restores previous reaction) |
 | `telegram.write.markRead` | `peerId, maxMessageId=nil` | `messages.write` | Target chat + max read message watermark | No |
 | `telegram.write.saveDraft` | `peerId, text, replyToMessageId=nil, threadId=nil` | `messages.write` | Exact draft text (or clear draft notice) + target chat | Yes (restores prior draft) |
@@ -569,11 +568,11 @@ Every write is an `async` function invoked with `await telegram.write.<op>(...)`
 | `telegram.write.createPoll` | `peerId, question, options, anonymous=true, multipleAnswers=false, quizCorrectOption=nil, threadId=nil` | `messages.write` | Exact poll question + numbered options + poll mode | Yes (deletes created poll) |
 | `telegram.write.undo` | `undoToken` | Original write's permission | Destructive confirmation describing original write to revert | No (single-use, 5-min TTL) |
 
-Write operations are declared in `tools/loom-telegram-gen/writes.py` and generated like reads: the generator checks each engine binding against the pinned TelegramCore, emits `TelegramWriteOperation` with its parameters, permission, admin right, own-message check, preview sentence and undo flag, and emits the app backend that calls TelegramEngine. TelegramEngine methods that change the account, delete chats or history, moderate other people, share access links, join chats or spend money are listed as excluded in the same file with a reason; the tables at the end of this page show every bound and excluded method. The original 14 operations keep their hand-written backends; the 17 generated ones are listed under **Confirmed write operations** below.
+Write operations are declared in `tools/loom-telegram-gen/writes.py` and generated like reads: the generator checks each engine binding against the pinned TelegramCore, emits `TelegramWriteOperation` with its parameters, permission, admin right, own-message check, preview sentence and undo flag, and emits the app backend that calls TelegramEngine. TelegramEngine methods that change the account, delete chats or history, moderate other people, share access links, join chats or spend money are listed as excluded in the same file with a reason; the tables at the end of this page show every bound and excluded method. The original 13 operations keep their hand-written backends; the 17 generated ones are listed under **Confirmed write operations** below.
 
 Generated writes check more before the sheet opens: `editMessage`, `deleteMessages` and `closePoll` accept only your own outgoing messages and show their current text; chat info and topic writes require the matching admin right (`changeInfo`, `manageTopics`, `pinMessages`); destructive writes (`deleteMessages`, `closePoll`, `unpinAllMessages`) are marked destructive and never offer undo. Undo restores the previous state the backend captured (archive, pin, unread mark, folder membership, title, description, contact name, topic state, edited text).
 
-The Telegram app currently supports undo for messages and polls created by the broker while their returned IDs remain available. The mock engine also exercises undo for drafts, reactions, pin state, folders and mute settings. Forwarding requires a backend that can present and verify the forwarded content. The Telegram app currently declines that request.
+The Telegram app currently supports undo for messages and polls created by the broker while their returned IDs remain available. The mock engine also exercises undo for drafts, reactions, pin state, folders and mute settings.
 
 Write safety guarantees:
 - **Foreground only**: background handlers receive `ERR_CONFIRMATION_UNAVAILABLE`.
@@ -608,14 +607,14 @@ Write safety guarantees:
 
 ### Developer ergonomics
 
-- **Record fields & autocomplete metadata**: `TelegramAPICatalog` lists the fields of `Peer`, `Chat`, `Message` and `WriteResult`, which Assistant Studio gives its assistant. `LoomCompletion.complete` and `LoomCompletion.signature` support multi-segment dotted prefixes (`telegram.events.`, `telegram.write.`, `telegram.analytics.`) and include per-function `summary`.
+- **Record fields & autocomplete metadata**: `TelegramAPICatalog` lists the fields of `Peer`, `Chat`, `Message` and `WriteResult`, which Assistant Studio gives its assistant. `LoomCompletion.complete` and `LoomCompletion.signatureHelp` support multi-segment dotted prefixes (`telegram.events.`, `telegram.write.`, `telegram.analytics.`) and include per-function `summary`.
 - **Mock-engine fixtures (`TelegramMockFixtures` & `TelegramMockEngine`)**: ready-to-use `.standard()`, `.empty()`, `.highVolume(messageCount:)`, `.withHiddenChats(_:isPrivate:)`, and `.scenario(_:)` presets plus `TelegramMockConfirmer` and incremental push helpers for plugin authors.
 - **Structured error codes (`TelegramAPIErrorCode`, 17 codes)**: `ERR_PERMISSION_DENIED`, `ERR_INVALID_ARGUMENTS`, `ERR_RATE_LIMITED`, `ERR_BUDGET_EXCEEDED`, `ERR_MEMORY_CAP_EXCEEDED`, `ERR_PRIVATE_SPACE_SUSPENDED`, `ERR_HIDDEN_PEER`, `ERR_SECRET_CHAT_FORBIDDEN`, `ERR_ADMIN_REQUIRED`, `ERR_CONFIRMATION_REQUIRED`, `ERR_CONFIRMATION_CANCELLED`, `ERR_CONFIRMATION_UNAVAILABLE`, `ERR_CONFIRMATION_EXPIRED`, `ERR_UNDO_UNAVAILABLE`, `ERR_NOT_FOUND`, `ERR_FEATURE_UNAVAILABLE`, `ERR_BACKEND_FAILED`.
 - **Example Round 3 plugin**: [tools/loom-plugins/smart-assistant](../../../tools/loom-plugins/smart-assistant) combines filtered background event handlers (`newMessage` with `filter: "mentions"`, `reaction`), off-main analytics (`telegram.analytics.messageStats`), live events (`telegram.events.onReaction`), and app-confirmed writes (`sendText`, `saveDraft`, `mute`, `undo`) with `try`/`catch` error-code handling.
 
 ## Async/await readiness
 
-`TelegramReadSource` separates continuous live streams (`delivery == .live`, `preferredInvocationKind == .source`) from one-shot, sync, and progressive queries (`supportsAsync == true`, `preferredInvocationKind == .async`), while all 31 `telegram.write.*` operations are declared `kind: .async` in both `TelegramReadLibrary.declaration` and `demo.telegram.libraries.json` (`LoomLibraryManifest` supports `"async"`). `TelegramReadLibrary.fetchOnce(_:values:backend:trust:grants:limits:)` provides callback and Swift `async/await` one-shot execution for hosts.
+`TelegramReadSource` separates continuous live streams (`delivery == .live`, `preferredInvocationKind == .source`) from one-shot, sync, and progressive queries (`supportsAsync == true`, `preferredInvocationKind == .async`), while all 30 `telegram.write.*` operations are declared `kind: .async` in both `TelegramReadLibrary.declaration` and `demo.telegram.libraries.json` (`LoomLibraryManifest` supports `"async"`). `TelegramReadLibrary.fetchOnce(_:values:backend:trust:grants:limits:)` provides callback and Swift `async/await` one-shot execution for hosts.
 
 `telegram.messages.recent(count:)` follows text messages across up to ten recent, visible dialogs, including archived dialogs. It returns newest first, defaults to 40, and uses the `messages.read` grant and Hidden Chats visibility policy. It returns read and unread messages alike; for unread messages use `telegram.messages.unread`.
 
@@ -749,7 +748,6 @@ Generated from `tools/loom-telegram-gen/writes.py`. Every write is proposed by a
 | --- | --- | --- | --- | --- | --- |
 | `telegram.write.sendText` | `peerId, text, replyToMessageId?, threadId?, silent?` | `messages.write` | `Messages.enqueueOutgoingMessage` | — | Yes |
 | `telegram.write.reply` | `peerId, replyToMessageId, text, threadId?, silent?` | `messages.write` | `Messages.enqueueOutgoingMessage` | — | Yes |
-| `telegram.write.forward` | `fromPeerId, messageIds, toPeerId, hideAuthor?, silent?` | `messages.write` | app code | — | Yes |
 | `telegram.write.react` | `messageId, reaction, remove?` | `messages.write` | app code | — | Yes |
 | `telegram.write.markRead` | `peerId, maxMessageId?` | `messages.write` or `messages.markRead` | `Messages.applyMaxReadIndexInteractively` | — | No |
 | `telegram.write.saveDraft` | `peerId, text, replyToMessageId?, threadId?` | `messages.write` or `drafts.write` | app code | — | Yes |

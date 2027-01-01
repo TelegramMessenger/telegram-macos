@@ -66,6 +66,28 @@ fn silence_has_no_beat() {
 }
 
 #[test]
+fn a_silent_window_stops_the_previous_beat() {
+    let mut features = Features::new(44100.0).unwrap();
+    let mut beats = Beats::new(RATE);
+    let mut clicks = vec![0i16; 6 * 44100 * 2];
+    for half_second in clicks.chunks_exact_mut(22050 * 2) {
+        half_second[..2].fill(16384);
+    }
+    let silence = vec![0i16; 44100 * 2];
+    beats.append(&features.append_whole(&clicks, 2));
+    assert!(beats.sample(5.0).is_some());
+    beats.append(&features.append_whole(&silence, 2));
+    assert!(beats.tempo().is_some());
+    for _ in 1..12 {
+        beats.append(&features.append_whole(&silence, 2));
+    }
+    assert_eq!(beats.sample(17.0), None);
+    assert_eq!(beats.tempo(), None);
+    beats.append(&features.append_whole(&clicks, 2));
+    assert!(beats.sample(23.0).is_some());
+}
+
+#[test]
 fn one_long_append_keeps_its_clock_and_finishes_a_pending_window() {
     let rate = 44100.0;
     let start = 2.125;

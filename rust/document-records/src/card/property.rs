@@ -84,13 +84,39 @@ impl<'a> Property<'a> {
         }
     }
 
+    fn is_quoted(&self) -> bool {
+        self.parameter("ENCODING").is_some_and(|encoding| is(encoding, QUOTED_PRINTABLE))
+            || self.has_type(QUOTED_PRINTABLE)
+    }
+
     pub(crate) fn decoded(&self, version: &str) -> Cow<'a, str> {
-        let is_quoted = self.parameter("ENCODING").is_some_and(|encoding| is(encoding, QUOTED_PRINTABLE));
-        if !is_quoted && !self.has_type(QUOTED_PRINTABLE) {
+        if !self.is_quoted() {
             return self.value.strip_prefix('\u{FEFF}').unwrap_or(self.value).into();
         }
         let charset = self.parameter("CHARSET").map(upper);
         text(unquoted(self.value), charset.as_deref(), version).map_or(self.value.into(), Cow::Owned)
+    }
+
+    pub(super) fn encoded_parts<const COUNT: usize>(&self, version: &str) -> Option<[Cow<'a, str>; COUNT]> {
+        if version != "2.1" || !self.is_quoted() || !(self.value.contains("=3B") || self.value.contains("=3b")) {
+            return None;
+        }
+        let charset = self.parameter("CHARSET").map(upper);
+        let mut parts = self.value.split(';');
+        let mut result = std::array::from_fn(|_| Cow::Borrowed(""));
+        for item in &mut result {
+            let part = parts.next()?;
+            if part.is_empty() {
+                continue;
+            }
+            let bytes = unquoted(part);
+            if bytes.len() * 3 != part.len() {
+                return None;
+            }
+            let decoded = text(bytes, charset.as_deref(), version)?;
+            *item = trimmed(&decoded).to_owned().into();
+        }
+        parts.next().is_none().then_some(result)
     }
 }
 

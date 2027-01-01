@@ -148,7 +148,6 @@ private let levels: [HLSLevel]
     private var loadedInits = Set<Int>()
     private var buffer = HLSBufferModel()
     private var levelErrors: [Int]
-    private var cap: Int?
     private var manualLevel: Int?
     
     private var position: Double = 0.0
@@ -263,12 +262,6 @@ self.playlists = Array(repeating: nil, count: levels.count)
         self.scheduleNext()
     }
     
-    // nil: no cap. Neither flushes nor cancels: parts above a lowered cap play out (D11).
-    public func setCap(_ level: Int?) {
-        self.cap = level
-        self.scheduleNext()
-    }
-    
     // nil, or a level out of range: Auto, which neither flushes nor cancels (D11). A manual level cancels the load in
     // flight or a pending retry, drops the buffer ahead of the playhead and loads again from there (hls.js's
     // immediateLevelSwitch).
@@ -379,7 +372,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
     
     // MARK: State
     
-    private var maxAutoLevel: Int { max(0, min(self.cap ?? (self.levels.count - 1), self.levels.count - 1)) }
+    private var maxAutoLevel: Int { self.levels.count - 1 }
     private var duration: Double? { self.playlists.compactMap({ $0?.totalDuration }).max() }
     private var playbackRate: Double { self.rate != 0.0 ? abs(self.rate) : 1.0 }
     private var canPollAbandon: Bool { self.isPlaying && self.rate != 0.0 && self.isNetworkAvailable }
@@ -575,7 +568,7 @@ self.playlists = Array(repeating: nil, count: levels.count)
         self.timeline.started = self.environment.now
     }
     
-    // The start rule (`HLSLevels.startLevel`), judged again for every segment until the first one is appended, so a seek or a cap change
+    // The start rule (`HLSLevels.startLevel`), judged again for every segment until the first one is appended, so a seek
     // before then is honoured.
     private func updateStartLevel(at position: Double) -> Int {
         let estimateLevel = self.estimateStartLevel()

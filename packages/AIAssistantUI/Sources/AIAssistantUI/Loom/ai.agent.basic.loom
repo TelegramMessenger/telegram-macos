@@ -7,6 +7,7 @@ meta navigationTitleState = "pageTitle"
 meta width = 400
 requires account
 
+import "telegram:refusals"
 import "./ai.error.loom"
 import aiAgentEditor
 import ui
@@ -22,6 +23,7 @@ state callNotes = nil
 state showsCallNotes = nil
 state otherCallAgent = false
 state saving = false
+state attempt = 0
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -39,6 +41,14 @@ func submitAgent() {
         ui.shake("instructions")
     } else if !saving {
         saving = true
+        attempt += 1
+        let own = attempt
+        after(saveReplyTimeout / 1000) {
+            if saving && attempt == own {
+                saving = false
+                ui.info(refusal("timeout"))
+            }
+        }
         aiAgentEditor.save(trim(name), trim(instructions), callNotesEnabled())
     }
 }

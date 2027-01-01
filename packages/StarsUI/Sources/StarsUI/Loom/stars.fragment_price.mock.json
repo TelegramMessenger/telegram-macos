@@ -1,0 +1,13 @@
+{
+  "width": 340,
+  "height": 180,
+  "state": {"changing": true, "initialAmount": 12500000000},
+  "scenarios": {
+    "late": {
+      "libraries": {
+        "app.locale": {"publish": [{"value": {"decimalSeparator": ".", "groupingSeparator": ","}, "delayMs": 100}]},
+        "account.config": {"publish": [{"value": 20000000000, "delayMs": 300}]}
+      }
+    }
+  }
+}

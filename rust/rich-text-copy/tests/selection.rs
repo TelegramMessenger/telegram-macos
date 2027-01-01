@@ -1,6 +1,16 @@
 use telegram_rich_text_copy::{Style::*, copy};
 
 #[test]
+fn a_link_on_the_next_line_starts_after_the_break() {
+    let link = Link("https://example.org");
+    for line in ["Details\n", "📌 מידע\r\n"] {
+        let start = line.encode_utf16().count() as isize;
+        let result = copy(&format!("{line}Open"), &[(start..start + 4, link)]);
+        assert!(result.html.contains(r#"<br><a href="https://example.org">Open</a>"#), "{}", result.html);
+    }
+}
+
+#[test]
 fn copy_keeps_paragraph_breaks_before_blocks() {
     let heading = "Bookmark on table";
     let flow = r#"<span style="white-space:pre-wrap">"#;

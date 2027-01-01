@@ -116,6 +116,26 @@ fn a_hash_in_a_file_name_keeps_the_encoded_link() {
 }
 
 #[test]
+fn an_ampersand_or_a_plus_in_a_search_term_keeps_the_encoded_link() {
+    for (url, label) in [
+        ("https://example.org/search?q=R%26D", "https://example.org/search?q=R&D"),
+        ("https://example.org/search?q=C%2B%2B", "example.org/search?q=C++"),
+        ("https://example.org/%D1%8F?q=R%26D", "https://example.org/я?q=R&D"),
+    ] {
+        let pasted =
+            paste(&[Run { text: "🔎 ", ..Run::default() }, Run { text: label, link: Some(url), ..Run::default() }]);
+        assert_eq!(pasted.styles, [(3..3 + label.encode_utf16().count(), Style::Url(url))]);
+        assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+    for (url, label) in [
+        ("https://example.org/?q=%52&lang=en", "example.org/?q=R&lang=en"),
+        ("https://example.org/R%26D", "example.org/R&D"),
+    ] {
+        assert!(paste(&[Run { text: label, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+}
+
+#[test]
 fn a_question_mark_in_a_file_name_keeps_the_encoded_link() {
     for url in ["https://example.org/Plan%3F1.pdf", "https://example.org/Plan%3f1.pdf"] {
         let pasted = paste(&[
@@ -135,6 +155,7 @@ fn a_question_mark_in_a_file_name_keeps_the_encoded_link() {
         ("example.org/Plan?q=why?", "https://example.org/Plan?q=why%3F"),
         ("example.org/Plan?q=why?", "https://example.org/Pl%61n?q=why%3f"),
         ("example.org/Plan#why?", "https://example.org/Plan#why%3F"),
+        ("example.org/Plan#why?", "https://example.org/Pl%61n#why%3F"),
     ] {
         assert!(paste(&[Run { text, link: Some(url), ..Run::default() }]).styles.is_empty());
     }

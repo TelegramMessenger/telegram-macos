@@ -12,9 +12,23 @@ test "separate Web and socket drafts restore the entered address and port" {
     tap("web")
     set(host: "https://web.example")
     tap("mtp")
-    expect(port == "1080" && (!measureButtons || host == "proxy.example"))
+    expect(port == "1080" && host == "proxy.example")
     tap("web")
     expect(host == "https://web.example" && port == "443")
+}
+
+test "the base layout keeps the Web address when the socket server changes" {
+    set(measureButtons: false, kind: "socks5", host: "first.example", port: "1080")
+    tap("web")
+    expect(host == "first.example")
+    set(host: "https://web.example")
+    tap("socks5")
+    expect(host == "first.example" && port == "1080")
+    set(host: "second.example", port: "8080")
+    tap("web")
+    expect(host == "https://web.example" && port == "443")
+    tap("mtp")
+    expect(host == "second.example" && port == "8080")
 }
 
 test "leaving Web restores an empty port and remembers later edits" {

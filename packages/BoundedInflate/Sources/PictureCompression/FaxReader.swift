@@ -33,9 +33,7 @@ public struct FaxReader {
         }
         var input: [UInt8] = []
         input.reserveCapacity(18 + source.count)
-        for value in [UInt64(width), UInt64(count)] {
-            for shift in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: value >> shift)) }
-        }
+        for value in [width, count] { input.append(littleEndian: UInt64(value)) }
         input.append(scheme)
         input.append(align)
         input.append(contentsOf: source)

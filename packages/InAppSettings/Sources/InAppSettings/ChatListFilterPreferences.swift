@@ -8,10 +8,10 @@ public struct ChatListFilterBadge : Equatable {
     public let hasUnmutedUnread: Bool
 }
 public struct ChatListFilterBadges : Equatable {
-    public let total:Int
-    public let filters:[ChatListFilterBadge]
-    public init(total: Int, filters: [ChatListFilterBadge]) {
-        self.total = total
+    public let all: ChatListFilterBadge?
+    public let filters: [ChatListFilterBadge]
+    public init(all: ChatListFilterBadge? = nil, filters: [ChatListFilterBadge]) {
+        self.all = all
         self.filters = filters
     }
     public func count(for filter: ChatListFilter?) -> ChatListFilterBadge? {
@@ -80,24 +80,24 @@ private func makeChatListFilterItems(engine: TelegramEngine, accountManager: Acc
         return lhs.badgeEnabled == rhs.badgeEnabled
     })
     let excluded = excludedPeerIds(account: engine.account) |> distinctUntilChanged
-    let badges = combineLatest(engine.peers.updatedChatListFilters(), settings, excluded)
-        |> mapToSignal { filters, inAppSettings, excluded -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
-            
-            if !inAppSettings.badgeEnabled {
-                return .single((0, []))
+    return combineLatest(queue: Queue(), engine.peers.updatedChatListFilters(), settings, excluded)
+        |> mapToSignal { filters, inAppSettings, excluded -> Signal<ChatListFilterBadges, NoError> in
+            guard inAppSettings.badgeEnabled else { return .single(ChatListFilterBadges(filters: [])) }
+            let counted = ([allUnarchivedChats] + filters.filter { $0 != .allChats }).map { excludingPeers($0, excluded) }
+            return chatListFilterBadgeCounts(engine: engine, filters: counted) |> map { _, counts in
+                let badges = counts.map { ChatListFilterBadge(filter: $0.0, count: max(0, $0.1), hasUnmutedUnread: $0.2) }
+                return ChatListFilterBadges(all: badges.first, filters: Array(badges.dropFirst()))
             }
-            
-            return chatListFilterBadgeCounts(engine: engine, filters: excluded.isEmpty ? filters : filters.map { excludingPeers($0, excluded) })
-        } |> map { value -> ChatListFilterBadges in
-            return ChatListFilterBadges(total: value.0, filters: value.1.map { ChatListFilterBadge(filter: $0.0, count: max(0, $0.1), hasUnmutedUnread: $0.2) })
         }
-    let excludedTotal = combineLatest(excluded |> mapToSignal { excludedUnreadCounts(account: engine.account, peerIds: $0) }, appNotificationSettings(accountManager: accountManager)) |> map { counts, inAppSettings in
-        return excludedUnreadValue(counts, inAppSettings: inAppSettings)
-    }
-    return combineLatest(queue: Queue(), badges, renderedTotalUnreadCount(accountManager: accountManager, engine: engine), excludedTotal) |> map { badges, total, excludedTotal in
-        return ChatListFilterBadges(total: Int(max(total.0 - excludedTotal, 0)), filters: badges.filters)
-    }
 }
+
+private let allUnarchivedChats = ChatListFilter.filter(
+    id: ChatListFilter.allChats.id, title: ChatFolderTitle(text: "", entities: [], enableAnimations: false), emoticon: nil,
+    data: ChatListFilterData(
+        isShared: false, hasSharedLinks: false, categories: .all, excludeMuted: false, excludeRead: false, excludeArchived: true,
+        includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil
+    )
+)
 
 public enum ExcludedPeersHooks {
     public static var excludedPeerIds: ((Account) -> Signal<Set<EnginePeer.Id>, NoError>)?
