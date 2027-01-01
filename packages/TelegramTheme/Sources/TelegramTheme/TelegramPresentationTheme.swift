@@ -5,6 +5,7 @@ import LoomApp; import LoomCore; import LoomUI; import PlatformServices; import 
 import TelegramCore
 import InAppSettings
 import SwiftSignalKit
+import Localization
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
@@ -546,76 +547,11 @@ open class TelegramPresentationTheme : PresentationTheme {
 
 let _themeSignal:ValuePromise<TelegramPresentationTheme> = ValuePromise(ignoreRepeated: true)
 
-private final class ThemeObservers {
-    private let lock = NSLock()
-    private let observers = Bag<Subscriber<TelegramPresentationTheme, NoError>>()
-    private var subscription: Disposable?
-    private var current: TelegramPresentationTheme?
-    private var revision = 0
-    private var deliveredOnMain = 0
-
-    init() {
-        subscription = _themeSignal.get().start(next: { [weak self] value in
-            self?.publish(value)
-        })
-    }
-
-    deinit {
-        subscription?.dispose()
-    }
-
-    private func publish(_ value: TelegramPresentationTheme) {
-        lock.lock()
-        let previous = current
-        current = value
-        revision += 1
-        let revision = self.revision
-        let targets = observers.copyItems()
-        lock.unlock()
-        withExtendedLifetime(previous) {}
-
-        guard !targets.isEmpty else { return }
-        if Thread.isMainThread {
-            deliver(value, revision: revision, to: targets)
-        } else {
-            DispatchQueue.main.async { [self] in
-                deliver(value, revision: revision, to: targets)
-            }
-        }
-    }
-
-    private func deliver(_ value: TelegramPresentationTheme, revision: Int, to targets: [Subscriber<TelegramPresentationTheme, NoError>]) {
-        guard revision > deliveredOnMain else { return }
-        deliveredOnMain = revision
-        for target in targets {
-            guard deliveredOnMain == revision else { return }
-            target.putNext(value)
-        }
-    }
-
-    func subscribe(_ subscriber: Subscriber<TelegramPresentationTheme, NoError>) -> Disposable {
-        lock.lock()
-        let value = current
-        let revision = self.revision
-        let index = observers.add(subscriber)
-        lock.unlock()
-
-        if let value {
-            Queue.mainQueue().async { [self] in
-                if revision >= deliveredOnMain {
-                    subscriber.putNext(value)
-                }
-            }
-        }
-        return ActionDisposable { [self] in
-            lock.lock()
-            observers.remove(index)
-            lock.unlock()
-        }
-    }
-}
-
-public let themeSignal = Signal(ThemeObservers().subscribe)
+public let themeSignal: Signal<TelegramPresentationTheme, NoError> = {
+    let observers = LatestValue<TelegramPresentationTheme>()
+    _ = _themeSignal.get().start(next: { value in observers.publish { _ in value } })
+    return Signal(observers.subscribe)
+}()
 
 extension ColorPalette {
     public var transparentBackground: LoomColor {

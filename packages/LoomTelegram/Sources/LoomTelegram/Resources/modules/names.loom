@@ -1,8 +1,8 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
-let accentedLetters = "άέήίϊΐόύϋΰώəıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
-let plainLetters = "αεηιιιουυυωeiloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+let accentedLetters = "άέήίϊΐόύϋΰώəıłøđðħàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "αεηιιιουυυωeiloddhaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
@@ -59,7 +59,11 @@ func asciiDigit(digit) {
 
 func asciiDigits(text) = reduce(unique(regexFindAll(text, "[٠-٩۰-۹०-९০-৯]", 4096) ?? []), text, (line, digit) => replace(line, digit, asciiDigit(digit)))
 
-func searchable(text) = replace(asciiDigits(ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss")))), "ς", "σ")
+func narrow(text) = reduce(unique(regexFindAll(text, "[！-～]", 4096) ?? []), text, (line, letter) => replace(line, letter, fromCodepoints([codepoints(letter)[0] - 65248]) ?? letter))
+
+func hiragana(text) = reduce(unique(regexFindAll(text, "[ァ-ヶ]", 4096) ?? []), text, (line, letter) => replace(line, letter, fromCodepoints([codepoints(letter)[0] - 96]) ?? letter))
+
+func searchable(text) = hiragana(replace(asciiDigits(ligatures(arabicLetters(replace(lower(narrow(text ?? "")), "ß", "ss")))), "ς", "σ"))
 
 export func typed(query) {
     let text = searchable(query)

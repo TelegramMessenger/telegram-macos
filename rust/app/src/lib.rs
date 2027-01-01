@@ -389,5 +389,6 @@ mod isolated_session;
 mod broadcast_timeline;
 mod chunk_playback;
 mod drop_target;
+mod map_camera;
 mod link_parts;
 mod instant_page_source;

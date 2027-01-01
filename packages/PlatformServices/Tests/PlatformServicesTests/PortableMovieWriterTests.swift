@@ -425,7 +425,7 @@ final class PortableMovieWriterTests: XCTestCase {
         XCTAssertEqual(setrlimit(resource, &limited), 0)
         defer { XCTAssertEqual(setrlimit(resource, &original), 0) }
         let writer = try XCTUnwrap(self.writer(Self.clipFormat))
-        return writer.append(from: try clip(60)) && finish(writer, at: try time(1200))
+        return try writer.append(from: clip(60)) && finish(writer, at: time(1200))
     }
     #endif
 

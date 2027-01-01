@@ -102,9 +102,11 @@ final class AccountQuestionsTests: OfflineWindowTests {
         XCTAssertTrue(Self.wait(60) { picked() == "custom" })
         XCTAssertTrue(view.handle("sendCurrent"))
         XCTAssertTrue(Self.wait(60) { !sent.isEmpty })
-        let wanted = try XCTUnwrap(DesktopMapCamera(place, span: 0.005, in: map.size).moved(by: offset, in: map.size).center)
-        XCTAssertEqual(try XCTUnwrap(sent.first).latitude, wanted.latitude, accuracy: 1e-6)
-        XCTAssertEqual(try XCTUnwrap(sent.first).longitude, wanted.longitude, accuracy: 1e-6)
+        func down(_ latitude: Double) -> Double { (1 - asinh(tan(latitude * .pi / 180)) / .pi) / 2 }
+        let (top, middle, bottom) = (down(place.latitude + 0.0025), down(place.latitude), down(place.latitude - 0.0025))
+        let side = min(Double(map.width) / (0.005 / 360), Double(map.height) / (2 * max(middle - top, bottom - middle)))
+        XCTAssertEqual(try XCTUnwrap(sent.first).latitude, atan(sinh(.pi * (1 - 2 * (middle - Double(offset.y) / side)))) * 180 / .pi, accuracy: 1e-6)
+        XCTAssertEqual(try XCTUnwrap(sent.first).longitude, place.longitude - Double(offset.x) / side * 360, accuracy: 1e-6)
     }
 
     func testAPageGetsTheCountryAndTheNumberThatAPersonPicks() throws {

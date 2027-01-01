@@ -110,6 +110,16 @@ test "Greek names are found without the tonos and with either sigma" {
     expect(!fits("Ζωή", typed("ζωα")))
 }
 
+test "Vietnamese d with a stroke and Icelandic eth fold to d" {
+    expect(fits("Đà Nẵng", typed("da nang")))
+    expect(fits("Da Nang", typed("Đà Nẵng")))
+    expect(fits("Đường Láng", typed("duong lang")))
+    expect(fits("Nguyễn Đình", typed("nguyen dinh")))
+    expect(fits("Guðrún", typed("gudrun")))
+    expect(fits("Gudrun", typed("Guðrún")))
+    expect(!fits("Đà Nẵng", typed("ta nang")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))
@@ -170,6 +180,17 @@ test "Azeri schwa is found by the letter e typed on a Turkish keyboard" {
     expect(fits("Eli", typed("Əli")))
     expect(fits("ƏLİ", typed("eli")))
     expect(!fits("Əli", typed("ali")))
+}
+
+test "Japanese full-width letters and katakana are found by the plain forms and back" {
+    expect(fits("ＴＯＫＹＯ Ｔｏｗｅｒ", typed("tokyo tower")))
+    expect(fits("Tokyo Tower", typed("ＴＯＫＹＯ")))
+    expect(fits("Room １２", typed("12")))
+    expect(fits("Room 12", typed("１２")))
+    expect(fits("ひらがな", typed("ヒラガナ")))
+    expect(fits("ヒラガナ", typed("ひらがな")))
+    expect(fits("ラーメン", typed("らーめん")))
+    expect(!fits("ヒラガナ", typed("カタカナ")))
 }
 
 test "a phone has no key hints and a computer names its keys" {
