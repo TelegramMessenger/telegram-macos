@@ -740,9 +740,8 @@ public final class GalleryPageController: PageStripSource {
                 copyView.removeFromSuperview()
             }
             guard let morph = self?.morphScreen(context: context), morph.handle(event, arguments) else { return finish() }
-            morph.view.mirrorKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
-            if !morph.view.mirrorKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
-            morph.view.forgetKeyframeMirrors()
+            morph.platformView.playKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
+            if !morph.platformView.playKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: finish)
         }
         let started = ProcessInfo.processInfo.systemUptime
