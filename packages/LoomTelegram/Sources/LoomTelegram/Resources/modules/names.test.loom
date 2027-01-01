@@ -110,6 +110,16 @@ test "Greek names are found without the tonos and with either sigma" {
     expect(!fits("Ζωή", typed("ζωα")))
 }
 
+test "Vietnamese d with a stroke and Icelandic eth fold to d" {
+    expect(fits("Đà Nẵng", typed("da nang")))
+    expect(fits("Da Nang", typed("Đà Nẵng")))
+    expect(fits("Đường Láng", typed("duong lang")))
+    expect(fits("Nguyễn Đình", typed("nguyen dinh")))
+    expect(fits("Guðrún", typed("gudrun")))
+    expect(fits("Gudrun", typed("Guðrún")))
+    expect(!fits("Đà Nẵng", typed("ta nang")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))
