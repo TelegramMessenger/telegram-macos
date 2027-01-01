@@ -74,6 +74,11 @@ fn known_service(service: &str) -> Cow<'_, str> {
         "xmpp" | "jabber" => "Jabber".into(),
         "aim" => "AIM".into(),
         "telegram" => "Telegram".into(),
+        "icq" => "ICQ".into(),
+        "msnim" => "MSN".into(),
+        "ymsgr" => "Yahoo".into(),
+        "gtalk" => "GoogleTalk".into(),
+        "qq" => "QQ".into(),
         _ => service.into(),
     }
 }

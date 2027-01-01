@@ -12,6 +12,25 @@ fn apple_contacts_messenger_names_are_decoded_once_before_matching() {
     assert_eq!(names, ["alice+tag@example.org/Work Mac", "Alice Smith", "Zoë%20"]);
 }
 
+#[test]
+fn messenger_schemes_of_impp_addresses_get_the_service_name() {
+    let data = b"BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Alice\r\n\
+        IMPP:icq:123456\r\nIMPP:gtalk:alice@gmail.com\r\nIMPP:msnim:alice@example.org\r\n\
+        IMPP:ymsgr:alice_y\r\nIMPP:qq:7654321\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [
+            (Some("ICQ"), "123456"),
+            (Some("GoogleTalk"), "alice@gmail.com"),
+            (Some("MSN"), "alice@example.org"),
+            (Some("Yahoo"), "alice_y"),
+            (Some("QQ"), "7654321"),
+        ]
+    );
+}
+
 fn check_pair(field: &str, service: &str, scheme: &str) {
     let data = format!(
         "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n{field};type=HOME;type=pref:Alice Smith\r\n\
