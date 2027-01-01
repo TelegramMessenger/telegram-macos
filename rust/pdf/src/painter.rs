@@ -2,6 +2,7 @@ mod annotations;
 mod images;
 mod paint;
 mod paths;
+mod forms;
 mod text;
 
 pub(crate) use images::Stencils;
