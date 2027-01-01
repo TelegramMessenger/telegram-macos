@@ -20,7 +20,7 @@ import XCTest
 
 final class ViewerContext: TestAccountContext, LoomUIContextProviding, FetchManagerContextProviding {
     let chats = try! PrivateChats()
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    var loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private(set) lazy var fetchManager: FetchManager = FetchManagerImpl(engine: engine, storeManager: nil)
     override var account: Account { chats.engine.account }
     override var engine: TelegramEngine { chats.engine }
