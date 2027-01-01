@@ -849,6 +849,17 @@ test "Disabling avatar pull keeps the photo still on trackpad overscroll and whe
     expect(headerAvatarTap(headerAvatar) == "gallery")
 }
 
+test "The host hears once that a live scroll began, with or without an avatar" {
+    handle("liveScroll", args: ["began", 0, nil, 0])
+    handle("liveScroll", args: ["changed", 6, nil, 1])
+    handle("liveScroll", args: ["ended", 6, nil, 2])
+    expectEvent("liveScrollBegan", count: 1)
+    set(headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
+    handle("liveScroll", args: ["began", 0, nil, 3])
+    handle("liveScroll", args: ["changed", 6, nil, 4])
+    expectEvent("liveScrollBegan", count: 2)
+}
+
 test "A pull past twelve points expands the avatar with a snap and needs a new collapse baseline" {
     set(avatarPullEnabled: true, headerAvatar: ["peer": "1", "expanded": false, "canExpand": true, "scale": 1])
     handle("windowInput", args: ["scroll", 0, 10, "began", true, true, false])

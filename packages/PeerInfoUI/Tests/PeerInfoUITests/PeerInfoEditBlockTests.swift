@@ -158,7 +158,7 @@ final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
             let page = testPage()
             defer { withExtendedLifetime(page) {} }
             page.peerInfoMerge(peerInfoInsert([block.item(1, page.bounds.size, arguments)]))
-            let view = try XCTUnwrap(page.screen?.loomView)
+            let view = try XCTUnwrap(page.screen?.platformView)
             XCTAssertTrue(view.dispatch("input", ["firstName", "New name"]) && view.dispatch("input", ["lastName", ""]))
             XCTAssertEqual((arguments.state as? UserInfoState)?.editingState, .init(editingFirstName: "New name", editingLastName: "", editingNotes: note))
             if !bot {
@@ -185,13 +185,23 @@ final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
         let item = PeerInfoLoomEditItem(page.bounds.size, stableId: 1, context: EntryTestContext(), environment: env,
                                         block: try editBlock(info + [reset], session: session), editing: editing, editSession: active)
         page.peerInfoMerge(peerInfoInsert([item]))
-        let view = try XCTUnwrap(page.screen?.loomView)
+        let view = try XCTUnwrap(page.screen?.platformView)
         let edit = PeerInfoHeaderInk.record(records(view.value(of: "rows")).first?["edit"])
         let footer = PeerInfoHeaderInk.record(edit["footerRow"]), action = records(edit["actions"]).first
         XCTAssertEqual([footer["id"], footer["index"], footer["markdown"], footer["plain"]], ["a2", 2, "Edit **description**", "Edit description"])
         XCTAssertEqual([action?["id"], action?["index"], action?["name"]], ["a3", 3, "Reset"])
         XCTAssertEqual(view.value(of: "title"), "Channel")
         XCTAssertEqual(view.value(of: "about"), "About from draft")
+        view.updateNow()
+        let short = item.height
+        for (text, grows) in [(String(repeating: "Long description ", count: 12), true), ("Short", false)] {
+            view.set("about", .string(text))
+            XCTAssertTrue(view.dispatch("input", ["about", .string(text)]))
+            view.updateNow()
+            XCTAssertEqual(item.height > short, grows)
+            XCTAssertEqual(item.height, try XCTUnwrap(view.pageRect(id: PeerInfoLoomPage.cardNS(1) + "body")).height)
+        }
+        writes = []
         XCTAssertTrue(view.dispatch("input", ["title", "Updated"]) && view.dispatch("input", ["about", ""]))
         active.hasPendingLoomSubmission = true
         page.peerInfoReload(row: 0, animated: false)

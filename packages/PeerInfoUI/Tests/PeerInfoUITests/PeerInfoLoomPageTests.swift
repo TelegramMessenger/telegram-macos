@@ -102,7 +102,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         page.attach(environment: testLightEnvironment(), account: NSObject())
         let screen = try XCTUnwrap(page.screen)
         let screenView = screen.view
-        let view = try XCTUnwrap(screen.loomView)
+        let view = try XCTUnwrap(screen.platformView)
         XCTAssertEqual(screenView.frame, NSMakeRect(12, 28, 400, 600))
         XCTAssertEqual(screenView.autoresizingMask, [])
         XCTAssertTrue(screenView.clipsContent)
@@ -126,11 +126,11 @@ final class PeerInfoLoomPageTests: XCTestCase {
                                                     "inlineNameW": .int(220), "inlineNameH": .int(18),
                                                     "name": .record(["w": .int(220), "h": .int(18), "spans": .list([.record(["text": .string("Name")])])])]))
         view.updateNow()
-        XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 58)
-        view.scroll(try XCTUnwrap(view.firstScroll()), toOffset: 22.5, animated: false)
+        XCTAssertEqual(try XCTUnwrap(view.pageRect(id: "peerHeader:identity:name")).minY, 58)
+        view.scrollPage(to: 22.5, animated: false)
         repeat { view.updateNow() } while view.hasPendingUpdate
         XCTAssertEqual(screen.slotValue("pageScroll")?.asDouble, 22.5)
-        XCTAssertEqual(try XCTUnwrap(view.element(id: "peerHeader:identity:name")).frame.minY, 35.5)
+        XCTAssertEqual(try XCTUnwrap(view.pageRect(id: "peerHeader:identity:name")).minY, 35.5)
     }
 
     func testPersonalChannelStatusLoadsCurrentPeerKeyAcrossReuseAndThemes() throws {

@@ -240,7 +240,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         arguments.openStory(.init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak table] peerId, _, _ in
             table?.firstRowValue { row in
                 guard let header = row as? PeerInfoProfileHeader, header.peer?.id == peerId else { return nil }
-                return header.scrollHost?.screen?.loomView?.interactionView(id: PeerInfoLoomPage.headerAvatarPictureID).map(ObjectIdentifier.init)
+                return header.scrollHost?.screen?.platformView?.interactionView(id: PeerInfoLoomPage.headerAvatarPictureID).map(ObjectIdentifier.init)
             }
         }, setProgress: { [weak self] in (self?.scrollHost?.headerBinding as? PeerInfoHeaderBinding<Context>)?.setOpenProgress($0) }))
     }
@@ -334,7 +334,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             if let file = topicIcon?.sticker.file, let ref = file.emojiReference ?? file.stickerReference { item.context.showStickerPacks([.emoji(ref)]) }
         case "headerPill":
             if args.first?.asString == "peerHeader:pill:music" { item.openProfileMusic() }
-            else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.loomView?.interactionView(id: "peerHeader:pill:balance") }) }
+            else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.platformView?.interactionView(id: "peerHeader:pill:balance") }) }
         case "headerAvatarDropProbe":
             let pb = Platform.current.pasteboard(named: "Apple CFPasteboard drag")
             let dropped = args.first?.asList?.compactMap(\.asString) ?? []

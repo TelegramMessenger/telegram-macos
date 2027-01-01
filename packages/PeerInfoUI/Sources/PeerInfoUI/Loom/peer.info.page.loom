@@ -24,6 +24,7 @@ meta lazyMargin = 0.5
 meta accessibilityLinkFrames = true
 meta scrollState = "pageScroll"
 meta tokensState = "fieldTokens"
+meta liftsContentOverMedia = true
 
 state memberKey = ""
 state memberFacts = ["rows": []] from peers.memberList(memberKey)
@@ -719,6 +720,7 @@ func headerScrollRules() {
 on headerAvatarSettled() { avatarToggling = false }
 
 on liveScroll(phase, y, id, t) {
+    if phase == "began" { emit("liveScrollBegan") }
     if headerAvatar != nil {
         if phase == "began" {
             headerLive = true

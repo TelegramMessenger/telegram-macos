@@ -568,8 +568,8 @@ final class PeerInfoView<Context: AccountContextProtocol> {
             layer.cornerRadius = cornerRadius
             if #available(macOS 10.15, *) { layer.cornerCurve = .continuous }
             if animated, previous != cornerRadius,
-               let motion = list.screen?.loomView, motion.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius))]) {
-                motion.mirrorKeyframes(of: "page.card-corner", onto: listView)
+               let screen = list.screen, screen.handle("cardCorner", [.double(Double(previous)), .double(Double(cornerRadius))]) {
+                screen.platformView?.playKeyframes(of: "page.card-corner", onto: listView)
             }
         }
         updateLayout()
