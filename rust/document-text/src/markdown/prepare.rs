@@ -398,6 +398,7 @@ struct Closer {
 struct BlockFormula {
     indent: usize,
     latex: Range<usize>,
+    quoted: Option<Vec<u8>>,
     ending: Range<usize>,
     next_line: usize,
 }
@@ -424,7 +425,7 @@ impl Formulas {
             }
             if self.accepted.len() < MOST_FORMULAS
                 && let Some(formula) = self.block_formula(text, lines, index - 1)
-                && self.accept(&text[formula.latex], true)
+                && self.accept(formula.quoted.as_deref().unwrap_or(&text[formula.latex]), true)
             {
                 output.extend_from_slice(&line[..formula.indent]);
                 self.push_placeholder(&mut output);
@@ -548,7 +549,8 @@ impl Formulas {
         let range = lines.range(start);
         let (content, ending) = split_ending(&text[range.clone()]);
         let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
-        let indent = blanks + list_markers(&content[blanks..]);
+        let (depth, quote) = quote_prefix(content, usize::MAX);
+        let indent = if depth > 0 { quote } else { blanks + list_markers(&content[blanks..]) };
         let (mark, closer): (&[u8], _) = if content[indent..].starts_with(b"$$") {
             (b"$$", &mut self.dollars)
         } else {
@@ -560,6 +562,9 @@ impl Formulas {
         }
         let body = indent + 2;
         let latex_start = range.start + body;
+        if depth > 0 && find_unescaped(content, body, mark).is_some() {
+            return None;
+        }
         if let Some(close) = find_unescaped(content, body, mark) {
             if indent > blanks {
                 return None;
@@ -567,9 +572,13 @@ impl Formulas {
             return is_blank_text(&content[close + 2..]).then(|| BlockFormula {
                 indent,
                 latex: latex_start..range.start + close,
+                quoted: None,
                 ending: range.end - ending.len()..range.end,
                 next_line: start + 1,
             });
+        }
+        if depth > 0 {
+            return quoted_formula(text, lines, start, mark, depth, indent);
         }
         let longest = LONGEST_BLOCK_FORMULA.min(MOST_FORMULA_UNITS - self.units);
         if closer.as_ref().is_none_or(|closer| closer.line <= start) {
@@ -585,6 +594,7 @@ impl Formulas {
         Some(BlockFormula {
             indent,
             latex: latex_start..closer.end,
+            quoted: None,
             ending: last.end - ending.len()..last.end,
             next_line: closer.line + 1,
         })
@@ -615,6 +625,69 @@ fn is_inside_item(text: &[u8], lines: &Lines, range: Range<usize>, indent: usize
         let blanks = content.iter().take_while(|&&byte| is_blank(byte)).count();
         blanks >= indent || blanks == content.len()
     })
+}
+
+fn quote_prefix(line: &[u8], most: usize) -> (usize, usize) {
+    let blanks = |from: usize| from + line[from..].iter().take_while(|&&byte| is_blank(byte)).count();
+    let mut depth = 0;
+    let mut end = blanks(0);
+    while depth < most && line.get(end) == Some(&b'>') {
+        depth += 1;
+        end = blanks(end + 1);
+    }
+    (depth, end)
+}
+
+fn starts_block(rest: &[u8]) -> bool {
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    match rest {
+        [b'#' | b'<', ..] | [b'`', b'`', b'`', ..] | [b'~', b'~', b'~', ..] => true,
+        [b'-' | b'+' | b'*', b' ' | b'\t', ..] => true,
+        _ => digits > 0 && matches!(rest[digits..], [b'.' | b')', b' ' | b'\t', ..]),
+    }
+}
+
+fn quoted_formula(
+    text: &[u8],
+    lines: &Lines,
+    start: usize,
+    mark: &[u8],
+    depth: usize,
+    indent: usize,
+) -> Option<BlockFormula> {
+    let first = lines.range(start);
+    let (content, ending) = split_ending(&text[first.clone()]);
+    let mut latex = content[indent + 2..].to_vec();
+    latex.extend_from_slice(ending);
+    let mut is_blank_before = false;
+    for line in start + 1..lines.count() {
+        let range = lines.range(line);
+        let (content, ending) = split_ending(&text[range.clone()]);
+        let (found, prefix) = quote_prefix(content, depth);
+        let rest = &content[prefix..];
+        let is_blank_line = is_blank_text(rest);
+        let is_outside = found < depth && (is_blank_line || is_blank_before || starts_block(rest));
+        if lines.is_fenced[line] || is_outside || rest.starts_with(b"\\[") || latex.len() > 3 * LONGEST_BLOCK_FORMULA {
+            return None;
+        }
+        is_blank_before = is_blank_line;
+        if let Some(close) = find_unescaped(rest, 0, mark) {
+            if !is_blank_text(&rest[close + mark.len()..]) {
+                return None;
+            }
+            latex.extend_from_slice(&rest[..close]);
+            return Some(BlockFormula {
+                indent,
+                latex: 0..0,
+                quoted: Some(latex),
+                ending: range.end - ending.len()..range.end,
+                next_line: line + 1,
+            });
+        }
+        latex.extend_from_slice(rest);
+        latex.extend_from_slice(ending);
+    }
+    None
 }
 
 fn ends_address(rest: &[u8]) -> bool {
