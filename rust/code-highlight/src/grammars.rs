@@ -6,12 +6,15 @@ use crate::kind::TokenKind;
 
 const EMBEDDED: u32 = 0;
 const EMBEDDED_NAME: u32 = 1;
+const SCRIPT: u32 = 2;
+const SPREAD: u32 = 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Role {
     Plain,
     Embedded,
     EmbeddedName,
+    Script,
 }
 
 pub(crate) struct Pattern<'a> {
@@ -37,6 +40,7 @@ impl Rule {
         match self.name {
             EMBEDDED => Role::Embedded,
             EMBEDDED_NAME => Role::EmbeddedName,
+            SCRIPT | SPREAD => Role::Script,
             _ => Role::Plain,
         }
     }
@@ -139,7 +143,7 @@ impl Grammars {
         if patterns.iter().any(|place| place.inside.is_some_and(|inside| inside >= grammars.len())) {
             return None;
         }
-        let names = [(b"embedded-language".as_slice(), EMBEDDED), (b"embedded-language-name", EMBEDDED_NAME)];
+        let names = [(b"embedded-language".as_slice(), EMBEDDED), (b"embedded-language-name", EMBEDDED_NAME), (b"script", SCRIPT), (b"spread", SPREAD)];
         let names = names.map(|(name, index)| (name.into(), index)).into();
         for place in &mut patterns {
             if let Some(source) = corrected(&bytes[place.source.clone()]) {

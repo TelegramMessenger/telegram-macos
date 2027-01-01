@@ -467,7 +467,7 @@ impl Engine {
         let token = self.token(rule, lane.entry, level.text, found)?;
         if level.empties.get() > 0 {
             let nodes = self.sheet.starts.count(level.start..level.end) + level.empties.get();
-            if token.role != Role::Plain || nodes > level.end - level.start {
+            if matches!(token.role, Role::Embedded | Role::EmbeddedName) || nodes > level.end - level.start {
                 return Err(Refused);
             }
             if token.length == 0 {
