@@ -60,6 +60,7 @@ enum LoomAlertsBackend {
 
     static func presentToast(_ request: ToastRequest, for window: PlatformWindow) -> (() -> Void)? {
         let timing = LoomSkinHost.toast(screen: "alerts.toast"), libraries = LoomLibraries([LoomTelegramLibraries.library("toast")])
+        libraries.implementAction("toast.announce") { args, _ in Platform.current.accessibility.announce(args[0].text) }
         libraries.implementAction("toast.invoke") { args, _ in request.callback?(args.first?.text ?? "") }
         let state: [String: Value] = ["timing": timing.record, "text": .string(request.text), "title": .string(request.title ?? ""), "button": .string(request.button ?? ""), "seconds": .double(request.seconds ?? 0),
                                       "forceDark": .bool(request.forceDark), "hasCallback": .bool(request.callback != nil)]
@@ -68,7 +69,6 @@ enum LoomAlertsBackend {
             request.closed?()
             return nil
         }
-        Platform.current.accessibility.announce([request.title, LoomMarkdown.parse(request.text).string, request.button].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
         return close
     }
 

@@ -1576,7 +1576,8 @@
     "name": "toast",
     "summary": "The app's Loom toast (alerts.toast): the short notice that ui.toast, ui.alert and LoomAppUI.toast show over a window. App-shipped screens only.",
     "functions": [
-      {"name": "invoke","parameters": ["value"],"kind": "action","access": "app","summary": "Runs the caller's callback with value: a markdown link target, \"action\" for the trailing button, or \"\" for a click on the toast body."}
+      {"name": "invoke","parameters": ["value"],"kind": "action","access": "app","summary": "Runs the caller's callback with value: a markdown link target, \"action\" for the trailing button, or \"\" for a click on the toast body."},
+      {"name": "announce","parameters": ["text"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Reads text aloud with the screen reader, when one is on."}
     ]
   },
   {
