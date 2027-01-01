@@ -220,6 +220,19 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
 
 #[rustfmt::skip]
 const ALIASES: &[(&str, &str)] = &[
+    ("rarr", "rightarrow"), ("rArr", "Rightarrow"), ("Rarr", "Rightarrow"),
+    ("larr", "leftarrow"), ("lArr", "Leftarrow"), ("Larr", "Leftarrow"),
+    ("harr", "leftrightarrow"), ("lrarr", "leftrightarrow"), ("hArr", "Leftrightarrow"),
+    ("Harr", "Leftrightarrow"), ("lrArr", "Leftrightarrow"), ("Lrarr", "Leftrightarrow"),
+    ("uarr", "uparrow"), ("uArr", "Uparrow"), ("Uarr", "Uparrow"),
+    ("darr", "downarrow"), ("dArr", "Downarrow"), ("Darr", "Downarrow"),
+    ("plusmn", "pm"), ("sdot", "cdot"), ("bull", "bullet"),
+    ("lang", "langle"), ("rang", "rangle"),
+    ("real", "Re"), ("image", "Im"),
+    ("infin", "infty"), ("alef", "aleph"), ("alefsym", "aleph"),
+    ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
+    ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
+    ("isin", "in"), ("exist", "exists"), ("empty", "emptyset"), ("sub", "subset"), ("sube", "subseteq"), ("supe", "supseteq"),
     ("lnot", "neg"), ("land", "wedge"), ("lor", "vee"), ("ne", "neq"), ("le", "leq"), ("ge", "geq"), ("lbrace", "{"),
     ("rbrace", "}"), ("Vert", "|"), ("gets", "leftarrow"), (":", ">"), ("to", "rightarrow"),
     ("iff", "Longleftrightarrow"), ("AA", "angstrom"), ("dots", "ldots"), ("dotsc", "ldots"), ("dotso", "ldots"),
@@ -239,6 +252,9 @@ const DELIMITERS: &[(&str, char)] = &[
     ("(", '('), (")", ')'), ("[", '['), ("]", ']'), ("<", '\u{2329}'), (">", '\u{232A}'), ("/", '/'), ("\\", '\\'),
     ("|", '|'), ("lgroup", '\u{27EE}'), ("rgroup", '\u{27EF}'), ("||", '\u{2016}'), ("Vert", '\u{2016}'),
     ("vert", '|'), ("lvert", '|'), ("rvert", '|'), ("lVert", '\u{2016}'), ("rVert", '\u{2016}'),
+    ("lang", '\u{2329}'), ("rang", '\u{232A}'),
+    ("uarr", '\u{2191}'), ("darr", '\u{2193}'), ("uArr", '\u{21D1}'), ("dArr", '\u{21D3}'),
+    ("Uarr", '\u{21D1}'), ("Darr", '\u{21D3}'),
     ("uparrow", '\u{2191}'), ("downarrow", '\u{2193}'), ("updownarrow", '\u{2195}'), ("Uparrow", '\u{21D1}'),
     ("Downarrow", '\u{21D3}'), ("Updownarrow", '\u{21D5}'), ("backslash", '\\'), ("rangle", '\u{232A}'),
     ("langle", '\u{2329}'), ("rbrace", '}'), ("}", '}'), ("{", '{'), ("lbrace", '{'), ("lceil", '\u{2308}'),
@@ -291,6 +307,8 @@ pub(crate) fn text_command(name: &str) -> Option<Command> {
 
 #[rustfmt::skip]
 const OTHERS: &[(&str, Command)] = &[
+    ("N", Command::Sign(Kind::Ordinary, '\u{2115}')), ("R", Command::Sign(Kind::Ordinary, '\u{211D}')),
+    ("Z", Command::Sign(Kind::Ordinary, '\u{2124}')), ("Complex", Command::Sign(Kind::Ordinary, '\u{2102}')),
     ("tiny", Command::Size(500)), ("sixptsize", Command::Size(600)), ("scriptsize", Command::Size(700)),
     ("footnotesize", Command::Size(800)), ("small", Command::Size(900)), ("normalsize", Command::Size(1000)),
     ("large", Command::Size(1200)), ("Large", Command::Size(1440)), ("LARGE", Command::Size(1728)),
@@ -548,7 +566,9 @@ static BOUNDARIES: Names<Delimiter, { DELIMITERS.len() + 1 }, 256> = Names::new(
 const NEGATED: &[(&str, char)] = &[
     ("equiv", '\u{2262}'),
     ("subset", '\u{2284}'),
+    ("sub", '\u{2284}'),
     ("in", '\u{2209}'),
+    ("isin", '\u{2209}'),
     ("approx", '\u{2249}'),
     ("supset", '\u{2285}'),
     ("=", '\u{2260}'),

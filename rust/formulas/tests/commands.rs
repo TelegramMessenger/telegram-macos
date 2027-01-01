@@ -456,3 +456,117 @@ const NAMES: &str = "varGamma varDelta varTheta varLambda varXi varPi varSigma v
     lbrack rbrack lparen rparen oiint oiiint intop iddots adots blacktriangleleft blacktriangleright Colon dblcolon \
     eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless lesseqqgtr eqslantgtr eqslantless curlyeqprec \
     curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup doublecup ldotp";
+
+#[test]
+fn a_definition_has_no_relation_space_between_colon_and_equals() {
+    for latex in [r"f:=g", r"f\vcentcolon=g", r"f : = g", r"f=:g"] {
+        let reference = if latex == "f=:g" { r"f=\mkern-10mu:g" } else { r"f:\mkern-10mu=g" };
+        assert!(is_near(drawn(latex).width, drawn(reference).width), "{latex}");
+        assert_eq!(words(latex), words(reference));
+    }
+    assert_same(r"a\vcentcolon b", "a:b");
+    assert_same(r"a\ratio b", "a:b");
+    assert_same(r"a\coloncolon b", r"a\dblcolon b");
+    assert!(drawn(r"f:\,=g").width > drawn("f:=g").width);
+}
+
+#[test]
+fn the_modulus_is_set_apart_in_display_and_inline_math() {
+    let font = font();
+    for (mode, space) in [(Mode::Display, r"\quad"), (Mode::Text, r"\mkern8mu")] {
+        let draw = |source: &str| render(source, &font, 20.0, mode, &[]).unwrap().drawing.unwrap();
+        for (command, inside) in [(r"\pmod{n}", r"\operatorname{mod}\mkern6mu n"), (r"\pod{n}", "n")] {
+            let actual = draw(&format!(r"a\equiv b{command}"));
+            let expected = draw(&format!(r"a\equiv b{space}\left({inside}\right)"));
+            assert_eq!(actual.width, expected.width, "{command} in {mode:?}");
+            assert_eq!(actual.text_places, expected.text_places);
+        }
+    }
+    assert_same(r"\textstyle a\pod n", r"\textstyle a\mkern8mu\left(n\right)");
+}
+
+#[test]
+fn dots_follow_the_next_math_symbol() {
+    for (input, expected) in [
+        (r"1+2+\dots+n", r"1+2+\cdots+n"),
+        (r"a_1\le\dots \le a_n", r"a_1\le\cdots \le a_n"),
+        (r"a\times\dots\times b", r"a\times\cdots\times b"),
+        (r"a≤\dots≤b", r"a≤\cdots≤b"),
+        (r"x_1,\dots,x_n", r"x_1,\ldots,x_n"),
+        (r"a\dots", r"a\ldots"),
+        (r"\text{a\dots+b}", r"\text{a\ldots+b}"),
+    ] {
+        assert_same(input, expected);
+    }
+}
+
+#[test]
+fn number_sets_have_blackboard_letters() {
+    for (name, letter) in [
+        ("N", "N"),
+        ("natnums", "N"),
+        ("R", "R"),
+        ("reals", "R"),
+        ("Reals", "R"),
+        ("Z", "Z"),
+        ("Complex", "C"),
+        ("cnums", "C"),
+    ] {
+        assert_same(&format!(r"x\in\{name}^n"), &format!(r"x\in\mathbb{{{letter}}}^n"));
+    }
+}
+
+#[test]
+fn set_notation_keeps_the_kind_of_each_symbol() {
+    assert_same(r"\exist x\isin A", r"\exists x\in A");
+    assert_same(r"A\sub B\sube C\supe D", r"A\subset B\subseteq C\supseteq D");
+    assert_same(r"A\cap B=\empty", r"A\cap B=\emptyset");
+    assert_same(r"x\not\isin A", r"x\notin A");
+    assert_same(r"A\not\sub B", r"A\not\subset B");
+}
+
+#[test]
+fn short_arrow_names_keep_direction_and_number_of_strokes() {
+    assert_same(r"\left\uarr\frac12\right\darr", r"\left\uparrow\frac12\right\downarrow");
+    for (names, target) in [
+        ("rarr", "rightarrow"),
+        ("rArr Rarr", "Rightarrow"),
+        ("larr", "leftarrow"),
+        ("lArr Larr", "Leftarrow"),
+        ("harr lrarr", "leftrightarrow"),
+        ("hArr Harr lrArr Lrarr", "Leftrightarrow"),
+        ("uarr", "uparrow"),
+        ("uArr Uarr", "Uparrow"),
+        ("darr", "downarrow"),
+        ("dArr Darr", "Downarrow"),
+    ] {
+        for name in names.split_whitespace() {
+            assert_same(&format!(r"a\{name} b"), &format!(r"a\{target} b"));
+        }
+    }
+}
+
+#[test]
+fn short_arithmetic_names_keep_binary_spacing() {
+    assert_same(r"x=\plusmn\sqrt a", r"x=\pm\sqrt a");
+    assert_same(r"a\sdot b", r"a\cdot b");
+    assert_same(r"u\bull v", r"u\bullet v");
+}
+
+#[test]
+fn short_angle_brackets_grow_with_the_inner_product() {
+    assert_same(r"\lang u,v\rang", r"\langle u,v\rangle");
+    assert_same(r"\left\lang\frac12,x\right\rang", r"\left\langle\frac12,x\right\rangle");
+    assert_same(r"\Bigl\lang a,b\Bigr\rang", r"\Bigl\langle a,b\Bigr\rangle");
+}
+
+#[test]
+fn real_and_imaginary_parts_use_their_own_signs() {
+    assert_same(r"z=\real z+i\image z", r"z=\Re z+i\Im z");
+}
+
+#[test]
+fn infinite_limits_and_cardinals_accept_texvc_names() {
+    assert_same(r"\lim_{n\to\infin}1/n=0", r"\lim_{n\to\infty}1/n=0");
+    assert_same(r"\alef_0<\alefsym_1", r"\aleph_0<\aleph_1");
+}

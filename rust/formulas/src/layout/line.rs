@@ -70,10 +70,17 @@ impl Typesetter<'_> {
             previous = Some(atom.kind);
             let fused = waiting.filter(|waiting: &usize| {
                 let waiting = &self.formula.atoms[*waiting];
-                [atom.kind, waiting.kind] == [Kind::Ordinary; 2]
-                    && waiting.font == atom.font
+                waiting.font == atom.font
                     && waiting.scaled_size == atom.scaled_size
                     && !waiting.has_scripts()
+                    && match (waiting.kind, atom.kind) {
+                        (Kind::Ordinary, Kind::Ordinary) => true,
+                        (Kind::Relation, Kind::Relation) if !atom.has_scripts() => {
+                            matches!((waiting.content, atom.content), (Content::Text(a), Content::Text(b))
+                                if matches!((self.formula.text(a), self.formula.text(b)), ("∶", "=") | ("=", "∶")))
+                        }
+                        _ => false,
+                    }
             });
             if let (None, Some(waiting)) = (fused, waiting) {
                 self.place(waiting, &mut row, line.size);
@@ -144,6 +151,10 @@ impl Typesetter<'_> {
             && !self.is_one_letter(span)
         {
             return self.place_letters(span, row);
+        }
+        if atom.is_modulus {
+            let space = if row.line.style == LineStyle::Display { 18.0 } else { 8.0 };
+            row.x += space * (row.line.size / 18.0);
         }
         let before = row.chain.last;
         let width = self.place_base(index, row);

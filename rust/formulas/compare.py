@@ -448,6 +448,9 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
     doublecup mbox pmb mathord mathbin mathrel mathopen mathclose mathpunct mathinner mathstrut checkmark digamma Alpha
     Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi flat natural sharp clubsuit diamondsuit heartsuit
+    ratio coloncolon dots N R Z Complex natnums reals Reals cnums isin exist empty sub sube supe lang rang real image
+    rarr rArr Rarr larr lArr Larr harr lrarr hArr Harr lrArr Lrarr uarr uArr Uarr darr dArr Darr plusmn sdot bull
+    infin alef alefsym
     spadesuit llbracket rrbracket ulcorner urcorner llcorner lrcorner vcentcolon Bbb pod enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\}|begin\{array\}\{[lcr ]*\|)")
 
 
@@ -879,8 +882,11 @@ def compare(swift, rust, part, path, is_same_unicode):
     (expected, swift_time), (found, rust_time) = (answer(program, part + "hash", path) for program in (swift, rust))
     expected, found = numbers(expected, len(cases)), numbers(found, len(cases))
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
-    newer = [case for case in different if added.search(case)]
-    different = [case for case in different if not added.search(case)]
+    def changed(case):
+        return added.search(case) or (part == "layout-" and re.search(rb":\s*=|=\s*:|\\pmod(?![A-Za-z])", case))
+
+    newer = [case for case in different if changed(case)]
+    different = [case for case in different if not changed(case)]
     if different:
         short = path.with_name("refused.bin")
         write_cases(short, different)
@@ -893,7 +899,7 @@ def compare(swift, rust, part, path, is_same_unicode):
     name = part + path.stem
     print(f"{name}: {len(cases)} formulas, {len(faults)} different, Swift {swift_time:.1f} s, Rust {rust_time:.1f} s")
     if newer:
-        print(f"{name}: {len(newer)} more have commands that Swift lacks")
+        print(f"{name}: {len(newer)} more use newer commands or spacing rules")
     if older:
         print(f"{name}: {len(older)} more differ in letters whose Unicode data is older in this Swift")
     if faults:
