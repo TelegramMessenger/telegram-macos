@@ -61,7 +61,7 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             && let Some(range) = active.take()
         {
             let candidate = &text[range.clone()];
-            let quoted = range.start > 0 && text[range.start - 1] == 34;
+            let quoted = range.start > 0 && quote(text[range.start - 1]);
             if (quoted || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
                 continue;
             }
@@ -121,7 +121,28 @@ fn chapter_mark(unit: u16) -> bool {
 }
 
 fn valid_before_timecode(unit: u16) -> bool {
-    matches!(unit, 34 | 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
+    matches!(
+        unit,
+        40 | 91
+            | 0x3008
+            | 0x300a
+            | 0x300c
+            | 0x300e
+            | 0x3010
+            | 0x3014
+            | 0x3016
+            | 0x3018
+            | 0xff08
+            | 0xff3b
+            | 0xff5b
+            | 0xff62
+    ) || quote(unit)
+        || surrogate(unit)
+        || space(unit)
+}
+
+fn quote(unit: u16) -> bool {
+    matches!(unit, 34 | 39 | 0xab | 0xbb | 0x2018..=0x201f | 0x2039 | 0x203a)
 }
 
 fn surrogate(unit: u16) -> bool {

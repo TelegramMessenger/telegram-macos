@@ -148,3 +148,17 @@ fn video_chapters_joined_by_dashes_and_east_asian_marks() {
         }
     }
 }
+
+#[test]
+fn video_chapters_in_curly_quotes_and_east_asian_brackets() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for marks in ["“”", "„“", "‘’", "«»", "»«", "‹›", "''", "〈〉", "《》", "〔〕", "〖〗", "｛｝", "｢｣"]
+        {
+            let [open, close] = marks.chars().collect::<Vec<_>>()[..] else { unreachable!() };
+            let text: Vec<_> = format!("a {open}1:30{close}").encode_utf16().collect();
+            assert_eq!(timecodes(&text, &[], 90.0, punctuation), [Timecode { range: 3..7, seconds: 90 }], "{marks}");
+        }
+        let text: Vec<_> = "“16:9” «2:1» '4:3' ’5:4".encode_utf16().collect();
+        assert!(timecodes(&text, &[], 3600.0, punctuation).is_empty());
+    }
+}
