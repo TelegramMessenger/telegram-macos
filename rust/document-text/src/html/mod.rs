@@ -152,7 +152,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             });
         }
         if tag.has(DROPPED) {
-            if let Some(alt) = tag.alt {
+            if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
                 self.emoji(&decoded(alt))?;
             }
             return Ok(end);
