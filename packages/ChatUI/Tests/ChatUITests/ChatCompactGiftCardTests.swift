@@ -5,7 +5,7 @@ import LoomAppKit
 import ChatMessageContent
 import LoomCompiler
 import TelegramCore
-import UniqueGiftBackground
+import ChatCore
 @testable import ChatUI
 @testable import InputDataUI
 

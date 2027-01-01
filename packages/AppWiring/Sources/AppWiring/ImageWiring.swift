@@ -14,7 +14,7 @@ import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
+import FeatureNavigation
 
 public extension AppHooks {
     static func installAvatars() {

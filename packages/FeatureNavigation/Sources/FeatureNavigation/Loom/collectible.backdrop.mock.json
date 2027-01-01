@@ -1,0 +1,11 @@
+{
+  "width": 110,
+  "height": 154,
+  "state": {"width": 110, "height": 154, "name": "uniqueGiftBackdrop:d18c96,8a4a5a,3d1520,0,,i,60,16,0"},
+  "scenarios": {
+    "header": {"width": 380, "height": 304, "state": {"width": 380, "height": 304, "name": "uniqueGiftBackdrop:5b9bd5,2f5f94,12345a,0,,h,90"}},
+    "message": {"width": 230, "height": 340, "state": {"width": 230, "height": 340, "name": "uniqueGiftBackdrop:69b8aa,276759,124735,7,,m,98.5,20"}},
+    "profile": {"width": 333, "height": 240, "state": {"width": 333, "height": 240, "name": "uniqueGiftBackdrop:ff,ff0000,ffff,9007199254740993,,p,166.5,90,120,240,0.5,0.5"}},
+    "empty": {"state": {"name": ""}}
+  }
+}

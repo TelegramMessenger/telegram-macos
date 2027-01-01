@@ -69,7 +69,11 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
             let parts = name.split(separator: ":")
             guard let self, parts.count >= 3, parts[2] == self.revision else { deliver(nil, true); return nil }
             if parts[1] != "photo", parts.count > 3, let argument = Double(parts[3]), argument.isFinite {
-                deliver(self.artwork.image(String(parts[1]), argument, address: self.content?.collectible.address ?? "", size: size, scale: scale), true)
+                return self.artwork.image(String(parts[1]), argument, address: self.content?.collectible.address ?? "", size: size, scale: scale)
+                    .start(next: { [weak self] image in
+                        guard let self, parts[2] == self.revision else { return }
+                        deliver(image, true)
+                    }).dispose
             } else if parts[1] == "photo", let image = walletCollectibleWebFile(self.content?.image) {
                 return walletCollectiblePhoto(image, context: self.context, size: size, scale: scale, actualDimensions: true, deliver: deliver)
             } else {

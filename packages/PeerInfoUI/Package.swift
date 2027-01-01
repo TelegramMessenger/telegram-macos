@@ -12,7 +12,6 @@ let deps: [(String, String)] = [
     ("HTMLBubbles", "../HTMLBubbles"),
     ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
-    ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("TelegramContext", "../TelegramContext"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramHelpers", "../TelegramHelpers"),

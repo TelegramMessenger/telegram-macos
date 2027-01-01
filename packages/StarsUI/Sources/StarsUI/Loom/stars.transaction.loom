@@ -21,6 +21,7 @@ import "./stars.transaction.header.loom"
 import "./stars.transaction.rows.loom"
 import amounts from "telegram:amounts"
 
+state backdropBox = nil
 state appLocale = nil from app.locale()
 state convertPeriod = nil from account.config("stargifts_convert_period_max")
 state model = nil from payments.receipt()
@@ -240,7 +241,7 @@ ScrollPage {
             let hasScene = !tx.isUniqueGift && tx.showScene
             ZStack(alignment: .topLeading) {
                 if tx.isUniqueGift {
-                    Picture(name: tx.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+                    CollectibleBackdrop(width: backdropBox.width ?? 340, height: backdropBox.height ?? 0, name: tx.backdrop).accessibility(role: "none").id("backdrop")
                 } else if hasScene {
                     StarsScene(role: "receipt", id: "header-scene")
                 }
@@ -308,7 +309,7 @@ ScrollPage {
                     if tx.headerBottomPad > 0 {
                         Spacer().frame(height: tx.headerBottomPad)
                     }
-                }.fillWidth().aboveNatives(hasScene).id("header-content")
+                }.fillWidth().aboveNatives(hasScene).id("header-content").geometry($backdropBox)
 
                 HStack(spacing: 0) {
                     SheetIconButton(image: tx.isUniqueGift ? "theme:Icon_Pip_Close:white" : "icon.glassClose")

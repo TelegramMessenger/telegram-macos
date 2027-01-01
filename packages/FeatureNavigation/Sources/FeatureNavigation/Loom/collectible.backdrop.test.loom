@@ -1,0 +1,33 @@
+test "the profile keeps decimal positions, exact ids and leading zeros" {
+    scenario("profile")
+    expect(collectibleLayout(name, width, height).x == 166.5)
+    expect(collectibleLayout(name, width, height).y == 90)
+    expect(collectibleLayout(name, width, height).center == "#0000ff")
+    expect(collectibleLayout(name, width, height).ink == "#00ffff")
+    expect(collectibleLayout(name, width, height).glyph == "uniqueGiftGlyph:9007199254740993")
+    expect(collectibleLayout(name, width, height).marks[0][1] == -82)
+}
+
+test "a plain header leaves the edge below the gradient" {
+    scenario("header")
+    expect(collectibleLayout(name, width, height).span == 300)
+    expect(collectibleLayout(name, width, height).top == 0)
+    expect(collectibleLayout(name, width, height).glyph == "")
+    expect(collectibleLayout(name, width, height).marks == [])
+}
+
+test "collectible marks shrink and clip on tiles and keep message geometry" {
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,i,45,14,0", 109, 110).marks[0][2] == 20)
+    expect(count(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,i,45,14,0", 109, 110).marks) < 30)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,i,30,40,1", 60, 60).radius == 30)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,i,30,40,1", 60, 60).marks[0][2] == 9)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,m,98.5,20", 230, 340).y == 98.5)
+}
+
+test "unknown and incomplete backgrounds have no drawing" {
+    expect(collectibleLayout("", 80, 80) == nil)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,m,90", 80, 80) == nil)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,x,3,7,,h,90", 80, 80) == nil)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,h,x", 80, 80) == nil)
+    expect(collectibleLayout("uniqueGiftBackdrop:1,2,3,7,,z,90", 80, 80) == nil)
+}

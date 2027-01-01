@@ -17,6 +17,7 @@ import bubble from "./stars.gift.bubble.loom"
 import "./stars.gift.message.loom"
 import "telegram:giftcard"
 
+state backdropBox = nil
 state isPublic = false
 state gift = nil
 state me = nil from account.me()
@@ -146,7 +147,7 @@ ZStack(alignment: .topLeading) {
                 ContentCard(variant: .preview) {
                     if draft.backdrop != "" {
                         ZStack(alignment: .topLeading) {
-                            Picture(name: draft.backdrop).fillWidth().fillHeight().accessibility(role: "none").id("backdrop")
+                            CollectibleBackdrop(width: 212, height: max(0, (backdropBox.height ?? 8) - 8), name: draft.backdrop).accessibility(role: "none").id("backdrop")
                         }.padding(4).fillWidth().fillHeight()
                     }
                     VStack(spacing: 0, alignment: .center) {
@@ -186,7 +187,7 @@ ZStack(alignment: .topLeading) {
                         }.pixelCenter("round").fillWidth().padding(h: 10).id("previewMessage")
                         Spacer().frame(height: 14)
                         GiftMessageSendNow()
-                    }.padding(top: 10, bottom: 10).frame(width: 220)
+                    }.padding(top: 10, bottom: 10).frame(width: 220).geometry($backdropBox)
                     GiftRibbon(text: l10n("Chat.Service.Gift.Ribbon.Gift"), colors: ribbonColors(), glass: draft.ribbonGlass)
                         .margin(leading: 162).offsetX(2).offsetY(-2).id("previewRibbon")
                 }.id("previewCard")

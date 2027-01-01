@@ -49,7 +49,7 @@ component InfoPage() {
         VStack(spacing: 0, alignment: .center) {
             ZStack(alignment: .top) {
                 if gift != nil {
-                    Picture(name: gift.bg.info).frame(width: modalW, height: 236).accessibility(role: "none")
+                    CollectibleBackdrop(width: modalW, height: 236, name: gift.bg.info).accessibility(role: "none")
                     Media(gift.model.sticker).frame(width: 130, height: 130).offset(y: 18).accessibility(role: "none").id("craft.infoGift")
                 } else if sticker != "" {
                     Media(sticker).frame(width: 130, height: 130).offset(y: 18).accessibility(role: "none").id("craft.infoGift")

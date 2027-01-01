@@ -200,9 +200,15 @@ enum WalletCollectibleImages {
                 return nil
             }
             if key.kind == "photo" { return photo(item, key.argument, context: context, size: size, scale: scale, deliver: deliver) }
-            return WalletCollectibleArtworks.shared.artwork(item, context: context).start(next: {
-                deliver($0.image(key.kind, Double(key.argument) ?? 0, address: key.address, size: size, scale: scale), $0.revision > 0 && key.revision == "\($0.revision)")
-            }).dispose
+            return (WalletCollectibleArtworks.shared.artwork(item, context: context)
+            |> mapToSignal { artwork in
+                artwork.image(key.kind, Double(key.argument) ?? 0, address: key.address, size: size, scale: scale)
+                |> map { ($0, artwork.revision) }
+            }
+            |> filter { _, revision in WalletCollectibleArtworks.shared.current(key.address).revision == revision }
+            |> map { image, revision in (image, revision > 0 && key.revision == String(revision)) }
+            |> take(until: { SignalTakeAction(passthrough: true, complete: $0.1) }))
+            .start(next: { image, final in deliver(image, final) }).dispose
         }
         images.register(baked, baking: { load($0, $1, $2, $4) })
         images.register(scaled, loader: load)

@@ -33,7 +33,6 @@ let deps: [(String, String)] = [
     ("LottiePlayer", "../LottiePlayer"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramRust", "../TelegramRust"),
-    ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("PlatformServices", "../PlatformServices"),
 ]
 

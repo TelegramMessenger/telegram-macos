@@ -1,5 +1,6 @@
 import Foundation
 import LoomApp
+import LoomUI
 import TelegramCore
 import SwiftSignalKit
 import TelegramUtils
@@ -11,19 +12,19 @@ public final class UniqueGiftPatternGlyphs {
 
     private static let queue = Queue(name: "org.telegram.uniqueGiftPatternGlyphs", qos: .userInitiated)
 
-    private let glyphs = MemoryCache<Int64, UniqueGiftGlyph>(maximumCount: 64, idleTimeout: 10.0 * 60.0, expiresOnUse: false, sweepInterval: 60.0, sweepLeeway: .seconds(5), sweepQueue: .main, clock: { Date.timeIntervalSinceReferenceDate })
-    private var loading: [Int64: (disposable: Disposable, subscribers: Bag<(UniqueGiftGlyph?) -> Void>)] = [:]
+    private let glyphs = MemoryCache<Int64, LoomPixelImage>(maximumCount: 64, idleTimeout: 10.0 * 60.0, expiresOnUse: false, sweepInterval: 60.0, sweepLeeway: .seconds(5), sweepQueue: .main, clock: { Date.timeIntervalSinceReferenceDate })
+    private var loading: [Int64: (disposable: Disposable, subscribers: Bag<(LoomPixelImage?) -> Void>)] = [:]
 
-    public func cachedGlyph(fileId: Int64) -> UniqueGiftGlyph? {
+    public func cachedGlyph(fileId: Int64) -> LoomPixelImage? {
         assert(Thread.isMainThread)
         return self.glyphs.value(forKey: fileId)
     }
 
-    public func glyph(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError> {
+    public func glyph(context: any AccountContextProtocol, pattern: CollectibleContent.Pattern) -> Signal<LoomPixelImage, NoError> {
         glyph(fileId: pattern.fileId) { UniqueGiftPatternGlyphs.load(context: context, pattern: pattern) }
     }
 
-    func glyph(fileId: Int64, load: @escaping () -> Signal<UniqueGiftGlyph, NoError>) -> Signal<UniqueGiftGlyph, NoError> {
+    func glyph(fileId: Int64, load: @escaping () -> Signal<LoomPixelImage, NoError>) -> Signal<LoomPixelImage, NoError> {
         Signal { [weak self] subscriber in
             assert(Thread.isMainThread)
             guard let self = self else {
@@ -35,7 +36,7 @@ public final class UniqueGiftPatternGlyphs {
                 return EmptyDisposable
             }
             let existing = self.loading[fileId]?.subscribers
-            let bag = existing ?? Bag<(UniqueGiftGlyph?) -> Void>()
+            let bag = existing ?? Bag<(LoomPixelImage?) -> Void>()
             let index = bag.add { glyph in
                 if let glyph { subscriber.putNext(glyph) }
                 subscriber.putCompletion()
@@ -67,7 +68,7 @@ public final class UniqueGiftPatternGlyphs {
         self.glyphs.removeAll()
     }
 
-    private func complete(fileId: Int64, glyph: UniqueGiftGlyph?) {
+    private func complete(fileId: Int64, glyph: LoomPixelImage?) {
         if let glyph { self.glyphs.insert(glyph, forKey: fileId) }
         guard let loading = self.loading.removeValue(forKey: fileId) else {
             return
@@ -78,7 +79,7 @@ public final class UniqueGiftPatternGlyphs {
         }
     }
 
-    private static func load(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError> {
+    private static func load(context: any AccountContextProtocol, pattern: CollectibleContent.Pattern) -> Signal<LoomPixelImage, NoError> {
         let file: Signal<TelegramMediaFile?, NoError>
         switch pattern {
         case let .file(value):
@@ -87,7 +88,7 @@ public final class UniqueGiftPatternGlyphs {
             file = context.engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { $0[id] } |> take(1)
         }
         let engine = context.engine
-        return file |> mapToSignal { file -> Signal<UniqueGiftGlyph, NoError> in
+        return file |> mapToSignal { file -> Signal<LoomPixelImage, NoError> in
             guard let file = file else {
                 return .complete()
             }
@@ -100,10 +101,14 @@ public final class UniqueGiftPatternGlyphs {
         }
     }
 
-    static func glyph(from pictures: Signal<() -> LoomPixelImage?, NoError>) -> Signal<UniqueGiftGlyph, NoError> {
+    static func template(_ image: LoomPixelImage) -> LoomPixelImage {
+        LoomImageTransform.tinted(image, color: .white, space: LoomRasterSpace.sRGB)
+    }
+
+    static func glyph(from pictures: Signal<() -> LoomPixelImage?, NoError>) -> Signal<LoomPixelImage, NoError> {
         pictures
             |> deliverOn(queue)
-            |> mapToSignal { picture in picture().flatMap { UniqueGiftGlyph(image: $0) }.map { .single($0) } ?? .complete() }
+            |> mapToSignal { picture in picture().map { .single(template($0)) } ?? .complete() }
             |> take(1)
     }
 }

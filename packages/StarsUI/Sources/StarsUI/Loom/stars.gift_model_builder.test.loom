@@ -259,3 +259,134 @@ test "tile media uses the source file and backdrop colors" {
     expect(tileBackground(["center": 16711680, "edge": 255, "pattern": 0], nil) == "uniqueGiftBackdrop:ff0000,ff,0,0,,i,45,14,0")
     expect(tileBackground(nil, nil) == "")
 }
+
+test "collectible art keeps the file id exact and aligns the header around the sticker" {
+    scenario("unique")
+    expect(collectibleLayout(headerAssets().gradient, 380, 304).center == "#4455ff")
+    expect(collectibleLayout(headerAssets().gradient, 380, 304).origin == [0.5, 0.3])
+    expect(collectibleLayout(headerAssets().gradient, 380, 304).marks == [])
+    expect(collectibleLayout(headerAssets().pattern, 380, 304).glyph == "uniqueGiftGlyph:9007199254740999")
+    expect(collectibleLayout(headerAssets().pattern, 380, 304).patternOnly)
+    expect(collectibleLayout(headerAssets().pattern, 380, 304).marks[0][1] == -72)
+    expect(collectibleLayout(headerAssets().pattern, 380, 304).marks[0][2] == 24)
+}
+
+test "a header waits for a newly tinted pattern even if the symbol is unchanged" {
+    scenario("unique")
+    set(reduce: false, selectedBackdrop: 0, selectedSymbol: 0)
+    handle("patternReady", args: ["stale"])
+    expect(visibleBackdrop == nil)
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == headerAssets() && backdropRun == 0)
+    set(selectedBackdrop: 1)
+    handle("patternReady", args: [visibleBackdrop.pattern])
+    expect(visibleBackdrop != headerAssets() && headerFrames()[1].pending)
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == headerAssets() && backdropRun == 1 && backdropReveal && !patternPulse)
+    set(selectedSymbol: 1)
+    expect(visibleBackdrop != headerAssets() && headerFrames()[1].pending)
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == headerAssets() && backdropRun == 2 && !backdropReveal && patternPulse)
+    set(reduce: true, selectedSymbol: 0)
+    expect(visibleBackdrop == headerAssets() && count(headerFrames()) == 1)
+}
+
+test "a queued tick cannot change the random preview with reduced motion" {
+    scenario("random")
+    set(reduce: true)
+    set(tick: 1)
+    handle("change", args: ["tick"])
+    expect(rng == 4 && selectedModel == 2 && selectedBackdrop == 1 && selectedSymbol == 0)
+}
+
+test "an offscreen header stops rotating and ignores a late tick" {
+    scenario("random")
+    set(data: [...data, "attributes": data.attributes + data.attributes + data.attributes])
+    set(data: [...data, "attributes": data.attributes + data.attributes + data.attributes])
+    handle("change", args: ["data"])
+    expect(count(symbolRows) == 18)
+    scroll(to: 304, id: "gridArea")
+    expect(!rotatesHeader())
+    set(tick: 1)
+    handle("change", args: ["tick"])
+    expect(rng == 4 && selectedModel == 2 && selectedBackdrop == 1 && selectedSymbol == 0)
+    scroll(to: 303, id: "gridArea")
+    expect(rotatesHeader())
+    set(tick: 2)
+    handle("change", args: ["tick"])
+    expect(rng == 7)
+}
+
+test "the page switches plain gradients without a callback from the skin" {
+    scenario("unique")
+    set(reduce: false, symbolRows: [], selectedBackdrop: 0)
+    expect(visibleBackdrop == headerAssets() && visibleBackdrop.pattern == "")
+    set(selectedBackdrop: 1)
+    expect(visibleBackdrop == headerAssets() && backdropReveal && !patternPulse)
+    expect(!headerFrames()[1].pending)
+}
+
+test "the first gradient can return before its replacement has finished entering" {
+    scenario("unique")
+    set(reduce: false, selectedBackdrop: 0, selectedSymbol: 0)
+    handle("patternReady", args: [headerAssets().pattern])
+    set(selectedBackdrop: 1)
+    handle("patternReady", args: [headerAssets().pattern])
+    set(selectedBackdrop: 0)
+    expect(visibleBackdrop == headerAssets() && backdropRun == 2 && !headerFrames()[1].pending)
+    advance(901)
+    expect(count(headerFrames()) == 1 && headerFrames()[0] == headerAssets())
+}
+
+test "empty and single variant catalogues never start a repeating timer" {
+    scenario("one")
+    expect(!rotatesHeader())
+    set(modelRows: [], backdropRows: [], symbolRows: [], tick: 1)
+    handle("change", args: ["tick"])
+    expect(!rotatesHeader() && rng == 4)
+}
+
+test "an evicted symbol waits for another fetch and a missing glyph leaves the gradient visible" {
+    scenario("unique")
+    set(reduce: false, selectedBackdrop: 0, selectedSymbol: 0)
+    handle("patternReady", args: [headerAssets().pattern])
+    set(selectedSymbol: 1)
+    handle("patternReady", args: [headerAssets().pattern])
+    advance(901)
+    set(selectedSymbol: 0)
+    expect(visibleBackdrop != headerAssets() && headerFrames()[1].pending)
+    handle("patternMissing", args: [visibleBackdrop.pattern])
+    expect(visibleBackdrop != headerAssets())
+    handle("patternMissing", args: [headerAssets().pattern])
+    expect(visibleBackdrop.key == headerAssets().key && headerFrames()[0].pattern == "")
+    expect(count(headerFrames()) == 1 && !patternPulse && !backdropReveal)
+    set(selectedSymbol: 1)
+    handle("patternReady", args: [headerAssets().pattern])
+    advance(901)
+    set(selectedSymbol: 0)
+    expect(visibleBackdrop != headerAssets())
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == headerAssets() && patternPulse)
+}
+
+test "a failed pattern cannot stand in for a ready previous frame during a quick return" {
+    scenario("unique")
+    set(reduce: false, selectedBackdrop: 0, selectedSymbol: 0)
+    handle("patternMissing", args: [headerAssets().pattern])
+    expect(headerFrames()[0].pattern == "" && backdropRun == 0)
+    set(selectedSymbol: 1)
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(priorBackdrop.pattern == "" && backdropRun == 1 && patternPulse)
+    set(selectedSymbol: 0)
+    expect(headerFrames()[1].pending && visibleBackdrop != headerAssets() && backdropRun == 1)
+    handle("patternMissing", args: [headerAssets().pattern])
+    expect(count(headerFrames()) == 1 && headerFrames()[0].pattern == "" && !patternPulse)
+    set(selectedSymbol: 1)
+    handle("patternReady", args: [headerAssets().pattern])
+    set(selectedSymbol: 0)
+    expect(headerFrames()[1].pending && backdropRun == 2)
+    advance(901)
+    expect(headerFrames()[1].pending && backdropRun == 2)
+    handle("patternReady", args: [headerAssets().pattern])
+    expect(visibleBackdrop == headerAssets() && patternPulse && backdropRun == 3)
+}

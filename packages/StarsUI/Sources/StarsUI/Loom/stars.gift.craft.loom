@@ -844,7 +844,7 @@ func decorate(g) = [
 ]
 func backdropNames(gift) {
     let colors = gift.backdrop
-    let base = colors.center == nil || colors.edge == nil || colors.pattern == nil ? "" : "uniqueGiftBackdrop:" + hex(colors.center) + "," + hex(colors.edge) + "," + hex(colors.pattern) + "," + (gift.symbol.id ?? "0") + ",,i,"
+    let base = colors.center == nil || colors.edge == nil || colors.pattern == nil ? "" : collectibleKey(colors, gift.symbol.id) + ",,i,"
     return ["tile": backdropItem(base, 50), "face": backdropItem(base, 90), "dust": backdropItem(base, 33), "card": backdropItem(base, 74), "info": backdropItem(base, 83)]
 }
 func backdropItem(base, y) = base == "" ? "" : base + "\(y)" + ",0,0"

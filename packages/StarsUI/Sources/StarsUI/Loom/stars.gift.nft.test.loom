@@ -1099,3 +1099,14 @@ test "the sender avatar beside a gift message says whose photo it is and opens t
     tap("messageAvatar")
     expectCall("navigate.giftSender", count: 1)
 }
+
+test "scrolling past the collectible header stops its preview until it returns" {
+    fixture("short-preview")
+    expect(rotatesPreview())
+    scroll(100000)
+    expect(bodyScroll.y >= headerBox.height && !rotatesPreview())
+    scroll(to: 0)
+    expect(rotatesPreview())
+    set(data: [...data, "header": ["assets": ["models": ["sticker:1"], "patterns": ["11"], "colors": [["center": 1, "edge": 2, "pattern": 3]]]]])
+    expect(!rotatesPreview())
+}

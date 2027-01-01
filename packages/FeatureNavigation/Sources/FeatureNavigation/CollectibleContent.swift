@@ -2,7 +2,7 @@ import Strings
 import TelegramCore
 import ColorPalette
 
-public struct UniqueGiftBackgroundContent: Equatable {
+public struct CollectibleContent: Equatable {
     public enum Pattern: ValueEquatable {
         case file(TelegramMediaFile)
         case fileId(Int64)
@@ -24,8 +24,7 @@ public struct UniqueGiftBackgroundContent: Equatable {
     public let colors: UniqueGiftColors
     public let pattern: Pattern?
 
-    public init(colors: UniqueGiftColors, pattern: Pattern?) {
-        let filter = ContentFilter.current
+    public init(colors: UniqueGiftColors, pattern: Pattern?, filter: ContentFilter = .current) {
         self.colors = filter.isIdentity ? colors : colors.mapped { filter.apply(rgb: $0) }
         self.pattern = pattern
     }

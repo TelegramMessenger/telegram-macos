@@ -9,7 +9,7 @@ import TelegramContext
 import TelegramUtils
 import TelegramMedia
 import CurrencyFormat
-import UniqueGiftBackground
+import FeatureNavigation
 import LoomApp
 import LoomTelegramAPI
 import LoomTelegram
@@ -133,8 +133,8 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
                 if case let .backdrop(_, _, _, outer, _, _, _) = attribute { return Int(UInt32(bitPattern: outer) & 0xffffff) }
                 return nil
             }.first
-            if let backdrop = UniqueGiftBackgroundContent(gift: unique) {
-                fields.backdropKey = backdrops.register(backdrop)
+            if let backdrop = CollectibleContent(gift: unique) {
+                fields.backdropKey = backdrops.backdrop(backdrop)
                 fields.glassTint = LoomColorHex.clampedSRGB(PlatformColor(rgb: backdrop.colors.center).blended(withFraction: 0.35, of: PlatformColor(rgb: backdrop.colors.edge)).withAlphaComponent(0.85))
             }
             let listed = option.nativeProfileGift != nil || option.nativeStarUniqueGift != nil

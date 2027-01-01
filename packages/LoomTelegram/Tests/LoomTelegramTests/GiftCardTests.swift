@@ -39,19 +39,22 @@ final class GiftCardTests: XCTestCase {
         return (rt, byId.merging(media) { a, _ in a })
     }
 
-    func testCollectibleBackdropIsAnImageInsideTheCardOrFullForPatternOnly() throws {
+    func testCollectibleBackdropIsInsetInsideTheCardOrFullForPatternOnly() throws {
         let name = "uniqueGiftBackdrop:1,2,3,0,,i,60.0,16.0,0"
         let pattern = "uniqueGiftBackdrop:1,2,3,0,,i,62.0,16.0,1"
         let (rt, e) = try layout([gift("a", backdrop: name), gift("b", backdrop: pattern, patternOnly: true)], width: 501)
-        var images: [String: Element] = [:]
-        rt.root.forEachDescendant { if $0.kind == .image, $0.style.image.hasPrefix("uniqueGiftBackdrop:") { images[$0.style.image] = $0 } }
-        XCTAssertEqual(images.count, 2)
-        let card = absolute(try XCTUnwrap(e["gift.a"]))
-        let backdrop = try XCTUnwrap(images[name])
-        let inset = absolute(backdrop).offsetBy(dx: backdrop.style.offsetX, dy: backdrop.style.offsetY)
-        XCTAssertEqual(inset, CGRect(x: card.minX + 1, y: card.minY + 1, width: card.width - 2, height: card.height - 2))
-        let full = absolute(try XCTUnwrap(images[pattern]))
-        XCTAssertEqual(full.size, absolute(try XCTUnwrap(e["gift.b"])).size)
+        func backdrop(_ card: Element) throws -> Element {
+            let layers = card.layoutChildren.filter { $0.style.clip && $0.style.cornerRadius == 16 }
+            XCTAssertEqual(layers.count, 1)
+            return try XCTUnwrap(layers.first)
+        }
+        let first = try XCTUnwrap(e["gift.a"]), second = try XCTUnwrap(e["gift.b"])
+        let ground = try backdrop(first), overlay = try backdrop(second)
+        let inset = absolute(ground).offsetBy(dx: ground.style.offsetX, dy: ground.style.offsetY)
+        XCTAssertEqual(inset, absolute(first).insetBy(dx: 1, dy: 1))
+        XCTAssertEqual(absolute(overlay), absolute(second))
+        XCTAssertTrue(ground.layoutChildren.contains { $0.style.gradient != .null })
+        XCTAssertFalse(overlay.layoutChildren.contains { $0.style.gradient != .null })
         var hosted = 0
         rt.root.forEachDescendant { if $0.kind == .media, $0.style.image.hasPrefix("uniqueGiftBackdrop:") { hosted += 1 } }
         XCTAssertEqual(hosted, 0)

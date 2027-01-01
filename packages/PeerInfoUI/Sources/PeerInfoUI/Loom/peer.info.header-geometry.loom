@@ -46,17 +46,15 @@ func giftPatternGather(fraction, position) {
     let eased = giftPatternCurve(giftPatternStep(giftPatternStep(giftPatternStep(giftPatternStep(x, x), x), x), x), 0, 1)
     return eased >= 0.997 ? 0 : 1 - eased
 }
-let giftPatternSides = [24, 18, 24, 19, 25, 22, 20, 20, 20, 25, 19, 18, 18, 18, 20, 18, 22, 18, 22, 24, 21, 18, 22, 23, 20, 18, 23, 20, 19, 22]
 
 export func giftPatternMarks(avatar, fraction) {
     let reach = avatar / 2 + 22
     let gathers = map(range(0, 5), row => giftPatternGather(fraction * 1.6, min(1, (reach + row * 28) / (reach * 2))))
-    return map(range(0, 30), i => giftPatternMark(floor(i / 6), i % 6, giftPatternSides[i], reach, gathers[floor(i / 6)]))
+    return map(range(0, 30), i => giftPatternMark(i, reach, gathers[floor(i / 6)]))
 }
-func giftPatternMark(row, column, side, reach, gathered) {
-    let distance = (reach + row * 28) * (1 - gathered) + 20 * gathered
-    let angle = (column * 60 + row % 2 * 30 - 90) * 3.141592653589793 / 180
-    return [cos(angle) * distance, sin(angle) * distance, side, 1 - gathered]
+func giftPatternMark(i, reach, gathered) {
+    let distance = (reach + floor(i / 6) * 28) * (1 - gathered) + 20 * gathered
+    return collectibleMark(i, giftPatternSides[i], distance, 1 - gathered)
 }
 
 export func headerBlock(d) {

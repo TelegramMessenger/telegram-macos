@@ -1,0 +1,7 @@
+meta pixelSnap = false
+
+state width = 0
+state height = 0
+state name = ""
+
+CollectibleBackdrop(width: width, height: height, name: name, artwork: true)

@@ -47,9 +47,11 @@ state readyPattern = ""
 state backdropRun = 0
 state backdropReveal = false
 state patternPulse = false
-state tick = 0 from time.tick(3000, 0, tickRun, data.ready && !data.isLoading && mode == "random")
+state tick = 0 from time.tick(3000, 0, tickRun, rotatesHeader())
 state randomizeTipTick = 0 from time.tick(2000, 1, randomizeTipRun, showRandomizeTip)
 
+func rotatesHeader() = data.ready && !data.isLoading && mode == "random" && scrollY < 304 && !reduce && !env.reduceMotion
+    && (count(modelRows) > 1 || count(backdropRows) > 1 || count(symbolRows) > 1)
 func traitTint(rgb) = "#" + upper(padStart(hex(rgb), 6, "0"))
 func traitRow(trait, index) = ["index": index, "trait": trait.rgb == nil ? trait : mergeRecord(trait, ["tint": traitTint(trait.rgb)])]
 func promoteTrait(attributes, name) {
@@ -80,7 +82,7 @@ let emptyRow = ["index": 0, "trait": ["name": "", "rarity": nil, "tint": "#5288C
 func currentRow(items, index) = items[min(index, count(items) - 1)] ?? emptyRow
 func assetIndex(row) = row.trait.assetIndex ?? -1
 func heroSticker(index) = currentRow(modelRows, index).trait.model ?? ""
-func backdropName(backdrop, symbol) = "uniqueGiftBackdrop:" + hex(backdrop.center) + "," + hex(backdrop.edge) + "," + hex(backdrop.pattern) + "," + (symbol.fileId ?? "0")
+func backdropName(backdrop, symbol) = collectibleKey(backdrop, symbol.fileId)
 func headerAssets() {
     let backdrop = currentRow(backdropRows, effectiveBackdropIdx()).trait
     let symbol = currentRow(symbolRows, effectiveSymbolIdx()).trait
@@ -91,7 +93,7 @@ func headerFrames() {
     let target = headerAssets()
     return target == nil ? [] : visibleBackdrop == nil ? [target]
         : target.key != visibleBackdrop.key ? [visibleBackdrop, [...target, "pending": true]]
-        : priorBackdrop != nil ? [priorBackdrop, [...target, "entering": true]] : [target]
+        : priorBackdrop != nil && !reduce && !env.reduceMotion ? [priorBackdrop, [...target, "entering": true]] : [visibleBackdrop]
 }
 func filteredModels() = modelGroups[modelFilter] ?? modelRows
 func activeItems() = section == 0 ? filteredModels() : (section == 1 ? backdropRows : symbolRows)
@@ -149,7 +151,7 @@ on change(slot) {
             }
         }
     }
-    if slot == "tick" && tick > 0 && mode == "random" && !data.isLoading {
+    if slot == "tick" && tick > 0 && rotatesHeader() {
         randomizeTraits()
     }
     if slot == "randomizeTipTick" && randomizeTipTick > 0 {
@@ -238,7 +240,7 @@ component AttrTile(item, index, tab, selected, model, backdrop, symbol) {
     let pillFill = isModel ? color(giftrarity.giftRarityColor(item.rarity) ?? "grayIcon", opacity: 0.75) : "black@0.25"
     GiftBuilderTileFrame(width: tileWidth, height: tileHeight, radius: tileRadius) {
         if !isModel {
-            Picture(name: tileBackground(isBackdrop ? item : backdrop, isSymbol ? item : symbol)).frame(width: tileWidth, height: tileHeight).accessibility(role: "none")
+            CollectibleBackdrop(width: tileWidth, height: tileHeight, name: tileBackground(isBackdrop ? item : backdrop, isSymbol ? item : symbol)).accessibility(role: "none")
         }
         if isSymbol {
             TintedMedia(name: tileSticker(item, true), ink: "white").frame(width: 40, height: 40).margin(leading: 34.5, top: 25)
@@ -279,7 +281,7 @@ PageLayer {
         let symbol = currentRow(symbolRows, effectiveSymbolIdx())
         ScrollView(offset: $scrollY) {
             ZStack(alignment: .topLeading) {
-                GiftBackdropMotion(width: 380, height: 304, centerY: 90, run: backdropRun, reveal: backdropReveal, pulse: patternPulse, frames: headerFrames()).id("headerBg")
+                GiftBackdropMotion(width: 380, height: 304, centerY: 90, run: reduce || env.reduceMotion ? 0 : backdropRun, reveal: backdropReveal, pulse: patternPulse, frames: headerFrames()).id("headerBg")
                 for hero in slice(heroEntries(), 0, 2) key hero.model {
                     let lifted = hero.pending && !reduce
                     ZStack(alignment: .topLeading) {
@@ -303,6 +305,8 @@ PageLayer {
                     TraitCard(id: "traitSymbol", title: symbol.trait.name, subtitle: l10n("StarGift.ModelBuilder.SubtextSymbol"), rarity: symbol.trait.rarity, tint: backdrop.trait.tint, target: 2)
                 }.padding(h: 16).frame(width: 380, height: 56).margin(top: 232)
             }.frame(width: 380, height: 304).id("header")
+                .onAppear { presentBackdrop(nil) }
+                .onChange(of: headerAssets().key) { presentBackdrop(nil) }
 
             VStack(spacing: 10, alignment: .center) {
                 HStack(spacing: 0) {
@@ -372,6 +376,27 @@ PageLayer {
 }.frame(width: 380).fillHeight()
 
 on giftBuilderDismissTap() { ui.done() }
+on patternReady(name) {
+    if headerAssets().pattern == name { presentBackdrop(name) }
+}
+on patternMissing(name) {
+    let target = headerAssets()
+    if target == nil || target.pattern != name || target.key == visibleBackdrop.key { return }
+    priorBackdrop = nil
+    visibleBackdrop = [...target, "pattern": ""]
+    patternPulse = false
+    backdropReveal = false
+}
+func presentBackdrop(ready) {
+    let target = headerAssets()
+    if target == nil || target.key == visibleBackdrop.key { return }
+    if target.pattern != "" && target.pattern != ready && target.pattern != priorBackdrop.pattern {
+        priorBackdrop = nil
+        return
+    }
+    emit("backdropReady", target.gradient)
+    if target.pattern != "" { emit("backdropReady", target.pattern) }
+}
 on backdropReady(name) {
     let target = headerAssets()
     if target == nil || target.key == visibleBackdrop.key { return }
@@ -388,9 +413,11 @@ on backdropReady(name) {
     priorBackdrop = visibleBackdrop
     visibleBackdrop = target
     if priorBackdrop != nil {
-        backdropReveal = priorBackdrop.gradient != target.gradient && !reduce
-        patternPulse = priorBackdrop.symbol != target.symbol && !reduce
+        let animate = !reduce && !env.reduceMotion && scrollY < 304
+        backdropReveal = priorBackdrop.gradient != target.gradient && animate
+        patternPulse = priorBackdrop.symbol != target.symbol && animate
         backdropRun += 1
-        debounce("finishBackdrop", backdropReveal ? 0.9 : 0.4) { priorBackdrop = nil }
+        if animate { debounce("finishBackdrop", backdropReveal ? 0.9 : 0.4) { priorBackdrop = nil } }
+        else { priorBackdrop = nil }
     }
 }

@@ -2,6 +2,14 @@
   "width": 340,
   "height": 720,
   "scenarios": {
+    "short-preview": {
+      "height": 150,
+      "libraries": {"gifts.detail": {"value": {
+        "ready": true, "converted": false, "mode": "upgrade", "hasUniqueGift": false,
+        "header": {"assets": {"seed": 42, "revision": 0, "models": ["sticker:1", "sticker:2"], "patterns": [],
+          "colors": [{"center": 16, "edge": 32, "pattern": 42}]}}
+      }}}
+    },
     "next-upgrade-failed": {"libraries": {"gifts.detail": {"value": {"acceptsOnchainGift": false, "converted": true, "giftAddress": "address", "hasHostPeer": true, "hasNextUpgrade": true, "hasUniqueGift": true, "mode": "quickLook", "ownerIsAddress": false, "profileSaved": false, "transactionTitle": null, "ready": true, "header": {"uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "", "modelKey": "", "giftSender": null}, "table": {"leftWidth": 80, "rows": []}, "menu": {"hasCraftChance": true, "canManage": false}}}, "gifts.nextUpgrade": {"value": false}}},
     "resalePayment": {"state": {"resalePending": true, "canClose": false, "button": {"loading": true}}},
     "pending": {"libraries": {"gifts.detail": {"value": {"ready": true, "mode": "quickLook", "hasUniqueGift": true, "converted": false, "acceptsOnchainGift": false, "isConfirmingOnchainSale": false, "profileSaved": true, "header": {"linkPrefix": "https://t.me/", "uniqueTitle": "Plush Pepe", "uniqueNumber": 42, "uniqueSlug": "PlushPepe-42", "giftSender": null, "backdropKey": "", "modelKey": ""}, "menu": {"ownerIsAccount": true, "pinned": false, "isThemeAvailable": true, "hasCraftChance": true, "canMoveToGifts": true, "canManage": true}}}}, "state": {"canClose": false, "unlisting": true}},

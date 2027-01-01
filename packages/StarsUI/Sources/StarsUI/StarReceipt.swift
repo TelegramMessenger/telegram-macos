@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Foundation; import FeatureNavigation
-import UniqueGiftBackground
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
@@ -39,7 +38,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
     let avatars: any LoomPeerAvatarSource
     var giftFrame: EmojiFrameRegistration?
     weak var backdropImages: UniqueGiftLoomImages?
-    static let backdropStyle: UniqueGiftBackgroundStyle = .header(patternCenterY: 91)
+    static let backdropStyle: CollectibleStyle = .header(patternCenterY: 91)
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let fromPeerId = arguments.peer("fromPeerId"),
@@ -60,7 +59,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
         transaction = tx
         self.peer = peer
         avatars.replacePeers(peers.map { $0._asPeer() })
-        let content = tx.starGift?.unique.flatMap(UniqueGiftBackgroundContent.init(gift:))
+        let content = tx.starGift?.unique.flatMap(CollectibleContent.init(gift:))
         giftFrame = EmojiFrames.register(file: giftFile(), context: context)
 
         var items: [String: LoomMediaImages.Item] = [:]

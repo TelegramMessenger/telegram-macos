@@ -11,7 +11,6 @@ import ChatInputText
 import Strings
 import TelegramTheme
 import TelegramUtils
-import UniqueGiftBackground
 
 public enum ChatServicePayloads {
     public static var photoSize = NSMakeSize(200, 200)

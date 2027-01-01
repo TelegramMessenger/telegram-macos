@@ -151,7 +151,7 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-04 | 6fe06e06ae | b: new `public let` in `TelegramMedia` | 130 s | 588 | 70 | 4 | was 160 s and 2,022 files; eleven `==` through `ValueEquatable` |
 | 2026-12-04 | 1cf9623802 | b: new `public let` in `ThemeSettings` | 161 s | 919 | 104 | 7 | was 185 s and 2,275 files; three `==` through `ValueEquatable` |
 | 2026-12-04 | aafeb9a69a | b: new `public let` in `TelegramMediaResources` | 137 s | 345 | 95 | 7 | was 178 s and 2,230 files; one `==` through `ValueEquatable` |
-| 2026-12-04 | 7b4a7ba7cb | b: new `public let` in `UniqueGiftBackground` | 78 s | 64 | 20 | 4 | was 102 s and 1,103 files; one nested `==` through `ValueEquatable` |
+| 2026-12-04 | 7b4a7ba7cb | b: new `public let` in the former gift background package | 78 s | 64 | 20 | 4 | was 102 s and 1,103 files; one nested `==` through `ValueEquatable` |
 | 2026-12-04 | ebdf8f3513 | b: new `public let` in `AudioPlayerCore` | 88 s | 504 | 17 | 4 | was 98 s and 1,071 files; four operators through `ValueEquatable`/`ValueComparable` |
 | 2026-12-04 | 01c08d3ae6 | b: new `public let` in `TelegramMediaUtils` | 143 s | 1,725 | 51 | 4 | was 139 s and 1,889 files; wall time within noise; three `==` through `ValueEquatable`, one unused subclass overload deleted |
 | 2026-12-04 | 9177f5f411 | b: new `public let` in `DiceCache` | 90 s | 487 | 17 | 4 | was 102 s and 1,090 files; one `==` through `ValueEquatable` |

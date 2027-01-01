@@ -4,7 +4,7 @@ import InAppSettings
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
-import UniqueGiftBackground
+import FeatureNavigation
 import InputDataUI
 import LoomApp; import LoomCore
 import LoomTelegramAPI
@@ -255,7 +255,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "name": .string(name),
             "rarity": LoomAppDataAccountBackend.rarity(rarity),
             "emoji": .string(LoomMessageImages.name(emoji: file.fileId.id)),
-            "image": .string("giftCraft:symbol:\(file.fileId.id)"),
+            "image": .string("uniqueGiftGlyph:\(file.fileId.id)"),
         ])
     }
 
@@ -270,23 +270,9 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             guard let self, parts.count == 2, parts[1] == "512", let id = Int64(parts[0]), let file = self.stickers[id] else { return .single(nil) }
             return .single(LoomMessageImages.stillSticker(account: self.context.account, reference: .standalone(media: file), scale: scale, pixels: 512))
         }
-        let models = LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
+        return LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in
             pipeline.loadImage(name, size: size, scale: scale, options: options, update: update)
         }
-        return LoomChainedImageSource(.prefix("giftCraft:symbol:"), fallback: models) { [weak self] name, _, _, _, update in
-            self?.symbol(name, update: update)
-        }
-    }
-
-    private func symbol(_ name: String, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let id = Int64(name.dropFirst("giftCraft:symbol:".count)) else { return nil }
-        if let glyph = UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: id) {
-            update(glyph.template, false)
-            return nil
-        }
-        let pattern: UniqueGiftBackgroundContent.Pattern = stickers[id].map { .file($0) } ?? .fileId(id)
-        let glyph = UniqueGiftPatternGlyphs.shared.glyph(context: context, pattern: pattern) |> deliverOnMainQueue
-        return LoomImageRequest(cancel: glyph.start(next: { update($0.template, false) }).dispose)
     }
 
     public var audioAssetScope: String { "stars.giftCraft" }

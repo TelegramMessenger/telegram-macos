@@ -156,7 +156,7 @@ func giftStarTint(palette) {
 func giftRibbonValues(name, dark) = name == "purple" ? [7633910, 14903256] : name == "green" ? [4960545, 5494356] : name == "orange" ? [15371009, 16430629]
     : name == "red" ? (dark ? [5382436, 6633012] : [15539238, 16735317]) : (dark ? [1322562, 3493723] : [3450108, 7328767])
 func giftRibbonInks(name, palette) = map(giftRibbonValues(name, palette.dark), value => giftPaletteHex(value, palette, 1))
-func giftBackdrop(b, centerY, radius) = b == nil ? "" : "uniqueGiftBackdrop:" + hex(b.center) + "," + hex(b.edge) + "," + hex(b.pattern) + "," + b.patternId + ",,i," + str(centerY) + "," + str(radius) + ",0"
+func giftBackdrop(b, centerY, radius) = b == nil ? "" : collectibleKey(b, b.patternId) + ",,i," + str(centerY) + "," + str(radius) + ",0"
 func transferArtwork(h) = h.gift == nil ? h : rawTransferArtwork(h)
 func rawTransferArtwork(h) {
     let g = h.gift

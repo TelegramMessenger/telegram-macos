@@ -17,7 +17,6 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
-import UniqueGiftBackground
 
 enum SelectColorType: String {
     case name
@@ -544,7 +543,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             "resalePrices": ["name": price(of: state.selected_Gift) ?? .null, "status": price(of: state.emojiStatusGift) ?? .null],
             "gifts": .list(giftItems),
         ]
-        fields["giftBackdrop"] = previewProfilePeer.emojiStatus.flatMap(UniqueGiftBackgroundContent.init).map {
+        fields["giftBackdrop"] = previewProfilePeer.emojiStatus.flatMap(CollectibleContent.init).map {
             ["center": .int(Int($0.colors.center)), "edge": .int(Int($0.colors.edge)), "pattern": .int(Int($0.colors.pattern)), "patternId": .string(String($0.pattern?.fileId ?? 0))]
         }
         fields["subscribers"] = state.subscribers.map(Value.int)

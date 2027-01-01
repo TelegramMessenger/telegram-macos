@@ -6,7 +6,7 @@ component GiftTransferHeaderArtwork(h) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             if h.backdrop != "" {
-                Image(h.backdrop).frame(width: h.artwork, height: h.artwork).accessibility(role: "none")
+                CollectibleBackdrop(width: h.artwork, height: h.artwork, name: h.backdrop).accessibility(role: "none")
             }
             if h.sticker != "" {
                 Media(h.sticker).frame(width: h.stickerSize, height: h.stickerSize)
@@ -297,7 +297,7 @@ component GiftCraftCubeFace(c, spinT, faceSize, ringData) {
             ColorFill(color: c.color) {}.frame(width: faceSize, height: faceSize)
         } else if c.kind == "gift" {
             ZStack {
-                Picture(name: c.g.bg.face).frame(width: faceSize, height: faceSize)
+                CollectibleBackdrop(width: faceSize, height: faceSize, name: c.g.bg.face)
                 GiftCraftGlow(colors: ["#00000070", "#00000030", "#00000000"], size: faceSize * 0.74, alpha: 1).offset(x: faceSize * 0.03, y: faceSize * 0.1)
             }.frame(width: faceSize, height: faceSize).clip()
         } else if c.kind == "result" {
@@ -369,7 +369,7 @@ component GiftCraftGhostPill() {
     Rect().fill("#FFFFFF17").border("#FFFFFF2E", 1).cornerRadius(18).frame(width: 238, height: 36)
 }
 component GiftCraftDustTile(image, side, radius) {
-    Picture(name: image).frame(width: side, height: side).cornerRadius(radius).clip()
+    CollectibleBackdrop(width: side, height: side, name: image).cornerRadius(radius).clip()
 }
 component GiftCraftModalFrame(width, height) {
     ZStack(alignment: .top) { content }.frame(width: width, height: height).cornerRadius(30).clip()
@@ -683,7 +683,7 @@ component GiftConfirmTransferHeader(header, label, title) {
         ZStack(alignment: .center) {
             HStack(spacing: 0, alignment: .center) {
                 ZStack(alignment: .topLeading) {
-                    if header.backdrop != "" { Picture(name: header.backdrop).frame(width: 60, height: 60) }
+                    if header.backdrop != "" { CollectibleBackdrop(width: 60, height: 60, name: header.backdrop) }
                     if header.sticker != "" { Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5) }
                 }.frame(width: 60, height: 60)
                 Spacer()
@@ -873,7 +873,7 @@ component GiftTransferAttributeRow(row, left, leftWidth, last) {
 }
 component GiftTransferArtwork(h) {
     ZStack(alignment: .topLeading) {
-        if h.backdrop != "" { Picture(name: h.backdrop).frame(width: 60, height: 60).accessibility(role: "none") }
+        if h.backdrop != "" { CollectibleBackdrop(width: 60, height: 60, name: h.backdrop).accessibility(role: "none") }
         if h.sticker != "" { Media(h.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none") }
     }.frame(width: 60, height: 60).cornerRadius(10, curve: "continuous").clip().id("header.gift")
 }
@@ -906,7 +906,7 @@ component GiftCraftResultCard(cardW, cardH, cardR, tint, result, data, ribbonK, 
     ZStack(alignment: .topLeading) {
         Rect().frame(width: cardW, height: cardH).glass(radius: cardR, tint: tint.gl, appearance: "dark")
         ZStack {
-            Picture(name: result.bg.card).frame(width: 198, height: 148)
+            CollectibleBackdrop(width: 198, height: 148, name: result.bg.card)
         }.frame(width: cardW - 2, height: cardH - 2).cornerRadius(max(0, cardR - 1)).clip().offset(x: 1, y: 1)
         GiftRibbon(text: "#\(result.number)", colors: result.ribbon, glass: data.glass ?? false, glassBacking: false)
             .offset(x: cardW - 56 - (1 - ribbonK) * 5, y: -2 + (1 - ribbonK) * 5).opacity(ribbonK)
@@ -1465,7 +1465,7 @@ component GiftsAboutBackdrop() {
 component GiftSellHeaderArtwork(header) {
     ZStack(alignment: .topLeading) {
         if header.backdrop != "" {
-            Picture(name: header.backdrop).frame(width: 60, height: 60).accessibility(role: "none")
+            CollectibleBackdrop(width: 60, height: 60, name: header.backdrop).accessibility(role: "none")
         }
         if header.sticker != "" {
             Media(header.sticker).frame(width: 50, height: 50).offset(x: 5, y: 5).accessibility(role: "none")
@@ -1795,15 +1795,15 @@ component GiftBackdropMotion(width, height, centerY, run, reveal, pulse, frames)
             let entering = frame.entering && run > 0
             let radial = entering && reveal
             ZStack(alignment: .topLeading) {
-                Picture(name: frame.gradient).frame(width: width, height: height)
+                CollectibleBackdrop(width: width, height: height, name: frame.gradient)
                 if frame.pattern != "" {
                     if entering && pulse {
-                        Picture(name: frame.pattern).frame(width: width, height: height)
+                        CollectibleBackdrop(width: width, height: height, name: frame.pattern)
                             .anchor(x: 0.5, y: centerY / height)
                             .keyframes(scale: [1, 1.14, 1], times: [0, 0.45, 1], curves: ["easeOut", "easeInOut"], duration: 0.4, restart: run)
                             .id("header.pattern-pulse")
                     } else {
-                        Picture(name: frame.pattern).frame(width: width, height: height)
+                        CollectibleBackdrop(width: width, height: height, name: frame.pattern)
                     }
                 }
             }.frame(width: width, height: height).opacity(frame.pending ? 0.01 : 1)

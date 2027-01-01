@@ -1,15 +1,16 @@
 import LoomApp
 import SwiftSignalKit
 import XCTest
-@testable import UniqueGiftBackground
+@testable import FeatureNavigation
 
 final class UniqueGiftLoadingTests: XCTestCase {
     private let size = CGSize(width: 60, height: 40)
-    private let item = UniqueGiftBackgroundStyle.item(giftCenterY: 20, cornerRadius: 0)
-    private let plain = UniqueGiftBackgroundContent(colors: UniqueGiftColors(centerRGB: 0x3a80d0, edgeRGB: 0x204060, patternRGB: 0xf0e0d0), pattern: nil)
+    private let item = CollectibleStyle.item(giftCenterY: 20, cornerRadius: 0)
+    private let plain = CollectibleContent(colors: UniqueGiftColors(centerRGB: 0x3a80d0, edgeRGB: 0x204060, patternRGB: 0xf0e0d0), pattern: nil)
     private let images = UniqueGiftLoomImages { _ in .complete() }
 
     private func pictures(_ name: String, from images: UniqueGiftLoomImages? = nil, count: Int = 2, width: CGFloat = 60, shown: ((Int) -> Void)? = nil) throws -> [[UInt8]] {
+        try requireCollectibleRenderer()
         let arrived = expectation(description: name)
         var pictures: [LoomPixelImage] = []
         let request = (images ?? self.images).loadImage(name, size: CGSize(width: width, height: 40), scale: 1) { image, _ in
@@ -23,12 +24,12 @@ final class UniqueGiftLoadingTests: XCTestCase {
         return try pictures.map { try $0.rgba() }
     }
 
-    private func drawn(_ style: UniqueGiftBackgroundStyle, glyph: UniqueGiftGlyph? = nil) throws -> [UInt8] {
-        try XCTUnwrap(UniqueGiftBackgroundKey.sample(style, plain.colors).render(glyph: glyph)).rgba()
+    private func drawn(_ style: CollectibleStyle, glyph: LoomPixelImage? = nil) throws -> [UInt8] {
+        try XCTUnwrap(CollectiblePicture.sample(style, plain.colors, patterned: glyph != nil).render(glyph: glyph)).rgba()
     }
 
     func testNamesDescribeTheirBackdrop() throws {
-        let styles: [(UniqueGiftBackgroundStyle, String?)] = [
+        let styles: [(CollectibleStyle, String?)] = [
             (.item(giftCenterY: 12.25, cornerRadius: 8), ",i,12.25,8,0"),
             (.message(patternCenterY: 18, cornerRadius: 10.5), nil),
             (.header(patternCenterY: 14), ",h,14"),
@@ -43,7 +44,7 @@ final class UniqueGiftLoadingTests: XCTestCase {
                 XCTAssertTrue(images.handles(name))
                 XCTAssertEqual(try pictures(name, count: fades || style.parts.patternOnly ? 1 : 2).last, try drawn(style), name)
                 XCTAssertEqual(images.backdrop(plain, style: style, fades: fades), name)
-                UniqueGiftBackgroundCache.shared.removeAll()
+                CollectiblePictureCache.shared.removeAll()
             }
         }
     }
@@ -59,7 +60,7 @@ final class UniqueGiftLoadingTests: XCTestCase {
     }
 
     func testNamesStillLoadAfterTheirCacheIsFull() throws {
-        let styles = (0 ..< 300).map { UniqueGiftBackgroundStyle.item(giftCenterY: CGFloat($0), cornerRadius: 0) }
+        let styles = (0 ..< 300).map { CollectibleStyle.item(giftCenterY: CGFloat($0), cornerRadius: 0) }
         let names = styles.map { images.backdrop(plain, style: $0) }
         XCTAssertEqual(Set(names).count, 300)
         XCTAssertEqual(try pictures(names[7]).last, try drawn(styles[7]))
@@ -67,9 +68,9 @@ final class UniqueGiftLoadingTests: XCTestCase {
     }
 
     func testPlainBackdropComesBeforeTheOneWithThePattern() throws {
-        let glyph = try XCTUnwrap(UniqueGiftGlyph(image: .white(8, 8))), ready = Promise<UniqueGiftGlyph>()
+        let glyph = try LoomPixelImage.white(8, 8), ready = Promise<LoomPixelImage>()
         let images = UniqueGiftLoomImages { _ in ready.get() }
-        let name = images.backdrop(UniqueGiftBackgroundContent(colors: plain.colors, pattern: .fileId(501)), style: item)
+        let name = images.backdrop(CollectibleContent(colors: plain.colors, pattern: .fileId(501)), style: item)
         let shown = try pictures(name, from: images, count: 3) { if $0 == 2 { ready.set(.single(glyph)) } }
         XCTAssertEqual(shown[1], try drawn(item))
         XCTAssertEqual(shown[2], try drawn(item, glyph: glyph))
@@ -79,25 +80,55 @@ final class UniqueGiftLoadingTests: XCTestCase {
     func testPatternIsAskedForAgainAfterALoadWithoutAPicture() throws {
         var asked = 0
         let images = UniqueGiftLoomImages { _ in asked += 1; return .complete() }
-        let name = images.backdrop(UniqueGiftBackgroundContent(colors: plain.colors, pattern: .fileId(502)), style: item)
+        let name = images.backdrop(CollectibleContent(colors: plain.colors, pattern: .fileId(502)), style: item)
         for width in [CGFloat(61), 62] { _ = try pictures(name, from: images, width: width) }
         XCTAssertEqual(asked, 2)
     }
 
-    func testGlyphNameIsAnsweredOnceWithOrWithoutAPicture() throws {
-        let glyph = try XCTUnwrap(UniqueGiftGlyph(image: .white(8, 8)))
-        for (signal, hasPicture) in [(Signal<UniqueGiftGlyph, NoError>.complete(), false), (.single(glyph), true)] {
-            var answers: [Bool] = []
-            let request = UniqueGiftLoomImages { _ in signal }.loadImage("uniqueGiftGlyph:503", size: size, scale: 1) { image, _ in answers.append(image != nil) }
-            drainMainQueue()
-            drainMainQueue()
-            withExtendedLifetime(request) { XCTAssertEqual(answers, [hasPicture]) }
+    func testGlyphAndHeaderAreAnsweredOnceWithOrWithoutAPicture() throws {
+        try requireCollectibleRenderer()
+        let glyph = try LoomPixelImage.white(8, 8)
+        let header = images.backdrop(CollectibleContent(colors: plain.colors, pattern: .fileId(503)), style: .header(patternCenterY: 20, patternOnly: true))
+        for (signal, hasPicture) in [(Signal<LoomPixelImage, NoError>.complete(), false), (.single(glyph), true)] {
+            let source = UniqueGiftLoomImages { _ in signal }
+            for name in ["uniqueGiftGlyph:503", header, header] {
+                var answers: [Bool] = []
+                let done = expectation(description: name)
+                source.onPatternLoaded = { key, ready in
+                    XCTAssertEqual(key, header)
+                    XCTAssertEqual(answers, [ready])
+                    done.fulfill()
+                }
+                let request = source.loadImage(name, size: size, scale: 1) { image, _ in
+                    answers.append(image != nil)
+                    if name != header { done.fulfill() }
+                }
+                wait(for: [done], timeout: 20)
+                withExtendedLifetime(request) { XCTAssertEqual(answers, [hasPicture]) }
+            }
         }
+    }
+
+    func testConcurrentArtworkRequestsReuseOnlyTheSameRevision() throws {
+        try requireCollectibleRenderer()
+        let glyph = try LoomPixelImage.white(8, 8)
+        let content = CollectibleContent(colors: plain.colors, pattern: .fileId(610))
+        let ready = expectation(description: "artwork")
+        ready.expectedFulfillmentCount = 3
+        var pictures: [LoomPixelImage] = []
+        for revision in [1, 1, 2] {
+            let request = content.image(style: item, size: size, scale: 1, patternImage: glyph, revision: revision)
+            _ = request.start(next: { if let image = $0 { pictures.append(image) } }, completed: { ready.fulfill() })
+        }
+        wait(for: [ready], timeout: 20)
+        XCTAssertEqual(pictures.count, 3)
+        XCTAssertTrue(pictures.first === pictures.dropFirst().first)
+        XCTAssertFalse(pictures.first === pictures.last)
     }
 
     func testWaitersShareOneLoad() throws {
         let glyphs = UniqueGiftPatternGlyphs.shared, picture = Promise<() -> LoomPixelImage?>()
-        var starts = 0, stops = 0, received: [UniqueGiftGlyph] = []
+        var starts = 0, stops = 0, received: [LoomPixelImage] = []
         let shared = glyphs.glyph(fileId: 601) {
             Signal { subscriber in
                 starts += 1
