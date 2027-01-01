@@ -48,7 +48,6 @@ final class TimerTextTests: XCTestCase {
         ]
         for (seconds, clock) in cases {
             XCTAssertEqual(timerText(seconds), clock)
-            XCTAssertEqual(timerText(-seconds, addminus: false), clock)
             XCTAssertEqual(timerText(-seconds), seconds == 0 ? clock : "-" + clock)
         }
     }
@@ -58,14 +57,12 @@ final class TimerTextTests: XCTestCase {
             let interval = timeIntervalString(seconds)
             XCTAssertEqual(timerText(seconds), interval)
             XCTAssertEqual(timerText(-seconds), "-" + interval)
-            XCTAssertEqual(timerText(-seconds, addminus: false), interval)
         }
     }
 
     func testMinimumDurationUsesTheSameWholeYearCountAsMaximum() {
         let interval = timeIntervalString(Int.max)
         XCTAssertEqual(timerText(Int.min), "-" + interval)
-        XCTAssertEqual(timerText(Int.min, addminus: false), interval)
     }
 
     func testAutoRemoveShowsWholeYearsFromAYear() {

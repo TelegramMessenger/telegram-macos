@@ -53,10 +53,6 @@ public enum TelegramVectorIcons {
         }
     }
 
-    public static func skinImage(named name: String) -> LoomImage? {
-        activeSkin?.image(named: name)
-    }
-
     public static func image(named name: String) -> LoomImage? {
         let bundled = table?.contains(name) == true
         lock.lock()

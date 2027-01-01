@@ -31,7 +31,7 @@ extension LoomCaptionSpans {
         document: try? LoomScreenSource.bundled(id: "input.caption.spans", bundle: .module).bundledDocument(), trust: .app)
 
     public init(text: String, entities: [MessageTextEntity], fontSize: CGFloat, colors: Colors, associatedMedia: [EngineMedia.Id: EngineRawMedia] = [:],
-                emojiPlayPolicy: LottiePlayPolicy? = nil, link resolve: (MessageTextEntityType, String) -> Any?) {
+                link resolve: (MessageTextEntityType, String) -> Any?) {
         let resolved = resolveFormattedDateEntities(text.sortedMarks, entities: entities)
         let source = resolved.text as NSString
         let items = concatMessageAttributes(resolved.entities).sorted { $0.range.lowerBound > $1.range.lowerBound }
@@ -73,7 +73,7 @@ extension LoomCaptionSpans {
                 let file = associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
                 let emoji = original()
                 formats.append((range, .customEmoji(TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: emoji))))
-                formats.append((range, .embedded(InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: emoji)), playPolicy: emojiPlayPolicy))))
+                formats.append((range, .embedded(InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: emoji))))))
             case let .FormattedDate(format, date):
                 let data = resolve(item.type, original()) as? TextViewFormattedDateData ?? TextViewFormattedDateData(text: original(), date: date, isRelative: format == .relative)
                 formats.append((range, .formattedDate(data)))
