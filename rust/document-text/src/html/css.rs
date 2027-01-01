@@ -252,24 +252,19 @@ fn slant(word: &[u8]) -> Option<bool> {
     }
 }
 
-fn space(values: &[u8], shorthand: bool) -> Option<Option<bool>> {
+fn space(values: &[u8], shorthand: bool) -> Option<&[u8]> {
     let mut words = words(values);
     let first = words.next()?;
-    if let Some(second) = words.next() {
-        let keeps = match (first, second) {
-            (b"preserve", b"nowrap") => true,
-            (b"preserve", b"wrap") | (b"wrap" | b"nowrap", b"preserve") => shorthand,
-            _ => false,
-        };
-        return (keeps && words.next().is_none()).then_some(Some(true));
+    let Some(second) = words.next() else { return Some(first) };
+    if words.next().is_some() {
+        return None;
     }
-    match first {
-        b"inherit" | b"unset" => Some(None),
-        b"pre" | b"pre-wrap" | b"preserve" | b"break-spaces" => Some(Some(true)),
-        b"pre-line" | b"preserve-breaks" => Some(Some(false)),
-        b"normal" | b"nowrap" | b"initial" | b"collapse" => Some(Some(false)),
-        _ => None,
-    }
+    let mode = match (first, second) {
+        (b"preserve", b"nowrap") => return Some(first),
+        (mode, b"wrap" | b"nowrap") | (b"wrap" | b"nowrap", mode) if shorthand => mode,
+        _ => return None,
+    };
+    matches!(mode, b"preserve" | b"preserve-breaks" | b"break-spaces" | b"collapse").then_some(mode)
 }
 
 fn restyle(look: &mut Look, property: Property, values: &[u8]) {
@@ -303,10 +298,15 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
             }
         }
         Property::Space | Property::SpaceCollapse => {
-            if let Some(space) = space(values, matches!(property, Property::Space)) {
-                look.set(PREFORMATTED, space);
-                look.set(PRE_LINE, space.map(|_| matches!(only(values), Some(b"pre-line" | b"preserve-breaks"))));
-            }
+            let Some(mode) = space(values, matches!(property, Property::Space)) else { return };
+            let keep = match mode {
+                b"inherit" | b"unset" => None,
+                b"pre" | b"pre-wrap" | b"preserve" | b"break-spaces" => Some(true),
+                b"pre-line" | b"preserve-breaks" | b"normal" | b"nowrap" | b"initial" | b"collapse" => Some(false),
+                _ => return,
+            };
+            look.set(PREFORMATTED, keep);
+            look.set(PRE_LINE, keep.map(|_| matches!(mode, b"pre-line" | b"preserve-breaks")));
         }
         Property::Decoration => {
             for (flag, name) in [(UNDERLINE, &b"underline"[..]), (STRIKETHROUGH, b"line-through")] {
