@@ -111,7 +111,6 @@ public final class HTMLWidgetStore {
 
     private static func makeDocumentState(_ file: TelegramMediaFile, engine: TelegramEngine, message: EngineRawMessage) -> HTMLBubbleState {
         let state = HTMLBubbleState(html: "", outgoing: false, engine: .twidget, selfContained: true)
-        state.showsStats = false
         state.loadPage { complete in
             let reference = FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
             let fetch = engine.resources.fetch(reference: reference, userLocation: .peer(message.id.peerId), userContentType: .file).start()
@@ -140,7 +139,6 @@ public final class HTMLWidgetStore {
             state.isWidgetMessage = true
         }
         state.updateWidgetData(data(widget))
-        state.showsStats = false
         return state
     }
 }
