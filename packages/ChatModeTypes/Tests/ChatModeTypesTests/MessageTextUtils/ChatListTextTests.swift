@@ -165,13 +165,33 @@ final class ChatListTextTests: XCTestCase {
         }
     }
 
-    func testRemovingMarkersKeepsOneStyleAndMovesRTLText() {
-        var preview = ChatListPreviewText("👩🏽‍💻**שלום**!", style: .italic)
-        preview.mark(NSRange(location: 9, length: 4), .strike)
-        preview.removeBoldMarkers()
-        XCTAssertEqual(preview.text, "👩🏽‍💻שלום!")
-        XCTAssertEqual(preview.marks, [.init(location: 0, length: 12, style: .italic),
-                                      .init(location: 7, length: 4, style: .strike)])
+    func testServiceLinesDropTheMarksOfTheTranslationAndKeepTheOnesOfAName() {
+        MessageTextTestFixtures.applyStrings([
+            .string(key: "Chat.Service.Group.TookScreenshot", value: "**%1$@** took a **screenshot"),
+            .string(key: "Chat.Service.Group.TopicCreated.Icon", value: "**Topic** %1$@ %2$@"),
+            .string(key: "Chat.Service.GramTransferIncoming", value: "**sent** you %1$@"),
+            .string(key: "Chat.Service.Group.UpdatedTitle1", value: "**%1$@** named it %2$@"),
+            .string(key: "ChatService.JoinedGroupByRequest", value: "**Your** request was approved"),
+        ])
+        defer { MessageTextTestFixtures.applyStrings([]) }
+        let me = MessageTextTestFixtures.user(id: 1, firstName: "Alex")
+        for name in ["Ada", "**[a](b)**", "**", "{{0}}", "שלום"] {
+            let person = MessageTextTestFixtures.user(id: 2, firstName: name)
+            func line(_ action: TelegramMediaActionType, by author: TelegramUser? = nil, replied: Bool = false, notification: Bool = false) -> String {
+                let message = MessageTextTestFixtures.message(peerId: person.id, flags: [.Incoming], author: author ?? person, media: [TelegramMediaAction(action: action)],
+                                                              peers: EngineSimpleDictionary([person.id: person]))
+                return chatListPreviewText(accountPeerId: me.id, for: message, isReplied: replied, notifications: notification).text
+            }
+            for (replied, notification) in [(false, false), (true, false), (false, true)] {
+                XCTAssertEqual(line(.historyScreenshot, replied: replied, notification: notification), name + " took a screenshot")
+                XCTAssertEqual(line(.titleUpdated(title: name), replied: replied, notification: notification), name + " named it " + name)
+            }
+            XCTAssertEqual(line(.joinedByRequest, by: me), "Your request was approved")
+            XCTAssertTrue(line(.gramTransfer(amount: 5_000_000_000, peerAddress: "", transactionId: "", comment: nil, commentEncrypted: false, onrampProviderName: nil)).hasPrefix("sent you "))
+            let topic = forumTopicServiceText(.topicCreated(title: name, iconColor: 0, iconFileId: 7), authorName: "", authoredByAccount: false)
+            XCTAssertEqual(topic.text, "Topic ~~7~~ " + name)
+            XCTAssertEqual(topic.entities.map(\.range), [6 ..< 11])
+        }
     }
 
     func testPreviewPrefixKeepsStyleAndEmojiWhenDroppingExcessAccents() {

@@ -5,28 +5,18 @@ import TelegramMediaResources
 
 public enum LocalAnimatedSticker : String, CaseIterable {
     case brilliant_static
-    case brilliant_loading
-    case smart_guy
-    case fly_dollar
     case gift
     case keychain
-    case keyboard_typing
-    case swap_money
     case write_words
     case chiken_born
     case sad
     case success
     case monkey_unsee
-    case monkey_see
-    case think_spectacular
     case success_saved
-    case dice_idle
     case dice_roll
     case folder
     case new_folder
     case folder_empty
-    case graph_loading
-    case dart_idle
     case discussion
     case invitations
     case destructor
@@ -88,7 +78,6 @@ public enum LocalAnimatedSticker : String, CaseIterable {
     case bot_close_menu
     case bot_menu_web_app
 
-    case request_join_link
     case thumbsup
     case zoom
     case code_note
@@ -121,7 +110,6 @@ public enum LocalAnimatedSticker : String, CaseIterable {
     
     case text_to_voice
     case voice_to_text
-    case voice_dots
     case transcription_locked
     
     case premium_addone
@@ -360,8 +348,6 @@ public enum LocalAnimatedSticker : String, CaseIterable {
     
     case freeze_duck
     case direct_messages
-    
-    case birthday_cake
     
     public var file: TelegramMediaFile { file([]) }
     public var monochromeFile: TelegramMediaFile { file([.CustomEmoji(isPremium: false, isSingleColor: true, alt: "", packReference: nil)]) }

@@ -9,12 +9,14 @@ let pinnedPreviewLeast = 120
 
 func pinnedButtonTitle(p) = p.telegramCall == true ? l10n("Chat.JoinGroupCall") : (p.markupTitle ?? "")
 func pinnedButtonLayout(f) {
+    let pill = f.pill ?? 0
     let hasButton = f.telegramCall == true || f.markupTitle != nil
     let size = hasButton ? text.measure(pinnedButtonTitle(f), ["size": 13, "weight": "medium"]) : [0, 0]
-    let buttonWidth = hasButton ? min(size[0] + (f.telegramCall == true ? 14 : 6), max(40, f.width - 40 - pinnedPreviewLeast)) : 0
+    let wanted = pill > 0 ? min(size[0], 120) + pill : size[0] + (f.telegramCall == true ? 14 : 6)
+    let buttonWidth = hasButton ? min(wanted, max(40, f.width - 40 - pinnedPreviewLeast)) : 0
     return [
         "title": hasButton ? pinnedButtonTitle(f) : nil,
-        "buttonWidth": buttonWidth, "buttonHeight": hasButton ? size[1] + 8 : 0,
+        "buttonWidth": buttonWidth, "buttonHeight": hasButton ? (pill > 0 ? pill : size[1] + 8) : 0, "buttonInset": pill > 0 ? pill / 2 : 2,
         "previewWidth": max(0, f.width - 40 - (hasButton ? buttonWidth : 30))
     ]
 }

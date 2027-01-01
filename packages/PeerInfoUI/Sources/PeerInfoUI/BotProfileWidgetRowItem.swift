@@ -218,7 +218,7 @@ final class PeerInfoBotProfileWidgetRowItem: HostedRowItem, HTMLTwidgetRow, Peer
     func mountWidget() -> LoomNativeControl? {
         guard let bubble = HTMLInteractiveBubble() else { return nil }
         bind(bubble)
-        return LoomDocumentModalView.HostedControl(view: bubble.view)
+        return LoomHostedControl(bubble.view)
     }
 
     func refreshWidget() { widget?.update(state: htmlTwidgetState, appearance: htmlTwidgetAppearance, maxWidth: htmlTwidgetWidth) }

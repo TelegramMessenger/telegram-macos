@@ -85,3 +85,8 @@ test "Disconnect All that gets no answer gives the buttons back" {
     handle("logoutAllConfirmed")
     expectCall("webSessions.removeAll", count: 2)
 }
+
+test "a website of the desktop look has its picture beside three lines of text" {
+    expect(!desktop() || element("session-1").frame.height == 72)
+    expect(!desktop() || element("session-2").frame.y == element("session-1").frame.y + 72)
+}

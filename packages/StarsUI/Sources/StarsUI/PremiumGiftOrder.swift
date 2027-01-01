@@ -151,6 +151,6 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
               !perk.isBusiness, perk == .business || context.premiumOrder.premiumValues.contains(perk),
               let child = LoomScreens.controller("premium.features", context: context, state: ["feature": .string(perk.rawValue)], native: ["configuration": promo, "size": element.frame.size, "back": { [weak self] in self?.onBack?() } as () -> Void]) as? LoomScreenController else { return nil }
         feature.open(child, animated: true)
-        return LoomDocumentModalView.HostedControl(view: child.view)
+        return LoomHostedControl(child.view)
     }
 }

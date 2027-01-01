@@ -44,13 +44,36 @@ fn spaced(c: char) -> bool {
     period(c) || exclaims(c) || c == '…'
 }
 fn mark(c: char) -> bool {
-    spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།".contains(c))
+    spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།‽⸮᙮᠃᠉܀܁܂߹᥄᥅᭞᭟꧈꧉᱾᱿꘎꘏꓿꩝꩞꯫﹖﹗︒︕︖𑅁𑅂𑅃".contains(c))
 }
 fn closing(c: char) -> bool {
-    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
+    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙〛〞〟］｝｣﹂﹄﹚﹜﹞｠⟩⟧⟫﴾༽".contains(c)
 }
 fn emoji(c: char) -> bool {
-    matches!(c, '\u{2600}'..='\u{27bf}' | '\u{1f1e6}'..='\u{1f1ff}' | '\u{1f300}'..='\u{1faff}')
+    matches!(
+        c,
+        '\u{231a}'..='\u{231b}'
+            | '\u{23e9}'..='\u{23ec}'
+            | '\u{23f0}'
+            | '\u{23f3}'
+            | '\u{25fd}'..='\u{25fe}'
+            | '\u{2600}'..='\u{27bf}'
+            | '\u{2b1b}'..='\u{2b1c}'
+            | '\u{2b50}'
+            | '\u{2b55}'
+            | '\u{1f004}'
+            | '\u{1f0cf}'
+            | '\u{1f18e}'
+            | '\u{1f191}'..='\u{1f19a}'
+            | '\u{1f1e6}'..='\u{1f1ff}'
+            | '\u{1f201}'
+            | '\u{1f21a}'
+            | '\u{1f22f}'
+            | '\u{1f232}'..='\u{1f236}'
+            | '\u{1f238}'..='\u{1f23a}'
+            | '\u{1f250}'..='\u{1f251}'
+            | '\u{1f300}'..='\u{1faff}'
+    )
 }
 fn line(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')

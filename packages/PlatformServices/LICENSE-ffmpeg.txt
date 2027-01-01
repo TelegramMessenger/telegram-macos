@@ -1,7 +1,7 @@
-VideoExportFile.swift and VideoExportHeader.swift in Sources/PlatformServices write the same MP4
-files as FFmpeg 8.1.4 (https://ffmpeg.org) did for the export of edited videos, apart from the
-box that names the program. They are written in Swift, after the format and after files that
-FFmpeg wrote. These parts follow existing code:
+The crate movie-file in rust/movie-file, which PlatformServices calls, writes the same MP4 files as
+FFmpeg 8.1.4 (https://ffmpeg.org) did for the export of edited videos, apart from the box that
+names the program. It is written in Rust, after the format and after files that FFmpeg wrote, and
+replaces the same code in Swift. These parts follow existing code:
 
 - The start of the edit list when the first pictures are reordered, and the end of a track,
   follow libavformat/movenc.c.

@@ -30,10 +30,10 @@ public final class MainTabContainerHost {
             guard let self else { return nil }
             let key = element.style.image
             if key == "tabbar", let chrome = self.surface.chrome {
-                return LoomDocumentModalView.HostedControl(view: chrome.screen.view)
+                return LoomHostedControl(chrome.screen.view)
             }
             guard let page = self.tabs.first(where: { MainTabBarModel.key($0) == key }) else { return nil }
-            return LoomDocumentModalView.HostedControl(view: page.controller.view)
+            return LoomHostedControl(page.controller.view)
         }
         guard let screen = LoomScreens.controller("main.tabs", environment: environment, account: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         screen.isEmbeddedPage = true

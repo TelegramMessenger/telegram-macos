@@ -2,7 +2,7 @@ component AccountCover(active, rounded, story = false, next = "") {
     VStack(spacing: 0, alignment: .leading) {
         ZStack(alignment: .topLeading) {
             ZStack { slot avatar(72, 22) { } }.margin(top: 8)
-            ZStack { slot title("coverName", true) { } }.margin(leading: 112, top: 12, trailing: 74)
+            ZStack { slot title("subtitleBold", true) { } }.margin(leading: 112, top: 12, trailing: 74)
             ZStack { slot details(true) { } }.margin(leading: 112, top: 37, trailing: 20)
             HStack(spacing: 0) {
                 Spacer()

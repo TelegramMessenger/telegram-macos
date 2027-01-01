@@ -1,6 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes};
+use telegram_draft_edits::{
+    Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes, fix_undefined_emoji,
+};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -139,23 +141,17 @@ fn encode_draft(draft: Draft) -> Vec<u8> {
     out
 }
 
-pub fn shortcuts(_: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn shortcuts(_: u64, _: &[u8]) -> LoomBridgeAnswer {
     keep(
         |_| 0,
         || {
-            let mut reader = Reader { rest: input };
-            let count = reader.len()?;
-            if count > reader.rest.len() / 16 {
-                return None;
-            }
-            let mut pairs = Vec::with_capacity(count);
-            for _ in 0..count {
-                pairs.push((reader.str()?, reader.str()?));
-            }
-            if !reader.rest.is_empty() {
-                return None;
-            }
-            Some(pairs.into_iter().collect::<Shortcuts>())
+            let table = telegram_emoji_glyphs::shortcuts();
+            Some(
+                table
+                    .iter()
+                    .map(|(alias, emoji)| (alias.as_str(), emoji.as_str()))
+                    .collect::<Shortcuts>(),
+            )
         },
     )
 }
@@ -175,8 +171,30 @@ pub fn expand(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn fence(_: u64, input: &[u8]) -> LoomBridgeAnswer {
+fn fix_symbols(input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader { rest: input };
+    let count = reader.len32()?;
+    let text = str::from_utf8(reader.take(count)?).ok()?;
+    let mut ranges = Vec::with_capacity(reader.rest.len() / 16);
+    while !reader.rest.is_empty() {
+        ranges.push((reader.i64()?, reader.i64()?));
+    }
+    let text = fix_undefined_emoji(text, &mut ranges);
+    let mut out = Vec::with_capacity(4 + text.len() + ranges.len() * 16);
+    push_u32(&mut out, u32::try_from(text.len()).ok()?);
+    out.extend_from_slice(text.as_bytes());
+    for (start, end) in ranges {
+        push_i64(&mut out, start);
+        push_i64(&mut out, end);
+    }
+    Some(out)
+}
+
+pub fn fence(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
+        if id == 1 {
+            return fix_symbols(input);
+        }
         let mut reader = Reader { rest: input };
         let text = reader.str()?;
         let languages = reader.languages()?;
@@ -272,12 +290,7 @@ mod tests {
 
     #[test]
     fn shortcuts_fence_literals_and_malformed_inputs() {
-        let mut tbl = Vec::new();
-        push_u64(&mut tbl, 1);
-        push_bytes(&mut tbl, b":grin:");
-        push_bytes(&mut tbl, "😁".as_bytes());
-        let handle = answer_id(shortcuts(0, &tbl)).unwrap();
-        assert!(answer_id(shortcuts(0, &tbl[..tbl.len() - 1])).is_none());
+        let handle = answer_id(shortcuts(0, &[])).unwrap();
 
         let mut req = Vec::new();
         push_bytes(&mut req, b"hi :grin: `:grin:`");
@@ -305,6 +318,40 @@ mod tests {
         let mut fr = Reader { rest: &f_data };
         assert_eq!(fr.str(), Some("```swift\ncode```"));
         assert!(answer_id(fence(0, &f[..f.len() - 1])).is_none());
+    }
+
+    #[test]
+    fn every_built_in_shortcut_expands_in_a_sent_draft() {
+        let table = telegram_emoji_glyphs::shortcuts();
+        assert!(table.len() > 1100);
+        let (aliases, emoji): (Vec<_>, Vec<_>) = table.into_iter().unzip();
+        let handle = answer_id(shortcuts(0, &[])).unwrap();
+        let mut request = Vec::new();
+        push_bytes(&mut request, aliases.join(" ").as_bytes());
+        push_u64(&mut request, 0);
+        push_u64(&mut request, 0);
+        push_u64(&mut request, 0);
+        let data = find::<Vec<u8>>(answer_id(expand(handle, &request)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.str(), Some(emoji.join(" ").as_str()));
+    }
+
+    #[test]
+    fn undefined_symbols_cross_the_border() {
+        let mut request = Vec::new();
+        push_u32(&mut request, 4);
+        request.extend_from_slice("a\u{270c}".as_bytes());
+        push_i64(&mut request, 1);
+        push_i64(&mut request, 2);
+        let data = find::<Vec<u8>>(answer_id(fence(1, &request)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.len32(), Some(7));
+        assert_eq!(reader.take(7), Some("a\u{270c}\u{fe0f}".as_bytes()));
+        assert_eq!((reader.i64(), reader.i64()), (Some(1), Some(3)));
+        assert!(reader.rest.is_empty());
+        for end in [0, 3, request.len() - 1] {
+            assert!(answer_id(fence(1, &request[..end])).is_none());
+        }
     }
 
     #[test]

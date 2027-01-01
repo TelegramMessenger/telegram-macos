@@ -217,6 +217,8 @@ pub fn currency(code: &str) -> Currency<'_> {
         b"XPF" => ("F", ",", ".", Right, 0),
         b"ZAR" => ("R", ",", ".", LeftSpaced, 2),
         b"ZMW" => ("ZK", ",", ".", Left, 2),
+        b"UYI" => (code, ",", ".", RightSpaced, 0),
+        b"CLF" | b"UYW" => (code, ",", ".", RightSpaced, 4),
         _ => (code, ",", ".", if code.is_empty() { Right } else { RightSpaced }, 2),
     };
     Currency { symbol, grouping, decimal, position, digits }

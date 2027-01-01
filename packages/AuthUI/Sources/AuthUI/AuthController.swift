@@ -99,7 +99,7 @@ final class AuthStepsHost {
             native: ["accountManager": accountManager, "network": network, "pushController": push]
         ) as? LoomScreenController else { return }
         let modal = LoomScreenModal(screen, size: size)
-        modal.installCloseButton()
+        modal.meta["closeButton"] = true
         proxyScreen = screen
         LoomScreens.present(modal, for: window)
     }

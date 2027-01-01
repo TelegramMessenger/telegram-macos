@@ -106,11 +106,17 @@ func rowStatus(row) = autoremove == nil ? row.status
 func rowStatusColor(row) = (autoremove == nil ? row.statusActive && !row.isSelf : row.autoDeletion != nil) ? "accent" : "secondary"
 func searchPlaceholder() = autoremove == nil ? l10n(placeholderKey) : l10n("ChatList.Add.Placeholder")
 func inDestination() = count(destinations) > 0
-func activeFolderIndex() = max(0, findIndex(foldersData.folders, f => f.id == folderId))
-func folderTabs() = map(foldersData.folders, f => count(f.entities ?? []) == 0
+let assistantsFolder = 1000000002
+func folders() {
+    let own = filter(foldersData.folders, f => f.id != assistantsFolder)
+    return foldersData.assistants != true ? own
+        : (any(own, f => f.id == 0) ? [] : [["id": 0]]) + own + [["id": assistantsFolder, "title": l10n("ShareAITargets.AIAgents")]]
+}
+func activeFolderIndex() = max(0, findIndex(folders(), f => f.id == folderId))
+func folderTabs() = map(folders(), f => count(f.entities ?? []) == 0
     ? (f.title ?? l10n("ChatList.Filter.AllChats"))
     : ["title": f.title, "spans": actions.titleRuns(f.title, f.entities, f.animated)])
-func showFolders() = hasFolders && !inDestination() && query == "" && !(searchFocused && !multipleSelection) && any(foldersData.folders, folder => folder.id != 0)
+func showFolders() = hasFolders && !inDestination() && query == "" && !(searchFocused && !multipleSelection) && any(folders(), folder => folder.id != 0)
 func isPicked(row) = count(pickedIds) == 0 ? false
     : row.isCommunity && selectTopics && !canSelectCommunity
         ? any(items.communityChildren[row.peerId] ?? [], cid => pickedIds[cid] == true)
@@ -130,7 +136,15 @@ func groupedRows(rows) {
             + (count(top) > 0 ? [sectionHeader("popular", 1)] + sectionRows(top, true) : [])
             + (count(recent) > 0 ? [sectionHeader("recent", count(top) > 0 ? 2 : 1)] + sectionRows(recent, false) : [])
 }
-func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query) : groupedRows(items.rows)
+func titledHeader(id, title) = isEmpty(title ?? "") ? [] : [mergeRecord(sectionHeader("", 0), ["id": id, "title": title])]
+func additionRows() = count(items.additions ?? []) == 0 ? []
+    : titledHeader("sep:top", items.topSeparator) + items.additions + titledHeader("sep:bottom", items.bottomSeparator)
+func assistantRows() = sortBy(sortBy(items.assistants ?? [], "aiId"), r => -r.date)
+func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query)
+    : count(items.assistants ?? []) + count(items.additions ?? []) == 0 ? groupedRows(items.rows)
+    : count(items.assistants ?? []) == 0 ? additionRows() + items.rows
+    : additionRows() + filter(items.rows, r => r.isSelf) + assistantRows() + filter(items.rows, r => !r.isSelf)
+func needsPremium(row) = (items.premiumRequired ?? [:])[row.peerId] == true
 func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "list": isForward, "row": r])
 func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
@@ -154,7 +168,7 @@ func paneTransition() = (paneMotion == "back") != env.rtl ? "slideLeftFade/0.3/s
 
 func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
 func picksChanged() = alwaysEnableDone && !submitting && !inDestination() && defaultsApplied
-    && (count(tokens) != count(defaultsData.selected) || any(defaultsData.selected, t => pickedIds[t.id] != true))
+    && (count(tokens) != count(defaultsData.selected) || any(defaultsData.selected, t => pickedIds[t.peerId] != true))
 
 on scrollEnd() {
     if items.moreAfter == chatLimit { chatLimit += 50 }
@@ -177,15 +191,15 @@ on change(name) {
     if name == "defaultsData" && defaultsData.ready && !defaultsApplied {
         defaultsApplied = true
         if count(defaultsData.selected) > 0 {
-            tokens = map(defaultsData.selected, t => ["id": t.id, "title": recipientTitle(t, t.title), "countsTowardLimit": t.countsTowardLimit, "isSelf": t.isSelf == true])
+            tokens = map(defaultsData.selected, t => ["id": t.peerId, "title": recipientTitle(t, t.tokenTitle), "countsTowardLimit": t.countsTowardLimit, "isSelf": t.isSelf == true])
             pickedIds = [:]
             for t in tokens { pickedIds[t.id] = true }
         }
         canConfirm = count(tokens) > 0 || alwaysEnableDone
     }
     if name == "foldersData" && foldersData.ready {
-        if count(foldersData.folders) > 0 && !any(foldersData.folders, f => f.id == folderId) {
-            folderId = foldersData.folders[0].id
+        if count(folders()) > 0 && !any(folders(), f => f.id == folderId) {
+            folderId = folders()[0].id
         }
     }
     if (name == "items" || name == "defaultsData") && items.ready && defaultsData.ready {
@@ -244,9 +258,9 @@ on discarded() { ui.done(false) }
 on close() { emit("dismissTapped") }
 
 on select(id, index) {
-    if id == "folders" && index >= 0 && index < count(foldersData.folders) {
+    if id == "folders" && index >= 0 && index < count(folders()) {
         paneMotion = index >= activeFolderIndex() ? "forward" : "back"
-        folderId = foldersData.folders[index].id
+        folderId = folders()[index].id
     }
 }
 
@@ -312,7 +326,7 @@ func selectPeerRow(row, forceMultiple, activation) {
     } else if row.isForum && selectTopics && !((forceMultiple || multipleSelection) && isPicked(row)) {
         if forceMultiple { multipleSelection = true }
         emit("pushDest", "forum", row.peerId, title, row.isMonoforum)
-    } else if row.premiumRequired {
+    } else if needsPremium(row) {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
         if forceMultiple && !multipleSelection {
@@ -619,14 +633,14 @@ component ShareListRow(row, metrics = nil) {
     } else if row.kind == "secret" {
         VStack(spacing: 0) {
             SecretPeerRow(row: row, picked: isPicked(row), metrics: metrics)
-            if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
+            if metrics == nil { if row.separator != false { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     } else if row.kind == "ai" {
         VStack(spacing: 0) {
             ZStack(alignment: .leading) {
                 PeerRow(id: row.id, avatar: row.avatar, title: row.title, status: row.status, statusColor: "secondary", height: recipientHeight - 1, photo: 36, inset: 10)
-                if row.photoBadge != "" {
-                    AvatarBadge(kind: .ai, ring: row.photoBadge).offset(x: 32, y: 9).hitThrough().accessibility(role: "none").id("aiBadge." + row.id)
+                if row.badge == true {
+                    AvatarBadge(kind: .ai, ring: "card").offset(x: 32, y: 9).hitThrough().accessibility(role: "none").id("aiBadge." + row.id)
                 }
             }.fillWidth()
             Separator().padding(leading: 56)
@@ -634,8 +648,8 @@ component ShareListRow(row, metrics = nil) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), nameMarks: mark, height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
-            if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), nameMarks: mark, height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: needsPremium(row) ? "icon.premiumRequiredForward" : "", paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            if metrics == nil { if row.separator != false { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import InputDataUI
+@testable import InputDataUI
 import LoomTools
 @_spi(LoomDiagnostics) import LoomUI
 
@@ -50,7 +50,7 @@ final class LoomScreenResizeTests: XCTestCase {
         LoomScreens.present(modal, for: window, style: .sheet.animated(false))
         for (meta, header) in [("meta pageTransition = \"morph\"\nmeta width = 380\nmeta header = false", 0), ("", 56)] as [(String, CGFloat)] {
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
-            let page = try screen("title \"\"\n\(meta)\nScroll { Spacer().frame(width: 340, height: 300) }"), box = try XCTUnwrap(modal.modal?.rootView.containerHost), before = box.frame
+            let page = try screen("title \"\"\n\(meta)\nScroll { Spacer().frame(width: 340, height: 300) }"), box = try XCTUnwrap(modal.modal?.containerView), before = box.frame
             modal.push(page, animated: true)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             XCTAssertEqual(box.bounds.height, 300 + header)
@@ -63,6 +63,54 @@ final class LoomScreenResizeTests: XCTestCase {
             XCTAssertEqual(box.frame, before)
             XCTAssertEqual(root.view.frame.size, before.size)
         }
+        let sheet = try XCTUnwrap(modal.modal), smallest = LoomDocumentModal.metrics.dimension("smallest")
+        sheet.resize(to: .zero, animated: false)
+        XCTAssertEqual(sheet.size, CGSize(width: smallest, height: smallest))
+    }
+
+    func testASheetGrowsFromThePressedLinkAndAFullOneFollowsItsWindow() throws {
+        let linked = LoomScreenModal(try screen("title \"\"\nSpacer().frame(width: 340, height: 100)")), full = LoomScreenModal(try screen("meta fullScreen = true\nSpacer()"))
+        let window = UITestBootstrap.window(900, 800), link = CGRect(x: 40, y: 60, width: 90, height: 18), morph = LoomDocumentModal.host.morph
+        defer { LoomDocumentModal.host.morph = morph; LoomModals.closeAll(in: window); window.close() }
+        var grown: [CGSize] = []
+        LoomDocumentModal.host.morph = { grown.append($0.image == nil ? .zero : $0.control.size); return morph($0) }
+        LoomModalMorphContext.register(image: UITestBootstrap.pixels(90, 18), screenRect: window.convertToScreen(link))
+        LoomScreens.present(linked, for: window)
+        wait { !grown.isEmpty }
+        XCTAssertEqual(grown, [link.size])
+        LoomScreens.present(full, for: window, style: .sheet.animated(false))
+        wait { full.view.window != nil }
+        for size in [window.frame.size, CGSize(width: 1000, height: 700)] {
+            window.contentView?.setFrameSize(size)
+            XCTAssertEqual(full.view.frame.size, size)
+        }
+    }
+
+    func testASheetLaysItsContentOutWhenItsSizeChangesEvenInTheMiddleOfAnUpdate() throws {
+        final class Counted: LoomScreenModal {
+            var layouts = 0
+            override func modalLayout(_ frame: NSRect, curve: LoomCurve?) { layouts += 1; super.modalLayout(frame, curve: curve) }
+        }
+        let content = Counted(try screen("title \"\"\nSpacer().frame(width: 340, height: 100)")), window = UITestBootstrap.window(900, 800)
+        defer { LoomModals.closeAll(in: window); window.close() }
+        LoomScreens.present(content, for: window, style: .sheet.animated(false))
+        wait { content.view.window != nil }
+        let sheet = try XCTUnwrap(content.modal), view = try XCTUnwrap(sheet.view), container = try XCTUnwrap(content.view.superview), opened = content.layouts
+        sheet.resize(to: sheet.size, animated: false)
+        for active in [true, false] { sheet.setHeaderActive(active, animated: false) }
+        XCTAssertEqual(content.layouts, opened)
+        sheet.resize(to: CGSize(width: 400, height: 260))
+        XCTAssertEqual(content.layouts, opened + 1)
+        let inner = LoomView(document: try XCTUnwrap(content.screen.loomView).pageDocument, frame: container.bounds), asked = CGSize(width: 440, height: 300)
+        var busy: [Bool] = []
+        (inner.autoresizingMask, container.autoresizesSubviews) = ([.width, .height], true)
+        container.addSubview(inner)
+        inner.updateNow()
+        inner.onUpdate = { _ in if busy.isEmpty { busy.append(view.isUpdating); sheet.resize(to: asked, animated: false) } }
+        sheet.resize(to: CGSize(width: 420, height: 280), animated: false)
+        XCTAssertEqual(busy, [true])
+        XCTAssertEqual(content.view.frame.width, asked.width)
+        XCTAssertEqual(content.view.frame.size, sheet.containerView?.bounds.size)
     }
 
     func testDismissingAllLeavesABoxThatAnswersAClickOutsideItself() throws {

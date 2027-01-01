@@ -16,14 +16,14 @@ component TokenFieldTokens(tokens, failed = []) {
                         Text(t.title).font(size: 13).color(contains(failed, t.id) ? "red" : "text").hoverTint("accentText")
                             .lineLimit(1).frame(maxWidth: 128).padding(leading: t.avatar != nil ? 6 : 12, trailing: 12)
                     }.frame(height: 32)
-                }.background("highlight").hoverColor("accent").cornerRadius(16)
+                }.background("#F1F1F1|#1F2C39").hoverColor("filledButton").cornerRadius(16)
                     .accessibility(t.title, role: "button")
                     .onTap { emit("removeToken", t.id) }
                     .transition(.fade)
             }
             ZStack(alignment: .topLeading) {
                 slot input([]) {}
-            }.padding(top: 1).frame(minWidth: 80).fillWidth()
-        }.padding(leading: empty ? 39 : 9, trailing: 9, v: 9).fillWidth().animation(duration: 0.15, curve: "easeOut")
+            }.padding(top: 1).frame(minWidth: 42).fillWidth()
+        }.padding(leading: empty ? 39 : 8, trailing: 8, v: empty ? 9 : 6).fillWidth().animation(duration: 0.15, curve: "easeOut")
     }.fillWidth()
 }

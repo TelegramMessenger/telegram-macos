@@ -33,18 +33,18 @@ final class LoomScreenReadinessTests: XCTestCase {
             screen.set("prefs", .bool(true))
             screen.platformView?.updateNow()
             XCTAssertNil(screen.view.window)
-            if closes { modal.modal?.dismiss(.noneDelayed(duration: 0)) }
+            if closes { modal.modal?.close(animationType: .none) }
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             XCTAssertTrue((screen.view.window == nil) == closes && !takes(place))
             if !closes { LoomAppUI.infoAbove("ready", for: window); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
             XCTAssertEqual(covered, [true, true])
-            modal.modal?.dismiss(.noneDelayed(duration: 0))
+            modal.modal?.close(animationType: .none)
         }
         let waiting = LoomScreenModal(try makeScreen()), place = window.pointerLocation
         LoomScreens.present(waiting, for: window, style: .sheet.animated(false))
         RunLoop.main.run(until: Date().addingTimeInterval(2.2))
         XCTAssertTrue(waiting.view.window == nil && !takes(place))
-        waiting.modal?.dismiss(.noneDelayed(duration: 0))
+        waiting.modal?.close(animationType: .none)
     }
 
     private func shownModal() throws -> (window: Window, modal: LoomScreenModal) {
@@ -62,7 +62,7 @@ final class LoomScreenReadinessTests: XCTestCase {
         XCTAssertNotNil(NSApp.nextEvent(matching: .keyDown, until: nil, inMode: .default, dequeue: true))
         XCTAssertEqual(NSApp.currentEvent?.type, .keyDown)
         let box = try XCTUnwrap(modal.modal)
-        _ = modal.modalPerform("background", [], in: box)
+        box.view?.onEmit?("background", [])
         XCTAssertTrue(box.isClosing)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
     }
@@ -79,7 +79,7 @@ final class LoomScreenReadinessTests: XCTestCase {
         let box = try XCTUnwrap(modal.modal)
         func clickBeside(_ count: Int) {
             host.currentEvent = DesktopInputEvent(typeMask: PlatformEventKind.mouseUp.mask, kind: .mouseUp, hostWindow: window, clickCount: count, location: .zero)
-            _ = modal.modalPerform("background", [], in: box)
+            box.view?.onEmit?("background", [])
         }
         clickBeside(2)
         XCTAssertFalse(box.isClosing)

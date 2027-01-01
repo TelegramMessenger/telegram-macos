@@ -28,7 +28,7 @@ static bool flush(HANDLE file) {
     return NT_SUCCESS(NtFlushBuffersFileEx(file, without_emptying_the_disk_cache, NULL, 0, &status));
 }
 
-bool platform_windows_rename(void *file, const wchar_t *path) {
+static bool platform_windows_rename(void *file, const wchar_t *path) {
     size_t length = wcslen(path) * sizeof(wchar_t), size = sizeof(FILE_RENAME_INFO) + length;
     FILE_RENAME_INFO *info = calloc(1, size);
     if (info == NULL) {
@@ -42,7 +42,7 @@ bool platform_windows_rename(void *file, const wchar_t *path) {
     return renamed;
 }
 
-bool platform_windows_remove(void *file) {
+static bool platform_windows_remove(void *file) {
     FILE_DISPOSITION_INFO unwanted = {.DeleteFile = TRUE};
     return SetFileInformationByHandle(file, FileDispositionInfo, &unwanted, sizeof(unwanted));
 }

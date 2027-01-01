@@ -369,7 +369,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
     private func makeBar() -> LoomNativeControl? {
         guard let bar = part("stories.media.bar") else { return nil }
         barController = bar
-        return LoomDocumentModalView.HostedControl(view: bar.view)
+        return LoomHostedControl(bar.view)
     }
 
     public func profileMenuItems(select: @escaping () -> Void) -> [ContextMenuItem] {
@@ -423,10 +423,10 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
             guard let self else { return nil }
             switch element.style.image {
             case "storyMedia:panel":
-                return self.panel.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+                return self.panel.map { LoomHostedControl($0.view) }
             case "storyMedia:albums":
                 if self.albumsController == nil { self.albumsController = self.part("stories.media.albums", frame: element.frame) }
-                return self.albumsController.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+                return self.albumsController.map { LoomHostedControl($0.view) }
             default: return nil
             }
         }

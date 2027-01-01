@@ -79,10 +79,6 @@ enum L {
         static var incompleteDelivery: String { Localization.translate(key: "Share.IncompleteDelivery", hash: 0x5b39619ce847eb10) }
     }
 
-    enum shareAITargets {
-        static var aiAgents: String { Localization.translate(key: "ShareAITargets.AIAgents", hash: 0x794d13d84526dfd7) }
-    }
-
     enum story {
         static var repostToMy: String { Localization.translate(key: "Story.RepostToMy", hash: 0x048b001091267251) }
     }

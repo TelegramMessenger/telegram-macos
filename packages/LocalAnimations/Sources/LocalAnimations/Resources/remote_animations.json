@@ -93,13 +93,6 @@
    "size": 1456
   },
   {
-   "messageId": 20,
-   "name": "brilliant_loading",
-   "remote": true,
-   "sha256": "ec5e730803b9d3dd2277df82b536021164a045200ebb9a603130bebfa5423f6c",
-   "size": 47339
-  },
-  {
    "messageId": 21,
    "name": "brilliant_static",
    "remote": true,
@@ -226,13 +219,6 @@
    "size": 17732
   },
   {
-   "messageId": 43,
-   "name": "dart_idle",
-   "remote": false,
-   "sha256": "1002ad6925db1364e08c5bbd929e55cf5fc9b6cf0d2d87a94721dae68369090f",
-   "size": 8548
-  },
-  {
    "messageId": 44,
    "name": "destructor",
    "remote": true,
@@ -317,13 +303,6 @@
    "size": 47932
   },
   {
-   "messageId": 56,
-   "name": "dice_idle",
-   "remote": false,
-   "sha256": "fbff7c1cf40e93d7eacfca7905af059d4294888819e2b235388cdc728f2d00a2",
-   "size": 3939
-  },
-  {
    "messageId": 57,
    "name": "dice_roll",
    "remote": false,
@@ -401,13 +380,6 @@
    "size": 1074
   },
   {
-   "messageId": 69,
-   "name": "fly_dollar",
-   "remote": true,
-   "sha256": "d72919923e92bbba8beaad05ef3a0d95e6166b8ab86d1d6e7dda903b3a75e6f9",
-   "size": 27574
-  },
-  {
    "messageId": 70,
    "name": "folder",
    "remote": false,
@@ -464,13 +436,6 @@
    "size": 11887
   },
   {
-   "messageId": 77,
-   "name": "graph_loading",
-   "remote": true,
-   "sha256": "b6c6a9f0a0a5eedd4aa4450a77efedbc632f6c49ed26bcdb7a4a619f91dc07ee",
-   "size": 12386
-  },
-  {
    "messageId": 78,
    "name": "group_call_maxmin",
    "remote": false,
@@ -504,13 +469,6 @@
    "remote": true,
    "sha256": "b090c539198e9aa94541e3549fed84ce10536686549feb5b9cdc2c9199090e57",
    "size": 29706
-  },
-  {
-   "messageId": 83,
-   "name": "keyboard_typing",
-   "remote": true,
-   "sha256": "532e96391263c9ae9829312a6588f0cc4f685fd915bd69a8e71a9d4b664e3fb8",
-   "size": 60379
   },
   {
    "messageId": 84,
@@ -1766,13 +1724,6 @@
    "size": 906
   },
   {
-   "messageId": 259,
-   "name": "monkey_see",
-   "remote": true,
-   "sha256": "4ecff40e82eab0c62d09a5ed25b72df94d316a2a280d5a7abe5d7ec81b5ee789",
-   "size": 18008
-  },
-  {
    "messageId": 260,
    "name": "monkey_unsee",
    "remote": true,
@@ -1899,13 +1850,6 @@
    "size": 30903
   },
   {
-   "messageId": 280,
-   "name": "request_join_link",
-   "remote": true,
-   "sha256": "d9750a9db3473d586d1158039832422c78dc56c14daae392ab4312ea653cd6a5",
-   "size": 14190
-  },
-  {
    "messageId": 281,
    "name": "screenoff",
    "remote": false,
@@ -1948,13 +1892,6 @@
    "size": 4985
   },
   {
-   "messageId": 287,
-   "name": "smart_guy",
-   "remote": true,
-   "sha256": "8cd5d87e4130d63dd75bb6bdbc09414b743453203b479ad594f7fde77e098e57",
-   "size": 14925
-  },
-  {
    "messageId": 288,
    "name": "star_currency_mono",
    "remote": false,
@@ -1988,13 +1925,6 @@
    "remote": false,
    "sha256": "cf4ffca35431ec2a1d49cce7da1a21ecff8131f1292264e664962e72e942dad7",
    "size": 1178
-  },
-  {
-   "messageId": 293,
-   "name": "swap_money",
-   "remote": true,
-   "sha256": "35c992f8b1330afe6ad40a74ff92ea9944fbb2ca2d63832ae374262ddb91654e",
-   "size": 5061
   },
   {
    "messageId": 294,
@@ -2037,13 +1967,6 @@
    "remote": false,
    "sha256": "472509fb2a1e27dbd99e7c286eeedbb943d59044751a831d55b4c4c22fb9a16e",
    "size": 870
-  },
-  {
-   "messageId": 300,
-   "name": "think_spectacular",
-   "remote": true,
-   "sha256": "56371ccf6640333f387b883af9ab0d86603f3b2076c5c963755c91cb5e345963",
-   "size": 6752
   },
   {
    "messageId": 301,
@@ -2226,13 +2149,6 @@
    "remote": false,
    "sha256": "1f50d08796208f08193010a3796efe4fd60cdaaadb3a219ce30fb36fd026d5a9",
    "size": 1888
-  },
-  {
-   "messageId": 326,
-   "name": "voice_dots",
-   "remote": false,
-   "sha256": "19ef1b18e75b7b0311e4c1bb39acf1035766be88e4fcfe9de4c59f5e57561cf5",
-   "size": 766
   },
   {
    "messageId": 327,

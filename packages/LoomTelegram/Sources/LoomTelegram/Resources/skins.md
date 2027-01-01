@@ -204,6 +204,7 @@ The integer keys in `style.tokens` follow these ranges.
 | headerMenuOverlap | 0–10 | How far the chat header bar's trailing menu button overlaps the button before it, 0 by default; the other action buttons move toward the menu by this much |
 | headerTitleX | 0–40 | Leading inset of the chat header bar's title when there is no back button or avatar, 16 by default |
 | headerTitleTop, headerStatusTop | 0–40 | Tops of the chat header bar's title and status lines from the top of the bar; without them the two lines centre in the bar |
+| pinnedButtonHeight | 0–36 | Height of the button in the pinned message panel; its label then takes at most 120 points and half the height on both sides. 0 keeps a button around the whole label |
 | pinnedContentInset | 8–40 | Leading inset of the pinned message panel's text and thumbnail column, 24 by default (the text starts 8 points further in) |
 | allChatsUnread | 0–1 | 1 shows the number of unread chats outside the archive on All Chats in the folder column, like on every other folder |
 | chatListBarHeight | 0–80 | With a drawer slot (`chatList.leading`), the main chat list header is one row this tall: the drawer button, then the search field with the stories and the proxy button inside it. The folder column puts the drawer button in a block of the same height at its top. An archive without a search field takes this height too. 0 keeps the two-row header |

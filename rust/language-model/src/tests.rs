@@ -165,6 +165,52 @@ fn halfwidth_ideographic_stops_end_japanese_sentences() {
 }
 
 #[test]
+fn sentence_stops_of_more_scripts_end_sentences() {
+    check_sentences(&[
+        &["ᑕᐃᓐᓇᖅᑐᖅ᙮ ", "This is the next sentence."],
+        &["ᠰᠠᠢᠨ ᠪᠠᠢᠨ᠎ᠠ ᠤᠤ᠃ ", "This is the next sentence."],
+        &["ܫܠܡܐ ܥܠܝܟܘܢ܀ ", "This is the next sentence."],
+        &["ߊߟߎ߹ ", "This is the next sentence."],
+        &["ᱡᱚᠢᠢ᱾ ", "Давайте встретимся там утром."],
+        &["ꦱꦸꦒꦼꦁ꧉ ", "This is the next sentence."],
+        &["ᬓᬫᬶ᭞ ", "This is the next sentence."],
+        &["ꯅꯥꯡꯉꯤ꯫ ", "Давайте встретимся там утром."],
+        &["Really‽ ", "This is the next sentence."],
+        &["你好﹗", "This is the next sentence."],
+        &["𑅁 ", "This is the next sentence."],
+    ]);
+}
+
+#[test]
+fn emoji_outside_the_symbol_blocks_stay_with_the_sentence_before_them() {
+    check_sentences(&[
+        &["Добрый день.⭐ ", "Hello again."],
+        &["Сейчас 8 утра.⏰ ", "Hello again."],
+        &["Уже поздно.⌚ ", "Hello again."],
+        &["Готово!⭕ ", "Hello again."],
+        &["Всё ок.⬛⬜ ", "Hello again."],
+        &["Хорошо.🆗 ", "Hello again."],
+        &["Играем.🀄 ", "Hello again."],
+        &["Скоро.⏳ ", "Hello again."],
+    ]);
+}
+
+#[test]
+fn more_closing_quotes_and_brackets_stay_with_their_sentence() {
+    check_sentences(&[
+        &["他說〝明天見。〞 ", "This is the next sentence."],
+        &["他說〝明天見！〟", "This is the next sentence."],
+        &["〖明天見。〗", "This is the next sentence."],
+        &["〚明天見。〛 ", "This is the next sentence."],
+        &["﹙明天見。﹚ ", "This is the next sentence."],
+        &["｟明天見。｠ ", "This is the next sentence."],
+        &["﴿الحمد لله رب العالمين۔﴾ ", "This is the next sentence."],
+        &["⟨yes.⟩ ", "This is the next sentence."],
+        &["བཀྲ་ཤིས་བདེ་ལེགས།༽ ", "This is the next sentence."],
+    ]);
+}
+
+#[test]
 fn closing_quotes_and_brackets_stay_with_their_sentence() {
     assert!(!hides_a_language("„Wir treffen uns morgen am Bahnhof.“ Давайте встретимся там утром.", "ru"));
     check_sentences(&[

@@ -45,13 +45,9 @@ TELEGRAM_RUST_FILL(telegram_tiff_reply);
 TELEGRAM_RUST_ANSWER(telegram_tiff_pixels);
 TELEGRAM_RUST_FILL(telegram_neural_raster);
 TELEGRAM_RUST_FILL(telegram_neural_pixels);
-TELEGRAM_RUST_ANSWER(telegram_movie_start);
-TELEGRAM_RUST_ANSWER(telegram_movie_media);
-TELEGRAM_RUST_ANSWER(telegram_movie_space);
-TelegramRustAnswer telegram_movie_track(uint64_t id, const void *_Nonnull input, size_t count);
-TelegramRustAnswer telegram_movie_header(uint64_t id, const void *_Nonnull input, size_t count);
-uint32_t telegram_movie_is_format(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
-uint32_t telegram_movie_add(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
+TELEGRAM_RUST_ANSWER(telegram_movie_open);
+uint32_t telegram_movie_add(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_movie_finish(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
 TELEGRAM_RUST_ANSWER(telegram_qr_open);
 TELEGRAM_RUST_FILL(telegram_qr_add);
@@ -716,7 +712,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_request);
 TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_encode_reply);
 TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
-TELEGRAM_RUST_ANSWER(telegram_xkb_rules_parse);
 
 TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
 TELEGRAM_RUST_FILL(telegram_lottie_open_validate);

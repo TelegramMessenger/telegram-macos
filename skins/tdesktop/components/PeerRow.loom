@@ -1,4 +1,5 @@
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false, nameMarks = nil) {
+    let statusInk = select == "" ? statusColor : statusColor == "secondary" ? "#999999|#677A8B" : statusColor == "accent" ? "#168ACD|#559BE0" : statusColor
     HStack(spacing: 0) {
         if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } }.id("remove:\(id)").accessibility(removeRowName(title)) } }.frame(width: 38) }
         if photoBadge != "" {
@@ -10,9 +11,9 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
             ZStack(alignment: .topLeading) {
                 Circle().frame(width: photo, height: photo).border("accentFill", 2).opacity(picked ? 1 : 0)
                 if avatar == "peerLook:saved" {
-                    SavedMessagesAvatar(size: photo).scale(picked ? (photo - 8) / photo : 1).opacity(enabled ? 1 : 0.8)
+                    SavedMessagesAvatar(size: photo).scale(picked ? (photo - 6) / photo : 1).opacity(enabled ? 1 : 0.8)
                 } else {
-                    Image(avatar).frame(width: photo, height: photo).scale(picked ? (photo - 8) / photo : 1).opacity(enabled ? 1 : 0.8)
+                    Image(avatar).frame(width: photo, height: photo).scale(picked ? (photo - 6) / photo : 1).opacity(enabled ? 1 : 0.8)
                 }
                 ZStack(alignment: .center) {
                     Circle().frame(width: 20, height: 20).background("accentFill").border("card", 2)
@@ -38,7 +39,7 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
                 if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
             }
             if status != "" {
-                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(size: 13).color(enabled ? statusColor : "secondary").lineLimit(1) } } else { Text(status).font(size: 13).color(enabled ? statusColor : "secondary").lineLimit(1) }
+                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(1) } } else { Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(1) }
             }
         }.padding(leading: photo >= 42 ? 16 : 12)
         Spacer()
@@ -65,7 +66,7 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
         } else if pending && select != "right" {
             HStack(spacing: 0) { RowSpinner() }.padding(leading: 10)
         }
-    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).busy(pending)
+    }.padding(leading: inset, top: 2, trailing: count(actions) > 0 || button != "" ? 10 : inset).frame(height: height - 1).fillWidth().hoverColor(!enabled ? "clear" : select != "" ? "#F1F1F1|#1F2C39" : "highlight").ripple("track").disabled(!enabled).busy(pending)
         .onTap { if !enabled { emit("disabled", id) } else if select == "right" || (select == "left" && passLeft) { emit("pick", id) } else if deleting && deletable { } else if switchable { emit("toggle", id) } else { emit("open", id) } }
         .onMenu { emit("menu", id) }.id(id)
         .accessibilityAction(deleting && deletable && enabled ? l10n("VoiceOver.Common.Remove") : (button != "" ? button : "")) { if deleting && deletable { emit("remove", id) } else { emit("button", id) } }
