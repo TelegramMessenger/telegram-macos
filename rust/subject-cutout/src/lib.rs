@@ -48,6 +48,7 @@ pub struct Subjects {
     size: (usize, usize),
     picture: Arc<Picture>,
     labels: Vec<u32>,
+    is_exact: bool,
 }
 
 impl<'a> Photo<'a> {
@@ -112,7 +113,8 @@ impl Search {
             row * width + ((x * width as f64) as usize).min(width - 1)
         });
         let labels = self.places.labels(&self.picture, place, &is_cancelled).ok_or(Refusal::Cancelled)?;
-        let subjects = Subjects { size: self.size, picture: Arc::clone(&self.picture), labels };
+        let subjects =
+            Subjects { size: self.size, picture: Arc::clone(&self.picture), labels, is_exact: self.places.is_exact };
         Ok(subjects.labels.iter().any(|&label| label > 0).then_some(subjects))
     }
 }
@@ -140,6 +142,6 @@ impl Subjects {
             return Err(Refusal::Layout);
         }
         let mask: Vec<bool> = self.labels.iter().map(|&label| label > 0 && is_wanted(label)).collect();
-        Matte::new(&self.picture, &mask).bgra(&photo.source(), &is_cancelled).ok_or(Refusal::Cancelled)
+        Matte::new(&self.picture, &mask, self.is_exact).bgra(&photo.source(), &is_cancelled).ok_or(Refusal::Cancelled)
     }
 }

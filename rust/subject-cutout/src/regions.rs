@@ -1,5 +1,6 @@
 use crate::colors::Colors;
 use crate::cut::Links;
+use crate::grid::Regions;
 use crate::patches::Patches;
 use crate::picture::Picture;
 use crate::saliency::{Saliency, threshold};
@@ -27,6 +28,7 @@ pub struct Search {
     layers: Vec<Saliency>,
     links: Vec<Links>,
     labels: Vec<u32>,
+    pub is_exact: bool,
 }
 
 impl Search {
@@ -44,8 +46,22 @@ impl Search {
             };
         });
         let layers = layers.into_iter().collect::<Option<Option<Vec<_>>>>()?;
-        let mut search = Self { layers: Vec::new(), links: Vec::new(), labels: vec![0; picture.grid.count()] };
+        let mut search =
+            Self { layers: Vec::new(), links: Vec::new(), labels: vec![0; picture.grid.count()], is_exact: false };
         let Some(layers) = layers else { return Some(search) };
+        if picture.has_clear_ground {
+            let opaque: Vec<bool> = picture.is_clear.iter().map(|&is_clear| !is_clear).collect();
+            let labels = parts(picture, &opaque, |_, _| true);
+            if labels.iter().any(|&label| label > 0) {
+                search.labels = labels;
+                search.is_exact = true;
+                if has_points {
+                    search.links = cut::links(picture);
+                    search.layers = layers;
+                }
+                return Some(search);
+            }
+        }
         let hint = mean(&layers, |layer| layer.values(None));
         if has_points {
             search.layers = layers;
@@ -139,14 +155,21 @@ fn regions(picture: &Picture, links: &[Links], hint: &[f32], largest_contact: f6
     let smooth: Vec<f32> = grid.smoothed(plane, 2).into_iter().map(|[value]| value).collect();
     let cut = cut::mask(picture, links, &smooth, stop)?;
     let mask = filled(&grid.closed(&cut, (grid.width.max(grid.height) / 100).max(1)), picture);
-    let regions = grid.regions(&picture.open, &mask);
+    Some(parts(picture, &mask, |regions, region| {
+        let contact = regions.places(region).iter().filter(|&&place| grid.is_edge(place as usize)).count();
+        contact as f64 / (2 * (grid.width + grid.height)) as f64 <= largest_contact
+            && picture.contrast(regions, region) >= LEAST_CONTRAST
+    }))
+}
+
+fn parts(picture: &Picture, mask: &[bool], is_good: impl Fn(&Regions, usize) -> bool) -> Vec<u32> {
+    let grid = picture.grid;
+    let regions = grid.regions(&picture.open, mask);
     let kept: Vec<&[u32]> = (regions.iter().enumerate())
         .filter(|(region, places)| {
-            let contact = places.iter().filter(|&&place| grid.is_edge(place as usize)).count();
             mask[places[0] as usize]
                 && (SMALLEST_SHARE..=LARGEST_SHARE).contains(&(places.len() as f64 / grid.count() as f64))
-                && contact as f64 / (2 * (grid.width + grid.height)) as f64 <= largest_contact
-                && picture.contrast(&regions, *region) >= LEAST_CONTRAST
+                && is_good(&regions, *region)
         })
         .map(|(_, places)| places)
         .collect();
@@ -155,7 +178,7 @@ fn regions(picture: &Picture, links: &[Links], hint: &[f32], largest_contact: f6
     for (places, label) in kept.iter().filter(|places| places.len() as f64 >= largest * SMALLEST_PART).zip(1..) {
         places.iter().for_each(|&place| labels[place as usize] = label);
     }
-    Some(labels)
+    labels
 }
 
 fn filled(mask: &[bool], picture: &Picture) -> Vec<bool> {

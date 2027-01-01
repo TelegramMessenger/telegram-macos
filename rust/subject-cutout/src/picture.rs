@@ -19,6 +19,14 @@ impl Source<'_> {
         if self.is_bgra { (2, 0) } else { (0, 2) }
     }
 
+    pub fn has_clear_ground(&self) -> bool {
+        let (first, last) = (self.row(0), self.row(self.height - 1));
+        let sides = (1..self.height.max(2) - 1).flat_map(|y| [self.row(y)[0], self.row(y)[self.width - 1]]);
+        let edge = first.iter().chain(last).copied().chain(sides);
+        let (clear, all) = edge.fold((0, 0), |(clear, all), pixel| (clear + usize::from(pixel[3] == 0), all + 1));
+        clear * 2 > all
+    }
+
     pub fn row(&self, y: usize) -> &[[u8; 4]] {
         self.pixels[y * self.row_bytes..][..self.width * 4].as_chunks().0
     }
@@ -30,6 +38,7 @@ pub struct Picture {
     pub colors: Vec<[f32; 3]>,
     pub labs: Vec<[f32; 3]>,
     pub is_clear: Vec<bool>,
+    pub has_clear_ground: bool,
 }
 
 struct Band<'a> {
@@ -51,6 +60,7 @@ impl Picture {
             colors: vec![[0.0; 3]; grid.count()],
             labs: vec![[0.0; 3]; grid.count()],
             is_clear: vec![false; grid.count()],
+            has_clear_ground: source.has_clear_ground(),
         };
         let linear: Vec<f32> = (0..256).map(linear).collect();
         let bands = (picture.colors.chunks_mut(ROWS * grid.width))

@@ -29,6 +29,27 @@ fn a_disc_is_cut_out_of_its_ground() {
 }
 
 #[test]
+fn a_figure_on_a_transparent_ground_is_cut_out_whole() {
+    for color in [[220, 40, 30, 255], [0, 0, 0, 255]] {
+        let is_figure = |place: usize| {
+            let (x, y) = ((place % SIDE) as i32 - 60, (place / SIDE) as i32);
+            x * x + (y - 48) * (y - 48) < 576 || y >= 66 && x.abs() < 36
+        };
+        let pixels: Vec<u8> =
+            (0..SIDE * SIDE).flat_map(|place| if is_figure(place) { color } else { [0; 4] }).collect();
+        let photo = photo(&pixels);
+        let found = photo.subjects(None, || false).expect("an answer").expect("a figure");
+        let picture = found.cut(&photo, |_| true, || false).expect("a picture");
+        let kept = picture.as_chunks::<4>().0.iter().map(|pixel| pixel[3] == 255);
+        assert_eq!(
+            (0..SIDE * SIDE).zip(kept).filter(|&(place, kept)| is_figure(place) != kept).count(),
+            0,
+            "{color:?}"
+        );
+    }
+}
+
+#[test]
 fn a_layout_that_the_bytes_do_not_have_is_refused() {
     let pixels = disc();
     let refused = |width, height, row_bytes| Photo::new(&pixels, width, height, row_bytes, true).err();
@@ -117,4 +138,37 @@ fn work_that_is_no_longer_wanted_stops() {
         assert!(matches!(photo.subjects(Some((0.05, 0.05)), is_cancelled), Err(Refusal::Cancelled)), "{wanted}");
     }
     assert_eq!(found.cut(&photo, |_| true, || true), Err(Refusal::Cancelled));
+}
+
+fn wrong_pixels_of_a_disc_on_a_card(point: Option<(f64, f64)>) -> usize {
+    const CARD: usize = 240;
+    let is_disc = |place: usize| {
+        let (x, y) = ((place % CARD) as i32 - 120, (place / CARD) as i32 - 120);
+        x * x + y * y < 2025
+    };
+    let color = |place: usize| {
+        let (x, y) = (place % CARD, place / CARD);
+        let is_card = (2..CARD - 2).contains(&x) && (2..CARD - 2).contains(&y);
+        match is_card {
+            false => [0; 4],
+            true if is_disc(place) => [220, 40, 30, 255],
+            true => [40 + (y / 12) as u8, 90 + (x / 12) as u8, 200, 255],
+        }
+    };
+    let pixels: Vec<u8> = (0..CARD * CARD).flat_map(color).collect();
+    let photo = Photo::new(&pixels, CARD, CARD, CARD * 4, false).expect("a photo");
+    let found = photo.subjects(point, || false).expect("an answer").expect("a disc");
+    let picture = found.cut(&photo, |_| true, || false).expect("a picture");
+    let kept = picture.as_chunks::<4>().0.iter().map(|pixel| pixel[3] > 0);
+    (0..CARD * CARD).zip(kept).filter(|&(place, kept)| is_disc(place) != kept).count()
+}
+
+#[test]
+fn a_disc_on_a_card_inside_a_clear_margin_is_found_without_a_point() {
+    assert_eq!(wrong_pixels_of_a_disc_on_a_card(None), 0);
+}
+
+#[test]
+fn a_disc_on_a_card_inside_a_clear_margin_is_cut_without_the_ground_of_the_card() {
+    assert_eq!(wrong_pixels_of_a_disc_on_a_card(Some((0.5, 0.5))), 0);
 }

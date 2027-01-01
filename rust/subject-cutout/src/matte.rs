@@ -13,6 +13,7 @@ pub struct Matte {
     near: Vec<[f32; 1]>,
     slopes: Vec<[f32; 4]>,
     sides: Vec<[f32; 6]>,
+    is_exact: bool,
 }
 
 struct Run {
@@ -23,9 +24,10 @@ struct Run {
 }
 
 impl Matte {
-    pub fn new(picture: &Picture, mask: &[bool]) -> Self {
+    pub fn new(picture: &Picture, mask: &[bool], is_exact: bool) -> Self {
         let (grid, colors) = (picture.grid, &picture.colors);
         let share = |index: usize| f32::from(u8::from(mask[index]));
+        let fringe = if is_exact { 1 } else { FRINGE };
         let (mut near, mut slopes, mut sides) = (Vec::new(), Vec::new(), Vec::new());
         let jobs: [Box<dyn FnOnce() + Send>; 3] = [
             Box::new(|| {
@@ -47,10 +49,10 @@ impl Matte {
                 let sums = grid.smoothed(planes.collect(), RADIUS * 2);
                 sides = colors.iter().zip(&sums).map(|(color, sum)| side(*color, sum)).collect();
             }),
-            Box::new(|| near = grid.smoothed((0..mask.len()).map(|index| [share(index)]).collect(), FRINGE)),
+            Box::new(|| near = grid.smoothed((0..mask.len()).map(|index| [share(index)]).collect(), fringe)),
         ];
         work::each(jobs, |job| job());
-        Self { width: grid.width, height: grid.height, near, slopes, sides }
+        Self { width: grid.width, height: grid.height, near, slopes, sides, is_exact }
     }
 
     pub fn bgra(&self, source: &Source, stop: Stop) -> Option<Vec<u8>> {
@@ -105,7 +107,7 @@ impl Matte {
             let sides = [run.left, run.right].map(|x| mixed(&self.sides[above + x], &self.sides[below + x], part));
             for ((target, source), &part) in pixels.zip(&run.parts) {
                 let near = left * (1.0 - part) + right * part;
-                if near >= 1.0 {
+                if near >= 1.0 || self.is_exact && near > 0.05 {
                     *target = whole(source, red, blue);
                 } else if near > 0.0 && source[3] > 0 {
                     let color = [source[red], source[1], source[blue]];
