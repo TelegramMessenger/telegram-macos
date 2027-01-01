@@ -299,11 +299,11 @@ test "an added or deleted poll option links to the poll" {
 test "invoice payment status chooses the invoice peer and only links a matching receipt" {
     handle("paymentSent", args: [["hasInvoice": true, "invoicePeer": "Echo", "peer": "Fallback", "title": "Tune",
         "amount": "42 Stars", "currency": "XTR", "recurringInit": true, "recurringUsed": true]])
-    expect(state("output").text == "You successfully transferred **42 Stars** to **Echo** for **Tune** and allowed future recurring payments")
+    expect(state("output").text == [["text": "You successfully transferred "], ["text": "42 Stars", "bold": true], ["text": " to "], ["text": "Echo", "bold": true], ["text": " for "], ["text": "Tune", "bold": true], ["text": " and allowed future recurring payments"]])
     expect(state("output").linkReceipt && state("output").embedStars)
     handle("paymentSent", args: [["hasInvoice": true, "peer": "Fallback", "title": "Tune",
         "amount": "$42", "currency": "USD", "recurringInit": false, "recurringUsed": true]])
-    expect(state("output").text == "You have just successfully transferred **$42** to **Fallback** via recurrent payments")
+    expect(state("output").text == [["text": "You have just successfully transferred "], ["text": "$42", "bold": true], ["text": " to "], ["text": "Fallback", "bold": true], ["text": " via recurrent payments"]])
     expect(!state("output").linkReceipt && !state("output").embedStars)
     handle("paymentSent", args: [["hasInvoice": true, "title": "Tune", "amount": "$42", "currency": "USD"]])
     expect(state("output").text == nil && !state("output").linkReceipt)
@@ -311,146 +311,143 @@ test "invoice payment status chooses the invoice peer and only links a matching 
 
 test "refund notice preserves the embedded Stars marker and 64-bit amount" {
     handle("refund", args: [["author": "Echo", "amount": "9223372036854775807", "marker": "🤡 "]])
-    expect(state("output") == "Echo refunded 🤡 9223372036854775807")
+    expect(state("output") == [["text": "Echo refunded 🤡 9223372036854775807"]])
 }
 
 test "premium gifts choose the duration and preserve explicit rich notes" {
     handle("premiumGift", args: [["days": 60, "currency": "XTR", "stars": 42, "author": "Ada", "note": "Gift note", "byAccount": false]])
-    expect(state("output").heading == "2 months Premium")
-    expect(state("output").text == "Ada sent you a gift for 42 Stars")
+    expect(state("output").heading == [["text": "2 months Premium"]])
+    expect(state("output").text == [["text": "Ada", "link": "author"], ["text": " sent you a gift for 42 Stars"]])
     expect(state("output").useNote && state("output").info == nil)
     handle("premiumGift", args: [["days": 360, "currency": "USD", "amount": "$2.50", "byAccount": true, "note": ""]])
-    expect(contains(state("output").heading, "1 year"))
-    expect(state("output").text == "You sent a gift for $2.50")
+    expect(state("output").heading == [["text": "1 year Premium"]])
+    expect(state("output").text == [["text": "You sent a gift for $2.50"]])
     expect(!state("output").useNote && state("output").info == "Subscription for exclusive Telegram features")
 }
 
 test "currency gift cards preserve TON and fiat amounts and the service account wording" {
     handle("currencyGift", args: [["kind": "ton", "amount": "$9", "cryptoAmount": "2.5", "cryptoCurrency": "TON",
         "servicePeer": true, "byAccount": false, "author": "Service"]])
-    expect(state("output").heading == "2.5 TON" && state("output").text == "Unknown user sent you a gift for $9")
-    expect(state("output").info == "Use TON to buy gifts and suggest posts to channels.")
+    expect(state("output").heading == "2.5 TON" && state("output").text == [["text": "Unknown user sent you a gift for $9"]])
+    expect(state("output").info == [["text": "Use TON to buy gifts and suggest posts to channels."]])
     handle("currencyGift", args: [["kind": "stars", "amount": "$4", "stars": 20, "byAccount": true]])
-    expect(state("output").heading == "20 Stars" && state("output").text == "You sent a gift for $4")
-    expect(state("output").info == "Use Stars to unlock content and services on Telegram.")
+    expect(state("output").heading == "20 Stars" && state("output").text == [["text": "You sent a gift for $4"]])
+    expect(state("output").info == [["text": "Use Stars to unlock content and services on Telegram."]])
 }
 
 test "giveaway notices preserve amount position and separate winners from undistributed codes" {
     handle("giveawayStarted", args: [["author": "Echo", "stars": 15]])
-    expect(state("output") == "Echo just started a giveaway of 15 Telegram Stars for its followers.")
+    expect(state("output") == [["text": "Echo", "link": "author"], ["text": " just started a giveaway of 15 Telegram Stars for its followers."]])
     handle("giveawayStarted", args: [["author": "Echo"]])
-    expect(contains(state("output"), "giveaway of Telegram Premium subscriptions"))
+    expect(state("output") == [["text": "Echo", "link": "author"], ["text": " just started a giveaway of Telegram Premium subscriptions for its followers."]])
     handle("giveawayResults", args: [["stars": true, "winners": 3, "unclaimed": 2]])
-    expect(contains(state("output"), "**3** winners"))
-    expect(contains(state("output"), "\n2 undistributed prize codes"))
+    expect(state("output") == [["text": "3", "bold": true], ["text": " winners of the giveaway were randomly selected by Telegram and received a private message with prize.\n2 undistributed prize codes were forwarded to channel administrators"]])
     handle("giveawayResults", args: [["stars": false, "winners": 0, "unclaimed": 0]])
-    expect(contains(state("output"), "no winners could be selected"))
+    expect(count(state("output")) == 1 && contains(state("output")[0].text, "no winners could be selected"))
     handle("giveawayResults", args: [["stars": true, "winners": 3, "unclaimed": 0]])
-    expect(contains(state("output"), "3 winners") && !contains(state("output"), "\n"))
+    expect(state("output") == [["text": "3 winners of the giveaway were randomly selected by Telegram and received their prize in a private message."]])
 }
 
 test "boosts and paid messages keep account-specific plural wording" {
     handle("boostsApplied", args: [["byAccount": true, "count": 1]])
-    expect(state("output") == "You boosted the group")
+    expect(state("output") == [["text": "You boosted the group"]])
     handle("boostsApplied", args: [["byAccount": false, "count": 3, "sender": "Ada"]])
-    expect(state("output") == "Ada boosted the group 3 times")
+    expect(state("output") == [["text": "Ada", "link": "author"], ["text": " boosted the group 3 times"]])
     handle("paidMessage", args: [["refund": true, "byAccount": true, "stars": 20, "peer": "Bex"]])
-    expect(state("output") == "You refunded 20 Stars to Bex")
+    expect(state("output") == [["text": "You refunded 20 Stars to Bex"]])
     handle("paidMessage", args: [["refund": false, "byAccount": false, "stars": 15, "author": "Ada"]])
-    expect(state("output") == "Ada changed price to 15 Stars per message")
+    expect(state("output") == [["text": "Ada", "link": "author"], ["text": " changed price to 15 Stars per message"]])
 }
 
 test "suggested refunds preserve deletion priority and linked channel capabilities" {
     handle("suggestedPostRefund", args: [["userInitiated": false, "monoforum": true, "canManageLinked": true]])
-    expect(state("output") == "Suggested post was refunded because the message was deleted")
+    expect(state("output") == [["text": "Suggested post was refunded because the message was deleted"]])
     handle("suggestedPostRefund", args: [["userInitiated": true, "monoforum": true, "canManageLinked": true]])
-    expect(state("output") == "Suggested post was refunded because the user didn't have enough funds")
+    expect(state("output") == [["text": "Suggested post was refunded because the user didn't have enough funds"]])
     handle("suggestedPostRefund", args: [["userInitiated": true, "monoforum": false, "canManageLinked": true]])
-    expect(state("output") == "Suggested post was refunded due to insufficient balance")
+    expect(state("output") == [["text": "Suggested post was refunded due to insufficient balance"]])
     handle("suggestedPostSuccess", args: [["channel": "Test", "amount": "2 TON"]])
-    expect(state("output") == "**Test** received **2 TON** for publishing this post")
+    expect(state("output") == [["text": "Test", "bold": true], ["text": " received "], ["text": "2 TON", "bold": true], ["text": " for publishing this post"]])
 }
 
 test "an approved post tells its sender when it appears, what it costs, when the channel is paid and when the price comes back" {
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": false, "incoming": true]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 You have been charged 20 Stars.\n\n⌛️ Ada News will receive your Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your Stars will be refunded.")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 You have been charged 20 Stars.\n\n⌛️ Ada News will receive your Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your Stars will be refunded."]])
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": false, "incoming": true]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 You have been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your TON will be refunded.")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n💰 You have been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, your TON will be refunded."]])
 }
 
 test "an approved post tells the channel that the user pays" {
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": "20 Stars", "currency": "stars", "canManage": true, "incoming": false]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 The user has been charged 20 Stars.\n\n⌛️ Ada News will receive Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's Stars will be refunded.")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".\n\n💰 The user has been charged 20 Stars.\n\n⌛️ Ada News will receive Stars once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's Stars will be refunded."]])
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": "2 TON", "currency": "ton", "canManage": true, "incoming": false]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n💰 The user has been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's TON will be refunded.")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n💰 The user has been charged 2 TON.\n\n⌛️ Ada News will receive TON once the post has been live for 24 hours.\n\n🔁 If Ada News removes the post before it has been live for 24 hours, the user's TON will be refunded."]])
 }
 
 test "an approved free post speaks of no payment" {
     expect(split(postDate(1768478400), " at ")[0] == "Jan " + str(dateParts(1768478400).day))
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n📅 Your post will be automatically published on Ada News " + postDate(1768478400) + "."]])
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": 1768478400, "amount": nil, "currency": nil, "canManage": true, "incoming": false]])
-    expect(state("output") == "**🤝 Agreement reached!**\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + ".")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true], ["text": "\n\n📅 The post will be automatically published on Ada News " + postDate(1768478400) + "."]])
     handle("suggestedPostStatus", args: [["approved": true, "peer": "Ada News", "date": nil, "amount": nil, "currency": nil, "canManage": false, "incoming": true]])
-    expect(state("output") == "**🤝 Agreement reached!**")
+    expect(state("output") == [["text": "🤝 Agreement reached!", "bold": true]])
 }
 
 test "a rejected post shows the comment and who rejected it" {
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": false, "incoming": true]])
-    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your message with the comment:\n\nNot this week")
+    expect(state("output") == [["text": "❌ Rejected", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " rejected your message with the comment:\n\nNot this week"]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": " ", "canManage": false, "incoming": true]])
-    expect(state("output") == "**❌ Rejected**\n\n**Ada News** rejected your post.")
+    expect(state("output") == [["text": "❌ Rejected", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " rejected your post."]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": "Not this week", "canManage": true, "incoming": false]])
-    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post with the following comment:\n\nNot this week")
+    expect(state("output") == [["text": "❌ Rejected", "bold": true], ["text": "\n\nYou rejected the post with the following comment:\n\nNot this week"]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": false, "peer": "Ada News", "comment": nil, "canManage": true, "incoming": false]])
-    expect(state("output") == "**❌ Rejected**\n\nYou rejected the post.")
+    expect(state("output") == [["text": "❌ Rejected", "bold": true], ["text": "\n\nYou rejected the post."]])
 }
 
 test "a post without enough funds names whose balance is short and in which currency" {
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": false, "incoming": true]])
-    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough Stars.")
+    expect(state("output") == [["text": "⚠️ Transaction failed", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " was unable to post your message, because you did not have enough Stars."]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": false, "incoming": true]])
-    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post your message, because you did not have enough TON.")
+    expect(state("output") == [["text": "⚠️ Transaction failed", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " was unable to post your message, because you did not have enough TON."]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "stars", "canManage": true, "incoming": false]])
-    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough Stars.")
+    expect(state("output") == [["text": "⚠️ Transaction failed", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " was unable to post the message, because the user did not have enough Stars."]])
     handle("suggestedPostStatus", args: [["approved": false, "lowBalance": true, "peer": "Ada News", "currency": "ton", "canManage": true, "incoming": false]])
-    expect(state("output") == "**⚠️ Transaction failed**\n\n**Ada News** was unable to post the message, because the user did not have enough TON.")
+    expect(state("output") == [["text": "⚠️ Transaction failed", "bold": true], ["text": "\n\n"], ["text": "Ada News", "bold": true], ["text": " was unable to post the message, because the user did not have enough TON."]])
 }
 
-test "free-message notice preserves the exact peer link range" {
+test "free-message notice links the peer" {
     handle("noPaidMessages", args: [["byAccount": false, "peer": "👩🏽‍💻"]])
-    expect(state("output").text == "👩🏽‍💻 used your link to message you for free")
-    expect(state("output").start == 0 && state("output").length == 7)
+    expect(state("output") == [["text": "👩🏽‍💻", "link": "0"], ["text": " used your link to message you for free"]])
     handle("noPaidMessages", args: [["byAccount": true, "peer": "Ada"]])
-    expect(state("output").text == "You used Ada’s link to message for free")
-    expect(state("output").start == 9 && state("output").length == 3)
+    expect(state("output") == [["text": "You used "], ["text": "Ada", "link": "0"], ["text": "’s link to message for free"]])
 }
 
 test "wallet request captions keep status precedence for named and unnamed requests" {
     handle("walletRequest", args: [["flags": 12, "dapp": "Example"]])
-    expect(state("output") == "Wallet request from Example declined")
+    expect(state("output") == [["text": "Wallet request from Example declined"]])
     handle("walletRequest", args: [["flags": 4]])
-    expect(state("output") == "Wallet request accepted")
+    expect(state("output") == [["text": "Wallet request accepted"]])
     handle("walletRequest", args: [["flags": 0, "dapp": ""]])
-    expect(state("output") == "Wallet request from ")
+    expect(state("output") == [["text": "Wallet request from "]])
     handle("walletRequest", args: [["flags": -2147483640, "dapp": "Example"]])
-    expect(state("output") == "Wallet request from Example declined")
+    expect(state("output") == [["text": "Wallet request from Example declined"]])
 }
 
 test "GRAM transfers expose provider emphasis and normalized comments" {
     handle("gramTransfer", args: [["incoming": true, "unknown": true, "peer": "Ada", "amount": "3 GRAM",
         "provider": "Example", "comment": "  🎁\n"]])
-    expect(state("output").text == "You bought 3 GRAM via Example")
-    expect(state("output").provider == "Example" && state("output").comment == "🎁")
+    expect(state("output").text == [["text": "You bought "], ["text": "3 GRAM", "link": "strong"], ["text": " via "], ["text": "Example", "link": "strong"]])
+    expect(state("output").comment == "🎁")
     expect(state("output").name == "UNKNOWN USER")
     handle("gramTransfer", args: [["incoming": true, "unknown": true, "peer": "Ada", "amount": "3 GRAM",
         "provider": "", "comment": "\t\n"]])
-    expect(state("output").text == "Someone sent you 3 GRAM" && state("output").provider == nil && state("output").comment == nil)
+    expect(state("output").text == [["text": "Someone sent you "], ["text": "3 GRAM", "link": "strong"]] && state("output").comment == nil)
     handle("gramTransfer", args: [["incoming": false, "unknown": false, "peer": "Ada", "amount": "3 GRAM",
         "provider": "Example"]])
-    expect(state("output").text == "You sent Ada 3 GRAM" && state("output").provider == nil && state("output").name == "Ada")
+    expect(state("output").text == [["text": "You sent "], ["text": "Ada", "link": "0"], ["text": " "], ["text": "3 GRAM", "link": "strong"]] && state("output").name == "Ada")
     handle("gramFiat", args: [["value": "$4"]])
-    expect(state("output") == " ($4)")
+    expect(state("output") == [["text": " ($4)"]])
 }
 
 test "a period named in a service message, from seconds to years" {
@@ -527,8 +524,98 @@ test "The ribbon of a collectible says burned, sold or gift" {
 
 test "giveaway notices write a thousand and more with a separator and leave the name alone" {
     handle("giveawayStarted", args: [["author": "Club 10000", "stars": 10000]])
-    expect(state("output") == "Club 10000 just started a giveaway of " + formatNumber(10000) + " Telegram Stars for its followers.")
+    expect(state("output") == [["text": "Club 10000", "link": "author"], ["text": " just started a giveaway of " + formatNumber(10000) + " Telegram Stars for its followers."]])
     expect(count(formatNumber(10000)) > 5)
     handle("giveawayResults", args: [["stars": true, "winners": 1500, "unclaimed": 2300]])
-    expect(contains(state("output"), formatNumber(1500)) && contains(state("output"), formatNumber(2300)))
+    expect(state("output")[0] == ["text": formatNumber(1500), "bold": true] && contains(state("output")[1].text, "\n" + formatNumber(2300) + " "))
+}
+
+test "amounts, names and the purpose of a payment stay letter for letter" {
+    handle("paymentSent", args: [["hasInvoice": true, "invoicePeer": "**[a](b)**", "title": "{{0}} **", "amount": "$42", "currency": "USD"]])
+    expect(state("output").text == [["text": "You have successfully transferred "], ["text": "$42", "bold": true], ["text": " to "], ["text": "**[a](b)**", "bold": true], ["text": " for "], ["text": "{{0}} **", "bold": true]])
+    handle("suggestedPostSuccess", args: [["channel": "{{1}}", "amount": "2 TON"]])
+    expect(state("output") == [["text": "{{1}}", "bold": true], ["text": " received "], ["text": "2 TON", "bold": true], ["text": " for publishing this post"]])
+    handle("suggestedPostStatus", args: [["lowBalance": false, "peer": "**[a](b)**", "comment": "**no** {{0}}", "incoming": true]])
+    expect(state("output") == [["text": "❌ Rejected", "bold": true], ["text": "\n\n"], ["text": "**[a](b)**", "bold": true], ["text": " rejected your message with the comment:\n\n**no** {{0}}"]])
+}
+
+test "a gift for Stars says who paid what for whom" {
+    handle("starGift", args: [["byAccount": true, "own": true, "chat": true, "price": 50]])
+    expect(state("output") == [["text": "You bought a gift for 50 Stars"]])
+    handle("starGift", args: [["byAccount": true, "chat": true, "price": 50, "upgradeStars": 25]])
+    expect(state("output") == [["text": "You sent a gift for 75 Stars"]])
+    handle("starGift", args: [["byAccount": true, "price": 50, "upgradeStars": 25, "separate": true]])
+    expect(state("output") == [["text": "50 Stars gift sent"]])
+    handle("starGift", args: [["byAccount": true, "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "You sent an upgrade worth 25 Stars for the gift"]])
+    handle("starGift", args: [["byAccount": true, "chat": true, "recipient": "**[a](b)**", "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "You sent an upgrade worth "], ["text": "25 Stars", "bold": true], ["text": " for the gift to "], ["text": "**[a](b)**", "bold": true]])
+    handle("starGift", args: [["byAccount": true, "chat": true, "recipient": "Bob", "sender": "Me", "senderIsAccount": true, "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "You sent an upgrade worth "], ["text": "25 Stars", "bold": true], ["text": " for the gift "], ["text": "Bob", "bold": true], ["text": " received from you"]])
+    handle("starGift", args: [["byAccount": true, "chat": true, "recipient": "Bob", "sender": "{{1}}", "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "You sent an upgrade worth "], ["text": "25 Stars", "bold": true], ["text": " for the gift "], ["text": "Bob", "bold": true], ["text": " received from "], ["text": "{{1}}", "bold": true]])
+    handle("starGift", args: [["author": "Ada", "chat": true, "price": 50, "auction": true]])
+    expect(state("output") == [["text": "You've successfully bought a gift in the auction for 50 Stars"]])
+    handle("starGift", args: [["author": "Ada", "chat": true, "sender": "Bob", "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "Ada", "bold": true, "link": "author"], ["text": " sent an upgrade worth "], ["text": "25 Stars", "bold": true], ["text": " for the gift you received from "], ["text": "Bob", "bold": true]])
+    handle("starGift", args: [["author": "Ada", "chat": true, "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "Ada", "bold": true, "link": "author"], ["text": " sent an upgrade worth "], ["text": "25 Stars", "bold": true], ["text": " for the gift"]])
+    handle("starGift", args: [["author": "Ada", "price": 50, "upgradeStars": 25, "prepaid": true]])
+    expect(state("output") == [["text": "Ada", "link": "author"], ["text": " sent an upgrade worth 25 Stars for the gift"]])
+    handle("starGift", args: [["author": "News", "chat": true, "price": 50, "sender": "Ada", "senderTitle": "Ada Lee", "channel": "**News**"]])
+    expect(state("output") == [["text": "Ada Lee sent a gift to **News** for 50 Stars"]])
+    handle("starGift", args: [["author": "**[a](b)**", "chat": true, "price": 50]])
+    expect(state("output") == [["text": "**[a](b)**", "link": "author"], ["text": " sent you a gift for 50 Stars"]])
+}
+
+test "a unique gift says how it came to its owner" {
+    handle("uniqueGift", args: [["crafted": true, "price": "5 Stars"]])
+    expect(state("output") == [["text": "You crafted a new unique collectible"]])
+    handle("uniqueGift", args: [["bought": true, "byAccount": true, "price": "5 Stars"]])
+    expect(state("output") == [["text": "You bought this gift for "], ["text": "5 Stars", "bold": true]])
+    handle("uniqueGift", args: [["offer": true, "byAccount": true, "name": "Ada", "gift": "**Cake** #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "You sold "], ["text": "**Cake** #1", "bold": true], ["text": " to Ada for 5 Stars"]])
+    handle("uniqueGift", args: [["offer": true, "name": "Ada", "named": true, "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "You bought "], ["text": "Cake #1", "bold": true], ["text": " from "], ["text": "Ada", "link": "author"], ["text": " for 5 Stars"]])
+    handle("uniqueGift", args: [["byAccount": true, "name": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "You bought "], ["text": "Cake #1", "bold": true], ["text": " for "], ["text": "5 Stars", "bold": true], ["text": " and gifted it to **[a](b)**"]])
+    handle("uniqueGift", args: [["name": "Ada", "named": true, "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "Ada", "link": "author"], ["text": " bought "], ["text": "Cake #1", "bold": true], ["text": " for "], ["text": "5 Stars", "bold": true], ["text": " and gifted it to you"]])
+    handle("uniqueGift", args: [["upgrade": true, "byAccount": true, "prepaid": true, "name": "Ada"]])
+    expect(state("output") == [["text": "You unpacked the gift that Ada helped upgrade"]])
+    handle("uniqueGift", args: [["upgrade": true, "byAccount": true, "name": "Ada"]])
+    expect(state("output") == [["text": "You turned the gift from Ada into a unique collectible"]])
+    handle("uniqueGift", args: [["upgrade": true, "prepaid": true, "name": "Ada"]])
+    expect(state("output") == [["text": "Ada unboxed the gift that you helped upgrade"]])
+    handle("uniqueGift", args: [["upgrade": true, "sent": true, "name": "Ada"]])
+    expect(state("output") == [["text": "Ada turned the gift into a unique collectible"]])
+    handle("uniqueGift", args: [["upgrade": true, "name": "Ada"]])
+    expect(state("output") == [["text": "Ada turned the gift from you into a unique collectible"]])
+    handle("uniqueGift", args: [["assigned": true, "transferred": true, "gift": "**Cake** #10,000"]])
+    expect(state("output") == [["text": "You started displaying "], ["text": "**Cake** #10,000", "bold": true], ["text": " on your Telegram profile page."]])
+    handle("uniqueGift", args: [["transferred": true, "byAccount": true]])
+    expect(state("output") == [["text": "You transferred a unique collectible"]])
+    handle("uniqueGift", args: [["transferred": true, "name": "Ada"]])
+    expect(state("output") == [["text": "Ada transferred a unique collectible to you"]])
+    handle("uniqueGift", args: [["name": "Ada"]])
+    expect(state("output") == [])
+}
+
+test "an offer for a gift puts the other side, the gift and the price in the order of the sentence" {
+    handle("giftOffer", args: [["expired": true, "byAccount": true, "peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "The offer from "], ["text": "**[a](b)**", "bold": true], ["text": " to buy your "], ["text": "Cake #1", "bold": true], ["text": " for 5 Stars has expired."]])
+    handle("giftOffer", args: [["expired": true, "peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "**[a](b)**", "bold": true], ["text": " didn't respond to your offer for "], ["text": "Cake #1", "bold": true], ["text": " - your 5 Stars have been refunded."]])
+    handle("giftOffer", args: [["declined": true, "byAccount": true, "peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "The offer from "], ["text": "**[a](b)**", "bold": true], ["text": " to buy your "], ["text": "Cake #1", "bold": true], ["text": " for 5 Stars has been rejected."]])
+    handle("giftOffer", args: [["declined": true, "peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "**[a](b)**", "bold": true], ["text": " rejected your offer for Cake #1 — your "], ["text": "5 Stars", "bold": true], ["text": " have been refunded"]])
+    handle("giftOffer", args: [["byAccount": true, "peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "You offered "], ["text": "5 Stars", "bold": true], ["text": " for "], ["text": "**[a](b)**'s", "bold": true], ["text": " gift "], ["text": "Cake #1", "bold": true], ["text": "."]])
+    handle("giftOffer", args: [["peer": "**[a](b)**", "gift": "Cake #1", "price": "5 Stars"]])
+    expect(state("output") == [["text": "**[a](b)** offered you "], ["text": "5 Stars", "bold": true], ["text": " for your gift "], ["text": "Cake #1", "bold": true], ["text": "."]])
+    handle("onchainOffer", args: [["accepted": true, "price": "5 Grams", "gift": "Cake #1"]])
+    expect(state("output") == [["text": "Your offer of "], ["text": "5 Grams", "bold": true], ["text": " for\n"], ["text": "Cake #1", "bold": true], ["text": " was accepted"]])
+    handle("onchainOffer", args: [["price": "5 Grams"]])
+    expect(state("output") == [["text": "On-chain gift offer · 5 Grams"]])
 }

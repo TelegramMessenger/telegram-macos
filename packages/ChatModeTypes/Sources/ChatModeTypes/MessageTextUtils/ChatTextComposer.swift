@@ -29,9 +29,11 @@ public final class ChatTextComposer {
         append(string: string, color: color, font: font)
     }
 
-    public convenience init(boldMarked text: String, color: PlatformColor? = nil, font: LoomFont, bold: LoomFont) {
-        self.init(text, color: color, font: font)
-        detectBoldColorInString(with: bold)
+    public convenience init(runs: Value?, color: PlatformColor? = nil, font: LoomFont, bold: LoomFont) {
+        self.init()
+        for case let .record(run) in runs?.asList ?? [] {
+            append(string: run["text"]?.asString, color: color, font: run["bold"]?.isTruthy == true ? bold : font)
+        }
     }
 
     public static func sticker(_ item: InlineStickerItem, text: String = ChatListPreviewText.clown, color: PlatformColor? = nil, font: LoomFont = .normal(.text)) -> ChatTextComposer {
@@ -102,19 +104,6 @@ public final class ChatTextComposer {
     private func clamped(_ range: NSRange) -> NSRange? {
         guard range.location != NSNotFound, range.location >= 0, range.length > 0, NSMaxRange(range) <= length else { return nil }
         return range
-    }
-
-    public func detectBoldColorInString(with font: LoomFont) {
-        let plan = ChatBoldPlan(string)
-        guard plan.plain.utf16.count < storage.length else { return }
-        var kept: [Cell] = []
-        kept.reserveCapacity(plan.plain.utf16.count)
-        for piece in plan.pieces {
-            kept.append(contentsOf: cells[piece.source])
-            if piece.bold { for index in piece.range { kept[index].font = font } }
-        }
-        storage.setString(plan.plain)
-        cells = kept
     }
 
     public func insertEmbedded(_ item: InlineStickerItem, for symbol: String) {

@@ -24,7 +24,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         case community(ChatServicePayloads.CommunityChangedData, peer: EngineRawPeer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
         case sharing
-        case suggestedPost(String)
+        case suggestedPost(Value)
     }
 
     private struct Details {
@@ -140,7 +140,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
             kind = .copyProtection
         case let .suggestedPost(text):
             kind = .suggestPost
-            facts["text"] = .string(text)
+            facts["text"] = text
         }
         facts["kind"] = .string(kind.rawValue)
         facts["blur"] = .bool(!context.isLite(.blur) && presentation.shouldBlurService)
@@ -152,7 +152,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
             return (region, label)
         }
         let color = presentation.chatServiceItemTextColor
-        let text = plan["marked"]?.asString.map { ChatTextSpans(boldMarked: $0, color: color, font: .normal(.text), bold: .medium(.text)) } ?? ChatTextSpans(plan: plan["info"], color: color)
+        let text = plan["runs"].map { ChatTextComposer(runs: $0, font: .normal(.text), bold: .medium(.text)).spans(color: color) } ?? ChatTextSpans(plan: plan["info"], color: color)
         return Details(kind: kind, plan: plan, text: text.flatMap { ChatHostSelectableText($0, width: plan.dimension("width"), alignment: .center, mode: .textView) }, buttons: buttons)
     }
 
@@ -241,8 +241,8 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         uploadProgress = progress
         if let progress, let previous, Int(progress * 100) == Int(previous * 100) { return }
         if let progress {
-            let text = ChatTextSpans(boldMarked: L.chatService.uploadingWallpaper("\(Int(progress * 100))"), color: presentation.chatServiceItemTextColor,
-                                     font: .normal(.short), bold: .medium(.short))
+            let text = ChatTextComposer(runs: Self.stackPresentation.value("uploading", [.int(Int(progress * 100))], slot: "layout"), font: .normal(.short), bold: .medium(.short))
+                .spans(color: presentation.chatServiceItemTextColor)
             uploadText = ChatHostSelectableText(text, width: cardWidth - 40, alignment: .center, mode: .textView, mayItems: true)
         } else {
             uploadText = nil

@@ -94,7 +94,7 @@ public enum ChatServicePayloads {
                 let color = theme.chatServiceItemTextColor, tableWidth: CGFloat = 140
                 func text(_ key: String) -> String { plan?[key]?.asString ?? "" }
                 self.init(
-                    header: ChatTextComposer(boldMarked: text("title"), color: color, font: .medium(.text), bold: .medium(.text)).label,
+                    header: LoomCoreTextBackend.Label(text("title"), font: .medium(.text), color: color.cgColor),
                     headerAlignment: .center,
                     attributes: ["price", "time"].map { key in
                         .init(name: LoomCoreTextBackend.Label(text(key), font: .normal(.text), color: color.withAlphaComponent(0.7).cgColor),

@@ -109,6 +109,7 @@ struct ChatCompactGiveawayCard {
             }
             facts["newSubscribers"] = .bool(media.flags.contains(.onlyNewSubscribers))
             facts["description"] = media.prizeDescription.map(Value.string) ?? .null
+            facts["until"] = .string(stringForFullDate(timestamp: media.untilDate))
             facts["countries"] = .list(countryNames(media.countries))
         case let media as TelegramMediaGiveawayResults:
             kind = .results(media)
@@ -127,11 +128,11 @@ struct ChatCompactGiveawayCard {
         facts["quantity"] = .int(Int(quantity))
         guard let plan = ChatCompactGiveawayPresentation.record("present", [.record(facts)], slot: "plan"),
               let sticker = plan["sticker"]?.asString.flatMap(LocalAnimatedSticker.init(rawValue:)),
-              let badgeText = plan["badge"]?.asString, let headerText = plan["header"]?.asString,
-              let prizeRuns = plan["prize"]?.asList, let winnerText = plan["winner"]?.asString,
+              let badgeText = plan["badge"]?.asString, let headerRuns = plan["header"],
+              let prizeRuns = plan["prize"]?.asList, let winnerRuns = plan["winner"],
               let withText = plan["with"]?.asString else { return nil }
-        func styled(_ string: String, font: LoomFont = .normal(.text)) -> ChatTextSpans {
-            ChatTextSpans(boldMarked: string, color: text, font: font, bold: .medium(.text))
+        func styled(_ runs: Value, font: LoomFont = .normal(.text)) -> ChatTextSpans {
+            ChatTextComposer(runs: runs, font: font, bold: .medium(.text)).spans(color: text)
         }
         let with = ChatTextSpans(withText, color: gray, font: .normal(.text))
         let prizesInfo = ChatTextSpans(segments: prizeRuns.compactMap { run -> ChatTextSpans.Segment? in
@@ -143,20 +144,17 @@ struct ChatCompactGiveawayCard {
             }
             return .init(part, color: link == nil ? nil : chat.bubble(isIncoming, isBubbled).link, font: run["bold"]?.isTruthy == true ? .medium(.text) : nil, link: link)
         }, color: text, font: .normal(.text))
-        let winner: ChatTextSpans
         let activity: PlatformColor?
         switch kind {
         case let .giveaway(media):
-            winner = styled("**" + winnerText + "**\n" + stringForFullDate(timestamp: media.untilDate))
             activity = chat.bubble(isIncoming, isBubbled).activity
         case .results:
-            winner = styled(winnerText)
             activity = nil
         }
         return Source(kind: kind, sticker: sticker, badge: badge(premium: plan["premium"]?.isTruthy == true, string: badgeText),
-                      header: styled(headerText, font: .medium(.text)), prizeDescription: plan["description"]?.asString.map { styled($0) },
-                      with: with, grayColor: gray, prizesInfo: prizesInfo, participants: plan["participants"]?.asString.map { styled($0) },
-                      country: plan["country"]?.asString.map { ChatTextSpans($0, color: text, font: .normal(.text)) }, winner: winner,
+                      header: styled(headerRuns, font: .medium(.text)), prizeDescription: plan["description"]?.asList.map { styled(.list($0)) },
+                      with: with, grayColor: gray, prizesInfo: prizesInfo, participants: plan["participants"]?.asList.map { styled(.list($0)) },
+                      country: plan["country"]?.asString.map { ChatTextSpans($0, color: text, font: .normal(.text)) }, winner: styled(winnerRuns),
                       channels: channels(peers), activity: activity, scale: presentation.scaleFactor)
     }
 

@@ -1,4 +1,5 @@
 import Colors
+import LoomApp
 import MessageTypes
 import TelegramCore
 import XCTest
@@ -44,22 +45,10 @@ final class ExactTextEditsTests: XCTestCase {
         XCTAssertEqual(emoji?.string, "\u{FFFD}🤡\u{FFFD}")
     }
 
-    func testABoldMarkerLeavesTheNameBesideIt() {
-        let spans = ChatTextSpans(boldMarked: "To **\u{200D}Ann**!", color: color, font: .normal(.text), bold: .medium(.text))
-        XCTAssertEqual(Array(spans.string.utf16), Array("To \u{200D}Ann!".utf16))
-    }
-
-    func testBoldComposerKeepsLinkAndFontAcrossMarkerRemoval() {
-        let text = "a **\u{200D}Ann** z **tail"
-        let composer = ChatTextComposer(text, color: color, font: .normal(.text))
-        composer.add(link: "target", for: (text as NSString).range(of: "Ann"), color: nil)
-        composer.detectBoldColorInString(with: .medium(.text))
-        XCTAssertEqual(Array(composer.string.utf16), Array("a \u{200D}Ann z tail".utf16))
-        let spans = composer.spans(color: color)
-        let name = (spans.string as NSString).range(of: "Ann"), tail = (spans.string as NSString).range(of: "tail")
-        XCTAssertEqual(spans.links.map(\.range), [name])
-        XCTAssertEqual(spans.links.first?.value as? String, "target")
-        XCTAssertEqual(spans.face(at: name.location), .medium(.text))
-        XCTAssertEqual(spans.face(at: tail.location), .normal(.text))
+    func testPartsOfADocumentKeepTheirLettersAndTheBoldOnes() {
+        let parts: Value = [["text": "To "], ["text": "\u{200D}**Ann**", "bold": true], ["text": "!"]]
+        let spans = ChatTextComposer(runs: parts, color: color, font: .normal(.text), bold: .medium(.text)).spans(color: color)
+        XCTAssertEqual(Array(spans.string.utf16), Array("To \u{200D}**Ann**!".utf16))
+        XCTAssertEqual([0, 3, 11].map(spans.face(at:)), [.normal(.text), .medium(.text), .normal(.text)])
     }
 }

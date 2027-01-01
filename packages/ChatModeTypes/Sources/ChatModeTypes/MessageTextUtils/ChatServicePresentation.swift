@@ -59,15 +59,41 @@ public enum ChatServicePresentation {
         }
     }
 
-    public static func suggestedPost(_ action: TelegramMediaActionType, in message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> String? {
+    public static func starGift(_ message: EngineMessage, authorName: String, accountPeerId: EnginePeer.Id, price: Int64, upgradeStars: Int64?, prepaid: Bool, upgradeSeparate: Bool,
+                                auctionAcquired: Bool, senderId: EnginePeer.Id?, peerId: EnginePeer.Id?, chat: Bool, recipient: EnginePeer? = nil) -> Value? {
+        let sender = senderId.flatMap { message.peers[$0] }
+        func name(_ title: String?) -> Value { title.map(Value.string) ?? .null }
+        return resolve("starGift", [
+            "author": .string(authorName), "byAccount": .bool(message.author?.id == accountPeerId), "own": .bool(message.id.peerId == accountPeerId), "chat": .bool(chat),
+            "price": .int(Int(price)), "upgradeStars": upgradeStars.map { .int(Int($0)) } ?? .null, "prepaid": .bool(prepaid), "separate": .bool(upgradeSeparate), "auction": .bool(auctionAcquired),
+            "sender": name(sender?.compactDisplayTitle), "senderTitle": name(sender?.displayTitle), "senderIsAccount": .bool(senderId == accountPeerId), "senderIsAuthor": .bool(senderId == message.author?.id),
+            "recipient": name(recipient?._asPeer().compactDisplayTitle), "channel": name(peerId.flatMap { message.peers[$0] }?.displayTitle)
+        ])
+    }
+
+    public static func giftOffer(_ action: TelegramMediaActionType, in message: EngineRawMessage, byAccount: Bool) -> Value? {
+        var facts: [String: Value] = ["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? ""), "byAccount": .bool(byAccount)]
+        let offer: (gift: StarGift, amount: CurrencyAmount)
+        switch action {
+        case let .starGiftPurchaseOffer(gift, amount, _, _, _): offer = (gift, amount)
+        case let .starGiftPurchaseOfferDeclined(gift, amount, hasExpired):
+            offer = (gift, amount)
+            facts[hasExpired ? "expired" : "declined"] = .bool(true)
+        default: return nil
+        }
+        guard let gift = offer.gift.unique else { return nil }
+        return resolve("giftOffer", facts.merging(["gift": .string("\(gift.title) #\(gift.number)"), "price": .string(offer.amount.fullyFormatted)]) { $1 })
+    }
+
+    public static func suggestedPost(_ action: TelegramMediaActionType, in message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> Value? {
         let peer = message.peers[message.id.peerId] as? TelegramChannel
         let linked = peer?.linkedMonoforumId.flatMap { message.peers[$0] as? TelegramChannel }
         let canManage = Value.bool(linked?.hasPermission(.manageDirect) == true)
         switch action {
         case let .suggestedPostSuccess(amount):
-            return text("suggestedPostSuccess", ["channel": .string(peer?.title ?? ""), "amount": .string(amount.fullyFormatted)])
+            return resolve("suggestedPostSuccess", ["channel": .string(peer?.title ?? ""), "amount": .string(amount.fullyFormatted)])
         case let .suggestedPostRefund(info):
-            return text("suggestedPostRefund", ["userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(peer?.isMonoForum == true), "canManageLinked": canManage])
+            return resolve("suggestedPostRefund", ["userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(peer?.isMonoForum == true), "canManageLinked": canManage])
         case let .suggestedPostApprovalStatus(status):
             var facts: [String: Value] = ["peer": .string((linked ?? peer)?.title ?? ""), "canManage": canManage, "incoming": .bool(message.effectivelyIncoming(accountPeerId))]
             switch status {
@@ -82,7 +108,7 @@ public enum ChatServicePresentation {
             case let .rejected(.generic, comment):
                 facts["comment"] = comment.map(Value.string)
             }
-            return text("suggestedPostStatus", facts)
+            return resolve("suggestedPostStatus", facts)
         default: return nil
         }
     }

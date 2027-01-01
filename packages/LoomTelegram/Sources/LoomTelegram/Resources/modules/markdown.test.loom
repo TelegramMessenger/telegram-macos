@@ -49,3 +49,8 @@ test "Values are filled in after the marks are read and never become marks" {
     expect(filled("[Terms]({{0}})", ["https://t.me/a_(b)"], [:]) == [["color": "link", "link": "https://t.me/a_(b)", "text": "Terms"]])
     expect(filled("{{0}}, {{0}}", ["A"], [:]) == [["text": "A, A"]])
 }
+
+test "A mark without a partner in a translation goes, the ones in a value stay" {
+    expect(filled("*{{0}}** buys", ["A"], [:]) == [["text": "*A buys"]])
+    expect(filled("**{{0}}** buys **{{1}}", ["A", "**B"], [:]) == [["weight": "semibold", "text": "A"], ["text": " buys **B"]])
+}

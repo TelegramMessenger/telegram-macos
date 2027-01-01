@@ -154,7 +154,6 @@ enum L {
 
     enum chatService {
         static var giftUsedForCrafting: String { Localization.translate(key: "ChatService.GiftUsedForCrafting", hash: 0x6ba4c91ca25ba72b) }
-        static func uploadingWallpaper(_ p1: String) -> String { Localization.translate(key: "ChatService.UploadingWallpaper", hash: 0x1ed2572b34f05eb2, [p1]) }
     }
 
     enum checkout {

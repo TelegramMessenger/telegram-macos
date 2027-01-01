@@ -4,6 +4,7 @@ meta acceptsFocus = false
 import amounts from "telegram:amounts"
 import timer from "telegram:timer"
 import countdown from "telegram:countdown"
+import markdown from "telegram:markdown"
 
 state layout = nil
 
@@ -29,18 +30,20 @@ func price(f, value) = f.ton ? amounts.ton(value, 9) + " TON" : amounts.starsLab
 func dollars(f, value) = (f.ton || f.onchain ? value / 1000000000.0 : value) * f.rate
 
 func onchainText(f) = f.buyer
-    ? l10n("Chat.ServiceItem.YourOffer", grams(f.value), giftName(f))
-    : l10n("Chat.ServiceItem.Offered") + "**" + grams(f.value) + "**" + l10n("Chat.ServiceItem.OfferedAmount", f.rate > 0 ? " (~$" + amounts.decimal(dollars(f, f.value), 2) + ")" : "") + "**" + giftName(f) + "**."
+    ? l10n("Chat.ServiceItem.YourOffer", "{{0}}", "{{1}}")
+    : l10n("Chat.ServiceItem.Offered") + "**{{0}}**" + l10n("Chat.ServiceItem.OfferedAmount", f.rate > 0 ? " (~$" + amounts.decimal(dollars(f, f.value), 2) + ")" : "") + "**{{1}}**."
 
 func offerText(f) = f.onchain ? onchainText(f)
-    : f.incoming ? l10n("Chat.Service.Offer.ReceivedOffer", f.peer, price(f, f.value), giftName(f))
-    : l10n("Chat.Service.Offer.SentOffer", price(f, f.value), f.peer, giftName(f))
+    : f.incoming ? l10n("Chat.Service.Offer.ReceivedOffer", "{{2}}", "{{0}}", "{{1}}")
+    : l10n("Chat.Service.Offer.SentOffer", "{{0}}", "{{2}}", "{{1}}")
+
+func said(text, values) = markdown.filled(text, values, ["bold": ["bold": true]])
 
 func pending(f) = !f.accepted && !f.declined && f.expires > f.now
 
 func offerWait(seconds) = seconds > 86400 && seconds % 86400 != 0 ? countdown.hms(seconds) : timer.timerText(seconds)
 
-func offerStatus(f) = f.onchain ? f.status
+func offerStatus(f) = f.onchain ? "{{3}}"
     : f.accepted ? l10n("Chat.Service.Offer.Accepted")
     : f.declined ? l10n("Chat.Service.Offer.Rejected")
     : pending(f) ? l10n("Chat.Service.Offer.ExpiresIn", offerWait(f.expires - f.now))
@@ -58,7 +61,7 @@ func offerButtons(f) = f.onchain ? onchainButtons(f)
 
 func offerLabels(f) {
     let buttons = offerButtons(f)
-    return ["cardWidth": 240, "marked": offerText(f) + "\n\n" + offerStatus(f), "width": 220, "buttons": buttons, "buttonWidth": count(buttons) > 1 ? 95 : 200,
+    return ["cardWidth": 240, "runs": said(offerText(f) + "\n\n" + offerStatus(f), [f.onchain ? grams(f.value) : price(f, f.value), giftName(f), f.peer, f.status]), "width": 220, "buttons": buttons, "buttonWidth": count(buttons) > 1 ? 95 : 200,
             "ink": f.blur ? "white" : "underSelectedColor", "picture": 80, "height": 110 + (count(buttons) > 0 ? 40 : 0),
             "ticks": f.onchain ? f.ticks : pending(f)]
 }
@@ -79,12 +82,14 @@ func sharingLabels(f) = [
 ]
 
 func postLabels(f) = [
-    "cardWidth": 240, "marked": f.text, "width": 220, "buttons": [], "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 20
+    "cardWidth": 240, "runs": f.text, "width": 220, "buttons": [], "ink": f.blur ? "white" : "underSelectedColor", "picture": 0, "height": 20
 ]
 
 on labels(f) {
     layout = f.kind == "suggestPost" ? postLabels(f) : f.kind == "offer" ? offerLabels(f) : f.kind == "copyProtection" ? sharingLabels(f) : cardLabels(f)
 }
+
+on uploading(percent) { layout = said(l10n("ChatService.UploadingWallpaper", "{{0}}"), [percent]) }
 
 on answered(disabled, requested) {
     layout = requested

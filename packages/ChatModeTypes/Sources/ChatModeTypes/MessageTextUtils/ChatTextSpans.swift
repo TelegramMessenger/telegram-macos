@@ -364,16 +364,6 @@ public struct ChatTextSpans {
         }
     }
 
-    public init(boldMarked text: String, color: PlatformColor, font: LoomFont, bold: LoomFont) {
-        let plan = ChatBoldPlan(text)
-        var styled = StyleMarks()
-        for piece in plan.pieces where piece.bold { styled.add(piece.range, flags: 65) }
-        let plain = plan.plain
-        let runs = styled.runs()
-        let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize))
-        self.init(runs.isEmpty ? LoomParsedSpans(plain: plain) : LoomParsedSpans(LoomRichText(string: plain, runs: runs)), color: color, font: font, faces: faces)
-    }
-
     struct StyleMarks {
         var raw: [Int32] = [], inks: [String] = [], quotes: [LoomQuote] = []
         private var inkMap: [String: Int32] = [:], quoteMap: [LoomQuote: Int32] = [:]
@@ -551,29 +541,5 @@ public struct ChatTextSpans {
             }
         }
         return host.withFills(fills, backgroundFills: strokes)
-    }
-}
-
-struct ChatBoldPlan {
-    typealias Piece = (source: Range<Int>, range: Range<Int>, bold: Bool)
-    let plain: String, pieces: [Piece]
-
-    init(_ text: String) {
-        let length = text.utf16.count
-        if !text.utf8.contains(42) {
-            plain = text
-            pieces = [(source: 0 ..< length, range: 0 ..< length, bold: false)]
-            return
-        }
-        let input = Array(text.utf8)
-        var output = [Int64](repeating: 0, count: 2 + 4 * (length / 2 + 1))
-        let state = telegram_bold_mark_plan(0, input, input.count, &output, output.count * 8)
-        precondition(state == TELEGRAM_RUST_DONE)
-        let source = text as NSString
-        pieces = (0 ..< Int(output[0])).map { i in
-            let at = 2 + 4 * i, start = Int(output[at]), range = Int(output[at + 1]) ..< Int(output[at + 2])
-            return (source: start ..< (start + range.count), range: range, bold: output[at + 3] != 0)
-        }
-        plain = pieces.map { source.substring(with: NSRange($0.source)) }.joined()
     }
 }

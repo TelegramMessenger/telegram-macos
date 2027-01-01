@@ -70,13 +70,7 @@ enum L {
         static func serviceGroupUpdatedPinnedMessage1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.Group.UpdatedPinnedMessage1", hash: 0x1e7f98603d7db9f0, [p1, p2]) }
         static func serviceItemBoughtViaProvider(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.ServiceItem.BoughtViaProvider", hash: 0x2a7821d73c08e120, [p1, p2]) }
         static var serviceOfferExpired: String { Localization.translate(key: "Chat.Service.Offer.Expired", hash: 0x6d8c58b96f2832da) }
-        static func serviceOfferExpiredOther(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.ExpiredOther", hash: 0x2c66ff127882b6a6, [p1, p2, p3]) }
-        static func serviceOfferExpiredYou(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.ExpiredYou", hash: 0x2162f8228a5091e2, [p1, p2, p3]) }
-        static func serviceOfferReceivedOffer(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.ReceivedOffer", hash: 0x16da61cfb2ae6d9f, [p1, p2, p3]) }
         static var serviceOfferRejected: String { Localization.translate(key: "Chat.Service.Offer.Rejected", hash: 0x11ae05746bbeb64e) }
-        static func serviceOfferRejectedOther(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.RejectedOther", hash: 0x4f34e24b90887cff, [p1, p2, p3]) }
-        static func serviceOfferRejectedYou(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.RejectedYou", hash: 0x2bb71ab82e6ace8f, [p1, p2, p3]) }
-        static func serviceOfferSentOffer(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.Offer.SentOffer", hash: 0x3e695cff5deba7e6, [p1, p2, p3]) }
         static func servicePeerRequested(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.PeerRequested", hash: 0x628476de2bfdbf94, [p1, p2]) }
         static func servicePeerRequestedMultiple(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.PeerRequested.Multiple", hash: 0x162bde17ed6ed61b, [p1, p2]) }
         static var servicePinnedMessage: String { Localization.translate(key: "Chat.Service.PinnedMessage", hash: 0xfd2fd78bfe47abe0) }
@@ -89,9 +83,6 @@ enum L {
         static func serviceSecretChatSetTimer1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.SecretChat.SetTimer1", hash: 0xdd6bea236f77656d, [p1, p2]) }
         static func serviceSecretChatSetTimerSelf1(_ p1: String) -> String { Localization.translate(key: "Chat.Service.SecretChat.SetTimer.Self1", hash: 0x7a071d8755f3898e, [p1]) }
         static func serviceSecureIdAccessGranted(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.SecureId.AccessGranted", hash: 0x4af1612bdb2f7cd7, [p1, p2]) }
-        static func serviceStarGiftChannelSelt(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.Service.StarGift.ChannelSelt", hash: 0xce98654d4aeaf182, [p1, p2, p3]) }
-        static func serviceStarGiftSent(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.StarGift.Sent", hash: 0x478ecd29b067893d, [p1, p2]) }
-        static func serviceStarGiftSentYou(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StarGift.SentYou", hash: 0xf105326a5519f0fa, [p1]) }
         static var serviceStoryExpiredMentionTextIncoming: String { Localization.translate(key: "Chat.Service.StoryExpiredMentionTextIncoming", hash: 0xed3bdef5ada6026b) }
         static func serviceStoryExpiredMentionTextOutgoing(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryExpiredMentionTextOutgoing", hash: 0xe99918de78bc2faf, [p1]) }
         static func serviceStoryMentioned(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryMentioned", hash: 0x574e059af17808fd, [p1]) }
@@ -117,11 +108,6 @@ enum L {
         static func serviceWalletRequestFromDeclined(_ p1: String) -> String { Localization.translate(key: "Chat.Service.WalletRequestFromDeclined", hash: 0xaab1d5b08274172f, [p1]) }
         static func serviceWebData(_ p1: String) -> String { Localization.translate(key: "Chat.Service.WebData", hash: 0x44fe25867b0790f8, [p1]) }
         static var serviceYou: String { Localization.translate(key: "Chat.Service.You", hash: 0x0ddca19d7154a3e4) }
-        static func starsGiftSentYou(_ p1: String) -> String { Localization.translate(key: "Chat.StarsGift.SentYou", hash: 0x59fc0ae1ffc66374, [p1]) }
-        static func starsGiftUpgradeOther(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Chat.StarsGift.Upgrade.Other", hash: 0x60c45166d792cacc, [p1, p2, p3]) }
-        static func starsGiftUpgradeSelf(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.StarsGift.Upgrade.Self", hash: 0x3754bcf2824278e8, [p1, p2]) }
-        static func starsGiftUpgradeSent(_ p1: String) -> String { Localization.translate(key: "Chat.StarsGift.UpgradeSent", hash: 0x40e91055872ebc9f, [p1]) }
-        static func starsGiftUpgradeSentBy(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.StarsGift.UpgradeSentBy", hash: 0xfe8bf7c4ab39b582, [p1, p2]) }
     }
 
     enum chatList {
@@ -159,7 +145,6 @@ enum L {
     }
 
     enum chatService {
-        static var craftedUniqueCollectible: String { Localization.translate(key: "ChatService.CraftedUniqueCollectible", hash: 0x29f52dc7aed4917f) }
         static var phoneNumberRequest: String { Localization.translate(key: "ChatService.PhoneNumberRequest", hash: 0x7e0fc738e0ae7b58) }
         static func starsPrize(_ p1: String, _ p2: String) -> String { Localization.translate(key: "ChatService.StarsPrize", hash: 0xc70748eb5df9f1a5, [p1, p2]) }
     }
@@ -208,18 +193,6 @@ enum L {
         static func proximityReached1(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Notification.ProximityReached_1", hash: 0x1cc9ca24fd7784fd, [p1, p2, p3]) }
         static func proximityReachedYou1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.ProximityReachedYou_1", hash: 0xb1e3582f1528083a, [p1, p2]) }
         static func proximityYouReached1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.ProximityYouReached_1", hash: 0xc99d0d2620c4d1bc, [p1, p2]) }
-        static func starsGiftSelfAuctionBought(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Self.AuctionBought", hash: 0x4cb9380843365fd3, [p1]) }
-        static func starsGiftSelfBought(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Self.Bought", hash: 0x45be32a720dd25b9, [p1]) }
-        static func starsGiftTransfer(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Transfer", hash: 0xd2a3a07ce61c1b8b, [p1]) }
-        static var starsGiftTransferYou: String { Localization.translate(key: "Notification.StarsGift.TransferYou", hash: 0xe39af3c0eb50ef0f) }
-        static func starsGiftUpgrade(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Upgrade", hash: 0xff7232f5e4719b4a, [p1]) }
-        static func starsGiftUpgradeChannel(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.Upgrade.Channel", hash: 0x516fc87db4bf97e2, [p1]) }
-        static func starsGiftUpgradeFromOther(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradeFromOther", hash: 0x1805dc003b3b672a, [p1, p2, p3]) }
-        static func starsGiftUpgradeGeneric(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradeGeneric", hash: 0x0ee3f58dce2dd9ef, [p1, p2]) }
-        static func starsGiftUpgradePrepaid(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradePrepaid", hash: 0x5c94b44112c0c215, [p1]) }
-        static func starsGiftUpgradePrepaidYou(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradePrepaidYou", hash: 0x6f3180291560db39, [p1]) }
-        static func starsGiftUpgradeToSelf(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradeToSelf", hash: 0x60b2dba0571a8a7a, [p1, p2]) }
-        static func starsGiftUpgradeYou(_ p1: String) -> String { Localization.translate(key: "Notification.StarsGift.UpgradeYou", hash: 0xc06ec14a35515c1e, [p1]) }
         static func storyReply(_ p1: String) -> String { Localization.translate(key: "Notification.StoryReply", hash: 0x28d01863eb00e563, [p1]) }
     }
 

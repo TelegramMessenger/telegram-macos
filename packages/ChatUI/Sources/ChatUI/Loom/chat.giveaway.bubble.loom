@@ -25,7 +25,7 @@ func countryText(names) {
     return result == "" ? nil : result
 }
 
-func prizeRuns(text) = markdown.spans(text, ["bold": ["bold": true]])
+func said(text, values) = markdown.filled(text, values, ["bold": ["bold": true]])
 
 func livePrize(a) = a.stars == nil
     ? groupedPlural("Chat.Giveaway.Message.Subscriptions", a.quantity) + "\n" + l10nPlural("Chat.Giveaway.Message.Months", a.months)
@@ -33,33 +33,33 @@ func livePrize(a) = a.stars == nil
 
 func results(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
-    "header": l10nPlural("Chat.Giveaway.Message.WinnersSelectedTitle", a.quantity),
-    "prize": prizeRuns(groupedPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity)),
-    "winner": a.stars == nil ? l10nPlural("Chat.Giveaway.Message.WinnersInfo", a.quantity)
-        : l10nPlural("Chat.Giveaway.Message.WinnersInfo.Star", a.quantity, starText(a.stars)),
+    "header": said(l10nPlural("Chat.Giveaway.Message.WinnersSelectedTitle", a.quantity), []),
+    "prize": said(groupedPlural("Chat.Giveaway.Message.WinnersSelectedText", a.quantity), []),
+    "winner": said(a.stars == nil ? l10nPlural("Chat.Giveaway.Message.WinnersInfo", a.quantity)
+        : l10nPlural("Chat.Giveaway.Message.WinnersInfo.Star", a.quantity, starText(a.stars)), []),
     "with": l10n("Giveaway.with")
 ]
 
 func active(a) = [
     "sticker": sticker(a.months, a.stars), "badge": badgeText(a.stars, a.quantity), "premium": a.stars == nil,
-    "header": l10n("Chat.Giveaway.Message.PrizeTitle"),
-    "prize": prizeRuns(livePrize(a)),
-    "description": a.description == nil ? nil : "**" + formatNumber(a.quantity) + "** " + a.description,
-    "participants": a.newSubscribers ? l10n("Chat.Giveaway.Message.ParticipantsNew") : l10n("Chat.Giveaway.Message.Participants"),
+    "header": said(l10n("Chat.Giveaway.Message.PrizeTitle"), []),
+    "prize": said(livePrize(a), []),
+    "description": a.description == nil ? nil : said("**" + formatNumber(a.quantity) + "** {{0}}", [a.description]),
+    "participants": said(a.newSubscribers ? l10n("Chat.Giveaway.Message.ParticipantsNew") : l10n("Chat.Giveaway.Message.Participants"), []),
     "country": countryText(a.countries), "with": l10n("Giveaway.with"),
-    "winner": l10n("Chat.Giveaway.Message.DateTitle")
+    "winner": markdown.filled(l10n("Chat.Giveaway.Message.DateTitle"), [], ["base": ["bold": true]]) + [["text": "\n" + a.until]]
 ]
 
 func giftDescription(a, months) = a.stars != nil
-    ? l10nPlural("ChatGift.Info.GiveawayStars", a.stars, a.channel, a.formattedStars)
-    : a.giveaway ? a.unclaimed ? l10n("ChatGift.Info.Unclaimed", a.channel, months) : l10n("ChatGift.Info.FromGiveAway", a.channel, months)
+    ? l10nPlural("ChatGift.Info.GiveawayStars", a.stars, "{{0}}", a.formattedStars)
+    : a.giveaway ? a.unclaimed ? l10n("ChatGift.Info.Unclaimed", "{{0}}", months) : l10n("ChatGift.Info.FromGiveAway", "{{0}}", months)
     : a.incoming ? l10n("ChatGift.Info.Unclaimed.Gift.You", months) : l10n("ChatGift.Info.Unclaimed.Gift", months)
 
 func gift(a) {
     let months = max(3, round(a.days / 30))
     return [
-        "header": a.giveaway ? (a.unclaimed ? l10n("ChatGift.Title.Unclaimed") : l10n("ChatGift.Title.Claimed")) : l10n("ChatGift.Title.Gift"),
-        "description": giftDescription(a, str(months)),
+        "header": said(a.giveaway ? (a.unclaimed ? l10n("ChatGift.Title.Unclaimed") : l10n("ChatGift.Title.Claimed")) : l10n("ChatGift.Title.Gift"), []),
+        "description": said(giftDescription(a, str(months)), [a.channel]),
         "action": a.giveaway ? (a.link ? l10n("Chat.Message.OpenGiftLink") : l10n("Chat.Message.OpenGiftStars")) : l10n("Chat.Message.ViewGiftLink"),
         "sticker": sticker(months, nil), "blur": !a.giveaway && a.blur
     ]
