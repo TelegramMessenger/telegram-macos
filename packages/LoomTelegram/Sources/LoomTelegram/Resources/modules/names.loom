@@ -1,8 +1,8 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
-let accentedLetters = "ıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
-let plainLetters = "iloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+let accentedLetters = "əıłøàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "eiloaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
 
 func plainLetter(letter) {
     let at = indexOf(accentedLetters, letter)
@@ -10,7 +10,7 @@ func plainLetter(letter) {
     return at >= 0 ? substring(plainLetters, at, at + 1) : ((point >= 1611 && point <= 1618) || point == 1648 || (point >= 1425 && point <= 1469) || point == 1471 || point == 1473 || point == 1474 || point == 1476 || point == 1477 || point == 1479 ? "" : letter)
 }
 
-func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[֑-ׇֽֿׁׂׅׄəà-ɏḁ-ỹё̀-ًͯ-ْٰ]", 4096) ?? []
 
 func combiningMark(letter) {
     let point = codepoints(letter)[0]
@@ -29,7 +29,7 @@ func plainAccent(letter) {
 }
 
 func plainClusters(text) {
-    let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й|[ً-ْٰ]", 4096) ?? []
+    let letters = regexFindAll(text, "[əà-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й|[ً-ْٰ]", 4096) ?? []
     let longestFirst = sortBy(unique(letters), letter => -count(codepoints(letter)))
     return reduce(longestFirst, text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
 }
