@@ -141,7 +141,8 @@ pub fn parse_names(file: &[u8]) -> Names {
                 names.style.insert(foreign_style.take().unwrap_or(names.style.len()), text);
             }
             2 => {
-                if encoding >= 0x3_0000 {
+                let localized_mac = encoding == 0x1_0000 && matches!(uint(file, at + 4, 2), Some(1..=94 | 128..=150));
+                if encoding >= 0x3_0000 || localized_mac {
                     foreign_style.get_or_insert(names.style.len());
                 }
                 names.style.push(text);
