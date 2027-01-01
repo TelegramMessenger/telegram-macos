@@ -1,4 +1,5 @@
 import ChatPermissions
+import ExportArchive
 import Foundation
 import Localization
 import PlatformServices
@@ -241,7 +242,7 @@ package final class ChatExportRun {
     private let emit: (ExportUpdate) -> Void
     private let outputURL: URL?
     private let format: ExportFormat
-    private let jsonSink: (([String: Any]) -> Void)?
+    private let jsonSink: (([UInt8]) -> Void)?
     private let jsonMediaPrefix: String
     private let downloadTimeout: Double
 
@@ -258,7 +259,7 @@ package final class ChatExportRun {
     package private(set) var resultEntryURL: URL?
     package private(set) var resultMessageCount: Int = 0
 
-    package init(context: ChatExportContext, peerId: EnginePeer.Id, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([String: Any]) -> Void)? = nil, jsonMediaPrefix: String = "", downloadTimeout: Double = 180, emit: @escaping (ExportUpdate) -> Void) {
+    package init(context: ChatExportContext, peerId: EnginePeer.Id, peerTitle: String, settings: ChatExportSettings, cancelled: Atomic<Bool>, outputURL: URL? = nil, format: ExportFormat = .html, jsonSink: (([UInt8]) -> Void)? = nil, jsonMediaPrefix: String = "", downloadTimeout: Double = 180, emit: @escaping (ExportUpdate) -> Void) {
         self.context = context
         self.peerId = peerId
         self.peerTitle = peerTitle
@@ -435,9 +436,7 @@ package final class ChatExportRun {
                 try writer.appendService(id: exportId(message), html: html, timestamp: message.timestamp)
             }
             if format.includesJson {
-                var object = messageFields(id: exportId(message), timestamp: message.timestamp, type: "service")
-                object["action"] = text
-                jsonSink?(object)
+                jsonSink?(Self.jsonHeader(id: exportId(message), timestamp: message.timestamp, action: text))
             }
             return
         }
@@ -484,12 +483,11 @@ package final class ChatExportRun {
             try writer.appendMessage(model)
         }
         if format.includesJson {
-            var object = buildMessageJson(message, model: model, page: page)
-            let blocks = pageBlocks.compactMap { block in pageRender(block, media: pageMedia).map { richBlockJson(block, type: $0.type, media: $0.media) } }
-            if let page, !blocks.isEmpty || !page.isComplete {
-                object["rich_message"] = ["part": !page.isComplete, "blocks": blocks] as [String: Any]
-            }
-            jsonSink?(object)
+            let body = ChatExportHtmlWriter.encodeEntities(text: page.map(ChatExportHtmlWriter.instantPageText) ?? message.text,
+                entities: page == nil ? (message.textEntitiesAttribute?.entities ?? []) : [])
+            let blocks = pageBlocks.compactMap { block in pageRender(block, media: pageMedia).map { ($0.type, ChatExportHtmlWriter.richCaption(block), $0.media) } }
+            jsonSink?(Self.jsonRecord(model, body: body, reactions: message.chatExportReactions ?? [], prefix: jsonMediaPrefix,
+                rich: page.map { ($0.isComplete, blocks) }))
         }
     }
 
@@ -567,13 +565,6 @@ package final class ChatExportRun {
         return pageAttachment(block).flatMap { item in
             media[item.id].map { (item.type, $0) }
         }
-    }
-
-    private func richBlockJson(_ block: InstantPageBlock, type: String, media: ExportMediaRender) -> [String: Any] {
-        var object = Self.jsonMedia(media, prefix: jsonMediaPrefix)
-        object["type"] = type
-        object["caption"] = ChatExportHtmlWriter.richCaptionJSON(block)
-        return object
     }
 
     private func buildPhoto(_ image: TelegramMediaImage, message: EngineMessage, index: Int) -> ExportMediaRender {
@@ -809,123 +800,46 @@ package final class ChatExportRun {
 
     // MARK: - JSON message model
 
-    private func messageFields(id: Int32, timestamp: Int32, type: String) -> [String: Any] {
-        ["id": Int(id), "type": type, "date": isoDate(timestamp), "date_unixtime": "\(timestamp)"]
+    static func jsonHeader(id: Int32, timestamp: Int32, action: String? = nil) -> [UInt8] {
+        var input: [UInt8] = []
+        ExportWire.appendI32(id, to: &input); ExportWire.appendI32(timestamp, to: &input)
+        ExportWire.appendString(isoDate(timestamp), to: &input); ExportWire.appendOptionalString(action, to: &input)
+        return input
     }
 
-    private func buildMessageJson(_ message: EngineMessage, model: ExportMessageModel, page: InstantPage?) -> [String: Any] {
-        var object = messageFields(id: model.id, timestamp: model.timestamp, type: "message")
-        object["from"] = model.authorName
-        object["from_id"] = model.authorId.map(chatExportPeerId)
-        object["forwarded_from"] = model.forwardedFrom
-        object["via_bot"] = model.viaBot
-        object["signature"] = model.signature
-        object["reply_to_message_id"] = model.replyToId.map { Int($0) }
-        object["reply_to_peer_id"] = model.replyToPeerId.map(chatExportPeerId)
-        if model.editedSuffix != nil {
-            object["edited"] = true
-        }
-        if let page {
-            object["text"] = ChatExportHtmlWriter.instantPageText(page)
-        } else {
-            object["text"] = message.text
-            let entities = message.textEntitiesAttribute?.entities ?? []
-            if !entities.isEmpty {
-                object["text_entities"] = ChatExportHtmlWriter.textEntitiesJSON(text: message.text, entities: entities)
+    static func jsonRecord(_ model: ExportMessageModel, body: [UInt8], reactions: [MessageReaction] = [], prefix: String = "",
+                           rich: (complete: Bool, blocks: [(String, (String, String), ExportMediaRender)])? = nil) -> [UInt8] {
+        var input = jsonHeader(id: model.id, timestamp: model.timestamp)
+        ExportWire.appendString(model.authorName, to: &input)
+        ExportWire.appendBool(model.authorId != nil, to: &input)
+        if let id = model.authorId { ExportWire.appendI64(chatExportPeerId(id), to: &input) }
+        for field in [model.forwardedFrom, model.viaBot, model.signature] { ExportWire.appendOptionalString(field, to: &input) }
+        ExportWire.appendBool(model.replyToId != nil, to: &input)
+        if let id = model.replyToId { ExportWire.appendI32(id, to: &input) }
+        ExportWire.appendBool(model.replyToPeerId != nil, to: &input)
+        if let id = model.replyToPeerId { ExportWire.appendI64(chatExportPeerId(id), to: &input) }
+        ExportWire.appendBool(model.editedSuffix != nil, to: &input)
+        ExportWire.appendU32(body.count, to: &input); input.append(contentsOf: body)
+        ExportWire.appendU32(reactions.count, to: &input)
+        for reaction in reactions {
+            ExportWire.appendI32(reaction.count, to: &input)
+            switch reaction.value {
+            case let .builtin(emoji): input.append(0); ExportWire.appendString(emoji, to: &input)
+            case let .custom(fileId): input.append(1); ExportWire.appendI64(fileId, to: &input)
+            case .stars: input.append(2)
             }
         }
-        if let reactions = message.chatExportReactions, !reactions.isEmpty {
-            object["reactions"] = reactions.map { reaction -> [String: Any] in
-                switch reaction.value {
-                case let .builtin(emoji):
-                    return ["type": "emoji", "emoji": emoji, "count": Int(reaction.count)]
-                case let .custom(fileId):
-                    return ["type": "custom_emoji", "document_id": fileId, "count": Int(reaction.count)]
-                case .stars:
-                    return ["type": "paid", "count": Int(reaction.count)]
-                }
+        ExportWire.appendU32(model.media.count, to: &input)
+        for media in model.media { ChatExportHtmlWriter.encodeMedia(media, unavailable: false, jsonPrefix: prefix, to: &input) }
+        ExportWire.appendBool(rich != nil, to: &input)
+        if let rich {
+            ExportWire.appendBool(rich.complete, to: &input); ExportWire.appendU32(rich.blocks.count, to: &input)
+            for (type, caption, media) in rich.blocks {
+                ExportWire.appendString(type, to: &input); ExportWire.appendString(caption.0, to: &input); ExportWire.appendString(caption.1, to: &input)
+                ChatExportHtmlWriter.encodeMedia(media, unavailable: false, jsonPrefix: prefix, to: &input)
             }
         }
-        for render in model.media {
-            for (key, value) in Self.jsonMedia(render, prefix: jsonMediaPrefix) {
-                object[key] = value
-            }
-        }
-        return object
-    }
-
-    package static func jsonMedia(_ render: ExportMediaRender, prefix: String, missing: String = "(File not included. Change data exporting settings to download.)") -> [String: Any] {
-        func prefixed(_ src: String?) -> String? {
-            return src.map { prefix + $0 }
-        }
-        func path(_ src: String?) -> String {
-            return prefixed(src) ?? missing
-        }
-        func visual(_ type: String, _ src: String?, thumb: String?, duration: String? = nil,
-                    width: Int? = nil, height: Int? = nil, emoji: String? = nil) -> [String: Any] {
-            var fields: [String: Any] = ["file": path(src), "media_type": type]
-            if let thumb { fields["thumbnail"] = prefix + thumb }
-            if let duration { fields["duration"] = duration }
-            if let width { fields["width"] = width }
-            if let height { fields["height"] = height }
-            if let emoji { fields["sticker_emoji"] = emoji }
-            return fields
-        }
-        switch render {
-        case let .unavailable(media):
-            return jsonMedia(media, prefix: prefix, missing: "(File unavailable, please try again later)")
-        case let .photo(src, width, height):
-            var fields: [String: Any] = ["photo": path(src)]
-            if let width { fields["width"] = width }
-            if let height { fields["height"] = height }
-            return fields
-        case let .video(thumb, src, duration, width, height):
-            return visual("video_file", src, thumb: thumb, duration: duration, width: width, height: height)
-        case let .gif(thumb, src):
-            return visual("animation", src, thumb: thumb)
-        case let .roundVideo(thumb, src, duration):
-            return visual("video_message", src, thumb: thumb, duration: duration)
-        case let .sticker(src, thumb, width, height, emoji):
-            return visual("sticker", src, thumb: src == nil ? thumb : nil, width: width, height: height, emoji: emoji)
-        case let .voice(src, status):
-            return ["file": path(src), "media_type": "voice_message", "status": status]
-        case let .audio(src, title, status):
-            return ["file": path(src), "media_type": "audio_file", "title": title, "status": status]
-        case let .file(src, thumb, title, status):
-            var d: [String: Any] = ["file": path(src), "file_name": title, "status": status]
-            if let t = prefixed(thumb) { d["thumbnail"] = t }
-            return d
-        case let .contact(firstName, lastName, phone):
-            return ["contact_information": ["first_name": firstName, "last_name": lastName, "phone_number": phone]]
-        case let .location(latitude, longitude, title, address):
-            var loc: [String: Any] = [:]
-            if latitude.isFinite { loc["latitude"] = latitude }
-            if longitude.isFinite { loc["longitude"] = longitude }
-            if !title.isEmpty { loc["title"] = title }
-            if let address = address { loc["address"] = address }
-            return ["location_information": loc]
-        case let .poll(question, options, _, closed, _, results):
-            var answers: [[String: Any]] = options.map { ["text": $0] }
-            for (index, answer) in (results?.answers ?? []).enumerated() where answers.indices.contains(index) {
-                answers[index]["voters"] = Int(answer.votes.count)
-                answers[index]["chosen"] = answer.isChosen
-            }
-            var poll: [String: Any] = ["question": question, "closed": closed, "answers": answers]
-            if let total = results?.total { poll["total_voters"] = Int(total.count) }
-            return ["poll": poll]
-        case let .checklist(title, items):
-            return ChatExportHtmlWriter.checklistJSON(title: title, items: items)
-        case let .webpage(siteName, title, text, url, photo, _):
-            var web: [String: Any] = [:]
-            if let siteName = siteName { web["site_name"] = siteName }
-            if let title = title { web["title"] = title }
-            if let text = text { web["description"] = text }
-            if let url = url { web["url"] = url }
-            if let photo = prefixed(photo) { web["photo"] = photo }
-            return web.isEmpty ? [:] : ["webpage": web]
-        case let .unsupported(title, status):
-            return ChatExportHtmlWriter.unsupportedJSON(title: title, status: status)
-        }
+        return input
     }
 
     private func blockingFirst<T>(_ signal: Signal<T, NoError>, timeout: Double) -> T? {

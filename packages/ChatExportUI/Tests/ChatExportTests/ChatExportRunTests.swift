@@ -207,10 +207,12 @@ final class ChatExportRunTests: XCTestCase {
     }
 
     private func messages(_ context: ChatExportContext, _ settings: ChatExportSettings) throws -> [[String: Any]] {
-        var saved: [[String: Any]] = []
+        var packed: [[UInt8]] = []
         let run = ChatExportRun(context: context, peerId: ada, peerTitle: "Ada Park", settings: settings, cancelled: Atomic(value: false), outputURL: self.saved.appendingPathComponent("json"),
-                                format: .json, jsonSink: { saved.append($0) }, emit: { _ in })
+                                format: .json, jsonSink: { packed.append($0) }, emit: { _ in })
         XCTAssertTrue(run.run(isVerified: true))
+        let saved = packedMessages(packed)
+        XCTAssertEqual(saved.count, packed.count)
         XCTAssertTrue(JSONSerialization.isValidJSONObject(saved))
         return saved
     }
@@ -434,13 +436,15 @@ final class ChatExportRunTests: XCTestCase {
         try add(7, "", [], [away(35, "image/webp", [.Sticker(displayText: "", packReference: nil, maskData: nil)], photo(36).representations)])
         try add(8, "", [], [TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 37), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])])
         for (kinds, unavailable, excluded) in [(ChatExportMediaTypes.all, 7, 0), (.videoFiles, 1, 3)] {
-            var sent: [[String: Any]] = []
+            var packed: [[UInt8]] = []
             let folder = saved.appendingPathComponent("away-\(unavailable)")
-            let run = ChatExportRun(context: context(), peerId: ada, peerTitle: "Ada Park", settings: settings(kinds), cancelled: Atomic(value: false), outputURL: folder, format: .both, jsonSink: { sent.append($0) }, downloadTimeout: 0.1, emit: { _ in })
+            let run = ChatExportRun(context: context(), peerId: ada, peerTitle: "Ada Park", settings: settings(kinds), cancelled: Atomic(value: false), outputURL: folder, format: .both, jsonSink: { packed.append($0) }, downloadTimeout: 0.1, emit: { _ in })
             XCTAssertTrue(run.run(isVerified: true))
             let page = try String(contentsOf: folder.appendingPathComponent("messages.html"), encoding: .utf8)
             XCTAssertEqual(page.components(separatedBy: "Unavailable, please try again later.").count - 1, unavailable)
             XCTAssertEqual(page.components(separatedBy: "Not included, change data exporting settings to download.").count - 1, excluded)
+            let sent = packedMessages(packed)
+            XCTAssertEqual(sent.count, packed.count)
             let notes = sent.compactMap { ($0["photo"] ?? $0["file"]) as? String }
             XCTAssertEqual(notes.filter { $0 == "(File unavailable, please try again later)" }.count, unavailable)
             XCTAssertEqual(notes.filter { $0.hasPrefix("(File not included.") }.count, 7 - unavailable)

@@ -62,6 +62,11 @@ package final class ExportJsonWriter {
         step(input)
     }
 
+    package func appendPackedMessage(_ record: [UInt8]) {
+        guard canWrite else { return }
+        step([9] + record)
+    }
+
     package func endChat() {
         guard canWrite else { return }
         step([6])

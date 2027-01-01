@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::{chat_json, chat_page};
+use telegram_export_text::{JsonText, Node, chat_json, chat_page};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -98,4 +98,92 @@ fn incomplete_records_and_limit() {
     assert!(chat_json(&page).is_some());
     page.extend(&service);
     assert!(chat_json(&page).is_none());
+}
+
+#[test]
+fn packed_writer_matches_record_fixtures() {
+    for (index, line) in include_str!("records.txt").lines().enumerate() {
+        let (input, expected) = line.split_once(' ').unwrap();
+        let data = decode(input);
+        let mut writer = JsonText::new("");
+        if data[0] == 1 { writer.message(&[Node::Object(0)]); }
+        writer.clear();
+        let mut rest = &data[1..];
+        while !rest.is_empty() {
+            let count = u32::from_le_bytes(rest[..4].try_into().unwrap()) as usize;
+            writer.packed_message(&rest[4..4 + count]).unwrap();
+            rest = &rest[4 + count..];
+        }
+        assert_eq!(writer.bytes(), decode(expected), "record page {}", index + 1);
+    }
+}
+
+fn field(out: &mut Vec<u8>, text: &str) {
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn packed_text(text: &str, marks: &[u8]) -> Vec<u8> {
+    let mut record = vec![];
+    record.extend_from_slice(&1i32.to_le_bytes());
+    record.extend_from_slice(&0i32.to_le_bytes());
+    field(&mut record, "1970-01-01T00:00:00");
+    record.push(0);
+    field(&mut record, "A");
+    record.extend([0; 7]);
+    let mut body = Vec::new();
+    field(&mut body, text);
+    body.extend_from_slice(marks);
+    record.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    record.extend_from_slice(&body);
+    record.extend([0; 9]);
+    record
+}
+
+#[test]
+fn packed_writer_preserves_current_entity_and_size_behavior() {
+    use Node::*;
+    let mut split = 0i32.to_le_bytes().to_vec();
+    split.extend_from_slice(&1i32.to_le_bytes());
+    split.push(0);
+    let unknown = [0, 0, 0, 0, 1, 0, 0, 0, 255];
+    let large = "Ж🌍".repeat(200_000);
+    let cases: [(&str, &[u8], Option<Vec<Node>>); 4] = [
+        ("", &split, Some(vec![List(0)])),
+        ("👍", &split, Some(vec![List(2), Object(2), Text("type"), Text("bold"), Text("text"), Text("�"),
+                                             Object(2), Text("type"), Text("plain"), Text("text"), Text("�")])),
+        ("x", &unknown, Some(vec![List(0)])),
+        (&large, &[], None),
+    ];
+    let mut current = JsonText::new("");
+    let mut previous = JsonText::new("");
+    for (text, marks, runs) in cases {
+        let record = packed_text(text, marks);
+        current.packed_message(&record).unwrap();
+        let mut fields = vec![Object(6 + usize::from(runs.is_some())), Text("id"), Integer(1),
+            Text("date"), Text("1970-01-01T00:00:00"), Text("date_unixtime"), Text("0"),
+            Text("type"), Text("message"), Text("from"), Text("A"), Text("text"), Text(text)];
+        if let Some(runs) = runs { fields.push(Text("text_entities")); fields.extend(runs); }
+        previous.message(&fields);
+        assert_eq!(current.bytes(), previous.bytes());
+    }
+}
+
+#[test]
+fn truncated_and_trailing_records_do_not_change_the_writer() {
+    let record = packed_text("ok", &[]);
+    let mut writer = JsonText::new("");
+    let before = writer.bytes().to_vec();
+    for cut in 0..record.len() {
+        assert!(writer.packed_message(&record[..cut]).is_none());
+        assert_eq!(writer.bytes(), before);
+    }
+    let mut trailing = record.clone();
+    trailing.push(0);
+    assert!(writer.packed_message(&trailing).is_none());
+    assert_eq!(writer.bytes(), before);
+    writer.packed_message(&record).unwrap();
+    let mut expected = JsonText::new("");
+    expected.packed_message(&record).unwrap();
+    assert_eq!(writer.bytes(), expected.bytes());
 }

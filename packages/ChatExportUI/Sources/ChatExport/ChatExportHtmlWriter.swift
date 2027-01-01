@@ -238,41 +238,62 @@ final class ChatExportHtmlWriter {
         return String(decoding: bytes, as: UTF8.self)
     }
 
-    private static func encodeMedia(_ media: ExportMediaRender, unavailable: Bool, to out: inout [UInt8]) {
+    static func encodeMedia(_ media: ExportMediaRender, unavailable: Bool, jsonPrefix: String? = nil, to out: inout [UInt8]) {
         if case let .unavailable(inner) = media {
-            encodeMedia(inner, unavailable: true, to: &out)
+            encodeMedia(inner, unavailable: true, jsonPrefix: jsonPrefix, to: &out)
             return
         }
+        func path(_ src: String?) -> String? { jsonPrefix.map { prefix in src.map { prefix + $0 } } ?? src }
         ExportWire.appendBool(unavailable, to: &out)
         switch media {
         case let .photo(src, w, h):
-            out.append(0); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
+            out.append(0); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
         case let .video(thumb, src, duration, w, h):
-            out.append(1); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
+            out.append(1); ExportWire.appendOptionalString(path(thumb), to: &out); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendOptionalString(duration, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
         case let .gif(thumb, src):
-            out.append(2); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out)
+            out.append(2); ExportWire.appendOptionalString(path(thumb), to: &out); ExportWire.appendOptionalString(path(src), to: &out)
         case let .roundVideo(thumb, src, duration):
-            out.append(3); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out)
+            out.append(3); ExportWire.appendOptionalString(path(thumb), to: &out); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendOptionalString(duration, to: &out)
         case let .sticker(src, thumb, w, h, emoji):
-            out.append(4); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out); ExportWire.appendOptionalString(emoji, to: &out)
+            out.append(4); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendOptionalString(path(thumb), to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out); ExportWire.appendOptionalString(emoji, to: &out)
         case let .voice(src, status):
-            out.append(5); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(5); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendString(status, to: &out)
         case let .audio(src, title, status):
-            out.append(6); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(6); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
         case let .file(src, thumb, title, status):
-            out.append(7); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(7); ExportWire.appendOptionalString(path(src), to: &out); ExportWire.appendOptionalString(path(thumb), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
         case let .contact(first, last, phone):
             out.append(8); ExportWire.appendString(first, to: &out); ExportWire.appendString(last, to: &out); ExportWire.appendString(phone, to: &out)
         case let .location(lat, lon, title, address):
-            out.append(9); ExportWire.appendString("\(lat),\(lon)", to: &out); ExportWire.appendString(String(format: "%.6f, %.6f", lat, lon), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(address, to: &out)
+            out.append(9)
+            if jsonPrefix != nil {
+                ExportWire.appendF64(lat, to: &out); ExportWire.appendF64(lon, to: &out)
+            } else {
+                ExportWire.appendString("\(lat),\(lon)", to: &out); ExportWire.appendString(String(format: "%.6f, %.6f", lat, lon), to: &out)
+            }
+            ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(address, to: &out)
         case let .poll(question, options, total, closed, anonymous, results):
-            out.append(10); ExportWire.appendString(question, to: &out); ExportWire.appendString(total, to: &out); ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(anonymous, to: &out); ExportWire.appendU32(options.count, to: &out)
-            for (i, option) in options.enumerated() { ExportWire.appendString(option, to: &out); ExportWire.appendString(results?.details(i) ?? "", to: &out) }
+            out.append(10); ExportWire.appendString(question, to: &out)
+            if jsonPrefix != nil {
+                ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(results?.total != nil, to: &out)
+                if let total = results?.total { ExportWire.appendI32(total.count, to: &out) }
+                ExportWire.appendU32(options.count, to: &out)
+                for (i, option) in options.enumerated() {
+                    ExportWire.appendString(option, to: &out)
+                    let answer = results.flatMap { $0.answers.indices.contains(i) ? $0.answers[i] : nil }
+                    ExportWire.appendBool(answer != nil, to: &out)
+                    if let answer { ExportWire.appendI32(answer.votes.count, to: &out); ExportWire.appendBool(answer.isChosen, to: &out) }
+                }
+            } else {
+                ExportWire.appendString(total, to: &out); ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(anonymous, to: &out); ExportWire.appendU32(options.count, to: &out)
+                for (i, option) in options.enumerated() { ExportWire.appendString(option, to: &out); ExportWire.appendString(results?.details(i) ?? "", to: &out) }
+            }
         case let .checklist(title, items):
             out.append(11); ExportWire.appendString(title, to: &out); ExportWire.appendU32(items.count, to: &out)
             for item in items { ExportWire.appendString(item.text, to: &out); ExportWire.appendBool(item.completed, to: &out) }
         case let .webpage(site, title, text, url, photo, accent):
-            out.append(12); ExportWire.appendOptionalString(site, to: &out); ExportWire.appendOptionalString(title, to: &out); ExportWire.appendOptionalString(text, to: &out); ExportWire.appendOptionalString(url, to: &out); ExportWire.appendOptionalString(photo, to: &out); ExportWire.appendOptionalString(accent, to: &out)
+            out.append(12); ExportWire.appendOptionalString(site, to: &out); ExportWire.appendOptionalString(title, to: &out); ExportWire.appendOptionalString(text, to: &out); ExportWire.appendOptionalString(url, to: &out); ExportWire.appendOptionalString(path(photo), to: &out)
+            if jsonPrefix == nil { ExportWire.appendOptionalString(accent, to: &out) }
         case let .unsupported(title, status):
             out.append(13); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(status, to: &out)
         case .unavailable:
@@ -280,17 +301,7 @@ final class ChatExportHtmlWriter {
         }
     }
 
-    static func checklistJSON(title: String, items: [(text: String, completed: Bool)]) -> [String: Any] {
-        ["todo_list": ["title": title, "answers": items.map { ["text": $0.text, "completed": $0.completed] as [String: Any] }] as [String: Any]]
-    }
-
-    static func unsupportedJSON(title: String, status: String?) -> [String: Any] {
-        var object: [String: Any] = ["media_type": "unsupported", "title": title]
-        if let status { object["status"] = status }
-        return object
-    }
-
-    private static func encodeEntities(text: String, entities: [MessageTextEntity]) -> [UInt8] {
+    static func encodeEntities(text: String, entities: [MessageTextEntity]) -> [UInt8] {
         var out: [UInt8] = []
         ExportWire.appendString(text, to: &out)
         for entity in entities {
@@ -326,31 +337,6 @@ final class ChatExportHtmlWriter {
         let input = encodeEntities(text: text, entities: entities)
         guard let bytes = telegram_export_text_chat(5, input, input.count).bytes else { return "" }
         return String(decoding: bytes, as: UTF8.self)
-    }
-
-    static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
-        guard !text.isEmpty else { return [] }
-        let input = encodeEntities(text: text, entities: entities)
-        guard let bytes = telegram_export_text_chat(6, input, input.count).bytes else { return [] }
-        var cursor = 0
-        let count = Int(ExportWire.readU32(bytes, at: &cursor))
-        var runs: [[String: Any]] = []
-        runs.reserveCapacity(count)
-        for _ in 0 ..< count {
-            let kind = ExportWire.readString(bytes, at: &cursor), piece = ExportWire.readString(bytes, at: &cursor)
-            guard cursor < bytes.count else { break }
-            var object: [String: Any] = ["type": kind, "text": piece]
-            let extraTag = bytes[cursor]; cursor += 1
-            if extraTag != 0 {
-                let key = ExportWire.readString(bytes, at: &cursor)
-                object[key] = extraTag == 1 ? ExportWire.readString(bytes, at: &cursor) as Any : ExportWire.readI64(bytes, at: &cursor)
-            }
-            guard cursor < bytes.count else { break }
-            let emojiTag = bytes[cursor]; cursor += 1
-            if emojiTag == 1 { object["document_id"] = ExportWire.readI64(bytes, at: &cursor) }
-            runs.append(object)
-        }
-        return runs
     }
 
     static func renderInstantPage(_ page: InstantPage, media: (InstantPageBlock) throws -> String) rethrows -> String {
@@ -472,12 +458,11 @@ final class ChatExportHtmlWriter {
         }
     }
 
-    static func richCaptionJSON(_ block: InstantPageBlock) -> [String: Any]? {
+    static func richCaption(_ block: InstantPageBlock) -> (String, String) {
         switch block {
         case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption), let .document(_, caption), let .map(_, _, _, _, caption):
-            let (text, credit) = (caption.text.plainText, caption.credit.plainText)
-            return text.isEmpty && credit.isEmpty ? nil : ["text": text, "credit": credit]
-        default: return nil
+            return (caption.text.plainText, caption.credit.plainText)
+        default: return ("", "")
         }
     }
 

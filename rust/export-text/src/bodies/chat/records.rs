@@ -1,7 +1,7 @@
 use super::{Input, MAX_MESSAGE, MAX_PAGE};
 use crate::{
     Node,
-    bodies::{BodyFormat, segments},
+    bodies::{BodyFormat, message_runs, segments},
     json::Writer,
 };
 use Node::{Bool, Integer, List, Number, Object, Text};
@@ -21,14 +21,55 @@ pub fn chat_json(data: &[u8]) -> Option<Vec<u8>> {
         if count > 5000 || row.len() > MAX_MESSAGE {
             return None;
         }
-        let mut record = Input(row);
+        let mut record = Record { input: Input(row), live: false };
         message(&mut record, &mut writer, &mut out, previous)?;
-        if !record.0.is_empty() || out.len() > MAX_PAGE {
+        if !record.input.0.is_empty() || out.len() > MAX_PAGE {
             return None;
         }
         previous = true;
     }
     Some(out)
+}
+
+pub(crate) fn write_packed_message(data: &[u8], writer: &mut Writer, out: &mut Vec<u8>, previous: bool) -> Option<()> {
+    let mut record = Record { input: Input(data), live: true };
+    let start = out.len();
+    if message(&mut record, writer, out, previous).is_none() || !record.input.0.is_empty() {
+        out.truncate(start);
+        return None;
+    }
+    Some(())
+}
+
+struct Record<'a> {
+    input: Input<'a>,
+    live: bool,
+}
+
+impl<'a> std::ops::Deref for Record<'a> {
+    type Target = Input<'a>;
+
+    fn deref(&self) -> &Self::Target { &self.input }
+}
+
+impl std::ops::DerefMut for Record<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.input }
+}
+
+impl<'a> Record<'a> {
+    fn field(&mut self) -> Option<&'a str> {
+        if self.live { self.input.text() } else { self.input.field() }
+    }
+
+    fn optional(&mut self) -> Option<Option<&'a str>> {
+        Some(if self.bit()? { Some(self.field()?) } else { None })
+    }
+
+    fn length(&mut self) -> Option<u32> {
+        if !self.live { return self.input.length(); }
+        let count = u32::from_le_bytes(self.take()?);
+        (count as usize <= self.input.0.len()).then_some(count)
+    }
 }
 
 #[derive(Default)]
@@ -63,7 +104,7 @@ impl<'a> Fields<'a> {
         nodes
     }
 
-    fn size(&mut self, input: &mut Input<'_>) -> Option<()> {
+    fn size(&mut self, input: &mut Record<'_>) -> Option<()> {
         for key in ["width", "height"] {
             if let Some(n) = input.optional_long()? {
                 self.put(key, Integer(n));
@@ -72,7 +113,7 @@ impl<'a> Fields<'a> {
         Some(())
     }
 
-    fn media<'i: 'a>(&mut self, input: &mut Input<'i>) -> Option<()> {
+    fn media<'i: 'a>(&mut self, input: &mut Record<'i>) -> Option<()> {
         let missing = if input.bit()? {
             "(File unavailable, please try again later)"
         } else {
@@ -207,7 +248,7 @@ impl<'a> Fields<'a> {
     }
 }
 
-fn message(input: &mut Input<'_>, writer: &mut Writer, out: &mut Vec<u8>, previous: bool) -> Option<()> {
+fn message(input: &mut Record<'_>, writer: &mut Writer, out: &mut Vec<u8>, previous: bool) -> Option<()> {
     let id = input.int()?;
     let time = input.int()?.to_string();
     let mut fields = Fields::default();
@@ -237,9 +278,18 @@ fn message(input: &mut Input<'_>, writer: &mut Writer, out: &mut Vec<u8>, previo
     if input.bit()? {
         fields.put("edited", Bool(true));
     }
-    let body = segments(input.record()?, BodyFormat::Json, out)?;
-    fields.put("text", Text(body.text));
-    if let Some(runs) = &body.runs {
+    let data = input.record()?;
+    let (text, runs) = if input.live {
+        let mut body = Input(data);
+        let text = body.text()?;
+        let runs = (!body.0.is_empty()).then(|| message_runs(data).unwrap_or_default());
+        (text, runs)
+    } else {
+        let body = segments(data, BodyFormat::Json, out)?;
+        (body.text, body.runs)
+    };
+    fields.put("text", Text(text));
+    if let Some(runs) = &runs {
         let mut nodes = vec![List(runs.len())];
         for run in runs {
             run.nodes(&mut nodes);
