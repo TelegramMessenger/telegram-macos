@@ -39,15 +39,15 @@ public enum ExportArchiveError: Error, Equatable {
     }
 }
 
-enum ExportWire {
-    static func appendU32(_ value: UInt32, to out: inout [UInt8]) {
+package enum ExportWire {
+    package static func appendU32(_ value: UInt32, to out: inout [UInt8]) {
         out.append(UInt8(truncatingIfNeeded: value))
         out.append(UInt8(truncatingIfNeeded: value >> 8))
         out.append(UInt8(truncatingIfNeeded: value >> 16))
         out.append(UInt8(truncatingIfNeeded: value >> 24))
     }
 
-    static func appendU64(_ value: UInt64, to out: inout [UInt8]) {
+    package static func appendU64(_ value: UInt64, to out: inout [UInt8]) {
         for shift in stride(from: 0, to: 64, by: 8) {
             out.append(UInt8(truncatingIfNeeded: value >> shift))
         }
@@ -58,11 +58,11 @@ enum ExportWire {
         out.append(contentsOf: bytes)
     }
 
-    static func appendString(_ string: String, to out: inout [UInt8]) {
+    package static func appendString(_ string: String, to out: inout [UInt8]) {
         appendBytes(Array(string.utf8), to: &out)
     }
 
-    static func readU32(_ bytes: [UInt8], at offset: inout Int) -> UInt32 {
+    package static func readU32(_ bytes: [UInt8], at offset: inout Int) -> UInt32 {
         guard offset + 4 <= bytes.count else { return 0 }
         let value = UInt32(bytes[offset])
             | (UInt32(bytes[offset + 1]) << 8)
@@ -86,11 +86,11 @@ enum ExportWire {
         return value
     }
 
-    static func readI64(_ bytes: [UInt8], at offset: inout Int) -> Int64 {
+    package static func readI64(_ bytes: [UInt8], at offset: inout Int) -> Int64 {
         Int64(bitPattern: readU64(bytes, at: &offset))
     }
 
-    static func readString(_ bytes: [UInt8], at offset: inout Int) -> String {
+    package static func readString(_ bytes: [UInt8], at offset: inout Int) -> String {
         let count = Int(readU32(bytes, at: &offset))
         guard count >= 0, offset + count <= bytes.count else { return "" }
         let text = String(decoding: bytes[offset ..< offset + count], as: UTF8.self)

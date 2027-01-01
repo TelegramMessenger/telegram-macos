@@ -128,7 +128,7 @@ final class ChatExportHtmlWriter {
         guard FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        handle = try FileHandle.openForWriting(to: url)
+        handle = try ExportFiles.openForWriting(to: url)
         var input: [UInt8] = []
         ExportWire.appendString(chatName, to: &input)
         ExportWire.appendOptionalString(headerAvatarSrc, to: &input)
@@ -166,7 +166,7 @@ final class ChatExportHtmlWriter {
         let key = dividerFormatter.string(from: date)
         if key != lastDayKey {
             lastDayKey = key
-            try writeServiceBlock(id: nil, html: Self.escapePlain(key, convertNewlines: false))
+            try writeServiceBlock(id: nil, html: ExportHTMLAssets.escapePlain(key, convertNewlines: false))
             lastAuthorId = nil
         }
         if let id { pageIndexByMessageId[id] = currentPageIndex }
@@ -206,13 +206,13 @@ final class ChatExportHtmlWriter {
         ExportWire.appendOptionalString(message.viaBot, to: &input)
         ExportWire.appendOptionalString(message.forwardedFrom, to: &input)
         if message.replyToPeerId != nil {
-            ExportWire.appendU8(1, to: &input)
+            input.append(1)
         } else if let replyId = message.replyToId {
-            ExportWire.appendU8(2, to: &input)
+            input.append(2)
             ExportWire.appendI32(replyId, to: &input)
             ExportWire.appendU32(pageIndexByMessageId[replyId] ?? currentPageIndex, to: &input)
         } else {
-            ExportWire.appendU8(0, to: &input)
+            input.append(0)
         }
         ExportWire.appendU32(message.media.count, to: &input)
         for item in message.media { Self.encodeMedia(item, unavailable: false, to: &input) }
@@ -246,35 +246,35 @@ final class ChatExportHtmlWriter {
         ExportWire.appendBool(unavailable, to: &out)
         switch media {
         case let .photo(src, w, h):
-            ExportWire.appendU8(0, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
+            out.append(0); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
         case let .video(thumb, src, duration, w, h):
-            ExportWire.appendU8(1, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
+            out.append(1); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out)
         case let .gif(thumb, src):
-            ExportWire.appendU8(2, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out)
+            out.append(2); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out)
         case let .roundVideo(thumb, src, duration):
-            ExportWire.appendU8(3, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out)
+            out.append(3); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(duration, to: &out)
         case let .sticker(src, thumb, w, h, emoji):
-            ExportWire.appendU8(4, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out); ExportWire.appendOptionalString(emoji, to: &out)
+            out.append(4); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendOptionalInt64(w, to: &out); ExportWire.appendOptionalInt64(h, to: &out); ExportWire.appendOptionalString(emoji, to: &out)
         case let .voice(src, status):
-            ExportWire.appendU8(5, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(5); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(status, to: &out)
         case let .audio(src, title, status):
-            ExportWire.appendU8(6, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(6); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
         case let .file(src, thumb, title, status):
-            ExportWire.appendU8(7, to: &out); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
+            out.append(7); ExportWire.appendOptionalString(src, to: &out); ExportWire.appendOptionalString(thumb, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendString(status, to: &out)
         case let .contact(first, last, phone):
-            ExportWire.appendU8(8, to: &out); ExportWire.appendString(first, to: &out); ExportWire.appendString(last, to: &out); ExportWire.appendString(phone, to: &out)
+            out.append(8); ExportWire.appendString(first, to: &out); ExportWire.appendString(last, to: &out); ExportWire.appendString(phone, to: &out)
         case let .location(lat, lon, title, address):
-            ExportWire.appendU8(9, to: &out); ExportWire.appendString("\(lat),\(lon)", to: &out); ExportWire.appendString(String(format: "%.6f, %.6f", lat, lon), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(address, to: &out)
+            out.append(9); ExportWire.appendString("\(lat),\(lon)", to: &out); ExportWire.appendString(String(format: "%.6f, %.6f", lat, lon), to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(address, to: &out)
         case let .poll(question, options, total, closed, anonymous, results):
-            ExportWire.appendU8(10, to: &out); ExportWire.appendString(question, to: &out); ExportWire.appendString(total, to: &out); ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(anonymous, to: &out); ExportWire.appendU32(options.count, to: &out)
+            out.append(10); ExportWire.appendString(question, to: &out); ExportWire.appendString(total, to: &out); ExportWire.appendBool(closed, to: &out); ExportWire.appendBool(anonymous, to: &out); ExportWire.appendU32(options.count, to: &out)
             for (i, option) in options.enumerated() { ExportWire.appendString(option, to: &out); ExportWire.appendString(results?.details(i) ?? "", to: &out) }
         case let .checklist(title, items):
-            ExportWire.appendU8(11, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendU32(items.count, to: &out)
+            out.append(11); ExportWire.appendString(title, to: &out); ExportWire.appendU32(items.count, to: &out)
             for item in items { ExportWire.appendString(item.text, to: &out); ExportWire.appendBool(item.completed, to: &out) }
         case let .webpage(site, title, text, url, photo, accent):
-            ExportWire.appendU8(12, to: &out); ExportWire.appendOptionalString(site, to: &out); ExportWire.appendOptionalString(title, to: &out); ExportWire.appendOptionalString(text, to: &out); ExportWire.appendOptionalString(url, to: &out); ExportWire.appendOptionalString(photo, to: &out); ExportWire.appendOptionalString(accent, to: &out)
+            out.append(12); ExportWire.appendOptionalString(site, to: &out); ExportWire.appendOptionalString(title, to: &out); ExportWire.appendOptionalString(text, to: &out); ExportWire.appendOptionalString(url, to: &out); ExportWire.appendOptionalString(photo, to: &out); ExportWire.appendOptionalString(accent, to: &out)
         case let .unsupported(title, status):
-            ExportWire.appendU8(13, to: &out); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(status, to: &out)
+            out.append(13); ExportWire.appendString(title, to: &out); ExportWire.appendOptionalString(status, to: &out)
         case .unavailable:
             break
         }
@@ -333,30 +333,24 @@ final class ChatExportHtmlWriter {
         let input = encodeEntities(text: text, entities: entities)
         guard let bytes = telegram_export_text_chat(6, input, input.count).bytes else { return [] }
         var cursor = 0
-        guard let count = ExportWire.readU32(bytes, &cursor) else { return [] }
+        let count = Int(ExportWire.readU32(bytes, at: &cursor))
         var runs: [[String: Any]] = []
         runs.reserveCapacity(count)
         for _ in 0 ..< count {
-            guard let kind = ExportWire.readString(bytes, &cursor),
-                  let piece = ExportWire.readString(bytes, &cursor),
-                  cursor < bytes.count else { break }
+            let kind = ExportWire.readString(bytes, at: &cursor), piece = ExportWire.readString(bytes, at: &cursor)
+            guard cursor < bytes.count else { break }
             var object: [String: Any] = ["type": kind, "text": piece]
             let extraTag = bytes[cursor]; cursor += 1
-            if extraTag == 1, let k = ExportWire.readString(bytes, &cursor), let v = ExportWire.readString(bytes, &cursor) {
-                object[k] = v
-            } else if extraTag == 2, let k = ExportWire.readString(bytes, &cursor), let v = ExportWire.readI64(bytes, &cursor) {
-                object[k] = v
+            if extraTag != 0 {
+                let key = ExportWire.readString(bytes, at: &cursor)
+                object[key] = extraTag == 1 ? ExportWire.readString(bytes, at: &cursor) as Any : ExportWire.readI64(bytes, at: &cursor)
             }
             guard cursor < bytes.count else { break }
             let emojiTag = bytes[cursor]; cursor += 1
-            if emojiTag == 1, let id = ExportWire.readI64(bytes, &cursor) { object["document_id"] = id }
+            if emojiTag == 1 { object["document_id"] = ExportWire.readI64(bytes, at: &cursor) }
             runs.append(object)
         }
         return runs
-    }
-
-    static func renderInstantPage(_ page: InstantPage) -> String {
-        renderInstantPage(page) { _ in "" }
     }
 
     static func renderInstantPage(_ page: InstantPage, media: (InstantPageBlock) throws -> String) rethrows -> String {
@@ -373,8 +367,7 @@ final class ChatExportHtmlWriter {
         try encodeRichBlocks(page.blocks, media: media, to: &input)
         guard let bytes = telegram_export_text_chat(7, input, input.count).bytes else { return ("", "") }
         var cursor = 0
-        guard let html = ExportWire.readString(bytes, &cursor), let text = ExportWire.readString(bytes, &cursor) else { return ("", "") }
-        return (html, text)
+        return (ExportWire.readString(bytes, at: &cursor), ExportWire.readString(bytes, at: &cursor))
     }
 
     private static func encodeRichBlocks(_ blocks: [InstantPageBlock], media: (InstantPageBlock) throws -> String, to out: inout [UInt8]) rethrows {
@@ -486,10 +479,6 @@ final class ChatExportHtmlWriter {
             return text.isEmpty && credit.isEmpty ? nil : ["text": text, "credit": credit]
         default: return nil
         }
-    }
-
-    static func escapePlain(_ string: String, convertNewlines: Bool) -> String {
-        ExportHTMLAssets.escapePlain(string, convertNewlines: convertNewlines)
     }
 
     private func write(_ bytes: [UInt8]) throws {

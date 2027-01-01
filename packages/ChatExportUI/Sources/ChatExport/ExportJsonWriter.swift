@@ -21,7 +21,7 @@ package final class ExportJsonWriter {
     package func begin(about: String) throws {
         try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
         FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil)
-        handle = try FileHandle.openForWriting(to: url)
+        handle = try ExportFiles.openForWriting(to: url)
         if session != 0 { _ = loom_bridge_free(session); session = 0 }
         let aboutBytes = Array(about.utf8)
         guard let opened = telegram_export_text_json_open(0, aboutBytes, aboutBytes.count).object else {
@@ -136,15 +136,5 @@ package final class ExportJsonWriter {
         out[countOffset + 1] = UInt8(truncatingIfNeeded: v); v >>= 8
         out[countOffset + 2] = UInt8(truncatingIfNeeded: v); v >>= 8
         out[countOffset + 3] = UInt8(truncatingIfNeeded: v)
-    }
-}
-
-extension FileHandle {
-    static func openForWriting(to url: URL) throws -> FileHandle {
-        try ExportFiles.openForWriting(to: url)
-    }
-
-    func writeUTF8(_ string: String) throws {
-        try ExportFiles.writeUTF8(string, to: self)
     }
 }

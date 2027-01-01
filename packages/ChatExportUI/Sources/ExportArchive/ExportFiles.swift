@@ -3,11 +3,7 @@ import Foundation
 import WinSDK
 #endif
 
-package enum ExportFiles {
-    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
-        try writeBytes(Array(string.utf8), to: handle)
-    }
-}
+package enum ExportFiles {}
 
 #if os(Windows)
 extension ExportFiles {

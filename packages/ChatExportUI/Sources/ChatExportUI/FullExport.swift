@@ -191,8 +191,8 @@ private final class FullExportRun {
                 let colorIndex = colorIndexFor(context.account.peerId)
                 let photoSrcs = downloadAllAccountPhotos(info.user)
                 let details = [("Username", "@", info.user?.username), ("Phone number", "+", info.user?.phone), ("Bio", "", info.about)]
-                let rows = [ExportInfoRow(label: "Name", value: name)] + details.compactMap { label, prefix, value in
-                    value.flatMap { $0.isEmpty ? nil : ExportInfoRow(label: label, value: prefix + $0) }
+                let rows: [(label: String, value: String)] = [("Name", name)] + details.compactMap { label, prefix, value in
+                    value.flatMap { $0.isEmpty ? nil : (label, prefix + $0) }
                 }
                 overview?.writePersonalInfo(fileName: "personal_information.html", title: "Personal information", colorIndex: colorIndex, initials: initialsFor(name), photoSrcs: photoSrcs, rows: rows)
                 if overview != nil {
@@ -348,7 +348,7 @@ private final class FullExportRun {
 
         jsonWriter?.beginChats(about: FullExportRun.chatsAbout)
         let chatsDirectory = baseURL.appendingPathComponent("chats", isDirectory: true)
-        var paneItems: [ExportChatPaneItem] = []
+        var paneItems: [ExportListEntry] = []
         for (index, chat) in chats.enumerated() {
             if isCancelled || files.error != nil || failures.fatal != nil { break }
             let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peerId), timeout: 30.0) ?? nil
@@ -376,7 +376,7 @@ private final class FullExportRun {
                 let subtitle = "\(chat.typeLabel) · \(run.resultMessageCount) message\(run.resultMessageCount == 1 ? "" : "s")"
                 let avatarRelative = "chats/\(folder)/photos/avatar.jpg"
                 let photoSrc = FileManager.default.fileExists(atPath: baseURL.appendingPathComponent(avatarRelative).path) ? avatarRelative : nil
-                paneItems.append(ExportChatPaneItem(colorIndex: colorIndexFor(chat.peerId), initials: initialsFor(chat.title), title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))
+                paneItems.append(ExportListEntry(colorIndex: colorIndexFor(chat.peerId), initials: initialsFor(chat.title), title: chat.title, subtitle: subtitle, href: relative, photoSrc: photoSrc))
             }
         }
 

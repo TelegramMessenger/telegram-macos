@@ -1,3 +1,4 @@
+import ExportArchive
 import Foundation
 import XCTest
 @testable import ChatExport
@@ -90,7 +91,7 @@ final class ExportJsonWriterTests: XCTestCase {
             started.signal()
             #endif
             do {
-                try pipe.fileHandleForWriting.writeUTF8(text)
+                try ExportFiles.writeBytes(Array(text.utf8), to: pipe.fileHandleForWriting)
             } catch {
                 failure = error
             }

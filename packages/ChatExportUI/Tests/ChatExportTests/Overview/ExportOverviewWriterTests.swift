@@ -19,7 +19,7 @@ final class ExportOverviewWriterTests: XCTestCase {
         )
         writer.writeChatsPane(
             fileName: "chats.html", title: "Chats <",
-            chats: [.init(colorIndex: 1, initials: "C", title: "Chat & test", subtitle: nil, messagesHref: "chat/messages.html", photoSrc: nil)]
+            chats: [.init(colorIndex: 1, initials: "C", title: "Chat & test", subtitle: nil, href: "chat/messages.html", photoSrc: nil)]
         )
 
         let index = try String(contentsOf: directory.appendingPathComponent("export_results.html"), encoding: .utf8)
@@ -57,7 +57,7 @@ final class ExportOverviewWriterTests: XCTestCase {
         overview.writeChatsPane(
             fileName: "chats.html", title: "Chats",
             chats: [.init(colorIndex: 0, initials: "C", title: "Чат #️⃣", subtitle: nil,
-                          messagesHref: "\(folder)/messages.html", photoSrc: "\(folder)/photos/avatar.jpg")]
+                          href: "\(folder)/messages.html", photoSrc: "\(folder)/photos/avatar.jpg")]
         )
         overview.writeListPage(fileName: "other_data.html", title: "Other", about: nil, entries: [.init(colorIndex: 0, initials: "G", title: "GIF", subtitle: nil, href: "other/1_#%\u{301}.mp4")])
         let chats = try String(contentsOf: directory.appendingPathComponent("chats.html"), encoding: .utf8)
@@ -73,7 +73,7 @@ final class ExportOverviewWriterTests: XCTestCase {
         let directory = try makeExportDirectory()
         let writer = ExportOverviewWriter(baseURL: directory)
         writer.writePersonalInfo(fileName: "profile.html", title: "Profile", colorIndex: 2, initials: "A&B", photoSrcs: [],
-                                 rows: [.init(label: "About", value: "A < B\nC & D")])
+                                 rows: [(label: "About", value: "A < B\nC & D")])
         writer.writeStoriesGrid(fileName: "stories.html", title: "Stories", about: nil,
                                 items: [.init(mediaSrc: "story.mp4", thumbSrc: "cover.jpg", isVideo: true,
                                               caption: "A & \"B\"", dateBadge: "Today", colorIndex: 2)])
