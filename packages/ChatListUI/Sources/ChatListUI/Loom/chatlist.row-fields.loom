@@ -196,7 +196,7 @@ export func topicMax(chat, width) {
 export func openButton(pinned, scale) {
     let label = l10n("ChatList.OpenMiniApp")
     let size = text.measure(label, ["size": 13, "weight": "medium"])
-    let pin = imageSize("icon.chatListPinned") ?? [0, 0]
+    let pin = imageSize("icon.chatListPinned") ?? [20, 20]
     let height = size[1] + 8
     return ["text": label, "width": size[0] + 16, "height": height, "trailing": pinned ? pin[0] + 15 : 10,
         "top": floor((60 - pin[1] / 2 - height / 2) * scale) / scale]

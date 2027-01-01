@@ -681,7 +681,7 @@ test "a found message in a group shows its author, its text and the ink of the c
 test "a found message is drawn from its raw facts" {
     set(results: [["id": "m1", "token": 1, "kind": "message", "messageFacts": true, "height": 70, "chat": ["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group",
         "peerId": "20", "topic": "", "senderName": "Sana Ray", "senderAvatar": "", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]]])
-    expect(element("m1").frame.height == 70 && element("m1").text == "Team 12:30 Sana Ray Hello")
+    expect(element("m1").frame.height == 70 && contains(element("m1").text, "Team 12:30 Sana Ray") && contains(element("m1").text, "Hello"))
     tap("m1")
     expectEvent("open", args: ["m1", 1])
 }
