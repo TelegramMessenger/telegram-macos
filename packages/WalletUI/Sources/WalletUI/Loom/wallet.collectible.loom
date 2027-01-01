@@ -36,6 +36,8 @@ state initialAction = ""
 state changedTarget = nil
 state reduceMotion = false from motion.reduced()
 state requestedModel = nil
+state shownModel = nil
+state modelRun = 1
 state viewportWidth = 400
 state data = ["ready": false, "kind": nil, "walletAddress": ""] from payments.collectible()
 state peerId = ""
@@ -72,7 +74,7 @@ on prepareCollectible() {
 on appear() { emit("prepareCollectible") }
 on replayGift(address) {
     requestedModel = address
-    emit("replayCollectibleGift", address)
+    modelRun += 1
 }
 func heroTints(d) = collectibleTints(d.style, d.contentFilter, collectibleRGBNumber(accentInk))
 func isGift() = data.kind == "gift"
@@ -147,8 +149,8 @@ func headerText(d, gift, width) {
 }
 
 func artKey(d) = assetArtKey(d.revision, d.address)
-func playsModel(d) = !reduceMotion || requestedModel == d.address
-func showsStill(d) = d.hasArt == true && (d.modelAddress != d.address || !playsModel(d))
+func playsModel(d) = d.model != nil && (!reduceMotion || requestedModel == d.address)
+func showsStill(d) = d.hasArt == true && (shownModel != d.model || !playsModel(d))
 func photoKey(d) = scaledAssetKey("photo", "hero", 0, d.address)
 func mediaCenterY(d) = d.hasListing ? 83 : 88
 func backdropKey(d) = scaledAssetKey("backdrop", mediaCenterY(d), d.revision, d.address)
@@ -182,6 +184,7 @@ on pageFailed(page) {
 
 on change(name) {
     if name == "data" {
+        if data.model != shownModel { shownModel = nil }
         if changedTarget != nil && (data.address != changedTarget.address || data.current == changedTarget.current) {
             changedTarget = nil
         }
@@ -539,7 +542,9 @@ component GiftHero() {
                             .accessibility(role: "none").id("collectible_model_still")
                     }
                     if playsModel(data) {
-                        Media("walletCollectible:model:" + data.address).frame(width: side, height: side)
+                        let model = data.model
+                        Media("frames:\(model):once:end=last:play=\(modelRun)").frame(width: side, height: side)
+                            .onChange { if newValue.event == "load" { shownModel = model } }
                             .accessibility(role: "none").id("collectible_model_playback")
                     }
                 }

@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(IsolatedBulk)
-import IsolatedBulk
-#endif
+import ModelPreviewMessages
 import ModelPreviewPolicy
 import PlatformServices
 
@@ -15,93 +13,181 @@ public final class ModelPreviewRemote {
 
     public static let shared = ModelPreviewRemote()
     public static let clientTimeout: TimeInterval = 30
+    private static let pagesAhead = 2
 
-    public let isAvailable: Bool
+    private struct Import {
+        let file: FileHandle
+        let request: ModelPreviewRequest
+        let ticket: ModelPreviewAdmission.Ticket
+        let deadline: DispatchTime?
+        let consume: Consumer
+        var channel: IsolatedChannel?
+        var hasArrived = false
+
+        func finish(_ result: Result<Data, ModelPreviewRemoteError>) { consume(result, ticket.finish) }
+    }
+
+    private let isEmbedded: Bool?
     private let service: () -> IsolatedService
-    private let queue = DispatchQueue(label: "org.telegram.modelpreview.remote")
+    private let channels: IsolatedChannels
+    private let executionTime: TimeInterval
+    private let queue = DispatchQueue(label: "org.telegram.modelpreview.remote", qos: .userInitiated)
     let admission = ModelPreviewAdmission()
     private var failurePolicy: ModelPreviewFailurePolicy
-    private var running: [UUID: IsolatedRequestHandle] = [:]
+    private let lock = NSLock()
+    private var pending: [UUID: Import] = [:]
 
     public convenience init() {
-        self.init(isEmbedded: Self.isEmbedded(), service: { Platform.current.isolatedService(.modelPreview) })
+        self.init(isEmbedded: Self.isEmbedded(), service: { Platform.current.isolatedService(ModelPreviewRequest.helper) })
     }
 
-    init(isEmbedded: Bool = true, failurePolicy: ModelPreviewFailurePolicy = ModelPreviewFailurePolicy(), service: @escaping () -> IsolatedService) {
-        isAvailable = isEmbedded && Self.isSupported
+    init(isEmbedded: Bool? = true, failurePolicy: ModelPreviewFailurePolicy = ModelPreviewFailurePolicy(), executionTime: TimeInterval = 20,
+         service: @escaping () -> IsolatedService) {
+        self.isEmbedded = isEmbedded
         self.failurePolicy = failurePolicy
+        self.executionTime = executionTime
         self.service = service
+        channels = IsolatedChannels(limits: ModelPreviewRequest.messages, service: service)
     }
 
-    private static var isSupported: Bool {
-        if #available(macOS 15, *) { return true } else { return false }
+    public var isAvailable: Bool { isEmbedded ?? (Platform.current.modelPreview != nil && service().isInstalled) }
+
+    static func isEmbedded(in bundle: Bundle = .main) -> Bool? {
+        #if os(macOS)
+        guard #available(macOS 15, *) else { return false }
+        return Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(ModelPreviewRequest.helper.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+        #else
+        return nil
+        #endif
     }
 
-    static func isEmbedded(in bundle: Bundle = .main) -> Bool {
-        Bundle(url: bundle.bundleURL.appendingPathComponent("Contents/XPCServices/\(IsolatedHelper.modelPreview.name).xpc", isDirectory: true))?.bundleIdentifier != nil
+    @discardableResult
+    public func importModel(path: String, fileExtension: String, completion: @escaping (Result<Data, ModelPreviewRemoteError>) -> Void) -> UUID {
+        importModel(path: path, fileExtension: fileExtension) { result, release in
+            defer { release() }
+            completion(result)
+        }
     }
 
     @discardableResult
     public func importModel(path: String, fileExtension: String, trust: ModelPreviewTrust = .standard, deadline: DispatchTime? = nil,
                             consume: @escaping Consumer) -> UUID {
-        let id = UUID(), format = fileExtension.lowercased()
+        let id = UUID(), format = fileExtension.lowercased(), files = Platform.current.regularFiles, maximum = trust.limits.maxFileSize
         func refuse(_ error: ModelPreviewRemoteError) -> UUID {
             consume(.failure(error), {})
             return id
         }
-        guard isAvailable else { return refuse(.unavailable) }
+        guard isEmbedded != false else { return refuse(.unavailable) }
         guard trust.allows(format) else { return refuse(.unreadable) }
         guard let ticket = admission.take() else { return refuse(.busy) }
-        guard let file = Platform.current.regularFiles.openReadOnly(path, maximumBytes: trust.limits.maxFileSize, followLinks: true) else { return refuse(.unreadable) }
-        let request = IsolatedMessage(Data(format.utf8), attachments: IsolatedAttachments(files: [file]))
-        guard trust.format(of: request) != nil else { return refuse(.unreadable) }
-        queue.async { [self] in
-            let now = DispatchTime.now(), timeout = deadline.map { $0 > now ? Double($0.uptimeNanoseconds - now.uptimeNanoseconds) / 1e9 : 0 } ?? .infinity
-            guard !failurePolicy.contains(file, format: format) else { return consume(.failure(.quarantined), ticket.finish) }
-            guard failurePolicy.allowsConnection() else { return consume(.failure(.busy), ticket.finish) }
-            running[id] = service().submit(trust.operation, message: request, timeout: timeout, priority: .user) { [self] result in
-                queue.async { [self] in
-                    running[id] = nil
-                    if case let .failure(error) = result, error.blamesInput {
-                        failurePolicy.record(file, format: format)
-                        failurePolicy.recordFailure()
-                    }
-                    consume(result.mapError(ModelPreviewRemoteError.init).flatMap(ticket.payload), ticket.finish)
-                }
-            }
-        }
+        guard let file = files.openReadOnly(path, maximumBytes: maximum, followLinks: true), let size = files.readOnlySize(file, maximumBytes: maximum),
+              let request = ModelPreviewRequest(trust: trust, format: format, count: Int(size)) else { return refuse(.unreadable) }
+        lock.withLock { pending[id] = Import(file: file, request: request, ticket: ticket, deadline: deadline, consume: consume) }
+        queue.async { [self] in run(id) }
+        if let deadline { DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: deadline) { [weak self] in self?.withdraw(id)?.finish(.failure(.timeout)) } }
         return id
     }
 
-    public func cancel(_ id: UUID) { queue.async { [self] in running[id]?.cancelIfWaiting() } }
-}
-
-private extension ModelPreviewAdmission.Ticket {
-    func payload(_ reply: IsolatedMessage) -> Result<Data, ModelPreviewRemoteError> {
-        guard let count = reply.bulkCount, reserve(count) else { return .failure(.busy) }
-        return reply.copyBulk().map(Result.success) ?? .failure(.invalidPayload)
+    public func cancel(_ id: UUID) {
+        guard let waiting = withdraw(id, unlessArrived: true) else { return }
+        waiting.channel?.close()
+        DispatchQueue.global(qos: .userInitiated).async { waiting.finish(.failure(.cancelled)) }
     }
-}
 
-private extension IsolatedServiceError {
-    var blamesInput: Bool {
-        switch self {
-        case .connectionLost, .crashed, .timeLimitExceeded, .protocolViolation, .invalidReply: return true
-        case .unavailable, .unsupportedOperation, .invalidRequest, .overloaded, .cancelled, .deadlineExceeded, .rejected: return false
+    private func withdraw(_ id: UUID, unlessArrived: Bool = false) -> Import? {
+        lock.withLock { unlessArrived && pending[id]?.hasArrived == true ? nil : pending.removeValue(forKey: id) }
+    }
+
+    private func run(_ id: UUID) {
+        guard let next = lock.withLock({ pending[id] }) else { return }
+        var result = Result<Data, ModelPreviewRemoteError>.failure(.quarantined), blamesInput = false
+        if next.deadline.map({ $0 <= .now() }) == true {
+            result = .failure(.timeout)
+        } else if !failurePolicy.contains(next.file, format: next.request.format) {
+            if failurePolicy.allowsConnection() { (result, blamesInput) = load(next, id) } else { result = .failure(.busy) }
+        }
+        guard withdraw(id) != nil else { return }
+        if blamesInput {
+            failurePolicy.record(next.file, format: next.request.format)
+            failurePolicy.recordFailure()
+        }
+        next.finish(result)
+    }
+
+    private func load(_ model: Import, _ id: UUID) -> (Result<Data, ModelPreviewRemoteError>, blamesInput: Bool) {
+        let channel = channels.open(ModelPreviewRequest.open, model.request.encoded, onMessage: { _ in }, onEnd: {})
+        defer { channel.close() }
+        let calls = PageCalls(channel)
+        do {
+            try update(id) { $0.channel = channel }
+            try upload(model, calls, until: .now() + executionTime)
+            try update(id) { $0.hasArrived = true }
+            calls.hasModel = true
+            return (.success(try download(model, calls, until: .now() + executionTime)), false)
+        } catch {
+            let error = error as? ModelPreviewRemoteError ?? .connection
+            if error == .timeout || error == .invalidPayload { channels.giveUpHelper(of: channel) }
+            return (.failure(error), error == .invalidPayload || calls.hasModel && (error == .timeout || error == .connection))
+        }
+    }
+
+    private func upload(_ model: Import, _ calls: PageCalls, until limit: DispatchTime) throws {
+        let count = model.request.count
+        var buffer = [UInt8](repeating: 0, count: min(ModelPreviewPages.size, count))
+        func acknowledge() throws { guard try calls.answer(until: limit).isEmpty else { throw ModelPreviewRemoteError.invalidPayload } }
+        for offset in stride(from: 0, to: count, by: ModelPreviewPages.size) {
+            let part = min(ModelPreviewPages.size, count - offset)
+            guard Platform.current.regularFiles.readChunk(model.file, at: Int64(offset), count: part, into: &buffer) == part else { throw ModelPreviewRemoteError.unreadable }
+            if calls.waiting == Self.pagesAhead { try acknowledge() }
+            calls.ask(ModelPreviewRequest.upload, ModelPreviewPages.page(Data(buffer.prefix(part)), at: offset, of: count))
+        }
+        while calls.waiting > 0 { try acknowledge() }
+    }
+
+    private func update(_ id: UUID, _ change: (inout Import) -> Void) throws {
+        try lock.withLock {
+            guard var model = pending[id] else { throw ModelPreviewRemoteError.cancelled }
+            change(&model)
+            pending[id] = model
+        }
+    }
+
+    private func download(_ model: Import, _ calls: PageCalls, until limit: DispatchTime) throws -> Data {
+        var pages = ModelPreviewPages(maximum: model.request.trust.maximumReplyBytes, ticket: model.ticket), asked = 0
+        while true {
+            while asked < pages.total.map({ min($0, pages.received + Self.pagesAhead * ModelPreviewPages.size) }) ?? 1 {
+                calls.ask(ModelPreviewRequest.download, IsolatedWriter.write { $0.put(UInt32(asked)) })
+                asked += ModelPreviewPages.size
+            }
+            guard pages.append(try calls.answer(until: limit)) else { throw pages.isOverBudget ? ModelPreviewRemoteError.busy : .invalidPayload }
+            if let complete = pages.complete { return complete }
         }
     }
 }
 
-private extension ModelPreviewRemoteError {
-    init(_ error: IsolatedServiceError) {
-        switch error {
-        case .unavailable, .connectionLost, .crashed: self = .connection
-        case .unsupportedOperation, .invalidRequest: self = .unreadable
-        case .overloaded: self = .busy
-        case .cancelled: self = .cancelled
-        case .deadlineExceeded, .timeLimitExceeded: self = .timeout
-        case .protocolViolation, .invalidReply: self = .invalidPayload
-        case let .rejected(code): self = .service(code)
+private final class PageCalls {
+    private let channel: IsolatedChannel
+    private let arrival = DispatchSemaphore(value: 0), lock = NSLock()
+    private var answers: [Data?] = []
+    private(set) var waiting = 0
+    var hasModel = false
+
+    init(_ channel: IsolatedChannel) { self.channel = channel }
+
+    func ask(_ kind: UInt16, _ body: Data) {
+        waiting += 1
+        channel.call(kind, body) { [self] answer in
+            lock.withLock { answers.append(answer) }
+            arrival.signal()
         }
+    }
+
+    func answer(until limit: DispatchTime) throws -> Data {
+        guard arrival.wait(timeout: limit) == .success else { throw ModelPreviewRemoteError.timeout }
+        waiting -= 1
+        guard let answer = lock.withLock({ answers.removeFirst() }) else {
+            throw channel.hasLostService ? ModelPreviewRemoteError.connection : .service(.malformedInput)
+        }
+        return answer
     }
 }

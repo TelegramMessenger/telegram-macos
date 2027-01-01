@@ -155,11 +155,11 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
         if destination == "locked", let info = lockedGiftInfo, info.id == id {
             lockedGiftInfo = nil
             let context = self.context
-            var data = ModalAlertData(title: L.giftingController.giftLocked, info: "")
-            data.richInfo = ModalAlertData.RichText(text: info.text, marks: LoomInputRichText.displayRecords(info.entities), size: Double(theme.fontSize), link: { offset in
+            let question = LoomQuestion(link: { offset in
                 Int(offset).flatMap { context.link(in: info.text, info.entities, at: $0) { peerId, _, _, _ in context.pushChat(peerId, additional: true, reuse: .focus(.CenterEmpty)) } }
             })
-            showModalAlert(for: window, data: data, completion: { _ in })
+            LoomAppUI.ask(spec: ["title": .string(L.giftingController.giftLocked), "text": .string(info.text), "single": true,
+                                 "rich": ["marks": LoomInputRichText.displayRecords(info.entities), "size": .double(Double(theme.fontSize))]], question: question, for: window)
             return
         }
         guard let peer else { return }

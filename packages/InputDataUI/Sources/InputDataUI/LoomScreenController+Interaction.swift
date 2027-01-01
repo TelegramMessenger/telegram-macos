@@ -22,8 +22,8 @@ final class LoomInteractionContent: InteractionContentViewProtocol {
 
 public extension LoomScreenController {
     func previewPictures(_ handler: String, _ arguments: [Value], state: [String: Value], elements: [String], scale: CGFloat) -> [String: LoomPixelImage] {
-        guard let view = loomView else { return [:] }
-        let copy = LoomView(document: view.pageDocument, theme: view.theme, environment: view.pageEnvironment, initialState: state, frame: view.bounds, images: view.images, trust: view.trust, startsSources: false, rendersInitially: false)
+        guard let view = platformView, let document = view.pageDocument else { return [:] }
+        let copy = LoomView(document: document, theme: view.theme, environment: view.pageEnvironment, initialState: state, frame: view.bounds, images: view.images, trust: trust, startsSources: false, rendersInitially: false)
         copy.backgroundToken = view.backgroundToken
         _ = copy.handle(handler, arguments)
         return Dictionary(elements.compactMap { id in copy.renderedImage(ofElement: id, scale: scale).map { (id, $0.image) } }) { $1 }

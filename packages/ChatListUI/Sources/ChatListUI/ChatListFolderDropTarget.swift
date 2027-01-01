@@ -7,7 +7,7 @@ public final class ChatListFolderDropTarget {
     private let surface: ChatListFolderDropSurface
 
     public init?(context: any AccountContextProtocol, screen: LoomScreenController, scrollId: String, horizontal: Bool, targets: @escaping () -> [(ChatListFilter, String, [String])], appearance: @escaping (String, () -> [LoomPixelImage?]) -> ChatListFolderDropAppearance? = { _, _ in nil }, selectionFrame: @escaping () -> (ChatListFilter, NSRect)? = { nil }) {
-        guard let view = screen.loomView else { return nil }
+        guard let view = screen.platformView else { return nil }
         let filter: (Int32) -> ChatListFilter? = { id in
             targets().first(where: { $0.0.folderId == id })?.0
         }

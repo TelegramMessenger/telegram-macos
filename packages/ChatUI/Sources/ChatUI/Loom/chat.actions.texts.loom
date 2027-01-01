@@ -91,7 +91,9 @@ func joinError(f) = [
 
 func attachDisclaimer(f) = [
     "title": l10n("WebBot.Account.Disclaimer.Title"),
-    "info": l10n("WebBot.Account.Disclaimer.Text"),
+    "text": l10n("WebBot.Account.Disclaimer.Text"),
+    "single": true,
+    "mandatory": true,
     "ok": l10n("WebBot.Account.Disclaimer.OK"),
     "option": l10n("WebBot.Account.Disclaimer.Third"),
     "description": f.install ? l10n("WebBot.Account.Desclaimer.Desc", f.bot) : nil

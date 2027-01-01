@@ -219,7 +219,9 @@ private func watchWalletSubmission(_ analytics: AnalyticsContext, _ window: Plat
         case .uncertain:
             dismiss?()
             if case let .record(notice) = walletNoticeRecord("question", ["transferPending", .record([:])]) {
-                dismiss = showDismissableModalAlert(for: window, data: ModalAlertData(title: notice["title"]?.text, info: notice["text"]?.text ?? "", ok: notice["ok"]?.text ?? ""), presentation: walletAlertPresentation)
+                let question = LoomQuestion()
+                LoomAppUI.ask(notice["text"]?.text ?? "", title: notice["title"]?.text, ok: notice["ok"]?.text, single: true, palette: "wallet", question: question, for: window)
+                dismiss = question.dismiss
             }
         }
     }, error: failed)

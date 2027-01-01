@@ -93,6 +93,7 @@ let package = Package(
             dependencies: [
                 "IsolatedXPC",
                 "MacPixels",
+                "MacVideoPixels",
                 "PlatformMacSystem",
                 "AssetBytes",
                 "MacKeyboardLayout",

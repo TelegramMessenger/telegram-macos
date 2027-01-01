@@ -1,7 +1,5 @@
 @testable import InputDataUI
 import LoomCompiler
-import LoomCore
-import LoomUI
 import XCTest
 
 final class LoomFocusStateTests: XCTestCase {

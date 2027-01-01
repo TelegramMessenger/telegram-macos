@@ -3,6 +3,7 @@ import AppAnalytics
 import ChatModeTypes
 import FeatureScreensUI
 import InputDataUI
+import LoomCore
 import LockdownDialogs
 import TelegramEngineBackend
 import TelegramScreenBackend
@@ -202,28 +203,24 @@ extension LinkResolver {
                     return
                 }
                 let decision = AnalyticsDecision(context: origin.context)
-                var options: [ModalAlertData.Option] = []
-                if botApp.flags.contains(.requiresWriteAccess) {
-                    options.append(.init(string: L.bot.allowSendMessages(bot.displayTitle), isSelected: true, mandatory: true))
-                }
-                let data = ModalAlertData(title: nil, info: L.webApp.firstOpenTerms(L.botInfo.launchInfoPrivacyUrl), description: nil, ok: L.bot.launchApp, options: options, mode: .confirm(text: L.modal.cancel, isThird: false), header: BrowserStateContext.termsHeader(context: context, peer: .init(bot), onInfo: {
+                var spec: LoomRecord = ["text": .string(L.webApp.firstOpenTerms(L.botInfo.launchInfoPrivacyUrl)), "ok": .string(L.bot.launchApp), "checked": true, "mandatory": true]
+                if botApp.flags.contains(.requiresWriteAccess) { spec["option"] = .string(L.bot.allowSendMessages(bot.displayTitle)) }
+                let question = LoomQuestion(header: BrowserStateContext.termsHeader(context: context, peer: .init(bot), onInfo: {
                     decision.resolve {
                         guard !finished, isCurrent() else { return }
                         fallback(nil)
                         LoomModals.closeAll(in: window)
                     }
                 }))
-                showModalAlert(for: window, data: data, completion: { result in
+                LoomAppUI.ask(spec: .record(spec), question: question, for: window, closed: { decision.dismissed() }) { answer in
+                    guard !answer.dismissed else { return }
                     decision.resolve {
+                        guard answer.ok else { return finished = true }
                         guard !finished, isCurrent() else { return }
                         AccountPreferences(context.account.id.int64).markWebAppAsConfirmed(bot.id, accountId: context.peerId)
-                        request(botApp, result.selected[0] ?? false)
+                        request(botApp, answer.checked)
                     }
-                }, cancel: {
-                    decision.resolve { finished = true }
-                }, onDeinit: {
-                    decision.dismissed()
-                })
+                }
             }, error: { _ in
                 fallback(messageId)
             })

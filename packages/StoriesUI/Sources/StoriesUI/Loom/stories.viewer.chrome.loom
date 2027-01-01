@@ -7,6 +7,8 @@ meta widthState = "width"
 meta heightState = "height"
 
 import counts from "telegram:counts"
+import entities from "telegram:entities"
+import "./stories.text.loom"
 import "./stories.viewer.clock.loom"
 import app
 import scroll
@@ -150,10 +152,49 @@ func repostLayout(r, w) {
         "textOn": r.textVisible, "textSpans": body.spans]
 }
 
+func captionInk() = ["color": "text"]
+func captionLink() = ["color": "text", "underline": true]
+func captionStyle() = ["bold": ["weight": "bold"], "code": ["mono": true, "color": "text"], "url": captionLink(), "email": captionLink(), "mention": captionLink(),
+    "hashtag": captionLink(), "textUrl": captionLink(), "textMention": captionLink(), "botCommand": captionInk(), "phone": captionInk(), "bankCard": captionInk(),
+    "tonAddress": captionInk(), "custom": captionInk()]
+
+func captionRuns(f, marks) = map(textRuns(f.text, marks) ?? [], s => ["size": f.size, ...quoted(s), "color": startsWith(s.color ?? "", "#") ? s.color : "text", "emoji": s.emoji == nil ? nil : f.emoji[s.emoji]])
+func captionInset(marks, at) = count(filter(marks, m => m.quote != nil && m.offset <= at && at < m.offset + m.length)) > 0 ? 28 : 0
+func shownEnd(clusters) = count(clusters) == 0 ? 0 : max(map(clusters, c => c.index + c.length))
+func captionEnd(f, marks, start, room) = start + shownEnd(filter(text.clusters(textRuns(f.text, marks + [["offset": 0, "length": start, "replacement": ""]]) ?? [], f.size, room - captionInset(marks, start), 1), c => c.index >= 0 && !c.truncation && trim(c.text) != ""))
+func captionCut(marks, end) = map(filter(marks, m => m.offset < end), m => [...m, "length": min(m.offset + m.length, end) - m.offset]) + [["offset": end, "length": 1000000, "replacement": "…"]]
+
+func captionLayout(f, old, w) {
+    let room = max(1, w - 20)
+    let marks = entities.marks(f.entities, captionStyle())
+    let whole = captionRuns(f, marks)
+    let overflows = !f.revealed && text.measure(whole, ["size": f.size, "rendered": true], room)[2] > 2
+    let lines = overflows ? text.lines(whole, f.size, room - captionInset(marks, 0)) : []
+    let label = [["text": l10n("StoryItem.Text.ShowMore"), "weight": "bold", "size": f.size, "color": "text"]]
+    let extent = overflows ? text.measure(label, ["size": f.size]) : [0, 0]
+    let shown = overflows ? map(captionRuns(f, captionCut(marks, captionEnd(f, marks, lines[1].index, room - extent[0]))), s => [...s, "link": nil]) : whole
+    let size = text.measure(shown, ["size": f.size, "rendered": true], room)
+    let same = old.on && old.source == f.text
+    let changed = !same || old.lines != size[2]
+    let more = overflows ? ["text": label, "w": extent[0], "h": extent[1], "rtl": last(text.frames(shown, f.size, room, 2)).rtl] : nil
+    return [...f, "source": f.text, "text": shown, "textW": size[0], "textH": size[1], "lines": size[2], "overflows": overflows, "more": more, "copies": count(filter(shown, s => s.quote.link != nil)) > 0,
+        "serial": (old.serial ?? 0) + (changed ? 1 : 0), "appear": f.animated && changed && !same,
+        "endsLeft": overflows ? more.rtl : f.revealed && same && old.endsLeft == true, "h": min(size[1] + 20, 228)]
+}
+
 on setCaption(f, w) {
-    let h = f.on ? min(f.textH + 20, 228) : 0
-    let left = f.more != nil ? f.more.rtl == true : f.revealed == true && f.spoken == cap.spoken && cap.endsLeft == true
-    cap = [...f, "endsLeft": left, "appear": f.appear == true && f.spoken != cap.spoken, "h": h, "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
+    cap = [...(f.on ? captionLayout(storyWords(f), cap, w) : [...f, "h": 0]), "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
+}
+
+on captionPress(url) {
+    if !startsWith(url, "pre:") {
+        emit("captionLink", url)
+    } else if protected {
+        ui.toast(l10n("Story.Input.CantShare"))
+    } else {
+        emit("captionCopyCode", url)
+        ui.toast(l10n("Share.Link.Copied"))
+    }
 }
 
 func captionRevealable() = cap.overflows && !cap.revealed
@@ -604,29 +645,16 @@ component CaptionRepost() {
 component CaptionBody() {
     ZStack(alignment: .topLeading) {
         MeasuredText(spans: cap.text)
+            .textAlign(.natural)
             .padding(h: 2, v: 3)
             .frame(width: cap.textW + 4, height: cap.textH + 6)
             .margin(leading: captionX() - 2, top: 7)
             .selectable(!captionRevealable())
-            .disabled(captionRevealable())
+            .disabled(captionRevealable() && !cap.copies)
             .keyframes(opacity: cap.appear ? [0, 1] : [], duration: 0.2, curve: "easeOut", restart: cap.serial)
             .accessibility("", role: "staticText", value: cap.spoken)
-            .onLink { emit("captionLink", url) }
+            .onLink { emit("captionPress", url) }
             .id("captionText")
-        for header in slice(cap.headers, 0, 64) key header.index {
-            Surface(role: "plain") {}.frame(width: header.w, height: header.h)
-                .margin(leading: captionX() + header.x, top: 10 + header.y)
-                .cursor("pointingHand")
-                .onTap {
-                    if protected {
-                        ui.toast(l10n("Story.Input.CantShare"))
-                    } else {
-                        emit("captionCopyCode", header.index)
-                        ui.toast(l10n("Share.Link.Copied"))
-                    }
-                }
-                .id("captionCode." + header.index)
-        }
         if cap.more != nil {
             MeasuredText(spans: cap.more.text)
                 .frame(width: cap.more.w, height: cap.more.h)

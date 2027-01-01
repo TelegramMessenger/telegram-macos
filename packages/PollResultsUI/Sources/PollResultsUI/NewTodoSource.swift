@@ -131,8 +131,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
 
         let id = UUID(), request = MetaDisposable()
         let removeGlow: (() -> Void)?
-        if let view = screen.loomView, let card = view.element(id: "titleCard"),
-           case let rect = view.rect(of: card), rect.width > 0, view.visibleRect.contains(rect) {
+        if let view = screen.platformView, let rect = view.pageRect(id: "titleCard"), rect.width > 0, view.visibleRect.contains(rect) {
             removeGlow = PollResultsHooks.agentGlow?(view, rect, 10)
         } else {
             removeGlow = nil

@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import ModelPreviewGLTF
 import PlatformServices
 @testable import ModelPreviewCore
 @testable import ModelPreviewUI
@@ -7,15 +8,14 @@ import PlatformServices
 final class ModelPreviewStoreTests: XCTestCase {
     private final class SnapshotToken {}
     private final class Service {
-        private let lock = NSLock()
-        private var held: (() -> Void)?
+        private let lock = NSCondition()
         var paused = true
         var error: IsolatedFailureCode?
         private var tickets: [ModelPreviewAdmission.Ticket] = []
         private var imports = 0
         private let helpers = HeadlessIsolatedHelpers()
         private(set) lazy var remote: ModelPreviewRemote = {
-            let transport = IsolatedTransport(helper: .modelPreview, backend: helpers)
+            let transport = IsolatedTransport(helper: ModelPreviewRequest.helper, backend: helpers)
             return ModelPreviewRemote(failurePolicy: ModelPreviewFailurePolicy(file: nil), service: { transport })
         }()
 
@@ -26,28 +26,25 @@ final class ModelPreviewStoreTests: XCTestCase {
 
         init() {
             let payload = modelBytes([0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2])
-            helpers.handle(IsolatedHelper.modelPreview.name) { [weak self] _, answer in
-                self?.arrive { error in answer(error.map { .failure($0) } ?? .reply(payload)) }
+            helpers.handleChannels(ModelPreviewRequest.helper.name) { [weak self] in
+                ModelPreviewGLTF.host { _, _, _ in
+                    if let error = self?.arrive() { throw error }
+                    return payload
+                }
             }
         }
 
-        private func arrive(_ answer: @escaping (IsolatedFailureCode?) -> Void) {
-            lock.lock()
-            imports += 1
-            let result = { [error] in answer(error) }
-            if paused { held = result }
-            let shouldReply = !paused
-            lock.unlock()
-            if shouldReply { result() }
+        private func arrive() -> IsolatedFailureCode? {
+            lock.withLock {
+                imports += 1
+                while paused { lock.wait() }
+                return error
+            }
         }
 
         func resume() {
-            lock.lock()
-            paused = false
-            let reply = held
-            held = nil
-            lock.unlock()
-            reply?()
+            lock.withLock { paused = false }
+            lock.broadcast()
         }
 
         var count: Int {

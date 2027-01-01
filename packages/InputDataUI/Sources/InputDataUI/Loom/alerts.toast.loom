@@ -15,7 +15,6 @@ state forceDark = false
 state hasCallback = false
 state maxWidth = 480
 state icon = ["name": "", "width": 0, "height": 0]
-state chrome = nil
 state box = ["width": 0, "height": 0]
 state timing = ["fadeIn": 0, "fadeOut": 0, "duration": 0]
 state acted = false
@@ -29,6 +28,7 @@ func visibility() = hiding ? 0 : (shown || timing.fadeIn == 0 ? 1 : 0)
 func fadeSeconds() = (hiding ? timing.fadeOut : timing.fadeIn) / 1000
 func titleWidth() = max(1, min(380, maxWidth - 120))
 func textWidth() = max(1, min(400, maxWidth - 80))
+func chrome() = forceDark ? ["isDark": true, "tint": "#292b36"] : nil
 func radius() = box.height > 0 ? min(box.height / 2, 20) : 20
 
 func finish(reason) {
@@ -85,11 +85,11 @@ on action() {
 
 ZStack {
     if kind == "success" {
-        ToastBadge(icon: icon, chrome: chrome)
+        ToastBadge(icon: icon)
             .accessibility(l10n("VoiceOver.Common.Done"), role: "image")
             .id("success")
     } else {
-        Toast(title: title, text: text, button: button, chrome: chrome, dark: forceDark, titleWidth: titleWidth(), textWidth: textWidth(), radius: radius())
+        Toast(title: title, text: text, button: button, chrome: chrome(), dark: forceDark, titleWidth: titleWidth(), textWidth: textWidth(), radius: radius())
             .geometry($box)
             .onTap { act("") }
             .onAccessibilityPress { act("") }

@@ -231,8 +231,6 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
 
     func drawnBubbleFrame(rowWidth: CGFloat) -> CGRect { geometry.bubble }
 
-    func activateMedia() -> Bool { false }
-
     var historyRowActions: ChatHistoryRowActions {
         ChatHistoryRowActions.compactMessage(self, message: parent, sending: sending, isFailed: isFailed)
     }
@@ -261,9 +259,6 @@ class ChatCompactStickerLocationRow: ChatHistoryMessageItem, ChatCompactMediaChr
 
     override var accessibilityValue: String? {
         ([super.accessibilityValue, visibilityTitle].compactMap { $0 }).joined(separator: "\n")
-    }
-    override func accessibilityPerformPress() -> Bool {
-        chatInteraction.presentation.selectionState != nil ? performSelectionPress() : activateMedia()
     }
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? { menuAndReplyActions() }
 }

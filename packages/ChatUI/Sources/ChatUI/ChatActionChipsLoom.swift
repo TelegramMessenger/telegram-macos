@@ -68,13 +68,14 @@ final class ChatActionChipsLoom {
     }
 
     private func region(for id: String) -> InteractionContentAnchor.Region? {
-        guard let presenter = screen.presenter, let element = presenter.view.element(id: presenter.prefix + "chip.\(id)") else { return screen.partRegion }
-        return InteractionContentAnchor.Region(view: presenter.view, rect: presenter.view.rect(of: element))
+        guard let presenter = screen.presenter, let rect = presenter.view.pageRect(id: presenter.prefix + "chip.\(id)") else { return screen.partRegion }
+        return InteractionContentAnchor.Region(view: presenter.view, rect: rect)
     }
 
     private func snapshot(id: String, textX: Double?, baseline: Double?) -> ChatTextSendFlightSource? {
         guard let presenter = screen.presenter, let window = presenter.view.window,
-              let (image, frame) = presenter.view.renderedImage(ofElement: presenter.prefix + "chip.\(id)", scale: window.backingScaleFactor) else { return nil }
+              let frame = presenter.view.pageRect(id: presenter.prefix + "chip.\(id)"),
+              let image = presenter.view.snapshot(id: presenter.prefix + "chip.\(id)", scale: window.backingScaleFactor) else { return nil }
         let rect = presenter.view.convert(frame, to: nil)
         let start = presenter.view.convert(NSPoint(x: frame.minX + (textX ?? 0), y: frame.minY + (baseline ?? frame.height)), to: nil)
         return ChatTextSendFlightSource(contents: image, fieldRect: rect, textRect: rect, baseline: start)

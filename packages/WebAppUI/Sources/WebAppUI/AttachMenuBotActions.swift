@@ -6,6 +6,7 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import InputDataUI
+import LoomCore
 import ChatModeTypes
 
 func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analyticsContext: AnalyticsContext?) {
@@ -28,15 +29,18 @@ func openWebBot(_ bot: AttachMenuBot, context: any AccountContextProtocol, analy
 }
 
 func confirmWebBot(_ bot: AttachMenuBot, joins: Bool, context: any AccountContextProtocol, window: PlatformWindow? = nil, analyticsContext: AnalyticsContext, onEnd: (() -> Void)? = nil, agreed: @escaping (Signal<Bool, AddBotToAttachMenuError>) -> Void) {
-    let data = ModalAlertData(title: L.webBot.accountDisclaimerTitle, info: L.webBot.accountDisclaimerText + "\n\n" + L.webBot.accountDisclaimerWrite, description: joins ? .init(string: L.webBot.accountDesclaimerDesc(bot.shortName), onlyWhenEnabled: false) : nil,
-                              ok: L.webBot.accountDisclaimerOK, options: [.init(string: L.webBot.accountDisclaimerThird, isSelected: false, mandatory: true)])
+    let spec: Value = ["title": .string(L.webBot.accountDisclaimerTitle), "text": .string(L.webBot.accountDisclaimerText + "\n\n" + L.webBot.accountDisclaimerWrite),
+                       "description": joins ? .string(L.webBot.accountDesclaimerDesc(bot.shortName)) : .null, "ok": .string(L.webBot.accountDisclaimerOK),
+                       "option": .string(L.webBot.accountDisclaimerThird), "mandatory": true, "single": true]
     let decision = AnalyticsDecision(context: analyticsContext, onEnd: onEnd)
-    showModalAlert(for: window ?? context.hostWindow, data: data, completion: { _ in
+    LoomAppUI.ask(spec: spec, for: window ?? context.hostWindow, closed: { decision.dismissed() }) { answer in
+        guard !answer.dismissed else { return }
         decision.resolve {
+            guard answer.ok else { return }
             let accepted = context.engine.messages.acceptAttachMenuBotDisclaimer(botId: bot.peer.id) |> map { _ -> Bool in } |> castError(AddBotToAttachMenuError.self)
             agreed(installAttachMenuBot(context: context, peer: bot.peer._asPeer(), analyticsContext: analyticsContext) |> then(accepted))
         }
-    }, cancel: { decision.resolve {} }, onDeinit: { decision.dismissed() })
+    }
 }
 
 public func openJoinChatBotWebView(context: any AccountContextProtocol, botId: EnginePeer.Id, url: String?, queryId: Int64, joinedPeerId: EnginePeer.Id?, analyticsContext: AnalyticsContext?) {

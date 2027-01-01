@@ -2,6 +2,11 @@ import Foundation
 import LoomCore
 import LoomUI
 
+public enum LoomCaptionTarget {
+    case date(TextViewFormattedDateData)
+    case link(LoomCaptionContent.Link)
+}
+
 public struct LoomCaptionPanelKeys {
     public static let sectionLimit = 512
 

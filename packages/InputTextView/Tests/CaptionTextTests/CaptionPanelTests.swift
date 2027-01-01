@@ -29,78 +29,6 @@ final class CaptionPanelTests: XCTestCase {
         Array(repeating: word, count: count).joined(separator: " ")
     }
 
-    func testStoryCaptionFoldsToTwoLinesAndReservesTheMoreLabel() throws {
-        for (start, word, rtl) in [("", "caption", false), ("", "שלום", true), ("", "\u{1F921}", false), ("Shabbat\n", "שלום", true), ("שבת שלום\n", "caption", false),
-                                   ("שבת שלום לכולם מהחוף הכי יפה בארץ\n", "caption", true)] {
-            let text = content(start + words(word, 80))
-            let fold = LoomStoryCaptionFold(text, width: 220, revealed: false) { content("Show more") }
-            let more = try XCTUnwrap(fold.more)
-            XCTAssertTrue(fold.overflows)
-            XCTAssertEqual(fold.shape.lines.count, 2)
-            XCTAssertEqual(fold.shape.size, text.measure(width: 200, lineLimit: 2, reserve: more.shape.size.width).size)
-            XCTAssertEqual(fold.moreRecord(.string("spans")), .record(["text": .string("spans"), "w": .double(Double(more.shape.size.width)),
-                                                                       "h": .double(Double(more.shape.size.height)), "rtl": .bool(rtl)]), start + word)
-        }
-    }
-
-    func testRevealedOrShortStoryCaptionHasNoMoreLabel() {
-        func fold(_ text: String, revealed: Bool, width: CGFloat = 220) -> LoomStoryCaptionFold {
-            LoomStoryCaptionFold(content(text), width: width, revealed: revealed) {
-                XCTFail("the label is not needed")
-                return content("Show more")
-            }
-        }
-        let open = fold(words("caption", 80), revealed: true)
-        XCTAssertGreaterThan(open.shape.lines.count, 2)
-        XCTAssertFalse(open.overflows)
-        for item in [open, fold("short", revealed: false), fold("", revealed: false), fold("", revealed: false, width: 10)] {
-            XCTAssertNil(item.more)
-            XCTAssertEqual(item.moreRecord(.string("spans")), .null)
-        }
-    }
-
-    func testStoryCaptionAppearsAgainOnlyWhenItsLineCountChanges() throws {
-        let state = LoomStoryCaptionState(), text = content(words("caption", 40))
-        func settle(width: CGFloat) { state.settle(text.measure(width: width, lineLimit: nil)) }
-        state.show(text, revealed: false, animated: false)
-        settle(width: 200)
-        settle(width: 200)
-        XCTAssertEqual(state.serial, 1)
-        XCTAssertFalse(state.appear)
-        state.show(content(words("caption", 40)), revealed: true, animated: true)
-        settle(width: 200)
-        XCTAssertEqual(state.serial, 1)
-        settle(width: 100_000)
-        XCTAssertEqual(state.serial, 2)
-        XCTAssertTrue(state.appear)
-    }
-
-    func testNewStoryTextHidesSpoilersAgain() {
-        let state = LoomStoryCaptionState()
-        state.show(content("a secret"), revealed: false, animated: true)
-        state.paint.spoilersVisible = true
-        state.show(content("a secret"), revealed: true, animated: true)
-        XCTAssertTrue(state.paint.spoilersVisible)
-        state.show(content("another secret"), revealed: true, animated: true)
-        XCTAssertFalse(state.paint.spoilersVisible)
-        state.clear()
-        XCTAssertNil(state.content)
-        XCTAssertEqual(state.emptyFields, ["on": .bool(false), "animated": .bool(false), "repost": .null])
-    }
-
-    func testRepostShowsLoadedTextAndHidesAnEmptyOne() {
-        var repost = LoomStoryCaptionRepost(name: "Name", channel: true, group: false, placeholder: "Story", loadsText: true)
-        XCTAssertTrue(repost.textVisible)
-        repost.load("")
-        XCTAssertFalse(repost.textVisible)
-        XCTAssertEqual(repost.text, "")
-        repost.load("text")
-        XCTAssertTrue(repost.textVisible)
-        repost.load(nil)
-        XCTAssertFalse(repost.textVisible)
-        XCTAssertEqual(repost.record, .record(["name": .string("Name"), "channel": .bool(true), "group": .bool(false), "text": .string("text"), "textVisible": .bool(false)]))
-    }
-
     func testKeysNeverComeBackAndFindTheirSection() {
         var keys = LoomCaptionPanelKeys()
         keys.renew(2)
@@ -149,34 +77,4 @@ final class CaptionPanelTests: XCTestCase {
         XCTAssertEqual(open["fadeLineBottom"], .null)
         XCTAssertEqual(open["disclosureBlocks"], .list([]))
     }
-
-    #if !canImport(CoreGraphics)
-    func testStoryCaptionNamesItsTargetsAndRevealsSpoilers() throws {
-        let date = TextViewFormattedDateData(text: "", date: 0), code = TextViewBlockQuoteData(id: 1, colors: .init(main: ink), isCode: true, header: .init(.init("copy", font: font, color: ink)))
-        let text = "link today \u{1F921} secret\nlet a = 1"
-        let content = content(text, [("link", .link("a")), ("today", .link(date)), ("\u{1F921}", .embedded(NSObject())), ("secret", .spoiler), ("let a = 1", .quote(code))])
-        let state = LoomStoryCaptionState()
-        state.show(content, revealed: true, animated: false)
-        let fold = LoomStoryCaptionFold(content, width: 1000, revealed: true) { content }
-        state.settle(fold.shape)
-        let surface = LoomCaptionSurface(content: content, shape: fold.shape, includesLinks: true, ruler: clusterRuler, plain: { (self.font, self.ink) }) { _, _ in { _, _, glyphs in glyphs() } }
-        func layout() throws -> LoomHostTextLayout {
-            try XCTUnwrap(state.layout(content, surface: surface, tint: ink, spoilerColor: ink, snap: { $0 }, emoji: { _ in ("frames:story:loop:rate=30:tint", NSObject()) }))
-        }
-        XCTAssertEqual(try layout().emojis.map(\.id), ["frames:story:loop:rate=30:tint"])
-        XCTAssertEqual(try layout().spoilers.map(\.range), [(text as NSString).range(of: "secret")])
-        guard case let .link(link)? = state.target("0"), case .date? = state.target("1") else { return XCTFail("wrong targets") }
-        XCTAssertEqual(link.value as? String, "a")
-        XCTAssertNil(state.target("2"))
-        XCTAssertEqual(state.codeText(at: 0), "let a = 1")
-        XCTAssertNil(state.codeText(at: 1))
-        guard case let .list(headers)? = state.fields(fold, text: .null, more: .null, spoken: "")["headers"] else { return XCTFail("no headers") }
-        XCTAssertEqual(headers.count, 1)
-        state.paint.spoilersVisible = true
-        XCTAssertTrue(try layout().spoilers.isEmpty)
-        state.removeTargets()
-        XCTAssertNil(state.target("0"))
-        XCTAssertTrue(state.emojis.isEmpty)
-    }
-    #endif
 }

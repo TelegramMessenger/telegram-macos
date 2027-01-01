@@ -179,9 +179,9 @@ component StoryReplyToggle(t) {
 }
 component StoryStreamText(t) {
     if t.glow {
-        Text(spans: t.s).color(t.ink ?? "text").font(size: t.size ?? 13).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).shadow(color: "#000000", radius: 3, opacity: 0.8, path: false).accessibility(role: "none")
+        Text(spans: t.s).color(t.ink ?? "text").font(size: t.size ?? 13).textAlign(.natural).firstLineIndent(t.indent ?? 0).frame(maxWidth: t.limit).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).shadow(color: "#000000", radius: 3, opacity: 0.8, path: false).accessibility(role: "none")
     } else {
-        Text(spans: t.s).color(t.ink ?? "text").font(size: t.size ?? 13).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
+        Text(spans: t.s).color(t.ink ?? "text").font(size: t.size ?? 13).textAlign(.natural).firstLineIndent(t.indent ?? 0).frame(maxWidth: t.limit).padding(h: 2, v: 3).margin(leading: t.x - 2, top: t.y - 3).accessibility(role: "none")
     }
 }
 component StoryStreamMessage(r) {

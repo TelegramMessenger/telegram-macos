@@ -6,7 +6,7 @@ final class LoomHostState {
     static let longestOpening: CFTimeInterval = 1
     var focus: PlatformObservation?
     var field: String?
-    weak var page: LoomView?
+    weak var page: (any LoomPageView)?
     weak var pressWindow: HandlerWindow?
     var stopOpening: (() -> Void)?
     var opening: (started: CFTimeInterval, ends: CFTimeInterval)?
@@ -82,16 +82,16 @@ extension LoomScreenController {
     }
 
     func pressFocus(in window: PlatformWindow?) {
-        if let loomView, window === loomView.window, let page = Self.typingPage(in: loomView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
+        if let platformView, window === platformView.window, let page = Self.typingPage(in: platformView) { (hostState.page, hostState.field) = (page, page.focusedFieldId) }
         if let slot = pressFocusSlot, let platformView { writeHostState(slot, .string(window === platformView.window ? platformView.focusedFieldId ?? "" : "")) }
     }
 
-    private static func typingPage(in host: LoomPlatformView) -> LoomView? {
-        (host as? LoomView).flatMap { $0.focusedFieldId == nil ? nil : $0 } ?? host.subviews.lazy.compactMap { typingPage(in: $0) }.first
+    private static func typingPage(in host: LoomPlatformView) -> (any LoomPageView)? {
+        (host as? any LoomPageView).flatMap { $0.focusedFieldId == nil ? nil : $0 } ?? host.subviews.lazy.compactMap { typingPage(in: $0) }.first
     }
 
     var keptField: LoomPlatformResponder? {
-        guard let id = hostState.field, let page = hostState.page, let loomView, page.isDescendant(of: loomView), !page.isHiddenOrHasHiddenAncestor, page.pageRect(id: id) != nil, page.element(id: id)?.style.disabled == false else { return nil }
+        guard let id = hostState.field, let page = hostState.page, let platformView, page.isDescendant(of: platformView), !page.isHiddenOrHasHiddenAncestor, page.pageRect(id: id) != nil, (page as? LoomView)?.element(id: id)?.style.disabled != true else { return nil }
         return page.textInputResponder(id: id)
     }
 

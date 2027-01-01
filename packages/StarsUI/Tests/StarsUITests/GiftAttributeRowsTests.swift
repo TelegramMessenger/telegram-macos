@@ -7,12 +7,11 @@ import XCTest
 
 final class GiftAttributeRowsTests: EnglishTestCase {
     func testTransferRowsKeepAttributeOrderAndRarity() {
-        let rows = transferAttributeRows(gift: sampleGift(), includeValue: true)
-        XCTAssertEqual(rows.map(\.title), ["Backdrop", "Model", "Symbol"])
-        XCTAssertEqual(rows.map(\.value), ["Sky", "Bird", "Leaf"])
+        XCTAssertEqual(rowTexts("title"), ["Backdrop", "Model", "Symbol"])
+        XCTAssertEqual(rowTexts("value"), ["Sky", "Bird", "Leaf"])
         let numbers = [0.1, 1.7].map { String(format: "%.1f", locale: SystemLanguage.formats, $0) }
-        XCTAssertEqual(rows.compactMap { $0.badge?.text }, ["legendary", "<" + numbers[0] + "%", numbers[1] + "%"])
-        XCTAssertEqual(rows.map { $0.badge?.color == nil }, [false, true, true])
+        XCTAssertEqual(rowTexts("badge"), ["legendary", "<" + numbers[0] + "%", numbers[1] + "%"])
+        XCTAssertEqual(rowTexts("badgeColor").map { $0 == nil }, [false, true, true])
     }
 
     #if !os(macOS)
@@ -20,7 +19,7 @@ final class GiftAttributeRowsTests: EnglishTestCase {
         defer { SystemLanguage.refresh() }
         for (region, badges) in [("en-US", ["legendary", "<0.1%", "1.7%"]), ("de-DE", ["legendary", "<0,1%", "1,7%"])] {
             SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"], formats: region))
-            XCTAssertEqual(transferAttributeRows(gift: sampleGift(), includeValue: true).compactMap { $0.badge?.text }, badges, region)
+            XCTAssertEqual(rowTexts("badge"), badges, region)
         }
     }
     #endif
@@ -55,6 +54,10 @@ final class GiftAttributeRowsTests: EnglishTestCase {
         XCTAssertEqual(modes.map { $0.peer?.id }, [peer.id, peer.id, peer.id, peer.id, nil, nil])
         XCTAssertEqual(modes.map(\.attributes), [[], gift.attributes, [], [], gift.attributes, gift.attributes])
         XCTAssertEqual(modes.map(\.isWearing), [false, true, false, false, false, false])
+    }
+
+    private func rowTexts(_ name: String) -> [String?] {
+        (giftAttributeRows(sampleGift()).asList ?? []).map { if case let .record(row) = $0 { return row[name]?.asString } else { return nil } }
     }
 
     private func sampleGift() -> StarGift.UniqueGift {

@@ -278,8 +278,12 @@ def use_desktop_runner():
 def desktop_runner_path():
     configured = os.environ.get("LOOM_DESKTOP_BIN")
     kit = ROOT / "packages/Loom/Devkit"
-    folders = ["desktop/dist/LoomDesktop", "gpui/target/release", "gpui/target/debug", "desktop/.build/release", "desktop/.build/debug"]
-    places = [configured] if configured else [*(kit / folder / "LoomDesktop" for folder in folders), "LoomDesktop"]
+    name = "LoomDesktop.exe" if os.name == "nt" else "LoomDesktop"
+    folders = [kit / "desktop/dist/LoomDesktop"]
+    if target := os.environ.get("CARGO_TARGET_DIR"):
+        folders.extend((Path(target) / "release", Path(target) / "debug"))
+    folders.extend(kit / folder for folder in ("gpui/target/release", "gpui/target/debug", "desktop/.build/release", "desktop/.build/debug"))
+    places = [configured] if configured else [*(folder / name for folder in folders), "LoomDesktop"]
     return next((Path(found).absolute() for place in places if (found := shutil.which(str(place)))), None)
 
 

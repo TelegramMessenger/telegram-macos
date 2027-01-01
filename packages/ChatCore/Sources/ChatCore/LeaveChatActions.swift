@@ -119,8 +119,19 @@ private func showOwnerLeaveGroupModal<Context: AccountContextProtocol>(context: 
     let spec = leaveSpec("ownerLeave", ["title": .string(peer.title), "heir": .string(futureCreator._asPeer().displayTitle), "hasOtherAdmins": .bool(hasOtherAdmins)])
     let selectTitle = spec?["option"]?.asString ?? ""
 
-    let transfer = ModalAlertData.Header.OwnershipTransferPeers(context: context, from: myPeer, to: futureCreator)
-    let question = chatAsk(spec?["text"]?.asString ?? "", title: spec?["title"]?.asString, ok: spec?["ok"]?.asString, option: selectTitle, destructive: true, transfer: transfer, in: context)
+    let peers = [myPeer, futureCreator], avatars = LoomPeerAvatars.make(account: context.account, placeholderFont: { _ in .avatar(15) })
+    avatars.replacePeers(peers.map { $0._asPeer() })
+    var ask = spec ?? [:]
+    ask["destructive"] = true
+    ask["avatars"] = .list(peers.map { .string(LoomPeerAvatars.name($0.id)) })
+    ask["transfer"] = .list(peers.map { .record(LoomPeerRecord.name($0)) })
+    let question = Signal<LoomAskAnswer, NoError> { subscriber in
+        LoomAppUI.ask(spec: .record(ask), images: avatars, for: context.window) { answer in
+            subscriber.putNext(answer)
+            subscriber.putCompletion()
+        }
+        return EmptyDisposable
+    }
     return question |> filter { !$0.dismissed } |> mapToSignal { answer -> Signal<Bool, NoError> in
         guard answer.ok else { return .single(false) }
         guard answer.checked else { return removeConfirmedChat(context: context, peer: peer, peerId: peer.id, deleteGloballyIfPossible: false) }

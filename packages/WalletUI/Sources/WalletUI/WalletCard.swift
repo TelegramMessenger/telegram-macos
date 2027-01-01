@@ -56,92 +56,20 @@ enum WalletCardAssets {
 @available(macOS 10.15, *)
 private final class WalletCardStickerImages: LoomImageSource {
     static let prefix = "walletCardStickerArt:"
-    private var frames: [String: LoomPixelImage] = [:]
-    private var listeners: [String: [Int: (inset: Double, update: (LoomPixelImage?, Bool) -> Void)]] = [:]
-    private var nextListener = 0
 
-    func handles(_ name: String) -> Bool {
-        name.hasPrefix(Self.prefix)
-    }
+    func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
     func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let inset = Double(parts[0]) else {
+        if parts.count == 2, let inset = Double(parts[0]) {
+            update(WalletCollectibleArtworks.shared.art(parts[1], inset: inset), false)
+        } else {
             update(nil, true)
-            return nil
         }
-        let id = parts[1]
-        let key = nextListener
-        nextListener += 1
-        listeners[id, default: [:]][key] = (inset, update)
-        update(image(id, inset: inset), false)
-        return LoomImageRequest(cancel: { [weak self] in
-            self?.listeners[id]?[key] = nil
-        })
+        return nil
     }
 
-    func imageSize(_: String, scale _: CGFloat) -> CGSize? {
-        nil
-    }
-
-    private func image(_ id: String, inset: Double) -> LoomPixelImage? {
-        frames[id] ?? WalletCollectibleArtworks.shared.art(id, inset: inset)
-    }
-
-    func show(_ frame: LoomPixelImage?, for id: String) {
-        frames[id] = frame
-        for listener in listeners[id]?.values ?? [:].values {
-            listener.update(image(id, inset: listener.inset), false)
-        }
-    }
-}
-
-@available(macOS 10.15, *)
-private final class WalletCardStickerPlayer: WalletCollectibleModelHost {
-    static let prefix = "walletCardPlayer:"
-    private let id: String
-    private let images: WalletCardStickerImages
-    private let inset: Double
-    private var outlining = false
-    private var pending: LoomPixelImage?
-
-    init(id: String, inset: Double, file: TelegramMediaFile, account: Account, images: WalletCardStickerImages, finished: @escaping () -> Void) {
-        (self.id, self.images, self.inset) = (id, images, inset)
-        super.init(account: account)
-        draws = false
-        self.finished = finished
-        set(file)
-    }
-
-    deinit {
-        DispatchQueue.main.async { [images, id] in images.show(nil, for: id) }
-    }
-
-    override func shown(_ frame: LoomPixelImage) {
-        guard !outlining else {
-            pending = frame
-            return
-        }
-        outlining = true
-        let inset = self.inset
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let image = TelegramThemeInk.collectible.bitmap(frame, state: ["side": .int(WalletCollectibleArtworks.artSide), "inset": .double(inset)])
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.outlining = false
-                if let image { self.images.show(image, for: self.id) }
-                if let next = self.pending {
-                    self.pending = nil
-                    self.shown(next)
-                }
-            }
-        }
-    }
-
-    override func fitted(_ size: CGSize, _ file: TelegramMediaFile) -> CGSize {
-        let box = CGSize(width: size.width * (1 - inset * 2), height: size.width * (1 - inset * 2))
-        return file.dimensions?.size.aspectFitted(box) ?? box
-    }
+    func imageSize(_: String, scale _: CGFloat) -> CGSize? { nil }
 }
 
 @available(macOS 10.15, *)
@@ -158,7 +86,8 @@ final class WalletCardSession {
         var style: Style?
         var image = ""
         var imageAspect: Double?
-        var hasArt = false, playable = false, canStyle = false, gift = false
+        var model: String?
+        var hasArt = false, canStyle = false, gift = false
         var points: [[Double]]?
 
         init(_ sticker: WalletContext.CardSticker) {
@@ -177,7 +106,6 @@ final class WalletCardSession {
     private static let libraries = LoomLibraries.standard
 
     private(set) weak var view: LoomView?
-    private let account: Account?
     private let stickerImages = WalletCardStickerImages()
     private var details: (handler: String, arguments: [Value])?
     private var stickers: [WalletContext.CardSticker] = []
@@ -208,10 +136,6 @@ final class WalletCardSession {
     var stickerEvent: ((String, [Value]) -> Void)?
     var attached: (() -> Void)?
 
-    init(account: Account? = nil) {
-        self.account = account
-    }
-
     var stickerMode = StickerMode.none {
         didSet {
             if oldValue != stickerMode { send("setStickerMode", [.string(stickerMode.rawValue)]) }
@@ -225,9 +149,6 @@ final class WalletCardSession {
         let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(walletDrawsDiamond)], configure: { [weak self] view in
             self?.attach(view)
         })
-        child.layers = { [weak self] element in
-            self?.player(element)
-        }
         child.followsAncestorOpacity = true
         child.followsAncestorMotion = true
         child.followsAncestorTransforms = true
@@ -285,20 +206,6 @@ final class WalletCardSession {
         }
     }
 
-    private func player(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        let name = element.image
-        guard name.hasPrefix(WalletCardStickerPlayer.prefix), let account, case let .record(state) = element.embedState, let run = state["run"], let inset = state["inset"]?.asDouble else { return nil }
-        let id = String(name.dropFirst(WalletCardStickerPlayer.prefix.count))
-        guard let data = modelFile(id), let file = walletDecodedMediaFile(data) else { return nil }
-        return WalletCardStickerPlayer(id: id, inset: inset, file: file, account: account, images: stickerImages, finished: { [weak self] in
-            self?.send("stickerPlayed", [run])
-        })
-    }
-
-    private func modelFile(_ id: String) -> Data? {
-        stickers.first(where: { $0.gift.address == id })?.modelFile ?? WalletCollectibleArtworks.shared.current(id).modelFile
-    }
-
     func show(balance: Int64?, fiatRates: Value, name: String, address: String, peerCard: Bool = false) {
         show("wallet", [
             balance.map { .string(String($0)) } ?? .null, fiatRates,
@@ -339,7 +246,7 @@ final class WalletCardSession {
             let artwork = WalletCollectibleArtworks.shared.current(sticker.gift.address)
             var facts = Sticker(sticker)
             facts.hasArt = artwork.art != nil
-            facts.playable = (sticker.modelFile ?? artwork.modelFile) != nil
+            facts.model = artwork.model?.key
             facts.canStyle = canStyle(facts.id)
             facts.gift = sticker.gift.kind == .gift
             if let style = sticker.style {

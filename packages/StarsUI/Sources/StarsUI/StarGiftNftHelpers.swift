@@ -50,21 +50,17 @@ extension StarGift.UniqueGift.Attribute {
     var tableHeading: (id: String, title: () -> String)? { details.heading }
 }
 
-public func makeStarGiftAttributesFooter(gift: StarGift.UniqueGift, includeValue: Bool = true) -> ModalAlertData.Footer {
-    .table(id: "footer", rows: transferAttributeRows(gift: gift, includeValue: includeValue))
-}
-
-func transferAttributeRows(gift unique: StarGift.UniqueGift, includeValue: Bool) -> [ModalAlertData.TableRow] {
-    var rows = unique.attributes.compactMap { attribute -> ModalAlertData.TableRow? in
+func giftAttributeRows(_ unique: StarGift.UniqueGift) -> Value {
+    var rows = unique.attributes.compactMap { attribute -> Value? in
         guard case let (name, _, rarity, kind?) = attribute.details else { return nil }
         let badge = rarity.badge
-        return .init(title: kind.title(), value: name, badge: .init(text: badge.text, color: badge.color))
+        return ["title": .string(kind.title()), "value": .string(name), "badge": .string(badge.text), "badgeColor": .optionalString(badge.color?.loomSRGBHex)]
     }
 
-    if let valueAmount = unique.valueAmount, let currency = unique.valueCurrency, includeValue {
-        rows.append(.init(title: L.starGift.valueRowLabel, value: formatCurrencyAmount(valueAmount, currency: currency)))
+    if let valueAmount = unique.valueAmount, let currency = unique.valueCurrency {
+        rows.append(["title": .string(L.starGift.valueRowLabel), "value": .string(formatCurrencyAmount(valueAmount, currency: currency))])
     }
-    return rows
+    return .list(rows)
 }
 
 public struct GiftPinnedInfo: Equatable {

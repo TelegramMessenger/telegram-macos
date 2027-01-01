@@ -323,8 +323,8 @@ extension ChatController {
                 context.account.updateLocalInputActivity(peerId: .init(peerId: chatLocation.peerId, category: mode.activityCategory(threadId)), activity: activity, isPresent: false)
             }
             cancel(.recording)
-            if let state = state as? ChatRecordingVideoState, !state.isCancelled, let view = videoRecorderModal?.screen.loomView,
-               let element = view.element(id: "preview"), let previewView = view.nativeView(for: element), let window = previewView.hostWindow {
+            if let state = state as? ChatRecordingVideoState, !state.isCancelled, let previewView = videoRecorderModal?.screen.platformView?.nativeView(id: "preview"),
+               let window = previewView.hostWindow {
                 let snapshot = state.pipeline.thumbnail.flatMap { thumbnail -> LoomPixelImage? in
                     let side = min(thumbnail.width, thumbnail.height)
                     return thumbnail.cropping(to: CGRect(x: (thumbnail.width - side) / 2, y: (thumbnail.height - side) / 2, width: side, height: side))

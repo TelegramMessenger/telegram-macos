@@ -1,6 +1,6 @@
 meta presentation = "modal"
 meta analytics = "app.alert"
-meta ready = "data"
+meta ready = "ask"
 meta widthState = "width"
 meta headerContentInset = modalHeaderHeight
 meta headerContentInsetState = "titleInset"
@@ -32,7 +32,64 @@ state modalHeader = false
 state modalTitle = nil
 state titleInset = nil
 state modalClose = false
+state ask = nil
+state look = ["dark": false, "monochrome": false]
+state regions = ["header": "", "footer": ""]
 state data = ["ready": false]
+
+func filled(value) = value == nil || str(value) == "" ? nil : str(value)
+
+func questionOptions(q) {
+    let label = filled(q.third) == nil ? filled(q.option) : nil
+    return label == nil ? [] : [["text": label, "selected": q.checked ? true : false, "mandatory": q.mandatory ? true : false]]
+}
+
+func questionSecondary(q) =
+    filled(q.third) != nil ? ["text": filled(q.third), "isThird": true] :
+    q.single ? nil : ["text": filled(q.cancel) ?? l10n("Alert.Cancel"), "isThird": false]
+
+func questionRich(q) = q.rich == nil ? nil : [
+    "text": q.text, "marks": q.rich.marks ?? [], "markdown": q.rich.markdown ? true : false,
+    "emphasis": q.rich.emphasis ?? "medium", "size": q.rich.size ?? 13]
+
+func questionField(field) = [
+    "text": field.text ?? "", "entities": [], "placeholder": field.placeholder ?? "", "placeholderKey": field.placeholderKey,
+    "limit": field.limit, "transforms": false, "emoji": field.emoji ? true : false]
+
+func tableInk(color) = contains(["text", "secondary", "accent", "red"], color) || (color != nil && regexMatches(color, "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) ? color : nil
+
+func question(q, shown, screens, revision) = [
+    "ready": true,
+    "revision": revision,
+    "fieldRevision": 0,
+    "dark": shown.dark,
+    "monochrome": shown.monochrome,
+    "title": filled(q.title),
+    "appTitle": q.appTitle,
+    "info": q.rich == nil ? str(q.text ?? "") : "",
+    "richInfo": questionRich(q),
+    "alignment": q.alignment == "left" ? 0 : 1,
+    "ok": filled(q.ok) ?? l10n(q.single ? "Modal.OK" : "Alert.OK"),
+    "confirm": questionSecondary(q),
+    "options": questionOptions(q),
+    "description": filled(q.description) == nil ? nil : ["text": q.description, "onlyWhenEnabled": false],
+    "disclaimer": filled(q.disclaimer),
+    "destructive": q.destructive ? true : false,
+    "destructiveTint": mixColors("red", "#000000", 0.25),
+    "needsPress": q.needsPress ? true : false,
+    "usesFullHeaderInset": q.fullHeader ? true : false,
+    "hasClose": q.closeButton || filled(q.third) != nil ? true : false,
+    "fixedWidth": q.width,
+    "exactWidePrimaryActionWidth": q.exactWidePrimary ? true : false,
+    "headerKey": screens.header,
+    "avatars": screens.header == "" ? q.avatars ?? (filled(q.avatar) == nil ? [] : [q.avatar]) : [],
+    "transfer": q.transfer,
+    "table": q.table ?? [],
+    "tableInk": tableInk(q.tableTitleColor) ?? "text",
+    "footerKey": screens.footer,
+    "footerBottomInset": 20,
+    "plainField": q.field == nil || q.field.rich ? nil : questionField(q.field),
+    "richField": q.field != nil && q.field.rich ? questionField(q.field) : nil]
 
 func buttonTextWidth(title) = title == "" ? nil : text.measure(title, ["size": 13, "weight": "medium"], 0, 1)[0]
 func actionEnabled() = all(data.options, (option, index) => !option.mandatory || selected[index])
@@ -60,7 +117,7 @@ func resolvedSpans(list) = list == nil ? nil : map(list, span =>
     span.weight != nil ? span : [...span, "weight": fontWeight(span.weightTrait ?? 0)])
 
 func richStyle(color, size, linkPrefix) = ["base": ["size": size, "weight": "regular", "color": color], "linkPrefix": linkPrefix,
-    "medium": ["weight": "medium"], "code": ["mono": true, "color": data.monospacedCode], "pre": ["mono": true, "color": data.monospacedPre],
+    "medium": ["weight": "medium"], "code": ["mono": true, "color": "monospacedCode"], "pre": ["mono": true, "color": "monospacedPre"],
     "customEmoji": [:], "quote": [:]]
 
 func markdownSpans(text, color, emphasis, linkPrefix) = markdown.spans(text, [...richStyle(color, 13, linkPrefix), "bold": emphasis,
@@ -105,13 +162,81 @@ func applyModalChrome() {
     modalBorder = alertMonochrome(data)
     modalHeader = alertHasHeader(data) && !untitled()
     modalTitle = modalHeader ? ["text": data.title] : nil
-    titleInset = data.headerId == "ask.username" ? modalHeaderHeight / 2 + 8 : nil
+    titleInset = first(data.avatars ?? []) == "badge:username" ? modalHeaderHeight / 2 + 8 : nil
     modalClose = modalHeader && data.hasClose == true
 }
 
 func ownershipPeerTitle(peer) {
     let title = peer.title ?? ""
     return peer.user != nil ? people.longName(peer.user) : (title != "" ? title : " ")
+}
+
+func titleCap(w) = max(1, w / 1.5 - 40)
+func tableColumn(rows, w) = min(reduce(rows, 0, (widest, row) => max(widest, text.measure(row.title, 13)[0])) + 20, titleCap(w) + 20)
+func rowLines(count) = min(max(count ?? 0, 0), 100)
+func rowSpoken(title, value) = value == "" ? title : title == "" ? value : title + ": " + value
+
+func tableRow(row) {
+    let icon = row.currency == "TON" ? "theme:Icon_Ton_Currency" : row.currency == "XTR" ? "icon.starCurrency" : ""
+    let badge = row.badge != nil ? text.measure(row.badge, 11)[0] + 16 : 0
+    let badgeInk = tableInk(row.badgeColor)
+    return [...row, "titleLines": rowLines(row.titleLines), "valueLines": rowLines(row.valueLines), "hasLink": false,
+        "spans": [["text": row.value, "color": tableInk(row.valueColor)]],
+        "titleHeight": max(text.measure("A", 13)[1], text.measure(row.title, 13, titleCap(280), rowLines(row.titleLines))[1]),
+        "reserve": badge + (icon == "" ? 0 : 25), "icon": icon,
+        "iconLabel": row.currency == "XTR" ? l10n("VoiceOver.Common.Stars") : "TON",
+        "badge": row.badge ?? "", "badgeColor": badgeInk ?? "accent", "badgeBg": badgeInk == nil ? "accent@0.2" : badgeInk + "@=0.2"]
+}
+
+component QuestionPicture(image) {
+    ZStack {
+        if image == "badge:username" || image == "badge:wallet" || startsWith(image, "initial:") {
+            let ink = image == "badge:username" ? "purple" : "accent"
+            AvatarBackground(colors: [ink, ink], side: 45, radius: 22.5)
+            if image == "badge:wallet" {
+                Icon(name: "icon.Wallet_TransactionCard.white", role: .onColor, size: 24)
+            } else {
+                TintedLabel(text: image == "badge:username" ? "@" : substring(image, 8, 9), font: image == "badge:username" ? 28 : 20, ink: "white").textAlign(.center).frame(width: 45)
+            }
+        } else {
+            Avatar(image: image, size: 45, shape: .circle)
+        }
+    }.frame(width: 45, height: 45)
+}
+
+component QuestionPictures(avatars, transfer) {
+    if count(avatars) == 2 {
+        HStack(spacing: 0) {
+            HStack(spacing: 12, alignment: .center) {
+                QuestionPicture(image: avatars[0]).accessibility(role: "none").id("avatar.from")
+                Icon(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft()
+                QuestionPicture(image: avatars[1]).accessibility(role: "none").id("avatar.to")
+            }.frame(height: 55).pixelCenter("round").offsetY(transfer == nil ? 0 : -5)
+        }.justify(.center).padding(top: transfer != nil ? 0 : avatars[0] == "badge:username" ? 11 : 20, bottom: avatars[0] == "badge:username" ? 11 : 0).fillWidth()
+            .accessibility(transfer == nil ? nil : ownershipPeerTitle(transfer[0]) + " → " + ownershipPeerTitle(transfer[1])).id("header")
+    } else {
+        VStack(spacing: 0, alignment: .center) {
+            Avatar(image: avatars[0], size: 60, shape: .circle).accessibility(role: "none").id("avatar")
+        }.padding(top: 20).fillWidth().id("header")
+    }
+}
+
+component QuestionTable(rows, ink, width) {
+    let column = tableColumn(rows, width)
+    VStack(spacing: 0, alignment: .leading) {
+        AlertTable {
+            for row, i in rows key i {
+                AlertTableRow(row: tableRow(row), column: column, titleInk: ink, last: i == count(rows) - 1, width: width)
+                    .accessibility(rowSpoken(row.title, row.value), role: "groupWithChildren").id("row." + str(i))
+            }
+        }
+    }.padding(h: infoInset).fillWidth().id("table")
+}
+
+func readQuestion(revision) {
+    if ask != nil {
+        data = question(ask, look, regions, revision)
+    }
 }
 
 func syncData() {
@@ -133,6 +258,7 @@ func syncData() {
 }
 
 on appear() {
+    readQuestion(1)
     syncData()
 }
 
@@ -148,11 +274,7 @@ on submit(id) {
 
 on toggleOption(index) {
     let next = !selected[index]
-    if data.options[index].uncheckEverything && !next {
-        selected = map(selected, _ => false)
-    } else {
-        selected[index] = next
-    }
+    selected[index] = next
 }
 
 on key(name) {
@@ -230,20 +352,12 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
             let hasDisclaimer = (data.disclaimer ?? "") != ""
             let hasRowContent = hasInfo || hasOptions || hasDesc || hasDisclaimer
 
-            if data.ownershipTransfer {
-                let peers = data.ownershipTransfer
-                HStack(spacing: 0) {
-                    HStack(spacing: 12, alignment: .center) {
-                        Avatar(image: peers.from.image ?? "", size: 45).accessibility(role: "none")
-                        Icon(name: "theme:Icon_Affiliate_Chevron:grayIcon").flipsForRightToLeft()
-                        Avatar(image: peers.to.image ?? "", size: 45).accessibility(role: "none")
-                    }.frame(height: 55).pixelCenter("round").offsetY(-5)
-                }.justify(.center).fillWidth().accessibility(ownershipPeerTitle(peers.from) + " → " + ownershipPeerTitle(peers.to)).id("header")
-            } else if data.headerKey != "" {
+            if data.headerKey != "" {
                 for mediaKey in [data.headerKey] key mediaKey {
-                    let avatarInset = data.headerId == "ask.username" ? 16 - (55 - 45) / 2 : 0
-                    EmbeddedScreenSlot(source: mediaKey, id: "header").padding(top: avatarInset, bottom: avatarInset)
+                    EmbeddedScreenSlot(source: mediaKey, id: "header")
                 }
+            } else if count(data.avatars ?? []) > 0 {
+                QuestionPictures(avatars: data.avatars, transfer: data.transfer)
             }
 
             if hasInfo {
@@ -281,7 +395,10 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
                 Spacer().frame(height: 1)
             }
 
-            if data.footerKey != "" || data.plainField != nil {
+            if data.footerKey != "" || data.plainField != nil || count(data.table ?? []) > 0 {
+                if count(data.table ?? []) > 0 {
+                    QuestionTable(rows: data.table, ink: data.tableInk, width: width)
+                }
                 if data.footerKey != "" {
                     for mediaKey in [data.footerKey] key (mediaKey) {
                         EmbeddedScreenSlot(source: mediaKey, id: "footer")
@@ -305,4 +422,4 @@ AlertPage(color: data.backgroundColor, monochrome: data.monochrome == true, dark
         }
     }.fillWidth()
         .accessibility(untitled() ? data.title : nil, role: untitled() ? "groupWithChildren" : nil)
-}.onChange(of: data) { syncData() }
+}.onChange(of: data) { syncData() }.onChange(of: ask) { readQuestion(data.revision == nil ? 1 : data.revision + 1) }.onChange(of: [look, regions]) { readQuestion(data.revision) }

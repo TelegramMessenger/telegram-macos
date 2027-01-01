@@ -387,9 +387,9 @@ extension ChatLoomHistoryListHost: ChatSelectTextSource {
         return NSPointInRect(superview.convert(windowPoint, from: nil), model.container.frame)
     }
 
-    func selectionOwns(_ hitView: PlatformHost?) -> Bool {
+    func selectionOwns(_ hitView: PlatformHost?, at windowPoint: CGPoint) -> Bool {
         guard let hitView else { return false }
-        return sequence(first: hitView, next: \.parentHost).contains { $0 === model.container || pins.owns($0) }
+        return sequence(first: hitView, next: \.parentHost).contains { $0 === model.container || pins.owns($0, at: windowPoint) }
     }
 
     func selectionMouseInside() -> Bool { model.container._mouseInside() }

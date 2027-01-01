@@ -25,7 +25,6 @@ public protocol HostProvider: AnyObject {
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)
-    func protectFromCapture(_ view: LoomView, element id: String, _ enabled: Bool)
     func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?)
     func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?

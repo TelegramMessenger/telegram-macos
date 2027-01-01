@@ -145,7 +145,7 @@ test "a gift style derives the palette, the wave and the diamond tint like the n
 }
 
 test "dragging the selection handle turns and scales the sticker and snaps to a quarter turn like the native stage" {
-    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 0.3, "playable": false]], selectedSticker: "a", grip: ["kind": "handle", "id": "a", "point": [190, 120], "lifted": false])
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 0.3]], selectedSticker: "a", grip: ["kind": "handle", "id": "a", "point": [190, 120], "lifted": false])
     set(editing: ["id": "a", "original": nil, "changed": false, "mode": "handle", "anchor": [190, 120], "center": [144.4, 107], "angle": 0.3, "scale": 0.8, "limits": [0.3836930455635492, 1.1], "reach": sqrt(45.6 * 45.6 + 13 * 13), "grip": atan2(13, 45.6), "turn": 0, "zoom": 1, "snapped": nil])
     handle("cardDrag", args: [[10, 20], false])
     expect(abs(state("stickers")[0].angle - 0.557924716) < 0.000000001)
@@ -172,7 +172,7 @@ test "dragging the selection handle turns and scales the sticker and snaps to a 
 }
 
 test "moving a selected sticker keeps it on the card and lets it go past the 28 point margin like the native stage" {
-    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.254127423823, "scale": 1.1, "aspect": 1, "angle": 0.3, "playable": false]], selectedSticker: "a", grip: ["kind": "body", "id": "a", "point": [150, 100], "lifted": false])
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.254127423823, "scale": 1.1, "aspect": 1, "angle": 0.3]], selectedSticker: "a", grip: ["kind": "body", "id": "a", "point": [150, 100], "lifted": false])
     handle("cardDrag", args: [[3, 0], false])
     expect(state("editing") == nil)
     handle("cardDrag", args: [[10, -5], false])
@@ -197,7 +197,7 @@ test "moving a selected sticker keeps it on the card and lets it go past the 28 
 }
 
 test "pinching and rotating a selected sticker zooms within the limits and clicks into a quarter turn like the native stage" {
-    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45, "playable": false]], selectedSticker: "a")
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45]], selectedSticker: "a")
     handle("cardPinch", args: [0.1, 0, false])
     expect(state("stickers")[0].angle == 1.45)
     expect(abs(state("stickers")[0].scale - 0.88) < 0.000000001)
@@ -219,11 +219,11 @@ test "pinching and rotating a selected sticker zooms within the limits and click
 }
 
 test "a sticker released over the text settles into its spot the short way round" {
-    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.207922437673, "scale": 0.9, "aspect": 1, "angle": 3, "playable": false]])
-    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9, "playable": false]], "a"])
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.4, "y": 0.5, "width": 0.207922437673, "scale": 0.9, "aspect": 1, "angle": 3]])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9]], "a"])
     expect(state("settlingId") == "a")
     expect(abs(state("stickers")[0].angle - 3.383185307) < 0.000000001)
-    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9, "playable": false]], nil])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.138614958449, "scale": 0.6, "aspect": 1, "angle": -2.9]], nil])
     expect(abs(state("stickers")[0].angle - 3.383185307) < 0.000000001)
     advance(300)
     expect(state("settlingId") == nil)
@@ -250,7 +250,7 @@ test "wallet and transfer details format localized numbers without changing the 
 }
 
 test "card pointer routing gives sticker handles and topmost stickers precedence" {
-    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "back", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true], ["id": "front", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true], ["id": "hidden", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "hidden": true, "playable": true]])
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "back", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"], ["id": "front", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"], ["id": "hidden", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "hidden": true, "model": "gift"]])
     handle("cardPress", args: [true, [180.5, 110]])
     expect(state("grip").kind == "sticker" && state("grip").id == "front")
     handle("cardPress", args: [false, [180.5, 110]])
@@ -277,7 +277,7 @@ test "card pointer routing gives sticker handles and topmost stickers precedence
 }
 
 test "holding or dragging a sticker lifts it once and hands every later move to the stage" {
-    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"]])
     handle("cardPress", args: [true, [180.5, 110]])
     handle("cardDrag", args: [[3, 0], false])
     expectEvent("stickerPick", count: 0)
@@ -295,9 +295,14 @@ test "holding or dragging a sticker lifts it once and hands every later move to 
 }
 
 test "a peer's sticker plays on press, and a wallet that can't be edited opens receive" {
-    set(size: [361, 220], stickerMode: "play", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    set(size: [361, 220], stickerMode: "play", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"]])
     handle("cardPress", args: [true, [180.5, 110]])
     expect(state("players")[0].grow == 1.22 && state("grip") == nil)
+    expect(state("players")[0].model == "gift" && !state("players")[0].loaded)
+    handle("stickerLoaded", args: [state("players")[0].run])
+    expect(state("players")[0].loaded)
+    handle("stickerPlayed", args: [state("players")[0].run + 1])
+    expect(count(state("players")) == 1)
     handle("cardPress", args: [false, [180.5, 110]])
     expectEvent("receive", count: 0)
     advance(8100)
@@ -308,7 +313,7 @@ test "a peer's sticker plays on press, and a wallet that can't be edited opens r
 }
 
 test "the selection lets go after two seconds unless the pointer rests on it" {
-    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    set(size: [361, 220], stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"]])
     handle("cardPress", args: [true, [180.5, 110]])
     handle("cardPress", args: [false, [180.5, 110]])
     advance(2100)
@@ -587,7 +592,7 @@ test "reduced motion never waits for the opening roll" {
 
 test "a sticker keeps its place and size on the card whatever the screen's scale" {
     set(size: [361, 220], ready: true, scale: 2)
-    handle("setStickers", args: [[["id": "a", "x": 0.5, "y": 0.5, "width": 83.4 / 361, "scale": 1, "aspect": 1, "angle": 0, "playable": false]], nil])
+    handle("setStickers", args: [[["id": "a", "x": 0.5, "y": 0.5, "width": 83.4 / 361, "scale": 1, "aspect": 1, "angle": 0]], nil])
     expect(count(state("stickers")) == 1 && abs(stickerSide(state("stickers")[0]) - 83.4) < 0.001)
     set(scale: 1)
     expect(artSide() == 100 && abs(stickerSide(state("stickers")[0]) - 83.4) < 0.001)
@@ -595,24 +600,24 @@ test "a sticker keeps its place and size on the card whatever the screen's scale
 
 test "the last coloured sticker colours the card, once it has landed, from where it lies" {
     set(size: [400, 220], ready: true, reduceMotion: false)
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil, true])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil]], nil, true])
     expect(state("styleTo") == nil && state("styleWave") == nil)
     set(stage: ["carried": [["id": "b", "kind": "stick", "anchor": "card", "contacted": false, "handedOff": true]]])
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
     set(stage: [:])
     expect(state("styleTo") == nil)
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil], ["id": "b", "x": 0.75, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil, "style": ["inner": 9173699, "outer": 613460, "pattern": 8764589], "image": "p2", "imageAspect": 1]], nil, true])
     expect(state("styleTo").inner == 9173699 && state("styleWave") != nil)
     expect(state("styleAt")[0] == 300 && state("styleAt")[1] == 110 && state("styleImage") == "p2")
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil, true])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil]], nil, true])
     expect(state("styleTo") == nil && state("styleAt")[0] == 300 && state("styleImage") == "p2")
 }
 
 test "a stored colour is simply there, and stickers without a colour decision leave it alone" {
     set(size: [400, 220], ready: true, reduceMotion: false)
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil, "style": ["inner": 16758385, "outer": 9380402, "pattern": 16762525], "image": "p1", "imageAspect": 1]], nil, false])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil, "style": ["inner": 16758385, "outer": 9380402, "pattern": 16762525], "image": "p1", "imageAspect": 1]], nil, false])
     expect(state("styleTo").inner == 16758385 && state("styleWave") == nil)
-    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "playable": false, "flight": nil]], nil])
+    handle("setStickers", args: [[["id": "a", "x": 0.25, "y": 0.5, "width": 0.23, "scale": 1, "aspect": 1, "angle": 0, "flight": nil]], nil])
     expect(state("styleTo").inner == 16758385)
 }
 
@@ -658,7 +663,7 @@ test "a card covered by text takes no sticker, and a sticker dropped past the ed
 }
 
 test "the card answers a spread request with a spot inside the card and within the scale limits" {
-    set(size: [361, 214], stickers: [["id": "a", "x": 0.3, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": false]])
+    set(size: [361, 214], stickers: [["id": "a", "x": 0.3, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0]])
     handle("spreadSticker", args: ["b", nil, 1, 11])
     expect(stickerSpot != nil)
     expect(stickerSpot[2] >= stickerLimits[0] && stickerSpot[2] <= stickerLimits[1])
@@ -686,14 +691,14 @@ test "a peer card without a balance shows zero, the own card shows a dash until 
 test "a sticker whose picture has not loaded yet stays hidden until it has" {
     set(size: [361, 214])
     set(stage: ["sent": ["b"]])
-    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": false, "playable": false], ["id": "b", "x": 0.6, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false], ["id": "c", "x": 0.2, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": false], ["id": "b", "x": 0.6, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true], ["id": "c", "x": 0.2, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true]], nil, false])
     expect(stickers[0].hidden == true && stickers[1].hidden == true && stickers[2].hidden == false)
-    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true]], nil, false])
     expect(stickers[0].hidden == false)
 }
 
 test "a pinched sticker over the QR code slides to the nearest free spot the native solver picks" {
-    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.8, "y": 0.46, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45, "playable": false]], selectedSticker: "a")
+    set(size: [361, 214], stickerMode: "edit", stickers: [["id": "a", "x": 0.8, "y": 0.46, "width": 0.184819944598, "scale": 0.8, "aspect": 1, "angle": 1.45]], selectedSticker: "a")
     handle("cardPinch", args: [0.1, 0, false])
     handle("cardPinch", args: [0, 0, true])
     expectEvent("stickerEdited", args: ["a", placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[0] / 361, placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[1] / 214, state("stickers")[0].angle, placementDrop([0.8 * 361, 0.46 * 214], stickerScaleOf(state("stickers")[0]), [361, 214], stickerBase, stickerObstacles(), stickerLimits)[2], "moved"])
@@ -703,7 +708,7 @@ test "a pinched sticker over the QR code slides to the nearest free spot the nat
 }
 
 test "spreading excludes the sticker being placed, so it lands where it would on an empty card" {
-    set(size: [361, 214], stickers: [["id": "a", "x": 0.6, "y": 0.6, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": false]])
+    set(size: [361, 214], stickers: [["id": "a", "x": 0.6, "y": 0.6, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0]])
     handle("spreadSticker", args: ["a", nil, 1, 11])
     expect(stickerSpot == placementSpread(nil, 1, [361, 214], stickerBase, stickerLimits, stickerObstacles(), [], 11))
     expect(stickerSpot != placementSpread(nil, 1, [361, 214], stickerBase, stickerLimits, stickerObstacles(), placementDiscs(stickers, [361, 214], stickerBase, "b"), 11))
@@ -734,7 +739,7 @@ test "a sticker on the card offers its menu only while nothing else holds it" {
 
 test "a dropped sticker is placed where it lands, spread by the solver when tossed, snapped back to the card or returned" {
     set(size: [361, 214])
-    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true, "playable": false]], nil, false])
+    handle("setStickers", args: [[["id": "a", "x": 0.4, "y": 0.5, "width": 0.184819944598, "aspect": 1, "angle": 0, "hasArt": true]], nil, false])
     handle("dropSticker", args: ["b", 100, 80, 1.2, false, false, 7])
     expect(state("stickerDrop") == ["kind": "place", "spot": [100, 80, 1.2]])
     handle("dropSticker", args: ["b", 100, 80, 1, true, false, 7])
@@ -796,7 +801,7 @@ test "staking stays on the face and leaves the address clear" {
 }
 
 test "with reduced motion a pressed sticker is still selected but does not play" {
-    set(size: [361, 220], reduceMotion: true, stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "playable": true]])
+    set(size: [361, 220], reduceMotion: true, stickerMode: "edit", stickers: [["id": "a", "x": 0.5, "y": 0.5, "width": 0.2, "scale": 0.86, "aspect": 1, "angle": 0, "model": "gift"]])
     handle("cardPress", args: [true, [180.5, 110]])
     handle("cardPress", args: [false, [180.5, 110]])
     expect(state("selectedSticker") == "a" && count(state("players")) == 0)

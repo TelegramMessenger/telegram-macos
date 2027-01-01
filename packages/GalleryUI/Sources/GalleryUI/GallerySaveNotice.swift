@@ -13,5 +13,5 @@ public func showSaveModal(for window: PlatformWindow, context: any AccountContex
             closeNotice?()
         }
     }) as? LoomScreenController else { return }
-    closeNotice = controller.presentNotice(size: CGSize(width: 200, height: 200), for: window)
+    closeNotice = controller.presentNotice("notice", for: window)
 }

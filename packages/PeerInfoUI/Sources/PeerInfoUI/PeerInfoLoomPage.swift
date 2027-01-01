@@ -986,19 +986,7 @@ extension PeerInfoLoomPage {
         let space = "profileCard"
         guard let view = screen?.loomView else { return }
         guard let color = cardColor, cardAppearance != nil else { view.removeGradientSpace(space); return }
-        let visible = orderedCards.filter { view.element(id: Self.media($0.key)) != nil }
-        guard let offset = visible.lazy.compactMap({ self.gradientOffset($0.key, in: view) }).first else { return }
-        view.setGradientSpace(space, offset: offset, color: color)
-    }
-
-    private func gradientOffset(_ key: Int, in view: LoomView) -> CGFloat? {
-        guard case let .record(fields)? = cardRecords[key]?.record, let rows = fields["rows"]?.asList else { return nil }
-        for row in rows {
-            guard case let .record(values) = row, let id = values["id"]?.asString, let element = view.element(id: id),
-                  view.isRendered(element) else { continue }
-            return frame.minY + view.absoluteFrame(element).minY - view.rect(of: element).minY
-        }
-        return nil
+        if orderedCards.contains(where: { view.element(id: Self.media($0.key)) != nil }) { view.setGradientSpace(space, offset: frame.minY, color: color) }
     }
 
     private func card(link: String) -> PeerInfoLoomRowsItem? {
@@ -1086,7 +1074,7 @@ extension PeerInfoLoomPage {
         }
     }
 
-    private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: LoomView) -> Bool {
+    private func openHeaderIdentityMenu(_ request: LoomTextMenu, in view: any LoomPageView) -> Bool {
         let point = view.convert(request.event.locationInWindow, from: nil)
         let onName = view.pageRect(id: Self.headerIdentityNameID)?.contains(point) == true
         let onStatus = view.pageRect(id: Self.headerIdentityStatusID)?.contains(point) == true
@@ -1095,7 +1083,7 @@ extension PeerInfoLoomPage {
         let selected = view.selectedPageText.flatMap { $0.id == (onName ? Self.headerIdentityNameID : Self.headerIdentityStatusID) ? $0.text : nil }
         guard onName || selected != nil else { return false }
         let text = selected ?? {
-            guard case let .record(source)? = view.value(of: "headerIdentitySource"),
+            guard case let .record(source)? = view.pageValue("headerIdentitySource"),
                   case let .record(fields)? = source["text"] else { return nil }
             return fields["title"]?.asString
         }()
@@ -1110,7 +1098,7 @@ extension PeerInfoLoomPage {
         return true
     }
 
-    private func selectionItems(_ request: LoomTextMenu, in view: LoomView) -> [ContextMenuItem]? {
+    private func selectionItems(_ request: LoomTextMenu, in view: any LoomPageView) -> [ContextMenuItem]? {
         func items(linkValue: Any?, selection: ChatTextCopy?, sourceText: String) -> [ContextMenuItem] {
             let executor: TextViewInteractions = LinkHooks.globalLinkExecutor()
             let resolved = linkValue.flatMap(executor.resolveLink)
@@ -1123,7 +1111,7 @@ extension PeerInfoLoomPage {
         }
         let point = view.convert(request.event.locationInWindow, from: nil)
         for card in orderedCards {
-            guard let index = card.item.rows.indices.first(where: { view.placement(id: card.item.elementId(at: $0))?.frame.contains(point) == true }) else { continue }
+            guard let index = card.item.rows.indices.first(where: { view.pageRect(id: card.item.elementId(at: $0))?.contains(point) == true }) else { continue }
             if let row = card.item.rows[index] as? TextAndLabelItem {
                 if request.text == request.linkText { return row.menu(in: view.hostWindow) }
                 if let part = view.selectedPageText, part.id == card.item.textID(row, index: index), part.text == request.text {
@@ -1136,10 +1124,7 @@ extension PeerInfoLoomPage {
         }
         guard request.selectionOnly else { return nil }
         for card in orderedEditCards where !card.item.footers.isEmpty {
-            let ids = Dictionary(uniqueKeysWithValues: card.item.footers.keys.map { (card.ns + Self.editFooterTextID + "\($0)", $0) })
-            let found = view.placements(Set(ids.keys))
-            guard let entry = found.first(where: { $0.value.frame.contains(point) }), let index = ids[entry.key],
-                  let footer = card.item.footers[index] else { continue }
+            guard let footer = card.item.footers.first(where: { view.pageRect(id: card.ns + Self.editFooterTextID + "\($0.key)")?.contains(point) == true })?.value else { continue }
             return items(linkValue: request.link.flatMap(card.item.linkValue),
                          selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.text.string)
         }
@@ -1335,9 +1320,7 @@ extension PeerInfoLoomPage {
     private func applyEditGradients(force: Bool = true) {
         guard let view = screen?.loomView else { return }
         guard editAppearance != nil, let fill = editFill, !orderedEditCards.isEmpty else {
-            for name in editSpaces {
-                view.removeGradientSpace(name)
-            }
+            editSpaces.forEach(view.removeGradientSpace)
             editSpaces.removeAll()
             return
         }
@@ -1350,26 +1333,16 @@ extension PeerInfoLoomPage {
             guard case let .record(row) = value, let id = row["id"]?.asString, let name = row["space"]?.asString else { return nil }
             return (id, name)
         }
-        let found = view.placements(Set(names.map(\.0)))
-        var offset = frame.minY
-        for (id, _) in names {
-            guard let element = found[id], element.isRendered else { continue }
-            offset = frame.minY + element.frame.minY - element.rect.minY
-            break
-        }
-        var live = Set<String>()
+        let live = Set(names.map(\.1))
         for (id, name) in names {
-            live.insert(name)
-            if !full, let row = view.pageRect(id: id) ?? found[id]?.frame {
+            if !full, let row = view.pageRect(id: id) {
                 let color = fill(frame.minY + row.minY)
                 view.setGradientSpace(name, offset: 0) { _ in color }
             } else {
-                view.setGradientSpace(name, offset: offset, color: fill)
+                view.setGradientSpace(name, offset: frame.minY, color: fill)
             }
         }
-        for name in editSpaces.subtracting(live) {
-            view.removeGradientSpace(name)
-        }
+        editSpaces.subtracting(live).forEach(view.removeGradientSpace)
         editSpaces = live
     }
 

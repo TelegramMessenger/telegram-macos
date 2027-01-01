@@ -23,16 +23,17 @@ private final class ModelTile: ChatModelPreviewView {
     }
 }
 
-private struct ModelFiles: FetchManager {
+struct ModelFiles: FetchManager {
     var status = Signal<EngineMediaResourceStatus, NoError>.single(.Local)
     var load: () -> Void = {}
+    var cancel: () -> Void = {}
 
     func interactivelyFetched(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, mediaReference: AnyMediaReference?, resourceReference: MediaResourceReference, ranges: IndexSet,
                               statsCategory: MediaResourceStatsCategory, elevatedPriority: Bool, userInitiated: Bool, priority: FetchManagerPriority) -> Signal<Void, NoError> {
         load()
         return .never()
     }
-    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) {}
+    func cancelInteractiveFetches(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) { cancel() }
     func cancelInteractiveFetches(resourceId: String) {}
     func toggleInteractiveFetchPaused(resourceId: String, isPaused: Bool) {}
     func fetchStatus(category: FetchManagerCategory, location: FetchManagerLocation, locationKey: FetchManagerLocationKey, resource: EngineRawMediaResource) -> Signal<EngineMediaResourceStatus, NoError> { status }

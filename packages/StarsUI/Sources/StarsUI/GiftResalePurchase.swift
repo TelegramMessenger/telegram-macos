@@ -33,31 +33,34 @@ enum GiftResalePurchase {
 
     private static func confirm(context: any AccountContextProtocol, gift: StarGift.UniqueGift, peer: EnginePeer, toPeerId: EnginePeer.Id, starsForm: BotPaymentForm, tonForm: BotPaymentForm, window: PlatformWindow, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         var buyForSelected: CurrencyAmount.Currency = gift.resellForTonOnly ? .ton : .stars
-        var modifyData: ((ModalAlertData) -> Void)? = nil
+        var question: LoomQuestion?
         func formatted(_ value: Int64) -> String {
             CurrencyAmount(amount: StarsAmount(value: value, nanos: 0), currency: buyForSelected).fullyFormatted
         }
 
-        func getData() -> ModalAlertData {
+        func getData() -> Value {
             let form = buyForSelected == .stars ? starsForm : tonForm
             let resellStars = formatted(form.invoice.prices.first?.amount ?? 0)
             let infoText = peer.id == context.peerId
                 ? L.star.nftGiftBuyConfirmSelf(gift.title, resellStars)
                 : L.star.nftGiftBuyConfirm(gift.title, resellStars, peer._asPeer().displayTitle)
 
-            return ModalAlertData(
-                title: L.star.nftGiftConfirmTitle,
-                info: infoText,
-                description: nil,
-                ok: L.star.nftGiftConfirmOk(resellStars),
-                options: [],
-                mode: .confirm(text: L.modal.cancel, isThird: false),
-                header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
-                    buyForSelected = updated
-                    modifyData?(getData())
-                }),
-                footer: makeStarGiftAttributesFooter(gift: gift)
-            )
+            return ["title": .string(L.star.nftGiftConfirmTitle), "text": .string(infoText), "ok": .string(L.star.nftGiftConfirmOk(resellStars)), "table": giftAttributeRows(gift)]
+        }
+        func header() -> LoomAskRegion {
+            TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: gift.resellForTonOnly), buyForSelected: buyForSelected, onBuyChanged: { updated in
+                buyForSelected = updated
+                question?.header = header()
+                question?.update(getData())
+            })
+        }
+        func ask(_ window: PlatformWindow, confirmed: @escaping () -> Void) {
+            let asked = LoomQuestion(header: header())
+            question = asked
+            LoomAppUI.ask(spec: getData(), question: asked, for: window) { answer in
+                question = nil
+                if answer.ok { confirmed() }
+            }
         }
 
         let topUpDisposable = MetaDisposable()
@@ -89,9 +92,7 @@ enum GiftResalePurchase {
                 |> take(1)
                 |> deliverOnMainQueue).startStrict(next: { [weak window] _ in
                     guard let window else { return }
-                    showModalAlert(for: window, data: getData(), completion: { _ in
-                        payStep(message, isMessagePublic)
-                    }, takeNewData: { modifyData = $0 })
+                    ask(window) { payStep(message, isMessagePublic) }
                 }))
             }
 
@@ -167,12 +168,12 @@ enum GiftResalePurchase {
             })
         }
 
-        showModalAlert(for: window, data: getData(), completion: { [weak window] _ in
+        ask(window) { [weak window] in
             if peer.id == context.peerId {
                 payStep(nil, false)
             } else if let window, let controller = giftMessageComposer(gift, context: context, send: payStep) {
                 LoomScreens.present(controller, for: window)
             }
-        }, takeNewData: { modifyData = $0 })
+        }
     }
 }

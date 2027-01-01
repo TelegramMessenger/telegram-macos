@@ -2763,8 +2763,8 @@
       "summary": "The header of a wallet collectible or gift sheet: backdrop, model or photo, title, subtitle pill or collection link and description, laid out from the hero record. Tapping the artwork emits replay, the collection link collection.",
       "parameters": ["hero", "art", "width"],
       "events": {"replay": [0], "collection": [0]}, "ids": ["walletHero.media"], "roles": [], "sizes": {},
-      "variants": ["hero: [\"gift\": true, \"height\": 260, \"side\": 120, \"subtitle\": \"Collection\", \"subtitleTap\": true, \"subtitleWidth\": 180, \"description\": \"\"], art: [\"model\": true, \"art\": \"\", \"photo\": \"\"], width: 360"],
-      "sample": "hero: [\"gift\": false, \"height\": 260, \"side\": 120, \"mediaY\": 20, \"titleY\": 150, \"title\": [[\"text\": \"example.ton\"]], \"textWidth\": 300, \"subtitle\": \"\", \"description\": \"\", \"subtitleY\": 180, \"descriptionY\": 200, \"subtitleTap\": false, \"pill\": false], art: [\"styled\": false, \"art\": \"\", \"model\": false, \"photo\": \"\", \"lottie\": false, \"rev\": 0], width: 360"
+      "variants": ["hero: [\"gift\": true, \"height\": 260, \"side\": 120, \"subtitle\": \"Collection\", \"subtitleTap\": true, \"subtitleWidth\": 180, \"description\": \"\"], art: [\"model\": \"frames:gift:once:end=last\", \"art\": \"\", \"photo\": \"\"], width: 360"],
+      "sample": "hero: [\"gift\": false, \"height\": 260, \"side\": 120, \"mediaY\": 20, \"titleY\": 150, \"title\": [[\"text\": \"example.ton\"]], \"textWidth\": 300, \"subtitle\": \"\", \"description\": \"\", \"subtitleY\": 180, \"descriptionY\": 200, \"subtitleTap\": false, \"pill\": false], art: [\"styled\": false, \"art\": \"\", \"model\": \"\", \"photo\": \"\", \"lottie\": false, \"rev\": 0], width: 360"
     },
     "StatsValue": {
       "family": "statistics", "version": 1, "protected": false,
