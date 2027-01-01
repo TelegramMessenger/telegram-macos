@@ -17,3 +17,24 @@ test "uses the first moving photo and keeps at most ten media pages" {
     tap("next")
     expect(page == 0)
 }
+
+test "a photo slides in from the side of the half that was pressed" {
+    handle("photosLoaded", args: [[false, false, false]])
+    expect(element("next").frame.x > element("previous").frame.x)
+    tap("next")
+    expect(page == 1 && transition == "pushFromRight")
+    tap("previous")
+    expect(page == 0 && transition == "pushFromLeft")
+}
+
+test "right to left the next photo slides in from the left" {
+    scenario("rtl")
+    handle("photosLoaded", args: [[false, false, false]])
+    expect(element("next").frame.x < element("previous").frame.x)
+    tap("next")
+    expect(page == 1 && transition == "pushFromLeft")
+    tap("previous")
+    expect(page == 0 && transition == "pushFromRight")
+    handle("page", args: ["photos", 2])
+    expect(page == 2 && transition == "pushFromLeft")
+}
