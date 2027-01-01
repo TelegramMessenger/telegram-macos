@@ -60,6 +60,9 @@ fn inline_code_inside_quotes() {
         ("Run '", "' again."),
         ("Check ‘", "’ now."),
         ("Введите «", "»."),
+        ("Tippe „", "“ ein."),
+        ("Tippe ‚", "‘ ein."),
+        ("Tapez ‹", "› ici."),
         ("🧑🏽‍💻 Type \"", " again."),
         ("Type ", "\" in the terminal."),
     ] {
@@ -81,6 +84,8 @@ fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
         "Say “__important__”.",
         "Say «||important||».",
         "Say ‘~~important~~’.",
+        "Tippe „**wichtig**“ ein.",
+        "Tapez ‹`ls`ici›.",
         "Type name`literal`\".",
         "Type \"`literal`name.",
     ] {
