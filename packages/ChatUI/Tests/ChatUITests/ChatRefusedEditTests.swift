@@ -386,7 +386,10 @@ extension ChatHistoryMediaModeTests {
     func testARefusedArticleOfAGoneMessageStaysAway() throws {
         guard #available(macOS 12, *) else { throw XCTSkip("The article editor requires macOS 12") }
         let (chat, requests) = try openEditing(article("Sent")), typed = article("Typed")
-        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
+        let failed = ChatSendPresentation.output("editFailed").flatMap { LoomAsk.bounded($0)["text"] }
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, reply in
+            if LoomAsk.bounded(spec)["text"] == failed { requests.alerts += 1 } else { reply(LoomAsk.answer(button: "ok", checked: false)) }
+        }
         for (number, gone, notices) in [(61, "before the answer", 1), (60, "by hand", 2), (59, "before it opens", 3), (58, "under its window", 4), (57, "before the next save", 6)] as [(Int32, String, Int)] {
             let message = try chat.shownMessage(number)
             chat.save(richTextOutgoing(from: typed), over: message, expecting: requests)
@@ -1049,6 +1052,8 @@ extension ChatHistoryMediaModeTests {
                 }
             }
             var asked = false
+            let ask = LoomAsk.presentProvider
+            defer { LoomAsk.presentProvider = ask }
             LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in asked = true; reply(LoomAsk.answer(button: "ok", checked: false)) }
             chat.begin(61)
             XCTAssertTrue(asked)
