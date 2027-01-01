@@ -10,41 +10,19 @@ public struct EmojiPanel: Codable, Equatable {
 
     public static func build(ordering: EmojiOrdering, inventory: EmojiFontInventory) -> EmojiPanel {
         let empty = EmojiPanel(categories: [])
-        guard ordering.categories.count == EmojiCategory.allCases.count else { return empty }
-        var input = [UInt8]()
-        input.reserveCapacity(12 * ordering.categories.reduce(ordering.excluded.count) { $0 + $1.count } + 24 * inventory.sequences.count)
-        for row in ordering.categories + [ordering.excluded] {
-            input.append(littleEndian: UInt32(clamping: row.count))
-            for value in row { EmojiFontInventory.appendText(value, to: &input) }
-        }
+        var input = ordering.wire
         input.append(littleEndian: UInt32(clamping: inventory.sequences.count))
-        for (key, value) in inventory.sequences {
-            EmojiFontInventory.appendText(key, to: &input)
-            EmojiFontInventory.appendText(value, to: &input)
-        }
+        for value in inventory.sequences { input.append(counted: value.utf8) }
         guard let bytes = telegram_emoji_panel(0, input, input.count).bytes else { return empty }
-        var reply = EmojiReply(bytes: bytes)
+        var reply = TelegramRustReader(bytes)
         var categories = [[String]]()
         for _ in EmojiCategory.allCases {
-            guard let count = reply.word(), count <= reply.remaining / 4 else { return empty }
-            var row = [String]()
-            row.reserveCapacity(count)
-            for _ in 0 ..< count {
-                guard let value = reply.text() else { return empty }
-                row.append(value)
-            }
+            guard let count = reply.items(of: 4) else { return empty }
+            let row = (0 ..< count).compactMap { _ in reply.string() }
+            guard row.count == count else { return empty }
             categories.append(row)
         }
-        return reply.remaining == 0 ? EmojiPanel(categories: categories) : empty
-    }
-
-    static func isPanelCandidate(_ value: String) -> Bool {
-        for scalar in value.unicodeScalars {
-            if (0x1F3FB ... 0x1F3FF).contains(scalar.value) {
-                return false
-            }
-        }
-        return true
+        return reply.offset == bytes.count ? EmojiPanel(categories: categories) : empty
     }
 }
 
@@ -59,7 +37,7 @@ public final class EmojiPanelStore {
     private let enumerate: (EmojiOrdering) -> EmojiFontInventory
 
     public convenience init(directory: URL? = nil, osBuild: @escaping () -> String = EmojiPanelStore.systemBuild) {
-        self.init(directory: directory, osBuild: osBuild, enumerate: { EmojiPanelStore.enumerateFont($0, panelOnly: true) })
+        self.init(directory: directory, osBuild: osBuild, enumerate: { EmojiFontInventory.load($0, panelOnly: true) })
     }
 
     public init(directory: URL? = nil, osBuild: @escaping () -> String = EmojiPanelStore.systemBuild, enumerate: @escaping (EmojiOrdering) -> EmojiFontInventory) {
@@ -75,14 +53,6 @@ public final class EmojiPanelStore {
 
     public static func systemBuild() -> String {
         ProcessInfo.processInfo.operatingSystemVersionString.filter { $0.isASCII && ($0.isNumber || $0.isLetter || $0 == ".") }
-    }
-
-    static func enumerateFont(_ ordering: EmojiOrdering, panelOnly: Bool) -> EmojiFontInventory {
-        var canonical = [String: String](minimumCapacity: ordering.categories.reduce(0) { $0 + $1.count })
-        for value in ordering.categories.joined() {
-            canonical[EmojiOrdering.key(value)] = value
-        }
-        return EmojiFontInventory.load(canonical: canonical, panelOnly: panelOnly)
     }
 
     private var remoteOrderingURL: URL {

@@ -1,32 +1,20 @@
 import Foundation
-import Strings
+import TelegramCore
 import TelegramRust
 
-public let emojiReplacements: [String: String] = {
-    guard let url = Bundle.module.url(forResource: "Shortcuts", withExtension: "json"),
-          let data = try? Data(contentsOf: url),
-          var dictionary = try? JSONDecoder().decode([String: String].self, from: data) else {
-        assertionFailure("Missing emoji shortcuts")
-        return [:]
-    }
-    for hour in 1 ... 12 {
-        dictionary[":clock\(hour):"] = UnicodeScalar(0x1F54F + hour).map(String.init)
-        dictionary[":clock\(hour)30:"] = UnicodeScalar(0x1F55B + hour).map(String.init)
-    }
-    for flag in EmojiOrdering.split(EmojiOrderingTable.categories[EmojiCategory.flags.rawValue]) {
-        let letters = flag.unicodeScalars.compactMap { UInt8(exactly: $0.value &- 0x1F185) }
-        if letters.count == 2 { dictionary[":flag_\(String(decoding: letters, as: UTF8.self)):"] = flag }
-    }
-    return dictionary
-}()
+public let emojiShortcutsHandle: UInt64 = telegram_draft_shortcuts(0, [], 0).object ?? 0
 
-private func putU64(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
-private func putStr(_ value: String, _ out: inout [UInt8]) { putU64(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
-
-public let emojiShortcutsHandle: UInt64 = {
-    var input: [UInt8] = []
-    input.reserveCapacity(emojiReplacements.count * 32)
-    putU64(UInt64(emojiReplacements.count), &input)
-    for (alias, emoji) in emojiReplacements { putStr(alias, &input); putStr(emoji, &input) }
-    return telegram_draft_shortcuts(0, input, input.count).object ?? 0
-}()
+public func fixingUndefinedEmojies(_ text: String, entities: [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) {
+    var input = [UInt8]()
+    input.append(counted: text.utf8)
+    for entity in entities {
+        input.append(littleEndian: Int64(entity.range.lowerBound))
+        input.append(littleEndian: Int64(entity.range.upperBound))
+    }
+    var reply = TelegramRustReader(telegram_draft_fence(1, input, input.count).bytes ?? [])
+    guard let fixed = reply.string() else { return (text, entities) }
+    return (fixed, entities.map { entity in
+        let lower = Int(truncatingIfNeeded: reply.u64() ?? 0), upper = Int(truncatingIfNeeded: reply.u64() ?? 0)
+        return MessageTextEntity(range: lower ..< max(lower, upper), type: entity.type)
+    })
+}

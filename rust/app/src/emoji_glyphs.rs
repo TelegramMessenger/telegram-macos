@@ -1,6 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, border, bytes};
 use std::str;
-use telegram_emoji_glyphs::{CATEGORIES, panel, sequences};
+use telegram_emoji_glyphs::{
+    BUNDLED_VERSION, CATEGORIES, bundled, fingerprint, key, panel, spellings, split, validate,
+};
 
 border! {
     answer telegram_emoji_glyphs_sequences = glyph_sequences;
@@ -20,72 +22,92 @@ fn text<'a>(input: &mut &'a [u8]) -> Option<&'a str> {
     str::from_utf8(value).ok()
 }
 
+fn counted<'a>(input: &mut &'a [u8]) -> Option<Vec<&'a str>> {
+    let count = word(input)?;
+    if count > input.len() / 4 {
+        return None;
+    }
+    (0..count).map(|_| text(input)).collect()
+}
+
+fn put(output: &mut Vec<u8>, value: &str) -> Option<()> {
+    output.extend_from_slice(&u32::try_from(value.len()).ok()?.to_le_bytes());
+    output.extend_from_slice(value.as_bytes());
+    Some(())
+}
+
+fn put_list<T: AsRef<str>>(output: &mut Vec<u8>, values: &[T]) -> Option<()> {
+    output.extend_from_slice(&u32::try_from(values.len()).ok()?.to_le_bytes());
+    values
+        .iter()
+        .try_for_each(|value| put(output, value.as_ref()))
+}
+
+fn ordering<'a>(input: &mut &'a [u8]) -> Option<(Vec<&'a str>, &'a str)> {
+    let rows = counted(input)?;
+    Some((rows, text(input)?))
+}
+
 fn build_panel(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if id != 0 {
-            return None;
-        }
         let capacity = input.len() / 2;
-        let mut categories: [Vec<&str>; CATEGORIES] = Default::default();
-        let mut excluded = Vec::new();
-        for row in categories.iter_mut().chain([&mut excluded]) {
-            let count = word(&mut input)?;
-            if count > input.len() / 4 {
+        let (rows, excluded) = ordering(&mut input)?;
+        let categories: Vec<_> = rows.iter().map(|row| split(row)).collect();
+        let excluded = split(excluded);
+        if id != 0 {
+            if !input.is_empty() {
                 return None;
             }
-            row.reserve(count);
-            for _ in 0..count {
-                row.push(text(&mut input)?);
-            }
+            return match id {
+                1 => Some(fingerprint(&categories, &excluded).into_bytes()),
+                2 => validate(&categories, &excluded).ok().map(|()| vec![1]),
+                _ => None,
+            };
         }
-        let count = word(&mut input)?;
-        if count > input.len() / 8 {
-            return None;
-        }
-        let mut inventory = Vec::with_capacity(count);
-        for _ in 0..count {
-            inventory.push((text(&mut input)?, text(&mut input)?));
-        }
+        let categories: [Vec<&str>; CATEGORIES] = categories.try_into().ok()?;
+        let values = counted(&mut input)?;
         if !input.is_empty() {
             return None;
         }
+        let keys: Vec<_> = values.iter().map(|value| key(value)).collect();
+        let inventory: Vec<_> = keys
+            .iter()
+            .map(AsRef::as_ref)
+            .zip(values.iter().copied())
+            .collect();
         let mut output = Vec::with_capacity(capacity);
         for row in panel(&categories, &excluded, &inventory) {
-            output.extend_from_slice(&u32::try_from(row.len()).ok()?.to_le_bytes());
-            for value in row {
-                output.extend_from_slice(&u32::try_from(value.len()).ok()?.to_le_bytes());
-                output.extend_from_slice(value.as_bytes());
-            }
+            put_list(&mut output, &row)?;
         }
         Some(output)
     })
 }
 
-pub fn glyph_sequences(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn glyph_sequences(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if id > 1 {
+        let mut output = Vec::new();
+        if id == 2 {
+            if !input.is_empty() {
+                return None;
+            }
+            let (rows, excluded) = bundled();
+            output.extend_from_slice(&BUNDLED_VERSION.to_le_bytes());
+            put_list(&mut output, &rows)?;
+            put(&mut output, excluded)?;
+            return Some(output);
+        }
+        if id > 2 {
             return None;
         }
-        let skip_skin_tones = id == 1;
-        let mut rest = input;
+        let (rows, _) = ordering(&mut input)?;
         let mut names = Vec::new();
-        while !rest.is_empty() {
-            names.push(text(&mut rest)?);
+        while !input.is_empty() {
+            names.push(text(&mut input)?);
         }
-        let result = sequences(&names, skip_skin_tones);
-        let mut out = Vec::with_capacity(result.text.len() + result.ends.len().saturating_mul(4));
-        let raw = result.text.as_bytes();
-        let mut start = 0;
-        for end in result.ends {
-            if end > start {
-                let slice = &raw[start..end];
-                let len = u32::try_from(slice.len()).ok()?;
-                out.extend_from_slice(&len.to_le_bytes());
-                out.extend_from_slice(slice);
-            }
-            start = end;
+        for group in spellings(&rows, &names, id == 1) {
+            put_list(&mut output, &group)?;
         }
-        Some(out)
+        Some(output)
     })
 }
 
@@ -103,17 +125,6 @@ mod tests {
         out
     }
 
-    fn unpack(data: &[u8]) -> Vec<String> {
-        let mut rest = data;
-        let mut out = Vec::new();
-        while !rest.is_empty() {
-            let len = u32::from_le_bytes(rest[..4].try_into().unwrap()) as usize;
-            out.push(String::from_utf8(rest[4..4 + len].to_vec()).unwrap());
-            rest = &rest[4 + len..];
-        }
-        out
-    }
-
     fn answer_id(answer: LoomBridgeAnswer) -> Option<u64> {
         let text = format!("{answer:?}");
         if answer.state != 0 {
@@ -122,50 +133,63 @@ mod tests {
         text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()
     }
 
+    fn ordering_input(rows: &[&str], excluded: &str) -> Vec<u8> {
+        let mut out = (rows.len() as u32).to_le_bytes().to_vec();
+        out.extend(pack(rows));
+        out.extend(pack(&[excluded]));
+        out
+    }
+
+    fn answered(answer: LoomBridgeAnswer) -> Vec<u8> {
+        find::<Vec<u8>>(answer_id(answer).unwrap()).unwrap().to_vec()
+    }
+
     #[test]
     fn panel_matches_the_font_and_rejects_broken_rows() {
-        let mut input = 2u32.to_le_bytes().to_vec();
-        input.extend(pack(&["❤️", "😀"]));
-        input.extend([0; 32]);
+        let mut input = ordering_input(&["❤️ 😀", "", "", "", "", "", "", ""], "");
         input.extend(2u32.to_le_bytes());
-        input.extend(pack(&["❤", "❤", "🇦🇨", "🇦🇨"]));
-        let id = answer_id(build_panel(0, &input)).unwrap();
+        input.extend(pack(&["❤", "🇦🇨"]));
         let mut expected = 1u32.to_le_bytes().to_vec();
         expected.extend(pack(&["❤️"]));
         expected.extend([0; 24]);
         expected.extend(1u32.to_le_bytes());
         expected.extend(pack(&["🇦🇨"]));
-        assert_eq!(*find::<Vec<u8>>(id).unwrap(), expected);
+        assert_eq!(answered(build_panel(0, &input)), expected);
         for end in 0..input.len() {
             assert!(answer_id(build_panel(0, &input[..end])).is_none());
         }
         assert!(answer_id(build_panel(1, &input)).is_none());
+        assert!(answer_id(build_panel(3, &input)).is_none());
         assert!(answer_id(build_panel(0, &[255; 40])).is_none());
         input.push(0);
         assert!(answer_id(build_panel(0, &input)).is_none());
-        input.pop();
-        input[8] = 255;
-        assert!(answer_id(build_panel(0, &input)).is_none());
+        let seven = ordering_input(&[""; 7], "");
+        assert!(answer_id(build_panel(0, &seven)).is_none());
+        assert!(answer_id(build_panel(2, &seven)).is_none());
+        let valid = ordering_input(&["😀", "", "", "", "", "", "", ""], "");
+        assert_eq!(answered(build_panel(2, &valid)), [1]);
+        assert_eq!(answered(build_panel(1, &valid)).len(), 16);
     }
 
     #[test]
-    fn sequences_pack_and_refuse_invalid_input() {
-        let input = pack(&["u1F3C3.0.M", "u1F3C3.3.W.u27A1", "bad", ""]);
-        let id0 = answer_id(glyph_sequences(0, &input)).unwrap();
-        let all = unpack(&find::<Vec<u8>>(id0).unwrap());
-        assert_eq!(
-            all,
-            vec![
-                "\u{1F3C3}\u{200D}\u{2642}\u{FE0F}",
-                "\u{1F3C3}\u{1F3FD}\u{200D}\u{2640}\u{FE0F}\u{200D}\u{27A1}\u{FE0F}"
-            ]
-        );
-        let id1 = answer_id(glyph_sequences(1, &input)).unwrap();
-        let base = unpack(&find::<Vec<u8>>(id1).unwrap());
-        assert_eq!(base, vec!["\u{1F3C3}\u{200D}\u{2642}\u{FE0F}"]);
+    fn bundled_ordering_and_spellings_cross_the_border() {
+        let record = answered(glyph_sequences(2, &[]));
+        assert_eq!(record[..4], BUNDLED_VERSION.to_le_bytes());
+        let mut rest = &record[4..];
+        let (rows, excluded) = ordering(&mut rest).unwrap();
+        assert!(rest.is_empty());
+        assert_eq!((rows, excluded), bundled());
+        let mut input = ordering_input(&["❤️", "", "", "", "", "", "", ""], "");
+        input.extend(pack(&["u2764"]));
+        let groups = answered(glyph_sequences(1, &input));
+        let mut rest = groups.as_slice();
+        assert_eq!(counted(&mut rest).unwrap(), ["❤️"]);
+        assert!(answer_id(glyph_sequences(3, &input)).is_none());
         assert!(answer_id(glyph_sequences(2, &input)).is_none());
-        assert!(answer_id(glyph_sequences(0, &[1, 0, 0])).is_none());
-        assert!(answer_id(glyph_sequences(0, &[5, 0, 0, 0, b'a'])).is_none());
-        assert!(answer_id(glyph_sequences(0, &[1, 0, 0, 0, 0xff])).is_none());
+        for end in [0, 3, input.len() - 1] {
+            assert!(answer_id(glyph_sequences(0, &input[..end])).is_none());
+        }
+        input.extend([1, 0, 0, 0, 0xff]);
+        assert!(answer_id(glyph_sequences(0, &input)).is_none());
     }
 }

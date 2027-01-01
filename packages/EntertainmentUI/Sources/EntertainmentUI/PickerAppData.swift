@@ -1,5 +1,6 @@
 import Foundation
 import InAppSettings
+import InputView
 import LoomApp
 import SwiftSignalKit
 import TelegramContext
@@ -36,7 +37,9 @@ enum PickerEmojiData {
     }
 
     static func observeKeywords(_ context: any AccountContextProtocol, query: String, update: @escaping (Value) -> Void) -> () -> Void {
-        let local: [String] = query.isEmpty ? [] : emojiReplacements[":\(query.replacingOccurrences(of: " ", with: "_")):"].map { [$0] } ?? []
+        let alias = ":\(query.replacingOccurrences(of: " ", with: "_")):"
+        let expanded = ChatTextInputState(inputText: alias, selectionRange: 0 ..< 0, attributes: []).expandingEmojiShortcuts(handle: emojiShortcutsHandle).inputText
+        let local: [String] = query.isEmpty || expanded == alias || alias.contains(where: \.isWhitespace) ? [] : [expanded]
         let initial: Signal<[String], NoError> = local.isEmpty ? .complete() : .single(local)
         let live = query.isEmpty ? .single([]) : (keywords(context, query: query) |> delay(0.15, queue: .mainQueue()))
         return (initial |> then(live |> map { $0.isEmpty ? local : $0 }) |> distinctUntilChanged |> deliverOnMainQueue).start(next: { values in
