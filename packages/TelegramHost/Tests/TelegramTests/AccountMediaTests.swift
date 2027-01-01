@@ -708,7 +708,7 @@ final class AccountMediaTests: XCTestCase {
         avatars.update([friend])
         let messages = ChatLoomDrawnRichImages(account: Self.account, fallback: rows), card = ChatLoomDrawnRichImages.avatar(friend, token: "card", font: .avatar(.text))
         let saved = TelegramPeerAvatars.savedLookName(Self.account.peerId, accountPeerId: Self.account.peerId)
-        for name in [LoomPeerAvatars.name(Self.friend), saved, card, ChatListLoomRows.savedAvatar, ChatListLoomRows.archiveAvatar] {
+        for name in [LoomPeerAvatars.name(Self.friend), saved, card] {
             telegramUpdateTheme(theme.withUpdatedColors(dayClassicPalette), animated: false)
             var picture: LoomPixelImage?
             let request = messages.loadImage(name, size: CGSize(width: 40, height: 40), scale: 1) { image, _ in picture = image }

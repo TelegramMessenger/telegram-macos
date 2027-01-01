@@ -530,7 +530,7 @@ component ChatAvatarHold(chat, size, inset = 0, tap = "open", selecting = false)
 
 component ChatPortrait(chat, size) {
     ZStack {
-        Avatar(image: chat.avatar, size: size)
+        if isAvatarLook(chat.avatar) { AvatarLook(name: chat.avatar, size: size) } else { Avatar(image: chat.avatar, size: size) }
         if chat.avatarVideo != nil && !liteAnimations {
             ProfileAvatarVideo(source: "portrait:" + chat.avatarVideo, side: size, radius: size / 2).accessibility(role: "none").id("video-" + chat.id)
         }
@@ -820,6 +820,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
                         }
                         else if chat.avatarVideo != nil && !liteAnimations && !(chat.community && full) && !prefill(fill) { ChatPortrait(chat: chat, size: 50).margin(leading: 10, top: 10).id("avatar-" + chat.id) }
                         else if chat.community && full { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").pressScale(selecting ? 1 : 1.03).pressOpacity(1).onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }.focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
+                        else if isAvatarLook(chat.avatar) { ChatRowLook(name: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
                         else { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
                     }
                     if rowFields.online(chat) && shown {

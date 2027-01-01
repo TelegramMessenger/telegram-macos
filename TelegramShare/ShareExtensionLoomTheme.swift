@@ -47,6 +47,8 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
         "icon.chatToggleSelected": { theme.icons[.chatToggleSelected] },
         "icon.chatToggleUnselected": { theme.icons[.chatToggleUnselected] },
         "icon.emptySearch": { theme.icons[.emptySearch] },
+        "theme:Icon_SearchSaved:white": { theme.icons[.searchSaved] },
+        "theme:Icon_AuthorHidden:white": { theme.icons[.chat_hidden_author] },
         "icon.searchField": {
             if searchFieldIcon == nil {
                 searchFieldIcon = themeImage(.iconSearchField).precomposed(colors.grayIcon)

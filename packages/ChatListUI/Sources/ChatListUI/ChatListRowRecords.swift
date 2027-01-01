@@ -510,7 +510,7 @@ enum ChatListLoomRows {
     ])
 
     private static let archiveRecordShape = LoomShape.of(sorted: [
-        "animate", "archiveHidden", "avatar", "badgeMuted", "call", "collapsed", "community", "date",
+        "animate", "archiveHidden", "badgeMuted", "call", "collapsed", "community", "date",
         "hidden", "id", "kind", "live", "liveTop", "next", "online", "peerId", "peers", "stack", "star", "stories", "storyCount",
         "swipe", "text", "timer", "topicIcon", "unreadCount",
     ])
@@ -989,7 +989,6 @@ enum ChatListLoomRows {
         return .record(LoomRecord(shape: archiveRecordShape, values: [
             .bool(row.animateArchive),
             .bool(hideStatus.isHidden),
-            .string(hideStatus.isHidden ? ChatListLoomRows.archiveHiddenAvatar : ChatListLoomRows.archiveAvatar),
             .bool(true),
             .bool(false),
             .bool(hideStatus == .collapsed),

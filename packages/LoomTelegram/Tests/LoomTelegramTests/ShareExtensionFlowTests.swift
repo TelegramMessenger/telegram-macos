@@ -539,7 +539,8 @@ final class ShareExtensionFlowTests: XCTestCase {
             XCTAssertEqual(slot.style.image, name, id)
             XCTAssertEqual(try badgeColors(runtime, id), [], id)
         }
-        try assertAvatar("peer:1", .image, "peerLook:saved")
+        XCTAssertEqual(find(runtime, "peer:1")?.layoutChildren.first?.layoutChildren.first?.style.image, "theme:Icon_SearchSaved:white")
+        XCTAssertEqual(try badgeColors(runtime, "peer:1"), [["peerAvatarBlueTop", "peerAvatarBlueBottom"]])
         try tap(runtime, "peer:300")
         XCTAssertEqual(try topicContent(runtime, "topic:2"), ["N", "News"])
         XCTAssertEqual(try badgeColors(runtime, "topic:2"), [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]])
@@ -558,7 +559,7 @@ final class ShareExtensionFlowTests: XCTestCase {
     func testRenderedTopicBadges() throws {
         final class Avatars: LoomImageSource {
             var requests: [String: CGSize] = [:]
-            func handles(_ name: String) -> Bool { name == "topic:general" || name == "peerLook:saved" }
+            func handles(_ name: String) -> Bool { name == "topic:general" || name == "theme:Icon_SearchSaved:white" }
             func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
                 requests[name] = size
                 return nil
@@ -577,7 +578,7 @@ final class ShareExtensionFlowTests: XCTestCase {
                                     trust: .app, startsSources: false, rendersInitially: false)
                 view.setDeveloperRasterScale(scale)
                 view.updateNow()
-                XCTAssertEqual(avatars.requests["peerLook:saved"], CGSize(width: 30, height: 30), label)
+                XCTAssertEqual(avatars.requests["theme:Icon_SearchSaved:white"], CGSize(width: 15, height: 15), label)
                 view.runtime.set("items", forum)
                 view.updateNow()
                 XCTAssertEqual(avatars.requests["topic:general"], CGSize(width: 24, height: 24), label)

@@ -9,6 +9,8 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
             }
         } else if avatar == "peerLook:saved" {
             SavedMessagesAvatar(size: photo).opacity(enabled ? 1 : 0.8)
+        } else if isAvatarLook(avatar) {
+            AvatarLook(name: avatar, size: photo).opacity(enabled ? 1 : 0.8)
         } else {
             Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
         }

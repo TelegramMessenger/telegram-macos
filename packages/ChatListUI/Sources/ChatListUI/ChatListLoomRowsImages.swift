@@ -17,7 +17,6 @@ extension ChatListLoomRows {
     static let hiddenAuthorAvatar = "chatList:hiddenAuthor"
     static let savedAvatar = "chatList:saved"
     static let repliesAvatar = "chatList:replies"
-    static let archiveAvatar = "chatList:archive"
     private static let bannerIconPrefix = "chatList:bannerIcon:"
     private static let bannerIcons = Atomic<[String: LoomPixelImage]>(value: [:])
 
@@ -30,7 +29,6 @@ extension ChatListLoomRows {
         }
         return name
     }
-    static let archiveHiddenAvatar = "chatList:archiveHidden"
 
     static func dialogAvatars(_ context: any AccountContextProtocol) -> any LoomPeerAvatarSource {
         let source = RowImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
@@ -62,11 +60,6 @@ extension ChatListLoomRows {
             }
         }
         private var previews: [EngineMessage.Id: Preview] = [:]
-        private static let listIcons: [String: (TelegramIconsTheme.Key, CGFloat)] = [
-            myNotesAvatar: (.chat_my_notes, 5), hiddenAuthorAvatar: (.chat_hidden_author, 5),
-            savedAvatar: (.searchSaved, 20), repliesAvatar: (.chat_replies_avatar, 22),
-            archiveAvatar: (.chat_filter_archive_avatar, 20), archiveHiddenAvatar: (.chat_filter_archive_avatar, 20),
-        ]
         private static let topicPrefix = "chatlist-topic:"
         private static let avatarName = "emoji:" + ChatListLoomRows.avatarEmojiPrefix
 
@@ -76,7 +69,7 @@ extension ChatListLoomRows {
         }
 
         func owns(_ name: String) -> Bool {
-            name.hasPrefix(Self.topicPrefix) || name.hasPrefix("emoji:" + Self.topicPrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix) || Self.listIcons[name] != nil
+            name.hasPrefix(Self.topicPrefix) || name.hasPrefix("emoji:" + Self.topicPrefix) || name.hasPrefix(Self.avatarName) || name.hasPrefix(mediaPreviewPrefix) || name.hasPrefix(bannerIconPrefix)
         }
 
         func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
@@ -125,21 +118,6 @@ extension ChatListLoomRows {
             if name.hasPrefix(bannerIconPrefix) {
                 update(bannerIcons.with { $0[name] }, false)
                 return nil
-            }
-            if let (key, inset) = Self.listIcons[name] {
-                return themed.keep {
-                    let icon = theme.icons[key]
-                    let palette = theme.colors
-                    var colors = palette.peerColors(5)
-                    if name == archiveAvatar || name == archiveHiddenAvatar {
-                        let normal = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
-                        let fill = name == archiveAvatar ? normal : palette.grayForeground
-                        colors = (fill, fill)
-                    }
-                    let box = NSMakeSize(size.width - inset, size.height - inset)
-                    let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
-                    DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
-                }
             }
             let reference = name.dropFirst(RowImages.avatarName.count)
             let inset: CGFloat

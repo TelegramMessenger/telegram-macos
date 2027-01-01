@@ -197,7 +197,7 @@ component ShareSectionRow(row) {
 component SharePeerRow(row, picked, divider) {
     VStack(spacing: 0) {
         HStack(spacing: 0) {
-            Image(row.avatar).frame(width: 30, height: 30)
+            if isAvatarLook(row.avatar) { AvatarLook(name: row.avatar, size: 30) } else { Image(row.avatar).frame(width: 30, height: 30) }
             Text(rowTitle(row)).font(size: 14, weight: .medium).color(.text).lineLimit(1).margin(leading: 10)
             Spacer()
             Checkbox(selected: picked).transition("bounce").margin(leading: 10)

@@ -226,7 +226,9 @@ component Badge(text, muted, active) {
 func ringLoading(row) = storyLoading == row.id
 
 component Photo(row, size, top = 0, active = false) {
-    if (row.ring ?? "") == "" && (row.topicIcon ?? "") == "" {
+    if isAvatarLook(row.avatar) && (row.ring ?? "") == "" {
+        AvatarLook(name: row.avatar, size: size).margin(top: top).id("avatar-" + row.id)
+    } else if (row.ring ?? "") == "" && (row.topicIcon ?? "") == "" {
         SearchPhoto(row.avatar ?? "", (row.grossing ?? false) ? 30 : size, size, (row.grossing ?? false) ? 6 : 0, row.grossing ?? false)
             .margin(top: top).id("avatar-" + row.id).accessibility(role: "none")
     } else {
@@ -238,6 +240,8 @@ component Photo(row, size, top = 0, active = false) {
             }
             if (row.topicIcon ?? "") != "" {
                 TopicIconMedia(name: active ? row.topicIconActive ?? row.topicIcon : row.topicIcon, active: active, size: size)
+            } else if isAvatarLook(row.avatar) {
+                AvatarLook(name: row.avatar, size: size - inset).id("avatar-" + row.id)
             } else if (row.avatar ?? "") != "" {
                 SearchPhoto(row.avatar, width - inset, size - inset, (row.grossing ?? false) ? 6 : 0).id("avatar-" + row.id)
             }
@@ -482,7 +486,7 @@ component Popular(row) {
                 ContentTile(variant: .peer) {
                     VStack(spacing: 5, alignment: .center) {
                         ZStack(alignment: .bottomTrailing) {
-                            Avatar(image: tile.avatar, size: photo)
+                            if isAvatarLook(tile.avatar) { AvatarLook(name: tile.avatar, size: photo) } else { Avatar(image: tile.avatar, size: photo) }
                             if badge != "" { Badge(badge, tile.muted, false) }
                             else if tile.online { SearchOnlineDot() }
                         }.frame(width: photo, height: photo)

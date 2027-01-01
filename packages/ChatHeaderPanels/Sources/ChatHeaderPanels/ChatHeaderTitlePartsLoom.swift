@@ -147,10 +147,6 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
         return name
     }
 
-    static func icon(_ kind: String, side: CGFloat) -> String {
-        prefix + "icon:" + kind + ":" + String(Int(side)) + ":" + ChatHeaderTitleParts.themeKey()
-    }
-
     func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if !name.hasPrefix(Self.prefix) {
             return companions.loadImage(name, size: size, scale: scale, update: update)
@@ -160,14 +156,6 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
             return nil
         }
         let rest = name.dropFirst(Self.prefix.count)
-        if rest.hasPrefix("icon:") {
-            let parts = rest.split(separator: ":")
-            guard parts.count >= 3, let side = Int(parts[2]) else { return nil }
-            let disposable = (Self.iconSignal(String(parts[1]), side: CGFloat(side)) |> deliverOnMainQueue).start(next: { image in
-                update(image, false)
-            })
-            return LoomImageRequest { disposable.dispose() }
-        }
         if rest.hasPrefix("topic:"), let file = topics[name] {
             return Self.topicImage(file, side: 30, scale: scale, update: update)
         }
@@ -187,25 +175,6 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
         }
         let photo: PeerPhoto = .peer(spec.peer._asPeer(), spec.representation, spec.nameColor, spec.letters, nil, nil)
         return peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(12), synchronousLoad: false, disableForum: spec.disableForum)
-    }
-
-    static func iconSignal(_ kind: String, side: CGFloat) -> Signal<LoomPixelImage?, NoError> {
-        let size = NSMakeSize(side, side)
-        let icon: LoomPixelImage
-        let inset: CGFloat
-        switch kind {
-        case "replies":
-            icon = theme.icons[.chat_replies_avatar]
-            inset = 14
-        case "notes":
-            icon = theme.icons[.chat_my_notes]
-            inset = 4
-        default:
-            icon = theme.icons[.searchSaved]
-            inset = 12
-        }
-        let colors = theme.colors.peerColors(5)
-        return .single(emptyAvatarImage(size, type: .icon(colors: (colors.top.cgColor, colors.bottom.cgColor), icon: icon, iconSize: icon.backingSize.aspectFitted(NSMakeSize(size.width - inset, size.height - inset)), cornerRadius: nil), bubble: false))
     }
 
     static func topicImage(_ file: TelegramMediaFile, side: CGFloat, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
@@ -247,11 +216,11 @@ extension ChatHeaderTitleLoomView {
             return nil
         }
         if peer.id == repliesPeerId {
-            return .icon("replies")
+            return .icon("chatHeader:replies")
         } else if peer.id == context.peerId, chatInteraction.mode.isSavedMessagesThread {
-            return .icon("notes")
+            return .icon("chatHeader:myNotes")
         } else if peer.id == context.peerId {
-            return .icon("saved")
+            return .icon("chatHeader:saved")
         }
         if peer.isMonoForum, let main = monoforumPeer?._asPeer() {
             return .peer(ChatHeaderTitleAvatarSpec(peer: peer, representation: main.smallProfileImage, nameColor: EnginePeer(main).namePeerColor, letters: peerDisplayLetters(main), disableForum: !main.groupAccess.canManageDirect))
@@ -308,8 +277,8 @@ extension ChatHeaderTitleLoomView {
                 videoPeer = spec.peer
                 fields["video"] = .string(String(spec.peer.id.toInt64()))
             }
-        case let .icon(kind):
-            fields["image"] = .string(ChatHeaderTitlePartsImages.icon(kind, side: size))
+        case let .icon(name):
+            fields["image"] = .string(name)
         }
         fields["side"] = .double(Double(side))
         fields["inset"] = .double(Double(inset))

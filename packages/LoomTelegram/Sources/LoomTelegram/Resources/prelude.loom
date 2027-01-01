@@ -862,7 +862,8 @@ component CallBadge(selected, compact = false, still = false) {
 component ChatListRow(id, avatar, title, text = "", spans = nil, typing = "", activity = nil, date = "", pinned = false, muted = false, label = "", selected = false, sender = "", reserve = 0) {
     ZStack(alignment: .topLeading) {
         if selected { ListHighlight(variant: .row) }
-        Image(avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10)
+        if isAvatarLook(avatar) { AvatarLook(name: avatar, size: 50).margin(leading: 10, top: 10) }
+        else { Image(avatar).frame(width: 50, height: 50).margin(leading: 10, top: 10) }
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
                 Text(title).font(.row).fontWeight("medium").color(selected ? "listSelectionText" : "text").lineLimit(1)
@@ -2264,6 +2265,8 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
             }
         } else if avatar == "peerLook:saved" {
             SavedMessagesAvatar(size: photo).opacity(enabled ? 1 : 0.8)
+        } else if isAvatarLook(avatar) {
+            AvatarLook(name: avatar, size: photo).opacity(enabled ? 1 : 0.8)
         } else {
             Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
         }
@@ -2704,11 +2707,23 @@ component RoundCheckbox(selected) {
     }.frame(width: 17, height: 17).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
 }
 component Picture(name) { Image(name) }
-component SavedMessagesAvatar(size = 36) {
-    let side = min(50, max(0, size - 15))
+let avatarLooks = [
+    "chatList:saved": ["icon": "Icon_SearchSaved:white", "inset": 20], "chatList:replies": ["icon": "Icon_RepliesChat", "inset": 22],
+    "chatList:myNotes": ["icon": "Icon_MyNotes:white", "inset": 5], "chatList:hiddenAuthor": ["icon": "Icon_AuthorHidden:white", "inset": 5],
+    "chatHeader:saved": ["icon": "Icon_SearchSaved:white", "inset": 12], "chatHeader:replies": ["icon": "Icon_RepliesChat", "inset": 14],
+    "chatHeader:myNotes": ["icon": "Icon_MyNotes:white", "inset": 4],
+    "peerLook:saved": ["icon": "Icon_SearchSaved:white", "inset": 15], "peerLook:anonymous": ["icon": "Icon_AuthorHidden:white", "inset": 5]
+]
+func isAvatarLook(name) = avatarLooks[name] != nil
+component AvatarLook(name, size = 36) {
+    let look = avatarLooks[name]
+    let side = min(50, max(0, size - look.inset))
     ZStack {
-        Image("theme:Icon_SearchSaved:white").frame(width: side, height: side).contentMode("fit")
+        Image("theme:" + look.icon).frame(width: side, height: side).contentMode("fit")
     }.frame(width: size, height: size).gradient(colors: ["peerAvatarBlueTop", "peerAvatarBlueBottom"], start: [0.5, 0], end: [0.5, 0.8]).cornerRadius(size / 2).clip().accessibility(role: "none")
+}
+component SavedMessagesAvatar(size = 36) {
+    AvatarLook(name: "peerLook:saved", size: size)
 }
 component AvatarBadge(kind = "ai", ring = "") {
     if kind == "hidden" {

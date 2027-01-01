@@ -3486,11 +3486,15 @@ component DiceStakeCell(index, multiplier, label) {
     }.padding(v: 10).fillHeight().accessibility(label, role: "staticText").id("roll." + index)
 }
 component ChatHeaderAvatarContent(v, storyLoading) {
-    Picture(name: v.image)
-        .frame(width: v.side, height: v.side)
-        .margin(leading: v.inset, top: v.inset)
-        .animation(duration: v.ia ?? 0, curve: "easeOut")
-        .id("avatar.image")
+    if isAvatarLook(v.image) {
+        AvatarLook(name: v.image, size: v.side).margin(leading: v.inset, top: v.inset).id("avatar.image")
+    } else {
+        Picture(name: v.image)
+            .frame(width: v.side, height: v.side)
+            .margin(leading: v.inset, top: v.inset)
+            .animation(duration: v.ia ?? 0, curve: "easeOut")
+            .id("avatar.image")
+    }
     if v.ring.on == true {
         StoryRing(count: v.ring.count, unseen: v.ring.unseen, active: v.ring.active, close: v.ring.close, live: v.ring.live, loading: storyLoading, size: v.side + 6)
             .transition(v.ring.appear == true ? "softGrow/0.2|fade/0.2" : "|fade/0.2")

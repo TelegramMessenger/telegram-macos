@@ -175,7 +175,8 @@ component ForumBadges(chat, active, unread) {
 component ForumRingAvatar(chat, active = false, size = 50) {
     ZStack(alignment: .topLeading) {
         marks.StoryRing(ring: rowFields.storyRing(chat), active: active, size: size).disabled(true).id("ring-" + chat.id)
-        Avatar(image: chat.avatar, size: size - 6).margin(leading: 3, top: 3).accessibility(role: "none")
+        if isAvatarLook(chat.avatar) { AvatarLook(name: chat.avatar, size: size - 6).margin(leading: 3, top: 3) }
+        else { Avatar(image: chat.avatar, size: size - 6).margin(leading: 3, top: 3).accessibility(role: "none") }
     }.frame(width: size, height: size).id("avatar-" + chat.id)
 }
 
@@ -217,6 +218,7 @@ component ForumSidebarRow(chat, active, edge = false) {
                 ZStack(alignment: .topLeading) {
                     if chat.topicIcon != "" { ZStack { ForumTopicIcon(chat: chat, active: active) }.frame(width: side, height: side) }
                     else if rowFields.storyRing(chat) != "" { ForumRingAvatar(chat: chat, active: active, size: side) }
+                    else if isAvatarLook(chat.avatar) { AvatarLook(name: chat.avatar, size: side) }
                     else { Avatar(image: chat.avatar, size: side).accessibility(role: "none") }
                     if rowFields.online(chat) && chat.topicIcon == "" { ChatListDenseOnlineDot(active: active, fill: plate, size: side) }
                 }.margin(top: ((directory ? 68 : tokens.chatRowHeight) - side) / 2)
@@ -243,6 +245,8 @@ component ForumSidebarRow(chat, active, edge = false) {
                 ForumTopicIcon(chat: chat, active: active).margin(leading: 12, top: 15)
             } else if rowFields.storyRing(chat) != "" {
                 ForumRingAvatar(chat: chat, active: active).margin(leading: 10, top: 10)
+            } else if isAvatarLook(chat.avatar) {
+                AvatarLook(name: chat.avatar, size: 50).margin(leading: 10, top: 10)
             } else {
                 Avatar(image: chat.avatar, size: 50).margin(leading: 10, top: 10).accessibility(role: "none")
             }

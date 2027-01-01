@@ -155,7 +155,6 @@ final class ShareExtensionImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool {
         name.hasPrefix(Self.peerPrefix)
-            || name.hasPrefix(Self.lookPrefix)
             || name.hasPrefix(Self.accountPrefix)
             || name == Self.topicGeneral
     }
@@ -164,36 +163,6 @@ final class ShareExtensionImages: LoomImageSource {
         if name == Self.topicGeneral {
             update(shareNamedImage("Icon_Topic_General")?.precomposed(theme.chatList.badgeMutedBackgroundColor), false)
             return nil
-        }
-        if name.hasPrefix(Self.lookPrefix) {
-            let look = name.dropFirst(Self.lookPrefix.count)
-            let icon: CGImage
-            let inset: CGFloat
-            switch look {
-            case "anonymous":
-                icon = theme.icons[.chat_hidden_author]
-                inset = 5
-            case "saved":
-                icon = theme.icons[.searchSaved]
-                inset = 15
-            case "replies":
-                icon = theme.icons[.chat_replies_avatar]
-                inset = 17
-            default:
-                return nil
-            }
-            let targetSize = size.width > 0 && size.height > 0 ? size : NSMakeSize(30, 30)
-            let type: EmptyAvatartType = .icon(
-                theme.colors.peerColors(5),
-                icon: icon,
-                iconSize: icon.backingSize.aspectFitted(NSMakeSize(max(1, targetSize.width - inset), max(1, targetSize.height - inset))),
-                cornerRadius: nil
-            )
-            let signal = Signal<(CGImage?, Bool), NoError>.single((emptyAvatarImage(targetSize, type: type, bubble: false), false)) |> deliverOnImageDisplayQueue
-            let disposable = signal.start(next: { image, animated in
-                update(image, animated)
-            })
-            return LoomImageRequest { disposable.dispose() }
         }
         if name.hasPrefix(Self.accountPrefix) {
             let recordId = String(name.dropFirst(Self.accountPrefix.count))
