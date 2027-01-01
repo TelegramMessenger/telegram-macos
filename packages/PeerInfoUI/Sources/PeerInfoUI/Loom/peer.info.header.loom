@@ -741,7 +741,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
             }.frame(width: d.w, height: d.h).scale(light.scale ?? 1)
                 .keyframes(scale: light.beats.values ?? [], duration: light.beats.duration ?? 1, curve: "linear", since: light.beats.since ?? 0).transition("none").id("peerHeader:avatar:beat")
         }
-            .onTap { if tap != "" { emit("headerAvatarTap", tap) } }
+            .cursor(tap == "" ? "arrow" : "").onTap { if tap != "" { emit("headerAvatarTap", tap) } }
             .onMenu { if d.stories == true && d.editing != true { emit("headerAvatarMenu") } }
             .accessibility(headerAvatarLabel(d), role: "button")
             .id("peerHeader:avatar")
