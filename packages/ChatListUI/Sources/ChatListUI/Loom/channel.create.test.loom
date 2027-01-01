@@ -302,3 +302,27 @@ test "an old public link reply cannot approve the next channel link" {
     advance(30000)
     expect(!element("retryUsername").exists)
 }
+
+test "a link whose release gets no answer can be released again after 30 seconds" {
+    scenario("silentRevoke")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    advance(29999)
+    expect(revoking == "500")
+    advance(1)
+    expect(revoking == "" && !revoked)
+    expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 2)
+}
+
+test "a release that succeeds after the message still frees the slot" {
+    scenario("silentRevoke")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    advance(45000)
+    expect(revoked && revoking == "")
+    expect(element("username").exists)
+    expectCall("ui.alert", count: 1)
+}

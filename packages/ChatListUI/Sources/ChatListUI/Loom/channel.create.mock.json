@@ -30,6 +30,7 @@
     },
     "usernameEmpty": {"libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": []}}}},
     "cancelled": {"height": 900, "state": {"revoking": ""}, "libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": [{"id": "502", "avatar": "peer:502", "title": "Travel Notes", "username": "travelnotes", "created": 1600000000}, {"id": "500", "avatar": "peer:500", "title": "Design Weekly", "username": "designweekly", "created": 1700000000}, {"id": "501", "avatar": "peer:501", "title": "Old Shop", "username": "oldshop", "created": 1650000000}]}}, "peers.revokePublicName": {"error": "cancelled"}}},
+    "silentRevoke": {"height": 1000, "libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": [{"id": "500", "avatar": "peer:500", "title": "Design Weekly", "username": "designweekly", "created": 1700000000}]}}, "peers.revokePublicName": {"value": true, "delayMs": 45000}}},
     "revoke": {
       "height": 900,
       "state": {"revoking": "501"},
