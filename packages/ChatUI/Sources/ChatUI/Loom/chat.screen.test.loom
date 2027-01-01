@@ -2155,13 +2155,17 @@ test "Draft expansion leaves room for the embedded send control" {
 
 test "Selected message effect tracks composer resize and waits for flight" {
     set(composerDoc: ["on": true, "w": 560, "h": 120])
-    handle("selectEffect", args: ["effect:1", false, false, true, false])
+    handle("selectEffect", args: ["effect:1", false, false, true, false, "🔥"])
     expect(effectInFlight)
     handle("effectLanded")
     expect(!effectInFlight && effectVisible)
     expect(element("chat.input.effect").frame.x == 534 && element("chat.input.effect").frame.y == 95)
     set(composerDoc: ["on": true, "w": 320, "h": 52])
     expect(element("chat.input.effect").frame.x == 294 && element("chat.input.effect").frame.y == 27)
+    handle("effectReady", args: ["effect:1", "failed"])
+    expect(element("effect-text").text == "🔥" && !element("effect-artwork").visible)
+    handle("effectReady", args: ["effect:1", "load"])
+    expect(!element("effect-text").exists && element("effect-artwork").visible)
     handle("effectInput", args: [false, true, true])
     expect(!effectVisible)
     handle("selectEffect", args: ["", true, false, false, true])
