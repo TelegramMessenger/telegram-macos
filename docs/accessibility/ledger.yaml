@@ -1049,7 +1049,7 @@ screens:
     sources: ["inputdata:SettingsUI/addProxyController"]
   settings.qr_studio:
     status: live
-    sources: ["class:QrStudioUI/QrStudioController"]
+    sources: ["class:SettingsUI/QrStudioController"]
   settings.quick_reaction:
     status: live
     sources: ["class:EntertainmentUI/SetupQuickReactionController"]

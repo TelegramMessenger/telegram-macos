@@ -1192,10 +1192,19 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomMediaCommand.decode("stickerPanel.dragMedia", [.string(String(repeating: "x", count: 1025)), true]))
 
         XCTAssertNil(LoomCardCommand.decode("app.panCard", [.double(.nan), 2, true]))
-        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send"]))
-        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["share"]))
-        XCTAssertNotNil(LoomCardCommand.decode("app.setCardLink", ["https://t.me/contact/example"]))
-        XCTAssertNil(LoomCardCommand.decode("app.setCardLink", ["url", -1]))
+        let card: [String: Value] = ["ink": "#050506", "shape": ["M0 0H12V12H0Z"], "logo": 50, "line": ["text": "DUROV", "size": 24]]
+        let cardLink: Value = "https://t.me/durov"
+        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["share", cardLink, .record(card)]))
+        XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["copy", cardLink, .record(card.merging(["line": .null]) { $1 })]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["copy", "", .record(card)]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send", cardLink, .record(card)]))
+        XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["share", .string(String(repeating: "x", count: 8193)), .record(card)]))
+        let long = Value.string(String(repeating: "0", count: 70_000))
+        for wrong: [String: Value] in [["logo": 201], ["logo": .double(.nan)], ["ink": long], ["shape": []], ["shape": [""]], ["shape": [long]],
+                                       ["shape": .list(Array(repeating: "M0 0", count: 17))],
+                                       ["line": ["text": long]], ["line": ["size": 5000]], ["line": "DUROV"]] {
+            XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["share", cardLink, .record(card.merging(wrong) { $1 })]), "\(wrong.keys)")
+        }
 
         XCTAssertNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", false]]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", "b"]]))

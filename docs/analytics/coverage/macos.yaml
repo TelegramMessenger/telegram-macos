@@ -106,7 +106,7 @@ items:
   "class:PremiumUI/PremiumLockModalController": {ignore: transient, note: "lock overlay during a purchase"}
   "class:PreviewSenderUI/PreviewSenderController": chat.media_composer
   "class:PrivateCallScreen/PeerCallScreen": [call.active, call.conference_incoming]
-  "class:QrStudioUI/QrStudioController": app.qr_studio
+  "class:SettingsUI/QrStudioController": app.qr_studio
   "class:ChatListUI/AltTabSwitcherController": macos.chat_switcher
   "class:ChatListUI/QuickSwitcherModalController": [macos.quick_switcher, macos.account_switcher]
   "class:SettingsUI/SelectColorParentController": {ignore: container, note: "hosts the settings.account.color profile and name tabs"}

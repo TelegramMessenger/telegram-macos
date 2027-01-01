@@ -24,7 +24,7 @@ import NewsUI
 import PeerInfoUI
 import PlatformServices
 import PreviewSenderUI
-import QrStudioUI
+import SettingsUI
 import SceneEffects
 import StoriesUI
 import SwiftSignalKit
