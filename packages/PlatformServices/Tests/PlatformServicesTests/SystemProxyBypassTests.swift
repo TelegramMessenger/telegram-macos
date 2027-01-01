@@ -27,34 +27,10 @@ final class SystemProxyBypassTests: XCTestCase {
         try XCTUnwrap(SystemProxyTarget(try XCTUnwrap(URL(string: url))))
     }
 
-    func testIPv4AndIPv6CIDRParsingAndPrefixMatching() {
+    func testAnIPv6HostIsBracketedOnce() {
         XCTAssertEqual(IPAddressText.bracketed("example.com"), "example.com")
         XCTAssertEqual(IPAddressText.bracketed("::1"), "[::1]")
         XCTAssertEqual(IPAddressText.bracketed("[::1]"), "[::1]")
-        XCTAssertEqual(IPAddressText.version6("::1"), IPAddressText.loopback6)
-
-        let v4 = IPAddressText.cidr("10.20.0.0/12")
-        XCTAssertEqual(v4?.0, [10, 20, 0, 0])
-        XCTAssertEqual(v4?.1, 12)
-        XCTAssertTrue(IPAddressText.matches([10, 31, 255, 255], network: [10, 16, 0, 0], prefix: 12))
-        XCTAssertFalse(IPAddressText.matches([10, 32, 0, 0], network: [10, 16, 0, 0], prefix: 12))
-        XCTAssertTrue(IPAddressText.matches([1, 2, 3, 4], network: [0, 0, 0, 0], prefix: 0))
-        XCTAssertTrue(IPAddressText.matches([10, 0, 0, 1], network: [10, 0, 0, 1], prefix: 32))
-        XCTAssertFalse(IPAddressText.matches([10, 0, 0, 2], network: [10, 0, 0, 1], prefix: 32))
-
-        let v6 = IPAddressText.cidr("2001:db8::/35")
-        XCTAssertEqual(v6?.1, 35)
-        XCTAssertTrue(IPAddressText.matches(IPAddressText.version6("2001:db8:1fff::1")!, network: v6!.0, prefix: 35))
-        XCTAssertFalse(IPAddressText.matches(IPAddressText.version6("2001:db8:2000::1")!, network: v6!.0, prefix: 35))
-        XCTAssertTrue(IPAddressText.matches(IPAddressText.loopback6, network: IPAddressText.loopback6, prefix: 128))
-        XCTAssertTrue(IPAddressText.matches(IPAddressText.loopback6, network: Array(repeating: 0, count: 16), prefix: 0))
-        XCTAssertFalse(IPAddressText.matches([10, 0, 0, 1], network: IPAddressText.loopback6, prefix: 8))
-        XCTAssertFalse(IPAddressText.matches([10, 0, 0, 1], network: [10, 0, 0, 1], prefix: -1))
-        XCTAssertFalse(IPAddressText.matches([10, 0, 0, 1], network: [10, 0, 0, 1], prefix: 33))
-
-        for bad in ["10.0.0.0", "10.0.0.0/", "10.0.0.0/33", "10.0.0.0/-1", "10.0.0.0/+8", "10.0.0.0/8/1", "010.0.0.0/8", "fd00::/129", "fd00::/abc"] {
-            XCTAssertNil(IPAddressText.cidr(bad), bad)
-        }
     }
 
     func testUserInfoStrippingAndTargetURI() throws {

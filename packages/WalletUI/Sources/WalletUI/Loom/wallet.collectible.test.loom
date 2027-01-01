@@ -453,3 +453,12 @@ test "the price of a username keeps its thousands and the name of its currency" 
     set(data: ["cryptoAmount": "5000000000", "fiatAmount": "123456", "currency": "BRL"])
     expect(contains(last(collectibleUsernameRows(data)).value, "R$ 1.234,56"))
 }
+
+test "right to left, Left opens the next gift, which is on the left in the wallet" {
+    scenario("rtl")
+    set(data: ["ready": true, "kind": nil, "walletAddress": "", "count": 3, "index": 1])
+    handle("key", args: ["left"])
+    expectCall("payments.selectCollectible", args: [2], count: 1)
+    handle("key", args: ["right"])
+    expectCall("payments.selectCollectible", args: [0], count: 1)
+}

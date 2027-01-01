@@ -686,10 +686,10 @@ screens:
     sources: ["class:PeerMediaUI/PeerMediaPhotosController"]
   peer_info.media.polls:
     status: live
-    sources: ["inputdata:PeerMediaUI/PeerMediaPollsController"]
+    sources: ["class:ChatUI/ChatController"]
   peer_info.media.saved:
     status: live
-    sources: ["inputdata:PeerMediaUI/PeerMediaSavedMessagesController"]
+    sources: ["class:ChatUI/ChatController"]
   peer_info.media.saved_chats:
     status: live
     sources: ["inputdata:ChatListUI/SavedPeersController"]
@@ -1049,7 +1049,7 @@ screens:
     sources: ["inputdata:SettingsUI/addProxyController"]
   settings.qr_studio:
     status: live
-    sources: ["class:QrStudioUI/QrStudioController"]
+    sources: ["class:SettingsUI/QrStudioController"]
   settings.quick_reaction:
     status: live
     sources: ["class:EntertainmentUI/SetupQuickReactionController"]

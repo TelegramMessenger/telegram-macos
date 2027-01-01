@@ -584,7 +584,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? { didSet { application?.platformView?.hostedLayers = layers } }
     var aboveNativesInScrolls = false
-    public var scrollElasticity: LoomScrollElasticity = .automatic { didSet { application?.platformView?.scrollElasticity = scrollElasticity } }
+    public var scrollElasticity: LoomScrollElasticity = .automatic {
+        didSet {
+            application?.platformView?.scrollElasticity = scrollElasticity
+            embeddedScrollView?.scrollElasticity = scrollElasticity
+        }
+    }
     private let source: LoomScreenSource
     private var overrideSubscription: LoomOverrideWatcher.Subscription?
     #if DEBUG
@@ -867,11 +872,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return slots
     }
     static let pagesOnLoomView: Set<String> = [
-        "audio.playerbar", "call.peer",
+        "call.peer",
         "chat.screen",
         "entertainment.emojies",
         "entertainment.stickers", "gallery.caption", "gallery.video",
-        "peermedia.polls", "peermedia.savedmessages",
         "stories.viewer.chrome", "stories.viewers",
         "calls.groupcall", "peer.info.page",
         "chat.history.list.drawn",
@@ -1139,8 +1143,20 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         return CGFloat(height)
     }
     var contentTopInset: CGFloat { isModalScreen ? modalTopInset : boxHeaderHeight ?? (modal == nil && barHeight > 0 ? ContainerLayout.metric("top") : 0) }
+    public weak var embeddedScrollView: LoomView? {
+        didSet {
+            embeddedScrollView?.passScroll { [weak self] in self?.pageExternalScroll?($0) }
+            embeddedScrollView?.scrollElasticity = scrollElasticity
+            if embeddedScrollView != nil { applyInsets() }
+        }
+    }
+    private var scrollingPage: (any LoomPageView)? { embeddedScrollView ?? platformView }
     private func applyInsets() {
-        platformView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
+        if embeddedScrollView != nil {
+            navigationSession?.pageLayout(bounds, previous: nil, inset: contentTopInset, curve: nil)
+        } else {
+            platformView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
+        }
         if embeddedInsets == nil { layoutSearchBand() }
     }
     private var embeddedInsets: NSEdgeInsets?
@@ -1175,7 +1191,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var nextPageScrollObserver = 0
     public func observePageScroll(_ observer: @escaping () -> Void) -> (() -> Void)? {
         guard platformView != nil else { return nil }
-        if nextPageScrollObserver == 0, let view = loomView {
+        if nextPageScrollObserver == 0, let view = embeddedScrollView ?? loomView {
             view.addScrollObserver { [weak self, weak view] element in
                 if let self, !self.pageScrollObservers.isEmpty, element === view?.firstScroll() { self.notifyPageScrolled() }
             }
@@ -1371,26 +1387,29 @@ extension LoomPageView {
 }
 
 extension LoomScreenController {
-    public var pageOffset: NSPoint { platformView?.pageScroll.map { NSPoint(x: 0, y: $0.scrollOffset.y - $0.contentInsetTop) } ?? .zero }
+    public var pageOffset: NSPoint { scrollingPage?.pageScroll.map { NSPoint(x: 0, y: $0.scrollOffset.y - $0.contentInsetTop) } ?? .zero }
     public var pageInsets: NSEdgeInsets {
-        get { platformView?.pageScroll.map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets(top: contentTopInset, left: 0, bottom: isModalScreen ? modalBottomInset : bottomInset, right: 0) }
+        get {
+            if embeddedScrollView != nil, let embeddedInsets { return embeddedInsets }
+            return platformView?.pageScroll.map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets(top: contentTopInset, left: 0, bottom: isModalScreen ? modalBottomInset : bottomInset, right: 0)
+        }
         set {
             embeddedInsets = newValue
             applyInsets()
-            platformView?.updateNow()
+            scrollingPage?.updateNow()
         }
     }
     public func pageScrollWheel(with event: PlatformInputEvent) {
         guard !pageWheeling else { return }
         pageWheeling = true
-        if let view = loomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) } else { platformView?.deliver(event) }
+        if let view = embeddedScrollView ?? loomView, let scroll = view.firstScroll() { view.scroll(event, in: scroll) } else { scrollingPage?.deliver(event) }
         pageWheeling = false
     }
     public func pageScroll(toY y: CGFloat) {
-        if let page = platformView, let scroll = page.pageScroll { page.scrollPage(to: y + scroll.contentInsetTop, animated: false) }
+        if let page = scrollingPage, let scroll = page.pageScroll { page.scrollPage(to: y + scroll.contentInsetTop, animated: false) }
     }
     public func pageScrollToTop(animated: Bool, completion: @escaping (Bool) -> Void) {
-        guard let page = platformView, let scroll = page.pageScroll, scroll.scrollOffset.y != 0 else { return completion(true) }
+        guard let page = scrollingPage, let scroll = page.pageScroll, scroll.scrollOffset.y != 0 else { return completion(true) }
         page.scrollPage(to: 0, animated: animated)
         if animated { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { completion(true) } } else { completion(true) }
     }

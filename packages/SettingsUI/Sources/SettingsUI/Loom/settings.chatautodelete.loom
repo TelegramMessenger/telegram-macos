@@ -93,8 +93,13 @@ on confirmed(forEveryone) {
     if canClear() && pendingTimeout == nil && !clearing {
         clearing = true
         try {
-            await chats.clearHistory(peerId, forEveryone ?? false)
-            ui.done()
+            let reply = await race(chats.clearHistory(peerId, forEveryone ?? false), time.sleep(saveReplyTimeout))
+            if reply == true {
+                clearing = false
+                ui.info(refusal("timeout"))
+            } else {
+                ui.done()
+            }
         } catch err {
             clearing = false
             if err != "cancelled" && err != "denied" { ui.info(l10n("UnknownError")) }

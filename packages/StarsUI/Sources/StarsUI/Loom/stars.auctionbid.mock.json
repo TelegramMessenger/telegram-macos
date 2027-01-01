@@ -43,6 +43,18 @@
         "gifts.acquired": {"value": []}
       }
     },
+    "acquired-silent": {
+      "libraries": {
+        "gifts.bidding": {
+          "value": {
+            "giftId": 42, "ready": true, "finished": false, "round": 1, "rounds": 4, "dropSize": 3,
+            "balance": 4000, "minimum": 700, "myMinimum": 700, "myBid": 0, "bidDate": 1,
+            "acquired": 2, "giftTitle": "Auction Gift", "top": []
+          }
+        },
+        "gifts.acquired": {"value": [], "delayMs": 45000}
+      }
+    },
     "acquired-pending": {
       "libraries": {
         "gifts.bidding": {

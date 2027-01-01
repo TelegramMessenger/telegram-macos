@@ -9,6 +9,37 @@ import HiddenChats
 import TelegramMedia
 import InputDataUI
 extension ChatController {
+    func showLatestProfileHistory() {
+        showHistory(.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper), tag: chatInteraction.isPeerSavedMessages ? nil : .tag(.polls))
+    }
+
+    func searchProfile(_ query: String) {
+        guard chatInteraction.isPeerSavedMessages else { return }
+        if query != profileResults.query {
+            profileResetScroll = true
+            cancel(.profileSearch)
+            profilePollRefreshes = query.isEmpty ? nil : DisposableDict()
+            run(.profilePollRefreshes, profilePollRefreshes)
+            profileCursor = nil
+            profilePollEdits.removeAll()
+            profileResults = .init(query, [])
+            profileResults.isLoading = !query.isEmpty
+            showLatestProfileHistory()
+            searchState.set(profileResults)
+        } else if profileCursor == nil { return }
+        guard !query.isEmpty else { return }
+        let location = SearchMessagesLocation.peer(peerId: context.peerId, fromId: nil, tags: nil, reactions: nil, threadId: chatLocation.threadId, minDate: nil, maxDate: nil)
+        let request = context.engine.messages.searchMessages(location: location, query: query, state: profileCursor)
+        profileCursor = nil
+        run(.profileSearch, (request |> delay(0.2, queue: .concurrentBackgroundQueue()) |> deliverOnMainQueue).start(next: { [weak self] result, cursor in
+            guard let self, profileResults.query == query else { return }
+            profileCursor = result.completed ? nil : cursor
+            let messages = result.messages
+            profileResults = .init(query, profilePollEdits.isEmpty ? messages : messages.map { $0.applyingProfilePolls(self.profilePollEdits) })
+            searchState.set(profileResults)
+        }))
+    }
+
     private func jump(to timestamp: Int32) {
         cancelMessageFocus()
         let history = genericView.history, inset = history.contentInsets.top + 40, rows = loadedMessages

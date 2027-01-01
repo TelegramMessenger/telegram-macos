@@ -73,9 +73,7 @@ private struct HEIFStrip {
 
 extension [UInt8] {
     fileprivate mutating func append(numbers: [Int]) {
-        for number in numbers {
-            Swift.withUnsafeBytes(of: Int64(number).littleEndian) { append(contentsOf: $0) }
-        }
+        for number in numbers { append(littleEndian: Int64(number)) }
     }
 }
 

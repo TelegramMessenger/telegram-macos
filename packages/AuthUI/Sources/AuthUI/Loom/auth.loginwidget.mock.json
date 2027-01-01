@@ -196,6 +196,54 @@
         }
       }
     },
+    "slowAnswer": {
+      "state": {
+        "prompt": {
+          "avatar": "",
+          "bot": "Example Bot",
+          "domain": "example.com",
+          "codes": [],
+          "codeFirst": false,
+          "phone": false,
+          "write": true,
+          "client": {
+            "isApp": false,
+            "appName": null,
+            "platform": "macOS",
+            "browser": "Safari 18",
+            "ip": "192.0.2.1",
+            "region": "Dubai, UAE"
+          }
+        },
+        "accounts": {
+          "items": [
+            {
+              "id": "1",
+              "avatar": "",
+              "name": "Ann"
+            },
+            {
+              "id": "2",
+              "avatar": "",
+              "name": "Bob"
+            }
+          ]
+        },
+        "accountId": "1",
+        "emoji": {},
+        "urlAuth": true
+      },
+      "libraries": {
+        "loginWidget.accept": {
+          "value": {"status": "accepted", "url": null},
+          "delayMs": 45000
+        },
+        "loginWidget.refresh": {
+          "value": {"avatar": "", "bot": "Example Bot", "domain": "example.com", "codes": [], "codeFirst": false, "phone": false, "write": true, "client": {"isApp": false, "appName": null, "platform": "macOS", "browser": "Safari 18", "ip": "192.0.2.1", "region": "Dubai, UAE"}},
+          "delayMs": 45000
+        }
+      }
+    },
     "noAnswer": {
       "state": {
         "prompt": {

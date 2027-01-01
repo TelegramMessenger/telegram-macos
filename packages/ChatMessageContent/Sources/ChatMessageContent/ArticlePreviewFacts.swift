@@ -37,15 +37,6 @@ struct ArticleEmojiInk {
         "articleEmoji:\(owner)/\(index)/\(emoji.fileId)/\(color.argb)/\(rect.width)/\(rect.height)"
     }
 
-    static func text(_ item: InstantPageTextItem, theme: InstantPageTheme) -> [ArticleEmojiInk] {
-        item.lines.flatMap { line -> [ArticleEmojiInk] in
-            let x = item.alignedLineFrame(line).minX
-            return line.emojiItems.map {
-                ArticleEmojiInk(rect: $0.frame.offsetBy(dx: x, dy: 0), emoji: $0.emoji, color: $0.emoji.color ?? $0.textColor ?? theme.textCategories.paragraph.color)
-            }
-        }
-    }
-
     static func button(_ attachment: InstantPageInlineButtonAttachment, frame: CGRect, inline: Bool, theme: InstantPageTheme) -> [ArticleEmojiInk] {
         guard !attachment.labelEmojiItems.isEmpty else { return [] }
         let color = instantPageButtonColors(attachment, theme: theme, isInline: inline, isDisabled: false).label
@@ -84,12 +75,6 @@ extension InstantPageTextLine {
         let continues = NSMaxRange(link) == end && end < string.length && string.span(at: end)?.url != nil
         return ArticleTextGeometry.linkSpan(link, in: line, start: range.location, width: frame.width, text: string.string as NSString,
                                             continues: continues, isRightToLeft: isRTL)
-    }
-
-    func links(in text: InstantPageText) -> [(range: NSRange, item: InstantPageUrlItem)] {
-        var found: [(range: NSRange, item: InstantPageUrlItem)] = []
-        text.links(in: range) { item, range in found.append((range, item)) }
-        return found
     }
 }
 
@@ -176,8 +161,6 @@ extension InstantPageV2Layout {
                     fields = ["kind": "check", "checked": .bool(checked), "fill": colors.background.articleColor,
                               "ink": colors.foreground.articleColor, "border": colors.border.articleColor]
                 }
-            case let .blockQuoteBar(b):
-                fields = ["kind": "bar", "ink": b.color.articleColor, "radius": .double(b.cornerRadius)]
             case let .blockQuoteDecoration(b):
                 fields = ["kind": "quote", "ink": b.color.articleColor, "bar": .double(b.barWidth), "rtl": .bool(b.rtl),
                           "icon": .bool(b.drawsIcon), "radius": .double(b.backgroundCornerRadius), "index": b.disclosure.map { .int($0.index) } ?? .null,
@@ -185,7 +168,6 @@ extension InstantPageV2Layout {
             case let .shape(b):
                 switch b.kind {
                 case let .roundedRect(radius): fields = ["kind": "rect", "ink": b.color.articleColor, "radius": .double(radius)]
-                case .line: fields = ["kind": "line", "ink": b.color.articleColor]
                 }
             case let .pullQuoteMark(b):
                 fields = ["kind": "mark", "ink": b.color.articleColor, "open": .bool(b.kind == .open)]

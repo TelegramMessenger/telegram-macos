@@ -15,27 +15,27 @@ public struct EmojiPanel: Codable, Equatable {
         input.reserveCapacity(12 * ordering.categories.reduce(ordering.excluded.count) { $0 + $1.count } + 24 * inventory.sequences.count)
         for row in ordering.categories + [ordering.excluded] {
             input.append(littleEndian: UInt32(clamping: row.count))
-            for value in row { EmojiFontInventory.appendText(value, to: &input) }
+            for value in row { input.append(counted: value.utf8) }
         }
         input.append(littleEndian: UInt32(clamping: inventory.sequences.count))
         for (key, value) in inventory.sequences {
-            EmojiFontInventory.appendText(key, to: &input)
-            EmojiFontInventory.appendText(value, to: &input)
+            input.append(counted: key.utf8)
+            input.append(counted: value.utf8)
         }
         guard let bytes = telegram_emoji_panel(0, input, input.count).bytes else { return empty }
-        var reply = EmojiReply(bytes: bytes)
+        var reply = TelegramRustReader(bytes)
         var categories = [[String]]()
         for _ in EmojiCategory.allCases {
-            guard let count = reply.word(), count <= reply.remaining / 4 else { return empty }
+            guard let count = reply.count(), count <= (bytes.count - reply.offset) / 4 else { return empty }
             var row = [String]()
             row.reserveCapacity(count)
             for _ in 0 ..< count {
-                guard let value = reply.text() else { return empty }
+                guard let value = reply.string() else { return empty }
                 row.append(value)
             }
             categories.append(row)
         }
-        return reply.remaining == 0 ? EmojiPanel(categories: categories) : empty
+        return reply.offset == bytes.count ? EmojiPanel(categories: categories) : empty
     }
 
     static func isPanelCandidate(_ value: String) -> Bool {

@@ -240,15 +240,6 @@ public struct TelegramEventLimits: Equatable {
         self.coalesceWindow = coalesceWindow
         self.maxPayloadBytes = maxPayloadBytes
     }
-
-    public static let appDefault = TelegramEventLimits(
-        maxActiveStreams: 12,
-        maxEventsPerMinute: 600,
-        burst: 24,
-        eventsPerSecond: 20,
-        coalesceWindow: 0.1,
-        maxPayloadBytes: 256 * 1024
-    )
 }
 
 public enum TelegramEventRecords {

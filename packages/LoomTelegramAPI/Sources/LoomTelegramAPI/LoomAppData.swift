@@ -318,12 +318,6 @@ public enum LoomAppData {
         return link
     }
 
-    public static func pollOptions(_ value: Value) -> [Data]? {
-        guard let values = value.asList else { return nil }
-        let options = values.compactMap { $0.asString.flatMap { Data(base64Encoded: $0) } }
-        return options.count == values.count ? options : nil
-    }
-
     static func text(_ value: Value, limit: Int) -> String? {
         switch value {
         case .null: return ""

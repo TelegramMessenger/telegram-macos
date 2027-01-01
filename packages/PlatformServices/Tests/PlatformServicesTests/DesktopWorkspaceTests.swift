@@ -120,31 +120,6 @@ final class DesktopWorkspaceTests: XCTestCase {
         XCTAssertEqual(refusals, 1)
     }
 
-    func testGroupFileViewerItemsPreservesOrderAndRespectsKeyFunction() throws {
-        let urls = [
-            URL(fileURLWithPath: "/docs/a.txt"),
-            URL(fileURLWithPath: "/DOCS/b.txt"),
-            URL(fileURLWithPath: "/docs/A.txt"),
-            URL(fileURLWithPath: "/media/p.png"),
-            URL(fileURLWithPath: "/skip/x.txt"),
-            try XCTUnwrap(URL(string: "file:///nfd/%C3%A9.txt")),
-            try XCTUnwrap(URL(string: "file:///nfd/e%CC%81.txt")),
-        ]
-        let grouped = DesktopWorkspace.groupFileViewerItems(
-            urls,
-            item: { $0.path.hasPrefix("/skip") ? nil : $0.path },
-            folder: { path in
-                let parent = URL(fileURLWithPath: path).deletingLastPathComponent().path
-                return parent.isEmpty ? nil : parent
-            },
-            key: { Array($0.lowercased().utf16) }
-        )
-        XCTAssertEqual(grouped.map(\.folder), ["/docs", "/media", "/nfd"])
-        XCTAssertEqual(grouped[0].items, ["/docs/a.txt", "/DOCS/b.txt"])
-        XCTAssertEqual(grouped[1].items, ["/media/p.png"])
-        XCTAssertEqual(grouped[2].items.map { Array($0.utf16) }, ["/nfd/\u{e9}.txt", "/nfd/e\u{301}.txt"].map { Array($0.utf16) })
-    }
-
     func testDefaultOverridesDelegateToBaseWorkspace() throws {
         let workspace = DesktopWorkspace(base: base)
         let file = URL(fileURLWithPath: "/tmp/item.txt")

@@ -152,3 +152,17 @@ test "the auto-delete timer recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "a history clearing that gets no answer can be asked again after 30 seconds" {
+    scenario("clearNoAnswer")
+    tap("clear")
+    expectCall("chats.clearHistory", count: 1)
+    advance(29999)
+    expect(clearing)
+    advance(1)
+    expect(!clearing)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    tap("clear")
+    expectCall("chats.clearHistory", count: 2)
+}

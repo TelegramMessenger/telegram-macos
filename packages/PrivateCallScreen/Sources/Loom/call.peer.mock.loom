@@ -175,3 +175,9 @@ scenario "camera-denied" {
         ["value": ["button": "third", "ok": false, "checked": false]]
     ]])
 }
+
+scenario "rtl" {
+    width(720)
+    height(560)
+    direction("rtl")
+}

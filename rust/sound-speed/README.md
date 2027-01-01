@@ -11,13 +11,15 @@ This crate ported the PCM processor from Windows for step 1 of [#4627](https://g
 
 ## Tests
 
-`tests/swift.txt` holds what the removed Swift processor of Windows answered for a set of scripts. Going back to unity, Swift jumped in the wave. The answers of the 67 scripts in which that differs are from this crate. `tests/swift.rs` checks the crate against it, and `tests/rules.rs` checks pitch, gain, playback rate and streaming.
+`tests/swift.txt` holds what the removed Swift processor of Windows answered for a set of scripts. The crate supplies the corrected answers for two cases: the jump when going back to unity (67 scripts), and the loss of pitch when opposite stereo channels cancel in the search (58 scripts changed after the first correction). `tests/swift.rs` checks the crate against it, and `tests/rules.rs` checks pitch, gain, playback rate and streaming.
 
 ```sh
 cargo test --locked -p telegram-sound-speed
 ```
 
 ## Signal processing
+
+When opposite channels nearly cancel, the stereo average can contain mostly rounding or codec noise. If its energy in the sampled tail is more than 30 dB below the left channel, the search compares left samples instead. It stays there until the average reaches one eighth of the left channel's RMS level (about 18 dB below it), so small changes in the noise do not switch the search back and forth. A new stretch starts with the 30 dB threshold. Both channels still use the same offset and crossfade.
 
 Candidates are compared in groups while the additions for each candidate keep Swift's order. When the correlation stride is four, the coarse energy can use sums of squared samples in `f64`. If two candidates could change order after Swift's `f32` rounding, the coarse pass recomputes energies and scores in Swift's order. The fine search always uses that order, including its tie behavior.
 

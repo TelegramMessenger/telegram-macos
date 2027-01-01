@@ -18,6 +18,7 @@ extension ChatController: ChatHistoryHost {
         let history = genericView.history, rows = history.visibleRows()
         let messages = history.list[rows.lowerBound ..< rows.upperBound].compactMap { $0 as? ChatHistoryMessageRow }
         let visible = messages.flatMap(\.messages).filter { $0.adAttribute == nil }.map(\.index).sorted()
+        if chatInteraction.isProfileTab { return .init(visible: visible) }
         return .init(visible: visible, showsOldestRow: rows.max >= history.count, showsNewestRow: rows.location == 0, followsNewest: history.followsLiveEdge)
     }
 
@@ -61,8 +62,22 @@ extension ChatController: ChatHistoryHost {
         }
     }
 
+    func pageProfile(_ direction: ScrollDirection, visible: NSRange) {
+        guard visible.length > 0, !profileResetScroll, direction != .none || visible.location == 0 else { return }
+        let edge: ChatHistoryMachine.Edge = direction == .bottom ? .newer : .older
+        if profileResults.query.isEmpty {
+            loader?.send(.scrolled(historyPlace, toward: edge))
+        } else if edge == .older, profileCursor != nil {
+            searchProfile(profileResults.query)
+        }
+    }
+
     func installScrollHandling() {
         let history = genericView.history
+        if chatInteraction.isProfileTab {
+            history.setScrollHandler(ignoreRestoredScroll: true) { [weak self] scroll in self?.pageProfile(scroll.direction, visible: scroll.visibleRows) }
+            return
+        }
         genericView.loomHistoryList.motionChanged = { [weak self] moving in
             guard let self else { return }
             loader?.scrolling = moving

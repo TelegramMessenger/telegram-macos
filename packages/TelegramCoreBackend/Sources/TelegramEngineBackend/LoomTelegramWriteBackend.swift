@@ -192,7 +192,6 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
                 if operation == .reply, let reply { extra["replyToMessageId"] = .string(reply.string) }
                 sent(ids, to: peer, extra: extra)
             })
-        case .forward: fail(.confirmationUnavailable)
         case .react:
             guard let id = arguments.messageId(0), let raw = arguments.string(1),
                   let reaction = parseReactionKey(raw), let reactionUpdate = Self.unpaidReactionUpdate(reaction) else { return fail(.invalidArguments) }

@@ -691,7 +691,7 @@ class SubmoduleTests(unittest.TestCase):
                      (args, True, ["bridge"]),
                      ([*args[:3], "ContentDigestTests", "TextDetectionTests"], False, ["bridge", "ContentDigestTests", "TextDetectionTests"]),
                      ([*args[:3], "TextDetectionTests"], True, ["bridge"]),
-                     ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
+                     ([*args[:3], "PickerLifecycleTests"], False, ["PickerLifecycleTests"]),
                      ([*args[:3], "LoomUIPortableTests"], False, ["bridge", "LoomUIPortableTests"])]
             for name in ("ContentDigestTests", "WalletBackupEnvelopesTests", "CallRulesTests", "LoomDeveloperBridgeTests"):
                 cases.append(([*args[:3], name], False, ["bridge", name]))
