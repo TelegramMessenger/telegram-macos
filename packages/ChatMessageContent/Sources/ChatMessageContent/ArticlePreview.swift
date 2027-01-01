@@ -117,10 +117,9 @@ public final class ArticlePreview {
     private let registry = LoomHostText(keepsTextForRegistration: true)
     private var current: (layout: InstantPageV2Layout, theme: InstantPageTheme)?
     private var emoji: [String: EmojiFrameRegistration] = [:]
-    private var texts: [String: InstantPageTextItem] = [:]
     private var links: [String: InstantPageUrlItem] = [:]
     private var buttons: [String: InstantPageInlineButtonAttachment] = [:]
-    private var paragraphs: [String: (selection: [CGRect], concealed: Bool, value: Value)] = [:]
+    private var paragraphs: [String: (text: InstantPageTextItem, concealed: Bool, value: Value)] = [:]
     private(set) var bodies: [Int: ArticlePreview] = [:]
     private var pressEvent: PlatformInputEvent?
     private var forwards = false
@@ -170,7 +169,6 @@ public final class ArticlePreview {
         current = (layout, theme)
         for scope in ["article-paragraph", "article-thinking", "article-inline", "article-band", "article-button"] { registry.removeScope(scope) }
         paragraphs.removeAll(keepingCapacity: true)
-        texts.removeAll(keepingCapacity: true)
         links.removeAll(keepingCapacity: true)
         emoji.removeAll(keepingCapacity: true)
         formulas.removeAll()
@@ -184,13 +182,13 @@ public final class ArticlePreview {
         screen.handle("layoutTables", [.list(facts.tables)])
         publishButtons(layout, theme: theme)
         refreshText()
+        publishSelection()
         publishHosted(layout, theme: theme)
     }
 
     private func set(_ name: String, _ value: Value) { screen.set(name, value) }
     private func isTrue(_ name: String) -> Bool { screen.slotValue(name)?.isTruthy == true }
     private var concealsSpoilers: Bool { !isTrue("revealed") }
-    private var selectionInk: LoomColor { theme.colors.selectText.cgColor }
 
     private func publishScale(_ window: PlatformWindow?) {
         set("scale", .double(Double(window?.backingScaleFactor ?? System.backingScale)))
@@ -291,21 +289,28 @@ private extension ArticlePreview {
     }
 
     func select(_ id: String, line: Int, x: CGFloat, byWord: Bool) -> Bool {
-        guard let text = texts[id], text.lines.indices.contains(line), let range = text.selectionRange(line: text.lines[line], x: x, byWord: byWord) else { return false }
+        guard let text = paragraphs[id]?.text, text.lines.indices.contains(line), let range = text.selectionRange(line: text.lines[line], x: x, byWord: byWord) else { return false }
         ChatMessageContentHooks.clearChatTextSelection()
         text.select(range)
-        screen.handle("selectionChanged", [.bool(true)])
-        refreshText()
+        publishSelection()
         return true
     }
 
-    func clearSelection() {
-        current?.layout.forEachVisibleText { $0.lines.forEach { $0.selectRect = .zero } }
-        for body in bodies.values {
-            body.screen.handle("selectionChanged", [.bool(false)])
-            body.clearSelection()
+    func publishSelection() {
+        let selection = paragraphs.compactMapValues { paragraph -> Value? in
+            let rects = paragraph.text.lines.compactMap { $0.selectRect.isEmpty ? nil : $0.selectRect.articleFrame() }
+            return rects.isEmpty ? nil : .list(rects)
         }
-        refreshText()
+        set("selectionInk", theme.colors.selectText.articleColor)
+        set("selections", .record(selection))
+    }
+
+    func clearSelection() {
+        for paragraph in paragraphs.values {
+            for line in paragraph.text.lines { line.selectRect = .zero }
+        }
+        for body in bodies.values { body.clearSelection() }
+        set("selections", .record(LoomRecord()))
     }
 
     func refreshHighlights(keys: Set<InstantPageCodeHighlightKey>? = nil) {
@@ -463,23 +468,29 @@ private extension ArticlePreview {
     }
 
     func paragraph(_ item: InstantPageTextItem, id: String, kind: String, at origin: CGPoint, theme: InstantPageTheme, code: Bool) -> Value {
-        let selection = item.lines.compactMap { $0.selectRect.isEmpty ? nil : $0.selectRect }
         let concealed = concealsSpoilers && item.lines.contains { !$0.spoilerItems.isEmpty }
-        if let saved = paragraphs[id], saved.selection == selection, saved.concealed == concealed, !(code && item.codeHighlight != nil) { return saved.value }
+        if let saved = paragraphs[id], saved.concealed == concealed, !(code && item.codeHighlight != nil) { return saved.value }
         if paragraphs.removeValue(forKey: id) != nil { registry.unregister(id) }
-        texts[id] = item
 
         let frames = item.lines.map(item.alignedLineFrame)
         var lines: [Value] = [], marks: [Value] = [], images: [Value] = [], pills: [Value] = []
         var spoilers: [(range: NSRange, rect: CGRect)] = []
+        var emojiItems: [ArticleEmojiInk] = []
         var strikes: [[(rect: CGRect, color: LoomColor)]] = []
         for (index, (line, frame)) in zip(item.lines, frames).enumerated() {
-            let runs = line.links(in: item.text).enumerated().map { position, link -> Value in
-                let key = "\(id)/link.\(index).\(position)"
-                let span = line.pointerSpan(link.range, in: item.text)
-                links[key] = link.item
-                return .record(["id": .string(key), "x": .double(span.x), "w": .double(span.width), "url": .string(link.item.url),
-                                "decoded": destination(link.item.url), "address": .bool(link.item.tonAddress != nil), "shown": .string((item.text.string as NSString).substring(with: link.range))])
+            var runs: [Value] = []
+            item.text.links(in: line.range) { link, range in
+                let key = "\(id)/link.\(index).\(runs.count)"
+                let span = line.pointerSpan(range, in: item.text)
+                links[key] = link
+                runs.append(.record([
+                    "id": .string(key), "x": .double(span.x), "w": .double(span.width), "url": .string(link.url),
+                    "decoded": destination(link.url), "address": .bool(link.tonAddress != nil),
+                    "shown": .string((item.text.string as NSString).substring(with: range))
+                ]))
+            }
+            emojiItems += line.emojiItems.map {
+                ArticleEmojiInk(rect: $0.frame.offsetBy(dx: frame.minX, dy: 0), emoji: $0.emoji, color: $0.emoji.color ?? $0.textColor ?? theme.textCategories.paragraph.color)
             }
             lines.append(frame.articleFrame(["index": .int(index), "links": .list(runs)]))
             marks += line.markedItems.filter { $0.color.alphaComponent > 0 }.map { $0.frame.offsetBy(dx: frame.minX, dy: 0).articleFrame(["color": $0.color.articleColor]) }
@@ -502,14 +513,12 @@ private extension ArticlePreview {
         )
         let value = CGRect(origin: origin, size: item.frame.size).articleFrame([
             "id": .string(id), "kind": .string(kind), "concealed": .bool(concealed),
-            "spans": spans(id, item.text.string, host.map {
-                selection.isEmpty ? $0 : $0.withHighlight(selection, color: selectionInk)
-            }, concealed: concealed),
+            "spans": spans(id, item.text.string, host, concealed: concealed),
             "lines": .list(lines), "marks": .list(marks), "formulas": .list(images), "buttons": .list(pills),
             "spoilers": .list(spoilers.map { $0.rect.offsetBy(dx: shift.x, dy: shift.y).articleFrame() }),
-            "emoji": emojiFacts(ArticleEmojiInk.text(item, theme: theme), owner: id, shift: shift)
+            "emoji": emojiFacts(emojiItems, owner: id, shift: shift)
         ])
-        paragraphs[id] = (selection, concealed, value)
+        paragraphs[id] = (item, concealed, value)
         return value
     }
 

@@ -57,6 +57,29 @@ final class ArticlePreviewTests: ArticleTestCase {
         XCTAssertEqual(try thumb().minX, track.minX, accuracy: 0.5)
     }
 
+    func testWordAndParagraphSelectionInTableCell() throws {
+        let cell = InstantPageTableCell(text: .plain("First second"), header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
+        let layout = layout([.table(title: .empty, rows: [.init(cells: [cell])], bordered: true, striped: false, compact: false)])
+        guard case let .table(table)? = layout.items.first,
+              let cell = table.cells.first,
+              case let .text(text)? = cell.subLayout?.items.first else { return XCTFail("Missing selection text") }
+        let line = try XCTUnwrap(text.textItem.lines.first)
+        let frame = text.textItem.alignedLineFrame(line)
+        let point = CGPoint(x: table.frame.minX + cell.frame.minX + text.frame.minX + frame.minX + 8,
+                            y: table.frame.minY + cell.frame.minY + text.frame.minY + frame.midY)
+        let view = try host(layout).view
+        func drawn() -> CGRect? { view.view.pageRect(id: "article-paragraph/0/selection.0") }
+        try press(view, at: point, clicks: 2)
+        let word = try XCTUnwrap(drawn())
+        XCTAssertEqual(word.size, line.selectRect.size)
+        XCTAssertTrue(word.contains(point))
+        try press(view, at: point, clicks: 3)
+        XCTAssertGreaterThan(try XCTUnwrap(drawn()).width, word.width)
+        try press(view, at: point)
+        XCTAssertNil(drawn())
+        XCTAssertEqual(line.selectRect, .zero)
+    }
+
     func testSlideshowUsesLoomSelectionAndCentersDots() throws {
         let slides = try XCTUnwrap(ArticleSlides(frame: CGRect(x: 0, y: 0, width: 320, height: 180))), slider = slides.view
         XCTAssertFalse(slider.horizontalScrollClaim?(.zero) == true)
