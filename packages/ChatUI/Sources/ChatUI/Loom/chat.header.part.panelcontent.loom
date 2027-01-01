@@ -16,7 +16,7 @@ func pinnedButtonLayout(f) {
     let buttonWidth = hasButton ? min(wanted, max(40, f.width - 40 - pinnedPreviewLeast)) : 0
     return [
         "title": hasButton ? pinnedButtonTitle(f) : nil,
-        "buttonWidth": buttonWidth, "buttonHeight": hasButton ? (pill > 0 ? pill : size[1] + 8) : 0,
+        "buttonWidth": buttonWidth, "buttonHeight": hasButton ? (pill > 0 ? pill : size[1] + 8) : 0, "buttonInset": pill > 0 ? pill / 2 : 2,
         "previewWidth": max(0, f.width - 40 - (hasButton ? buttonWidth : 30))
     ]
 }
