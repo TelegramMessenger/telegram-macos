@@ -165,15 +165,22 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var checkingDelivery = false
     private var deliveryRetryScheduled = false
     private let history: AIAssistantHistory
-    private var designCards: [Int32: AIAssistantDesignCard] = [:]
     private struct FailureRun {
         let action: AIAssistantFailureCard.Action
         var followUp: Int32?
         var active: Bool
     }
-    private var failureCards: [Int32: AIAssistantFailureCard] = [:]
-    private var failureRetries: [Int32: (@escaping () -> Void) -> Void] = [:]
-    private var failureRuns: [Int32: FailureRun] = [:]
+    private struct Kept {
+        var widget: TelegramMediaWidget?
+        var widgetAsked: Date?
+        var designCard: AIAssistantDesignCard?
+        var failureCard: AIAssistantFailureCard?
+        var failureRetry: ((@escaping () -> Void) -> Void)?
+        var failureRun: FailureRun?
+        var sentToChat: Bool?
+        var sendingMedia: EngineRawMedia?
+    }
+    private var kept: [Int32: Kept] = [:]
     private weak var designKeyWindow: AssistantWindow?
     private var oldestShown: Int32?
     private let service: AIAssistantService
@@ -205,20 +212,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard !ids.isEmpty else { return }
         var declined: [(LocalAgentPendingConfirmation.Outcome) -> Void] = []
         for id in ids {
-            widgetMedia.removeValue(forKey: id)
-            designCards.removeValue(forKey: id)
-            failureCards.removeValue(forKey: id)
-            failureRetries.removeValue(forKey: id)
-            failureRuns.removeValue(forKey: id)
+            kept.removeValue(forKey: id)
             preparedWidgets.remove(id)
             removeMarkdownPage(id)
             parsedMarkdown.removeValue(forKey: id)
             liveMarkdown.removeValue(forKey: id)
             toolDetails.removeValue(forKey: id)
-            sentToChat.removeValue(forKey: id)
-            widgetAsks.removeValue(forKey: id)
-            sendingMedia.removeValue(forKey: id)
-            sendingVoices.removeValue(forKey: id)
             if let pending = confirmations.removeValue(forKey: id) { declined.append(pending.completion) }
             approvals.settle(id)
             remoteConfirmations.removeValue(forKey: id)?.settle(.declined, from: .mac)
@@ -245,15 +244,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         func below<Keys: Sequence>(_ keys: Keys) where Keys.Element == Int32 {
             for key in keys where key < oldest { dropped.insert(key) }
         }
-        below(widgetMedia.keys)
+        below(kept.keys)
         below(preparedWidgets.ids)
         below(markdownPages.keys.map(\.id))
         below(parsedMarkdown.keys)
         below(toolDetails.keys)
-        below(sentToChat.keys)
-        below(widgetAsks.keys)
-        below(sendingMedia.keys)
-        below(sendingVoices.keys)
         below(confirmations.keys)
         below(growingLines)
         below(activeGoalRecords)
@@ -294,9 +289,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private let restoredVoices = AIAssistantRestoreTracker()
     private var mediaCacheObserver: NSObjectProtocol?
     private var storageUnlockObserver: NSObjectProtocol?
-    private var sendingVoices: [Int32: TelegramMediaFile] = [:]
-    private var sendingMedia: [Int32: EngineRawMedia] = [:]
-    private var sentToChat: [Int32: Bool] = [:]
     private static let sendToChatData = "send_to_chat"
 
     private var canSendToCompanion: Bool {
@@ -314,7 +306,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var shownGroups: [Int32: [Int32]] = [:]
     private var toolDetailOrder: [Int32] = []
     private var publishScheduled = false
-    private var widgetMedia: [Int32: TelegramMediaWidget] = [:]
     private let preparedWidgets = AIAssistantWidgetPreparation()
     private var markdownPages: [MarkdownPageKey: (source: String, url: URL, page: InstantPage?)] = [:]
     private var markdownPageRequests: [(key: MarkdownPageKey, token: UUID, signal: Signal<InstantPage?, NoError>)] = []
@@ -332,7 +323,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private var liveMarkdownCheckScheduled = false
     private static let liveMarkdownWait: CFTimeInterval = 0.3
     private var compactingId: Int32?
-    private var widgetAsks: [Int32: Date] = [:]
 
     public let conversationId: Int32
     private weak var chats: AIAssistantChats?
@@ -2493,13 +2483,13 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func designCard(_ id: Int32, _ design: AIAssistantRecord.Design) -> AIAssistantDesignCard {
-        if let card = designCards[id] {
+        if let card = kept[id]?.designCard {
             card.update(design, error: card.error)
             return card
         }
         let card = AIAssistantDesignCard(design: design, context: chats?.context)
         card.onAction = { [weak self] action in self?.designAction(id, action) }
-        designCards[id] = card
+        kept[id, default: Kept()].designCard = card
         return card
     }
 
@@ -2522,7 +2512,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         for record in history.records where record.design?.screen == screen {
             history.update(id: record.id) { $0.design?.update(from: result) }
             if let design = self.record(withId: record.id)?.design {
-                designCards[record.id]?.update(design, error: record.id == target ? error : "", force: record.id == target)
+                kept[record.id]?.designCard?.update(design, error: record.id == target ? error : "", force: record.id == target)
             }
             bump(record.id)
             changed = true
@@ -2579,7 +2569,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func designKey(_ name: String) -> KeyHandlerResult {
         guard isViewed, let window = designKeyWindow, window.isKeyWindow, !LoomModals.has(in: window) else { return .rejected }
         guard !window.hasTypedText, let index = history.records.lastIndex(where: { $0.design != nil }), !history.records[index...].contains(where: { $0.outgoing }),
-              let card = designCards[history.records[index].id] else { return .rejected }
+              let card = kept[history.records[index].id]?.designCard else { return .rejected }
         return card.handleKey(name) ? .invoked : .rejected
     }
 
@@ -2857,10 +2847,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private func widgetAsk(_ text: String?, from record: Int32) -> Result<String?, ChatCustomWidgetRequestError> {
         guard let text else { return .failure(.notAllowed) }
         let now = Date()
-        if let last = widgetAsks[record], now.timeIntervalSince(last) < AIAssistantChatContents.widgetAskInterval {
+        if let last = kept[record]?.widgetAsked, now.timeIntervalSince(last) < AIAssistantChatContents.widgetAskInterval {
             return .failure(.failed)
         }
-        widgetAsks[record] = now
+        kept[record, default: Kept()].widgetAsked = now
         return sendText(text, typed: "") == nil ? .failure(.failed) : .success("sent")
     }
 
@@ -2924,20 +2914,20 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             }
             return true
         }
-        guard sentToChat[id] == nil, let target = companionPeer else { return true }
+        guard kept[id]?.sentToChat == nil, let target = companionPeer else { return true }
         _ = performForward(messageId: messageId, to: target.id, willStart: {
-            sentToChat[id] = false
+            kept[id, default: Kept()].sentToChat = false
             bump(id)
             schedulePublish()
         }, onError: { [weak self] error in
             guard let self else { return }
-            self.sentToChat.removeValue(forKey: id)
+            self.kept[id]?.sentToChat = nil
             self.bump(id)
             self.schedulePublish()
             self.showForwardFailure(error, title: target.displayTitle)
         }, onComplete: { [weak self] in
-            guard let self, self.sentToChat[id] != nil else { return }
-            self.sentToChat[id] = true
+            guard let self, self.kept[id]?.sentToChat != nil else { return }
+            self.kept[id]?.sentToChat = true
             self.bump(id)
             self.schedulePublish()
         })
@@ -3360,7 +3350,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if AIAssistantChatContents.retryCommands.contains(trimmed.lowercased()) {
             switch failureRetryCommand(before: record.id) {
             case let .run(id, .resume):
-                failureRuns[id] = FailureRun(action: .resume, followUp: record.id, active: true)
+                kept[id, default: Kept()].failureRun = FailureRun(action: .resume, followUp: record.id, active: true)
                 let command = AIAssistantFailureCard.continueCommand
                 ask(command, own: command, after: record.id, delivery: delivery.token)
                 return
@@ -3689,7 +3679,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         publish()
         let origin = (chat: chatKey, title: conversationTitle, agent: agent)
         let recordId = record.id
-        sendingVoices[recordId] = file
+        kept[recordId, default: Kept()].sendingMedia = file
         let load = loadQueuedMedia(file, resource: file.resource, source: record.delivery?.file)
         disposables.add((load |> deliverOnMainQueue).start(next: { [weak self] audio in
             guard let self, self.canDeliverFiles(token) else { return }
@@ -3738,7 +3728,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             if let (resource, attachment) = AIAssistantChatContents.attachment(item.media) {
                 let record = item.record
                 history.update(id: record.id) { if $0.attachment?.fileName.isEmpty != false { $0.attachment = attachment } }
-                sendingMedia[record.id] = item.media
+                kept[record.id, default: Kept()].sendingMedia = item.media
                 files.append((record.id, resource, attachment, item.media, record.delivery?.file))
                 records.append(record.id)
                 previews.append(attachment.name)
@@ -4168,7 +4158,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                     $0.widget = nil
                 }
                 history.append(outgoing: false, text: "", widget: card.widget, agent: card.agent, agentName: card.agentName)
-                widgetMedia[moved] = widgetMedia.removeValue(forKey: id)
+                kept[moved, default: Kept()].widget = kept[id]?.widget
+                kept[id]?.widget = nil
                 moveToolDetails(from: id, to: moved)
                 changesStatus = true
             case let .settleCard(id, state):
@@ -4228,8 +4219,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 $0.widget?.io = AIAssistantActivity.storedIO(data, existing: existing, details: details)
             }
         }
-        if let media = widgetMedia[id] {
-            widgetMedia[id] = AIAssistantChatContents.media(media, chatData: Data(data.utf8))
+        if let media = kept[id]?.widget {
+            kept[id]?.widget = AIAssistantChatContents.media(media, chatData: Data(data.utf8))
         }
         bump(id)
     }
@@ -4338,22 +4329,22 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func keepFailure(_ record: AIAssistantRecord, retry: ((@escaping () -> Void) -> Void)?) {
-        if AIAssistantFailureCard.keepsRetry(record), let retry, failureRetries[record.id] == nil, failureRuns[record.id] == nil {
-            failureRetries[record.id] = retry
+        if AIAssistantFailureCard.keepsRetry(record), let retry, kept[record.id]?.failureRetry == nil, kept[record.id]?.failureRun == nil {
+            kept[record.id, default: Kept()].failureRetry = retry
         }
         bumpAndPublish(record.id)
     }
 
     private func failureFacts(_ record: AIAssistantRecord) -> AIAssistantFailureCard.Facts? {
         guard let failure = record.failure else { return nil }
-        let run = failureRuns[record.id]
-        return AIAssistantFailureCard.Facts(failure: failure, canRetry: failureRetries[record.id] != nil,
+        let run = kept[record.id]?.failureRun
+        return AIAssistantFailureCard.Facts(failure: failure, canRetry: kept[record.id]?.failureRetry != nil,
                                             spent: run != nil || AIAssistantFailureCard.followed(record.id, in: history.records), running: run?.active == true)
     }
 
     private func failureCard(_ record: AIAssistantRecord) -> AIAssistantFailureCard? {
         guard let facts = failureFacts(record) else { return nil }
-        if let card = failureCards[record.id] {
+        if let card = kept[record.id]?.failureCard {
             card.update(facts)
             return card
         }
@@ -4361,17 +4352,17 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         let card = AIAssistantFailureCard(facts: facts, context: chats?.context)
         card.onAction = { [weak self] in self?.runFailureAction(id) }
         card.onResize = { [weak self] in self?.bumpAndPublish(id) }
-        failureCards[id] = card
+        kept[id, default: Kept()].failureCard = card
         return card
     }
 
     private func refreshFailureCard(_ id: Int32) {
         guard let record = record(withId: id), let facts = failureFacts(record) else { return }
-        failureCards[id]?.update(facts, force: true)
+        kept[id]?.failureCard?.update(facts, force: true)
     }
 
     private func failureRetryCommand(before id: Int32?) -> AIAssistantFailureCard.RetryCommand {
-        AIAssistantFailureCard.retryCommand(history.records, before: id, canRetry: { failureRetries[$0] != nil }, ran: { failureRuns[$0] != nil })
+        AIAssistantFailureCard.retryCommand(history.records, before: id, canRetry: { kept[$0]?.failureRetry != nil }, ran: { kept[$0]?.failureRun != nil })
     }
 
     private func runFailureAction(_ id: Int32) {
@@ -4383,24 +4374,24 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func startFailureAction(_ id: Int32, _ action: AIAssistantFailureCard.Action) {
-        guard failureRuns[id] == nil else { return }
-        failureRuns[id] = FailureRun(action: action, followUp: nil, active: true)
+        guard kept[id]?.failureRun == nil else { return }
+        kept[id, default: Kept()].failureRun = FailureRun(action: action, followUp: nil, active: true)
         switch action {
         case .resume:
             guard let sent = sendText(AIAssistantFailureCard.continueCommand) else {
-                failureRuns.removeValue(forKey: id)
+                kept[id]?.failureRun = nil
                 refreshFailureCard(id)
                 return
             }
-            failureRuns[id]?.followUp = recordId(sent)
+            kept[id]?.failureRun?.followUp = recordId(sent)
         case .retry:
-            guard let retry = failureRetries[id] else {
-                failureRuns.removeValue(forKey: id)
+            guard let retry = kept[id]?.failureRetry else {
+                kept[id]?.failureRun = nil
                 refreshFailureCard(id)
                 return
             }
             retry { [weak self] in
-                self?.failureRuns[id]?.active = false
+                self?.kept[id]?.failureRun?.active = false
                 self?.publish()
             }
         }
@@ -4408,10 +4399,10 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     private func settleFailureRuns() {
-        for (id, run) in failureRuns where run.active && run.action == .resume {
-            guard let followUp = run.followUp else { continue }
+        for (id, state) in kept {
+            guard let run = state.failureRun, run.active, run.action == .resume, let followUp = run.followUp else { continue }
             if !isAnswering, record(withId: followUp)?.delivery == nil {
-                failureRuns[id]?.active = false
+                kept[id]?.failureRun?.active = false
             }
         }
     }
@@ -4701,11 +4692,11 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             let author: EngineRawPeer = record.outgoing ? accountPeer : record.speaker.map(speakerPeer) ?? record.draft.map { speakerPeer(L.aiAssistant.chatContentsToChat($0.chat)) } ?? runs.agents[record.id].map { speakerPeer(AIAssistantHistory.thinkingTitle($0.map(agentName))) } ?? (isGroup || isChat ? record.agent.map { agentAuthor($0, name: record.agentName) } : nil) ?? fallbackAuthor
             peers[author.id] = author
             var media: [EngineRawMedia] = []
-            if let voice = record.voice, let file = voiceFile(voice) ?? (record.outgoing ? sendingVoices[record.id] : nil) {
+            if let voice = record.voice, let file = voiceFile(voice) ?? (record.outgoing ? kept[record.id]?.sendingMedia : nil) {
                 media.append(file)
             }
             var attachmentPage: InstantPage?
-            if let attachment = record.attachment, let value = (record.outgoing ? sendingMedia[record.id] : nil) ?? attachmentMedia(attachment) {
+            if let attachment = record.attachment, let value = (record.outgoing ? kept[record.id]?.sendingMedia : nil) ?? attachmentMedia(attachment) {
                 attachmentPage = record.outgoing || record.speaker != nil || record.draft != nil ? nil : markdownAttachmentPage(record.id, attachment)
                 if attachmentPage == nil { media.append(value) }
             }
@@ -4725,8 +4716,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             case .legacy?:
                 if let widget = record.widget {
                     hidesWidget = AIAssistantLockdown.hides(widget)
-                    if !hidesWidget, loomGate(record) != .failed, let value = widgetMedia[record.id] ?? AIAssistantChatContents.media(widget) {
-                        widgetMedia[record.id] = value
+                    if !hidesWidget, loomGate(record) != .failed, let value = kept[record.id]?.widget ?? AIAssistantChatContents.media(widget) {
+                        kept[record.id, default: Kept()].widget = value
                         media.append(value)
                     }
                 }
