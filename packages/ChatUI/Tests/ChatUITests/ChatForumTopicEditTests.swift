@@ -3,7 +3,6 @@ import SwiftSignalKit
 @_spi(Testing) import TelegramCore
 import TelegramUtils
 import XCTest
-@testable import ChatHeaderPanels
 @testable import ChatUI
 
 struct LoadedForumTopicList: Codable {
@@ -91,18 +90,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(headerIcons.first, oldIcon)
     }
 
-    func testADefaultTopicTabIconFollowsARenameOrRecolour() throws {
-        let context = try sharedCardAccount()
-        let images = ChatHeaderPanelContentImages(fallback: nil, context: context)
-        func generated(_ id: Int64) -> TelegramMediaFile {
-            TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id),
-                              previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/topic", size: nil,
-                              attributes: [], alternativeRepresentations: [])
-        }
-        let before = images.topic(id: 5, file: generated(11), context: context)
-        let renamed = images.topic(id: 5, file: generated(12), context: context)
-        XCTAssertNotEqual(before, renamed, "the tab's inline media is keyed by the topic's generated icon, so a renamed or recoloured topic gets a new one")
-        XCTAssertEqual(images.topic(id: 5, file: generated(11), context: context), before)
-        XCTAssertNotEqual(images.topic(id: 6, file: generated(11), context: context), before)
+    func testADefaultTopicTabIconFollowsARenameOrRecolour() {
+        let icon = { (title: String, color: Int32) in TopicIcon.file(title: title, iconColor: color).fileId }
+        let before = icon("Forum", 0x6FB9F0)
+        XCTAssertEqual(icon("Forum", 0x6FB9F0), before)
+        XCTAssertNotEqual(icon("News", 0x6FB9F0), before, "the tab's picture is keyed by the topic's generated icon, so a renamed or recoloured topic gets a new one")
+        XCTAssertNotEqual(icon("Forum", 0xFFD67E), before)
     }
 }

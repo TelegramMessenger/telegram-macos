@@ -44,10 +44,7 @@ final class ChatHeaderDocumentLayoutTests: XCTestCase {
 
         let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: EnginePeer.Id(1), namespace: Namespaces.Message.Cloud, id: 1), timestamp: 0, flags: [.Incoming],
                                       text: "Hi 🔥", attributes: [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 3 ..< 5, type: .CustomEmoji(stickerPack: nil, fileId: 42))])])
-        let emojis = ChatBotAdContent.emojis(EngineMessage(msg))
-        XCTAssertEqual(emojis.keys.sorted(), ["42"])
-        XCTAssertEqual(emojis["42"]?.fileId, 42)
-        XCTAssertEqual(emojis["42"]?.emoji, "🔥")
+        XCTAssertEqual(LoomInputRichText.displayRecords(msg.entities), [["type": "customEmoji", "offset": 3, "length": 2, "fileId": "42"]])
     }
 }
 
