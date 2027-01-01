@@ -108,15 +108,25 @@ float activityRandom(float index) {
     return float(seed & 0x00ffffffu) / 16777216.0;
 }
 
-float4 activityPoint(float i, float t, float radius) {
+float3 activityHome(float i) {
     float y = 1.0 - (i + 0.5) / 45.0;
     float ring = sqrt(1.0 - y * y);
+    float slot = fmod(i, 15.0);
+    float depth = activityRandom(i * 11.0 + 1.0);
+    return float3(ring * cos(i * 2.399963), y, ring * sin(i * 2.399963))
+        * (slot == 3.0 || slot == 10.0 ? 0.45 + 0.35 * depth : 0.05 + 0.95 * pow(depth, 0.45));
+}
+
+float activityWave(float3 home, float source, float age) {
+    float band = (length(home - activityHome(source)) - age * 2.4) / 0.128;
+    return age <= 0.0 || age >= 0.7 ? 0.0 : exp(-band * band) * pow(1.0 - age / 0.7, 1.5);
+}
+
+float4 activityPoint(float i, float t, float radius) {
     float seed = i * 11.0;
     float slot = fmod(i, 15.0);
     bool neuron = slot == 3.0 || slot == 10.0;
-    float depth = activityRandom(seed + 1.0);
-    float3 p = float3(ring * cos(i * 2.399963), y, ring * sin(i * 2.399963));
-    p *= neuron ? 0.45 + 0.35 * depth : 0.05 + 0.95 * pow(depth, 0.45);
+    float3 p = activityHome(i);
     float phase = activityRandom(seed + 2.0) * 6.283185;
     float3 axis = normalize(float3(activityRandom(seed + 3.0) - 0.5, 1.6 + activityRandom(seed + 4.0), activityRandom(seed + 5.0) - 0.5));
     float a = phase + t * (0.35 + 0.75 * activityRandom(seed + 6.0)) * (neuron ? 0.55 : 1.0);
@@ -139,6 +149,8 @@ LOOM_PLACE(activityOrbit) {
     float t = still > 0.0 ? still : u.time + max(0.0, phase);
     float elapsed = phase < 0.0 ? 0.0 : u.time * 1.08;
     if (u.args[1].w > 0.5) { i += 91.0; }
+    bool again = i >= 98.0 && elapsed <= 0.0;
+    if (again) { i -= 7.0; }
     float expand = smoothstep(0.0, 0.28, elapsed);
     float ignite = smoothstep(0.0, 0.16, elapsed);
     float flash = ignite * (1.0 - smoothstep(0.18, 0.75, elapsed));
@@ -175,11 +187,15 @@ LOOM_PLACE(activityOrbit) {
     float age = t - 0.25 - beat * 0.57 - delay;
     float start = floor(activityRandom(beat + 101.0) * 12.0);
     float source = floor(3.0 + start * 7.5);
-    float target = floor(3.0 + fmod(start + 1.0 + floor(activityRandom(beat + 131.0) * 11.0), 12.0) * 7.5);
-    float kick = beat < 0.0 ? 0.0 : 0.6 * exp(-3.6 * age);
+    float hop = fmod(start + 1.0 + floor(activityRandom(beat + 131.0) * 11.0), 12.0);
+    float target = floor(3.0 + hop * 7.5);
+    float next = floor(3.0 + fmod(hop + 1.0 + floor(activityRandom(beat + 161.0) * 11.0), 12.0) * 7.5);
+    float struck = beat < 0.0 ? 0.0 : 0.6 * exp(-3.6 * age);
+    float echo = beat < 0.0 || age < 0.2 ? 0.0 : 0.6 * exp(-3.6 * (age - 0.2));
+    float kick = min(1.0, struck + echo);
     float pulse = sin(t * 4.48799);
     float gather = beat < 0.0 ? 0.0 : smoothstep(0.08, 0.35, age) * (1.0 - smoothstep(0.36, 0.55, age));
-    float radius = side * 0.36 * (1.0 + pulse * 0.06 + kick * 0.08 - gather * 0.22);
+    float radius = side * 0.36 * (1.0 + pulse * 0.06 + kick * 0.08);
     float2 at = u.size * 0.5;
     float rotation = 0.0;
     float r = side * 0.3;
@@ -191,28 +207,35 @@ LOOM_PLACE(activityOrbit) {
     if (i < 90.0) {
         float4 dot = activityPoint(i, t, radius);
         at += dot.xy * (1.0 + 0.2 * sin(expand * 3.141593));
-        float charge = i == source || (i == target && age >= 0.045) ? kick * 1.65 : 0.0;
+        float charge = i == source || (i == target && age >= 0.045) ? struck * 1.65 : i == next ? echo * 1.65 : 0.0;
         float breath = 0.9 + 0.1 * pulse + 0.25 * kick;
         r = (dot.w < 0.0 ? 0.3 + 0.2 * dot.z + 0.3 * charge : (0.15 + 0.17 * dot.z) * (0.65 + 0.7 * activityRandom(i * 11.0 + 7.0))) * unit;
         light = dot.w < 0.0 ? (0.45 + dot.z * 0.45) * breath + 1.2 * charge : (0.2 + 0.55 * dot.z) * (0.7 + 0.3 * sin(t * 3.3 + dot.w * 3.0)) * breath;
+        if (dot.w >= 0.0 && beat >= 0.0) {
+            float3 home = activityHome(i);
+            float wave = min(1.2, 1.1 * (activityWave(home, source, age) + activityWave(home, target, age - 0.045) + activityWave(home, next, age - 0.245)));
+            r *= 1.0 + 0.45 * wave;
+            light = min(1.6, light + 1.1 * wave);
+        }
         r *= 1.0 + 0.8 * ignite;
         light *= (1.0 + 2.2 * ignite) * (1.0 - smoothstep(0.12, 0.65, elapsed));
         span = max(6.0 * r, 2.0 / u.scale);
         kind = 0.0;
     } else if (i > 90.0) {
-        if (elapsed >= 0.26 || beat < 0.0 || (i < 97.0 && age > 0.36)) { return float4x4(0.0); }
-        if (i == 97.0 && (age < 0.045 || age >= 0.745)) { return float4x4(0.0); }
-        float2 end = activityPoint(target, t, radius).xy;
+        float since = again ? age - 0.2 : age, from = again ? target : source, to = again ? next : target;
+        if (elapsed >= 0.26 || beat < 0.0 || since < 0.0 || (i < 97.0 && since > 0.36)) { return float4x4(0.0); }
+        if (i == 97.0 && (since < 0.045 || since >= 0.745)) { return float4x4(0.0); }
+        float2 end = activityPoint(to, t, radius).xy;
         if (i == 97.0) {
-            at += end * (1.0 - 0.35 * smoothstep(0.0, 0.4, age));
-            r = max(0.0, age - 0.045) * 2.4 * radius;
+            at += end * (1.0 - 0.35 * smoothstep(0.0, 0.4, since));
+            r = max(0.0, since - 0.045) * 2.4 * radius;
             width = 0.92 * unit;
-            ripple = activityRandom(target * 11.0 + 2.0);
+            ripple = activityRandom(to * 11.0 + 2.0);
             span = 2.3 * r + 4.0 * width;
-            light = 0.18 * pow(max(0.0, 1.0 - (age - 0.045) / 0.7), 2.0);
+            light = 0.18 * pow(max(0.0, 1.0 - (since - 0.045) / 0.7), 2.0);
             kind = 3.0;
         } else {
-            float2 begin = activityPoint(source, t, radius).xy;
+            float2 begin = activityPoint(from, t, radius).xy;
             float2 normal = float2(begin.y - end.y, end.x - begin.x) * 0.19;
             float seed = floor(t * 22.0) * 7.0 + i;
             float2 a = mix(begin, end, (i - 91.0) / 6.0) + normal * (i == 91.0 ? 0.0 : activityRandom(seed) - 0.5);
@@ -222,7 +245,7 @@ LOOM_PLACE(activityOrbit) {
             r = 0.5 * length(b - a);
             width = 0.85 * unit;
             span = 2.0 * r + 3.0 * width;
-            light = smoothstep(0.0, 0.03, age) * exp(-age * 3.2 / 0.36);
+            light = smoothstep(0.0, 0.03, since) * exp(-since * 3.2 / 0.36);
             kind = 2.0;
         }
         light *= 1.0 - smoothstep(0.0, 0.26, elapsed);
@@ -239,13 +262,13 @@ component ActivityCloud(size, ink, side, mark, clock, phase) {
     let disc = finishing && mark != "sparkles"
     ZStack(alignment: .center) {
         MetalView("activityLight", ink, [side > 0 ? side : size, phase, disc ? 10 : 0.01, 0], moving ? 0 : 1.6,
-                  instances: disc ? 150 : 98, place: "activityOrbit", animated: moving, fps: 60, clock: clock)
+                  instances: disc ? 150 : 105, place: "activityOrbit", animated: moving, fps: 60, clock: clock)
             .frame(width: size, height: size)
             .id("cloud")
         if finishing {
             ZStack(alignment: .center) {
                 if disc { Circle().frame(width: 20, height: 20).background(ink) }
-                SymbolIcon(name: mark, ink: disc ? "background" : ink, size: disc ? 9 : 22, weight: disc ? "bold" : "semibold")
+                Image(mark).symbol(size: disc ? 9 : 22, weight: disc ? "bold" : "semibold").color(disc ? "background" : ink)
                     .keyframes(opacity: [0, 1], duration: 0.26, curve: "easeInOut")
             }.frame(width: disc ? 20 : size, height: disc ? 20 : size)
                 .keyframes(opacity: [0, 1, 1, 1, 1, 1, 1], scale: [0.12, 0.56, 1.17, 0.93, 1.03, 0.99, 1], times: [0, 0.09, 0.2, 0.36, 0.52, 0.68, 1], duration: 1.53, curve: "easeInOut")

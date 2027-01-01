@@ -200,9 +200,9 @@ extension ChatLoomDrawnCard {
             : nil
         let persistent = env.state != nil
         let track = persistent ? ChatLoomDrawnActivityTrack.track(id, now: clock) : ChatLoomDrawnActivityTrack()
-        let seen = track.seen
-        let wasRunning = track.running
-        let animated = seen && !ChatCompactActivityItem.reducesMotion
+        let seen = track.seen, wasRunning = track.running
+        let allowsMotion = !ChatCompactActivityItem.reducesMotion
+        let animated = seen && allowsMotion
         if let state = env.state {
             state.observe(env.key, "activity.motion", signal: { ActivityMotion.signal(id) })
             if running {
@@ -213,9 +213,20 @@ extension ChatLoomDrawnCard {
                     })
                 })
             }
-            if running, !wasRunning, seen {
-                ActivityMotion.requestFade(compacting ? .blackHole : .spinner, id)
+            if compacting, !wasRunning, seen {
+                ActivityMotion.requestFade(.blackHole, id)
             }
+        }
+        let badgeDelay = 3.01
+        if running && !compacting {
+            if !wasRunning || track.cloudStart == nil { track.cloudStart = clock }
+            track.finishedAt = nil
+        } else if !running, animated, wasRunning, track.cloudStart != nil {
+            track.finishedAt = clock
+            ActivityMotion.schedule(id, at: clock + badgeDelay)
+        } else if running || !animated || clock >= (track.finishedAt ?? 0) + badgeDelay {
+            track.cloudStart = nil
+            track.finishedAt = nil
         }
         if let flow = runningFlow {
             if !wasRunning || track.flowStart == nil {
@@ -285,17 +296,14 @@ extension ChatLoomDrawnCard {
         }
 
         if !running {
-            let morphing = live.contains(.spinner)
+            let morphing = track.finishedAt != nil
             let pop = keys("badge")
             if animated, !morphing, !banging, track.present.contains("badge"), let previous = track.state, previous != .running, previous != activity.state {
                 track.motions["badge"] = pop
             }
             card.open("badge", frame: container, opacity: morphing || banging ? 0 : 1, keyframes: motion("badge", appear: morphing || banging ? nil : pop))
             card.add(.fill(metrics.icon, colors.text, radius: ActivityRow.iconSize / 2))
-            if let mark = Hosts.current.symbol(activityBadgeSymbol(activity.state), color: colors.background, size: 9, weight: .bold) {
-                let markSize = mark.backingSize
-                card.add(.picture(mark, CGRect(origin: ActivityGeometry.centered(markSize, in: metrics.icon), size: markSize), flipped: false))
-            }
+            card.add(.activity(metrics.icon, colors.background, activityBadgeSymbol(activity.state), 0, nil))
             let changed = seen && track.headline != activity.headline
             var headlineKeys: Value?
             if animated, !banging, wasRunning || changed {
@@ -396,14 +404,16 @@ extension ChatLoomDrawnCard {
             }
             card.open("flow", frame: container, keyframes: keys)
             let text = running ? activity.headline : track.flowText
-            let start = ChatCompactActivityItem.reducesMotion ? nil : track.flowStart
+            let start = allowsMotion ? track.flowStart : nil
             for layer in ChatLoomDrawnActivityGlyphs.flow(text: text, rect: rect, font: style.font, color: style.color, start: start, resolve: start == nil ? nil : track.resolveStart) {
                 card.add(layer)
             }
         }
-        if (running && !compacting) || live.contains(.spinner) {
-            card.open("spinner", frame: container)
-            card.add(.media("activity.spinner", ActivityGeometry.spinnerFrame(icon: metrics.icon)))
+        if let start = track.cloudStart {
+            let entrance = running ? motion("spinner", appear: keys("restore")) : nil
+            card.open("spinner", frame: container, keyframes: allowsMotion ? entrance : nil)
+            card.add(.activity(ActivityGeometry.spinnerFrame(icon: metrics.icon), colors.text,
+                               running ? "" : activityBadgeSymbol(activity.state), allowsMotion ? start : 0, track.finishedAt))
         }
 
         for (index, (layout, frame)) in zip(item.stepLayouts, steps).enumerated() {

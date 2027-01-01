@@ -146,3 +146,31 @@ scenario "file" {
         "ic": "icon.menuCocoon", "ax": 50, "ay": 26, "ff": [["text": "Show", "size": 13, "color": "accent"]], "l": ["transfer": ["state": "local"]]]]])
     state(rows: [["k": 1, "h": 60, "r": 0]])
 }
+
+scenario "activity-still" {
+    library("motion.reduced", true)
+    library("app.rowData", ["sequence": [
+        ["value": ["card": true, "groups": [["id": "spinner", "w": 360, "h": 64, "o": 1, "layers": [
+            ["t": "activity", "x": 3, "y": 15, "w": 34, "h": 34, "c": "text", "s": "", "v": 0, "k": nil]]]]]],
+        ["value": ["card": true, "groups": [["id": "badge", "w": 360, "h": 64, "o": 1, "layers": [
+            ["t": "fill", "x": 10, "y": 22, "w": 20, "h": 20, "c": "text", "r": 10],
+            ["t": "activity", "x": 10, "y": 22, "w": 20, "h": 20, "c": "background", "s": "checkmark", "v": 0, "k": nil]]]]]]
+    ]])
+    state(rows: [["k": 1, "h": 64, "r": 0]])
+}
+
+scenario "activity-work" {
+    library("app.rowData", ["card": true, "groups": [["id": "spinner", "w": 360, "h": 64, "o": 1, "layers": [
+        ["t": "activity", "x": 3, "y": 15, "w": 34, "h": 34, "c": "text", "s": "", "v": 1, "k": nil]]]]])
+    state(rows: [["k": 1, "h": 64, "r": 0], ["k": 2, "h": 6000, "spacer": true]])
+}
+
+scenario "activity-done" {
+    library("app.rowData", ["sequence": [
+        ["value": ["card": true, "groups": [["id": "spinner", "w": 360, "h": 64, "o": 1, "layers": [
+            ["t": "activity", "x": 3, "y": 15, "w": 34, "h": 34, "c": "text", "s": "checkmark", "v": 1, "k": 2]]]]]],
+        ["value": ["card": true, "groups": [["id": "badge", "w": 360, "h": 64, "o": 1, "layers": [
+            ["t": "activity", "x": 10, "y": 22, "w": 20, "h": 20, "c": "background", "s": "checkmark", "v": 0, "k": nil]]]]]]
+    ]])
+    state(rows: [["k": 1, "h": 64, "r": 0]])
+}

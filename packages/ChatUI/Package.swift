@@ -41,7 +41,6 @@ let deps: [(String, String)] = [
     ("ChatCore", "../ChatCore"),
     ("ChatHeaderPanels", "../ChatHeaderPanels"),
     ("LoomWidgets", "../LoomWidgets"),
-    ("NeuralActivityViews", "../NeuralActivityViews"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
     ("ChatMessageContent", "../ChatMessageContent"),
     ("ChatInputPanel", "../ChatInputPanel"),

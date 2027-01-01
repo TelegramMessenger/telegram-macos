@@ -459,10 +459,13 @@ component TypingDots(d) {
         .keyframes(opacity: d.start > 0 ? [0, 1] : [], duration: 0.01, curve: "linear", since: d.start)
 }
 component CardCardMedia(l) {
-    if (split(l.s, ":")[2] ?? "") == "activity.spinner" {
-        ZStack(alignment: .topLeading) {
-            Media(l.s).frame(width: l.w, height: l.h)
-        }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).hitThrough().accessibility(role: "none").id("activity-spinner")
+    if l.t == "activity" && l.s != "" && l.k == nil {
+        ZStack(alignment: .center) {
+            Image(l.s).symbol(size: 9, weight: "bold").color(l.c).id("activity-mark")
+        }.frame(width: l.w, height: l.h).offset(x: l.x, y: l.y).hitThrough().accessibility(role: "none").id("activity-badge")
+    } else if l.t == "activity" {
+        AssistantActivity(size: l.w, ink: l.c, playing: l.v > 0, mark: l.s, since: l.v, finish: l.k)
+            .clip().offset(x: l.x, y: l.y).hitThrough().accessibility(role: "none").id("activity-spinner")
     } else if startsWith((split(l.s, ":")[2] ?? ""), "action.video.") {
         ZStack(alignment: .topLeading) {
             Media(l.s).frame(width: l.w, height: l.h)
@@ -475,7 +478,7 @@ component CardCardMedia(l) {
 component CardCardLeaf(l) {
     if l.t == "fill" {
         Rect().background(l.c).frame(width: l.w, height: l.h).cornerRadius(l.r, curve: "continuous").offset(x: l.x, y: l.y)
-    } else if l.t == "media" {
+    } else if l.t == "media" || l.t == "activity" {
         CardCardMedia(l: l)
     } else if l.t == "text" {
         Text(spans: l.s).offset(x: l.x, y: l.y)
@@ -487,7 +490,7 @@ component CardCardLeaf(l) {
     }
 }
 component CardCardLayer(l) {
-    if l.t == "fill" || l.t == "text" || l.t == "img" || l.t == "media" || l.t == "tap" {
+    if l.t == "fill" || l.t == "text" || l.t == "img" || l.t == "media" || l.t == "activity" || l.t == "tap" {
         CardCardLeaf(l: l)
     } else if l.t == "anim" {
         RowKeyframes(k: l.kf) {
