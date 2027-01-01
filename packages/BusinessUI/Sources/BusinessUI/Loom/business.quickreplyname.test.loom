@@ -40,6 +40,19 @@ test "an oversized shortcut stays in the field and can be shortened" {
     expectCall("ui.done", args: ["abcdefghijklmnopqrstuvwxyz012345"], count: 1)
 }
 
+test "a name taken while typing stays editable and can be retried after it is freed" {
+    set(names: ["hours"])
+    type("name", "summer")
+    set(source: [["id": 11, "shortcut": "hours"], ["id": 22, "shortcut": "summer"]])
+    handle("primary")
+    expect(!submitted && hasDraft() && name == "summer" && error != "")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+    set(source: [["id": 11, "shortcut": "hours"]])
+    handle("primary")
+    expectCall("ui.done", args: ["summer"], count: 1)
+}
+
 test "submitting clears draft and ignores late edits" {
     set(initial: "hello", name: "hello")
     handle("appear")

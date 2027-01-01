@@ -122,7 +122,7 @@ final class AIDuckChatBubbleRenderer {
         let avatar = physics.avatars[index]
         let point = physics.avatarScreenPositions[index]
         let bob = 1 + 0.025 * CGFloat(sin(physics.time * 0.9 + avatar.phase))
-        let side = physics.layout.avatar * 2 * physics.scale * max(0, avatar.presence) * bob * (avatar.id == Self.overflowId ? 0.8 : 1)
+        let side = physics.avatarRadius * 2 * physics.scale * max(0, avatar.presence) * bob * (avatar.id == Self.overflowId ? 0.8 : 1)
         return (point, side, avatar.angle)
     }
 
@@ -159,7 +159,7 @@ final class AIDuckChatBubbleRenderer {
         guard let physics else {
             return [:]
         }
-        let side = physics.layout.avatar * 2 * physics.scale
+        let side = physics.avatarRadius * 2 * physics.scale
         return zip(physics.avatars, physics.avatarScreenPositions).reduce(into: [:]) { frames, item in
             guard !item.0.leaving else { return }
             let flying = flights[item.0.id] == nil ? nil : poses[item.0.id]

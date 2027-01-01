@@ -10,13 +10,13 @@ final class ChatSearchViewTests: XCTestCase {
         let search = ChatSearchView(frame: CGRect(x: 0, y: 0, width: 200, height: 30))
         search.setString("query")
         XCTAssertEqual(search.query, "query")
-        XCTAssertTrue(search.presentationView.handle("fieldKey", [.string("escape")]))
+        XCTAssertTrue(search.presentationView.dispatch("fieldKey", [.string("escape")]))
         XCTAssertEqual(search.query, "")
     }
 
     func testSubmitCommandStaysWithTheField() {
         let libraries = LoomTelegramLibraries.registry(), hooks = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
-        libraries.implementAction("ui.pass") { _, call in (call.origin as? LoomView)?.passEvent() }
+        libraries.implementAction("ui.pass") { _, call in (call.origin as? any LoomPageView)?.passEvent() }
         var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries
         InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: { [context] _ in LoomUIEnvironment { context } })
         defer { InputDataUIHooks.install(mainWindow: hooks.0, loomEnvironment: hooks.1) }

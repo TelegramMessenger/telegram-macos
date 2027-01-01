@@ -387,6 +387,18 @@ fn gray_and_alpha_match_swift_at_rounding_boundaries() {
 }
 
 #[test]
+fn alpha_after_an_unspecified_sample_keeps_transparency() {
+    let size = Size { width: 3, height: 1 };
+    let files: [&[u8]; 2] = [include_bytes!("extra-alpha.tiff"), include_bytes!("planar-extra-alpha.tiff")];
+    for file in files {
+        let picture = TiffPicture::new(file, 0).unwrap();
+        let pixels = picture.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+        assert_eq!(pixels.as_chunks::<4>().0, [[0, 0, 128, 128], [0; 4], [255, 0, 0, 255]]);
+        assert!(picture.has_alpha);
+    }
+}
+
+#[test]
 fn separate_alpha_planes_keep_transparency() {
     let size = Size { width: 2, height: 3 };
     for (name, file, blue) in [

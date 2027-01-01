@@ -1,5 +1,6 @@
 use super::stage::Stage;
 use super::transform::PI;
+use crate::math::{cosine, sine};
 
 const SEGMENTS: usize = 10;
 
@@ -41,7 +42,7 @@ pub fn shape(stage: &Stage, node: u32) -> Option<Gprim> {
             let profile: Vec<Ring> = (1..10)
                 .map(|step| {
                     let angle = step as f32 * PI / 10.0;
-                    ring(-radius * angle.cos(), radius * angle.sin(), -angle.cos(), angle.sin())
+                    ring(-radius * cosine(angle), radius * sine(angle), -cosine(angle), sine(angle))
                 })
                 .collect();
             shape.lathe(2, &profile, (Some(-radius), Some(radius)));
@@ -65,7 +66,7 @@ pub fn shape(stage: &Stage, node: u32) -> Option<Gprim> {
             let lower: Vec<Ring> = (1..=4)
                 .map(|step| {
                     let angle = -PI / 2.0 + step as f32 * PI / 8.0;
-                    ring(-half + radius * angle.sin(), radius * angle.cos(), angle.sin(), angle.cos())
+                    ring(-half + radius * sine(angle), radius * cosine(angle), sine(angle), cosine(angle))
                 })
                 .collect();
             let upper: Vec<Ring> =
@@ -106,8 +107,8 @@ impl Gprim {
         for entry in profile {
             for segment in 0..SEGMENTS {
                 let angle = segment as f32 * 2.0 * PI / SEGMENTS as f32;
-                self.points.push(placed(entry.height, entry.radius * angle.cos(), entry.radius * angle.sin()));
-                self.normals.push(placed(entry.along, entry.out * angle.cos(), entry.out * angle.sin()));
+                self.points.push(placed(entry.height, entry.radius * cosine(angle), entry.radius * sine(angle)));
+                self.normals.push(placed(entry.along, entry.out * cosine(angle), entry.out * sine(angle)));
             }
         }
         for index in 0..profile.len().saturating_sub(1) {

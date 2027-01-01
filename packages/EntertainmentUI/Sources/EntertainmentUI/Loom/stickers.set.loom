@@ -172,7 +172,8 @@ on editBadgeSample(name, sampledRevision, sample) {
 }
 
 on key(name) {
-    if name == "return" { emit("primary") } else { ui.pass() }
+    if name == "escape" && editing { setEditing(false) }
+    else if name == "return" { emit("primary") } else { ui.pass() }
 }
 
 on primary() {

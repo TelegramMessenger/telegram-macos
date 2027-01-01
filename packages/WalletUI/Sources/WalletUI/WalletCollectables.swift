@@ -639,7 +639,7 @@ final class WalletStickerOverlay {
     private let overlay: LoomWindowOverlay
     let presenter: any LoomPageView
     var event: ((String, [Value]) -> Void)?
-    var view: LoomView { overlay.view }
+    var view: any LoomPageView { overlay.view }
 
     init?(presenter: any LoomPageView) {
         guard let document = Self.document, let overlay = presenter.presentWindowOverlay(document, images: Self.images(), trust: .app) else {

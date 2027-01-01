@@ -337,6 +337,22 @@ fn code_fence_headers_accept_crlf() {
 }
 
 #[test]
+fn a_keycap_on_the_first_line_is_code_not_a_language() {
+    for first in ["1️⃣", "#️⃣", "2\u{20e3}", "1️⃣2️⃣"] {
+        let code = format!("{first}\nnext");
+        let messages = split(&format!("```{code}```"), &[], &[], 4096);
+        assert_eq!(String::from_utf16_lossy(&messages.text), code);
+        assert_eq!(messages.languages, [""]);
+        assert_eq!(messages.marks[0].kind, Kind::Pre);
+        assert_eq!(messages.marks[0].end, code.encode_utf16().count() as isize);
+    }
+    for name in ["c#", "python3", "cafe\u{301}"] {
+        let messages = split(&format!("```{name}\nnext```"), &[], &[], 4096);
+        assert_eq!(messages.languages, [name]);
+    }
+}
+
+#[test]
 fn spaces_after_a_code_fence_language_are_not_code() {
     for (header, language) in [
         ("python ", "python"),

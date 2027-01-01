@@ -11,6 +11,14 @@ fn assert_roundtrip(text: &str, marks: &[Mark], languages: &[&str]) {
 }
 
 #[test]
+fn literal_backticks_beside_a_code_block_survive_edit_and_resend() {
+    for (text, start) in [("`print(1)", 1), ("print(1)`", 0), ("`print(1)`", 1)] {
+        let marks = [Mark { kind: Kind::Pre, start, end: start + 8, payload: 0 }];
+        assert_roundtrip(text, &marks, &["python"]);
+    }
+}
+
+#[test]
 fn adjacent_different_code_languages_survive_edit_and_resend() {
     for (text, cut, languages) in [("ab", 1, ["swift", "js"]), ("one two", 4, ["", "python"]),
         ("xy", 1, ["", "c"]), ("a`b", 2, ["js", "c"]), ("a😀b", 3, ["swift", "js"])] {

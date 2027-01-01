@@ -19,24 +19,114 @@ final class EditVideoExportTests: XCTestCase {
         return AVURLAsset(url: url)
     }
 
-    private func writePicture(to url: URL, pixelAspect: Int = 1) throws {
+    private func writeFilm(to url: URL, side: Int, frames: Int, rate: Int32 = 30, settings: [String: Any], end: CMTime? = nil, draw: (CVPixelBuffer, Int) -> Void = { _, _ in }) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
-            AVVideoPixelAspectRatioKey: [AVVideoPixelAspectRatioHorizontalSpacingKey: pixelAspect, AVVideoPixelAspectRatioVerticalSpacingKey: 1]
-        ])
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings.merging([AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side]) { $1 })
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: side, kCVPixelBufferHeightKey as String: side])
         writer.add(input)
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
-        var pixels: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &pixels)
-        XCTAssertTrue(adaptor.append(try XCTUnwrap(pixels), withPresentationTime: .zero))
+        for index in 0 ..< frames {
+            var pixels: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &pixels)
+            let buffer = try XCTUnwrap(pixels)
+            draw(buffer, index)
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.001) }
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: rate)))
+        }
         input.markAsFinished()
-        writer.endSession(atSourceTime: CMTime(value: 2, timescale: 1))
+        if let end { writer.endSession(atSourceTime: end) }
         let written = expectation(description: "written")
         writer.finishWriting { written.fulfill() }
-        wait(for: [written], timeout: 20)
+        wait(for: [written], timeout: 60)
+    }
+
+    private func writePicture(to url: URL, pixelAspect: Int = 1) throws {
+        try writeFilm(to: url, side: 64, frames: 1, settings: [AVVideoPixelAspectRatioKey: [AVVideoPixelAspectRatioHorizontalSpacingKey: pixelAspect, AVVideoPixelAspectRatioVerticalSpacingKey: 1]], end: CMTime(value: 2, timescale: 1))
+    }
+
+    private func writeNoise(seconds: Int, side: Int, rate: Int32 = 30) throws -> URL {
+        let url = temporaryFolder().appendingPathComponent("noise.mov")
+        let noise = try XCTUnwrap(CIFilter(name: "CIRandomGenerator")?.outputImage), context = CIContext()
+        try writeFilm(to: url, side: side, frames: seconds * Int(rate), rate: rate, settings: [AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 8_000_000]]) { buffer, index in
+            context.render(noise.transformed(by: CGAffineTransform(translationX: CGFloat(index * 613), y: CGFloat(index * 271))), to: buffer)
+        }
+        return url
+    }
+
+    private func frameTimes(of asset: AVAsset) throws -> [Double] {
+        let reader = try AVAssetReader(asset: asset)
+        let samples = AVAssetReaderTrackOutput(track: try XCTUnwrap(asset.tracks(withMediaType: .video).first), outputSettings: nil)
+        reader.add(samples)
+        XCTAssertTrue(reader.startReading())
+        var times: [Double] = []
+        while let sample = samples.copyNextSampleBuffer() {
+            if CMSampleBufferGetNumSamples(sample) > 0 { times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds) }
+        }
+        return times.sorted()
+    }
+
+    func testAFastFilmIsWrittenAtThirtyFramesForAnAvatarAndAtItsOwnRateByTheEditor() throws {
+        let source = try writeNoise(seconds: 1, side: 64, rate: 60)
+        for (limit, frames) in [(avatarVideoMaximumBytes, 30), (nil, 60)] as [(Int64?, Int)] {
+            var spec = EditVideoRenderSpec(url: source, trimStart: 0, trimEnd: 1, isMuted: true, tools: [.contrast: 20])
+            spec.maximumBytes = limit
+            XCTAssertEqual(try frameTimes(of: try exportedAsset(spec, "\(frames) frames")).count, frames)
+        }
+    }
+
+    private func bytes(_ url: URL) throws -> Int {
+        try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+    }
+
+    func testAFilmThatWouldBeLargerIsWrittenWithinTheLimit() throws {
+        let source = try writeNoise(seconds: 20, side: 256), limit: Int64 = 2 * 1024 * 1024
+        var spec = EditVideoRenderSpec(url: source, trimStart: 0, trimEnd: 20, isMuted: true, quality: .high)
+        XCTAssertGreaterThan(try bytes(try exportedAsset(spec, "without the limit").url), Int(limit))
+        spec.maximumBytes = limit
+        let asset = try exportedAsset(spec, "within the limit")
+        XCTAssertLessThanOrEqual(try bytes(asset.url), Int(limit))
+        XCTAssertEqual(asset.duration.seconds, 20, accuracy: 0.05)
+        XCTAssertTrue(asset.tracks(withMediaType: .audio).isEmpty)
+        XCTAssertEqual(try XCTUnwrap(asset.tracks(withMediaType: .video).first).nominalFrameRate, 30, accuracy: 0.5)
+    }
+
+    func testAFilmThatNeverFitsIsGivenUpAfterThreeTriesAndLeavesNoFile() throws {
+        var spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: true)
+        spec.maximumBytes = 100
+        let url = temporaryFolder().appendingPathComponent("movie.mp4"), done = expectation(description: "given up")
+        let tries = Atomic<(count: Int, last: Float)>(value: (0, 1))
+        let export = EditVideoExport.export(spec, to: url, progress: { value in
+            _ = tries.modify { ($0.count + (value < $0.last ? 1 : 0), value) }
+        }).start(next: { saved in
+            XCTAssertFalse(saved)
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 60)
+        export.dispose()
+        XCTAssertEqual(tries.with { $0.count }, 3)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testAFileThatGrowsCannotBeKeptWithinALimit() throws {
+        var spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: true)
+        spec.maximumBytes = 2 * 1024 * 1024
+        let url = temporaryFolder().appendingPathComponent("movie.mp4"), done = expectation(description: "refused")
+        let export = EditVideoExport.export(spec, to: url, growth: { _, _, _ in XCTFail("a refused export wrote a file") }).start(next: { saved in
+            XCTAssertFalse(saved)
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 10)
+        export.dispose()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testATrimKeepsItsMilliseconds() throws {
+        let spec = EditVideoRenderSpec(url: try writeNoise(seconds: 2, side: 64), trimStart: 0.069, trimEnd: 0.955, isMuted: true)
+        let player = try XCTUnwrap(Platform.current.makeMediaPlayer())
+        player.load(.composition(try XCTUnwrap(EditVideoExport.trimmedComposition(spec))))
+        let asset = try XCTUnwrap((player.underlyingPlayer as? AVPlayer)?.currentItem?.asset)
+        XCTAssertEqual(asset.duration.seconds, 0.886, accuracy: 0.0001)
     }
 
     func testMovingTheStartRebuildsTheEnhancePreview() throws {
@@ -136,15 +226,7 @@ final class EditVideoExportTests: XCTestCase {
                 _ = growth.modify { $0 + [(size, header)] }
             }
             let video = try XCTUnwrap(asset.tracks(withMediaType: .video).first, name)
-            let reader = try AVAssetReader(asset: asset)
-            let samples = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
-            reader.add(samples)
-            XCTAssertTrue(reader.startReading(), name)
-            var times: [Double] = []
-            while let sample = samples.copyNextSampleBuffer() {
-                if CMSampleBufferGetNumSamples(sample) > 0 { times.append(CMSampleBufferGetPresentationTimeStamp(sample).seconds) }
-            }
-            times.sort()
+            let times = try frameTimes(of: asset)
             XCTAssertEqual(CMFormatDescriptionGetMediaSubType(video.formatDescriptions.first as! CMFormatDescription), kCMVideoCodecType_H264, name)
             XCTAssertEqual(video.naturalSize, CGSize(width: 128, height: 96), name)
             XCTAssertEqual(times.count, 20, name)

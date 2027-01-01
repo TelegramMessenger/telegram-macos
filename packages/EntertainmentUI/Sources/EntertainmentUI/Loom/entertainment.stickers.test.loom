@@ -250,6 +250,22 @@ test "standalone search retains related files while common mode requests pack pr
     expectCall("stickers.search", args: ["searched", 2, "dogs", "", 5, ["premium": false, "packs": true, "completeMatch": false, "stickerQuery": "dogs"]])
 }
 
+test "removing the installed pack at the top unpins its tab" {
+    set(packs: ["installed": [["packId": "1_7", "items": [["id": "7"]]], ["packId": "1_9", "items": [["id": "9"]]]]])
+    handle("selectTab", args: ["pack.1_7"])
+    handle("scrollPositioned", args: [scrollRequest, 0])
+    handle("change", args: ["packs"])
+    expect(activeTab() == "pack.1_7" && scrollPin.offset == 0)
+    handle("tabMenu", args: ["1_7"])
+    handle("tabMenuPicked", args: ["remove"])
+    expectCall("stickers.remove", args: ["stickers", "7", true], count: 1)
+    set(packs: ["installed": [["packId": "1_9", "items": [["id": "9"]]]]])
+    handle("change", args: ["packs"])
+    set(viewport: ["key": "h.pack.1_9", "offset": 0])
+    handle("change", args: ["viewport"])
+    expect(activeTab() == "pack.1_9" && scrollPin == nil)
+}
+
 test "a chosen tab survives bottom clamping until the viewport moves" {
     handle("selectTab", args: ["pack.1_9"])
     expectCall("stickerPanel.scrollMedia", args: ["h.pack.1_9", "pack.1_9", 1, "scrollPositioned"])
@@ -680,4 +696,17 @@ test "a found pack that gets no answer gives its button back after 30 seconds an
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     tap("packAction.found.a")
     expectCall("stickers.installSet", args: ["a"], count: 2)
+}
+
+test "a pack whose removal gets no answer gives its button back after 30 seconds and says so" {
+    scenario("removeNoAnswer")
+    set(query: "cat", search: ["request": "cat", "found": [["packId": "b", "title": "Kittens", "count": 9, "installed": true, "items": [["id": "2", "premium": false]]]]])
+    handle("removePack", args: ["b"])
+    advance(29999)
+    expect(packPending == ["b"])
+    advance(1)
+    expect(packPending == [] && search.found[0].installed)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("removePack", args: ["b"])
+    expectCall("stickers.remove", count: 2)
 }

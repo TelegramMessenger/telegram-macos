@@ -44,11 +44,12 @@ impl<'a> NetpbmPicture<'a> {
             return None;
         }
         let is_text = bytes[1] <= b'3';
-        let mut offset = header.place;
         if !is_text {
-            offset += 1;
+            header.skip_comment()?;
             is_space(*header.bytes.get(header.place)?).then_some(())?;
+            header.place += 1;
         }
+        let offset = header.place;
         let picture = Self { width, height, tones, is_text, most, offset, bytes };
         let least = if is_text { 1 } else { picture.row_bytes() * height };
         (bytes.len() - offset >= least).then_some(picture)

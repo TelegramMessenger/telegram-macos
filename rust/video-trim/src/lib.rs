@@ -213,12 +213,15 @@ impl Timeline {
     pub fn release(&mut self, x: f64) -> Vec<Effect> {
         let max = self.maximum.unwrap_or(self.duration);
         match self.drag.take() {
-            Some(Drag::Left(_)) if self.end <= max && self.x(self.start) - 12. <= 3. => {
+            Some(Drag::Left(origin))
+                if self.start != origin && self.end <= max && self.x(self.start) - 12. <= 3. =>
+            {
                 self.start = 0.;
                 vec![self.trim(false), Effect::EndTrim]
             }
-            Some(Drag::Right(_))
-                if self.duration - self.start <= max
+            Some(Drag::Right(origin))
+                if self.end != origin
+                    && self.duration - self.start <= max
                     && 12. + self.track_width() - self.x(self.end) <= 3. =>
             {
                 self.end = self.duration;

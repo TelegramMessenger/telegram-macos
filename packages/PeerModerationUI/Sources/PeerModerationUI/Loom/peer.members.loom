@@ -16,6 +16,7 @@ import ui
 import account
 import dates from "telegram:dates"
 import "./peer.moderation.shared.loom"
+import "telegram:refusals"
 import names from "telegram:names"
 import removals from "telegram:removals"
 
@@ -29,6 +30,8 @@ state measuresDirectory = profileMediaList == 1
 state query = ""
 state mark = nil
 state adding = ""
+state addRun = 0
+state visible = true
 state asking = []
 state removing = []
 state bar = moderationBarState(false, false, false)
@@ -123,6 +126,8 @@ func canRemove(id, isSearchHit) {
     return isAllowed && !isBeingRemoved(id)
 }
 
+state attempts = [:]
+
 on remove(id, searchName) {
     let isSearchHit = searchName != nil
     let name = searchName ?? row(id).title
@@ -132,30 +137,54 @@ on remove(id, searchName) {
         asking = filter(asking, x => x != id)
         if answer.ok && canRemove(id, isSearchHit) {
             removing = removing + [id]
-            try { await peers.setBanned(peerId, id, true) } catch err {
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            attempts[id] = (attempts[id] ?? 0) + 1
+            let own = attempts[id]
+            let limit = after(saveReplyTimeout / 1000) {
+                if attempts[id] == own && contains(removing, id) {
+                    removing = filter(removing, x => x != id)
+                    ui.info(refusal("timeout"))
+                }
             }
-            removing = filter(removing, x => x != id)
+            var failure = nil
+            try { await peers.setBanned(peerId, id, true) } catch err { failure = err }
+            limit.cancel()
+            if attempts[id] == own && contains(removing, id) {
+                removing = filter(removing, x => x != id)
+                if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
         }
     }
 }
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+
 on add() {
     if adding == "" {
         adding = "pick"
+        addRun = addRun + 1
+        let run = addRun
         var ids = nil
         try { ids = await ui.request(["pick"]) } catch err { }
         adding = ""
         if ids != nil && count(ids) > 0 {
             adding = "add"
-            var bot = nil
-            try {
-                bot = await peers.addMembers(peerId, ids)
-            } catch err {
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            let limit = after(saveReplyTimeout / 1000) {
+                if addRun == run && adding == "add" {
+                    adding = ""
+                    ui.info(refusal("timeout"))
+                }
             }
-            adding = ""
-            if bot != nil { explainBot(bot) }
+            var bot = nil
+            var failure = nil
+            try { bot = await peers.addMembers(peerId, ids) } catch err { failure = err }
+            limit.cancel()
+            let waited = addRun == run && adding == "add"
+            if waited {
+                adding = ""
+                if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            if bot != nil && (waited || addRun == run && visible) { explainBot(bot) }
         }
     }
 }

@@ -1,5 +1,4 @@
 import ChatModeTypes
-import InlineStickerLayer
 import Foundation
 import PlatformServices
 import AppAnalytics
@@ -84,7 +83,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var headerVideo: TelegramMediaImage.VideoRepresentation?
     private var statusEffectSeq = 0
     private var statusEffectUpdate: ((Value) -> Void)?
-    private var statusFlightOverlay: LoomWindowOverlay?
+    private weak var statusFlightOverlay: LoomWindowOverlay?
     private weak var avatarVideoLayer: SettingsRootAvatarVideoLayer?
     private let peerPhotosDisposable = MetaDisposable()
     private(set) weak var screen: LoomScreenController?
@@ -475,49 +474,17 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         statusEffectUpdate?(.record([
             "seq": .int(statusEffectSeq),
             "fileId": .string(String(fileId)),
-            "rect": rect.map(SettingsStatusFlight.rectValue) ?? .null,
+            "rect": rect.map { [.double($0.minX), .double($0.minY), .double($0.width), .double($0.height)] } ?? .null,
         ]))
     }
 
     func presentStatusFlight(fileId: String, origin: Value) {
         statusFlightOverlay?.close()
-        statusFlightOverlay = nil
         let landed = { [weak self] in DispatchQueue.main.async { _ = self?.screen?.handle("statusLanded") } }
-        guard let view = pageView, let document = SettingsStatusFlight.document,
-              let overlay = view.presentWindowOverlay(document, trust: .app) else { return landed() }
-        guard let target = overlay.rect(ofElement: "info-status", in: view) else {
-            overlay.close()
-            return landed()
-        }
-        let context = self.context
-        overlay.view.overlayEffects = { [weak flight = overlay.view] name, size in
-            let parts = name.split(separator: ":")
-            guard let flight, parts.count == 2, let fileId = Int64(parts[1]) else { return nil }
-            return parts[0] == "sticker" ? LoomStickerOverlay(fileId, size: size, over: flight, context: context) : FeatureSceneEffectsHooks.reactionOverlay(fileId, size: size, over: flight, context: context)
-        }
-        overlay.view.onEmit = { [weak self, weak overlay] (name: String, _: [Value]) in
-            if name == "landed" {
-                landed()
-            } else if name == "finished" {
-                overlay?.close()
-                if self?.statusFlightOverlay === overlay { self?.statusFlightOverlay = nil }
-            }
-        }
-        statusFlightOverlay = overlay
-        _ = overlay.view.handle("start", [.string(fileId), SettingsStatusFlight.overlayRect(origin, from: view, to: overlay.view), SettingsStatusFlight.rectValue(target)])
-    }
-}
-
-private enum SettingsStatusFlight {
-    static let document = try? LoomScreenSource.bundled(id: "settings.status.flight", bundle: .module).bundledDocument()
-
-    static func rectValue(_ rect: CGRect) -> Value {
-        .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
-    }
-
-    static func overlayRect(_ value: Value, from source: any LoomPageView, to overlay: LoomView) -> Value {
-        guard let numbers = value.asList?.compactMap(\.asDouble), numbers.count == 4 else { return .null }
-        return rectValue(overlay.rect(CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), fromHost: source))
+        guard let view = pageView, let fileId = Int64(fileId) else { return landed() }
+        let place = origin.asList?.compactMap(\.asDouble) ?? []
+        statusFlightOverlay = FeatureSceneEffectsHooks.flyStatus(fileId, from: place.count == 4 ? CGRect(x: place[0], y: place[1], width: place[2], height: place[3]) : nil,
+                                                                 in: view, to: "info-status", of: view, bursts: true, context: context, landed: landed)
     }
 }
 

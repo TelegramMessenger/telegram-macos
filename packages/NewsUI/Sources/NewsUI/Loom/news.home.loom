@@ -5,6 +5,8 @@ import newsHome
 import newsList
 import newsSearch
 import ui
+import time
+import "telegram:refusals"
 import motion
 import scroll
 import "./news.list.loom"
@@ -593,6 +595,7 @@ on newsOpen(key) {
 }
 
 state joiningPost = nil
+state joinRun = 0
 
 on newsMenu(key) {
     ui.menu("postMenu", newsPostMenu(newsList.menu(key)))
@@ -605,13 +608,20 @@ on postMenu(id) {
         if joiningPost == nil {
             joiningPost = id[1]
             let forNews = id[0] == "addToNews"
-            try {
-                let notice = newsJoinNotice(await newsList.join(id[1], forNews), forNews)
-                joiningPost = nil
-                if notice != nil { ui.toast(notice) }
-            } catch err {
-                joiningPost = nil
+            joinRun = joinRun + 1
+            let run = joinRun
+            let limit = after(saveReplyTimeout / 1000) {
+                if joinRun == run && joiningPost != nil {
+                    joiningPost = nil
+                    ui.info(refusal("timeout"))
+                }
             }
+            var title = nil
+            try { title = await newsList.join(id[1], forNews) } catch err { }
+            limit.cancel()
+            if joinRun == run { joiningPost = nil }
+            let notice = newsJoinNotice(title, forNews)
+            if notice != nil { ui.toast(notice) }
         }
     } else {
         newsList.menuPick(id[1], id[0])

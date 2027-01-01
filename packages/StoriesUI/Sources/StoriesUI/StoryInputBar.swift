@@ -12,8 +12,7 @@ import InputView
 import FeatureNavigation
 import HiddenChats
 import InputDataUI
-import LoomCore
-import LoomUI
+import LoomApp
 import TelegramContext
 import TelegramTheme
 import TelegramUtils

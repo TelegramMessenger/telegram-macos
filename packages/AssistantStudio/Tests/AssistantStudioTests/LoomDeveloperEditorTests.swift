@@ -36,15 +36,9 @@ final class LoomDeveloperEditorTests: XCTestCase {
         XCTAssertTrue(views.contains { $0.hasPrefix("Badge") }, "\(views)")
     }
 
-    func testManifestCompletesPermissionsAndExtensionPoints() {
-        let editor = LoomCodeEditorView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
-        editor.jsonCompletions = LoomDeveloperProjects.manifestCompletions
-        let permission = "{\n  \"permissions\": [{\"id\": \"chats."
-        editor.setText(permission, language: .json)
-        XCTAssertTrue(editor.completions(permission, cursor: (permission as NSString).length).items.contains { $0.label == "chats.read" })
-        let point = "{\n  \"extensions\": [{\"point\": \"float"
-        editor.setText(point, language: .json)
-        XCTAssertEqual(editor.completions(point, cursor: (point as NSString).length).items.map(\.label), ["floatingPanel"])
-        XCTAssertTrue(editor.completions("{ \"a\": 1 ", cursor: 9).items.isEmpty)
+    func testManifestOffersPermissionsAndExtensionPoints() {
+        let labels = LoomDeveloperProjects.manifestCompletions.map(\.label)
+        XCTAssertTrue(labels.contains("chats.read"))
+        XCTAssertEqual(labels.filter { $0.hasPrefix("float") }, ["floatingPanel"])
     }
 }

@@ -18,6 +18,7 @@ let menuSkip = 6
 func choices() = count(data.accounts) > 1 ? data.accounts : []
 func accountHeight() = menuSkip * 2 + 1 + rowHeight * (count(choices()) + (data.canAdd ? 1 : 0))
 func switchable() = count(choices()) > 0 || data.canAdd
+func unread() = expanded ? 0 : (data.unread ?? 0)
 
 component MenuItem(id, icon, title) {
     ZStack(alignment: .leading) {
@@ -31,7 +32,7 @@ component MenuItem(id, icon, title) {
         }.frame(width: 24, height: 24).pixelCenter().margin(leading: 21)
         HStack(spacing: 0) {
             Text(title).font(size: 13, weight: .semibold).color("rowText").lineLimit(1)
-            if id == "wallet" || id == "news" {
+            if id == "news" {
                 HStack(spacing: 0) {
                     Text(l10n("Badge.New")).font(size: 11, weight: .semibold).color(.accentText).lineLimit(1)
                 }.padding(h: 4).frame(height: 17).background("accentFill").cornerRadius(4).margin(leading: 4).id(id + ".new")
@@ -103,21 +104,25 @@ VStack(spacing: 0, alignment: .leading) {
                     .onTap { skin.status() }.id("status").accessibility(l10n("Webapp.SetEmoji.Header"), role: "button")
             }
             Spacer()
-        }.frame(height: 18).padding(leading: 26, trailing: switchable() ? 48 : 20).fillWidth().margin(top: 84)
-        if data.premium {
-            let title = l10n(data.status ? "AccountSettings.ChangeStatus" : "Webapp.SetEmoji.Header")
-            Text(title).font(size: 13).color(.accent).lineLimit(1).margin(leading: 26, trailing: 20, top: 103)
-                .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1)
-                .onTap { skin.status() }.id("changeStatus").accessibility(title, role: "button")
-        } else if data.username != "" {
-            Text("@" + data.username).font(size: 13).color(.secondary).lineLimit(1).padding(leading: 26, trailing: 20).margin(top: 103)
-        }
+        }.frame(height: 18).padding(leading: 26, trailing: unread() > 0 ? 92 : switchable() ? 48 : 20).fillWidth().margin(top: 84)
+        let title = l10n(data.status ? "AccountSettings.ChangeStatus" : "Webapp.SetEmoji.Header")
+        Text(title).font(size: 13).color(.accent).lineLimit(1).margin(leading: 26, trailing: unread() > 0 ? 92 : 20, top: 103)
+            .hoverColor("clear").pressColor("clear").pressOpacity(1).pressScale(1)
+            .onTap { skin.status() }.id("changeStatus").accessibility(title, role: "button")
         if switchable() {
             HStack(spacing: 0) {
                 Spacer()
                 Path("M1 12 L8 5 L15 12").border(.secondary, 1.5).lineCap("butt").lineJoin("miter")
                     .frame(width: 16, height: 18).rotation(expanded ? 0 : -180).animation(duration: 0.15, curve: "linear").id("accountsArrow")
             }.frame(height: 18).padding(trailing: 22).fillWidth().margin(top: 95)
+            if unread() > 0 {
+                HStack(spacing: 0) {
+                    Spacer()
+                    HStack(spacing: 0) {
+                        Text(formatCompactNumber(unread())).font(size: 11, weight: .bold).color(.accentText).lineLimit(1)
+                    }.padding(h: 5).frame(minWidth: 18).frame(height: 18).justify(.center).background("accentFill").cornerRadius(9).id("accountsUnread")
+                }.frame(height: 18).padding(trailing: 48).fillWidth().margin(top: 95).hitThrough().transition("fade")
+            }
         }
         Hairline().margin(top: 133).hitThrough()
     }.frame(height: 134).fillWidth()
@@ -160,7 +165,11 @@ VStack(spacing: 0, alignment: .leading) {
             }.fillWidth().animation(duration: 0.15, curve: "linear")
             VStack(spacing: 4, alignment: .leading) {
                 FootLink(id: "site", title: l10n("Appearance.Skin.Desktop"), weight: "semibold")
-                FootLink(id: "changelog", title: l10n("SessionModal.Controller.Version") + " " + (data.version ?? ""), weight: "regular")
+                HStack(spacing: 0) {
+                    FootLink(id: "changelog", title: l10n("SessionModal.Controller.Version") + " " + (data.version ?? ""), weight: "regular")
+                    Text("–").font(size: 13).color(.secondary).padding(h: 4).accessibility(role: "none")
+                    FootLink(id: "about", title: l10n("5kV-Vb-QxS.title"), weight: "regular")
+                }
             }.padding(leading: 25, bottom: 17).frame(minHeight: 80).justify(.end).grow().fillWidth().id("foot")
         }.fillWidth().fillHeight()
     }.grow()

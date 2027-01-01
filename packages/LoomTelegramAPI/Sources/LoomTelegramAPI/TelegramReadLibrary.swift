@@ -136,7 +136,6 @@ public enum TelegramReadLibrary {
         writeBackend: (any TelegramWriteBackend)? = nil,
         confirmer: (any TelegramWriteConfirmer)? = nil,
         eventBus: TelegramEventBus? = nil,
-        sharedHub: TelegramSharedSubscriptionHub? = nil,
         memoryTracker: TelegramPluginMemoryTracker? = nil,
         journal: TelegramWriteJournal = TelegramWriteJournal(),
         pluginId: String = "app.document",
@@ -263,42 +262,14 @@ public enum TelegramReadLibrary {
                     }
                 }
 
-                let acceptsDeltas = call.trust == .app && effectiveTracker == nil
                 let read = TelegramReadSubscription(
                     emit: guardedEmit,
-                    applyListOps: { field, ops in
-                        acceptsDeltas && call.applyListOps(field: field, ops)
-                    },
                     release: releaseSlot,
                     delivery: source.delivery,
                     limits: limits,
                     now: now
                 )
-                if source.isLive, let sharedHub {
-                    let scope = visibility().scopeKey
-                    let cancel = sharedHub.subscribe(
-                        source: source,
-                        rawArgs: arguments.rawValues,
-                        arguments: arguments,
-                        visibilityScope: scope,
-                        backend: backend,
-                        automaticDeltas: acceptsDeltas,
-                        onSnapshot: read.publish,
-                        onDelta: read.publishDelta,
-                        onComplete: read.finish
-                    )
-                    read.attach(cancel)
-                } else if source.isLive, let incremental = backend as? TelegramIncrementalBackend {
-                    read.attach(incremental.startIncremental(
-                        source,
-                        arguments: arguments,
-                        emitSnapshot: read.publish,
-                        emitDelta: read.publishDelta,
-                        complete: read.finish
-                    ))
-                } else {
-                    read.attach(backend.start(source, arguments: arguments, emit: read.publish, complete: read.finish))
-                }
+                read.attach(backend.start(source, arguments: arguments, emit: read.publish, complete: read.finish))
                 return read.cancel
             }
 
@@ -360,39 +331,18 @@ extension TelegramReadSource {
     public var exampleSnippet: String {
         let short = rawValue.split(separator: ".").last.map(String.init) ?? "value"
         let required = parameters.dropLast(parameters.reversed().prefix(while: \.omittable).count)
-        let sampleArgs = required.map { param -> String in
-            let sample: String
-            switch param.kind {
-            case .peerId: sample = "\"peer:2:42\""
-            case .messageId: sample = "\"message:2:42:0:7\""
-            case .mediaId: sample = "\"media:0:3\""
-            case .chatFolder, .stickerNamespace, .packNamespace, .stickerScope, .mediaFilter, .searchFilter, .searchScope,
-                 .chatFilter, .memberFilter, .callScope, .emojiCategoryKind, .giftFilter, .giftSort,
-                 .eventFilter, .callEventScope, .translationTone, .windowDirection, .starsDirection:
-                sample = "\"\(param.kind.choices[0])\""
-            case .packName: sample = "\"Animals\""
-            case .dayDate: sample = "\"2026-01-01\""
-            case .cursor: sample = "\"next-page\""
-            case .messageCursor: sample = "\"m:2:42:0:7:0\""
-            case .chatCursor: sample = "\"c:2:42:-1:0:7:0\""
-            case .reactionKey: sample = "\"👍\""
-            case .messageLink: sample = "\"https://t.me/example/7\""
-            case .bool: sample = "true"
-            case .count, .starsCount, .analyticsMaxMessages: sample = "30"
-            case .topWordsLimit, .contextWindow, .threadDepth: sample = "5"
-            case .integer, .int32, .offset, .tzOffset, .muteDuration: sample = "0"
-            case .scheduleTimestamp: sample = "1796000000"
-            case .int64: sample = "\"0\""
-            case .strings: sample = "[]"
-            case .pollOptions: sample = "[\"Yes\", \"No\"]"
-            case .int64s: sample = "[]"
-            case .peerIds: sample = "[\"peer:2:42\"]"
-            case .messageIds, .nonemptyMessageIds: sample = "[\"message:2:42:0:7\"]"
-            case .string, .writeText, .draftText, .pollQuestion: sample = "\"Example\""
-            }
-            return "\(param.name): \(sample)"
-        }.joined(separator: ", ")
+        let sampleArgs = required.map { "\($0.name): \(literal(TelegramAPICatalog.sampleArgument($0.kind)))" }.joined(separator: ", ")
         return "state \(short) = nil from \(rawValue)(\(sampleArgs))"
+    }
+
+    private func literal(_ value: Value) -> String {
+        switch value {
+        case let .string(text): return "\"\(text)\""
+        case let .list(items): return "[" + items.map(literal).joined(separator: ", ") + "]"
+        case let .bool(flag): return flag ? "true" : "false"
+        case let .int(number): return String(number)
+        default: return "nil"
+        }
     }
 
     public var asyncExampleSnippet: String {
@@ -539,18 +489,14 @@ private final class TelegramReadSubscription: TelegramReadRequest {
     private let once: Bool
     private let limits: TelegramReadLimits
     private let now: () -> TimeInterval
-    private var applyListOps: ((String?, [LoomListOp]) -> Bool)?
     private var updateBucket: TelegramTokenBucket
     private var pendingValue: Value?
     private var pendingWork: DispatchWorkItem?
     private var updateGeneration: UInt64 = 0
-    private var hasEmittedSnapshot = false
     private static let throttleQueue = DispatchQueue(label: "org.telegram.loom.telegram-read.throttle", qos: .userInitiated)
 
-    init(emit: @escaping (Value) -> Void, applyListOps: @escaping (String?, [LoomListOp]) -> Bool,
-         release: @escaping () -> Void, delivery: TelegramReadDelivery, limits: TelegramReadLimits,
+    init(emit: @escaping (Value) -> Void, release: @escaping () -> Void, delivery: TelegramReadDelivery, limits: TelegramReadLimits,
          now: @escaping () -> TimeInterval) {
-        self.applyListOps = applyListOps
         self.delivery = delivery
         self.once = delivery == .once || delivery == .sync
         self.limits = limits
@@ -559,37 +505,7 @@ private final class TelegramReadSubscription: TelegramReadRequest {
         super.init(emit: emit, release: release)
     }
 
-    func publishDelta(_ delta: TelegramListDelta) {
-        lock.lock()
-        guard let apply = applyListOps, emit != nil else {
-            lock.unlock()
-            return
-        }
-        guard hasEmittedSnapshot, pendingWork == nil, !delta.ops.isEmpty else {
-            lock.unlock()
-            if let fallback = delta.fallbackSnapshot {
-                publish(fallback())
-            }
-            return
-        }
-        if updateBucket.consume(now: now(), burst: limits.updateBurst, rate: limits.updatesPerSecond) {
-            lock.unlock()
-            if !apply(delta.field, delta.ops), let fallback = delta.fallbackSnapshot {
-                publish(fallback(), admitted: true)
-            }
-            return
-        }
-        lock.unlock()
-        if let fallback = delta.fallbackSnapshot {
-            publish(fallback())
-        }
-    }
-
     func publish(_ value: Value) {
-        publish(value, admitted: false)
-    }
-
-    private func publish(_ value: Value, admitted: Bool) {
         lock.lock()
         guard let emit else {
             lock.unlock()
@@ -598,7 +514,6 @@ private final class TelegramReadSubscription: TelegramReadRequest {
         let sentinel = TelegramReadVisibility.isSentinel(value)
         if sentinel {
             discardPending()
-            hasEmittedSnapshot = false
         }
         if value == TelegramReadVisibility.invalidated {
             lock.unlock()
@@ -606,16 +521,14 @@ private final class TelegramReadSubscription: TelegramReadRequest {
         }
         if once && !sentinel {
             self.emit = nil
-            hasEmittedSnapshot = true
             emit(value)
             lock.unlock()
             close(emitEmpty: false)
             return
         }
-        if delivery == .live && !sentinel && !admitted {
+        if delivery == .live && !sentinel {
             if updateBucket.refill(now: now(), burst: limits.updateBurst, rate: limits.updatesPerSecond) >= 1 && pendingWork == nil {
                 updateBucket.credits -= 1
-                hasEmittedSnapshot = true
                 emit(value)
                 lock.unlock()
                 return
@@ -632,7 +545,6 @@ private final class TelegramReadSubscription: TelegramReadRequest {
             lock.unlock()
             return
         }
-        if !sentinel { hasEmittedSnapshot = true }
         emit(value == TelegramReadVisibility.cleared ? .null : value)
         lock.unlock()
     }
@@ -652,7 +564,6 @@ private final class TelegramReadSubscription: TelegramReadRequest {
                   let emit, let value = pendingValue else { return }
             discardPending()
             updateBucket.credits = max(0, updateBucket.refill(now: now(), burst: limits.updateBurst, rate: limits.updatesPerSecond) - 1)
-            hasEmittedSnapshot = true
             emit(value)
         }
     }
@@ -664,10 +575,7 @@ private final class TelegramReadSubscription: TelegramReadRequest {
     }
 
     private func close(emitEmpty: Bool) {
-        let state = detach(keepingEmitter: emitEmpty && once) {
-            discardPending()
-            applyListOps = nil
-        }
+        let state = detach(keepingEmitter: emitEmpty && once, discardPending)
         state.emit?(.null)
         state.release?()
         state.dispose?()

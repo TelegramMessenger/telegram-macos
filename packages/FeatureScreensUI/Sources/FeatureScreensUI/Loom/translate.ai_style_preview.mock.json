@@ -1,6 +1,7 @@
 {
   "state": {"slug": "pirate", "styleTitle": "Pirate", "description": "Talk like a pirate.", "emojiFileIds": ["5"], "exampleCount": 3, "customSlugs": []},
   "scenarios": {
+    "silentExample": {"libraries": {"aiStyles.example": {"value": null, "delayMs": 45000}}},
     "emptyReply": {
       "libraries": {
         "aiStyles.example": {"sequence": [

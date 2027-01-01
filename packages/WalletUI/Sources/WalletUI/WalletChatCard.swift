@@ -14,7 +14,7 @@ public final class WalletChatCardView: ChatWalletCardView {
     public var onDiamondLanding: ((CGFloat) -> Void)?
     public var onArrivalInterrupted: (() -> Void)?
 
-    public let view: LoomView
+    public let view: any LoomPageView
     private let page: LoomApplicationPage
     private var shimmerCompletion: (() -> Void)?
 
@@ -22,15 +22,15 @@ public final class WalletChatCardView: ChatWalletCardView {
         let document = LoomShaders.isAvailable ? Self.document : nil
         page = LoomApplicationPage(id: nil, document: document ?? Document(nodes: [Node(kind: .group)]),
                                    context: .init(theme: .light, localize: _NSLocalizedString),
-                                   initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame, trust: .app, mountsPlatformView: false)
-        view = page.view
+                                   initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame,
+                                   layers: { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }, trust: .app)
+        view = page.platformView
         page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.passesThroughUnpainted = true
         view.setAccessibilityElement(false)
         guard document != nil else { return }
-        view.hostedLayers = { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }
         page.onEvent = { [weak self] name, arguments in
             switch name {
             case "shimmerEnded":
@@ -76,8 +76,7 @@ public final class WalletChatCardView: ChatWalletCardView {
     }
 
     public func transferDiamondTarget() -> (center: CGPoint, left: CGPoint, right: CGPoint)? {
-        guard walletDrawsDiamond, view.window != nil, let element = view.element(id: "chat_diamond"), let width = view.value(of: "diamondWidth")?.asDouble else { return nil }
-        let rect = view.rect(of: element)
+        guard walletDrawsDiamond, view.window != nil, let rect = view.pageRect(id: "chat_diamond"), let width = view.value(of: "diamondWidth")?.asDouble else { return nil }
         func point(_ offset: CGFloat) -> CGPoint { view.convert(CGPoint(x: rect.midX + offset, y: rect.midY), to: nil) }
         return (point(0), point(-width / 2), point(width / 2))
     }

@@ -34,6 +34,7 @@ pub fn can_name_a_language(name: &str) -> bool {
         0..=127 => c.is_ascii_alphanumeric() || "+#-._".contains(c),
         0x200c
         | 0x200d
+        | 0x20e3
         | 0x24b6..=0x24e9
         | 0x1f130..=0x1f189
         | 0x1f3fb..=0x1f3ff

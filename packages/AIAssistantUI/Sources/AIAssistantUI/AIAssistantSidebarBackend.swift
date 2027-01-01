@@ -39,8 +39,10 @@ final class AIAssistantSidebarState {
     private let subscriptions = DisposableSet(), peers = MetaDisposable(), tasks = MetaDisposable(), agents = MetaDisposable()
     private let automations = MetaDisposable(), hookTitles = MetaDisposable(), stickers = MetaDisposable()
     private var requests: [String: MetaDisposable] = [:], requestedEmojis: Set<String> = [], resolvingEmojis: Set<String> = []
-    private var avatarFiles: [String: TelegramMediaFile] = [:], avatars: [String: LocalAgentAvatar] = [:], animating: Set<String> = []
-    private let animations = ValuePromise<Set<String>>(Set(), ignoreRepeated: true)
+    private var avatarFiles: [String: TelegramMediaFile] = [:], avatars: [String: LocalAgentAvatar] = [:]
+    private var animating: [String: (frame: EmojiFrameRegistration, run: Int)] = [:]
+    private let animations = ValuePromise<Value>(.record([:]), ignoreRepeated: true)
+    private var animationRun = 0
     private var started = false
 
     init(host: AIAssistantSidebarHost, engine: TelegramEngine, animatedEmojies: @escaping (Set<String>) -> Signal<[String: StickerPackItem], NoError>) {
@@ -62,12 +64,23 @@ final class AIAssistantSidebarState {
     }
 
     func observeAnimating(_ emit: @escaping (Value) -> Void) -> () -> Void {
-        animations.get().start(next: { emit(.record(Dictionary(uniqueKeysWithValues: $0.map { ($0, .bool(true)) }))) }).dispose
+        animations.get().start(next: emit).dispose
     }
 
     func playAvatar(_ key: String) {
-        guard avatars[key] != nil, animating.insert(key).inserted else { return }
-        animations.set(animating)
+        guard animating[key] == nil, let avatar = avatars[key], let file = avatarFiles[avatar.emoji],
+              let frame = EmojiFrames.register(file: file, engine: engine) else { return }
+        animationRun += 1
+        animating[key] = (frame, animationRun)
+        publishAnimations()
+    }
+
+    private func publishAnimations() {
+        animations.set(.record(Dictionary(uniqueKeysWithValues: animating.compactMap { key, item in
+            guard let avatar = avatars[key] else { return nil }
+            return (key, .record(["key": .string(item.frame.key), "run": .int(item.run),
+                                  "palette": .int(avatar.palette), "shape": .int(avatar.shape)]))
+        })))
     }
 
     private func start() {
@@ -173,13 +186,11 @@ final class AIAssistantSidebarState {
             return Conversation(id: c.id, title: c.title, updated: c.updated, main: c.isMain, disposable: c.isDisposable, temporary: c.isTemporary, pinned: c.pinned, unread: c.unread, blank: state.blank.contains(c.id), busy: state.busy.contains(c.id), project: c.project, listed: c.chatList, agent: c.agent, group: c.group, peerImage: peerImg(c.peer.flatMap { state.peers[$0] }), agentImage: peerImg(c.agent.flatMap { state.agentPeers[$0] }), groupImage: peerImg(gp), groupAvatar: avatar("group:\(c.id)", gp, state.groupAvatars[c.id]), preview: c.preview)
         }
         let ags = state.agents.map { Agent(id: $0.id, name: $0.name, listed: host.chats.store.conversation(agent: $0.id)?.chatList, image: peerImg(state.agentPeers[$0.id]), avatar: avatar("agent:\($0.id)", state.agentPeers[$0.id], $0.avatar)) }
+        let replaced = animating.keys.filter { rendered[$0] != avatars[$0] }
         avatars = rendered
-        var animMap: [String: (LocalAgentAvatar, TelegramMediaFile)] = [:]
-        for (k, av) in rendered { if let f = avatarFiles[av.emoji] { animMap[k] = (av, f) } }
-        host.animatedAvatars = animMap
-        host.onAvatarFinished = { [weak self] key in
-            guard let self, self.animating.remove(key) != nil else { return }
-            self.animations.set(self.animating)
+        if !replaced.isEmpty {
+            for key in replaced { animating[key] = nil }
+            publishAnimations()
         }
         return .record([
             "current": .int(Int(state.current)), "projects": .list(state.projects.map(Value.string)), "groupsSupported": .bool(state.groupsSupported), "now": .double(Date().timeIntervalSince1970),
@@ -197,6 +208,10 @@ final class AIAssistantSidebarState {
         let id = item.asInt, cid = id.flatMap(Int32.init(exactly:)), agent = snapshot.agents.first { $0.id == id }
         let reload: () -> Void = { [weak self] in self?.loadTasks() }
         switch op {
+        case "finishAvatar":
+            guard let key = item.asString, let run = value.asInt, animating[key]?.run == run else { return }
+            animating[key] = nil
+            publishAnimations()
         case "agentRemovalInfo":
             guard let agent else { return }
             let removal: ([LocalAgentRoutine], [LocalAgentGroup]) -> Value = { .record(["name": .string(agent.name), "routineKinds": .list($0.map { r in if case .hook = r { return .string("hook") }; return .string("automation") }), "groups": .list($1.map { .record(["name": .string($0.name), "members": .list($0.members.map(Value.int))]) })]) }
@@ -267,7 +282,7 @@ final class AIAssistantSidebarState {
         case "showHook":
             guard let id, let hook = snapshot.hooks.first(where: { $0.id == id }) else { return }
             LoomScreens.present("ai.routine", context: context, state: LocalAgentRoutine.hook(hook).loomState(titles: snapshot.hookTitles).merging(["modal": true]) { $1 }, window: window, onResult: { [weak self] v in
-                if LocalAgentRoutine(loom: v) != nil { self?.refreshHooks() } else if v.asString == "delete" { self?.removeHook(id: id, call: call) }
+                if LoomAppDataAIAssistant.routineFrom(v) != nil { self?.refreshHooks() } else if v.asString == "delete" { self?.removeHook(id: id, call: call) }
             })
         default: break
         }

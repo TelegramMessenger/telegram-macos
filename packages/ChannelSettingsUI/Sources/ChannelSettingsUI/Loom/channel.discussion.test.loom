@@ -141,6 +141,48 @@ test "a list of groups that could not be loaded is told apart from no groups" {
     expect(element("loadFailed").exists)
 }
 
+test "Escape or Close in the empty search band clears the group before Return" {
+    set(isChannel: true, peerId: "100", peerTitle: "Release Notes", searching: true,
+        available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        linked: ["id": ""], groups: [
+            ["id": "1", "title": "Alpha", "avatar": "peer:1", "group": true, "username": ""],
+            ["id": "2", "title": "Alpine", "avatar": "peer:2", "group": true, "username": ""]
+        ])
+    key("down")
+    key("down")
+    handle("search", args: [""])
+    expect(mark.id == "2")
+    set(searching: false)
+    handle("search", args: [""])
+    key("return")
+    expectCall("ui.modal", count: 0)
+    key("down")
+    key("return")
+    expect(pendingGroup == "1")
+}
+
+test "reopening discussion search does not offer to link the previous group" {
+    set(isChannel: true, peerId: "100", peerTitle: "Release Notes",
+        available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],
+        linked: ["id": ""], groups: [
+            ["id": "1", "title": "Alpha", "avatar": "peer:1", "group": true, "username": ""],
+            ["id": "2", "title": "Alpine", "avatar": "peer:2", "group": true, "username": ""]
+        ])
+    handle("rightButton")
+    key("down")
+    key("down")
+    expect(mark.id == "2")
+    handle("rightButton")
+    expect(!searching)
+    handle("rightButton")
+    expect(searching)
+    key("return")
+    expectCall("ui.modal", count: 0)
+    key("down")
+    key("return")
+    expect(pendingGroup == "1")
+}
+
 test "return starts at the first result after clearing and retyping the search" {
     set(isChannel: true, peerId: "100", peerTitle: "Release Notes",
         available: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"],

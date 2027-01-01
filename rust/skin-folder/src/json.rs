@@ -43,7 +43,7 @@ impl<'a> Value<'a> {
 
 pub fn parse(input: &str) -> Option<Object<'_>> {
     let bytes = input.as_bytes();
-    if bytes.len() > 4 && bytes[..4].contains(&0) {
+    if bytes.len() >= 4 && bytes[..4].contains(&0) {
         let little = bytes[0] != 0;
         let text = if bytes[1] == 0 && bytes[2] == 0 {
             let (words, tail) = bytes.as_chunks::<4>();

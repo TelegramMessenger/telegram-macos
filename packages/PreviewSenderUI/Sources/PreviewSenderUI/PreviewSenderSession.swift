@@ -8,7 +8,6 @@ import ChatMessageContent
 import Foundation
 import ImageDecodeXPC
 import InAppSettings
-import InlineStickerLayer
 import FeatureNavigation
 import InputDataUI
 import InputTextView
@@ -449,7 +448,7 @@ private final class PreviewSenderSession {
     private var rowPlan: PreviewSenderPolicy.Rows?
     private(set) var rowItemsByKey: [String: any PreviewSenderItem] = [:]
     private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
-    private var effectOverlay: LoomEmbeddedScreen?
+    private var effectOverlay: (screen: LoomEmbeddedScreen, artwork: FrameSourceRegistration?)?
     private var effectSticker: EmojiFrameRegistration?
     private(set) weak var page: (any LoomPageView)?
     private weak var registeredWindow: HandlerWindow?
@@ -1792,7 +1791,7 @@ private final class PreviewSenderSession {
     }
 
     private func removeEffectOverlay() {
-        effectOverlay?.platformView.removeFromSuperview()
+        effectOverlay?.screen.platformView.removeFromSuperview()
         effectOverlay = nil
     }
 
@@ -1806,24 +1805,23 @@ private final class PreviewSenderSession {
                 return
             }
             view.updateNow()
-            let file = effect.effect.effectSticker._parse()
-            let animation = effect.effect.effectAnimation?._parse()
-            weak var player: LoomEmbeddedScreen?
-            let layers: LoomHostedLayerFactory = { [weak self] element in
-                guard let self, element.style.image == "layer:artwork" else { return nil }
-                return LoomStickerEffectLayer(engine: self.context.engine, file: file, animation: animation) { [weak player] in
-                    DispatchQueue.main.async { [weak player] in _ = player?.handle("artworkEnded") }
-                }
+            let engine = self.context.engine
+            let artwork: FrameSourceRegistration?
+            if let animation = effect.effect.effectAnimation?._parse() {
+                artwork = FrameSource.shared?.register(EmojiFrames.resolved(.init(contentId: "message-effect/\(animation.fileId.id)"),
+                    fileId: animation.fileId.id, file: animation, resource: animation.resource, engine: { engine }))
+            } else {
+                artwork = EmojiFrames.registerEffect(of: effect.effect.effectSticker._parse(), engine: engine)
             }
+            let state: [String: Value] = ["stickerKey": .string(self.effectSticker?.key ?? ""), "artworkKey": .string(artwork?.key ?? "")]
             guard let anchor = view.pageRect(id: "effectBadge"),
-                  let overlay = LoomEmbeddedScreen(.bundled(id: "media.preview_effect", bundle: .module), environment: provider.loomUI, account: self.context, frame: content.bounds, state: ["stickerKey": .string(self.effectSticker?.key ?? "")], layers: layers) else {
+                  let overlay = LoomEmbeddedScreen(.bundled(id: "media.preview_effect", bundle: .module), environment: provider.loomUI, account: self.context, frame: content.bounds, state: state) else {
                 call.send(event, [.string(id)])
                 return
             }
-            player = overlay
             overlay.platformView.hostHitTest = { _, _ in nil }
             overlay.onEvent = { [weak self, weak overlay] name, _ in
-                guard let self, let overlay, self.effectOverlay === overlay else { return }
+                guard let self, let overlay, self.effectOverlay?.screen === overlay else { return }
                 if name == "landed" {
                     Platform.current.haptics.perform(.levelChange, performanceTime: .default)
                     call.send(event, [.string(id)])
@@ -1832,11 +1830,11 @@ private final class PreviewSenderSession {
                 }
             }
             self.removeEffectOverlay()
-            self.effectOverlay = overlay
+            self.effectOverlay = (overlay, artwork)
             content.attachSlot(overlay.platformView, below: nil)
             let start = overlay.platformView.convert(CGPoint(x: origin.midX, y: origin.midY), from: nil)
             let target = view.convert(anchor, to: overlay.platformView)
-            if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height), .bool(animation != nil || file.premiumEffect != nil)]) {
+            if !overlay.handle("play", [.double(start.x), .double(start.y), .double(target.minX), .double(target.minY), .double(target.width), .double(target.height)]) {
                 self.removeEffectOverlay()
                 call.send(event, [.string(id)])
             }

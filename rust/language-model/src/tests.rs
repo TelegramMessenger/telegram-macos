@@ -152,6 +152,19 @@ fn check_sentences(rows: &[&[&str]]) {
 }
 
 #[test]
+fn halfwidth_ideographic_stops_end_japanese_sentences() {
+    assert!(!hides_a_language("明日は駅で会いましょう｡ Давайте встретимся там утром.", "ru"));
+    check_sentences(&[
+        &["明日は駅で会いましょう｡ ", "Давайте встретимся там утром."],
+        &["今日は晴れです｡", "This is a new sentence."],
+        &["｢ﾊｲ｡｣", "ｵﾔｽﾐ｡"],
+        &["ｶﾀｶﾅ｡", "ﾋﾗｶﾞﾅ｡"],
+        &["Hi!да｡host"],
+        &["example｡com"],
+    ]);
+}
+
+#[test]
 fn closing_quotes_and_brackets_stay_with_their_sentence() {
     assert!(!hides_a_language("„Wir treffen uns morgen am Bahnhof.“ Давайте встретимся там утром.", "ru"));
     check_sentences(&[

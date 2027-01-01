@@ -435,7 +435,7 @@ component ResultRow(source, active, lit) {
                 }
             }
         } else {
-            HStack(spacing: 10, alignment: row.kind == "message" ? .top : .center) {
+            HStack(spacing: row.kind == "message" || tokens.searchPhoto == nil ? 10 : 12, alignment: row.kind == "message" ? .top : .center) {
                 if hasStory {
                     ZStack { Photo(row, peerPhoto()) }.id("story-" + row.id).onTap { emit("story", row.id, row.token) }
                         .accessibility(l10n("VoiceOver.Common.Stories"), role: "button")

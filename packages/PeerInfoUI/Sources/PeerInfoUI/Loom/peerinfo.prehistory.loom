@@ -19,6 +19,7 @@ state upgraded = nil
 state selection = nil
 state saving = false
 state visibilityWait = nil
+state upgradeRun = 0
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -56,7 +57,23 @@ on done() {
                 if group {
                     bar = ["loading": true]
                     if upgraded == nil {
-                        let migrated = await peers.upgradeGroup(peerId)
+                        upgradeRun = upgradeRun + 1
+                        let run = upgradeRun
+                        let limit = after(saveReplyTimeout / 1000) {
+                            if upgradeRun == run && saving && upgraded == nil {
+                                upgradeRun = upgradeRun + 1
+                                saveFailed("timeout")
+                            }
+                        }
+                        var migrated = nil
+                        var failure = nil
+                        try { migrated = await peers.upgradeGroup(peerId) } catch err { failure = err }
+                        limit.cancel()
+                        if upgradeRun != run {
+                            if upgraded == nil && migrated != nil && migrated != "" { upgraded = migrated }
+                            return
+                        }
+                        if failure != nil { saveFailed(failure); return }
                         if migrated == nil || migrated == "" { saveFailed("failed"); return }
                         upgraded = migrated
                     }
@@ -68,7 +85,8 @@ on done() {
                     if answer.ok && history.canUnlink != true { ui.info(l10n("Channel.Error.DontHavePermissions")) }
                     if answer.ok && history.canUnlink == true {
                         bar = ["loading": true]
-                        await peers.unlinkDiscussion(peerId)
+                        let late = await race(peers.unlinkDiscussion(peerId), time.sleep(saveReplyTimeout))
+                        if late == true { saveFailed("timeout"); return }
                         let reply = await race(peers.setHistoryVisible(peerId, selection), time.sleep(saveReplyTimeout))
                         if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                         ui.done()

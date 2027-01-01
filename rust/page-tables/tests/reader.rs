@@ -164,6 +164,22 @@ fn swift_reader() {
 }
 
 #[test]
+fn columns_that_fit_exactly_do_not_require_scrolling() {
+    let cells = [
+        (0, Width { minimum: 120., preferred: 240. }),
+        (1, Width { minimum: 199., preferred: 260. }),
+    ];
+    let mut columns = [0.; 2];
+    for border in [0., 1.] {
+        let width = 319. + border;
+        assert_eq!(column_widths(&mut columns, &cells, &[], width, border), Some(width));
+        assert_eq!(columns, [120., 199.]);
+        assert_eq!(column_widths(&mut columns, &cells, &[], width - 1., border), Some(500. + border));
+        assert_eq!(columns, [240., 260.]);
+    }
+}
+
+#[test]
 fn a_rejected_attempt_only_leaves_its_extra_descent() {
     let text = Text {
         ascent: 16.,

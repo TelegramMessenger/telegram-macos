@@ -73,6 +73,22 @@ test "arrows skip disabled people and Return checks the highlighted person befor
     expectCall("peers.cache", args: [["3"]], count: 1)
 }
 
+test "Return confirms checked recipients when the highlighted contact disappears" {
+    set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "items": [
+        ["kind": "peer", "id": "a", "peerId": "1", "enabled": true],
+        ["kind": "peer", "id": "b", "peerId": "2", "enabled": true]
+    ]])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    handle("key", args: ["end"])
+    handle("change", args: ["list"])
+    expect(highlighted == "2" && button.enabled)
+    set(list: ["ready": true, "items": [["kind": "peer", "id": "a", "peerId": "1", "enabled": true]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    expectCall("peers.cache", args: [["1"]], count: 1)
+}
+
 test "navigation follows enabled people across page boundaries" {
     set(initialized: true, initData: ["ready": true, "limit": 1], list: ["ready": true, "items": [
         ["kind": "peer", "id": "a", "peerId": "1", "enabled": true],

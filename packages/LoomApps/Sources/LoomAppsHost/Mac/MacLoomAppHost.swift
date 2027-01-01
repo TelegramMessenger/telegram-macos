@@ -35,7 +35,7 @@ final class MacLoomAppSurface: LoomAppHostSurface {
 
     func applyAppearance(dark: Bool) { native.applyAppearance(dark: dark) }
 
-    func show(_ view: LoomView) { native.window?.contentView = view }
+    func show(_ view: any LoomPageView) { native.window?.contentView = view }
 
     func showNotice(_ view: any LoomPageView) {
         if let content = native.window?.contentView {

@@ -132,3 +132,17 @@ test "the community name is locked while it is being saved" {
     set(saving: true)
     expect(element("title").disabled)
 }
+
+test "a chat removal that gets no answer can be tried again after 30 seconds" {
+    scenario("silent")
+    handle("chatMenu", args: ["1"])
+    handle("removeConfirmed")
+    advance(29999)
+    expect(count(removing) == 1)
+    advance(1)
+    expect(count(removing) == 0)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("chatMenu", args: ["1"])
+    handle("removeConfirmed")
+    expectCall("community.setLink", count: 2)
+}

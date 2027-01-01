@@ -1,5 +1,4 @@
 import AppWiring
-import AvatarEditorUI
 import FeatureNavigation
 import InputDataUI
 import Localization

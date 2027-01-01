@@ -364,6 +364,28 @@ test "a chosen emoji is sent once" {
     expectCall("emojiStatus.chooseMedia", count: 1)
 }
 
+test "removing the selected status pack highlights the remaining tab" {
+    scenario("confirmed")
+    set(mode: "status", catalog: ["ready": true, "premium": true, "packs": [
+        ["id": "pack.7", "title": "Cats", "installed": true, "items": [["id": "0_99", "customText": "🐈"]]],
+        ["id": "pack.8", "title": "Dogs", "installed": true, "items": [["id": "0_98", "customText": "🐕"]]]]])
+    handle("change", args: ["catalog"])
+    handle("tab", args: ["pack.7"])
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    expectCall("stickers.remove", args: ["emoji", "7"], count: 1)
+    set(catalog: [...catalog, "packs": [catalog.packs[1]]])
+    handle("change", args: ["catalog"])
+    expect(count(tabs) == 1 && first(tabs).id == "pack.8")
+    expect(activeTab == "pack.8")
+    set(catalog: [...catalog, "recentStatus": [["id": "0_11"]]])
+    handle("change", args: ["catalog"])
+    expect(activeTab == "pack.8")
+    set(catalog: [...catalog, "packs": []])
+    handle("change", args: ["catalog"])
+    expect(activeTab == "recent")
+}
+
 test "removing an emoji pack waits for the answer" {
     handle("packMenu", args: ["pack.7"])
     handle("packMenuPicked", args: ["remove"])

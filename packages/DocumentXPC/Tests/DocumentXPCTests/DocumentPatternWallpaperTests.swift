@@ -39,7 +39,7 @@ final class DocumentPatternWallpaperTests: XCTestCase {
         for (width, height) in [(1440, 2960), (1000, 1000), (512, 512), (256, 256), (100, 100), (100, 50), (3000, 1000)] {
             let side = min(width, height) / 5
             let full = svg("0 0 \(width) \(height)", "<rect width=\"\(width)\" height=\"\(height)\"/>")
-            let mark = svg("0 0 \(width) \(height)", "<rect x=\"\((width - side) / 2)\" y=\"\((height - side) / 2)\" width=\"\(side)\" height=\"\(side)\"/>")
+            let mark = svg("0 0 \(width) \(height)", "<rect x=\"\(Double(width - side) / 2)\" y=\"\(Double(height - side) / 2)\" width=\"\(side)\" height=\"\(side)\"/>")
             let renderers: [(String, CGFloat, (Data) throws -> CGImage)] = [
                 ("wallpaper", 1, { try XCTUnwrap(self.wallpaper($0)?.image?.makeImage()?.cgImage) }),
                 ("wallpaper at 2x", 2, { try XCTUnwrap(self.wallpaper($0, scale: 2)?.image?.makeImage()?.cgImage) }),

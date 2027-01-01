@@ -356,3 +356,28 @@ test "a second press does not add the pack again" {
     expectCall("stickers.install", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "Escape ends the editing of an own pack and the next Escape closes the window" {
+    set(requested: 1, presented: ["id": 1, "packs": [["id": "1", "title": "Mine", "installed": true, "own": true,
+        "files": [["id": "7", "stickerText": "🦊", "dimensions": ["width": 256, "height": 512]]]
+    ]]])
+    handle("change", args: ["presented"])
+    handle("primary")
+    expect(state("editing"))
+    key("escape")
+    expect(!state("editing"))
+    expectCall("ui.pass", count: 0)
+    key("escape")
+    expectCall("ui.pass", count: 1)
+}
+
+test "other keys are left to the window while an own pack is being edited" {
+    set(requested: 1, presented: ["id": 1, "packs": [["id": "1", "title": "Mine", "installed": true, "own": true,
+        "files": [["id": "7", "stickerText": "🦊", "dimensions": ["width": 256, "height": 512]]]
+    ]]])
+    handle("change", args: ["presented"])
+    handle("primary")
+    key("pageDown")
+    expect(state("editing"))
+    expectCall("ui.pass", count: 1)
+}

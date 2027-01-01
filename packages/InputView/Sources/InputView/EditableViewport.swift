@@ -11,14 +11,15 @@ final class EditableViewport {
     }
 
     private static let document = EditableLoom.document("input.editable.viewport") ?? Document(nodes: [Node(kind: .spacer)])
-    let view: LoomView
+    private let page: LoomApplicationPage
+    var view: any LoomPageView { page.platformView }
 
-    init(frame: CGRect, content: LoomView) {
+    init(frame: CGRect, content: LoomPlatformView) {
         let mount = LoomHostedControl(content)
-        view = LoomView(document: Self.document, frame: frame, media: { _, _ in mount }, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: "input.editable.viewport", document: Self.document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: frame, media: { _, _ in mount }, trust: .app)
+        page.startSources()
         view.backgroundToken = "clear"
         view.acceptsFocus = false
-        view.usesAppKitAccessibility = true
         view.clipsEditor(true)
     }
 
@@ -34,11 +35,11 @@ final class EditableViewport {
                       animateText: layout["animateText"]?.isTruthy == true, animateEmoji: layout["animateEmoji"]?.isTruthy == true)
     }
 
-    var offset: CGFloat { view.rowViewport(in: "editable-scroll")?.offset ?? 0 }
+    var offset: CGFloat { view.scrollView("editable-scroll")?.scrollOffset.y ?? 0 }
 
     func show(_ rect: CGRect, by handler: String) {
         view.dispatch(handler, [.double(Double(rect.minY)), .double(Double(rect.maxY))])
-        if let target = view.value(of: "target")?.asFiniteDouble { view.scroll(id: "editable-scroll", toOffset: CGFloat(target), animated: false) }
+        if let target = view.value(of: "target")?.asFiniteDouble { view.scrollRows(in: "editable-scroll", to: CGFloat(target), animated: false) }
         view.updateNow()
     }
 }

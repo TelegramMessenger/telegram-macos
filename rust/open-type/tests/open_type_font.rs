@@ -614,6 +614,8 @@ fn test_the_english_style_comes_before_the_other_languages_of_windows() {
         font.tables.insert(*b"name", [TestFont::words(&words), storage].concat());
         Face::faces(&font.bytes())[0].names().style
     };
+    let localized = [(1, 1, "Gras"), (1, 2, "Fett"), (3, 0x409, "Bold")];
+    assert_eq!(styles(&localized), ["Bold", "Gras", "Fett"]);
     let tahoma = [(3, 0x403, "Negreta"), (3, 0x407, "Fett"), (3, 0x409, "Bold"), (3, 0x419, "Полужирный")];
     assert_eq!(styles(&tahoma), ["Bold", "Negreta", "Fett", "Полужирный"]);
     let arial = [(1, 0, "Bold"), (3, 0x403, "Negreta"), (3, 0x409, "Bold"), (3, 0x40A, "Negrita"), (3, 0x809, "Bold")];

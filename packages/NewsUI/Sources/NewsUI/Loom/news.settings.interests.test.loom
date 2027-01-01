@@ -126,3 +126,16 @@ test "a second request can load topics while the first reply is missing" {
     expect(topics().categories[0].title == "Science" && localChoice() == [7])
     expectCall("newsSettings.refreshInterests", count: 2)
 }
+
+test "a topic switch that gets no answer goes back to the saved topics after 30 seconds" {
+    scenario("silentSave")
+    set(interests: ["loaded": true, "failed": false, "categories": [["id": 1, "title": "Tech", "emoji": "", "selected": true], ["id": 2, "title": "Art", "emoji": "", "selected": false]]])
+    tap("interest_2")
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving && localChoice() == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("interest_2")
+    expectCall("newsSettings.setInterests", args: [[1, 2]], count: 2)
+}

@@ -104,6 +104,15 @@ test "a language search says nothing was found only once the list is there" {
     expect(!element("searchEmpty").exists)
 }
 
+test "a saved language alone is enough to report an empty search" {
+    set(data: [...data, "official": [], "saved": [["code": "custom", "title": "My Pack", "localized": "My Pack"]]])
+    handle("change", args: ["data"])
+    set(query: "harbour")
+    expect(element("searchEmpty").exists)
+    set(query: "pack")
+    expect(element("pack.custom").exists && !element("searchEmpty").exists)
+}
+
 test "regional Chinese preferences use the traditional row" {
     set(data: [...data, "translationLanguages": [
         ["language": "Chinese (Simplified)", "codes": ["zh"]],
@@ -203,6 +212,21 @@ test "the language list waits only while both catalogs are empty" {
     expect(!element("language-list-error").exists && element("pack.custom").exists)
     set(data: [...data, "saved": []])
     expect(listLoadDelay() == 20)
+}
+
+test "Escape abandons the highlighted language even when no letters were typed" {
+    set(packs: packSections(data), searchResponding: true)
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "custom")
+    handle("key", args: ["escape"])
+    expectCall("ui.unfocus", count: 1)
+    focus("search")
+    handle("key", args: ["return"])
+    expectCall("language.apply", count: 0)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["custom"], count: 1)
 }
 
 test "editing a language search clears its keyboard choice" {

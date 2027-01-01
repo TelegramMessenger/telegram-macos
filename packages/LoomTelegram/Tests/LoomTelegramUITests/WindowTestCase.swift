@@ -70,7 +70,7 @@ func chartLayer(_ view: LoomView, _ id: String, _ kind: NodeKind) -> CALayer? {
 
 func text(_ view: LoomView, prefix: String) throws -> Element {
     let label = try XCTUnwrap(view.elements(where: { $0.kind == .text && $0.style.text.hasPrefix(prefix) }, limit: 1).first, prefix)
-    guard label.style.selectable, view.rustOnly, view.rustDeferredLayout, let page = view.rustPage else { return label }
+    guard label.style.selectable, view.rustDeferredLayout, let page = view.rustPage else { return label }
     let point = CGPoint(x: label.frame.midX, y: label.frame.midY)
     guard let hit = page.text(at: point), hit.element.node == label.node, hit.element.style.text == label.style.text else { return label }
     return hit.element

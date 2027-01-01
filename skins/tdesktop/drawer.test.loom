@@ -26,7 +26,7 @@ test "drawer follows the tdesktop main menu geometry" {
     expect(element("accounts").frame.height == 134)
     expect(element("accountName").frame.x == 26)
     expect(element("status").frame.y + element("status").frame.height <= element("changeStatus").frame.y)
-    expect(element("wallet.new").frame.height == 17)
+    expect(!element("wallet.new").exists)
     expect(element("news.new").frame.height == 17)
     expect(element("night").frame.y == 513)
     expect(element("profile").frame.height == 40)
@@ -82,6 +82,9 @@ test "the name and the version in the foot are links" {
     expectCall("skin.open", args: ["site"])
     tap("changelog")
     expectCall("skin.open", args: ["changelog"])
+    tap("about")
+    expectCall("skin.open", args: ["about"])
+    expect(element("about").frame.y == element("changelog").frame.y && element("about").frame.x > element("changelog").frame.x + element("changelog").frame.width)
 }
 test "a build without a wallet offers no Money" {
     set(data: ["name": "Alex", "accounts": [], "wallet": false])
@@ -94,4 +97,22 @@ test "the status button shows the status of the account and keeps its action" {
     expect(element("drawer.status").exists)
     tap("status")
     expectCall("skin.status", count: 1)
+}
+
+test "an account without Premium is offered a status too" {
+    scenario("single")
+    expect(!element("status").exists && element("changeStatus").text == "Set Emoji Status")
+    tap("changeStatus")
+    expectCall("skin.status", count: 1)
+}
+
+test "the closed list of accounts counts what the others have not read" {
+    scenario("unread")
+    expect(element("accountsUnread").text == "12" && element("accountsUnread").frame.height == 18)
+    expect(element("accountsUnread").frame.x + element("accountsUnread").frame.width == 226)
+    expect(element("accountName").frame.x + element("accountName").frame.width <= 182)
+    tap("accounts")
+    expect(!element("accountsUnread").exists)
+    tap("accounts")
+    expect(element("accountsUnread").exists)
 }

@@ -1,0 +1,94 @@
+import ColorPalette
+import LoomApp
+import LoomUI
+import SwiftSignalKit
+import TelegramCore
+import TelegramMediaImages
+import TelegramMedia
+import TelegramTheme
+import TelegramUtils
+import Colors; import FoundationUtils
+import ThemeSettings
+
+let avatarPatternPrefix = "avatarPattern:"
+
+func loadAvatarPattern(_ name: String, patterns: [String: Wallpaper], account: Account, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    let parts = name.dropFirst(avatarPatternPrefix.count).split(separator: ":", maxSplits: 2)
+    guard parts.count == 3, let cell = Int(parts[1]), cell > 0, let wallpaper = patterns[String(parts[2])], case let .file(_, file, _, _, _) = wallpaper, size.width > 0, size.height > 0 else {
+        update(nil, false)
+        return nil
+    }
+    let palette = avatarPatternPalette(dark: parts[0] == "n")
+    let scale = max(1, scale)
+    let arguments = avatarPatternWallpaperArguments(wallpaper: wallpaper, targetSize: NSMakeSize(CGFloat(cell), CGFloat(cell)), boundingSize: size, someObject: palette.isDark ? 3 : 2)
+
+    var delivered = false
+    var fullyLoaded = false
+    _ = cachedMedia(media: file, arguments: arguments, scale: scale).start(next: { cached in
+        if let image = cached?.image {
+            update(image, false)
+            delivered = true
+        }
+        fullyLoaded = cached?.highQuality == true
+    })
+    if fullyLoaded {
+        return nil
+    }
+
+    let rendered = avatarPatternWallpaperSignal(account: account, file: file, fallbackSize: size, scale: scale, palette: palette)
+        |> mapToSignal { data -> Signal<(TransformImageResult, Bool)?, NoError> in
+            Signal { subscriber in
+                let render = {
+                    subscriber.putNext(data)
+                    subscriber.putCompletion()
+                }
+                if let prepare = data.prepare {
+                    prepare(arguments, data.data, render)
+                } else {
+                    render()
+                }
+                return EmptyDisposable
+            }
+            |> deliverOn(graphicsThreadPool)
+            |> map { data in
+                guard let context = data.execute(arguments, data.data), let image = context.makeImage() else {
+                    return nil
+                }
+                return (TransformImageResult(image, context.isHighQuality), data.data.fullSizeComplete)
+            }
+        }
+        |> deliverOnMainQueue
+    let disposable = rendered.start(next: { rendered in
+        guard let (result, complete) = rendered, let image = result.image else { return }
+        update(image, delivered)
+        delivered = true
+        if complete {
+            cacheMedia(result, media: file, arguments: arguments, scale: scale)
+        }
+    })
+    return LoomImageRequest {
+        disposable.dispose()
+    }
+}
+
+func avatarPatternPalette(dark: Bool) -> ColorPalette { dark ? nightAccentPalette : dayClassicPalette }
+
+func avatarPatternWallpaperArguments(wallpaper: Wallpaper, targetSize: CGSize, boundingSize: CGSize, someObject: Int = 0) -> TransformImageArguments {
+    let colors = wallpaper.settings.colors.compactMap { PlatformColor($0) }
+    let emptyColor: TransformImageEmptyColor
+    if colors.count > 1 {
+        let adjusted = colors.map { $0.withAlphaComponent($0.alpha == 0 ? 0.5 : $0.alpha) }
+        emptyColor = .gradient(colors: adjusted.map(\.cgColor), intensity: adjusted[0].alpha, rotation: nil)
+    } else if let color = colors.first {
+        emptyColor = .color(color.cgColor)
+    } else {
+        emptyColor = .color(PlatformColor(rgb: 0xd6e2ee, alpha: 0.5).cgColor)
+    }
+    return TransformImageArguments(corners: LoomImageOptions(radius: 0), imageSize: wallpaper.dimensions.aspectFilled(targetSize), boundingSize: boundingSize, emptyColor: emptyColor, someObject: someObject)
+}
+
+func avatarPatternWallpaperSignal(account: Account, file: TelegramMediaFile, fallbackSize: CGSize, scale: CGFloat, palette: ColorPalette) -> Signal<ImageDataTransformation, NoError> {
+    let dimensions = file.dimensions ?? PixelDimensions(fallbackSize)
+    let representations = [TelegramMediaImageRepresentation(dimensions: dimensions, resource: file.resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)]
+    return chatWallpaper(account: account, representations: representations, file: file, mode: .thumbnail, isPattern: true, scale: scale, isBlurred: false, synchronousLoad: false, drawPatternOnly: false, palette: palette)
+}

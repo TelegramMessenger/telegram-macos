@@ -1,6 +1,6 @@
+import Foundation
 import FoundationUtils
 import LoomApp
-import LoomUI
 import PlatformServices
 import TelegramTheme
 import Colors
@@ -17,8 +17,6 @@ public enum QRCode {
         let state: [String: Value] = ["code": matrix(payload, level: emblem == nil ? "M" : "Q", scale: scale, fallbackToMedium: emblem != nil),
                                       "side": .double(Double(side)), "radius": .double(Double(radius)),
                                       "ink": .string(ink.loomSRGBHex), "paper": .string(paper.loomSRGBHex), "shield": .bool(emblem == nil)]
-        return state["code"] == .null ? nil : TelegramThemeInk.qrCode.renderIfPossible(state: state, theme: .light, images: emblem.map { ["emblem": $0] } ?? [:]) {
-            $0.renderedImage(scale: scale, colorSpace: deviceColorSpace)
-        }
+        return state["code"] == .null ? nil : TelegramThemeInk.qrCode.image(state: state, theme: .light, images: emblem.map { ["emblem": $0] } ?? [:], scale: scale)
     }
 }

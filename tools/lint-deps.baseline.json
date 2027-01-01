@@ -61,7 +61,7 @@
     "ThemeSettings": ["small package"]
   },
   "edges": {
-    "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InlineStickerLayer", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomCore", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
+    "AIAssistantUI": ["ChatModeTypes", "DocumentXPC", "InputDataUI", "InputView", "LocalAgent", "LockdownMode", "LoomAppKit", "LoomAssetClient", "LoomTelegram", "LoomUI", "LoomWidgets", "LoomWireBytes", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "AccountResetSupport": ["SharedCore"],
     "AgentAccessibility": ["SharedCore"],
     "AppAnalytics": ["LoomUI", "SharedCore"],
@@ -70,7 +70,6 @@
     "AudioDecodeServer": ["LoomAudioPayload", "LoomPayloadTransport"],
     "AudioDecodeXPC": ["LoomAudioPayload", "LoomPayloadTransport"],
     "AuthUI": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
-    "AvatarEditorUI": ["InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "BusinessUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "InputView", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "CallVideoLayer": ["InputDataUI", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TgVoipWebrtc", "YuvConversion"],
     "CallsUI": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "MediaPlayerCore", "OnDeviceSpeech", "PrivateCallScreen", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TgVoipWebrtc"],
@@ -174,7 +173,7 @@
     "WidgetRenderXPC": ["LoomAssetWire", "WidgetSandbox", "WidgetSandboxProtocol"],
     "WidgetServiceServer": ["BoundedInflateNative", "WidgetRenderServer", "WidgetRenderXPC", "WidgetSandbox"],
     "loom-screens": ["LoomCompiler", "LoomCore"],
-    "loomc-telegram": ["LoomCommandLine", "LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomTelegram"]
+    "loomc-telegram": ["LoomCompiler", "LoomCompilerXPC", "LoomCore", "LoomTelegram"]
   },
   "hub_dependents": {
     "InAppSettings": 2,

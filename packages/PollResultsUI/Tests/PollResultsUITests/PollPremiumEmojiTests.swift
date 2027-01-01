@@ -2,7 +2,6 @@ import XCTest
 import Foundation
 import TelegramCore
 import InputView
-import LoomCore
 @testable import PollResultsUI
 
 final class PollPremiumEmojiTests: XCTestCase {

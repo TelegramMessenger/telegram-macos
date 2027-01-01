@@ -98,6 +98,18 @@ fn days_follow_the_calendar() {
 }
 
 #[test]
+fn message_links_ignore_fragments() {
+    for link in ["https://t.me/telegram/123", "t.me/c/42/7/9", "telegram.me/abc/1?single"] {
+        let expected = message_link(link).unwrap();
+        for fragment in ["#", "#section/2?x", "#📌مرحبا", "#e\u{301}"] {
+            assert_eq!(message_link(&format!("{link}{fragment}")), Some(expected));
+        }
+    }
+    assert!(message_link("t.me/abc/#1").is_none());
+    assert!(message_link("t.me/abc/2147483648#note").is_none());
+}
+
+#[test]
 fn links_have_their_bounds() {
     let user = |name: &str| message_link(&format!("t.me/{name}/1")).is_some();
     assert!(!user("ab") && user("abc") && user(&"a".repeat(64)) && !user(&"a".repeat(65)));

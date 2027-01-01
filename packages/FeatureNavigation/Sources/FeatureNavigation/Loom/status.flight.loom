@@ -1,0 +1,44 @@
+meta background = "clear"
+meta acceptsFocus = false
+
+import effects
+
+state fileId = ""
+state destination = nil
+state bursts = true
+
+func box() = destination ?? [0, 0, 0, 0]
+
+func land() {
+    emit("landed")
+    if bursts {
+        effects.play("effect:\(fileId)", "target", ["size": 160, "duration": 10, "then": "faded"])
+    } else {
+        emit("finished")
+    }
+}
+
+on start(id, frame, origin, target, burst) {
+    fileId = id
+    bursts = burst
+    destination = target
+    if origin != nil {
+        effects.fly("frames:\(frame):still", origin, "target", ["tint": "accent", "then": "flown"])
+    } else {
+        land()
+    }
+}
+
+on flown() {
+    land()
+}
+
+on faded() {
+    emit("finished")
+}
+
+ZStack(alignment: .topLeading) {
+    VStack(spacing: 0) {
+        Spacer().frame(width: box()[2], height: box()[3]).id("target")
+    }.padding(top: box()[1], leading: box()[0])
+}.fillWidth().fillHeight().layoutDirection(.leftToRight)

@@ -6,13 +6,16 @@ meta height = 300
 meta returnKey = "primary"
 meta titleState = "heading"
 meta analytics = "settings.business.quick_replies.name"
+meta host = "BusinessUI.BusinessPage"
 
+import business
 import ui
 
 state name = ""
 state initial = ""
 state heading = "Business.QuickReply.Add"
 state names = []
+state source = nil from business.quickReplies()
 state error = ""
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
@@ -34,7 +37,7 @@ on primary() {
     if !submitted {
         if name == "" || utf16(name) > shortcutLimit {
             ui.shake("name")
-        } else if name != initial && any(names, n => n == name) {
+        } else if name != initial && (source == nil ? contains(names, name) : any(source, r => r.shortcut == name)) {
             error = l10n("Business.QuickReply.Add.Error")
             ui.shake("name")
         } else {

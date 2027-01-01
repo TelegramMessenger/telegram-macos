@@ -143,7 +143,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 4: profile (40 documents, 568 raw)
 - **Contracts (4):** `AvatarStack`, `ProfileHeader`, `ProfileAction`, `PageDots`.
-- **Screens:** `PeerInfoUI`, `PeerMediaUI`, `AvatarEditorUI`. The highest counts are `peer.info.card` (123), `peermedia.list` (66), `avatar.constructor` (51). 15 documents have no raw uses.
+- **Screens:** `PeerInfoUI`, `PeerMediaUI`, `ImageCanvasUI` (avatar pages). The highest counts are `peer.info.card` (123), `peermedia.list` (66), `avatar.constructor` (51). 15 documents have no raw uses.
 - **Avoid:** `peer.info.*` while the profile natives work runs; `peer.info.header` is drawn by its own documents since cf6a39f3b2.
 - **Second pass B (2026-12-17):** groups in common and similar bots (`ProfileSurface`, `TintedDivider`), group members (`RankPill`), the secret key identicon and the video avatar editor (`VideoCropOutline`, `VideoFilmstrip`, `TrimHandle` and others) are on contracts; the wave is at 190 raw in 23 documents, most of them in `avatar.constructor`, `peer.info.*`, `peermedia.*` and `peerinfo.rating`.
 

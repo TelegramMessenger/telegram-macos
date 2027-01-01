@@ -15,7 +15,7 @@ final class WindowlessLoomAppHostSurface: LoomAppHostSurface {
     func openWindow(title: String, size: CGSize, minSize: CGSize, dark: Bool) {}
     func setApplicationIcon(_ data: Data, expectedWidth: Int, expectedHeight: Int) {}
     func applyAppearance(dark: Bool) {}
-    func show(_ view: LoomView) {}
+    func show(_ view: any LoomPageView) {}
     func showNotice(_ view: any LoomPageView) {}
 
     func terminate() {

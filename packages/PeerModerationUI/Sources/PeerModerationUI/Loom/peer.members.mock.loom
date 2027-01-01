@@ -172,3 +172,48 @@ scenario "refusedRemoval" {
     ])
     library("peers.setBanned", ["error": "failed", "delayMs": 100])
 }
+
+scenario "silentRemoval" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canBanMembers": true,
+        "isCreator": true,
+        "accountId": "10",
+        "removingId": nil,
+        "contacts": [],
+        "recent": [
+            ["id": "30", "title": "First", "presence": nil, "isBot": false, "role": "member", "rank": nil, "removable": true],
+            ["id": "32", "title": "Second", "presence": nil, "isBot": false, "role": "member", "rank": nil, "removable": true]
+        ]
+    ])
+    library("peers.setBanned", ["value": nil, "delayMs": 45000])
+}
+
+scenario "silentAdd" {
+    width(480)
+    height(1000)
+    library("time.now", 1805106600)
+    state(peerId: "100")
+    library("peers.channelMembers", [
+        "ready": true,
+        "isChannel": false,
+        "canBanMembers": true,
+        "canAddAdmins": true,
+        "isCreator": true,
+        "accountId": "10",
+        "removingId": nil,
+        "contacts": [],
+        "recent": [
+            ["id": "30", "title": "First", "presence": nil, "isBot": false, "role": "member", "rank": nil, "removable": true],
+            ["id": "32", "title": "Second", "presence": nil, "isBot": false, "role": "member", "rank": nil, "removable": true]
+        ]
+    ])
+    library("ui.request", ["50"])
+    library("ui.ask", ["ok": false])
+    library("peers.addMembers", ["value": "50", "delayMs": 45000])
+}

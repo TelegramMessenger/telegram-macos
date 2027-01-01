@@ -15,12 +15,19 @@ fn may_be_emoji(character: char) -> bool {
         0x2a | 0x23 | 0x30..=0x39 | 0xa9 | 0xae | 0x2600..=0x27bf | 0x1f100..=0x1f1ff | 0x203c | 0x2049 |
         0x2122 | 0x2194..=0x2199 | 0x21a9 | 0x21aa | 0x2139 | 0x2328 | 0x231a | 0x231b | 0x24c2 | 0x25aa |
         0x25ab | 0x25b6 | 0x25fb..=0x25fe | 0x25c0 | 0x2934 | 0x2935 | 0x2b05..=0x2b07 | 0x2b1b..=0x2b1e |
-        0x2b50 | 0x2b55 | 0x3030 | 0x3297 | 0x3299)
+        0x2b50 | 0x2b55 | 0x3030 | 0x303d | 0x3297 | 0x3299)
 }
 
 pub(crate) fn is_only_emoji(text: &str) -> bool {
     if let Some(key) = text.strip_suffix('\u{20e3}')
         && matches!(key.as_bytes(), [b'#' | b'*' | b'0'..=b'9'])
+    {
+        return true;
+    }
+    let mut scalars = text.chars();
+    if matches!(scalars.next(), Some('☝' | '✌' | '✍'))
+        && matches!(scalars.next(), Some('🏻'..='🏿'))
+        && scalars.next().is_none()
     {
         return true;
     }

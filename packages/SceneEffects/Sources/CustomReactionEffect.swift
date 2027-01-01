@@ -3,7 +3,6 @@ import Foundation
 import InlineStickerLayer
 import LocalAnimations
 import PlatformServices
-import SceneSimulation
 import FoundationUtils
 import LoomCore
 import LoomUI
@@ -27,12 +26,7 @@ public final class CustomReactionEffect {
     private var screen: LoomEmbeddedScreen!
     private let context: any AccountContextProtocol
     private let disposable = MetaDisposable()
-    private let player = LottieLayerPlayer(frame: .zero)
-    private var playback = ScenePlayback<LottieAnimation>()
-    private lazy var lottie = Hosts.current.sizedLayer(player.layer) { [weak self] size in
-        guard let self, self.playback.resize(size) else { return }
-        self.player.set(self.playback.content, reset: true)
-    }
+    private var artwork: (frames: FrameSourceRegistration, animation: LottieAnimation)?
     private let strike = ParticleStage()
     private var file: TelegramMediaFile?
     private var patternSticker: EmojiFrameRegistration?
@@ -78,6 +72,8 @@ public final class CustomReactionEffect {
             switch name {
             case "finished":
                 self?.finish()
+            case "artworkFinished":
+                self?.artwork?.animation.triggerOn?.1()
             case "left":
                 self?.leave(animated: false)
             case "zoomed":
@@ -203,20 +199,19 @@ public final class CustomReactionEffect {
     }
 
     private func setAnimation(_ animation: LottieAnimation?) {
-        if playback.set(animation) { player.set(animation) }
+        artwork = animation.flatMap { animation in
+            FrameSource.shared?.register(animation.frameSourceDescriptor(kind: .lottie)) { deliver in
+                deliver(.init(data: animation.compressed))
+                return nil
+            }.map { ($0, animation) }
+        }
+        screen.handle("artwork", [.string(artwork?.frames.key ?? ""), .bool(animation?.playPolicy == .once)])
     }
 
     private func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        switch element.image {
-        case "layer:reaction.lottie":
-            return lottie
-        case "layer:reaction.strike":
-            guard let file else { return nil }
-            strike.prepare(context: context, fileId: file.fileId.id, file: file)
-            return strike
-        default:
-            return nil
-        }
+        guard element.image == "layer:reaction.strike", let file else { return nil }
+        strike.prepare(context: context, fileId: file.fileId.id, file: file)
+        return strike
     }
 
     static func loadFileAndAnimation(context: any AccountContextProtocol, fileId: Int64, size: CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> {

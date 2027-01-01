@@ -123,3 +123,21 @@ test "a language is found when its name is typed without accents" {
     key("return")
     expectCall("ui.done", args: [["fr"]], count: 1)
 }
+
+test "escape clears the language search before it closes the page" {
+    set(selected: ["en"], multiple: false, excluded: [], query: "ger")
+    expect(element("lang_de").exists && !element("lang_fr").exists)
+    handle("key", args: ["escape", [], false])
+    expect(query == "")
+    expect(element("lang_de").exists && element("lang_fr").exists)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("ui.pass", count: 1)
+}
+
+test "keys that the language search does not use go to the page" {
+    set(selected: ["en"], multiple: false, excluded: [], query: "ger")
+    handle("key", args: ["left", [], false])
+    expect(query == "ger")
+    expectCall("ui.pass", count: 1)
+}

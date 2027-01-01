@@ -711,3 +711,22 @@ test "clearing the reader search cancels a pending retry" {
     expectCall("newsHome.readerMatches", args: ["mars"], count: 1)
     expectCall("newsHome.search", args: [""], count: 1)
 }
+
+test "a join that gets no answer frees the next one after 30 seconds" {
+    scenario("silentJoin")
+    handle("postMenu", args: [["addToChats", 74]])
+    advance(29999)
+    expect(joiningPost == 74)
+    advance(1)
+    expect(joiningPost == nil)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("postMenu", args: [["addToChats", 74]])
+    expectCall("newsList.join", count: 2)
+}
+
+test "a join that succeeds after the message still says so" {
+    scenario("silentJoin")
+    handle("postMenu", args: [["addToNews", 74]])
+    advance(45000)
+    expectCall("ui.toast", count: 1)
+}

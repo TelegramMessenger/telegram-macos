@@ -119,7 +119,7 @@ final class ThemeInkTests: XCTestCase {
         palette.colors["badgeFill"] = PlatformColor(0x0000ff).cgColor
         palette.colors["badgeInk"] = PlatformColor(0xff0000).cgColor
         palette.colors["badgeRim"] = PlatformColor.black.cgColor
-        func badge(_ state: [String: Value], _ scale: Int) -> LoomPixelImage { ThemeInk.badge.image(state: state, theme: palette, scale: CGFloat(scale), space: deviceColorSpace) }
+        func badge(_ state: [String: Value], _ scale: Int) -> LoomPixelImage { ThemeInk.badge.image(state: state, theme: palette, scale: CGFloat(scale))! }
         for scale in [1, 2] {
             let fresh = badge(["label": .string("NEW")], scale), longer = badge(["label": .string("NOUVEAU")], scale)
             XCTAssertGreaterThan(longer.width, fresh.width)

@@ -180,8 +180,8 @@ component ForumRingAvatar(chat, active = false, size = 50) {
     }.frame(width: size, height: size).id("avatar-" + chat.id)
 }
 
-component ForumTopicIcon(chat, active) {
-    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active)
+component ForumTopicIcon(chat, active, size = 30) {
+    TopicIconMedia(name: rowFields.topicSource(chat, active), active: active, size: size)
 }
 
 component ForumAvatarMarks(chat, active) {
@@ -202,6 +202,10 @@ component ForumAvatarMarks(chat, active) {
     }
 }
 
+func denseTopic(chat) = !directory && chat.topicIcon != "" && tokens.chatRowHeight != nil && tokens.chatTopicRowHeight != nil
+func rowHeight(chat) = directory ? 68 : denseTopic(chat) ? tokens.chatTopicRowHeight : (tokens.chatRowHeight ?? 70)
+func topicTop(chat) = max(0, floor((rowHeight(chat) - 40) / 2))
+
 component ForumSidebarRow(chat, active, edge = false) {
     let menuLit = contextMenuRow == chat.id
     let sender = rowFields.sender(chat, tokens, env.rtl)
@@ -210,19 +214,20 @@ component ForumSidebarRow(chat, active, edge = false) {
     let unread = forumHasUnreadMarks(chat)
     ZStack(alignment: .topLeading) {
         if tokens.chatRowHeight != nil {
-            let side = directory ? 51 : (tokens.chatRowAvatar ?? 46)
+            let topic = denseTopic(chat)
+            let side = directory ? 51 : topic ? (tokens.chatTopicIcon ?? 22) : (tokens.chatRowAvatar ?? 46)
             let plate = active ? "listSelection" : menuLit ? "chatListHover" : "card"
-            let titleTop = directory ? 12 : (tokens.chatRowTitleTop ?? 10)
+            let titleTop = directory ? 12 : topic ? topicTop(chat) : (tokens.chatRowTitleTop ?? 10)
             ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress().onTap { emit("open", chat.id) }.id("row-plate-" + chat.id)
-            HStack(spacing: (directory ? 75 : (tokens.chatRowTextLeading ?? 68)) - side - 10, alignment: .top) {
+            HStack(spacing: (directory ? 75 : topic ? (tokens.chatTopicTextLeading ?? side + 19) : (tokens.chatRowTextLeading ?? 68)) - side - 10, alignment: .top) {
                 ZStack(alignment: .topLeading) {
-                    if chat.topicIcon != "" { ZStack { ForumTopicIcon(chat: chat, active: active) }.frame(width: side, height: side) }
+                    if chat.topicIcon != "" { ZStack { ForumTopicIcon(chat: chat, active: active, size: topic ? side : 30) }.frame(width: side, height: side) }
                     else if rowFields.storyRing(chat) != "" { ForumRingAvatar(chat: chat, active: active, size: side) }
                     else if isAvatarLook(chat.avatar) { AvatarLook(name: chat.avatar, size: side) }
                     else { Avatar(image: chat.avatar, size: side).accessibility(role: "none") }
                     if rowFields.online(chat) && chat.topicIcon == "" { ChatListDenseOnlineDot(active: active, fill: plate, size: side) }
-                }.margin(top: ((directory ? 68 : tokens.chatRowHeight) - side) / 2)
-                VStack(spacing: (directory ? 37 : (tokens.chatRowTextTop ?? 34)) - titleTop - 17, alignment: .leading) {
+                }.margin(top: topic ? titleTop : ((directory ? 68 : tokens.chatRowHeight) - side) / 2)
+                VStack(spacing: (directory ? 37 : topic ? titleTop + 22 : (tokens.chatRowTextTop ?? 34)) - titleTop - 17, alignment: .leading) {
                     ForumTitleLine(chat: chat, active: active)
                     HStack(spacing: 0) {
                         if chat.typing != "" {
@@ -272,7 +277,7 @@ component ForumSidebarRow(chat, active, edge = false) {
                 VStack(spacing: 0) { Spacer(); Separator() }.padding(leading: chat.inset, trailing: 1).fillWidth().fillHeight().transition("none")
             }
         }
-    }.frame(height: directory ? 68 : (tokens.chatRowHeight ?? 70)).fillWidth()
+    }.frame(height: rowHeight(chat)).fillWidth()
         .pressOpacity(1).tapOnPress().onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
         .accessibility(chat.label != nil ? chat.label : rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless), role: "button", selected: active)
 }
@@ -287,6 +292,6 @@ ScrollView {
             } else {
                 ForumSidebarRow(chat: row.id == selected ? openedTopic(row) : row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
             }
-        }.rowHeight(row.directoryHeight ?? tokens.chatRowHeight ?? 70)
+        }.rowHeight(row.directoryHeight ?? rowHeight(row))
     }
 }.fillWidth().fillHeight().id("forum.sidebar.rows.list")

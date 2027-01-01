@@ -2,7 +2,6 @@ import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
-@testable import LoomTools
 import LoomTelegram
 
 final class HostEvent: LoomInputEvent {
@@ -25,13 +24,13 @@ final class HostEvent: LoomInputEvent {
 final class MenuPresenterTests: XCTestCase {
     static let document: Document = try! Document(data: LoomCompiler.compile("state items = []\nstate selected = -1\nMenu(items: items, selected: selected)", prelude: LoomPrelude.telegram).encoded())
 
-    func entry(_ title: String, enabled: Bool = true, key: String = "", submenu: [LoomMenuEntry] = [], lottie: String = "") -> LoomMenuEntry {
+    func entry(_ title: String, enabled: Bool = true, key: String = "", submenu: [LoomMenuEntry] = [], lottie: String = "", hovers: Bool = false) -> LoomMenuEntry {
         var fields: [String: Value] = ["title": .string(title)]
         if !enabled { fields["enabled"] = .bool(false) }
         if !key.isEmpty { fields["key"] = .string(key) }
         if !submenu.isEmpty { fields["items"] = .list(submenu.map { $0.data }) }
         if !lottie.isEmpty { fields["lottie"] = .string(lottie) }
-        return LoomMenuEntry(title: title, enabled: enabled, key: key, submenu: submenu, data: .record(LoomRecord(fields)))
+        return LoomMenuEntry(title: title, enabled: enabled, key: key, submenu: submenu, data: .record(LoomRecord(fields)), hovers: hovers)
     }
 
     var separator: LoomMenuEntry { LoomMenuEntry(title: "", separator: true, data: .record(LoomRecord(["separator": .bool(true)]))) }
@@ -66,12 +65,17 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(LoomMenuEntry.purify(items).map { $0.separator ? "-" : $0.title }, ["A", "-", "B"])
     }
 
-    func testTypeToSearchMatchesTitlePrefixesIgnoringCaseAndEmoji() {
-        let items = [entry("Reply"), entry("🔥 Report"), entry("Forward")]
-        XCTAssertEqual(LoomMenuNavigation.search(items, query: "rep"), 0)
-        XCTAssertEqual(LoomMenuNavigation.search(items, query: "repo"), 1)
-        XCTAssertEqual(LoomMenuNavigation.search(items, query: "F"), 2)
-        XCTAssertNil(LoomMenuNavigation.search(items, query: "x"))
+    func testTypeToSearchMatchesTitlePrefixesIgnoringCaseAndEmoji() throws {
+        let (window, view) = host()
+        defer { closeTestWindow(window) }
+        let cases: [(UInt16, String, Int?)] = [(15, "rep", 0), (15, "repo", 1), (3, "F", 2), (7, "x", nil)]
+        for (code, query, expected) in cases {
+            let menu = presenter([entry("Reply"), entry("🔥 Report"), entry("Forward")])
+            defer { menu.close() }
+            let level = try open(menu, in: window, from: view)
+            XCTAssertTrue(menu.handleKeyDown(key(code, query, window: window)), query)
+            XCTAssertEqual(level.selected, expected, query)
+        }
     }
 
     func testShowSizesThePanelFromTheWidestRow() throws {
@@ -334,12 +338,6 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(view.elements(in: "menu.2", where: { $0.style.image == "menu_bold" }).count, 1)
     }
 
-    func hoverEntry(_ title: String, hovers: Bool = true, enabled: Bool = true) -> LoomMenuEntry {
-        var e = entry(title, enabled: enabled)
-        e.hovers = hovers
-        return e
-    }
-
     func testAMenuKeepsTheSkinTemplateAndDestructiveTintInLiteMode() throws {
         let (window, view) = host()
         let delete = LoomMenuEntry(title: "Delete", data: .record(["title": "Delete", "lottie": "menu_delete", "destructive": true]))
@@ -394,7 +392,9 @@ final class MenuPresenterTests: XCTestCase {
 
     func testHoverFiresOnceThePointerRestsOnARowWithItsPath() throws {
         let (window, view) = host()
-        let menu = presenter([entry("Mute"), entry("Sound", submenu: [hoverEntry("Default"), hoverEntry("None"), hoverEntry("Off", enabled: false), entry("Plain")])])
+        let menu = presenter([entry("Mute"), entry("Sound", submenu: [
+            entry("Default", hovers: true), entry("None", hovers: true), entry("Off", enabled: false, hovers: true), entry("Plain")
+        ])])
         var hovered: [([Int], String, Date)] = []
         let rested = expectation(description: "The pointer rested on None")
         menu.onHover = { path, item in
@@ -432,7 +432,7 @@ final class MenuPresenterTests: XCTestCase {
 
     func testHoverIsNotArmedWithoutAHandlerAndPicksDisarm() throws {
         let (window, view) = host()
-        let menu = presenter([hoverEntry("Default"), hoverEntry("None")])
+        let menu = presenter([entry("Default", hovers: true), entry("None", hovers: true)])
         let level = try open(menu, in: window, from: view)
         hover(menu, level, 0)
         XCTAssertEqual(level.hovered, 0)
@@ -459,7 +459,8 @@ final class MenuPresenterTests: XCTestCase {
         let level = try open(menu, in: window, from: view)
         XCTAssertEqual(try menuText(level.content, 0).style.spans, spans)
         XCTAssertEqual(try menuText(level.content, 1).style.spans, .null)
-        XCTAssertEqual(LoomMenuNavigation.search(level.entries, query: "wo"), 0)
+        XCTAssertTrue(menu.handleKeyDown(key(13, "wo", window: window)))
+        XCTAssertEqual(level.selected, 0)
         XCTAssertEqual(level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.0"))).height, 28)
         menu.close()
     }

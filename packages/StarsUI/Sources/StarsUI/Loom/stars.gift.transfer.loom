@@ -54,6 +54,9 @@ func transferPeer(p, frequent, birthday) {
 }
 
 on change(slot) {
+    if slot == "search" && mark != nil && search.query == usernames.searched(query) && !any(foundPeers(), p => p.id == mark.id) {
+        mark = nil
+    }
     if (slot == "directory" || slot == "recent" || slot == "calendar") && directory != nil && recent != nil && calendar != nil {
         let people = filter(directory.items, p => eligible(p))
         let ids = map(recent, "id")

@@ -1,3 +1,0 @@
-import telegram
-state messages = [] from telegram.chats.lastMessages("peer:2:42", 2)
-Text("")

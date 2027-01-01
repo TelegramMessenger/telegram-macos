@@ -2,14 +2,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
 
 
-def export(swift, destination, modules):
-    env = dict(os.environ)
+def export(swift, destination, modules, **skin):
+    env = dict(os.environ, **skin)
     env.pop("LOOM_DEVELOPER_CLI", None)
     subprocess.run([swift, "export-profile", destination, "--host-prelude"], env=env,
                    stdout=subprocess.DEVNULL, check=True)
@@ -29,15 +30,38 @@ def add_modules(destination, modules):
     manifest.write_text(json.dumps(data), encoding="utf-8")
 
 
+def requested_skins(args, skins):
+    if args[0] != "previews" and "loom_previews" not in args:
+        return []
+    files = [Path(word) for word in args[1:] if not word.lstrip().startswith(("[", "{"))]
+    text = " ".join([*args, *(file.read_text(encoding="utf-8", errors="ignore") for file in files if file.is_file())])
+    folders = [manifest.parent for manifest in sorted(skins.glob("*/manifest.json"))]
+    return [folder for folder in folders if f'"{folder.name}"' in text or '"all"' in text]
+
+
+def add_skins(swift, destination, modules, skins):
+    manifest = destination / "profile.json"
+    data = json.loads(manifest.read_bytes())
+    data["skins"] = {}
+    for source in skins:
+        data["skins"][source.name] = "skins/" + source.name
+        try:
+            export(swift, destination / "skins" / source.name, modules, LOOM_SKIN_SOURCE=str(source))
+        except subprocess.CalledProcessError:
+            continue
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+
 def build_compiler(manifest, target, *options):
     try:
         messages = subprocess.check_output(["cargo", "build", "--manifest-path", manifest, "--target-dir", target,
                                             "--locked", "--offline", "--release", "--quiet", "-j", "4",
-                                            "--message-format=json-render-diagnostics", *options])
+                                            "--message-format=json-render-diagnostics", *options],
+                                           cwd=manifest.parent if options else None)
     except subprocess.CalledProcessError:
         if options:
-            sys.exit("Could not build loom-tools. For missing dependencies run "
-                     "cargo fetch --locked --manifest-path packages/Loom/Devkit/gpui/Cargo.toml")
+            sys.exit("Could not build loom-tools. For missing dependencies or a missing Rust run "
+                     "cargo fetch --locked in packages/Loom/Devkit/gpui")
         raise
     programs = set()
     for line in messages.splitlines():
@@ -63,15 +87,17 @@ def runnable(program):
 
 def arguments(args, root, modules):
     command = list(args)
-    app_record = command[0] == "record" and sys.platform == "darwin"
-    if command[0] in {"diff", "new", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"} and not app_record:
+    measured = command[0] in {"record", "task"} and sys.platform == "darwin"
+    if command[0] in {"diff", "new", "help", "--help", "-h", "record", "task"} and not measured:
         return command, False
     if command[0] == "docs":
         command = ["--host-prelude" if word == "--prelude-telegram" else word for word in command]
-    if app_record or command[0] in {"ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
-                      "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"}:
+    if measured or command[0] in {"ast", "bench", "budget", "check", "contract-test", "docs", "find", "fuzz", "fuzz-input", "fuzz-run",
+                      "graph", "lsp", "previews", "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"}:
         if "--repo" not in command:
             command.extend(["--repo", root])
+        if command[0] == "tool" and sys.platform == "darwin" and "--overrides" not in command:
+            command.extend(["--overrides", Path.home() / "Library/Application Support/Telegram Loom Screens"])
         return command, "--profile" not in command
     if "--modules" not in command:
         command.extend(["--modules", modules])
@@ -84,9 +110,9 @@ def main(swift, build, key, *args):
     target = Path(build) / "rust"
     if shared := os.environ.get("CARGO_TARGET_DIR"):
         checkout = hashlib.sha256(os.fsencode(root)).hexdigest()[:16]
-        target = Path(shared) / f"loomc-{checkout}"
+        target = Path(shared).resolve() / f"loomc-{checkout}"
     requested = os.environ.get("CARGO_BUILD_TARGET")
-    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile", "validate", "query", "record", "shot", "bench"}
+    desktop = sys.platform == "darwin" and args[0] in {"test", "tree", "run", "budget", "profile", "validate", "query", "record", "shot", "bench", "previews", "task", "tool"}
     name = "loom-tools" if desktop else "loomc"
     manifest = root / "packages/Loom" / ("Devkit/gpui/Cargo.toml" if desktop else "rust/cli/Cargo.toml")
     stamp = Path(build) / ("desktop.key" if desktop else "compiler.key")
@@ -126,7 +152,8 @@ def main(swift, build, key, *args):
             native = ["--target", rust.parent.parent.name] if rust != default else []
             subprocess.run(["cargo", "clean", "--manifest-path", manifest, "--target-dir", target, "--package",
                             "loom-gpui" if desktop else "loom-cli",
-                            "--locked", "--offline", "--release", "--quiet", *native], check=True)
+                            "--locked", "--offline", "--release", "--quiet", *native], check=True,
+                           cwd=manifest.parent if desktop else None)
             built = build_compiler(manifest, target, *options)
         if built != rust.resolve() or not runnable(rust):
             sys.exit(f"Cargo did not build a native {name} at {rust}")
@@ -139,11 +166,17 @@ def main(swift, build, key, *args):
     with tempfile.TemporaryDirectory(dir=build) as scratch:
         if use_host:
             profile = Path(build) / ("profile-" + key)
-            if not key or (desktop and os.environ.get("LOOM_BIN")) or "LOOM_SKIN_SOURCE" in os.environ or "LOOM_LAYOUT_RESOURCES" in os.environ:
+            skins = requested_skins(args, root / "skins")
+            if skins or not key or (desktop and os.environ.get("LOOM_BIN")) or "LOOM_SKIN_SOURCE" in os.environ or "LOOM_LAYOUT_RESOURCES" in os.environ:
                 profile = Path(scratch) / "skin"
             if not profile.is_dir():
                 staged = Path(scratch) / "profile"
                 export(swift, staged, modules)
+                if skins:
+                    add_skins(swift, staged, modules, skins)
+                for file in staged.rglob("*"):
+                    if file.is_file():
+                        file.chmod(0o444)
                 try:
                     staged.rename(profile)
                 except OSError:
@@ -154,9 +187,12 @@ def main(swift, build, key, *args):
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         sys.exit(main(*sys.argv[1:]))
     except subprocess.CalledProcessError as error:
         sys.exit(error.returncode)
+    except KeyboardInterrupt:
+        sys.exit(130)
     except OSError as error:
         sys.exit(str(error))

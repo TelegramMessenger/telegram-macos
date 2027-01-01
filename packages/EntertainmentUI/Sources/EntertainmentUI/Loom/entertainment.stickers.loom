@@ -209,6 +209,10 @@ func keepViewport(position) {
     let section = sectionOfRow(position.key ?? "")
     return position != nil && section != "related" && section != "premium" && !startsWith(section, "found.")
 }
+func missingTab(id) {
+    if startsWith(id, "pack.") { return !isInstalled(substring(id, 5)) }
+    return (id == "saved" || id == "recent" || id == "specific") && count(resolvePacks(packs)[id]) == 0
+}
 func activeTab() {
     let resolved = resolvePacks(packs)
     return selected != "" ? selected : count(resolved.saved) > 0 ? "saved" : defaultTab(firstCreatable(resolved))
@@ -300,7 +304,7 @@ on change(name) {
                 stickers.search("searched", generation, search.request, searchCategory(route), searchPreviewLimit(), searchOptions(route))
             }
         }
-    } else if name == "packs" && (selected == "saved" || selected == "recent" || selected == "specific") && count(resolvePacks(packs)[selected]) == 0 {
+    } else if name == "packs" && missingTab(selected) {
         selected = ""
         emit("clearScrollPin")
     } else if name == "viewport" && viewport != nil {
@@ -551,8 +555,10 @@ on removePack(packId) {
     if !contains(packPending, packId) {
         packPending = packPending + [packId]
         try {
-            await stickers.remove("stickers", collectionId(packId))
-            if search != nil && search.found != nil {
+            let late = await race(stickers.remove("stickers", collectionId(packId)), time.sleep(saveReplyTimeout))
+            if late == true {
+                ui.info(refusal("timeout"))
+            } else if search != nil && search.found != nil {
                 search = mergeRecord(search, ["found": map(search.found, pack => pack.packId == packId ? mergeRecord(pack, ["installed": false]) : pack)])
             }
         } catch e { }

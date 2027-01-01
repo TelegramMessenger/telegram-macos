@@ -17,8 +17,9 @@ class NativeCliLaunchTests(unittest.TestCase):
     def test_mac_uses_one_desktop_build_for_the_measured_commands_only(self):
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), patch.object(sys, "platform", "darwin"):
             build = Path(folder).resolve()
-            def cargo(args):
+            def cargo(args, cwd):
                 manifest = args[args.index("--manifest-path") + 1]
+                self.assertEqual(cwd, manifest.parent if manifest.parent.name == "gpui" else None)
                 target = args[args.index("--target-dir") + 1]
                 desktop = manifest.parent.name == "gpui"
                 for flag in ("--release", "--locked", "--offline"):
@@ -36,11 +37,11 @@ class NativeCliLaunchTests(unittest.TestCase):
             with (patch.object(subprocess, "check_output", side_effect=cargo) as builds,
                   patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run,
                   patch.object(compiler, "export", side_effect=lambda _, folder, modules: folder.mkdir())):
-                for name in ("check", "docs", "build", "page.loom"):
+                for name in ("check", "docs", "help", "lsp", "fuzz", "tools", "build", "page.loom"):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     self.assertEqual(run.call_args.args[0][0].stem, "loomc")
                 self.assertEqual(builds.call_count, 1)
-                for name in ("test", "tree", "run", "budget", "profile", "validate", "query", "record", "shot", "bench"):
+                for name in ("test", "tree", "run", "budget", "profile", "validate", "query", "record", "shot", "bench", "task", "tool"):
                     self.assertEqual(compiler.main("swift", build, "key", name), 0)
                     command = run.call_args.args[0]
                     self.assertEqual((command[0].stem, command[1]), ("loom-tools", name))
@@ -60,7 +61,7 @@ class NativeCliLaunchTests(unittest.TestCase):
         with (tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True),
               patch.object(sys, "platform", "darwin"), patch.object(subprocess, "run") as run,
               patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "cargo"))):
-            with self.assertRaisesRegex(SystemExit, "cargo fetch .*Devkit/gpui/Cargo.toml"):
+            with self.assertRaisesRegex(SystemExit, "cargo fetch .*Devkit/gpui"):
                 compiler.main("swift", folder, "key", "tree", "page.loom")
             run.assert_not_called()
 
@@ -111,9 +112,9 @@ class NativeCliLaunchTests(unittest.TestCase):
                     self.assertEqual((rebuild.call_count, launch.call_count), (3, 4))
 
     def test_telegram_commands_receive_the_repository_and_one_profile(self):
-        for name in ("ast", "bench", "budget", "check", "contract-test", "docs", "find", "graph", "lsp",
-                     "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"):
-            with self.subTest(name=name):
+        for name in ("ast", "bench", "budget", "check", "contract-test", "docs", "find", "fuzz", "fuzz-input", "fuzz-run", "graph", "lsp",
+                     "previews", "profile", "query", "run", "shot", "test", "tool", "tools", "tree", "validate"):
+            with self.subTest(name=name), patch.object(compiler.sys, "platform", "linux"):
                 self.assertEqual(compiler.arguments([name], "root", "modules"), ([name, "--repo", "root"], True))
                 supplied = [name, "--repo", "elsewhere", "--profile", "skin"]
                 self.assertEqual(compiler.arguments(supplied, "root", "modules"), (supplied, False))
@@ -122,14 +123,104 @@ class NativeCliLaunchTests(unittest.TestCase):
 
     def test_standalone_commands_and_compilation_keep_their_own_options(self):
         with patch.object(compiler.sys, "platform", "linux"):
-            for name in ("new", "diff", "fuzz", "fuzz-run", "fuzz-input", "help", "--help", "-h", "record", "task", "previews"):
+            for name in ("new", "diff", "help", "--help", "-h", "record", "task"):
                 self.assertEqual(compiler.arguments([name], "root", "modules"), ([name], False))
         with patch.object(compiler.sys, "platform", "darwin"):
-            self.assertEqual(compiler.arguments(["record"], "root", "modules"), (["record", "--repo", "root"], True))
+            for name in ("record", "task"):
+                self.assertEqual(compiler.arguments([name], "root", "modules"), ([name, "--repo", "root"], True))
+            drafts = Path.home() / "Library/Application Support/Telegram Loom Screens"
+            self.assertEqual(compiler.arguments(["tool"], "root", "modules"), (["tool", "--repo", "root", "--overrides", drafts], True))
+            supplied = ["tool", "--repo", "root", "--overrides", "drafts"]
+            self.assertEqual(compiler.arguments(supplied, "root", "modules"), (supplied, True))
         self.assertEqual(compiler.arguments(["page.loom"], "root", "modules"),
                          (["page.loom", "--modules", "modules"], False))
         supplied = ["page.loom", "--host-prelude", "--modules", "custom"]
         self.assertEqual(compiler.arguments(supplied, "root", "modules"), (supplied, True))
+
+    def test_previews_export_the_skins_they_name_and_a_broken_one_leaves_the_rest(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"LOOM_DEVELOPER_CLI": "1"}, clear=True):
+            root = Path(folder)
+            for name in ("day", "broken"):
+                (root / "skins" / name).mkdir(parents=True)
+                (root / "skins" / name / "manifest.json").write_text("{}")
+            (root / "skins/goldens").mkdir()
+            (root / "modules").mkdir()
+            (root / "modules/dates.loom").write_text("let day = 1\n")
+            profile = root / "profile"
+
+            def run(command, env, check, **_):
+                self.assertNotIn("LOOM_DEVELOPER_CLI", env)
+                skin = env.get("LOOM_SKIN_SOURCE")
+                self.assertEqual(command, ["swift", "export-profile", profile / "skins" / Path(skin).name if skin else profile, "--host-prelude"])
+                self.assertTrue(check)
+                if skin == str(root / "skins/broken"):
+                    raise subprocess.CalledProcessError(1, command)
+                command[2].mkdir(parents=True)
+                (command[2] / "profile.json").write_text('{"name":"Telegram"}')
+
+            with patch.object(subprocess, "run", side_effect=run):
+                compiler.export("swift", profile, root / "modules")
+                compiler.add_skins("swift", profile, root / "modules", compiler.requested_skins(["previews", "a", '[{"skin":"all"}]'], root / "skins"))
+            written = compiler.json.loads((profile / "profile.json").read_text())
+            modules = {"telegram:dates": "modules/dates.loom"}
+            self.assertEqual(written, {"name": "Telegram", "modules": modules, "skins": {"broken": "skins/broken", "day": "skins/day"}})
+            skin = compiler.json.loads((profile / "skins/day/profile.json").read_text())
+            self.assertEqual(skin, {"name": "Telegram", "modules": modules})
+            self.assertEqual((profile / "skins/day/modules/dates.loom").read_text(), "let day = 1\n")
+            listed = root / "listed {1}"
+            listed.write_text('[{"skin":"day"}]', encoding="utf-8")
+            for words, names in ((["tree", "a", '"day"'], []), (["previews", "a", '[{"skin":"builtin"}]'], []), (["tool", "loom_docs", '{"q":"all"}'], []),
+                                 (["previews", "a", '[{"skin":"day"}]'], ["day"]), (["previews", "a", str(listed)], ["day"]),
+                                 (["tool", "loom_previews", '{"variants":[{"skin":"all"}]}'], ["broken", "day"])):
+                with self.subTest(words=words):
+                    self.assertEqual([skin.name for skin in compiler.requested_skins(words, root / "skins")], names)
+
+    def test_a_profile_with_skins_stays_out_of_the_cache_and_the_cached_one_is_read_only(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {}, clear=True), patch.object(sys, "platform", "darwin"):
+            build = Path(folder).resolve()
+
+            def export(swift, folder, modules):
+                folder.mkdir()
+                (folder / "prelude.loom").write_text("")
+
+            for skins in ([Path("skins/day")], []):
+                with (self.subTest(skins=skins), patch.object(compiler, "build_compiler", side_effect=self.built),
+                      patch.object(compiler, "export", side_effect=export), patch.object(compiler, "requested_skins", return_value=skins),
+                      patch.object(compiler, "add_skins") as add,
+                      patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run):
+                    compiler.main("swift", build, "key", "previews", "a", "[{}]")
+                    command = run.call_args.args[0]
+                    cached = build / "profile-key"
+                    self.assertEqual(command[command.index("--profile") + 1] == cached, not skins)
+                    self.assertEqual([call.args[3] for call in add.call_args_list], [skins] if skins else [])
+                    self.assertEqual(cached.exists(), not skins)
+            self.assertFalse((cached / "prelude.loom").stat().st_mode & 0o222)
+
+    @unittest.skipIf(os.name == "nt", "Windows ends a process without a signal")
+    def test_ending_the_wrapper_ends_the_command_and_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build = Path(folder).resolve() / "build"
+            program = build / "rust/release/loomc"
+            program.parent.mkdir(parents=True)
+            program.write_text("#!/bin/sh\necho $$\nexec sleep 60\n")
+            program.chmod(0o755)
+            (build / "compiler.key").write_text(compiler.json.dumps(["key", None, str(program)]))
+            env = {name: value for name, value in os.environ.items() if not name.startswith(("CARGO_", "LOOM_"))}
+            wrapper = subprocess.Popen([sys.executable, "-B", compiler.__file__, "swift", build, "key", "help"], env=env, stdout=subprocess.PIPE)
+            command = int(wrapper.stdout.readline())
+            wrapper.terminate()
+            self.assertEqual(wrapper.wait(10), 143)
+            wrapper.stdout.close()
+            with self.assertRaises(ProcessLookupError):
+                os.kill(command, 0)
+            self.assertEqual(list(build.glob("tmp*")), [])
+
+    def built(self, manifest, target, *options):
+        program = target / "release/loom-tools"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        program.write_bytes(b"fixture")
+        program.chmod(0o755)
+        return program.resolve()
 
     def prepare(self, directory):
         root = Path(directory)

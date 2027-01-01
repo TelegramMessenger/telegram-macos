@@ -1,5 +1,5 @@
-use crate::letters::{Needle, words};
-use crate::text::{Body, lower, normalized, ranking_key, snippet};
+use crate::letters::Needle;
+use crate::text::{Body, lower, normalized, ranking_key, ranking_words, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -60,9 +60,9 @@ impl<'a> Batch<'a> {
         let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
         let query = ranking_key(&lower_query);
         let has_sigma = query.contains('σ');
-        let mut terms: Vec<_> = words(&query).zip(words(&lower_query)).collect();
-        terms.sort_by_key(|&(key, _)| key);
-        terms.dedup_by_key(|pair| pair.0);
+        let mut terms: Vec<_> = ranking_words(&lower_query).map(|word| (ranking_key(word), word)).collect();
+        terms.sort_by(|a, b| a.0.cmp(&b.0));
+        terms.dedup_by(|a, b| a.0 == b.0);
         if terms.is_empty() {
             return page;
         }
@@ -74,7 +74,7 @@ impl<'a> Batch<'a> {
         let mut candidates = Vec::new();
         let mut total_length = 0;
         let mut buffer = String::new();
-        let needles: Vec<_> = terms.iter().map(|&(term, _)| Needle::new(term)).collect();
+        let needles: Vec<_> = terms.iter().map(|(term, _)| Needle::new(term)).collect();
         let phrase = Needle::new(&query);
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
@@ -101,14 +101,14 @@ impl<'a> Batch<'a> {
             let mut length = 0;
             frequencies.fill(0);
             if let [(key, _)] = terms.as_slice() {
-                for word in words(&body.text) {
+                for word in body.word_keys() {
                     length += 1;
                     frequencies[0] += usize::from(word == *key);
                 }
             } else {
-                for word in words(&body.text) {
+                for word in body.word_keys() {
                     length += 1;
-                    if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
+                    if let Ok(i) = terms.binary_search_by(|(key, _)| key.cmp(&word)) {
                         frequencies[i] += 1;
                     }
                 }

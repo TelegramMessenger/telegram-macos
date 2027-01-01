@@ -48,3 +48,58 @@ test "stale and late frames cannot start a replaced, closed or expired pattern" 
     expect(!patternReady && !element("copy-0").exists)
     expectEvent("finished", count: 0)
 }
+
+test "standalone artwork keeps the latest one-shot source and follows its placed box" {
+    set(width: 300, height: 200, reaction: ["kind": "lottie"])
+    handle("artwork", args: ["superseded", true])
+    handle("artwork", args: ["chosen", false])
+    handle("place", args: [12, -30, 120, 90])
+    expect(artworkSource(artworkKey, artworkFirst) == "frames:chosen:once:end=last:rate=60")
+    expect(artworkSide(box.width, reaction.kind) == 120 && artworkSide(box.height, reaction.kind) == 90)
+    expect(!element("strike").exists)
+    handle("place", args: [40, 25, 60, 45])
+    expect(artworkSource(artworkKey, artworkFirst) == "frames:chosen:once:end=last:rate=60")
+    expect(artworkSide(box.width, reaction.kind) == 60 && artworkSide(box.height, reaction.kind) == 45)
+    handle("artwork", args: ["", true])
+    expect(artworkSource(artworkKey, artworkFirst) == "")
+    handle("artwork", args: ["center", true])
+    expect(artworkSource(artworkKey, artworkFirst) == "frames:center:once:end=first:rate=60")
+}
+
+test "standalone artwork reports only one terminal event from the current source" {
+    set(width: 160, height: 160, reaction: ["kind": "lottie"])
+    handle("artwork", args: ["active", false])
+    handle("artworkFrame", args: ["active", "load"])
+    handle("artworkFrame", args: ["older", "end"])
+    expectEvent("artworkFinished", count: 0)
+    handle("artworkFrame", args: ["active", "end"])
+    handle("artworkFrame", args: ["active", "failed"])
+    expectEvent("artworkFinished", count: 1)
+    expect(artworkSource(artworkKey, artworkFirst) == "frames:active:once:end=last:rate=60")
+}
+
+test "standalone artwork reports a load failure and ignores callbacks while leaving" {
+    set(width: 160, height: 160, reaction: ["kind": "lottie"])
+    handle("artwork", args: ["broken", false])
+    handle("artworkFrame", args: ["broken", "failed"])
+    expectEvent("artworkFinished", count: 1)
+    handle("artwork", args: ["late", false])
+    handle("leave")
+    handle("artworkFrame", args: ["late", "end"])
+    expectEvent("artworkFinished", count: 1)
+    advance(200)
+    expectEvent("left", count: 1)
+}
+
+test "the backdrop uses half the reaction box and leaves completion to the particles" {
+    set(width: 160, height: 120)
+    handle("artwork", args: ["backdrop", false])
+    handle("start", args: [true, 1, ""])
+    expect(lottie && since == 1)
+    expect(artworkSide(160, reaction.kind) == 80 && artworkSide(120, reaction.kind) == 60)
+    handle("artworkFrame", args: ["backdrop", "end"])
+    expectEvent("artworkFinished", count: 0)
+    expectEvent("finished", count: 0)
+    handle("start", args: [false, 2, ""])
+    expect(!lottie && since == 2)
+}

@@ -468,7 +468,7 @@ public final class LoomPluginInterface {
     }
 
     public func inputAccessory(for peer: LoomPluginPeer, prefix: String)
-        -> (view: LoomView, updatePrefix: (String) -> Void, isActive: () -> Bool, close: () -> Void)? {
+        -> (view: any LoomPageView, updatePrefix: (String) -> Void, isActive: () -> Bool, close: () -> Void)? {
         let context = LoomPluginContext.chatInputAccessory(peer: peer, prefix: prefix)
         guard let item = runtime.contributions(context).first,
               let session = try? runtime.open(item, context: context),

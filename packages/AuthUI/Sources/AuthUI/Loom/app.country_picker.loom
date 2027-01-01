@@ -52,6 +52,9 @@ on open(id) {
                 "name": country.name,
                 "title": country.flag == "" ? country.name : "\(country.flag) \(country.name)",
             ])
+            if count(selected) == limit && mark != nil && !contains(map(selected, "id"), mark.id) {
+                mark = nil
+            }
         }
     }
 }

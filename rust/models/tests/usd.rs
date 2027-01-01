@@ -74,10 +74,7 @@ fn answers_recorded_from_swift() {
             .map(|(name, content)| (String::from_utf8(unhex(name)).expect("name"), unhex(content)))
             .collect();
         let result = read(&data, fields[0], limits(fields[1].parse().expect("limit")), &Files(files));
-        let recorded_for =
-            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 }
-            else if cfg!(target_os = "windows") { 5 }
-            else { 4 };
+        let recorded_for = if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 } else { 5 };
         let answer = match result {
             Ok(mut payload) => {
                 if fields[recorded_for] == HALF_CLEAR {
@@ -194,6 +191,29 @@ fn package(files: &[(&str, &[u8])]) -> Vec<u8> {
     let place = [directory.len() as u32, bytes.len() as u32].map(u32::to_le_bytes).concat();
     bytes.extend([directory.as_slice(), b"PK\x05\x06", &[0; 4], &count, &count, &place, &[0; 2]].concat());
     bytes
+}
+
+#[test]
+fn a_reference_can_select_a_non_root_layer_in_a_packaged_model() {
+    let empty = b"#usda 1.0\n( defaultPrim = \"Root\" )\ndef Xform \"Root\" {}\n";
+    let triangle = br#"#usda 1.0
+( defaultPrim = "M" )
+def Mesh "M" {
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+}
+"#;
+    let parts = package(&[("empty.usda", empty), ("triangle.usda", triangle)]);
+    let meshes = |target: &str| {
+        let root =
+            format!("#usda 1.0\n( defaultPrim = \"Model\" )\ndef \"Model\" ( prepend references = @{target}@ ) {{}}\n");
+        let data = package(&[("root.usda", root.as_bytes()), ("0/parts.usdz", &parts)]);
+        read(&data, "usdz", Limits::STANDARD, &NoResources).map(|model| model.meshes.len())
+    };
+    assert_eq!(meshes("0/parts.usdz[triangle.usda]"), Ok(1));
+    assert_eq!(meshes("0/parts.usdz"), Err(telegram_models::Error::EmptyModel));
+    assert_eq!(meshes("0/parts.usdz[missing.usda]"), Err(telegram_models::Error::EmptyModel));
 }
 
 struct Seen(Vec<u8>, RefCell<Vec<(usize, Vec<u8>)>>);

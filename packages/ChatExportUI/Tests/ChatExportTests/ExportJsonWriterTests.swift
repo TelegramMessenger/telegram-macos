@@ -1,6 +1,7 @@
 import ExportArchive
 import Foundation
 import XCTest
+import TelegramCore
 @testable import ChatExport
 
 final class ExportJsonWriterTests: XCTestCase {
@@ -26,6 +27,41 @@ final class ExportJsonWriterTests: XCTestCase {
         let list = try XCTUnwrap(chats["list"] as? [[String: Any]])
         let messages = try XCTUnwrap(list.first?["messages"] as? [[String: Any]])
         XCTAssertEqual(messages.map { $0["text"] as? String }, ["", large])
+    }
+
+    func testPackedRecordWritesTheSameBytesAsTheDictionaryWriter() throws {
+        let old = ExportJsonWriter(baseURL: makeDirectory()), new = ExportJsonWriter(baseURL: makeDirectory())
+        for writer in [old, new] {
+            try writer.begin(about: "Fixture")
+            writer.beginChats(about: "Chats")
+            writer.beginChat(name: "Room", type: "private_group", id: 8)
+        }
+        let text = "Go 👍", entities = [
+            MessageTextEntity(range: 0 ..< 2, type: .TextUrl(url: "https://example.com")),
+            MessageTextEntity(range: 3 ..< 5, type: .CustomEmoji(stickerPack: nil, fileId: 77)),
+        ]
+        let model = ExportMessageModel(id: 17, timestamp: 0, authorName: "Ada", forwardedFrom: "", replyToId: -7, editedSuffix: "edited",
+            media: [.photo(src: "a.jpg", width: 5, height: 6), .video(thumb: "b.jpg", src: "b.mp4", duration: "0:05", width: 7, height: 8),
+                    .unavailable(.voice(src: nil, status: "0:04")), .webpage(siteName: nil, title: "", text: nil, url: nil, photo: "c.jpg", accent: nil)],
+            signature: "署名")
+        let prefix = "chats/0000_A/"
+        let rich: (Bool, [(String, (String, String), ExportMediaRender)]) = (false, [("map", ("caption", "credit"), .location(latitude: 1.5, longitude: 2.5, title: "Location", address: nil))])
+        new.appendPackedMessage(ChatExportRun.jsonRecord(model, body: ChatExportHtmlWriter.encodeEntities(text: text, entities: entities), prefix: prefix, rich: rich))
+        old.appendMessage([
+            "id": 17, "date": isoDate(0), "date_unixtime": "0", "type": "message", "from": "Ada", "forwarded_from": "",
+            "reply_to_message_id": -7, "edited": true, "signature": "署名", "text": text,
+            "text_entities": [["type": "text_link", "text": "Go", "href": "https://example.com"], ["type": "plain", "text": " "], ["type": "custom_emoji", "text": "👍", "document_id": 77]],
+            "photo": prefix + "a.jpg", "width": 7, "height": 8, "file": "(File unavailable, please try again later)",
+            "media_type": "voice_message", "thumbnail": prefix + "b.jpg", "duration": "0:05", "status": "0:04",
+            "webpage": ["title": "", "photo": prefix + "c.jpg"],
+            "rich_message": ["part": true, "blocks": [["type": "map", "caption": ["text": "caption", "credit": "credit"],
+                 "location_information": ["latitude": 1.5, "longitude": 2.5, "title": "Location"]]]],
+        ])
+        new.appendPackedMessage(ChatExportRun.jsonHeader(id: 18, timestamp: 1, action: "left"))
+        old.appendMessage(["id": 18, "date": isoDate(1), "date_unixtime": "1", "type": "service", "action": "left"])
+        for writer in [old, new] { writer.endChat() }
+        XCTAssertEqual(try Data(contentsOf: old.finish()), try Data(contentsOf: new.finish()))
+        XCTAssertNil(old.writeError); XCTAssertNil(new.writeError)
     }
 
     func testLinkPreviewPhotoPathStartsAtTheChatFolder() {
@@ -209,4 +245,50 @@ func assertExportWriteDenied(_ error: Error, file: StaticString = #filePath, lin
     XCTAssertEqual((error as NSError).domain, NSPOSIXErrorDomain, file: file, line: line)
     XCTAssertEqual((error as NSError).code, Int(EBADF), file: file, line: line)
     #endif
+}
+
+func packedMessages(_ records: [[UInt8]]) -> [[String: Any]] {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    do {
+        let writer = ExportJsonWriter(baseURL: directory)
+        try writer.begin(about: "")
+        writer.beginChats(about: "")
+        writer.beginChat(name: "", type: "personal_chat", id: 0)
+        records.forEach(writer.appendPackedMessage)
+        writer.endChat()
+        let url = writer.finish()
+        XCTAssertNil(writer.writeError)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let chats = try XCTUnwrap(root["chats"] as? [String: Any])
+        let list = try XCTUnwrap(chats["list"] as? [[String: Any]])
+        return try XCTUnwrap(list.first?["messages"] as? [[String: Any]])
+    } catch { XCTFail("Could not read packed messages: \(error)"); return [] }
+}
+
+extension ChatExportRun {
+    static func jsonMedia(_ render: ExportMediaRender, prefix: String) -> [String: Any] {
+        let model = ExportMessageModel(id: 1, timestamp: 0, media: [render])
+        let body = ChatExportHtmlWriter.encodeEntities(text: "", entities: [])
+        let messages = packedMessages([jsonRecord(model, body: body, prefix: prefix)])
+        XCTAssertEqual(messages.count, 1)
+        return messages.first?.filter { !["id", "date", "date_unixtime", "type", "from", "text"].contains($0.key) } ?? [:]
+    }
+}
+
+extension ChatExportHtmlWriter {
+    static func checklistJSON(title: String, items: [(text: String, completed: Bool)]) -> [String: Any] {
+        ChatExportRun.jsonMedia(.checklist(title: title, items: items), prefix: "")
+    }
+
+    static func unsupportedJSON(title: String, status: String?) -> [String: Any] {
+        ChatExportRun.jsonMedia(.unsupported(title: title, status: status), prefix: "")
+    }
+
+    static func textEntitiesJSON(text: String, entities: [MessageTextEntity]) -> [[String: Any]] {
+        let model = ExportMessageModel(id: 1, timestamp: 0)
+        let messages = packedMessages([ChatExportRun.jsonRecord(model, body: encodeEntities(text: text, entities: entities))])
+        XCTAssertEqual(messages.count, 1)
+        return messages.first?["text_entities"] as? [[String: Any]] ?? []
+    }
 }

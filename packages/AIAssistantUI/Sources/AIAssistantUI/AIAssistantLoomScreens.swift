@@ -78,8 +78,6 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
     var chatAgents: [LocalAgentCustomAgent] = []
     var groupState: AIGroupProfileState?
     var agentState: AIAgentProfileState?
-    let playback = AIAgentAvatarPlayback()
-    var onAnimFinished: (() -> Void)?
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let navigation: AIProfileNavigation = arguments.native("navigation") else { return nil }
         self.context = context; self.chats = .shared(context: context); self.navigation = navigation
@@ -87,11 +85,6 @@ final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.images = AIAgentAvatarLoomImages.images
-        if agent != nil { screen.layers = { [weak self] in self?.layer(for: $0) } }
-    }
-    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
-        guard element.image.hasPrefix("agentAvatarAnim:"), let file = playback.file, let agent else { return nil }
-        return AIAgentAvatarStickerLayer(account: context.account, file: file, avatar: agent.avatar, fadesOut: true, playback: playback, finished: { [weak self] in self?.onAnimFinished?() })
     }
 }
 
@@ -104,8 +97,7 @@ extension AIProfileNavigation {
     }
 }
 
-extension LoomCall { var assistantScreen: LoomScreenController? { ownerScreen } }
-func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> PlatformWindow { bestWindow(context, call.assistantScreen) }
+func aiProfileWindow(_ context: any AccountContextProtocol, _ call: LoomCall) -> PlatformWindow { bestWindow(context, call.ownerScreen) }
 func showAssistantNameModal(context: any AccountContextProtocol, title: @autoclosure () -> String, text: String, window: @autoclosure () -> PlatformWindow, onResult: @escaping (String) -> Void) {
     if let modal = LoomScreens.controller("ai.name", context: context, state: ["text": .string(text)], onResult: { if let name = $0.asString { onResult(name) } }) as? LoomScreenModal {
         modal.screen.titleText = title(); LoomScreens.present(modal, for: window())

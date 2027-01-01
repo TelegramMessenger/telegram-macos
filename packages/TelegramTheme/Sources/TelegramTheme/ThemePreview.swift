@@ -57,11 +57,11 @@ public func renderThemePreview(for palette: ColorPalette, wallpaper: Wallpaper, 
     }
     images["wallpaper"] = usesWallpaper ? themeBackgroundImage(CGSize(width: 320, height: 320), palette: palette, bubbled: true, background: backgroundMode) : nil
     let shape = MessageBubbleShape.current
-    return ThemeInk.chatPreview.renderIfPossible(state: [
+    return ThemeInk.chatPreview.image(state: [
         "wallpaper": .bool(images["wallpaper"] != nil), "icons": .record(icons), "line": .double(Double(CGFloat.borderSize)),
         "outgoing": .list(palette.bubbleBackground_outgoing.map { .string($0.loomSRGBHex) }),
         "radius": .double(shape.radius), "tail": .string(shape.tail.rawValue)
-    ], theme: theme, images: images) { $0.renderedImage(scale: System.backingScale, colorSpace: deviceColorSpace) }!
+    ], theme: theme, images: images, scale: System.backingScale)!
 }
 
 private func themePreviewServiceColor(_ background: TableBackgroundMode, palette: ColorPalette) -> PlatformColor {

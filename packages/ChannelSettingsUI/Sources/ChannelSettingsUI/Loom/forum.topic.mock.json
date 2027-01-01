@@ -3,6 +3,7 @@
   "state": {"purpose": "create", "peer": "1", "name": "", "pickerReady": true, "editor": {"ready": true}, "forumInfo": {"ready": true, "channel": {"canManageTopics": true}}},
   "libraries": {"app.now": {"value": 1700000000}},
   "scenarios": {
+    "silentCreate": {"libraries": {"peers.createForumTopic": {"value": "9", "delayMs": 45000}}},
     "saveDeadline": {"libraries": {"peers.editForumTopic": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
     "emoji": {"state": {"purpose": "edit", "threadId": "7", "name": "Design", "originalName": "Design", "originalIcon": "88"}},
     "rtl": {"direction": "rtl"},

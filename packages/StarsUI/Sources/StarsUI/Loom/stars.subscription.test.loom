@@ -133,3 +133,20 @@ test "The end of a subscription is named in the words the language already has" 
     expect(dateLabel(["status": "cancelled", "renewDate": 1768478400]) == "Läuft ab")
     expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Abgelaufen")
 }
+
+test "a paid chat whose join gets no answer gives the button back after 30 seconds and does not open the chat later" {
+    scenario("noAnswer")
+    set(subscription: [...subscription, "refulfil": true])
+    handle("primary")
+    advance(29999)
+    expect(!button.enabled && button.loading && finished)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(button.enabled && !button.loading && !finished)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(15000)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.closeModals", count: 0)
+    handle("primary")
+    expectCall("stars.fulfilSubscription", count: 2)
+}

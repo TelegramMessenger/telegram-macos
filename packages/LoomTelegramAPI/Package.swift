@@ -20,7 +20,7 @@ let package = Package(
             plugins: [.plugin(name: "AppDataPlugin")]
         ),
         .plugin(name: "AppDataPlugin", capability: .buildTool()),
-        .target(name: "TextDetection", dependencies: [.product(name: "LoomCore", package: "Loom", condition: .when(platforms: [.linux, .windows, .android]))]),
+        .target(name: "TextDetection", dependencies: [.product(name: "LoomApp", package: "Loom", condition: .when(platforms: [.linux, .windows, .android]))]),
         .testTarget(name: "TextDetectionTests", dependencies: ["TextDetection", "TelegramRust"]),
         .testTarget(
             name: "LoomTelegramAPITests",
