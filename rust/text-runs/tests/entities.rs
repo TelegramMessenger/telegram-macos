@@ -134,3 +134,60 @@ fn emoji_end_story_mentions_before_the_next_word() {
         assert_eq!(scan("@alice🎵/start@my_bot @bob"), [0..6, 22..26]);
     }
 }
+
+#[test]
+fn video_chapters_joined_by_dashes_and_east_asian_marks() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for mark in ["\u{2010}", "\u{2013}", "\u{2014}", "、", "，", "،", "〜", "～", "~"] {
+            let text: Vec<_> = format!("0:10{mark}1:30").encode_utf16().collect();
+            let first = Timecode { range: 0..4, seconds: 10 };
+            let second = Timecode { range: 5..9, seconds: 90 };
+            assert_eq!(timecodes(&text, &[], 90.0, punctuation), [first, second], "{mark}");
+            let text: Vec<_> = format!("0:10{mark}16:9 a{mark}1:30").encode_utf16().collect();
+            assert_eq!(timecodes(&text, &[], 3600.0, punctuation), [Timecode { range: 0..4, seconds: 10 }], "{mark}");
+        }
+    }
+}
+
+#[test]
+fn video_chapters_in_curly_quotes_and_east_asian_brackets() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for marks in ["“”", "„“", "‘’", "«»", "»«", "‹›", "''", "〈〉", "《》", "〔〕", "〖〗", "｛｝", "｢｣"]
+        {
+            let [open, close] = marks.chars().collect::<Vec<_>>()[..] else { unreachable!() };
+            let text: Vec<_> = format!("a {open}1:30{close}").encode_utf16().collect();
+            assert_eq!(timecodes(&text, &[], 90.0, punctuation), [Timecode { range: 3..7, seconds: 90 }], "{marks}");
+        }
+        let text: Vec<_> = "“16:9” «2:1» '4:3' ’5:4".encode_utf16().collect();
+        assert!(timecodes(&text, &[], 3600.0, punctuation).is_empty());
+    }
+}
+
+#[test]
+fn video_chapters_beside_symbol_emoji() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for emoji in ["▶️", "▶", "⏱", "1️⃣", "⭐", "➡️", "↩️"] {
+            let text: Vec<_> = format!("{emoji}0:12 {emoji}0:42").encode_utf16().collect();
+            let width = emoji.encode_utf16().count();
+            let first = Timecode { range: width..width + 4, seconds: 12 };
+            let second = Timecode { range: 2 * width + 5..2 * width + 9, seconds: 42 };
+            assert_eq!(timecodes(&text, &[], 60.0, punctuation), [first, second], "{emoji}");
+        }
+        let text: Vec<_> = "0:12❤️0:42".encode_utf16().collect();
+        let first = Timecode { range: 0..4, seconds: 12 };
+        let second = Timecode { range: 6..10, seconds: 42 };
+        assert_eq!(timecodes(&text, &[], 60.0, punctuation), [first, second]);
+        let text: Vec<_> = "⚽2:1 ⚽️3:0 ▶️16:9".encode_utf16().collect();
+        assert!(timecodes(&text, &[], 3600.0, punctuation).is_empty());
+    }
+}
+
+#[test]
+fn symbol_emoji_end_story_mentions_before_the_next_word() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        let scan = |text: &str| mentions(&text.encode_utf16().collect::<Vec<_>>(), punctuation);
+        assert_eq!(scan("@alice❤️thanks").as_slice(), std::slice::from_ref(&(0..6)));
+        assert_eq!(scan("⭐@alice⭐live, @bob_42✨2"), [1..7, 14..21]);
+        assert_eq!(scan("/start❤️@alice ❤️/start@my_bot"), [8..14]);
+    }
+}

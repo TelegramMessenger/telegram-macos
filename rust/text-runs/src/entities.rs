@@ -57,16 +57,16 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
-        } else if (surrogate(unit) || delimiter(unit, punctuation))
+        } else if (surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) || chapter_mark(unit))
             && let Some(range) = active.take()
         {
             let candidate = &text[range.clone()];
-            let quoted = range.start > 0 && text[range.start - 1] == 34;
-            if (quoted || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
+            let marked = range.start > 0 && (quote(text[range.start - 1]) || symbol(text[range.start - 1]));
+            if (marked || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
                 continue;
             }
             let Some(seconds) = parse_timecode(candidate) else { continue };
-            if matches!(unit, 44 | 45) {
+            if chapter_mark(unit) {
                 next_chapter = Some(i + 1);
             }
             if f64::from(seconds) > duration {
@@ -90,7 +90,8 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
     for (i, &unit) in text.iter().chain([&32]).enumerate() {
         match unit {
             47 => {
-                command = i == 0 || surrogate(text[i - 1]) || delimiter(text[i - 1], punctuation);
+                command =
+                    i == 0 || surrogate(text[i - 1]) || symbol(text[i - 1]) || delimiter(text[i - 1], punctuation);
                 if !command {
                     active = None;
                 }
@@ -103,7 +104,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
                 }
                 continue;
             }
-            _ if surrogate(unit) || delimiter(unit, punctuation) => command = false,
+            _ if surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) => command = false,
             _ => continue,
         }
         if let Some(range) = active.take() {
@@ -116,8 +117,38 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
     result
 }
 
+fn chapter_mark(unit: u16) -> bool {
+    matches!(unit, 44 | 45 | 126 | 0x60c | 0x2010..=0x2015 | 0x3001 | 0x301c | 0xff0c | 0xff5e)
+}
+
 fn valid_before_timecode(unit: u16) -> bool {
-    matches!(unit, 34 | 40 | 91 | 0x300c | 0x300e | 0x3010 | 0xff08 | 0xff3b) || surrogate(unit) || space(unit)
+    matches!(
+        unit,
+        40 | 91
+            | 0x3008
+            | 0x300a
+            | 0x300c
+            | 0x300e
+            | 0x3010
+            | 0x3014
+            | 0x3016
+            | 0x3018
+            | 0xff08
+            | 0xff3b
+            | 0xff5b
+            | 0xff62
+    ) || quote(unit)
+        || symbol(unit)
+        || surrogate(unit)
+        || space(unit)
+}
+
+fn quote(unit: u16) -> bool {
+    matches!(unit, 34 | 39 | 0xab | 0xbb | 0x2018..=0x201f | 0x2039 | 0x203a)
+}
+
+fn symbol(unit: u16) -> bool {
+    matches!(unit, 0x20e3 | 0x2190..=0x21ff | 0x2300..=0x23ff | 0x25a0..=0x27bf | 0x2b00..=0x2bff | 0xfe0f)
 }
 
 fn surrogate(unit: u16) -> bool {
