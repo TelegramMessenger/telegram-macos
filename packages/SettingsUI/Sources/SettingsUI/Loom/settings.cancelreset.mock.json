@@ -2,6 +2,7 @@
   "state": {"phone": "12025550123", "hash": "h", "info": {"hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 60, "receivedAt": 0}},
   "libraries": {"app.formatPhone": {"value": "+1 (202) 555-0123"}},
   "scenarios": {
+    "noAnswer": {"libraries": {"account.cancelReset": {"value": null, "delayMs": 45000}}},
     "wrong": {"libraries": {"account.cancelReset": {"error": "invalidCode"}}},
     "old": {"libraries": {"account.cancelReset": {"error": "expired"}}},
     "tooMany": {"libraries": {"account.cancelReset": {"error": "limitExceeded"}}},
