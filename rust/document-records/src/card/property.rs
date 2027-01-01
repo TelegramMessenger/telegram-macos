@@ -3,14 +3,22 @@ use std::borrow::Cow;
 use telegram_encodings::Charset;
 
 pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
-const CHARSETS: [(Charset, &[&str]); 24] = [
+const CHARSETS: [(Charset, &[&str]); 32] = [
     (Charset::MacRoman, &["MACROMAN", "MACINTOSH"]),
     (Charset::Iso8859_1, &["ISO-8859-1", "ISO8859-1", "LATIN1"]),
     (Charset::Iso8859_2, &["ISO-8859-2", "ISO8859-2", "LATIN2"]),
+    (Charset::Iso8859_3, &["ISO-8859-3", "ISO8859-3", "LATIN3"]),
+    (Charset::Iso8859_4, &["ISO-8859-4", "ISO8859-4", "LATIN4"]),
     (Charset::Iso8859_5, &["ISO-8859-5", "ISO8859-5"]),
+    (Charset::Iso8859_6, &["ISO-8859-6", "ISO8859-6"]),
     (Charset::Iso8859_7, &["ISO-8859-7", "ISO8859-7"]),
+    (Charset::Iso8859_8, &["ISO-8859-8", "ISO8859-8"]),
     (Charset::Iso8859_9, &["ISO-8859-9", "ISO8859-9", "LATIN5"]),
+    (Charset::Iso8859_10, &["ISO-8859-10", "ISO8859-10", "LATIN6"]),
+    (Charset::Iso8859_13, &["ISO-8859-13", "ISO8859-13", "LATIN7"]),
+    (Charset::Iso8859_14, &["ISO-8859-14", "ISO8859-14", "LATIN8"]),
     (Charset::Iso8859_15, &["ISO-8859-15", "ISO8859-15", "LATIN9"]),
+    (Charset::Iso8859_16, &["ISO-8859-16", "ISO8859-16", "LATIN10"]),
     (Charset::Windows1250, &["WINDOWS-1250", "CP1250"]),
     (Charset::Windows1251, &["WINDOWS-1251", "CP1251"]),
     (Charset::Windows1252, &["WINDOWS-1252", "CP1252"]),
