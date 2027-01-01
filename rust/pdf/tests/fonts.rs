@@ -84,6 +84,24 @@ fn codes_are_characters_when_the_map_to_unicode_is_an_identity() {
 }
 
 #[test]
+fn letters_of_common_windows_fonts_have_the_places_of_these_fonts() {
+    let source = Source(Cell::new(0));
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&source);
+    let data = b"<</Subtype/Type0/BaseFont/CourierNewPS-BoldItalicMT/Encoding/Identity-H/DescendantFonts[<<>>]>>";
+    let mut placed = font(data, &mut file, &mut fonts).unwrap();
+    let data = b"<</BaseFont/Courier-BoldOblique/Encoding<</Differences[1/A/emdash/Sacute/rcaron/uni0416/uni0491]>>>>";
+    let mut named = font(data, &mut file, &mut fonts).unwrap();
+    for (code, glyph) in (1..).zip([36u16, 178, 285, 284, 576, 649]) {
+        let letter = placed.letter(&glyph.to_be_bytes(), &mut 0, &mut file.budget).unwrap();
+        let drawn = placed.outline(letter.code, &mut file.budget).iter().map(<[_]>::len).collect::<Vec<_>>();
+        let expected = named.outline(code, &mut file.budget).iter().map(<[_]>::len).collect::<Vec<_>>();
+        assert!(!expected.is_empty());
+        assert_eq!(drawn, expected, "{glyph}");
+    }
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

@@ -7,7 +7,7 @@ use crate::{
     Bytes, Dict, File, Object, Stream,
     budget::{Budget, Hold},
     matrix::Matrix,
-    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS},
+    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS, windows_order},
 };
 use cmap::CharacterMap;
 use compact::Compact;
@@ -311,6 +311,7 @@ pub struct Font<'a> {
     keyed: bool,
     metrics: Metrics,
     glyphs: Option<Vec<u16>>,
+    order: &'static str,
     procedures: Dict<'a>,
     source: &'a dyn FontSource,
     letters: Cache<Letter>,
@@ -368,6 +369,7 @@ impl<'a> Font<'a> {
         }
         let mut names =
             Encoding { names: Vec::new(), explicit: false, painted, symbolic: flags & 4 != 0, special: None };
+        let mut order = "";
         let program = embedded.unwrap_or_else(|| {
             if painted {
                 return Program::System(Rc::default());
@@ -386,6 +388,7 @@ impl<'a> Font<'a> {
                     None
                 };
             }
+            order = windows_order(&lower);
             let choice = Style::select(&lower, flags);
             Program::System(fonts.get(choice))
         });
@@ -423,6 +426,7 @@ impl<'a> Font<'a> {
             keyed,
             metrics,
             glyphs,
+            order,
             procedures,
             source: fonts.source,
             letters: Cache::new(),
@@ -581,7 +585,10 @@ impl<'a> Font<'a> {
             Program::System(fonts) => {
                 let ch = match self.text(code, budget) {
                     Some(text) => text.chars().next()?,
-                    None if self.encoding.is_identity => GLYPHS.placed(id)?,
+                    None if self.encoding.is_identity => {
+                        let known = id.checked_sub(3).and_then(|index| self.order.chars().nth(index));
+                        known.or_else(|| GLYPHS.placed(id))?
+                    }
                     None => return None,
                 };
                 let width = if self.encoding.is_mixed { 1. } else { self.metrics.width(id as i64) };
