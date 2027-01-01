@@ -51,7 +51,7 @@ public final class ReactionsWindowController {
         emojiPanel.closeCurrent = { [weak screen] in screen?.leave() }
     }
 
-    public func show(_ source: StickerFrameSource, animated _: Bool = true) {
+    public func show(_ source: StickerFrameSource) {
         let anchor = source.view as? PlatformHost, menu = anchor.flatMap { LoomAppMenu.presenter(for: $0) }
         func retireStrip() {
             menu?.close()
