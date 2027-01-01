@@ -2,6 +2,7 @@ import amounts from "telegram:amounts"
 import countdown from "telegram:countdown"
 import counts from "telegram:counts"
 import dates from "telegram:dates"
+import markdown from "telegram:markdown"
 
 state output = nil
 
@@ -31,8 +32,8 @@ func wallpaperText(f) =
     : f.same ? l10n("ChatService.ChangedToSameWallpaper", f.author) : l10n("ChatService.ChangedWallpaper", f.author)
 
 func themeText(f) =
-    f.byAccount ? f.emoji == "" ? l10n("Chat.Service.DisabledTheme.You") : l10n("Chat.Service.UpdateTheme.You", f.emojiToken)
-    : f.emoji == "" ? l10n("Chat.Service.DisabledTheme", f.authorToken) : l10n("Chat.Service.UpdateTheme", f.authorToken, f.emojiToken)
+    f.byAccount ? f.emoji == "" ? l10n("Chat.Service.DisabledTheme.You") : l10n("Chat.Service.UpdateTheme.You", f.emoji)
+    : f.emoji == "" ? l10n("Chat.Service.DisabledTheme", f.author) : l10n("Chat.Service.UpdateTheme", f.author, f.emoji)
 
 on groupCreated(f) {
     output = ["text": f.channel ? l10n("ChatService.ChannelCreated") : l10n("Chat.Service.Group.Created1", f.author, f.title), "linkAuthor": !f.channel]
@@ -158,15 +159,13 @@ func groupCallText(f) {
     let duration = finished ? durationLabel(f.seconds) : ""
     return finished ? f.channel ? l10n("Chat.Service.VoiceChatFinished.Channel1", duration)
         : f.byAccount ? l10n("Chat.Service.VoiceChatFinishedYou", duration)
-        : l10n("Chat.Service.VoiceChatFinished", f.author, duration)
+        : l10n("Chat.Service.VoiceChatFinished", "{{0}}", duration)
     : f.channel ? f.date != nil ? l10n("Chat.Service.VoiceChatScheduled.Channel1", f.date) : l10n("Chat.Service.VoiceChatStarted.Channel1")
     : f.byAccount ? f.date != nil ? l10n("Chat.Service.VoiceChatScheduledYou", f.date) : l10n("Chat.Service.VoiceChatStartedYou")
-    : f.date != nil ? l10n("Chat.Service.VoiceChatScheduled", f.authorToken, f.date) : l10n("Chat.Service.VoiceChatStarted", f.authorToken)
+    : f.date != nil ? l10n("Chat.Service.VoiceChatScheduled", "{{0}}", f.date) : l10n("Chat.Service.VoiceChatStarted", "{{0}}")
 }
 
-on groupCall(f) {
-    output = ["text": groupCallText(f), "join": f.seconds == nil]
-}
+on groupCall(f) { output = ["runs": markdown.filled(groupCallText(f), [f.author], [:])] }
 
 func linkedMembers(peers) {
     let final = last(peers)
@@ -178,9 +177,9 @@ func linkedMembers(peers) {
 on inviteToCall(f) {
     let members = f.byAccount || !f.accountFirst ? linkedMembers(f.invitees) : []
     let text = f.byAccount ? l10n("Chat.Service.VoiceChatInvitationByYou", "%mark%")
-        : f.accountFirst ? l10n("Chat.Service.VoiceChatInvitationForYou", f.authorToken)
-        : l10n("Chat.Service.VoiceChatInvitation", f.authorToken, "%mark%")
-    output = ["text": text, "members": members]
+        : f.accountFirst ? l10n("Chat.Service.VoiceChatInvitationForYou", "{{0}}")
+        : l10n("Chat.Service.VoiceChatInvitation", "{{0}}", "%mark%")
+    output = ["runs": markdown.filled(text, [f.author], [:]), "members": members]
 }
 
 on memberChange(f) {

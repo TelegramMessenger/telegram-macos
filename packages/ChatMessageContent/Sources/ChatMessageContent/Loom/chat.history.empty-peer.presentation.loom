@@ -104,7 +104,7 @@ func introCard(p) = ["variant": "intro", "parts": [
     medium(p.intro.title == "" ? l10n("Chat.EmptyChat") : p.intro.title),
     medium("\n"),
     part(p.intro.text == "" ? l10n("Chat.EmptyChat.Info") : p.intro.text, "body")
-], "intro": l10n("ChatEmpty.BusinessIntro.How", p.introName), "greetingSticker": !p.intro.hasSticker]
+], "intro": markdown.filled(l10n("ChatEmpty.BusinessIntro.How", "{{0}}"), [p.name ?? ""], ["bold": ["bold": true]]), "greetingSticker": !p.intro.hasSticker]
 
 func profileCard(p) =
     p.description != nil && p.description != "" ? botCard(p) :

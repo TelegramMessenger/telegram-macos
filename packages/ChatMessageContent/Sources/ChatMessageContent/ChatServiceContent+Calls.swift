@@ -10,35 +10,27 @@ extension ChatServiceContent {
     mutating func callText(_ action: TelegramMediaActionType) {
         switch action {
         case let .groupPhoneCall(callId, accessHash, scheduleDate, duration):
-            let values = LoomMarkdownTemplate()
             let plan = ChatServicePresentation.record("groupCall", [
                 "seconds": duration.map { .int(Int($0)) } ?? .null,
                 "date": scheduleDate.map { .string(stringForMediumDate(timestamp: $0)) } ?? .null,
-                "author": .string(authorName), "authorToken": .string(values.insert(authorName)),
+                "author": .string(authorName),
                 "byAccount": .bool(authorId == context.peerId), "channel": .bool(peer.isChannel)
             ])
-            guard let text = plan?["text"]?.asString else { return }
-            if plan?["join"]?.isTruthy == true {
-                appendGroupCallMarkdown(text, values: values) { [weak chatInteraction] in
-                    guard let chatInteraction else { return }
-                    let call = chatInteraction.presentation.groupCall?.activeCall ?? CachedChannelData.ActiveCall(
-                        id: callId, accessHash: accessHash, title: nil, scheduleTimestamp: scheduleDate, subscribedToScheduled: false, isStream: false
-                    )
-                    chatInteraction.joinGroupCall(call, nil)
-                }
-            } else {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+            appendGroupCall(plan?["runs"]) { [weak chatInteraction] in
+                guard let chatInteraction else { return }
+                let call = chatInteraction.presentation.groupCall?.activeCall ?? CachedChannelData.ActiveCall(
+                    id: callId, accessHash: accessHash, title: nil, scheduleTimestamp: scheduleDate, subscribedToScheduled: false, isStream: false
+                )
+                chatInteraction.joinGroupCall(call, nil)
             }
             linkAuthorName()
         case let .inviteToGroupPhoneCall(callId, accessHash, peerIds):
-            let values = LoomMarkdownTemplate()
             let plan = ChatServicePresentation.record("inviteToCall", [
-                "authorToken": .string(values.insert(authorName)),
+                "author": .string(authorName),
                 "byAccount": .bool(message.author?.id == context.peerId), "accountFirst": .bool(peerIds.first == context.peerId),
                 "invitees": ChatServicePresentation.peers(peerIds, in: message)
             ])
-            guard let text = plan?["text"]?.asString else { return }
-            appendGroupCallMarkdown(text, values: values) { [weak chatInteraction] in
+            appendGroupCall(plan?["runs"]) { [weak chatInteraction] in
                 chatInteraction?.joinGroupCall(CachedChannelData.ActiveCall(id: callId, accessHash: accessHash, title: nil, scheduleTimestamp: nil, subscribedToScheduled: false, isStream: false), nil)
             }
             let range = composer.string.nsstring.range(of: "%mark%")
@@ -51,8 +43,8 @@ extension ChatServiceContent {
         }
     }
 
-    private func appendGroupCallMarkdown(_ text: String, values: LoomMarkdownTemplate, join: @escaping () -> Void) {
-        composer.appendMarkdown(text, values: values, body: (.normal(theme.fontSize), grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
+    private func appendGroupCall(_ runs: Value?, join: @escaping () -> Void) {
+        composer.append(runs: runs, body: (.normal(theme.fontSize), grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
             inAppLink.callback("", { _ in join() })
         }
     }
