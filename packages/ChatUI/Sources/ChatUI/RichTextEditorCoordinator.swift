@@ -186,7 +186,7 @@ final class RichTextEditorCoordinator {
         }
 
         func mount(_ media: EngineRawMedia, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
-                   parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
+                   parameters: ChatMediaLayoutParameters? = nil) -> LoomHost? {
             guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: !inField) else { return nil }
             mountedMedia[ObjectIdentifier(preview.view)] = preview
             preview.update(media: media, size: size, parameters: parameters, spoiler: spoiler)
