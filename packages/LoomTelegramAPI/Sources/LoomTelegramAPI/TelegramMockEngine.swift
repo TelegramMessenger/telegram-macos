@@ -2,12 +2,6 @@ import Foundation
 import LoomApp
 
 public enum TelegramMockScenario: String, CaseIterable {
-    case newMessageBurst
-    case editAndReact
-    case typingAndRead
-    case callRinging
-    case storyPosted
-    case writeConfirmAccept
     case writeConfirmCancel
     case adminPinDenied
 }
@@ -64,8 +58,6 @@ public enum TelegramMockFixtures {
             return (engine, TelegramMockConfirmer(approve: false))
         case .adminPinDenied:
             engine.adminPeers.removeAll()
-            return (engine, TelegramMockConfirmer(approve: true))
-        default:
             return (engine, TelegramMockConfirmer(approve: true))
         }
     }
