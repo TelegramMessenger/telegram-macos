@@ -67,6 +67,33 @@ meta host = "ChatUI.ChatPage"
 requires account
 
 state hostReady = false
+state profileTab = ""
+state profileEmbedded = true
+state profileBubbled = false
+state profileLoading = true
+state profileEmpty = false
+state search = ["active": false, "query": "", "responder": false]
+
+on savedToggleSearch() {
+    emit("savedEditSearch", !search.active, "", false)
+}
+
+on savedEditSearch(active, query, responder) {
+    let previous = search.query
+    search = ["active": active, "query": active ? query : "", "responder": active && responder]
+    if search.query != previous {
+        profileLoading = true
+        emit("profileQuery", search.query)
+    }
+}
+
+on profileHistory(query, loading, empty) {
+    if query == search.query {
+        profileLoading = loading
+        profileEmpty = empty
+    }
+}
+
 state pendingDraft = nil
 state setupNote = nil
 
@@ -492,6 +519,10 @@ func initialPlacement(w, h, bar, preview, m) {
 state previewing = false
 
 on initialScreen(w, h, bar, preview, m) {
+    if profileTab != "" {
+        emit("screenResult", ["bottom": 0, "history": [0, 0, w, h], "sectionGap": sectionGap])
+        return
+    }
     stripMetrics = m ?? [:]
     previewing = preview
     headerArea = [0, 0, w, bar]
@@ -953,7 +984,7 @@ on dateOpened { endCount() }
 state empty = nil
 state emptyMotion = nil
 state emptyClear = nil
-state emptyStars = nil from account.stars()
+state emptyStars = nil from account.stars(profileTab == "" ? false : nil)
 
 on historyEmpty(kind, facts, animated, clock) {
     let entering = empty == nil || empty.kind != kind || emptyMotion?.kind == "leave"
@@ -3613,6 +3644,25 @@ component Member(m) {
 }
 
 ZStack(alignment: .topLeading) {
+if profileTab != "" {
+    ZStack {
+        if !profileEmbedded && profileBubbled {
+            Wallpaper().fillWidth().fillHeight().id("screen.wallpaper")
+        }
+        for m in slice(slots.history, 0, 64) key m.id {
+            Media(m.id).fillWidth().fillHeight().id(m.id).hidden(profileLoading)
+        }
+        if profileLoading {
+            LoadingState().id(profileTab + "_loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        } else if profileEmpty {
+            if profileTab == "polls" {
+                EmptyState(text: l10n("Chat.EmptyChat")).id("polls_empty")
+            } else {
+                PillLabel(variant: .hint, text: l10n(search.query == "" ? "ChatEmpty.SavedMessages" : "News.SearchController.NoResults")).id("saved_empty")
+            }
+        }
+    }.fillWidth().fillHeight().clip()
+} else {
     ZStack(alignment: .topLeading) {
         ChatWallpaper(bg: [...bg, "x": wall[0], "y": wall[1], "w": wall[2], "h": wall[3]])
             .keyframes(y: slide.n > 0 ? [slide.y, 0] : [], duration: slide.d, curve: slide.c, restart: slide.n)
@@ -3690,5 +3740,6 @@ ZStack(alignment: .topLeading) {
         .dropKinds("files,image").onDropHover {
             if hovering { emit("dropEntered", files, contains(kinds, "image")) } else { endDrop() }
         }.id("dropzone")
+    }
 }
-    .frame(width: max(0, s.w), height: max(0, s.h))
+    .frame(width: profileTab == "" ? max(0, s.w) : nil, height: profileTab == "" ? max(0, s.h) : nil)

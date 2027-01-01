@@ -47,6 +47,41 @@ fn matches_swift() {
 }
 
 #[test]
+fn a_windows_line_break_after_a_block_does_not_add_a_paragraph() {
+    use telegram_draft_blocks::Block;
+    for (format, blocks) in [(Quote, 2), (Pre, 1)] {
+        for separator in ["\n", "\r\n", "\r\n\r\n"] {
+            let text: Vec<_> = format!("id,name{separator}1,Ada").encode_utf16().collect();
+            let start = 7 + separator.len();
+            let marks = [
+                Mark { range: 0..7, format },
+                Mark { range: start as isize..text.len() as isize, format: Style(Bold) },
+            ];
+            let draft = convert(&text, &marks);
+            let rows = separator.matches('\n').count();
+            assert_eq!(draft.blocks.len(), blocks + rows, "{format:?} {separator:?}: {:?}", draft.blocks);
+            let Some(Block::Paragraph { text: range, .. }) = draft.blocks.last() else { panic!() };
+            assert_eq!(*range, start..text.len());
+            let row = draft.runs.last().unwrap();
+            assert_eq!(row.text, start..text.len());
+            assert!(row.has(Bold));
+        }
+    }
+}
+
+#[test]
+fn a_quote_follows_code_directly_across_a_windows_line_break() {
+    use telegram_draft_blocks::Block;
+    let text: Vec<_> = "code\r\nquote".encode_utf16().collect();
+    let marks = [Mark { range: 0..4, format: Pre }, Mark { range: 6..11, format: Quote }];
+    let draft = convert(&text, &marks);
+    assert_eq!(draft.blocks.len(), 3, "{:?}", draft.blocks);
+    assert_eq!(draft.blocks[0], Block::Code { text: 0..4, mark: 0 });
+    assert_eq!(draft.blocks[1], Block::Quote { text: 6..11, mark: 1, children: 2..3 });
+    assert!(matches!(&draft.blocks[2], Block::Paragraph { text, .. } if *text == (6..11)));
+}
+
+#[test]
 fn code_crossing_many_quotes_keeps_input_priority_after_clipping() {
     use telegram_draft_blocks::Block;
     let text = vec![97; 50_000];

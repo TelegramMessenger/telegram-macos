@@ -98,10 +98,15 @@ impl<'a> Property<'a> {
     }
 
     pub(super) fn encoded_parts<const COUNT: usize>(&self, version: &str) -> Option<[Cow<'a, str>; COUNT]> {
-        if version != "2.1" || !self.is_quoted() || !(self.value.contains("=3B") || self.value.contains("=3b")) {
+        if version != "2.1" || !self.is_quoted() {
             return None;
         }
         let charset = self.parameter("CHARSET").map(upper);
+        let literal_backslash =
+            charset.as_deref() == Some("UTF-8") && (self.value.contains("=5C") || self.value.contains("=5c"));
+        if !literal_backslash && !self.value.contains("=3B") && !self.value.contains("=3b") {
+            return None;
+        }
         let mut parts = self.value.split(';');
         let mut result = std::array::from_fn(|_| Cow::Borrowed(""));
         for item in &mut result {

@@ -144,13 +144,18 @@ impl FileHeader {
         }
         (header.width, header.height) = (width, height);
         header.has_alpha = color >= 4;
+        let mut seen_data = false;
         while let (Some(length), Some(kind)) = (bytes.integer(4), bytes.integer(4)) {
-            if kind == 0x4944_4154 {
-                return Some(header);
+            if kind == 0x4945_4e44 {
+                break;
             }
-            let chunk = bytes.slice(length)?;
+            seen_data |= kind == 0x4944_4154;
+            let Some(chunk) = bytes.slice(length) else { return seen_data.then_some(header) };
             if !bytes.skip(4) {
-                return None;
+                return seen_data.then_some(header);
+            }
+            if kind == 0x4944_4154 {
+                continue;
             }
             if kind == 0x7452_4e53 {
                 header.has_alpha = true;
@@ -165,7 +170,7 @@ impl FileHeader {
                 header.exif_blocks.push(chunk.position());
             }
         }
-        None
+        seen_data.then_some(header)
     }
 
     fn gif(mut bytes: Bytes) -> Option<Self> {

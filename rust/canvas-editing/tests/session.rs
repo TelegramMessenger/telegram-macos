@@ -157,6 +157,23 @@ fn a_damaged_input_is_refused_and_a_small_buffer_changes_nothing() {
 }
 
 #[test]
+fn a_sticker_at_the_center_of_a_long_screenshot_stays_centered_on_the_saved_image() {
+    for image in [[1080.0, 16000.0], [16000.0, 1080.0]] {
+        let mut s = Session::new(Setup {
+            view: [600.0, 600.0],
+            image,
+            settings: ToolSettings::default(),
+            max_links: 3,
+            max_reactions: 1,
+            touches: vec![],
+            items: vec![],
+        });
+        s.step(Command::AddSticker { id: 1, payload: 1, image: [512.0, 512.0], point: None });
+        assert_eq!(s.editing.entities[0].position, image.map(|side| side / 2.0));
+    }
+}
+
+#[test]
 fn a_new_object_does_not_land_on_another_one() {
     let shape = |id| Command::AddShape {
         id,

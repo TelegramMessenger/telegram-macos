@@ -86,6 +86,40 @@ fn windows_stereo_preserves_pitch_and_consumes_at_the_requested_rate() {
 }
 
 #[test]
+fn opposite_stereo_polarity_keeps_pitch_even_with_rounding_noise() {
+    for speed in [1.5, 2.0] {
+        for noise in [0, 1] {
+            check_opposite_stereo(speed, noise);
+        }
+    }
+}
+
+fn check_opposite_stereo(speed: f64, noise: i16) {
+    let mut sound = SoundSpeed::new(44_100, 2).unwrap();
+    let mut mono = Player::new(44_100, 1);
+    let mut expected = Vec::new();
+    let mut left = Vec::new();
+    let mut output = vec![0; 882 * 4];
+    for _ in 0..50 {
+        let wanted = sound.input_len(output.len(), speed);
+        let tone = sine(mono.fed, wanted / 4, 44_100, 1, 18_000.0);
+        let input = pcm(samples(&tone).enumerate().flat_map(|(i, sample)| {
+            let error = if i % 3 == 0 { noise } else { -noise };
+            [sample, -sample + error]
+        }));
+        let progress = sound.render(&input, &mut output, speed, 1.0);
+        assert_eq!(progress, Progress { taken: wanted, made: output.len() });
+        let right = samples(&output).skip(1).step_by(2);
+        assert!(samples(&output).step_by(2).zip(right).all(|(l, r)| (l + r).abs() <= 2 * noise));
+        left.extend(samples(&output).step_by(2));
+        expected.extend(mono.play(882, speed, 1.0, 18_000.0));
+    }
+    let hz = pitch(&left[2_000..], 44_100);
+    assert!((hz - 440.0).abs() < 5.0, "{hz} Hz");
+    assert!(left == expected);
+}
+
+#[test]
 fn switches_from_stretch_to_unity_then_half_gain() {
     let mut player = Player::new(44_100, 2);
     player.play(882, 1.5, 1.0, 16_000.0);

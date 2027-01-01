@@ -115,7 +115,6 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     var isActive: Bool { get }
     var isHidden: Bool { get }
     var keyWindow: AnyObject? { get }
-    var activeWindowColorSpace: PlatformColorSpace? { get }
     func activate(ignoringOtherApps: Bool)
     func activateCooperatively()
     func hide()
@@ -131,19 +130,16 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     func hasWindow(named name: String) -> Bool
     var canShowDefinition: Bool { get }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
-    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
     func makeAuxiliaryWindow(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) -> PlatformAuxiliaryWindow?
     func makeTypedField(label: String, rule: PlatformTypedTextRule, changed: @escaping (String) -> Void) -> PlatformTypedField?
 }
 
 public extension PlatformApplication {
-    var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
     var canChangeIcon: Bool { true }
     var canShowDefinition: Bool { false }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
-    func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }
 
 public enum PlatformApplicationEvent: CaseIterable {

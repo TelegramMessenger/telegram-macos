@@ -8,6 +8,7 @@ import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
+import FoundationUtils
 import GalleryUI
 import GroupCallScreenUI
 import InAppSettings
@@ -16,13 +17,14 @@ import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
 import LoomApp
+import LoomTelegramAPI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
 import PollResultsUI
 import PremiumUI
 import PreviewSenderUI
-import QrStudioUI
+import SettingsUI
 import StoriesUI
 import SwiftSignalKit
 import TelegramContext
@@ -91,13 +93,26 @@ public extension AppHooks {
                 return nil
             }
             let chatInteraction = picker.chatInteraction
-            return QrStudioEmojiPicker(controller: picker.controller, setSelected: { [weak panel = picker.panel] fileIds, unicode in
+            return (picker.controller, { [weak panel = picker.panel] symbols in
                 _ = chatInteraction
-                let custom = fileIds.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).map { EmojiesSectionRowItem.SelectedItem(source: .custom($0.key), type: .normal, index: $0.value) }
-                let builtin = unicode.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).map { EmojiesSectionRowItem.SelectedItem(source: .builtin($0.key), type: .normal, index: $0.value) }
-                panel?.setSelectedItems(custom + builtin)
+                panel?.setSelectedItems(numberedEmoji(symbols))
             })
         }
+    }
+
+    internal static func numberedEmoji(_ symbols: [LoomShareStyle.Symbol]) -> [EmojiesSectionRowItem.SelectedItem] {
+        var fileIds: [Int64: Int] = [:], unicode: [String: Int] = [:]
+        for (index, symbol) in symbols.enumerated() {
+            switch symbol {
+            case let .custom(id): fileIds[id] = index + 1
+            case let .text(text):
+                let stripped = text.withoutColorizer
+                for variant in [text, stripped, stripped + "\u{FE0F}"] where unicode[variant] == nil { unicode[variant] = index + 1 }
+            }
+        }
+        let custom = fileIds.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).map { EmojiesSectionRowItem.SelectedItem(source: .custom($0.key), type: .normal, index: $0.value) }
+        let builtin = unicode.sorted(by: { ($0.value, $0.key) < ($1.value, $1.key) }).map { EmojiesSectionRowItem.SelectedItem(source: .builtin($0.key), type: .normal, index: $0.value) }
+        return custom + builtin
     }
 
     private static func hasFeatureModal(_ kind: FeatureModalKind, _ modal: ModalPresentable?) -> Bool {

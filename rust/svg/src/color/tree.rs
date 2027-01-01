@@ -4,7 +4,7 @@ use super::words::{Kind, Name};
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
 use crate::number::starts_number;
-use crate::scan::{byte, contains, find_byte, trimmed, words};
+use crate::scan::{byte, contains, find_byte, starts_in_any_case, trimmed, words};
 use std::borrow::Cow;
 
 const MOST_BYTES: usize = 1 << 23;
@@ -80,7 +80,7 @@ impl Declarations {
             }
             let mark = part[colon + 1..].iter().rposition(|&byte| byte == b'!');
             let end = mark.map_or(part.len(), |mark| colon + 1 + mark);
-            let (skipped, value) = trimmed(&part[colon + 1..end]);
+            let (skipped, value) = without_variable(&part[colon + 1..end]);
             let needs_a_unit = is_of_a_sheet && matches!(name, Name::Width | Name::Height);
             if name.is_of_a_shape() && !is_a_length(value, needs_a_unit) {
                 continue;
@@ -115,6 +115,18 @@ fn property(word: &[u8]) -> Option<Name> {
         b"scale" => Some(Name::CssScale),
         _ => Name::of(word),
     }
+}
+
+fn without_variable(text: &[u8]) -> (usize, &[u8]) {
+    let (mut start, mut value) = trimmed(text);
+    while starts_in_any_case(value, 0, b"var(")
+        && value.ends_with(b")")
+        && let Some(comma) = find_byte(value, 0, b',')
+    {
+        let (skipped, fallback) = trimmed(&value[comma + 1..value.len() - 1]);
+        (start, value) = (start + comma + 1 + skipped, fallback);
+    }
+    (start, value)
 }
 
 fn is_a_length(value: &[u8], needs_a_unit: bool) -> bool {
@@ -624,7 +636,8 @@ impl<'a> Visitor<'a> for Builder<'a> {
                 Name::RequiredExtensions | Name::SystemLanguage => is_conditional = true,
                 _ => {}
             }
-            self.declarations.push(Declaration::new(name, value));
+            let (skipped, text) = if name.is_of_a_look() { without_variable(text) } else { (0, text) };
+            self.declarations.push(Declaration::new(name, value.part(skipped, text)));
         }
         let end = self.declarations.len() as u32;
         let style = match style {

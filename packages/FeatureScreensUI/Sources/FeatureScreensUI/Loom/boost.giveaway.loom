@@ -226,7 +226,7 @@ on purchaseResult(status) {
             ui.done()
         } else if status != "pending" {
             buying = false
-            canSubmit = true
+            emit("change", "stars")
             button = ["loading": false]
             let message = purchaseMessage(status)
             if message != nil { ui.alert(l10n(message)) }

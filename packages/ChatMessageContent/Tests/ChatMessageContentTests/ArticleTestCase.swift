@@ -1,7 +1,5 @@
 #if os(macOS)
 import AppKit
-#else
-import LoomNavigation
 #endif
 import Colors
 import Foundation
@@ -18,15 +16,9 @@ import XCTest
 @testable import ChatMessageContent
 
 class ArticleTestCase: XCTestCase {
-    #if os(macOS)
-    typealias Window = NSWindow
-    #else
-    typealias Window = LoomViewWindow
-    #endif
-
     let url = "https://telegram.org"
     let pageTheme = instantPageThemeForType(.light, settings: InstantViewAppearance.defaultSettings)
-    private var windows: [Window] = []
+    private var windows: [TestWindow] = []
 
     override func setUp() {
         super.setUp()
@@ -37,9 +29,7 @@ class ArticleTestCase: XCTestCase {
     }
 
     override func tearDown() {
-        #if os(macOS)
         windows.forEach { $0.close() }
-        #endif
         windows = []
         super.tearDown()
     }
@@ -49,15 +39,13 @@ class ArticleTestCase: XCTestCase {
         return layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: 320, horizontalInset: 0, theme: pageTheme)
     }
 
-    func host(_ layout: InstantPageV2Layout) throws -> (view: ArticlePreview, window: Window) {
+    func host(_ layout: InstantPageV2Layout) throws -> (view: ArticlePreview, window: TestWindow) {
         let view = try XCTUnwrap(ArticlePreview())
         view.view.frame = CGRect(origin: .zero, size: layout.contentSize)
+        let window = TestWindow.make(layout.contentSize)
         #if os(macOS)
-        let window = NSWindow(contentRect: view.view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
         window.contentView = view.view
         #else
-        let window = LoomViewWindow(size: layout.contentSize)
         window.root.addSubview(view.view)
         #endif
         windows.append(window)
@@ -94,7 +82,8 @@ class ArticleTestCase: XCTestCase {
         #if os(macOS)
         view.view.mouseDown(with: try mouse(.leftMouseDown, view, at: point, clicks: clicks))
         #else
-        view.view.window?.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.mouseDown.mask, kind: .mouseDown, hostWindow: view.view.window, clickCount: clicks, location: view.view.convert(point, to: nil)))
+        (view.view.window as? TestWindow)?.mouse(.mouseDown, at: view.view.convert(point, to: nil), clicks: clicks)
+        (view.view as? LoomView)?.click(at: point)
         #endif
         view.view.updateNow()
     }

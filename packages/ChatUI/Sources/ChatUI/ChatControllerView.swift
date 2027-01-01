@@ -86,13 +86,15 @@ public final class ChatControllerView: ChatInputDelegate {
 
     var textInputSuggestionsView: InputSwapSuggestionsPanel?
 
-    public let inputView:ChatInputView
+    private let inputFrame: NSRect
+    public private(set) lazy var inputView = ChatInputView(frame: inputFrame, chatInteraction: chatInteraction, scene: screenHost.composer)
 
     var actionChipsLoom: ChatActionChipsLoom?
     var launchChipFlight: ((ChatTextSendFlightSource) -> Void)?
 
     let inputContextHelper:InputContextHelper
-    public let bubblesView: ChatHeaderBubblesView
+    private let barFrame: NSRect
+    public private(set) lazy var bubblesView = ChatHeaderBubblesView(frame: barFrame, chatInteraction: chatInteraction, scene: screenHost.header)
     var historyLoading: Bool { view.value(of: "historyLoading")?.isTruthy == true }
     var searchInteractions:ChatSearchInteractions!
     let header:ChatHeaderController
@@ -109,7 +111,7 @@ public final class ChatControllerView: ChatInputDelegate {
         didSet {
             guard chatTheme != oldValue else { return }
             if appliedChatTheme != chatTheme ?? theme { applyChatTheme() }
-            else { bubblesView.updatePresentation(chatInteraction.presentation) }
+            else if !chatInteraction.isProfileTab { bubblesView.updatePresentation(chatInteraction.presentation) }
         }
     }
     private var appliedChatTheme = theme
@@ -124,7 +126,7 @@ public final class ChatControllerView: ChatInputDelegate {
         inputContextHelper = InputContextHelper(chatInteraction: chatInteraction)
         inputContextHelper.launchSendFlight = { [weak chatInteraction] in chatInteraction?.launchMediaSendFlight($0, $1, $2, $3) }
 
-        guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page) else {
+        guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page, profile: chatInteraction.isProfileTab) else {
             fatalError("chat screen did not open")
         }
         let layout = host.layout
@@ -145,9 +147,19 @@ public final class ChatControllerView: ChatInputDelegate {
         history = loomHost.model
         loomHistoryList = loomHost
 
-        bubblesView = ChatHeaderBubblesView(frame: initial?.rect("bar") ?? .zero, chatInteraction: chatInteraction, scene: host.header)
-        inputView = ChatInputView(frame: initial?.rect("input") ?? .zero, chatInteraction: chatInteraction, scene: host.composer)
+        barFrame = initial?.rect("bar") ?? .zero
+        inputFrame = initial?.rect("input") ?? .zero
+        if chatInteraction.isProfileTab {
+            let gap = CGFloat(initial?["sectionGap"]?.asFiniteDouble ?? 0)
+            model.positionBridge.sectionGap = gap
+            loomHost.list.insets = (gap, gap)
+            loomHost.surfaceView.set("profileTab", .bool(true))
+            screenHost.slots.mount(LoomViewSlot(history.view), slot: .history, placement: .fill)
+            return
+        }
 
+        _ = bubblesView
+        _ = inputView
         let sharedContext = chatInteraction.interactionContext.sharedContext
         host.watchSecurity(serviceChat: chatInteraction.peerId == EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)), activeCall: { sharedContext.hasActiveCall }, back: { [weak self] in
             self?.bubblesView.backHandler?()
@@ -156,7 +168,7 @@ public final class ChatControllerView: ChatInputDelegate {
             LoomAppUI.ask(text, title: title, ok: button, destructive: true, for: window) { answer in if answer.ok { confirmed() } }
         })
         screenHost.slots.mount(LoomViewSlot(history.view), slot: .history, placement: .fill)
-        loomHistoryList.pins.attach(to: view, sources: host.pins)
+        if let pins = host.pins { loomHistoryList.pins.attach(to: view, sources: pins) }
         history.onEmpty = { [pins = loomHistoryList.pins] in pins.empty.show($0, animated: $1) }
 
         screenHost.partClaims = { [weak bubblesView, weak composer = inputView.document] in bubblesView?.claims($0) == true || composer?.claims($0) == true }
@@ -264,6 +276,10 @@ public final class ChatControllerView: ChatInputDelegate {
     func applyChatTheme() {
         let chatTheme = self.chatTheme ?? theme
         appliedChatTheme = chatTheme
+        if chatInteraction.isProfileTab {
+            loomHistoryList.list.updateTheme(chatTheme)
+            return
+        }
         inputView.applyAppearance(chatTheme)
         header.applyAppearance(chatTheme)
         if let topicTabs { showTopics(topicTabs, animated: false) }

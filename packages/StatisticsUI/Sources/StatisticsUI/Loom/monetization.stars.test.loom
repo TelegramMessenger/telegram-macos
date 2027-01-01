@@ -105,3 +105,19 @@ test "authorizing a Stars withdrawal passes the minimum withdrawal error and ign
         "You cannot withdraw less than 2,500 Stars."
     ], count: 1)
 }
+
+test "a withdrawal check that gets no answer gives the button back after 30 seconds" {
+    scenario("withdrawNoAnswer")
+    set(peerId: "-1001000000")
+    handle("withdrawChosen", args: [1500])
+    expect(checking)
+    expectCall("monetization.checkWithdrawal", count: 1)
+    advance(29999)
+    expect(checking)
+    advance(1)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+    handle("withdrawChosen", args: [1500])
+    expectCall("monetization.checkWithdrawal", count: 2)
+}

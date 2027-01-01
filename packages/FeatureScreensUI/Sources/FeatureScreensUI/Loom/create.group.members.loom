@@ -77,6 +77,9 @@ on reappear() {
 on change(name) {
     if name == "list" {
         list.items = orderedEntries(list.items)
+        if query == "" && highlighted != "" && !any(list.items, item => item.kind == "peer" && item.enabled && item.peerId == highlighted) {
+            highlighted = ""
+        }
     }
     if name == "initData" || name == "initialPeers" || name == "limits" { emit("syncInit") }
 }

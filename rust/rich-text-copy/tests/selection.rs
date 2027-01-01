@@ -11,6 +11,25 @@ fn a_link_on_the_next_line_starts_after_the_break() {
 }
 
 #[test]
+fn links_in_a_quote_do_not_take_the_preceding_line_break() {
+    for separator in ["\n", "\r\n"] {
+        let heading = "📚 מקורות";
+        let text = format!("{heading}{separator}Docs\nNews");
+        let docs = (heading.encode_utf16().count() + separator.len()) as isize;
+        let end = docs + 9;
+        let result = copy(&text, &[
+            (0..end, Quote),
+            (docs..docs + 4, Link("https://example.org/docs")),
+            (docs + 5..end, Link("https://example.org/news")),
+        ]);
+        assert_eq!(
+            result.html,
+            format!(r#"<meta charset="utf-8"><blockquote style="white-space:pre-wrap">{heading}<br><a href="https://example.org/docs">Docs</a><br><a href="https://example.org/news">News</a></blockquote>"#)
+        );
+    }
+}
+
+#[test]
 fn copy_keeps_paragraph_breaks_before_blocks() {
     let heading = "Bookmark on table";
     let flow = r#"<span style="white-space:pre-wrap">"#;

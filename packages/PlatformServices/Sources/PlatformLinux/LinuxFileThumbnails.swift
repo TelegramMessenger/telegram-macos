@@ -34,7 +34,7 @@ public struct LinuxThumbnailPicture {
     }
 }
 
-public protocol LinuxThumbnailBus: PortalWorkspaceBus {
+public protocol LinuxThumbnailBus: AnyObject {
     func mimeType(forFileName name: String) -> String?
     func decodeThumbnail(at path: String, maximumPixels: Int) -> LinuxThumbnailPicture?
     func createThumbnail(_ request: LinuxThumbnailRequest, finished: @escaping () -> Void) -> PlatformObservation

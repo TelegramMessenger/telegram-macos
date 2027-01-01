@@ -65,6 +65,55 @@ fn vertical_ranges_origins_and_cache_work() {
 }
 
 #[test]
+fn codes_are_characters_when_the_map_to_unicode_is_an_identity() {
+    let source = Source(Cell::new(0));
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&source);
+    let data = b"<</Subtype/Type0/BaseFont/Courier-BoldOblique/Encoding/Identity-H/ToUnicode/Identity-H/DescendantFonts[<<>>]>>";
+    let mut keyed = font(data, &mut file, &mut fonts).unwrap();
+    let data = b"<</BaseFont/Courier-BoldOblique/Encoding/WinAnsiEncoding>>";
+    let mut simple = font(data, &mut file, &mut fonts).unwrap();
+    for character in "A\u{ed}g".chars() {
+        let code = character as u8;
+        let letter = keyed.letter(&[0, code], &mut 0, &mut file.budget).unwrap();
+        assert_eq!(letter.text.as_deref(), Some(&*character.to_string()));
+        let drawn = keyed.outline(letter.code, &mut file.budget).len();
+        assert!(drawn > 0);
+        assert_eq!(drawn, simple.outline(code.into(), &mut file.budget).len());
+    }
+}
+
+#[test]
+fn letters_of_common_windows_fonts_have_the_places_of_these_fonts() {
+    let source = Source(Cell::new(0));
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&source);
+    let data = b"<</Subtype/Type0/BaseFont/CourierNewPS-BoldItalicMT/Encoding/Identity-H/DescendantFonts[<<>>]>>";
+    let mut placed = font(data, &mut file, &mut fonts).unwrap();
+    let data = b"<</BaseFont/Courier-BoldOblique/Encoding<</Differences[1/A/emdash/Sacute/rcaron/uni0416/uni0491]>>>>";
+    let mut named = font(data, &mut file, &mut fonts).unwrap();
+    for (code, glyph) in (1..).zip([36u16, 178, 285, 284, 576, 649]) {
+        let letter = placed.letter(&glyph.to_be_bytes(), &mut 0, &mut file.budget).unwrap();
+        let drawn = placed.outline(letter.code, &mut file.budget).iter().map(<[_]>::len).collect::<Vec<_>>();
+        let expected = named.outline(code, &mut file.budget).iter().map(<[_]>::len).collect::<Vec<_>>();
+        assert!(!expected.is_empty());
+        assert_eq!(drawn, expected, "{glyph}");
+    }
+}
+
+#[test]
+fn signs_of_zapf_dingbats_have_their_own_names() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/ZapfDingbats/Encoding<</Differences[65/a109/a110/a111/a112/a20/a1/a207/b1/space]>>>>";
+    let mut signs = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| signs.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (65..74).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|sign| &**sign).collect::<String>(), "♠♥♦♣✔✁ ");
+    assert_eq!(found[6..8], [None, None]);
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

@@ -136,6 +136,32 @@ fn an_ampersand_or_a_plus_in_a_search_term_keeps_the_encoded_link() {
 }
 
 #[test]
+fn a_question_mark_in_a_file_name_keeps_the_encoded_link() {
+    for url in ["https://example.org/Plan%3F1.pdf", "https://example.org/Plan%3f1.pdf"] {
+        let pasted = paste(&[
+            Run { text: "📎 ", ..Run::default() },
+            Run { text: "https://example.org/Plan", link: Some(url), ..Run::default() },
+            Run { text: "?1.pdf", link: Some(url), bold: true, ..Run::default() },
+        ]);
+        assert_eq!(pasted.text, "📎 https://example.org/Plan?1.pdf");
+        assert_eq!(pasted.styles, [(27..33, Style::Bold), (3..33, Style::Url(url))]);
+        assert!(paste(&[Run { text: url, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+    let url = "https://example.org/Plan%3F1.pdf?dl=1";
+    let run = Run { text: "example.org/Plan?1.pdf?dl=1", link: Some(url), ..Run::default() };
+    assert_eq!(paste(&[run]).styles, [(0..27, Style::Url(url))]);
+    for (text, url) in [
+        ("example.org/Plan?file=1", "https://example.org/Pl%61n?file=1"),
+        ("example.org/Plan?q=why?", "https://example.org/Plan?q=why%3F"),
+        ("example.org/Plan?q=why?", "https://example.org/Pl%61n?q=why%3f"),
+        ("example.org/Plan#why?", "https://example.org/Plan#why%3F"),
+        ("example.org/Plan#why?", "https://example.org/Pl%61n#why%3F"),
+    ] {
+        assert!(paste(&[Run { text, link: Some(url), ..Run::default() }]).styles.is_empty());
+    }
+}
+
+#[test]
 fn strikethrough_stays_on_a_link_and_underline_does_not() {
     let url = "https://example.org/old";
     let pasted =
