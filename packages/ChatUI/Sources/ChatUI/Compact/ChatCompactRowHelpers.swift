@@ -13,16 +13,9 @@ import TelegramCore
 import TelegramTheme
 
 enum ChatCompactRowHelpers {
-    static func addStatus(_ status: ChatCompactChrome.Header.Status, frame: CGRect, message: EngineRawMessage?, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
+    static func addStatus(_ status: ChatCompactChrome.Header.Status, frame: CGRect, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
         guard ChatLoomTextBubble.valid(frame) else { return false }
-        if let image = status.image {
-            var rect = CGRect(origin: .zero, size: frame.size).focus(image.backingSize)
-            rect.origin.x = 0
-            chrome.marks.append(ChatLoomTextBubble.Check(image: image, frame: rect.offsetBy(dx: frame.minX, dy: frame.minY)))
-        } else if let fileId = status.peer.emojiStatus?.fileId {
-            let file = ChatLoomDrawnRowChrome.statusFile(fileId, message: message)
-            chrome.badges.append(.init(region: .status, frame: frame, artwork: .status(fileId: fileId, file: file, color: status.color)))
-        }
+        chrome.badges.append(.init(region: .status, frame: frame, artwork: status.artwork))
         chrome.regions.append((.status, frame))
         chrome.families.insert(.authorStatus)
         return true

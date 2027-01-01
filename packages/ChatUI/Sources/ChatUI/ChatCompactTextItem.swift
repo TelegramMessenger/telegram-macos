@@ -3,7 +3,7 @@ import InAppSettings
 import ChatHistoryModel
 import ChatModeTypes
 import InputTextView
-import InlineStickerLayer
+import InlineText
 import InstantPageRendering
 import LoomApp; import LoomUI
 import SwiftSignalKit
@@ -1563,7 +1563,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     private func addListHeader(_ header: ChatCompactChrome.Header, author: ChatHostSelectableText, content: CGRect, to chrome: inout ChatLoomDrawnRowChrome) -> Bool {
-        let verification = header.verification.flatMap { PremiumStatusControl.controlSize($0, false, left: true) }
+        let verification = ChatAuthorVerification.size(for: header.verification)
         guard let ink = ChatCompactChrome.listHeaderInk(
             author: CGRect(x: content.minX, y: ChatCompactRowGeometry.listTopOffset, width: author.layoutSize.width, height: author.layoutSize.height),
             forwardInset: self.chrome.insets.forwardInset, verification: verification, status: header.status?.size,

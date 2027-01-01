@@ -10,7 +10,6 @@ import TelegramIconsTheme
 import Colors
 import InputView
 import ChatHistoryModel
-import InlineStickerLayer
 import InputTextView
 import TelegramContext
 import TelegramCore
@@ -263,10 +262,8 @@ extension ChatCompactChrome {
         var boost: Boost? = nil
 
         struct Status {
-            let peer: EngineRawPeer
             let size: CGSize
-            let image: LoomPixelImage?
-            let color: PlatformColor
+            let artwork: ChatLoomDrawnRowChrome.Badge.Artwork
         }
 
         var height: CGFloat { author.layoutSize.height }
@@ -558,13 +555,16 @@ extension ChatCompactChrome {
     }
 
     static func authorStatus(_ peer: EngineRawPeer, message: EngineRawMessage, color: PlatformColor) -> Header.Status? {
-        guard PremiumStatusControl.hasControl(peer, left: false), let chat = message.peers[message.id.peerId], chat.isGroup || chat.isSupergroup || chat.isGigagroup,
-              let size = PremiumStatusControl.controlSize(peer, false, left: false) else { return nil }
-        if peer.emojiStatus != nil {
-            return Header.Status(peer: peer, size: size, image: nil, color: color)
+        guard let chat = message.peers[message.id.peerId] else { return nil }
+        var facts = LoomPeerRecord.marks(peer)
+        facts["group"] = .bool(chat.isGroup || chat.isSupergroup || chat.isGigagroup)
+        guard let mark = ChatHistoryStatus.plan("authorStatus", .record(facts)), let size = ChatHistoryStatus.rect(mark["bounds"])?.size,
+              let icon = mark["icon"]?.asString else { return nil }
+        if !icon.isEmpty {
+            return Header.Status(size: size, artwork: .icon(icon, mark["tint"] == .bool(true) ? color : nil))
         }
-        guard let image = ChatLoomDrawnRowChrome.statusImage(peer, color: color) else { return nil }
-        return Header.Status(peer: peer, size: size, image: image, color: color)
+        guard let id = peer.emojiStatus?.fileId else { return nil }
+        return Header.Status(size: size, artwork: .status(fileId: id, file: ChatLoomDrawnRowChrome.statusFile(id, message: message), color: color))
     }
 
     static func viaBot(_ message: EngineRawMessage, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool = false) -> [ChatTextSpans.Segment]? {
@@ -634,7 +634,7 @@ extension ChatCompactChrome {
 
     static func loomHeaderInk(_ header: Header, leading: CGFloat, trailing: CGFloat, topOffset: CGFloat = ChatCompactRowGeometry.topOffset,
                               verificationHeight: CGFloat? = nil, statusAuthorWidth: CGFloat? = nil) -> HeaderInk? {
-        let verification = header.verification.flatMap { PremiumStatusControl.controlSize($0, false, left: true) }
+        let verification = ChatAuthorVerification.size(for: header.verification)
         guard let rects = headerInkFrames([
             "left": .double(leading), "right": .double(trailing), "authorTop": .double(topOffset),
             "author": ChatLoomDrawnRecord.rect(CGRect(origin: .zero, size: header.author.layoutSize)),
@@ -697,7 +697,7 @@ extension ChatCompactChrome {
             row.addVerification(peer, message: message, color: verificationColor, frame: rect)
         }
         if let status = header.status, let rect = ink.status {
-            guard ChatCompactRowHelpers.addStatus(status, frame: rect, message: message, to: &row) else { return false }
+            guard ChatCompactRowHelpers.addStatus(status, frame: rect, to: &row) else { return false }
             chrome.extras.regions.append((.status, rect))
             chrome.families.insert(.authorStatus)
         }

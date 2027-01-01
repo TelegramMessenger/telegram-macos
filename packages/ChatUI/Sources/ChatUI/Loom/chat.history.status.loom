@@ -1,5 +1,6 @@
 meta sensitive = true
 
+import nameMark from "telegram:peerStatus"
 import "./chat.history.below-layout.loom"
 import "./chat.history.forward-layout.loom"
 import "./chat.history.media-layout.loom"
@@ -206,6 +207,16 @@ func shareButtonFrame(f) {
 
 func shareButtonPlan(f) = f.shares || f.source || f.pinned
     ? ["frame": shareButtonFrame([...f, "leading": f.pinned && f.incoming == false]), "goes": f.source == true || f.pinned == true] : nil
+
+func authorMark(peer, left) {
+    let p = nameMark.presentation(nameMark.mask(peer, left))
+    let icon = p.emoji != "" ? "" : p.badge == "premium" ? "icon.statusPremium" : nameMark.badge(peer)
+    return p.shown ? ["bounds": ["x": 0, "y": 0, "w": p.smallWidth, "h": p.smallHeight],
+        "icon": icon, "tint": p.badge == "premium"] : nil
+}
+
+on authorVerification(hasIcon) { plan = authorMark(["hasVerificationIcon": hasIcon], true) }
+on authorStatus(peer) { plan = peer.group ? authorMark(peer, false) : nil }
 
 func authorVisible(f) = count(f.title) > 0 && (!f.assistant || f.custom == true)
 
