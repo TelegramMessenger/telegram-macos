@@ -13,6 +13,8 @@ import TelegramCore
 import TelegramTheme
 
 extension ChatLoomHistoryList: LoomListHost {
+    @_implements(LoomListHost, root) var page: any LoomPageView { root }
+
     private var mouseUpEvent: PlatformInputEvent? {
         Platform.current.input.currentEvent.flatMap { $0.kind == .mouseUp ? $0 : nil }
     }
