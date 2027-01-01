@@ -26,7 +26,7 @@ fn before_code(u: u16) -> bool {
 
 fn after_code(u: u16) -> bool {
     matches!(u, 41 | 93 | 125 | 0x300d | 0x300f | 0x3011 | 0xff09)
-        || matches!(u, 0x060c | 0x061b | 0x061f | 0x2026)
+        || matches!(u, 0x060c | 0x061b | 0x061f | 0x06d4 | 0x0964 | 0x0965 | 0x2026)
         || east_asian_mark(u)
         || quote(u)
 }

@@ -131,3 +131,13 @@ fn inline_code_inside_double_corner_brackets() {
     let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
     assert_eq!(actual, [(Code, 1..5, 2..4)]);
 }
+
+#[test]
+fn inline_code_before_danda_and_urdu_full_stop() {
+    for mark in ["।", "॥", "۔"] {
+        let input = format!("`ls`{mark}");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
+    }
+}
