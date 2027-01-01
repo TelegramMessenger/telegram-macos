@@ -31,7 +31,7 @@ public final class LoomChainedImageSource: LoomLayeredImageSource {
     }
 
     public convenience init(prefix: String, _ image: @escaping (String) -> LoomPixelImage?) {
-        self.init(.prefix(prefix)) { name, _, _, _, update in
+        self.init(.prefix(prefix), localSize: { image($0)?.pointSize(scale: max(1, $1)) }) { name, _, _, _, update in
             update(image(name), false)
             return nil
         }

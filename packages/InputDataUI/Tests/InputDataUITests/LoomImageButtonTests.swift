@@ -28,6 +28,12 @@ final class LoomImageButtonTests: XCTestCase {
         XCTAssert(images("icon.chatListMuted") === theme.icons[.dialogMuteImage])
         XCTAssert(images("icon.statisticsShares") === theme.icons[.channel_stats_shares])
     }
+    func testAPictureHandedOverByNameKeepsItsOwnSize() throws {
+        let image = themeImage(.iconStarCurrency).precomposed(scale: 2), images = LoomChainedImageSource(prefix: "picture:") { $0 == "picture:star" ? image : nil }
+        XCTAssertEqual(images.imageSize("picture:star", scale: 2), image.pointSize(scale: 2))
+        XCTAssertNil(images.imageSize("picture:other", scale: 2))
+        XCTAssertFalse(images.handles("star"))
+    }
     func testRightButtonKeepsItsAnchorAndWidthAcrossChromeUpdates() throws {
         let source = "meta rightButton = \"action\"\nstate action = [\"image\": \"search\", \"label\": \"Search\", \"hidden\": true]\nstate taps = 0\non rightButton() { taps = taps + 1 }\nScreen { Text(\"Page\") }"
         let document = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
