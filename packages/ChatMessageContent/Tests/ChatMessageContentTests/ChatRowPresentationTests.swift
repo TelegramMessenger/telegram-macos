@@ -19,8 +19,7 @@ final class ChatRowPresentationTests: XCTestCase {
     private func assertRows(file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(ChatServicePresentation.text("gameScore", gameScore), "scored 1234 in Lumberjack", file: file, line: line)
         XCTAssertEqual(ChatServicePresentation.text("migrated"), "This group was upgraded to a supergroup", file: file, line: line)
-        XCTAssertEqual(ChatServicePresentation.record("groupCreated", created),
-                       ["text": .string("Ada created the group \"Peers\""), "linkAuthor": .bool(true)], file: file, line: line)
+        XCTAssertEqual(ChatServicePresentation.text("groupCreated", created), "Ada created the group \"Peers\"", file: file, line: line)
         XCTAssertEqual(ChatEmptyPeerPresentation.resolve("paid", paid), .bool(true), file: file, line: line)
         XCTAssertEqual(ChatEmptyPeerPresentation.record("initial", paid)?["parts"],
                        .list([.record(["text": .string("Ada charges 5 Stars for each message"), "style": .string("medium")])]), file: file, line: line)
@@ -40,7 +39,7 @@ final class ChatRowPresentationTests: XCTestCase {
         XCTAssertNil(ChatServicePresentation.record("missing", created))
         XCTAssertNil(ChatEmptyPeerPresentation.resolve("missing", paid))
         XCTAssertNil(ChatServicePresentation.record("timer", ["hasAuthor": .bool(false)]))
-        XCTAssertNil(ChatServicePresentation.text("groupCreated", created))
+        XCTAssertNil(ChatServicePresentation.record("groupCreated", created))
         XCTAssertNil(ChatEmptyPeerPresentation.record("profile", ["hasCachedUser": .bool(false)]))
         assertRows()
     }

@@ -230,10 +230,6 @@ public func uniquePeers(from peers: [EngineRawPeer]) -> [EngineRawPeer] {
     return peers.filter { seen.insert($0.id).inserted }
 }
 
-public func peerCompactDisplayTitles(_ peerIds: [EnginePeer.Id], _ dict: EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>) -> String {
-    return peerIds.compactMap { dict[$0]?.compactDisplayTitle }.joined(separator: ", ")
-}
-
 public extension EngineRawPeer {
     var maybePremiumRequired: Bool {
         (self as? TelegramUser).map { $0.flags.contains(.requirePremium) && !$0.flags.contains(.mutualContact) } ?? false

@@ -26,14 +26,10 @@ extension ChatServiceContent {
                     composer.append(string: " ")
                 }
             }
-            if let text = ChatServicePresentation.text("gameScore", ["score": .int(Int(score)), "game": game.map { .string($0.name) } ?? .null]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-            }
+            append(ChatServicePresentation.resolve("gameScore", ["score": .int(Int(score)), "game": game.map { .string($0.name) } ?? .null]))
         case let .botSentSecureValues(types):
             let codes: [Value] = types.map { .int(Int($0.rawValue as Int32)) }
-            if let text = ChatServicePresentation.text("secureValues", ["types": .list(codes), "peer": .string(peer.displayTitle)]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-            }
+            append(ChatServicePresentation.resolve("secureValues", ["types": .list(codes), "peer": .string(peer.displayTitle)]))
         case let .webViewData(text):
             appendBotNotice("webData", value: text)
         case .attachMenuBotAllowed:
@@ -41,39 +37,22 @@ extension ChatServiceContent {
         case let .requestedPeer(_, peerIds):
             let names: [Value] = peerIds.map { message.peers[$0].map { .string($0.displayTitle) } ?? .null }
             let bot = message.peers[message.id.peerId].map { Value.string($0.displayTitle) } ?? .null
-            if let text = ChatServicePresentation.text("requestedPeer", ["bot": bot, "names": .list(names)]) {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-                for peerId in peerIds {
-                    guard let peer = message.peers[peerId] else { continue }
-                    linkPeer(peerId, range: composer.string.nsstring.range(of: peer.displayTitle), openChat: true)
-                }
-            }
+            append(ChatServicePresentation.resolve("requestedPeer", ["bot": bot, "names": .list(names)]), people: peerIds.filter { message.peers[$0] != nil }, openChat: true)
         case let .botInvite(inviterId):
             let inviter = message.peers[inviterId]?.compactDisplayTitle
-            let plan = ChatServicePresentation.record("botInvitation", [
+            append(ChatServicePresentation.resolve("botInvitation", [
                 "inviter": inviter.map(Value.string) ?? .null,
                 "forBot": .bool((message.peers[message.id.peerId] as? TelegramUser)?.botInfo != nil)
-            ])
-            if let text = plan?["text"]?.asString {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-                if let length = plan?["linkLength"]?.asInt {
-                    linkPeer(inviterId, range: NSRange(location: 0, length: length))
-                }
-            }
+            ]), people: [inviterId])
         case let .managedBotCreated(botId):
             let botName = message.peers[botId]?.displayTitle ?? ""
-            if let text = ChatServicePresentation.text("managedBot", ["author": .string(authorName), "bot": .string(botName)]) {
-                appendLinkingAuthor(text, color: grayTextColor, font: .normal(theme.fontSize))
-                linkPeer(botId, range: composer.string.nsstring.range(of: botName))
-            }
+            append(ChatServicePresentation.resolve("managedBot", ["author": .string(authorName), "bot": .string(botName)]), people: [botId])
         default:
             break
         }
     }
 
     private func appendBotNotice(_ kind: String, value: String? = nil) {
-        if let text = ChatServicePresentation.text("botNotice", ["kind": .string(kind), "value": value.map(Value.string) ?? .null]) {
-            composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
-        }
+        append(ChatServicePresentation.resolve("botNotice", ["kind": .string(kind), "value": value.map(Value.string) ?? .null]))
     }
 }

@@ -22,7 +22,6 @@ final class ChatCompactPhotoUpdateItem: ChatCompactPillCardItem {
         let text = ChatTextComposer()
         guard ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
                                       entry: entry, theme: presentation, text: text) != nil, text.length > 0 else { return nil }
-        ChatServiceContent.applyBoldMarkup(to: text)
         return ChatCompactPhotoUpdateItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, image: image,
                                           pillText: text.spans(color: presentation.chatServiceItemTextColor), channelCommentButton: channelCommentButton)
     }

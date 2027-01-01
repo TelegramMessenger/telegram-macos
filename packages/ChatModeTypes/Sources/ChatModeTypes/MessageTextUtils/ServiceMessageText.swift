@@ -37,10 +37,11 @@ struct ServiceTextContext {
         switch action {
         case .joinedViaCommunity, .addedMembers, .removedMembers, .joinedByLink, .joinedByRequest, .joinedChannel, .peerJoined, .groupCreatorChange, .groupCreated:
             let sentence = ChatServicePresentation.members(action, in: message, by: authorName, byAccount: authorId == accountPeerId) { ids in
-                if case .removedMembers = action { return peerCompactDisplayTitles(ids, message.peers) }
-                return ids.compactMap { message.peers[$0]?.displayTitle }.joined(separator: ", ")
+                let people = ids.compactMap { message.peers[$0] }
+                if case .removedMembers = action { return people.map(\.compactDisplayTitle) }
+                return people.map(\.displayTitle)
             }
-            return (sentence ?? "", [])
+            return (ChatServicePresentation.plain(sentence) ?? "", [])
         case let .communityChanged(communityId):
             guard let communityId else { return (L.textUtils.removedFromCommunity, []) }
             return ((message.peers[communityId] as? TelegramCommunity).map { L.textUtils.addedToCommunity($0.title) } ?? "", [])

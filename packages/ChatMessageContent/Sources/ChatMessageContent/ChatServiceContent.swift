@@ -52,12 +52,6 @@ public struct ChatServiceContent {
         return content
     }
 
-    public static func applyBoldMarkup(to text: ChatTextComposer) {
-        if text.string.contains("**") {
-            text.detectBoldColorInString(with: .medium(.text))
-        }
-    }
-
     mutating func build(_ action: TelegramMediaActionType) {
         guard let recorder else { return dispatch(action) }
         LocalizedArguments.record(recorder) { dispatch(action) }
@@ -77,14 +71,20 @@ public struct ChatServiceContent {
             topicText(action)
         case .paymentSent, .paymentRefunded, .giftPremium, .giveawayLaunched, .giveawayResults, .boostsApplied, .giftStars, .giftTon, .paidMessagesRefunded, .paidMessagesPriceEdited, .suggestedPostSuccess, .suggestedPostRefund, .noPaidMessagesTokenUsed:
             paymentText(action)
+            readMarks()
         case .starGift, .starGiftUnique, .starGiftPurchaseOffer, .starGiftPurchaseOfferDeclined, .starGiftOnchainOffer:
             giftText(action)
+            readMarks()
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
+            readMarks()
         case .phoneNumberRequest, .suggestedPostApprovalStatus:
             composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+            readMarks()
         case let .suggestedBirthday(birthday):
-            appendLinkingAuthor(serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+            append(ChatServicePresentation.resolve("suggestedBirthday", [
+                "author": .string(authorName), "byAccount": .bool(authorId == context.peerId), "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
+            ]))
             guard let date = birthday.dateForPicker else { return }
             composer.append(string: ": ", color: grayTextColor, font: .normal(theme.fontSize))
             let range = composer.append(string: birthday.formatted, color: grayTextColor, font: .medium(theme.fontSize))
@@ -97,6 +97,25 @@ public struct ChatServiceContent {
 
     var spoilersRevealed: Bool {
         chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id)
+    }
+
+    private func readMarks() {
+        if composer.string.contains("**") {
+            composer.detectBoldColorInString(with: .medium(.text))
+        }
+    }
+
+    func append(_ text: Value?, size: CGFloat? = nil, people: [EnginePeer.Id] = [], openChat: Bool = false, link: (String, NSRange) -> Void = { _, _ in }) {
+        let size = size ?? theme.fontSize
+        for case let .record(run) in text?.asList ?? [] {
+            let range = composer.append(string: run["text"]?.asString ?? "", color: grayTextColor, font: run["bold"]?.isTruthy == true ? .medium(size) : .normal(size))
+            guard range.length > 0, let target = run["link"]?.asString else { continue }
+            if let peerId = target == "author" ? authorId : Int(target).map({ people[$0] }) {
+                linkPeer(peerId, range: range, openChat: openChat)
+            } else {
+                link(target, range)
+            }
+        }
     }
 
     func appendLinkingAuthor(_ text: String, color: PlatformColor, font: LoomFont) {

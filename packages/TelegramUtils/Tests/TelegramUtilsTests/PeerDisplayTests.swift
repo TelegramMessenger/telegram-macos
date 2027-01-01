@@ -116,15 +116,6 @@ final class PeerDisplayTests: XCTestCase {
         XCTAssertEqual(uniquePeers(from: [first, second, first]).map(\.id), [first.id, second.id])
     }
 
-    func testCompactDisplayTitlesSkipMissingPeersWithoutLeavingASeparator() {
-        let ada = user(firstName: "Ada", lastName: nil, id: 1)
-        let bob = user(firstName: "Bob", lastName: nil, id: 2)
-        let missing = user(firstName: "Cy", lastName: nil, id: 3)
-        let dict = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>([ada.id: ada, bob.id: bob])
-        XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, missing.id], dict), "Ada, Bob")
-        XCTAssertEqual(peerCompactDisplayTitles([ada.id, bob.id, ada.id], dict), "Ada, Bob, Ada")
-    }
-
     func testActivityLineTakesItsStringFromTheKindOfChat() throws {
         let ann = user(firstName: "Ann", lastName: "Lee", id: 5)
         let direct = try XCTUnwrap(ChatActivityPresentation.resolve((ann.id, [(ann, .recordingVoice)])))

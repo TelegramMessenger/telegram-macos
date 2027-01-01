@@ -107,7 +107,6 @@ final class ChatCompactGiftCardItem: ChatCompactPillCardItem {
         guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
                                                     entry: entry, theme: presentation, text: text),
               let data = content.giftData, supports(data) else { return nil }
-        ChatServiceContent.applyBoldMarkup(to: text)
         return ChatCompactGiftCardItem(size, entry: entry, interaction: interaction, presentation: presentation, message: message, data: data,
                                        pillText: text.length > 0 ? text.spans(color: presentation.chatServiceItemTextColor) : nil, channelCommentButton: channelCommentButton)
     }
