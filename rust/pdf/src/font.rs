@@ -7,7 +7,7 @@ use crate::{
     Bytes, Dict, File, Object, Stream,
     budget::{Budget, Hold},
     matrix::Matrix,
-    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS},
+    names::{DINGBATS, GLYPHS, MAC, SYMBOL, WINDOWS, dingbat, windows_order},
 };
 use cmap::CharacterMap;
 use compact::Compact;
@@ -137,6 +137,7 @@ struct Encoding {
     symbolic: bool,
     painted: bool,
     special: Option<&'static [Option<char>; 256]>,
+    dingbats: bool,
 }
 
 impl Encoding {
@@ -184,7 +185,7 @@ impl Encoding {
 
     fn scalar(&self, code: usize) -> Option<char> {
         if let Some(name) = self.name(code) {
-            return GLYPHS.scalar(name);
+            return GLYPHS.scalar(name).or_else(|| dingbat(name).filter(|_| self.dingbats));
         }
         self.special
             .and_then(|table| *table.get(code)?)
@@ -311,6 +312,7 @@ pub struct Font<'a> {
     keyed: bool,
     metrics: Metrics,
     glyphs: Option<Vec<u16>>,
+    order: &'static str,
     procedures: Dict<'a>,
     source: &'a dyn FontSource,
     letters: Cache<Letter>,
@@ -344,7 +346,10 @@ impl<'a> Font<'a> {
         let matrix = if painted { Matrix(file.matrix(dict.get("FontMatrix"))) } else { Matrix::default() };
         let resources = file.dictionary(dict.get("Resources"));
         let procedures = file.dictionary(dict.get("CharProcs")).unwrap_or_default();
-        let unicode = file.stream(dict.get("ToUnicode")).and_then(|stream| CharacterMap::read(&stream, file));
+        let unicode = file
+            .stream(dict.get("ToUnicode"))
+            .and_then(|stream| CharacterMap::read(&stream, file))
+            .or_else(|| CharacterMap::unicode(file.name(dict.get("ToUnicode")).filter(|_| keyed)?.text()));
         let coding = file.resolve(dict.get("Encoding"));
         let simple = (!keyed).then(|| Metrics::simple(dict, &desc, painted, file));
         let unread = fonts.text_only
@@ -363,8 +368,15 @@ impl<'a> Font<'a> {
                 embedded = Some(program);
             }
         }
-        let mut names =
-            Encoding { names: Vec::new(), explicit: false, painted, symbolic: flags & 4 != 0, special: None };
+        let mut names = Encoding {
+            names: Vec::new(),
+            explicit: false,
+            painted,
+            symbolic: flags & 4 != 0,
+            special: None,
+            dingbats: false,
+        };
+        let mut order = "";
         let program = embedded.unwrap_or_else(|| {
             if painted {
                 return Program::System(Rc::default());
@@ -375,7 +387,8 @@ impl<'a> Font<'a> {
                 .unwrap_or_default()
                 .to_lowercase();
             if !keyed {
-                names.special = if lower.contains("dingbats") {
+                names.dingbats = lower.contains("dingbats");
+                names.special = if names.dingbats {
                     Some(&DINGBATS)
                 } else if lower.starts_with("symbol") {
                     Some(&SYMBOL)
@@ -383,6 +396,7 @@ impl<'a> Font<'a> {
                     None
                 };
             }
+            order = windows_order(&lower);
             let choice = Style::select(&lower, flags);
             Program::System(fonts.get(choice))
         });
@@ -420,6 +434,7 @@ impl<'a> Font<'a> {
             keyed,
             metrics,
             glyphs,
+            order,
             procedures,
             source: fonts.source,
             letters: Cache::new(),
@@ -574,11 +589,14 @@ impl<'a> Font<'a> {
                 Some(font.outline(index, budget))
             }
             Program::Compact(font) => Some(font.outline(glyph.or_else(|| font.keyed(id))?, budget)),
-            Program::Type1(_) => None,
+            Program::Type1(font) => Some(font.outline(font.keyed(id)?, budget)),
             Program::System(fonts) => {
                 let ch = match self.text(code, budget) {
                     Some(text) => text.chars().next()?,
-                    None if self.encoding.is_identity => GLYPHS.placed(id)?,
+                    None if self.encoding.is_identity => {
+                        let known = id.checked_sub(3).and_then(|index| self.order.chars().nth(index));
+                        known.or_else(|| GLYPHS.placed(id))?
+                    }
                     None => return None,
                 };
                 let width = if self.encoding.is_mixed { 1. } else { self.metrics.width(id as i64) };

@@ -126,6 +126,7 @@ impl<'a> Painter<'_, 'a> {
             } else if painted {
                 let procedure = face.borrow().procedure(letter.code, self.file);
                 if let Some(stream) = procedure
+                    && self.state.mode != 3
                     && self.depth < 12
                     && let Some(data) = self.file.data(&stream)
                 {
