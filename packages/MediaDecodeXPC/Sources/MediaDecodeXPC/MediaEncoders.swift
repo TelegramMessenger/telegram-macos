@@ -10,10 +10,6 @@ public enum MediaEncoders {
         Platform.current.makeAACEncoder(configuration) ?? MediaEncodeSounds(configuration)
     }
 
-    public static func video(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? {
-        Platform.current.makeVideoEncoder(configuration) ?? MediaEncodeVideo(configuration)
-    }
-
     public static func movies(client: MediaDecodeClient = .shared, service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.mediaDecode) }) -> PlatformMovieEncoders {
         PlatformMovieEncoders(picture: { MediaEncodePictures($0, service: service(), client: client) }, sound: { MediaEncodeSounds($0, service: service()) }, sample: { MediaEncodeSample(frame: $0, time: $1) })
     }
