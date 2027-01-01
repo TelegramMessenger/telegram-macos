@@ -12,6 +12,18 @@ fn apple_contacts_messenger_names_are_decoded_once_before_matching() {
     assert_eq!(names, ["alice+tag@example.org/Work Mac", "Alice Smith", "Zoë%20"]);
 }
 
+#[test]
+fn android_contacts_write_google_talk_with_a_space_and_netmeeting() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nN:;Alice;;;\r\nFN:Alice\r\n\
+        X-GOOGLE TALK;HOME:alice@gmail.com\r\nX-NETMEETING;WORK:alice@example.org\r\nEND:VCARD\r\n";
+    let contacts = cards(data).unwrap();
+    let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+    assert_eq!(
+        fields,
+        [(Some("GoogleTalk"), "alice@gmail.com"), (Some("NetMeeting"), "alice@example.org")]
+    );
+}
+
 fn check_pair(field: &str, service: &str, scheme: &str) {
     let data = format!(
         "BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n{field};type=HOME;type=pref:Alice Smith\r\n\
