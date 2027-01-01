@@ -100,10 +100,18 @@ pub(crate) fn messenger<'a>(
                     split_once(value, b':').map_or("".into(), |(service, _)| known_service(service))
                 }),
             };
-            return Some((
-                service,
-                each(value, |value| split_once(value, b':').map_or(value, |(_, user)| user).into()),
-            ));
+            let user = each(value, |value| match split_once(value, b':') {
+                Some((_, user)) if user.starts_with("//") => user.into(),
+                Some((scheme, user))
+                    if user.contains('%')
+                        && matches!(&*lower(scheme), "xmpp" | "skype" | "aim" | "msnim" | "ymsgr" | "x-apple") =>
+                {
+                    percent_decoded(user)
+                }
+                Some((_, user)) => user.into(),
+                None => value.into(),
+            });
+            return Some((service, user));
         }
         _ => return None,
     };
