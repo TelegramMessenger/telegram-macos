@@ -12,7 +12,7 @@ func said(text, values) = text == nil ? nil : markdown.filled(text, values, ["bo
 
 func named(f, tokens) = f.plain ? f : mergeRecord(f, tokens)
 
-func sentence(f, text, values) = f.plain && text != nil ? replace(text, "**", "") : said(text, values)
+func sentence(f, text, values) = f.plain ? text : said(text, values)
 
 func people(names) = join(map(names, (_, i) => "[{{\(i + 1)}}](\(i))"), ", ")
 

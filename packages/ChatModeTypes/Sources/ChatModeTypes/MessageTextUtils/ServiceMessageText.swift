@@ -1,5 +1,6 @@
 import TelegramCore
 import CurrencyFormat
+import Localization
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -81,6 +82,6 @@ func serviceMessageText(_ message: EngineRawMessage, accountPeerId: EnginePeer.I
         }
     }
     let context = ServiceTextContext(message: message, peer: peer, accountPeerId: accountPeerId, authorId: message.author?.id, authorName: authorName, isReplied: isReplied, context: context)
-    let (text, entities) = context.text(for: action.action)
+    let (text, entities) = LocalizedArguments.withoutMarks { context.text(for: action.action) }
     return (text, entities, [:])
 }
