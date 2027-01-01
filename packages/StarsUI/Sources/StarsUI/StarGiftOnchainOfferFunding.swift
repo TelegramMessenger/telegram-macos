@@ -28,7 +28,7 @@ extension StarGiftOnchainOfferFundingForm {
                 close: { [weak screen] in
                     guard !handedOff, let screen else { return }
                     handedOff = true
-                    if let modal = screen.hostModal?.modal { modal.close(animationType: .noneDelayed(duration: 0)) }
+                    if let modal = screen.hostModal?.modal { modal.close(animationType: .none) }
                     else { screen.finish(.null) }
                 },
                 reopen: { [weak window] in

@@ -70,13 +70,11 @@ public extension PlatformShareSource {
 
 public protocol PlatformScreenSharing: AnyObject {
     func sources() -> [PlatformShareSource]
-    func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation
     func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview?
 }
 
 public protocol PlatformListedScreenSharing: PlatformScreenSharing {
     func currentSources() -> (screens: [PlatformShareSource], windows: [PlatformShareSource])
-    func repeatReading(_ read: @escaping () -> Void) -> PlatformObservation
 }
 
 public extension PlatformListedScreenSharing {
@@ -87,23 +85,5 @@ public extension PlatformListedScreenSharing {
     func sources() -> [PlatformShareSource] {
         let current = currentSources()
         return current.screens + current.windows
-    }
-
-    func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation {
-        var known: [PlatformShareSource] = []
-        let watch = PlatformWatch(queue: .main, handler: handler)
-        watch.follow(repeatReading { [weak watch, self] in
-            watch?.refresh { reply in
-                let current = currentSources()
-                known = Self.keepingPlaces(of: known, in: current.windows)
-                reply(current.screens + known)
-            }
-        })
-        return watch
-    }
-
-    static func keepingPlaces(of known: [PlatformShareSource], in current: [PlatformShareSource]) -> [PlatformShareSource] {
-        let kept = known.compactMap { old in current.first { $0.id == old.id } }
-        return kept + current.filter { new in !known.contains { $0.id == new.id } }
     }
 }

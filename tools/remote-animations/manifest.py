@@ -12,15 +12,15 @@ ASSETS = os.path.join(ROOT, 'Telegram-Mac/Assets.xcassets')
 SEARCH = ['Resources', 'Telegram-Mac/Assets.xcassets', 'TelegramShare', 'packages']
 
 REMOTE_STICKERS = '''
-affiliate_link birthday_cake brilliant_loading brilliant_static business_away_message business_chatbot
+affiliate_link birthday_cake brilliant_static business_away_message business_chatbot
 business_greeting_message business_hours business_links business_location business_quick_reply change_sim
 countdown5s destructor device_android device_chrome device_firefox device_ipad device_iphone device_linux
-device_mac device_safari device_ubuntu device_windows diamond direct_messages discussion fly_dollar
-fragment_username freeze_duck gift gigagroup global_autoremove graph_loading hand_animation improving_video
-invitations keyboard_typing monkey_see monkey_unsee police premium_addone premium_double premium_gift_12
+device_mac device_safari device_ubuntu device_windows diamond direct_messages discussion
+fragment_username freeze_duck gift gigagroup global_autoremove hand_animation improving_video
+invitations monkey_unsee police premium_addone premium_double premium_gift_12
 premium_gift_3 premium_gift_6 premium_reaction_6 premium_reaction_effect_1 premium_reaction_effect_2
-premium_reaction_effect_3 premium_reaction_effect_4 premium_reaction_effect_5 premium_unlock request_join_link
-share_folder show_status_profile show_status_read smart_guy stories_archive swap_money think_spectacular
+premium_reaction_effect_3 premium_reaction_effect_4 premium_reaction_effect_5 premium_unlock
+share_folder show_status_profile show_status_read stories_archive
 thumbsup ton_gift_blue ton_gift_green ton_gift_red topics wallet_word_check wallet_word_list write_words zoom
 '''.split()
 

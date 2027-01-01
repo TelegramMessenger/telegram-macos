@@ -18,3 +18,28 @@ test "A build that can't update itself offers the download" {
     tap("download")
     expectCall("app.downloadUpdate", count: 1)
 }
+
+test "A check that gets no answer offers Check for Updates again after 30 seconds" {
+    scenario("checking")
+    handle("appear")
+    expect(element("checking").exists && !element("check").exists)
+    advance(29999)
+    expect(element("checking").exists && !element("check").exists)
+    advance(1)
+    expect(!element("checking").exists && element("check").exists)
+    tap("check")
+    expectCall("app.checkUpdate", count: 1)
+    expect(element("checking").exists && !element("check").exists)
+    advance(30000)
+    expect(element("check").exists)
+}
+
+test "A check that is answered in time never offers the retry" {
+    scenario("checking")
+    handle("appear")
+    advance(10000)
+    set(update: ["status": "uptodate"])
+    advance(60000)
+    expect(element("check").exists && !element("checking").exists)
+    expect(!element("checking").exists)
+}

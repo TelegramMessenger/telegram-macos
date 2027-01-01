@@ -11,7 +11,6 @@ enum Face { duck, sparkles, avatar, reply, busy }
 state bubble = [
     "duck": false, "deform": false, "eagerness": 0, "live": false, "unread": 0, "selected": 0, "busyAt": 0.0, "busySlot": 0,
     "faceInputs": ["duck": false, "eagerness": 0, "hasAvatar": false, "busy": false, "hasBusyIndicator": false, "animated": true],
-    "ringInputs": ["duck": false, "busy": false, "hasBusyIndicator": false, "live": false],
     "duckDimmed": false, "duckMirrored": false, "duckTurn": ["count": 0, "to": 1], "frost": "",
 ]
 state lastNonDuckFace: Face = .sparkles
@@ -49,7 +48,6 @@ func faceFor(inputs) -> Face = inputs.duck ? Face.duck
     : inputs.eagerness == 2 ? Face.reply
     : (inputs.busy && inputs.hasBusyIndicator) || finishAt != nil ? Face.busy
     : inputs.hasAvatar ? Face.avatar : Face.sparkles
-func showsRing(inputs) = inputs.busy && (inputs.live || (!inputs.duck && !inputs.hasBusyIndicator))
 
 func updateFace() {
     if bubble.faceInputs.busy || bubble.duck || env.reduceMotion {
@@ -169,7 +167,7 @@ if chatSurface {
             .opacity(bubble.duckDimmed ? 0.6 : 1)
             .animation(duration: 0.3, curve: "linear")
             .id("duckDim")
-        if stillPortrait || showsRing(bubble.ringInputs) {
+        if stillPortrait || (bubble.faceInputs.busy && bubble.live) {
             ZStack(alignment: .center) {
                 AssistantBubbleRing(live: bubble.live)
             }.frame(width: 56, height: 56)

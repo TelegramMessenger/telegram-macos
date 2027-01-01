@@ -1,0 +1,21 @@
+meta pixelSnap = false
+
+state width = 1
+state height = 1
+state fill = "#000000"
+state backdrop = ""
+state backdropX = 0
+state backdropY = 0
+state backdropWidth = 1
+state backdropHeight = 1
+state sprites = []
+state cardX = 0
+state cardY = 0
+state cardWidth = 1
+state cardHeight = 1
+state cardScale = 1
+
+func veil(opacity) = "#FFFFFF" + upper(padStart(hex(round(opacity * 255)), 2, "0"))
+func placed(sprite, index) = [...sprite, "id": index, "x": sprite.x - sprite.side / 2, "y": sprite.y - sprite.side / 2, "veil": veil(sprite.opacity)]
+
+QrStudioExportScene(width: width, height: height, fill: fill, backdrop: backdrop, backdropMode: "stretch", backdropX: backdropX, backdropY: backdropY, backdropWidth: backdropWidth, backdropHeight: backdropHeight, sprites: map(sprites, (sprite, index) => placed(sprite, index)), cardX: cardX, cardY: cardY, cardWidth: cardWidth, cardHeight: cardHeight, shadowRadius: 11 * cardScale, shadowOpacity: 0.08)

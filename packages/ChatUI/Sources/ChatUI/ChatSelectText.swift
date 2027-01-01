@@ -335,7 +335,7 @@ final class ChatSelectText {
     }
 
     func initializeHandlers(for window: HandlerWindow, chatInteraction: ChatInteraction) {
-        reversible = chatInteraction.mode.isSavedMode
+        reversible = chatInteraction.mode.isSavedMode && !chatInteraction.isProfileTab
         selectManager.chatInteraction = chatInteraction
         removeScrollListener()
         scrollListener = table.selectionAddScrollListener { [weak self, weak chatInteraction, weak window] in

@@ -171,8 +171,12 @@ on applyLanguage(code) {
     if !applyingLanguage {
         applyingLanguage = true
         try {
-            await auth.applyLanguage(code)
-            dismissedLanguage = code
+            let reply = await race(auth.applyLanguage(code), time.sleep(refusals.saveReplyTimeout))
+            if reply == true {
+                ui.info(refusals.refusal("timeout"))
+            } else {
+                dismissedLanguage = code
+            }
         } catch err {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }

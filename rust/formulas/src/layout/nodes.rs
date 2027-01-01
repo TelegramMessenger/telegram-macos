@@ -24,7 +24,7 @@ pub(super) struct Values<const COUNT: usize>(u32);
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Part {
     List { first: Option<Id> },
-    Text { text: Run, first_letter: u32, size: Values<1> },
+    Text { text: Run, first_letter: u32, size_and_edges: Values<5> },
     Sign { pieces: Run, size_stretch_shift: Values<3> },
     Fraction { numerator: Id, denominator: Id, up_down_axis_thickness: Values<4> },
     Radical { radicand: Id, sign: Id, degree: Option<Id>, shift_kern_thickness: Values<3> },
@@ -75,7 +75,7 @@ impl IndexMut<Id> for Nodes {
 
 impl Nodes {
     pub fn with_capacity(count: usize) -> Self {
-        Self { nodes: Vec::with_capacity(count), values: Vec::new() }
+        Self { nodes: Vec::with_capacity(count), values: Vec::with_capacity(count * 4) }
     }
 
     pub fn len(&self) -> usize {
@@ -102,10 +102,6 @@ impl Nodes {
         let start = self.values.len() as u32;
         self.values.extend(values);
         Values(start)
-    }
-
-    pub fn keep_size(&mut self, size: f64) -> Values<1> {
-        if self.values.last() == Some(&size) { Values(self.values.len() as u32 - 1) } else { self.keep([size]) }
     }
 
     pub fn kept<const COUNT: usize>(&self, values: Values<COUNT>) -> [f64; COUNT] {

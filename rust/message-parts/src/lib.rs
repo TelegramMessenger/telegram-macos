@@ -248,13 +248,17 @@ fn split_parts<'a>(
                 .iter()
                 .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))
             && let Some(mark) = code.get(code.partition_point(|m| m.end <= range.start as isize))
-            && mark.start <= start as isize
-            && (start != 0 || mark.end as usize == units.len())
+            && mark.start < range.start as isize
+            && (start != 0
+                || mark.end as usize == units.len()
+                || newline(units[mark.end as usize - 1])
+                || newline(units[mark.end as usize]))
         {
-            range.start = units[start..range.start]
+            let indent = start.max(mark.start as usize);
+            range.start = units[indent..range.start]
                 .iter()
                 .rposition(|&unit| !space(unit))
-                .map_or(start, |at| start + at + 1);
+                .map_or(indent, |at| indent + at + 1);
         }
         let mut excluded = false;
         local.clear();

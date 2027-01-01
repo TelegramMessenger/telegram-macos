@@ -153,6 +153,75 @@ fn gaussian_matches_the_plain_loop_bit_for_bit() {
 }
 
 #[test]
+fn gaussian_reads_each_row_once_and_reuses_the_reduced_input_line() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for (width, height, w, h) in [
+        (1, 1, 1, 1),
+        (1, 43, 1, 43),
+        (49, 1, 49, 1),
+        (67, 35, 67, 35),
+        (513, 259, 513, 259),
+        (7, 4, 3, 11),
+        (4, 9, 11, 3),
+    ] {
+        let mut pixels = make_pixels(width, height, 841);
+        for row in pixels.chunks_exact_mut(width).step_by(2) {
+            row[width - 1] = [0.0; 4];
+        }
+        for step in [1, 2, 4, 8, 16] {
+            let mut choice = 1;
+            let sigma = 1.5 * step as f64;
+            let kernel = Gaussian::new(w, h, sigma, 1, |_, _| {
+                let accept = choice == step;
+                choice *= 2;
+                accept
+            })
+            .unwrap();
+            assert_eq!(kernel.step(), step);
+            let reads = AtomicUsize::new(0);
+            let result = kernel
+                .apply_rows(width, height, || {
+                    let reads = &reads;
+                    let pixels = &pixels;
+                    let mut scratch = None;
+                    move |y, row: &mut [Ink]| {
+                        assert_eq!(reads.fetch_add(1, Ordering::Relaxed), y);
+                        if step > 1 {
+                            assert_eq!(*scratch.get_or_insert(row.as_ptr()), row.as_ptr());
+                        }
+                        let n = width - usize::from(y % 2 == 0);
+                        row[..n].copy_from_slice(&pixels[y * width..y * width + n]);
+                    }
+                })
+                .unwrap();
+            assert_eq!(reads.into_inner(), height);
+            let expected = plain_gaussian(&kernel, |x, y| {
+                let x = x.clamp(0, width as isize - 1) as usize;
+                let y = y.clamp(0, height as isize - 1) as usize;
+                pixels[y * width + x]
+            });
+            let slice = kernel.apply_slice(&pixels, width, height).unwrap();
+            for actual in [result, slice] {
+                assert_eq!(actual.len(), expected.len());
+                for (&got, &want) in actual.iter().zip(&expected) {
+                    assert!(same(got, want), "{width}x{height} into {w}x{h} step {step}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn gaussian_rejects_invalid_input_before_reading() {
+    let kernel = Gaussian::new(1, 1, 1.0, 1, |_, _| true).unwrap();
+    for (w, h) in [(0, 1), (1, 0), (usize::MAX, 2), (usize::MAX, 1)] {
+        assert!(kernel.apply_rows(w, h, || -> fn(usize, &mut [Ink]) { panic!() }).is_none());
+        assert!(kernel.apply_slice(&[], w, h).is_none());
+    }
+}
+
+#[test]
 fn color_cube_matches_the_plain_loop_bit_for_bit() {
     let dimensions = [2usize, 3, 16, 64];
     let special: [Ink; 8] = [

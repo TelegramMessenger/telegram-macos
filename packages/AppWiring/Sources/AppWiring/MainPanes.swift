@@ -235,7 +235,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
     private static func installSearch(_ command: String, in window: any HandlerWindow, context: Context, for owner: AnyObject, open: @escaping (Context, PlatformInputEvent?) -> Void) {
         window.set(shortcut: command, with: owner) { [weak window, weak context] event in
             guard let window, let context, !context.sharedContext.lockState.isLocked else { return .rejected }
-            let notices = LoomModals.controllers(in: window).filter(\.redirectMouseAfterClosing); notices.forEach { $0.close() }
+            let notices = LoomModals.controllers(in: window).filter { ($0 as? LoomScreenModal)?.isPassive == true }; notices.forEach { $0.close() }
             guard !LoomModals.has(in: window) else { return .rejected }
             guard notices.isEmpty else { return window.perform(shortcut: command, event: event) }
             open(context, event); return .invoked

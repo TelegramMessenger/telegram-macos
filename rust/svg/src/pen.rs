@@ -39,6 +39,10 @@ impl Pen {
         self.command | 32 == b'a' && matches!(self.count, 3 | 4)
     }
 
+    pub fn has_closed(&self) -> bool {
+        self.command | 32 == b'z'
+    }
+
     pub fn place(&self) -> (f32, f32) {
         (self.x, self.y)
     }

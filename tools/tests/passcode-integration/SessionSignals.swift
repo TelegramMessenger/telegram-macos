@@ -14,7 +14,7 @@ final class SessionSignals: PlatformWorkspace {
         return PlatformBlockObservation { [weak self] in self?.observers[id] = nil }
     }
 
-    let defaultDownloadDirectory = "", revealsFiles = false
+    let defaultDownloadDirectory = ""
     let frontmostApplication: PlatformRunningApplication? = nil
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
     func open(_ url: URL) -> Bool { false }

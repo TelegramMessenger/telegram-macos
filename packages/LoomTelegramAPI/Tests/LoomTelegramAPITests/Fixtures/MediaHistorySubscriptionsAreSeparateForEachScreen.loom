@@ -1,8 +1,0 @@
-import peerMediaPolls
-import peerMediaSavedMessages
-state polls = nil from peerMediaPolls.state()
-state saved = nil from peerMediaSavedMessages.state()
-on vote() { peerMediaPolls.vote(3, ["YQ=="], true) }
-on page() { peerMediaSavedMessages.page("older") }
-on search() { peerMediaSavedMessages.search("story") }
-Text("Media")

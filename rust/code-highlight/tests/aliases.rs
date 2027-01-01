@@ -31,6 +31,7 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["systemverilog"], "verilog", "module a;\nendmodule\n"),
         (&["delphi"], "pascal", "begin\nend.\n"),
         (&["cuda"], "cpp", "class A { int b = 1; };\n"),
+        (&["cuda-cpp"], "cpp", "# file: add.cu (L1-L1)\n__global__ void add(int *x) { x[threadIdx.x] += 1; }\n"),
         (&["mdx"], "markdown", "# a\n"),
         (&["bash-session"], "shell-session", "$ echo \"a\"\na\n"),
     ] {

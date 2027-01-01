@@ -1,5 +1,5 @@
 @_spi(Testing) import AccountTestSupport
-import AppWiring
+@testable import AppWiring
 import ChatCore
 import ChatHistoryModel
 import ChatListUI
@@ -57,6 +57,16 @@ final class PageWiringTests: WiringTestCase {
         page.libraries = page.libraries.map(libraries.merged) ?? libraries
         page.loadViewIfNeeded(CGRect(origin: .zero, size: size))
         return page
+    }
+
+    func testThePickerNumbersItsEmojiInTheirOrder() {
+        let items = AppHooks.numberedEmoji([.custom(7), .text("❤️"), .text("❤"), .custom(9)])
+        XCTAssertEqual(items.map(\.source), [.custom(7), .custom(9), .builtin("❤"), .builtin("❤\u{FE0F}")])
+        XCTAssertEqual(items.map(\.index), [1, 4, 2, 2])
+        let repeated = AppHooks.numberedEmoji([.custom(7), .custom(9), .custom(7)])
+        XCTAssertEqual(repeated.map(\.source), [.custom(9), .custom(7)])
+        XCTAssertEqual(repeated.map(\.index), [2, 3])
+        XCTAssertTrue(AppHooks.numberedEmoji([]).isEmpty)
     }
 
     func testStatisticsAndPermissionsStayWithTheOpeningPageAndAccount() throws {

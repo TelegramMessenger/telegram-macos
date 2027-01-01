@@ -2906,19 +2906,12 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             refuseWebWidget()
             return nil
         }
-        let history = self.history
-        let file: (AIAssistantRecord) -> (URL, LocalAgentFile.Kind)? = { record in
-            if let attachment = record.attachment, !attachment.fileName.isEmpty {
-                guard FileManager.default.fileExists(atPath: history.attachmentURL(attachment).path) else { return nil }
-                return (history.namedAttachmentURL(attachment), attachment.isImage ? .photo : (attachment.isVideo ? .video : LocalAgentFile.kind(for: attachment.name)))
+        let files = Dictionary(uniqueKeysWithValues: records.compactMap { record in
+            recordFile(record).map { url -> (Int32, (URL, LocalAgentFile.Kind)) in
+                guard let attachment = record.attachment, !attachment.fileName.isEmpty else { return (record.id, (url, .voice)) }
+                return (record.id, (url, attachment.isImage ? .photo : (attachment.isVideo ? .video : LocalAgentFile.kind(for: attachment.name))))
             }
-            if let voice = record.voice {
-                let url = history.voiceURL(voice)
-                return FileManager.default.fileExists(atPath: url.path) ? (url, .voice) : nil
-            }
-            return nil
-        }
-        let files = Dictionary(uniqueKeysWithValues: records.compactMap { record in file(record).map { (record.id, $0) } })
+        })
         return records.isEmpty ? nil : AIAssistantForwardObject(context, records: records, files: files)
     }
 

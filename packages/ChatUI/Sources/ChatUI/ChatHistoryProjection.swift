@@ -98,8 +98,9 @@ final class ChatHistoryProjector {
     private var contents: (any ChatCustomContentsProtocol)? { mode.customChatContents }
 
     func project(_ frame: ChatHistoryFrame, after previous: Applied?, visible: NSRange, isCancelled: @escaping () -> Bool) -> ChatHistoryStep {
-        let view = view(frame, after: previous)
-        let isLoading = view.originalView.map {
+        let searching = interaction.isProfileTab && interaction.isPeerSavedMessages && !frame.inputs.search.query.isEmpty
+        let view = view(frame, after: previous, searching: searching)
+        let isLoading = interaction.isProfileTab ? (searching ? frame.inputs.search.isLoading : view.originalView == nil) : view.originalView.map {
             chatHistoryViewAwaitsMessages($0, location: frame.answer.input.chatLocation, peer: frame.inputs.peer?.peer?._asPeer())
         } ?? true
         let isSameView = previous.map { !$0.isPartial && $0.view.originalView === view.originalView && $0.view.theme === view.theme && $0.isLoading == isLoading } == true
@@ -108,7 +109,9 @@ final class ChatHistoryProjector {
         if case .Initial = frame.change.type { (opens, hasOpened) = (!hasOpened, hasOpened || !isLoading) }
         let restyles = previous.map { !$0.isPartial && $0.frame.inputs.style.appearance.presentation != frame.inputs.style.appearance.presentation } == true
         let batch = ChatHistoryRowBuilder(
-            from: previous?.view, to: view, change: frame.change, opens: opens, visible: restyles && visible.location != NSNotFound ? visible : nil,
+            from: previous?.view, to: view, change: frame.change,
+            opens: opens || interaction.isProfileTab && previous?.frame.inputs.search.query != frame.inputs.search.query,
+            visible: (restyles || interaction.isProfileTab) && visible.location != NSNotFound ? visible : nil,
             size: size.with { $0 }, timeDifference: frame.timeDifference, interaction: interaction, isCancelled: isCancelled
         ).build()
         func wrap(_ batch: ChatHistoryRowBuilder.Batch) -> ChatHistoryStep {
@@ -124,13 +127,14 @@ final class ChatHistoryProjector {
         return wrap(batch)
     }
 
-    private func view(_ frame: ChatHistoryFrame, after previous: Applied?) -> ChatHistoryView {
+    private func view(_ frame: ChatHistoryFrame, after previous: Applied?, searching: Bool) -> ChatHistoryView {
         let theme = frame.inputs.style.presentation, input = frame.answer.input
-        guard let view = frame.answer.view, frame.inputs.peer?.peer?._asPeer().restrictionText(context.contentSettings) == nil else {
+        let view = frame.answer.view
+        guard searching || view != nil, frame.inputs.peer?.peer?._asPeer().restrictionText(context.contentSettings) == nil else {
             return ChatHistoryView(originalView: frame.answer.view, filteredEntries: [], theme: theme, locationInput: input)
         }
-        if let previous, !previous.isPartial, let patched = patched(view, frame, from: previous.frame, previous.view) { return patched }
-        let rows = entries(ChatHistoryViewPatch.Slice(entries: messages(view, frame), atStart: true, atEnd: true), of: view, frame)
+        if let view, let previous, !previous.isPartial, let patched = patched(view, frame, from: previous.frame, previous.view) { return patched }
+        let rows = entries(ChatHistoryViewPatch.Slice(entries: messages(view, frame, searching: searching), atStart: true, atEnd: true), of: view, frame)
         return ChatHistoryView(originalView: view, filteredEntries: rows, theme: theme, locationInput: input)
     }
 
@@ -147,6 +151,7 @@ final class ChatHistoryProjector {
             }
             return ChatHistoryView(originalView: view, filteredEntries: rows, theme: theme, locationInput: input, patch: (shown, positions))
         }
+        if interaction.isProfileTab && interaction.isPeerSavedMessages && !frame.inputs.search.query.isEmpty { return nil }
         let ranks = cachedChannelAdminRanksEntryId(peerId: peerId)
         guard floor == nil, contents == nil, frame.heldBack.isEmpty, old.overlay == frame.overlay, shown.locationInput == input,
               old.answer.emoji.keys == frame.answer.emoji.keys else { return nil }
@@ -161,7 +166,13 @@ final class ChatHistoryProjector {
         return ChatHistoryView(originalView: view, filteredEntries: result.entries, theme: theme, locationInput: input, tail: (shown, result.cut))
     }
 
-    private func messages(_ view: EngineRawMessageHistoryView, _ frame: ChatHistoryFrame) -> [EngineRawMessageHistoryEntry] {
+    private func messages(_ view: EngineRawMessageHistoryView?, _ frame: ChatHistoryFrame, searching: Bool) -> [EngineRawMessageHistoryEntry] {
+        if searching {
+            return frame.inputs.search.messages.map {
+                EngineRawMessageHistoryEntry(message: $0, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
+            }
+        }
+        guard let view else { return [] }
         if let floor { return messages(view, main: frame.answer.mainMessages, floor: floor) }
         guard contents == nil, view.laterId == nil, let newest = view.entries.last?.index,
               let start = frame.heldBack.firstIndex(where: { $0.index > newest }) else { return view.entries }
@@ -204,12 +215,13 @@ final class ChatHistoryProjector {
         return value
     }
 
-    private func entries(_ slice: ChatHistoryViewPatch.Slice, of view: EngineRawMessageHistoryView, _ frame: ChatHistoryFrame) -> [ChatWrappedEntry] {
+    private func entries(_ slice: ChatHistoryViewPatch.Slice, of view: EngineRawMessageHistoryView?, _ frame: ChatHistoryFrame) -> [ChatWrappedEntry] {
         let inputs = frame.inputs, style = inputs.style, overlay = frame.overlay, initialData = frame.answer.initialData
         let location = frame.answer.input.chatLocation, peer = inputs.peer?.main?._asPeer()
-        let showsAds = slice.atEnd && !view.isLoading && view.laterId == nil && peer?.isChannel == true
+        let profile = interaction.isProfileTab
+        let showsAds = !profile && slice.atEnd && view?.isLoading == false && view?.laterId == nil && peer?.isChannel == true
         var topMessages: [EngineRawMessage]?
-        if slice.atStart, case let .thread(data) = location, mode.isThreadMode, view.earlierId == nil, !view.isLoading, !view.holeEarlier {
+        if !profile, let view, slice.atStart, case let .thread(data) = location, mode.isThreadMode, view.earlierId == nil, !view.isLoading, !view.holeEarlier {
             topMessages = initialData.cachedDataMessages?[data.effectiveTopId]
         }
         let isAssistant = contents?.kind.isAIAssistant == true
@@ -218,21 +230,21 @@ final class ChatHistoryProjector {
             EngineRawMessageHistoryEntry(message: $0.message.withUpdatedFlags($0.message.flags.union(.CopyProtected)), isRead: $0.isRead, location: $0.location, monthLocation: $0.monthLocation, attributes: $0.attributes)
         }
         return messageEntries(
-            messages, location: location, maxReadIndex: readIndex(view, frame), dayGrouping: contents == nil,
-            renderType: style.presentation.bubbled && !plainContent ? .bubble : .list, includeBottom: slice.atEnd, timeDifference: frame.timeDifference,
-            ranks: ranks(of: view), pollAnswersLoading: overlay.pollAnswers, threadLoading: overlay.threadLoading, groupingPhotos: true,
+            messages, location: profile ? nil : location, maxReadIndex: profile ? nil : view.flatMap { readIndex($0, frame) }, dayGrouping: !profile && contents == nil,
+            renderType: style.presentation.bubbled && !plainContent ? .bubble : .list, includeBottom: !profile && slice.atEnd, timeDifference: frame.timeDifference,
+            ranks: view.flatMap { ranks(of: $0) }, pollAnswersLoading: overlay.pollAnswers, threadLoading: overlay.threadLoading, groupingPhotos: !profile || interaction.isPeerSavedMessages,
             autoplayMedia: initialData.autoplayMedia, searchState: inputs.search,
-            animatedEmojiStickers: context.sharedContext.baseSettings.bigEmoji ? frame.answer.emoji : [:], topFixedMessages: topMessages,
+            animatedEmojiStickers: !profile && context.sharedContext.baseSettings.bigEmoji ? frame.answer.emoji : [:], topFixedMessages: topMessages,
             customChannelDiscussionReadState: inputs.discussionRead, customThreadOutgoingReadState: inputs.threadRead,
-            addRepliesHeader: slice.atStart && peerId == repliesPeerId && view.earlierId == nil,
+            addRepliesHeader: !profile && slice.atStart && peerId == repliesPeerId && view?.earlierId == nil,
             addWelcomeMessagesHeader: slice.atStart && contents?.kind == .welcomeMessages, updatingMedia: inputs.updatingMedia,
             adMessage: showsAds ? inputs.ads.fixed?._asMessage() : nil, dynamicAdMessages: showsAds ? inputs.ads.inserted.map { $0._asMessage() } : [], chatTheme: style.presentation,
             reactions: inputs.reactions, transribeState: overlay.transribe, useLocalVoiceTranscription: style.useLocalVoiceTranscription,
             prefersLocalVoiceTranscription: style.prefersLocalVoiceTranscription, localVoiceTranscriptions: style.localVoiceTranscriptions,
             topicCreatorId: style.topicCreatorId, mediaRevealed: overlay.mediaRevealed, translate: style.translate, storyReadId: style.storyReadId,
-            peerStoryStats: view.peerStoryStats, cachedData: inputs.peer?.wallpaper, isNotAccessible: inputs.peer?.isNotAccessible == true,
+            peerStoryStats: view?.peerStoryStats ?? [:], cachedData: inputs.peer?.wallpaper, isNotAccessible: inputs.peer?.isNotAccessible == true,
             invitedOn: inputs.peer?.invitedOn, peer: peer, recommendedChannels: slice.atEnd ? inputs.recommended : nil,
-            includeJoin: slice.atEnd && (mode == .history || mode == .preview && location.threadId == nil), laterId: slice.atEnd ? view.laterId : nil,
+            includeJoin: !profile && slice.atEnd && (mode == .history || mode == .preview && location.threadId == nil), laterId: slice.atEnd ? view?.laterId : nil,
             automaticDownload: initialData.autodownloadSettings, savedMessageTags: inputs.savedTags, contentSettings: context.contentSettings,
             codeSyntaxData: style.codeSyntaxes.values, messageEffects: inputs.effects, factCheckRevealed: overlay.factCheck,
             solutionRevealed: overlay.solutionRevealed, quoteRevealed: style.quoteRevealed, detailsExpanded: style.detailsExpanded,
@@ -243,7 +255,7 @@ final class ChatHistoryProjector {
             let entry = row.applyingPreviews(inputs.pendingPreviews)
             let isPrompt = isAssistant && entry.renderType == .list && entry.message.map { !$0.flags.contains(.Incoming) } == true
             return ChatWrappedEntry(appearance: AppearanceWrapperEntry(entry: isPrompt ? entry.withUpdatedRenderType(.bubble) : entry, appearance: style.appearance),
-                                    tag: view.tag, commentDiscussionGroupId: groupId)
+                                    tag: view?.tag, commentDiscussionGroupId: groupId)
         }
     }
 }

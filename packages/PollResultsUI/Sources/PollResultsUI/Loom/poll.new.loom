@@ -277,6 +277,9 @@ on toggleShowWhoVoted() {
 }
 
 on toggleMultiple() {
+    if mode == "quiz" {
+        allowAddingOptions = beforeQuiz.adding && !isAnonymous
+    }
     options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": false])
     mode = mode == "multiple" ? "normal" : "multiple"
     button = buttonFor()

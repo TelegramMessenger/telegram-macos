@@ -30,9 +30,9 @@ final class SavedNoticeTests: WiringTestCase {
         AppHooks.install { context }
         windows.update(source) { $0.isOrderedIn = true }
         FeatureFilePanelsHooks.showSavedPathSuccess("/tmp/saved.pdf", source)
-        XCTAssertTrue(LoomDocumentModal.presented.last?.presentingWindow === source)
+        XCTAssertTrue(LoomModals.sheets.last?.window === source)
         windows.update(source) { $0.isOrderedIn = false }
         FeatureFilePanelsHooks.showSavedPathSuccess("/tmp/saved.pdf", source)
-        XCTAssertTrue(LoomDocumentModal.presented.last?.presentingWindow === window)
+        XCTAssertTrue(LoomModals.sheets.last?.window === window)
     }
 }

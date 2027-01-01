@@ -206,6 +206,17 @@ fn an_emoji_after_the_mark_does_not_join_two_sentences() {
 }
 
 #[test]
+fn a_closing_quote_after_an_emoji_keeps_the_sentence_boundary() {
+    assert!(!hides_a_language("“See you tomorrow at the station!😀” Давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["“See you tomorrow!😀” ", "Давайте встретимся."],
+        &["(«Coming?👍🏽❤️») ", "Yes!"],
+        &["“Go?🙂”界"],
+        &["“See you.😀” tomorrow"],
+    ]);
+}
+
+#[test]
 fn fast_tables_agree_with_unicode() {
     let fixture: std::collections::HashMap<_, _> = include_str!("../tests/classification.txt")
         .lines()

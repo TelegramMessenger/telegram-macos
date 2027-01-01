@@ -303,7 +303,7 @@ fn segments<'a>(record: &'a [u8], format: BodyFormat, out: &mut Vec<u8>) -> Opti
                 }
             }
             if format != BodyFormat::Html && !marks.is_empty() {
-                runs.push(run(piece, current, &mut budget)?);
+                runs.push(run(piece, position..at, current, &mut budget)?);
             }
             position = at;
         }
@@ -340,7 +340,12 @@ impl Run<'_> {
     }
 }
 
-fn run<'a, 'b>(piece: Cow<'a, str>, marks: impl Iterator<Item = &'b Mark<'a>>, budget: &mut usize) -> Option<Run<'a>>
+fn run<'a, 'b>(
+    piece: Cow<'a, str>,
+    span: Range<usize>,
+    marks: impl Iterator<Item = &'b Mark<'a>>,
+    budget: &mut usize,
+) -> Option<Run<'a>>
 where
     'a: 'b,
 {
@@ -350,15 +355,16 @@ where
         last = m.kind;
         match last {
             Link(_) | User(_) => link = Some(last),
-            Emoji(id) => emoji = Some(id),
+            Emoji(id) => emoji = Some((id, m.place == span)),
             _ => {}
         }
     }
     let mut extra = None;
-    if link.is_none() {
-        emoji = None;
-    }
-    let name = match link.unwrap_or(last) {
+    let emoji = emoji.and_then(|(id, whole)| {
+        let styled = matches!(last, Bold | Italic | Underline | Strike | Spoiler | Quote);
+        (link.is_some() || matches!(last, Emoji(_)) || (whole && styled)).then_some(id)
+    });
+    let name = match link.or(emoji.map(Emoji)).unwrap_or(last) {
         Bold => "bold",
         Italic => "italic",
         Underline => "underline",
@@ -393,10 +399,7 @@ where
         }
         Command => "bot_command",
         Card => "bank_card",
-        Emoji(id) => {
-            emoji = Some(id);
-            "custom_emoji"
-        }
+        Emoji(_) => "custom_emoji",
         Plain => "plain",
     };
     if let Some((_, Node::Text(s))) = extra {
@@ -668,7 +671,7 @@ fn message_runs(record: &[u8]) -> Option<Vec<Run<'_>>> {
         if at > position {
             let piece = source.piece(position..at);
             let current = active.iter().map(|&i| &marks[i]);
-            runs.push(run(piece, current, &mut budget)?);
+            runs.push(run(piece, position..at, current, &mut budget)?);
             position = at;
         }
         if open {

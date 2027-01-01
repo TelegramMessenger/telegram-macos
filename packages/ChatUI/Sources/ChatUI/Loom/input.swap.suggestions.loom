@@ -4,6 +4,7 @@ meta structuralAnimation = 0.2
 meta keepsTimers = true
 
 state rows = []
+state loaded = [:]
 state bubble = nil
 state permitted = false
 state ranked = []
@@ -63,6 +64,10 @@ on place(anchorX, anchorY, availableWidth, visible, animated, first, nextRows) {
     spot = ["x": x, "y": anchorY - 55, "w": width, "visible": visible, "move": animated && !first]
 }
 
+on pictureReady(media, event) {
+    if frameSourceSettled(event) && loaded[media] != true { loaded[media] = event == "load" }
+}
+
 on close() {
     leaving = true
     after(0.2) { emit("left") }
@@ -76,7 +81,7 @@ func bubblePath(w, n) {
 }
 
 component Suggestions(width) {
-    SwapSuggestions(width: width, rows: rows)
+    SwapSuggestions(width: width, rows: rows, loaded: loaded)
 }
 
 ZStack(alignment: .topLeading) {

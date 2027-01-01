@@ -7,14 +7,17 @@ final class PlatformAllocatorTests: XCTestCase {
         #if !os(Linux)
         throw XCTSkip("/proc is needed to read the memory of the process")
         #else
-        let usage = LinuxProcessUsage()
+        func used() throws -> Int {
+            try String(contentsOfFile: "/proc/self/status", encoding: .utf8).split(separator: "\n").map { $0.split(whereSeparator: \.isWhitespace) }
+                .filter { ["RssAnon:", "VmSwap:"].contains($0[0]) }.reduce(0) { try $0 + XCTUnwrap(Int($1[1])) } * 1024
+        }
         var blocks = (0 ..< 200_000).map { Array(repeating: UInt8(truncatingIfNeeded: $0), count: 1000) }
-        let full = try XCTUnwrap(usage.memoryBytes)
+        let full = try used()
         let last = blocks.removeLast()
         blocks = []
-        let freed = try XCTUnwrap(usage.memoryBytes)
+        let freed = try used()
         _ = PlatformAllocator.releaseFreeMemory()
-        let released = try XCTUnwrap(usage.memoryBytes)
+        let released = try used()
         print("allocator: \(full / 1_048_576) MB in use, \(freed / 1_048_576) MB after the blocks are freed, \(released / 1_048_576) MB after the release")
         XCTAssertGreaterThan(freed - released, 100_000_000)
         XCTAssertEqual(last.count, 1000)

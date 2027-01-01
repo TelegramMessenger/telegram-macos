@@ -9,6 +9,7 @@ import text
 import theme
 import navigate
 import loginWidget
+import "telegram:refusals"
 import markdown from "telegram:markdown"
 
 state prompt = [:]
@@ -29,6 +30,14 @@ state scale = 2 from theme.scale()
 func verifyFirst() = urlAuth && prompt.codeFirst
 func choosingCode() = count(prompt.codes) > 0 && (verifyFirst() ? !verified : code == nil)
 func displayedAccount() = request.kind == "refresh" ? request.account : accountId
+func giveUp(current, failing) {
+    after(saveReplyTimeout / 1000) {
+        if request != nil && request.id == current {
+            request = nil
+            if failing { emit("failed") }
+        }
+    }
+}
 func ready() = accounts != nil && request == nil && !askingPhone && !closing
 func name() = prompt.client.isApp ? (prompt.client.appName ?? l10n("LoginWidget.UnverifiedApp")) : prompt.domain
 func permissionSpans(bot, template, marker) = map(
@@ -77,6 +86,7 @@ on accountPicked(id) {
             attempt += 1
             let current = attempt
             request = ["id": current, "kind": "refresh", "account": id]
+            giveUp(current, false)
             try {
                 let nextPrompt = await loginWidget.refresh(id)
                 if request != nil && request.id == current {
@@ -102,6 +112,7 @@ on codePicked(value) {
             attempt += 1
             let current = attempt
             request = ["id": current, "kind": "verify", "account": accountId, "code": code]
+            giveUp(current, true)
             try {
                 let ok = await loginWidget.verify(accountId, code)
                 if request != nil && request.id == current {
@@ -154,6 +165,7 @@ on accept(sharePhone) {
     let write = prompt.write && allowMessages
     let match = code
     request = ["id": current, "kind": "accept", "account": accountId, "write": write, "phone": sharePhone, "code": match]
+    giveUp(current, true)
     try {
         let result = await loginWidget.accept(accountId, write, sharePhone, match)
         if request != nil && request.id == current {

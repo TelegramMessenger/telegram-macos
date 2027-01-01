@@ -359,6 +359,7 @@ extension ChatHistoryMediaModeTests {
             let closed = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 7), publicity: .anonymous, kind: .quiz(multipleAnswers: false), text: "Tea?", textEntities: [],
                                            options: [TelegramMediaPollOption(text: "Yes", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil)], correctAnswers: nil,
                                            results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: true, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
+            XCTAssertEqual(ChatPollVoteFeedback.selected(in: closed), [])
             for media in [closed, TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: todo.items, completions: [])] as [EngineRawMedia] {
                 let row = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media])), interaction: interaction, presentation: theme))
                 XCTAssertNil(row.accessibilityCustomActions)

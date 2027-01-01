@@ -281,6 +281,20 @@ test "bought gifts that couldn't be loaded say so instead of an empty list" {
     expect(state("opening") == "")
 }
 
+test "bought gifts that get no answer free the link after 30 seconds" {
+    scenario("acquired-silent")
+    tap("acquired")
+    expectCall("gifts.acquired", count: 1)
+    advance(29999)
+    expect(state("opening") == "acquired")
+    advance(1)
+    expect(state("opening") == "")
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.modal", count: 0)
+    tap("acquired")
+    expectCall("gifts.acquired", count: 2)
+}
+
 test "a bid without an answer lets the window close after 30 seconds and is not placed twice" {
     scenario("silent")
     handle("primary")
