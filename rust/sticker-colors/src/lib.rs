@@ -12,6 +12,14 @@ pub struct Options {
     pub maximum_output_size: usize,
 }
 
+impl Options {
+    pub fn is_valid(&self) -> bool {
+        (1..=MAXIMUM_JSON_SIZE).contains(&self.maximum_output_size)
+            && self.fitz_modifier.is_none_or(|i| (0..=4).contains(&i))
+            && self.color.is_none_or(|rgb| rgb.iter().all(|c| (0.0..=1.0).contains(c)))
+    }
+}
+
 impl Default for Options {
     fn default() -> Self {
         Self { fitz_modifier: None, color: None, maximum_output_size: 8 * 1024 * 1024 }
@@ -25,9 +33,7 @@ pub fn prepare_lottie_input(
 ) -> Option<String> {
     let limit = options.maximum_output_size;
     if !(1..=MAXIMUM_JSON_SIZE).contains(&data.len())
-        || !(1..=MAXIMUM_JSON_SIZE).contains(&limit)
-        || options.fitz_modifier.is_some_and(|i| !(0..=4).contains(&i))
-        || options.color.is_some_and(|rgb| rgb.iter().any(|c| !(0.0..=1.0).contains(c)))
+        || !options.is_valid()
     {
         return None;
     }

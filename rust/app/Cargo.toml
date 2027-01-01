@@ -55,6 +55,7 @@ telegram-speech-features = { path = "../speech-features" }
 telegram-jpeg-writer = { path = "../jpeg-writer" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
+telegram-sticker-helper = { path = "../sticker-helper" }
 telegram-document-records = { path = "../document-records" }
 telegram-markdown-article = { path = "../markdown-article" }
 telegram-media-checks = { path = "../media-checks" }

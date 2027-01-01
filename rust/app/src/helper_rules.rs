@@ -1,6 +1,9 @@
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
+use telegram_frame_source::SourceKind;
+use telegram_lottie_request::row as lottie;
+use telegram_sticker_helper::Helper;
 use telegram_widget_engine_messages::row as widget;
 use telegram_widget_wire::row as validator;
 
@@ -19,8 +22,15 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [19, message @ ..] => bytes(|| validator::request(message)),
         [20, message @ ..] => bytes(|| validator::reply(message)),
         [21, message @ ..] => bytes(|| validator::open_options(message)),
+        [operation @ (32 | 33), message @ ..] => bytes(|| lottie::answer(*operation, message, SourceKind::Auto as u8)),
+        [43] => keep(|_| 0, || Some(Helper::new(unpack))),
+        [44, step @ ..] => bytes(|| find::<Helper>(id)?.step(step)),
         _ => bytes(|| None),
     }
+}
+
+fn unpack(input: &[u8], maximum_output_size: usize) -> Option<Vec<u8>> {
+    crate::inflate::gzip(input, maximum_output_size)
 }
 
 #[cfg(test)]
@@ -189,7 +199,7 @@ mod tests {
             }
             assert_eq!(row(&[input, &[0]].concat()), None, "{input:?}");
         }
-        for operation in [0, 4, 15, 22, 255] {
+        for operation in [0, 4, 15, 22, 31, 34, 42, 45, 47, 255] {
             assert_eq!(row(&[operation, 12, 1]), None, "{operation}");
         }
     }

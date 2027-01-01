@@ -1,0 +1,13 @@
+[package]
+name = "telegram-sticker-helper"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+telegram-document-records = { path = "../document-records" }
+telegram-frame-source = { path = "../frame-source" }
+telegram-lottie-request = { path = "../lottie-request" }
+telegram-sticker-colors = { path = "../sticker-colors" }
+tlottie = { path = "../../submodules/tlottie" }

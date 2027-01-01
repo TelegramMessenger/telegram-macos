@@ -181,6 +181,10 @@ fn decompress_vec(options: u64, input: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
+pub fn gzip(input: &[u8], limit: usize) -> Option<Vec<u8>> {
+    decompress_vec(1 | (limit as u64) << 4, input)
+}
+
 pub fn decompress(options: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| decompress_vec(options, input))
 }

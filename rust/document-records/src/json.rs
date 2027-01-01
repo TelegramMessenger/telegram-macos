@@ -29,14 +29,14 @@ pub(crate) fn utf8(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
     text.map(|text| Cow::Owned(text.into_bytes()))
 }
 
-pub(crate) struct Json<'a> {
+pub struct Json<'a> {
     bytes: &'a [u8],
     at: usize,
     depth: usize,
 }
 
 impl<'a> Json<'a> {
-    pub(crate) fn read<T>(bytes: &'a [u8], value: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+    pub fn read<T>(bytes: &'a [u8], value: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         let mut json = Self { bytes, at: 0, depth: 0 };
         let value = value(&mut json)?;
         json.next().is_none().then_some(value)
@@ -76,11 +76,11 @@ impl<'a> Json<'a> {
         Some(())
     }
 
-    pub(crate) fn array(&mut self, item: impl FnMut(&mut Self) -> Option<()>) -> Option<()> {
+    pub fn array(&mut self, item: impl FnMut(&mut Self) -> Option<()>) -> Option<()> {
         self.list(b'[', b']', item)
     }
 
-    pub(crate) fn object(&mut self, mut field: impl FnMut(&mut Self, &str) -> Option<()>) -> Option<()> {
+    pub fn object(&mut self, mut field: impl FnMut(&mut Self, &str) -> Option<()>) -> Option<()> {
         self.list(b'{', b'}', |json| {
             let key = json.string()?;
             json.expect(b':')?;
@@ -88,7 +88,7 @@ impl<'a> Json<'a> {
         })
     }
 
-    pub(crate) fn field<T>(&mut self, slot: &mut Option<T>, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<()> {
+    pub fn field<T>(&mut self, slot: &mut Option<T>, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<()> {
         if slot.is_some() {
             return self.skip();
         }
@@ -184,7 +184,7 @@ impl<'a> Json<'a> {
         Some((number, value))
     }
 
-    pub(crate) fn number(&mut self) -> Option<f64> {
+    pub fn number(&mut self) -> Option<f64> {
         let (digits, value) = self.value()?;
         let (fours, rest) = digits.as_chunks::<4>();
         let mut signs = fours.iter().flatten().chain(rest.iter().rev());
@@ -220,7 +220,11 @@ impl<'a> Json<'a> {
         Some([x, y, width, height])
     }
 
-    pub(crate) fn skip(&mut self) -> Option<()> {
+    pub fn nullable<T>(&mut self, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<Option<T>> {
+        if self.next()? == b'n' { self.skip().map(|()| None) } else { read(self).map(Some) }
+    }
+
+    pub fn skip(&mut self) -> Option<()> {
         match self.next()? {
             b'"' => self.quoted().map(|_| ()),
             b'{' => self.list(b'{', b'}', |json| {

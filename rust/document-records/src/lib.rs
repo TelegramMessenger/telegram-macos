@@ -7,7 +7,7 @@ mod contact;
 mod crop;
 mod formula;
 mod inline;
-mod json;
+pub mod json;
 pub mod limits;
 mod links;
 mod markdown;
