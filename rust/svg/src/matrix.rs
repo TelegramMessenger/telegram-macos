@@ -52,6 +52,14 @@ impl Matrix {
     }
 
     pub fn parse(text: &[u8], font_size: f32, view: [f32; 2]) -> Self {
+        Self::read::<false>(text, font_size, view).unwrap_or(Self::IDENTITY)
+    }
+
+    pub fn of_a_paint(text: &[u8], font_size: f32, view: [f32; 2]) -> Self {
+        Self::read::<true>(text, font_size, view).unwrap_or(Self::IDENTITY)
+    }
+
+    fn read<const IS_EXACT: bool>(text: &[u8], font_size: f32, view: [f32; 2]) -> Option<Self> {
         let mut result = Self::IDENTITY;
         let mut index = 0;
         while index < text.len() {
@@ -60,20 +68,23 @@ impl Matrix {
                 continue;
             };
             let Some(open) = find_byte(text, index, b'(') else {
-                return result;
+                break;
             };
             let Some(end) = find_byte(text, open, b')') else {
-                return result;
+                break;
             };
             let mut values = [0.0; 6];
             let convert = |index, value, unit: &[u8]| kind.convert(index, value, unit, font_size, view);
             let count = arguments(&text[..end], open, &mut values[..kind.limit()], convert);
-            if let Some(step) = kind.step(&values[..count]) {
+            if IS_EXACT && count > kind.limit() {
+                return None;
+            }
+            if let Some(step) = kind.step(&values[..count.min(kind.limit())]) {
                 result = step.followed_by(&result);
             }
             index = end;
         }
-        result
+        Some(result)
     }
 }
 
@@ -93,8 +104,8 @@ fn arguments(text: &[u8], mut place: usize, values: &mut [f32], convert: impl Fn
             let end = skip(text, place, |b| b.is_ascii_alphabetic() || b == b'%');
             *free = convert(count, value, &text[place..end]);
             place = end;
-            count += 1;
         }
+        count += 1;
     }
     count
 }
