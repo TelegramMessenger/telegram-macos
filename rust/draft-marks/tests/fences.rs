@@ -82,13 +82,27 @@ fn inline_code_inside_quotes() {
 
 #[test]
 fn punctuation_after_inline_code() {
-    for suffix in ["。", "，然后", "؟", "…", ".", ", then"] {
+    for suffix in ["。", "，然后", "？", "！", "：查看文件", "；然后", "、然后", "؟", "،", "؛", "…", ".", ", then"] {
         let input = format!("`ls`{suffix}");
         let text: Vec<_> = input.encode_utf16().collect();
         let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
         assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
     }
     for input in ["**ls**。", "…`ls`", "`ls`然后", "name`ls`؟"] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        assert!(scan(&text).next().is_none(), "{input:?}");
+    }
+}
+
+#[test]
+fn inline_code_after_east_asian_punctuation() {
+    for mark in ["、", "。", "，", "！", "？", "：", "；"] {
+        let input = format!("`ls`{mark}`pwd`");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3), (Code, 5..10, 6..9)], "{input:?}");
+    }
+    for input in ["运行：**ls**", "运行`ls`", "name:`ls`"] {
         let text: Vec<_> = input.encode_utf16().collect();
         assert!(scan(&text).next().is_none(), "{input:?}");
     }

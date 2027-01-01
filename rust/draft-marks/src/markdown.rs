@@ -16,13 +16,18 @@ fn quote(u: u16) -> bool {
     matches!(u, 0x22 | 0x27 | 0xab | 0xbb | 0x2018..=0x201a | 0x201c..=0x201e | 0x2039 | 0x203a)
 }
 
+fn east_asian_mark(u: u16) -> bool {
+    matches!(u, 0x3001 | 0x3002 | 0xff01 | 0xff0c | 0xff1a | 0xff1b | 0xff1f)
+}
+
 fn before_code(u: u16) -> bool {
-    matches!(u, 40 | 91 | 123 | 0x300c | 0x3010 | 0xff08) || quote(u)
+    matches!(u, 40 | 91 | 123 | 0x300c | 0x3010 | 0xff08) || east_asian_mark(u) || quote(u)
 }
 
 fn after_code(u: u16) -> bool {
     matches!(u, 41 | 93 | 125 | 0x300d | 0x3011 | 0xff09)
-        || matches!(u, 0x061f | 0x2026 | 0x3002 | 0xff0c)
+        || matches!(u, 0x060c | 0x061b | 0x061f | 0x2026)
+        || east_asian_mark(u)
         || quote(u)
 }
 
