@@ -4,6 +4,7 @@ use telegram_encodings::{Charset, CodePage, Order, utf16};
 pub enum Encoding {
     IsoLatin1,
     IsoLatin2,
+    IsoArabic,
     ShiftJis,
     WindowsCp1250,
     WindowsCp1251,
@@ -937,6 +938,14 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
     match encoding {
         Encoding::IsoLatin1 => Some(bytes.iter().map(|&b| char::from(b)).collect()),
         Encoding::IsoLatin2 => decode_single_byte(bytes, &ISO_LATIN2),
+        Encoding::IsoArabic => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0..=0xA0 | 0xA4 | 0xAD => Some(char::from(byte)),
+                0xAC | 0xBB | 0xBF | 0xC1..=0xDA | 0xE0..=0xF2 => char::from_u32(0x0600 + u32::from(byte - 0xA0)),
+                _ => None,
+            })
+            .collect(),
         Encoding::ShiftJis => decode_shift_jis(bytes),
         Encoding::WindowsCp1250 => decode_single_byte(bytes, &CP1250),
         Encoding::WindowsCp1251 => decode_single_byte(bytes, &CP1251),

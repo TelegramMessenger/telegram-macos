@@ -534,11 +534,21 @@ fn reads_codes_that_name_the_korean_character_set() {
 }
 
 #[test]
+fn reads_arabic_in_iso_8859_6() {
+    let hello = [0xE5, 0xD1, 0xCD, 0xC8, 0xC7];
+    assert_eq!(drawn(&[Part::Bits(0x708, 12), Part::Bytes(&hello)]), ["مرحبا"]);
+    assert_eq!(drawn(&[Part::Bits(0x708, 12), Part::Bytes(&[0xAC, 0x20, 0xE1, 0xBF])]), ["، ف؟"]);
+    assert!(drawn(&[Part::Bits(0x708, 12), Part::Bytes(&[0xDB])]).is_empty());
+}
+
+#[test]
 fn reads_links_in_codes_that_name_a_rare_character_set() {
     let link = "https://t.me/telegram";
     for designator in [0, 2, 5, 6, 8, 10, 12, 13, 15, 16, 18] {
         let name = Part::Bits(0x700 | designator, 12);
         assert_eq!(drawn(&[name, Part::Bytes(link.as_bytes())]), [link], "{designator}");
+    }
+    for designator in [0, 2, 5, 6, 10, 12, 13, 15, 16, 18] {
         assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
     }
     assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);
