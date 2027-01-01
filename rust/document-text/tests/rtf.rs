@@ -451,3 +451,14 @@ fn a_long_stretch_ends_at_the_longest_text() {
         }
     }
 }
+
+#[test]
+fn an_rtf_unicode_alternative_replaces_the_legacy_spelling() {
+    for (body, text) in [
+        (r"{\upr{Munchen}{\*\ud M\u252?nchen}}", "München"),
+        (r"{\upr{Munchen}{\*\ud{M\u252?nchen}}}!", "München!"),
+    ] {
+        let read = rtf::read(&document(body), true, |_| false).map(|read| read.text);
+        assert_eq!(read.as_deref(), Some(text), "{body}");
+    }
+}
