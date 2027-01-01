@@ -8,10 +8,10 @@ mod undefined;
 pub use marks::{Kind, Mark};
 pub use replacement::{Replacement, replace_selection};
 pub use shortcuts::{Shortcuts, expand_shortcuts, typing_in_code};
-pub use undefined::fix_undefined_emoji;
 use std::ops::Range;
 use telegram_characters::cluster_end;
 use telegram_message_parts::can_name_a_language;
+pub use undefined::fix_undefined_emoji;
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Draft {

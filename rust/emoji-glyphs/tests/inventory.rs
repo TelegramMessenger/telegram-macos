@@ -20,18 +20,17 @@ fn glyph_names_build_sequences() {
         "u1F3C3.3.W.u27A1",
         "\u{1F3C3}\u{1F3FD}\u{200D}\u{2640}\u{FE0F}\u{200D}\u{27A1}\u{FE0F}",
     );
-    assert_name("u1F468_u2695.2", "\u{1F468}\u{1F3FC}\u{200D}\u{2695}\u{FE0F}");
+    assert_name(
+        "u1F468_u2695.2",
+        "\u{1F468}\u{1F3FC}\u{200D}\u{2695}\u{FE0F}",
+    );
     assert_name("u1F1E6_u1F1FA", "\u{1F1E6}\u{1F1FA}");
     assert_name("u0023_u20E3", "#\u{FE0F}\u{20E3}");
     assert_name(
         "u1F9D1_u1F91D_u1F9D1.13",
         "\u{1F9D1}\u{1F3FB}\u{200D}\u{1F91D}\u{200D}\u{1F9D1}\u{1F3FD}",
     );
-    for name in [
-        "u1F468.0.u2764.L",
-        "silhouette.u1F9D1.u1F9D1.R",
-        "u1F3FB",
-    ] {
+    for name in ["u1F468.0.u2764.L", "silhouette.u1F9D1.u1F9D1.R", "u1F3FB"] {
         assert_eq!(named(name, false), None, "{name}");
     }
 }
@@ -78,7 +77,12 @@ fn spellings_try_the_ordered_one_first_and_keep_listed_skin_tones() {
     let rows = ["❤️ 😀"];
     let groups = spellings(&rows, &["u2764", "u1F44D.5"], true);
     assert_eq!(groups[0], ["❤️"]);
-    assert!(groups.iter().flatten().all(|value| !value.contains('\u{1F3FF}')));
+    assert!(
+        groups
+            .iter()
+            .flatten()
+            .all(|value| !value.contains('\u{1F3FF}'))
+    );
     let listed = spellings(&["👍🏿"], &["u1F44D.5"], true);
     assert_eq!(listed[0], ["👍🏿"]);
     let unlisted = spellings(&["❤"], &["u2764"], false);
@@ -282,11 +286,25 @@ fn every_flag_of_the_panel_has_a_shortcut() {
     assert_eq!(flags, aliased);
     let value = |alias: &str| table.get(alias).map(String::as_str);
     assert_eq!(
-        [":flag_de:", ":flag_gb:", ":flag_uk:", ":flag_zw:", ":flag_black:"].map(value),
+        [
+            ":flag_de:",
+            ":flag_gb:",
+            ":flag_uk:",
+            ":flag_zw:",
+            ":flag_black:"
+        ]
+        .map(value),
         [Some("🇩🇪"), Some("🇬🇧"), Some("🇬🇧"), Some("🇿🇼"), Some("🏴")]
     );
     assert_eq!(
-        [":clock1:", ":clock12:", ":clock130:", ":clock1230:", ":clock13:"].map(value),
+        [
+            ":clock1:",
+            ":clock12:",
+            ":clock130:",
+            ":clock1230:",
+            ":clock13:"
+        ]
+        .map(value),
         [Some("🕐"), Some("🕛"), Some("🕜"), Some("🕧"), None]
     );
 }

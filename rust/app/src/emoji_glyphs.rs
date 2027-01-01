@@ -141,7 +141,9 @@ mod tests {
     }
 
     fn answered(answer: LoomBridgeAnswer) -> Vec<u8> {
-        find::<Vec<u8>>(answer_id(answer).unwrap()).unwrap().to_vec()
+        find::<Vec<u8>>(answer_id(answer).unwrap())
+            .unwrap()
+            .to_vec()
     }
 
     #[test]

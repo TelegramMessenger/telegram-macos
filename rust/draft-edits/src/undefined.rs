@@ -32,11 +32,9 @@ fn listed(ranges: &str, scalar: Option<char>) -> bool {
         return false;
     };
     let hex = |part| u32::from_str_radix(part, 16).unwrap_or_default();
-    ranges.split(' ').any(|range| {
-        range
-            .split_once('-')
-            .is_some_and(|(first, last)| (hex(first)..=hex(last)).contains(&value))
-    })
+    ranges
+        .split(' ')
+        .any(|range| range.split_once('-').is_some_and(|(first, last)| (hex(first)..=hex(last)).contains(&value)))
 }
 
 fn rules(symbol: &str) -> (&'static str, &'static str) {
@@ -44,11 +42,7 @@ fn rules(symbol: &str) -> (&'static str, &'static str) {
     let mut next = || lines.next().unwrap_or_default();
     let single = (next(), next());
     let keycap = (next(), next());
-    if symbol.ends_with('\u{20e3}') {
-        keycap
-    } else {
-        single
-    }
+    if symbol.ends_with('\u{20e3}') { keycap } else { single }
 }
 
 fn units(text: &str) -> i64 {
@@ -66,10 +60,7 @@ pub fn fix_undefined_emoji(text: &str, ranges: &mut [(i64, i64)]) -> String {
         let mut copied = 0;
         let mut length = 0;
         for (at, found) in text.match_indices(from) {
-            let previous = text[copied..at]
-                .chars()
-                .next_back()
-                .or_else(|| out.chars().next_back());
+            let previous = text[copied..at].chars().next_back().or_else(|| out.chars().next_back());
             if listed(after, text[at + found.len()..].chars().next()) || listed(before, previous) {
                 continue;
             }

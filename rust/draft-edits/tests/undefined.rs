@@ -10,10 +10,7 @@ fn a_heart_inside_a_longer_emoji_is_replaced_once() {
         ("❤\u{200D}🔥", "❤\u{FE0F}\u{200D}🔥"),
         ("a ❤\u{200D}🩹 ❤", "a ❤\u{FE0F}\u{200D}🩹 ❤\u{FE0F}"),
         ("👩\u{200D}❤\u{200D}👨", "👩\u{200D}❤\u{FE0F}\u{200D}👨"),
-        (
-            "👩\u{200D}❤\u{200D}💋\u{200D}👨",
-            "👩\u{200D}❤\u{FE0F}\u{200D}💋\u{200D}👨",
-        ),
+        ("👩\u{200D}❤\u{200D}💋\u{200D}👨", "👩\u{200D}❤\u{FE0F}\u{200D}💋\u{200D}👨"),
     ] {
         let mut ranges = [(0, units(text))];
         assert_eq!(fix_undefined_emoji(text, &mut ranges), wanted);
