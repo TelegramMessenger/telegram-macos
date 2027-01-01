@@ -6,6 +6,7 @@ pub enum Encoding {
     IsoLatin2,
     IsoArabic,
     IsoHebrew,
+    IsoThai,
     ShiftJis,
     WindowsCp1250,
     WindowsCp1251,
@@ -957,6 +958,14 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
                 0xE0..=0xFA => char::from_u32(0x05D0 + u32::from(byte - 0xE0)),
                 0xFD => Some('\u{200E}'),
                 0xFE => Some('\u{200F}'),
+                _ => None,
+            })
+            .collect(),
+        Encoding::IsoThai => bytes
+            .iter()
+            .map(|&byte| match byte {
+                0..=0xA0 => Some(char::from(byte)),
+                0xA1..=0xDA | 0xDF..=0xFB => char::from_u32(0x0E00 + u32::from(byte - 0xA0)),
                 _ => None,
             })
             .collect(),
