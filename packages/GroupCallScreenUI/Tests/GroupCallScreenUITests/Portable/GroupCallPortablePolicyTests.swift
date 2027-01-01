@@ -31,30 +31,4 @@ final class GroupCallPortablePolicyTests: XCTestCase {
         XCTAssertEqual(state.update(isCovered: true), true)
         XCTAssertEqual(state.update(isCovered: false), false)
     }
-
-    func testWindowFramePolicySnapsToBackingScaleGrid() {
-        let retina = GroupCallWindowFramePolicy.centeredOrigin(
-            screenMinX: 100,
-            screenMinY: 50,
-            screenWidth: 1001,
-            screenHeight: 701,
-            windowWidth: 400,
-            windowHeight: 300,
-            backingScale: 2
-        )
-        XCTAssertEqual(retina.x, 400.5, accuracy: 1e-9)
-        XCTAssertEqual(retina.y, 250.5, accuracy: 1e-9)
-
-        let oneX = GroupCallWindowFramePolicy.centeredOrigin(
-            screenMinX: 0,
-            screenMinY: 0,
-            screenWidth: 1001,
-            screenHeight: 701,
-            windowWidth: 400,
-            windowHeight: 300,
-            backingScale: 1
-        )
-        XCTAssertEqual(oneX.x, 300, accuracy: 1e-9)
-        XCTAssertEqual(oneX.y, 200, accuracy: 1e-9)
-    }
 }

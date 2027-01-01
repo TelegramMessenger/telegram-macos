@@ -42,4 +42,21 @@ final class CallVideoGeometryTests: XCTestCase {
         XCTAssertTrue(CallWindowGeometry.fits(rect.size))
         XCTAssertFalse(CallWindowGeometry.fits(CGSize(width: 201, height: 120)))
     }
+
+    func testGroupCallWindowOffsetsSnapToBackingScaleGrid() {
+        let size = CGSize(width: 400, height: 300)
+        for (screen, scale, expected) in [(CGRect(x: 100, y: 50, width: 1001, height: 701), CGFloat(2), CGPoint(x: 400.5, y: 250.5)),
+                                          (CGRect(x: 0, y: 0, width: 1001, height: 701), 1, CGPoint(x: 300, y: 200)),
+                                          (CGRect(x: -100.25, y: 50.125, width: 1001, height: 701), 1, CGPoint(x: 199.75, y: 250.125)),
+                                          (CGRect(x: -100.25, y: 50.125, width: 1001, height: 701), 2, CGPoint(x: 200.25, y: 250.625)),
+                                          (CGRect(x: -100.25, y: 50.125, width: 399, height: 299), 1, CGPoint(x: -101.25, y: 49.125))] {
+            let frame = CallWindowGeometry.centred(size, in: screen, backingScale: scale)
+            XCTAssertEqual(frame, CGRect(origin: expected, size: size))
+        }
+        let screen = CGRect(x: -100.25, y: 50.125, width: 1001, height: 701)
+        for scale in [CGFloat(0), -1] {
+            XCTAssertEqual(CallWindowGeometry.centred(size, in: screen, backingScale: scale), CGRect(x: 200.25, y: 250.625, width: 400, height: 300))
+        }
+        XCTAssertEqual(CallWindowGeometry.centred(size, in: screen) { $0.rounded(.down) }.origin, CGPoint(x: 200, y: 250))
+    }
 }

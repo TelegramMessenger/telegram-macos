@@ -43,6 +43,11 @@ public enum CallWindowGeometry {
         CGRect(origin: CGPoint(x: floor(visible.origin.x + (visible.size.width - size.width) / 2), y: floor(visible.origin.y + (visible.size.height - size.height) / 2)), size: size)
     }
 
+    public static func centred(_ size: CGSize, in screen: CGRect, backingScale: CGFloat) -> CGRect {
+        let relative = centred(size, in: CGRect(x: 0, y: 0, width: screen.width, height: screen.height)) { backingScale > 0 ? floor($0 * backingScale) / backingScale : $0 }
+        return CGRect(origin: CGPoint(x: screen.minX + relative.origin.x, y: screen.minY + relative.origin.y), size: size)
+    }
+
     public static func local(_ rect: CGRect, in screen: CGRect) -> [Double] {
         [Double(rect.origin.x - screen.origin.x), Double(screen.origin.y + screen.size.height - rect.origin.y - rect.size.height), Double(rect.size.width), Double(rect.size.height)]
     }
