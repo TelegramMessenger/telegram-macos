@@ -1128,6 +1128,12 @@ impl<'a> Reader<'a> {
 
     fn read_begin(&mut self) -> Fallible<Atom> {
         let name = self.read_environment()?;
+        if matches!(name, "alignat" | "alignat*" | "alignedat") {
+            return self.read_alignment_at(name);
+        }
+        if name == "subarray" {
+            return self.read_subarray();
+        }
         if name != "array" {
             let alignment = if name.ends_with("matrix*") {
                 self.skip_whitespace();
@@ -1153,6 +1159,46 @@ impl<'a> Reader<'a> {
             self.formula.tables[id.0 as usize].alignments = Columns::Letters(columns);
         }
         Ok(table)
+    }
+
+    fn read_alignment_at(&mut self, name: &'a str) -> Fallible<Atom> {
+        self.skip_whitespace();
+        self.expects(b'{', "Missing {")?;
+        self.skip_spaces();
+        let start = self.at;
+        while self.source[self.at..].starts_with(|character: char| character.is_ascii_digit()) {
+            self.at += 1;
+        }
+        let pairs = self.source[start..self.at].parse::<u8>().ok().filter(|&pairs| pairs > 0);
+        self.skip_spaces();
+        self.expects(b'}', "Missing }")?;
+        let table = self.read_table(Some(name), None, None, false)?;
+        let columns = match table.content {
+            Content::Table(id) => self.formula.tables[id.0 as usize].columns,
+            _ => 0,
+        };
+        if pairs.is_none_or(|pairs| columns > 2 * u32::from(pairs)) {
+            let message = format!("{name} environment has more columns than its count allows");
+            return Err(error(ErrorCode::InvalidColumnCount, message));
+        }
+        Ok(table)
+    }
+
+    fn read_subarray(&mut self) -> Fallible<Atom> {
+        self.skip_whitespace();
+        self.expects(b'{', "Missing {")?;
+        self.skip_spaces();
+        let alignment = match self.take() {
+            Some(Sign::Ascii(b'l')) => Some(Alignment::Left),
+            Some(Sign::Ascii(b'c')) => Some(Alignment::Center),
+            _ => None,
+        };
+        let Some(alignment) = alignment else {
+            return Err(error(ErrorCode::InvalidEnvironment, "Unsupported columns of a subarray"));
+        };
+        self.skip_spaces();
+        self.expects(b'}', "Missing }")?;
+        self.read_table(Some("subarray"), Some(alignment), None, false)
     }
 
     fn read_plain_matrix(&mut self, is_parenthesized: bool) -> Fallible<Atom> {
@@ -1256,7 +1302,7 @@ impl<'a> Reader<'a> {
     ) -> Fallible<Atom> {
         let outer = self.environment;
         self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into(), drops_empty_row: false });
-        let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*"));
+        let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat"));
         let table = self.read_cells(first, separates_pairs)?;
         let has_ended = self.environment.is_some_and(|environment| environment.has_ended);
         self.environment = outer;
@@ -1283,6 +1329,13 @@ impl<'a> Reader<'a> {
             "smallmatrix" => {
                 return Ok(self.table(Table { cell_style: Some(LineStyle::Script), column_spacing: 6, ..matrix }));
             }
+            "subarray" => {
+                if matrix.columns > 1 {
+                    let message = "subarray environment can only have 1 column";
+                    return Err(error(ErrorCode::InvalidColumnCount, message));
+                }
+                return Ok(self.table(Table { cell_style: Some(LineStyle::Script), column_spacing: 0, ..matrix }));
+            }
             "pmatrix" | "pmatrix*" => (Delimiter::new('('), Delimiter::new(')')),
             "bmatrix" | "bmatrix*" => (Delimiter::new('['), Delimiter::new(']')),
             "Bmatrix" | "Bmatrix*" => (Delimiter::new('{'), Delimiter::new('}')),
@@ -1301,7 +1354,7 @@ impl<'a> Reader<'a> {
             if is_allowed { Ok(()) } else { Err(error(ErrorCode::InvalidColumnCount, message())) }
         };
         let table = match name {
-            "eqalign" | "split" | "aligned" | "align" | "align*" => {
+            "eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat" => {
                 limited(name != "split" || table.columns <= 2, "have at most 2 columns")?;
                 Table { row_spacing: 1, alignments: Columns::Alternating, ..table }
             }
