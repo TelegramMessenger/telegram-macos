@@ -515,10 +515,11 @@ def address_source(text):
     street = '[trim(parts, 0), trim(parts, 2), trim(parts, 1)]'
     last = 'return DocumentContactSource.postalText(street: street, city: trim(parts, 3), country: trim(parts, 6))'
     added = 'case "ADR":\n'
-    if any(text.count(rule) != 1 for rule in (street, last, added)):
+    label = 'if property.parameters["LABEL"] != nil { return "LABEL" }'
+    if any(text.count(rule) != 1 for rule in (street, last, added, label)):
         raise SystemExit("Expected the original Swift address rules in DocumentVCardParser.swift")
     text = text.replace(street, '[0, 2, 1, 3, 4, 5, 6].map { trim(parts, $0) }').replace(last, 'return street')
-    return text.replace(added, added + 'guard !addressValue(decoded).isEmpty else { continue }\n')
+    return text.replace(label, '').replace(added, added + 'guard !addressValue(decoded).isEmpty else { continue }\n')
 
 
 def profile_source(text):
