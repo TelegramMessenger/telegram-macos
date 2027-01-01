@@ -35,3 +35,17 @@ test "only matching task detail replies update the error and transport polling" 
     expect(state("error") == "Stopped.")
     expect(!state("pollArmed"))
 }
+
+test "a stop that gets no answer gives the button back after 30 seconds" {
+    handle("open", args: ["task-action"])
+    expectCall("ai.stopTask", count: 1)
+    handle("open", args: ["task-action"])
+    expectCall("ai.stopTask", count: 1)
+    advance(29999)
+    expect(state("stopping"))
+    advance(1)
+    expect(!state("stopping"))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("open", args: ["task-action"])
+    expectCall("ai.stopTask", count: 2)
+}

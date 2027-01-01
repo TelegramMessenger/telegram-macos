@@ -428,9 +428,9 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     func slot(_ key: String) -> LoomNativeControl? {
         switch key {
-        case "profile:backdrop": return profileBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.platformView) }
-        case "profile:list": return list.screen.map { LoomDocumentModalView.HostedControl(view: $0.view) }
-        default: return LoomDocumentModalView.HostedControl(view: navigationBar)
+        case "profile:backdrop": return profileBackdrop.screen.map { LoomHostedControl($0.platformView) }
+        case "profile:list": return list.screen.map { LoomHostedControl($0.view) }
+        default: return LoomHostedControl(navigationBar)
         }
     }
 
@@ -650,7 +650,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         page.analyticsScreen = threadInfo != nil ? .peerInfoTopic : (initialState == .Edit ? .peerInfoManage : .peerInfo)
         page.analyticsPeer = AnalyticsValues.PeerType(peer: peer, accountPeerId: context.peerId)
         page.hostedAgentPeerID = peerId.toInt64()
-        page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomDocumentModalView.HostedControl(view: $0.platformView) }
+        page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomHostedControl($0.platformView) }
         page.hostedTransitionLock = { [weak list = surface.list] in list?.isDynamicContentLocked = $0 }
         page.hostedNavigation = { [weak self] _ in self?.mediaController?.navigationController = self?.navigationController }
         page.hostedHeaderOffset = { [weak self] overflow, _ in

@@ -2406,8 +2406,8 @@
     "SwapSuggestions": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The suggestions list of the swap input.",
-      "parameters": ["width", "rows"],
-      "events": {"select": [1]}, "ids": [], "roles": [], "sizes": {},
+      "parameters": ["width", "rows", "loaded = [:]"],
+      "events": {"select": [1], "pictureReady": [2]}, "ids": [], "roles": [], "sizes": {},
       "variants": ["width: 340, rows: [[\"id\": 1, \"title\": \"One\"]]"],
       "sample": "width: nil, rows: nil"
     },

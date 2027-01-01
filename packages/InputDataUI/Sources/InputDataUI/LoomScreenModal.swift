@@ -7,11 +7,12 @@ import SwiftSignalKit
 import TelegramTheme
 import AppAnalytics
 open class LoomScreenModal: ModalPresentable {
-    public var modal: LoomDocumentModal?
+    public private(set) var modal: LoomModalSheet?
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
     var keptPages: [AnyObject] = []
     var isNotice = false
+    public let isPassive: Bool
     public var analyticsScreen: AnalyticsScreen?
     public var agentScreen: LoomScreenReport { currentPage.agentScreen }
     public var modalFrame: NSRect
@@ -20,7 +21,6 @@ open class LoomScreenModal: ModalPresentable {
     static let minimumWidth: CGFloat = 280
     public let screen: LoomScreenController
     var footerView: LoomView?
-    private var installsCloseButton = false
     public var meta: LoomRecord { didSet { refresh() } }
     public var onAppear: ((LoomScreenModal) -> Void)?
     private(set) var pages: [LoomScreenController] = []
@@ -31,13 +31,7 @@ open class LoomScreenModal: ModalPresentable {
     private var chromeScreen: LoomScreenController { usesActivePageChrome ? currentPage : screen }
     private var acceptsPages = true
     private var isDismissing = false
-    private let appearanceDisposable = MetaDisposable()
-    private var appliedAppearance: Appearance?
     public var presentation: TelegramPresentationTheme?
-    public func installCloseButton() {
-        installsCloseButton = true
-        refresh()
-    }
     private func refresh(theme: Bool = false) {
         let presented = loaded && screen.view.window != nil
         lastContentHeight = currentPage.listHeight
@@ -51,7 +45,7 @@ open class LoomScreenModal: ModalPresentable {
         }
         acceptsPages = true
         if meta["single"]?.isTruthy == true, let id = screen.screenId, let window = modal?.window {
-            for case let other as LoomScreenModal in LoomDocumentModal.presented.filter({ $0.presentingWindow === window }).compactMap(\.content) where other !== self && other.screen.screenId == id { other.modal?.close() }
+            for case let other as LoomScreenModal in LoomModals.sheets.filter({ $0.window === window }).compactMap(\.content) where other !== self && other.screen.screenId == id { other.modal?.close() }
         }
         if pages.isEmpty, meta["headerActive"]?.isTruthy == true { applyScrollHeaderState(headerIsActive(for: nil), animated: false) }
         currentPage.viewWillAppear(animated)
@@ -61,7 +55,7 @@ open class LoomScreenModal: ModalPresentable {
             if becomeFirstResponder() == true { window.refocus() }
             else { _ = window.makeFirstResponder(window.focusTarget) }
         }
-        trackAppearance()
+        if let analyticsScreen { Analytics.shared.screens.show(ObjectIdentifier(self), screen: analyticsScreen, context: analyticsContext) }
         currentPage.viewDidAppear(animated)
         applyScrollHeaderState(headerIsActive(for: currentPage), animated: false)
         refresh()
@@ -75,7 +69,7 @@ open class LoomScreenModal: ModalPresentable {
         currentPage.viewWillDisappear(animated)
     }
     open func viewDidDisappear(_ animated: Bool) {
-        untrackAppearance()
+        Analytics.shared.screens.hide(ObjectIdentifier(self))
         currentPage.viewDidDisappear(animated)
         let removed = pages.reversed()
         pages.removeAll()
@@ -85,11 +79,11 @@ open class LoomScreenModal: ModalPresentable {
         }
         screen.didRemovedFromStack()
     }
-    open func becomeFirstResponder() -> Bool? { handleAllEvents ? currentPage.meta["autoFocus"] != .bool(false) : nil }
-    open func firstResponder() -> LoomFocusTarget? { handleAllEvents ? currentPage.firstResponder() ?? screen.view : nil }
+    open func becomeFirstResponder() -> Bool? { canBecomeResponder ? currentPage.meta["autoFocus"] != .bool(false) : nil }
+    open func firstResponder() -> LoomFocusTarget? { canBecomeResponder ? currentPage.firstResponder() ?? screen.view : nil }
     open func returnKeyAction() -> KeyHandlerResult {
         guard pendingPage == nil else { return .invoked }
-        return meta["returnKeyPassthrough"]?.isTruthy == true ? .rejected : currentPage.returnKeyAction()
+        return isPassive || meta["returnKeyPassthrough"]?.isTruthy == true ? .rejected : currentPage.returnKeyAction()
     }
     public func handlePrimary(directInput: Bool = false) {
         if !usesActivePageChrome { screen.handle("primary", directInput: directInput) } else if pendingPage == nil { currentPage.handle("primary", directInput: directInput) }
@@ -128,10 +122,9 @@ open class LoomScreenModal: ModalPresentable {
         cancelPendingPage()
         let container = screen.view.superview ?? screen.view
         pendingPage = page
-        page.modal = modal
         page.isModalScreen = true
         page.pageHost = self
-        page.modalTopInset = modal?.record?.answer["pageTop"]?.asCoordinate ?? 0
+        page.modalTopInset = modal?.answer["pageTop"]?.asCoordinate ?? 0
         page.modalBottomInset = screen.modalBottomInset
         page._frameRect = NSRect(origin: .zero, size: contentFrame.size)
         page.loadViewIfNeeded(page._frameRect)
@@ -175,17 +168,15 @@ open class LoomScreenModal: ModalPresentable {
         let width = contentFrame.width, pageView = page.view, morphing = Self.morphs(page)
         pageView.frame = contentFrame
         let content = morphing ? previous.view : previous.platformView ?? previous.view
-        let origin = modal?.rootView.containerFrame.origin ?? .zero
+        let origin = modal?.boxOrigin ?? .zero
         func finish() {
-            withExtendedLifetime(page) {
-                pageView.removeFromSuperview()
-                page.viewDidDisappear(animated)
-                page.didRemovedFromStack()
-            }
+            pageView.removeFromSuperview()
+            page.viewDidDisappear(animated)
+            page.didRemovedFromStack()
         }
         modal?.updateChrome(theme: true, resizes: true, forced: true, animated: animated)
         incoming.view.frame = contentFrame
-        let settled = modal?.rootView.containerFrame.origin ?? origin
+        let settled = modal?.boxOrigin ?? origin
         let motion = [Value.double(Double(width)), .bool(morphing), .double(Double(settled.x - origin.x)), .double(Double(settled.y - origin.y)), LoomDocumentModal.metrics["resize"] ?? .null, .double(Double(cornerRadius))]
         if morphing {
             if !animated {
@@ -217,8 +208,8 @@ open class LoomScreenModal: ModalPresentable {
         appliedScrollHeaderState = state
         modal?.setHeaderActive(state, animated: animated)
     }
-    public init(_ screen: LoomScreenController, size: NSSize = NSMakeSize(340, 300)) {
-        (self.screen, meta) = (screen, screen.meta)
+    public init(_ screen: LoomScreenController, size: NSSize = NSMakeSize(340, 300), isPassive: Bool = false) {
+        (self.screen, meta, self.isPassive) = (screen, screen.meta, isPassive)
         screen.isModalScreen = true
         let width = screen.meta["size"]?.asString == "fixed" ? size.width : max(Self.minimumWidth, size.width)
         screen._frameRect = NSMakeRect(0, 0, width, size.height)
@@ -255,56 +246,30 @@ open class LoomScreenModal: ModalPresentable {
             guard let self, self.currentPage === self.screen, height != self.lastContentHeight else { return }
             self.refresh()
         }
-        guard presentation == nil else { return }
-        appliedAppearance = appAppearance
-        appearanceDisposable.set(appearanceSignal.start(next: { [weak self] appearance in
-            guard let self, self.appliedAppearance != appearance else { return }
-            self.appliedAppearance = appearance
-            self.applyAppearance(appearance.presentation)
-        }))
     }
     deinit {
-        untrackAppearance()
+        Analytics.shared.screens.hide(ObjectIdentifier(self))
         onDeinit?()
-        appearanceDisposable.dispose()
         pageReadiness?.dispose()
     }
     public private(set) lazy var view = { modalLoad(); return screen.view }()
     public func isLoaded() -> Bool { loaded }
-    weak var presentationWindow: HandlerWindow?
-    public var window: HandlerWindow? { modal?.window ?? presentationWindow ?? screen.window }
+    public var window: HandlerWindow? { modal?.window ?? screen.window }
     public var frame: NSRect { loaded ? contentFrame : modalFrame }
     public func modalLoad() {
         guard !loaded else { return }
         loaded = true
         viewDidLoad()
     }
-    public func modalAttach(_ modal: LoomDocumentModal?, window: LoomHostWindow) {
-        self.modal = modal
-        presentationWindow = nil
-        modal?.updateChrome()
-    }
-    public func modalWhenReady(_ ready: @escaping () -> Void) -> () -> Void {
-        let presentation = DispatchWorkItem(block: ready)
-        let disposable = (screen.ready.get() |> take(1)).start(next: { [weak self] _ in
-            guard let self, let modal = self.modal, self.meta["ready"] != nil else { return ready() }
-            if self.dynamicSize { self.modalMeasure(modal.rootView.bounds.size) }
-            DispatchQueue.main.async(execute: presentation)
-        })
-        return { disposable.dispose(); presentation.cancel() }
-    }
-    public func modalDidDisappear() { viewDidDisappear(true) }
-    public func modalFirstResponder() -> LoomFocusTarget? { firstResponder() }
-    public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
+    public func modalAttach(_ modal: LoomModalSheet?) { self.modal = modal }
+    public func modalLayout(_ frame: NSRect, curve: LoomCurve?) {
         guard frame != contentFrame else { return }
         contentFrame = frame
         (Self.morphs(currentPage) ? [currentPage] : [screen] + pages).forEach { $0.view.frame = frame }
         pendingPage?.view.frame = frame.offsetBy(dx: frame.width, dy: 0)
     }
-    open var contentBelowBackground: Bool { false }
-    open var redirectMouseAfterClosing: Bool { false }
     public var handleAllEvents = true
-    open var canBecomeResponder: Bool { handleAllEvents }
+    open var canBecomeResponder: Bool { handleAllEvents && !isPassive }
     private var afterDismissal: (() -> Void)?
     public func takeNavigationAfterDismissal() -> (() -> Void)? {
         defer { afterDismissal = nil }
@@ -316,25 +281,13 @@ open class LoomScreenModal: ModalPresentable {
         takeNavigationAfterDismissal()?()
     }
     open func modalBackgroundClick() {
-        if !currentPage.handle("backdropClick") { _ = modal?.route("defaultBackground") }
+        if !currentPage.handle("backdropClick") { closeIfAllowed() }
     }
-    private var tracksAppearance = false
-    private func trackAppearance() {
-        guard let screen = analyticsScreen else { return }
-        tracksAppearance = true
-        Analytics.shared.screens.show(ObjectIdentifier(self), screen: screen, context: analyticsContext)
-    }
-    private func untrackAppearance() {
-        guard tracksAppearance else { return }
-        tracksAppearance = false
-        Analytics.shared.screens.didDeinit(ObjectIdentifier(self))
-    }
-    private var chromeFlags: LoomRecord { modal?.record?.answer ?? [:] }
     public var chromePage: LoomScreenController? { chromeScreen }
     public var chromeFacts: LoomRecord {
         let window = measured ?? modal?.window.contentHost?.frame.size ?? .zero, frame = screen._frameRect.size
         return ["root": .record(screen.chromeFacts(meta)), "page": pages.last.map { .record($0.chromeFacts($0.meta)) } ?? .null,
-                "shared": .bool(usesActivePageChrome), "close": .bool(installsCloseButton),
+                "shared": .bool(usesActivePageChrome),
                 "size": [.double(Double(frame.width)), .double(Double(frame.height))], "window": [.double(Double(window.width)), .double(Double(window.height))],
                 "footerView": footerView.map { [.double(Double($0.frame.width)), .double(Double($0.frame.height))] } ?? .null]
     }
@@ -357,15 +310,13 @@ open class LoomScreenModal: ModalPresentable {
     }
     func screenChromeDidUpdate(_ page: LoomScreenController) { if page === screen || page === currentPage { refresh() } }
     func screenDidScroll(_ page: LoomScreenController) {
-        guard let modal, currentPage === page else { return }
+        guard modal != nil, currentPage === page else { return }
         let next = headerIsActive(for: page)
-        guard next != appliedScrollHeaderState else { return }
-        appliedScrollHeaderState = next
-        modal.setHeaderActive(next, animated: true)
+        if next != appliedScrollHeaderState { applyScrollHeaderState(next, animated: true) }
     }
     private func headerIsActive(for page: LoomScreenController?) -> Bool {
         if pages.isEmpty, case .bool(false)? = meta["headerEdge"] { return false }
-        let offset = page?.platformView?.pageScroll.map { $0.scrollOffset.y - (chromeFlags["masked"] == true ? $0.contentInsetTop : 0) } ?? 0
+        let offset = page?.platformView?.pageScroll.map { $0.scrollOffset.y - (modal?.answer["masked"] == true ? $0.contentInsetTop : 0) } ?? 0
         return offset > 0 || (pages.isEmpty && meta["headerActive"]?.isTruthy == true)
     }
     open var closable: Bool {
@@ -377,10 +328,10 @@ open class LoomScreenModal: ModalPresentable {
         }
     }
     open var isFullScreen: Bool { meta["fullScreen"]?.isTruthy == true }
-    open var cornerRadius: CGFloat { isFullScreen ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId) }
+    open var cornerRadius: CGFloat { isFullScreen || isPassive ? 0 : LoomSkinHost.cornerRadius(ContainerLayout.metric("modalCorner"), screen: meta["sensitive"]?.isTruthy == true ? nil : screen.screenId) }
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
     open var isVisualEffectBackground: Bool { meta["backdrop"]?.asString == "blur" }
-    open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : LoomSkinHost.dim(screen: chromeScreenId) ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
+    open var background: PlatformColor { isPassive || meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : LoomSkinHost.dim(screen: chromeScreenId) ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
     open var dynamicSize: Bool { !isFixedSize || windowSizeSlot != nil }
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
     private var windowSizeSlot: String? { isFixedSize ? meta["sizeToWindow"]?.asString : nil }
@@ -391,8 +342,7 @@ open class LoomScreenModal: ModalPresentable {
               let width = values[0].asDouble, let height = values[1].asDouble, width > 0, height > 0 else { return nil }
         return NSMakeSize(CGFloat(width), CGFloat(height))
     }
-    open var responderPriority: HandlerPriority { meta["priority"]?.asString == "supreme" || modal?.isOverlay == true ? .supreme : .modal }
-    open var shouldCloseAllTheSameModals: Bool { false }
+    open var responderPriority: HandlerPriority { !isPassive && (meta["priority"]?.asString == "supreme" || modal?.isOverlay == true) ? .supreme : .modal }
     private var measured: NSSize?
     open func modalMeasure(_ size: NSSize) {
         if let slot = windowSizeSlot {
@@ -409,9 +359,8 @@ open class LoomScreenModal: ModalPresentable {
         measured = nil
     }
     static func morphs(_ page: LoomScreenController) -> Bool { page.meta["pageTransition"]?.asString == "morph" }
-    private func applyAppearance(_ theme: TelegramPresentationTheme) {
-        screen.applyAppearance(theme)
-        pages.forEach { $0.applyAppearance(theme) }
+    public func applyAppearance(_ theme: AnyObject) {
+        ([screen] + pages).forEach { $0.applyAppearance(theme) }
         modal?.updateChrome(theme: true)
         onAppear?(self)
     }

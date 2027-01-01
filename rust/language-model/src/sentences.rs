@@ -44,7 +44,7 @@ fn spaced(c: char) -> bool {
     period(c) || exclaims(c) || c == '…'
 }
 fn mark(c: char) -> bool {
-    spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།".contains(c))
+    spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།‽⸮᙮᠃᠉܀܁܂߹᥄᥅᭞᭟꧈꧉᱾᱿꘎꘏꓿꩝꩞꯫﹖﹗︒︕︖𑅁𑅂𑅃".contains(c))
 }
 fn closing(c: char) -> bool {
     "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)

@@ -63,7 +63,7 @@ private final class WalletPeerBalanceFlight {
         transitionSource?.lift(false)
     }
 
-    private func finishClose() { modal?.closeDirectly(animationType: .noneDelayed(duration: 0)) }
+    private func finishClose() { modal?.closeDirectly(animationType: .none) }
 
     private func dismiss() {
         guard !closing else { return }

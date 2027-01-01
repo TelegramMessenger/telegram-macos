@@ -123,6 +123,9 @@ final class LoomScreenRegistryTests: XCTestCase {
             meta presentation = "modal"
             meta title = l10n(label) + "!"
             meta width = wide ? 500 : 300
+            meta button = "Save"
+            meta cancelButton = "Start"
+            meta cancelButtonState = "wide"
             requires label
             import app
             state label = ""
@@ -150,11 +153,12 @@ final class LoomScreenRegistryTests: XCTestCase {
         let modal = try XCTUnwrap(LoomScreens.present(id, environment: environment, for: window, state: ["peerId": .int(7)], native: ["label": "v1", "wide": true, "session": session], style: .sheet.animated(false), onClose: { closed.fulfill() }) as? LoomScreenModal)
         XCTAssertEqual(modal.screen.titleText, "v1!")
         XCTAssertEqual(modal.screen.meta["width"], 500)
+        XCTAssertEqual(modal.modal?.footer?["cancel"], "Start")
         XCTAssertTrue(modal.screen.host() === session)
         XCTAssertEqual(modal.screen.platformView?.shownTexts, ["v1:7:critical"])
         XCTAssertEqual(modal.screen.platformView?.press("v1:7:critical"), true)
         XCTAssertEqual(installed, 1)
-        modal.modal?.dismiss(.noneDelayed(duration: 0))
+        modal.modal?.close(animationType: .none)
         wait(for: [closed], timeout: 1)
         XCTAssertNil(modal.screen.onClose)
         XCTAssertEqual(session.events, ["attach", "close"])
@@ -198,7 +202,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         page.close()
         XCTAssertEqual(ended, ["password"])
         _ = LoomAlertsBackend.presentProgress(window, cancellable: true, cancelOnDismiss: true) { ended.append("spinner") }
-        try XCTUnwrap(LoomDocumentModal.presented.last).close()
+        try XCTUnwrap(LoomModals.sheets.last).close()
         XCTAssertEqual(ended, ["password", "spinner"])
     }
 

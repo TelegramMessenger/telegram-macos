@@ -142,7 +142,7 @@ public enum LoomInterfaceActions {
             }
             let origin = call.origin as? any LoomPageView
             let source = options["source"]?.asString.flatMap { id in origin.map { LoomModalSource.element(id, in: $0) } } ?? .automatic
-            LoomScreens.present(modal, for: window, style: options["style"]?.asString.flatMap(LoomModalStyle.init(name:)) ?? .sheet, source: source)
+            LoomScreens.present(modal, for: window, style: options["style"]?.asString.flatMap { LoomModalStyle.named[$0] } ?? .sheet, source: source)
         }
         libraries.implementAction("ui.forward") { args, call in
             guard args.count == 3, let (screen, id, state) = call.page(args), let window = host.window(call) else { return }

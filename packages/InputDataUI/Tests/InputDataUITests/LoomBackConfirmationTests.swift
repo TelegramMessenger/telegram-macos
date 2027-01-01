@@ -133,14 +133,14 @@ final class LoomBackConfirmationTests: XCTestCase {
             XCTAssertTrue(LoomSkinHost.present("settings.root", controller: root, in: window))
             let navigation = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost)
             let modal = try XCTUnwrap(navigation.modal)
-            defer { modal.dismiss() }
+            defer { modal.close() }
             if pushed { navigation.push(try LoomScreenController(source, environment: environment), false) }
             XCTAssertEqual(navigation.stack.count, pushed ? 2 : 1)
             if action == "escape" {
                 if layer { window.sendEvent(escape) }
                 else { panel.sendEvent(UITestBootstrap.event(.keyDown, in: panel, key: .Escape)) }
             } else {
-                let chrome = modal.rootView.loomView
+                let chrome = try XCTUnwrap(modal.view)
                 if pushed && layer {
                     let palette = theme.colors.isDark ? dayClassicPalette : nightAccentPalette
                     telegramUpdateTheme(original.withUpdatedColors(palette), animated: false)
@@ -173,16 +173,16 @@ final class LoomBackConfirmationTests: XCTestCase {
         let window = Window(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         (window.isReleasedWhenClosed, window.appearance) = (false, .loom(dark: false)); defer { LoomModals.closeAll(in: window); window.close() }
         let controls = try XCTUnwrap(window.standardWindowButton(.closeButton)), content = try XCTUnwrap(window.contentView)
-        func present(_ host: ModalPresentable) throws -> LoomDocumentModal {
-            LoomScreens.present(host, for: window, style: LoomModalStyle(.alpha, animated: false), ordersFront: false); return try XCTUnwrap(host.modal)
+        func present(_ host: ModalPresentable) throws -> LoomModalSheet {
+            LoomScreens.present(host, for: window, style: .fade.animated(false), ordersFront: false); return try XCTUnwrap(host.modal)
         }
         func page(_ meta: LoomRecord = [:]) throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .text)], meta: meta).encoded()), environment: environment)) }
         for meta: LoomRecord in [["fullScreen": .bool(true)], ["dim": .bool(false)]] {
-            let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, "\(meta)"); modal.dismiss()
+            let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, "\(meta)"); modal.close()
         }
         let first = try present(page()), second = try present(LoomNavigationHost(LoomScreenController(source, environment: environment), window))
         for modal in [first, second] {
-            XCTAssertTrue(controls.effectiveAppearance.loomIsDark); XCTAssertFalse(content.effectiveAppearance.loomIsDark); modal.dismiss()
+            XCTAssertTrue(controls.effectiveAppearance.loomIsDark); XCTAssertFalse(content.effectiveAppearance.loomIsDark); modal.close()
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark)
     }
@@ -238,7 +238,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                     (navigation.stack.first as? LoomScreenController)?.hasUnsavedInput = true
                     return (type, { navigation.replacing(keeping: 1) { navigation.to(index: 0) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
-                case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
+                case "stack": return (type, { navigation.headerAction("close") }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
                 case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
                 case "outside": return (type, { asked += 1; let link = asked; LoomModals.closeAll(in: window) { opened.append(link) } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
@@ -402,7 +402,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         func checkBox(_ box: LoomNavigationHost) {
             XCTAssertEqual(LoomModals.controllers(in: window).count, 1); XCTAssertEqual(box.stack.count, 2)
             XCTAssertTrue(box.controller === appearance && appearance.navigationController === box)
-            let header = box.modal?.record?.values["header"].flatMap { try? LoomRecordFields($0) }; XCTAssertEqual(header?["title"], "Chat Settings"); XCTAssertNotNil(header?["left"]); XCTAssertTrue(navigation.controller === empty)
+            let header = box.modal?.values["header"].flatMap { try? LoomRecordFields($0) }; XCTAssertEqual(header?["title"], "Chat Settings"); XCTAssertNotNil(header?["left"]); XCTAssertTrue(navigation.controller === empty)
         }
         apply(true); XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root) { told.append($0) }, in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
@@ -414,7 +414,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertTrue(navigation.controller === appearance && appearance.navigationController === navigation)
         try switchSkin(true); let restored = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); checkBox(restored)
         XCTAssertEqual(told, [settings]); restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1); XCTAssertEqual(told, [settings, "settings.appearance"])
-        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings); restored.push(appearance, false); restored.modal?.dismiss(.noneDelayed(duration: 0))
+        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings); restored.push(appearance, false); restored.modal?.close(animationType: .none)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertEqual(told, [settings, "settings.appearance", "settings.appearance", settings])
     }
     func testAPageFitsItsSheetAndShowsWhatLiesAboveItsList() throws {
@@ -425,9 +425,14 @@ final class LoomBackConfirmationTests: XCTestCase {
         let page = try compiledPage("group.create", "Text(\"Members\")", document: Document(data: members))
         XCTAssertTrue(LoomSkinHost.present("group.create", controller: page, in: window))
         XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 364, height: 540), count: 2))
+        window.contentView?.setFrameSize(CGSize(width: 800, height: 400))
+        let low = page.view.frame.size
+        window.contentView?.setFrameSize(CGSize(width: 800, height: 700))
+        XCTAssertLessThan(low.height, 400)
+        XCTAssertEqual([low.width, page.view.frame.height], [364, 540])
         let folder = try compiledPage("settings.folders.folder", "title \"Folder\"\nmeta done = \"Done\"\nmeta button = \"Save\"\nmeta buttonState = \"bar\"\nmeta cancelButton = \"Cancel\"\nstate bar = [:]\nText(\"Folder\")")
         XCTAssertTrue(LoomSkinHost.present("settings.folders.folder", controller: folder, in: window)); XCTAssertEqual(LoomModals.controllers(in: window).count, 2)
-        let box = try XCTUnwrap(folder.navigationController), record = try XCTUnwrap(box.modal?.record), height = try XCTUnwrap(record.footer?["height"])
+        let box = try XCTUnwrap(folder.navigationController), record = try XCTUnwrap(box.modal), height = try XCTUnwrap(record.footer?["height"])
         XCTAssertEqual([record.footer?["label"], record.footer?["cancel"], try LoomRecordFields(record.values["header"])["right"]], ["Save", "Cancel", nil])
         folder.set("bar", ["title": "Create"]); RunLoop.main.run(until: Date().addingTimeInterval(0.1)); XCTAssertEqual(record.footer?["label"], "Create")
         box.push(try compiledPage("peerinfo.media", "Text(\"Media\")"), false); XCTAssertEqual(record.footer?["height"]?.asDouble, 0); box.back(animated: false); XCTAssertEqual(record.footer?["height"], height)
@@ -486,8 +491,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         window.contentView?.addSubview(screen.view); screen.loadViewIfNeeded(screen._frameRect)
         let modalScreen = try LoomScreenController(.binary(try LoomCompiler.compile("title \"Appearance\"\nmeta presentation = \"modal\"\nmeta closeButton = true\nmeta width = 260\nmeta height = 140\nScreen { Text(\"Theme\") }", prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()).encoded()), environment: tracking)
         modalScreen.isModalScreen = true
-        let modalController = LoomScreenModal(modalScreen); modalController.installCloseButton()
-        LoomScreens.present(modalController, for: window, style: LoomModalStyle(.alpha, animated: false))
+        let modalController = LoomScreenModal(modalScreen)
+        LoomScreens.present(modalController, for: window, style: .fade.animated(false))
         func collect<T: NSView>(_ root: NSView, _ type: T.Type) -> [T] { ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { collect($0, type) } }
         func luminance(_ color: CGColor) -> CGFloat {
             guard let rgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components, rgb.count >= 3 else { return 1 }
