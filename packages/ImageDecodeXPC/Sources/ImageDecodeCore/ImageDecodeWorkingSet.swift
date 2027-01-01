@@ -46,14 +46,9 @@ public final class ImageDecodeWorkingSet {
     }
 
     public static func imageIOBytes(width: Int, height: Int, maximum: Int, thumbnail: Bool, bitsPerComponent: Int, type: String? = nil) -> Int {
-        guard thumbnail, maximum < max(width, height), supportsImageIOSubsampling(type: type) else {
-            return rasterBytes(width: width, height: height, webP: false, bitsPerComponent: bitsPerComponent)
-        }
-        let factor = subsampleFactor(width: width, height: height, maximum: maximum)
-        if factor > 1 {
-            return rasterBytes(width: (width + factor - 1) / factor, height: (height + factor - 1) / factor, webP: false, bitsPerComponent: bitsPerComponent)
-        }
-        return rasterBytes(width: width, height: height, webP: false, bitsPerComponent: bitsPerComponent)
+        let isSubsampled = thumbnail && maximum < max(width, height) && supportsImageIOSubsampling(type: type)
+        let factor = isSubsampled ? subsampleFactor(width: width, height: height, maximum: maximum) : 1
+        return rasterBytes(width: (width + factor - 1) / factor, height: (height + factor - 1) / factor, webP: false, bitsPerComponent: bitsPerComponent)
     }
 
     public static func subsampleFactor(width: Int, height: Int, maximum: Int) -> Int {

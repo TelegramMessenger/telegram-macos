@@ -2,7 +2,7 @@ import Foundation
 import TelegramRust
 
 public struct ImageDecodePDFStreamScan {
-    public enum Filter: Equatable { case none, flate, other }
+    public enum Filter: UInt64 { case none, flate, other }
     public struct Structure: Equatable { public let start: Int, filter: Filter, length: Int? }
 
     public static let hiddenFilter = "FilteX"
@@ -43,15 +43,8 @@ public struct ImageDecodePDFStreamScan {
         for _ in 0 ..< structureCount {
             let start = Int(ImageDecodeBytes.u64(raw, offset))
             let flags = ImageDecodeBytes.u64(raw, offset + 8)
-            let rawLength = ImageDecodeBytes.i64(raw, offset + 16)
-            let filter: Filter
-            switch flags & 3 {
-            case 0: filter = .none
-            case 1: filter = .flate
-            case 2: filter = .other
-            default: return nil
-            }
-            structures.append(Structure(start: start, filter: filter, length: flags & (1 << 8) != 0 ? rawLength : nil))
+            guard let filter = Filter(rawValue: flags & 3) else { return nil }
+            structures.append(Structure(start: start, filter: filter, length: flags & (1 << 8) != 0 ? ImageDecodeBytes.i64(raw, offset + 16) : nil))
             offset += 24
         }
         filterNames.reserveCapacity(nameCount)
