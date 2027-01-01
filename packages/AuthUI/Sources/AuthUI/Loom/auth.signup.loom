@@ -32,10 +32,12 @@ on change(name) {
 func errorText(error) = error == "invalidFirstName" ? l10n("Login.InvalidFirstNameError") : error == "invalidLastName" ? l10n("Login.InvalidLastNameError") : refusals.refusal(error)
 
 on photoMenu() {
+    if data.locked { return }
     ui.menu("photoAction", [["title": l10n("Login.New.Register.Select"), "id": "select", "icon": "menu_shared_media"]] + (photo != "" ? [["separator": true], ["title": l10n("Login.New.Register.Remove"), "id": "remove", "icon": "menu_delete"]] : []))
 }
 
 on photoAction(id) {
+    if data.locked { return }
     if id == "select" {
         auth.pickSignupPhoto("photoPicked")
     } else if id == "remove" {

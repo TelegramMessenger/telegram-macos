@@ -76,3 +76,27 @@ test "the auction rotates only if a visible trait can change" {
     set(traits: traits + [["kind": "backdrop"]])
     expect(rotatesAuction())
 }
+
+test "a second click on the bid button while the auction loads opens no second window" {
+    scenario("slow")
+    set(button: ["enabled": true], giftId: 7)
+    handle("primary")
+    advance(500)
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 1)
+    advance(500)
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 2)
+}
+
+test "the bid button works again after a late failure" {
+    scenario("slow-failure")
+    set(button: ["enabled": true], giftId: 7)
+    handle("primary")
+    advance(500)
+    handle("primary")
+    advance(500)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 2)
+}

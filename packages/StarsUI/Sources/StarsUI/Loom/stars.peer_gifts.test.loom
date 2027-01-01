@@ -133,3 +133,34 @@ test "wearing a gift in a channel below the needed level opens its boosts" {
     expectCall("navigate.boost", count: 2)
     expectCall("ui.toast", count: 0)
 }
+
+test "a new collection with a name of only spaces asks for the name again" {
+    scenario("blankName")
+    set(data: [...data, "collectionsLimit": 5])
+    handle("addCollection")
+    expectCall("ui.ask", count: 2)
+    expectCall("gifts.createCollection", args: ["Rare", nil], count: 1)
+}
+
+test "a new collection from the menu of a gift asks for the name again and keeps the gift" {
+    scenario("blankName")
+    set(menuGiftKey: "card", data: [...data, "collectionsLimit": 5, "gifts": [["key": "card", "collectionIds": []]]])
+    handle("giftMenuPicked", args: ["newCollection"])
+    expectCall("ui.ask", count: 2)
+    expectCall("gifts.createCollection", args: ["Rare", "card"], count: 1)
+}
+
+test "a collection is not renamed to only spaces" {
+    scenario("blankName")
+    set(menuCollectionId: 7, data: [...data, "collections": [["id": 7, "title": "Favourites"]]])
+    handle("collectionMenuPicked", args: ["rename"])
+    expectCall("ui.ask", count: 2)
+    expectCall("gifts.renameCollection", args: [7, "Rare"], count: 1)
+}
+
+test "Cancel after a name of only spaces creates no collection" {
+    scenario("blankThenCancel")
+    handle("collectionTap", args: ["add", 2147483647])
+    expectCall("ui.ask", count: 2)
+    expectCall("gifts.createCollection", count: 0)
+}

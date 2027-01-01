@@ -30,6 +30,7 @@ state me = nil from account.me()
 state rotation = 0 from time.tick(2500, 0, 0, rotatesAuction())
 state preview = ["ready": false]
 state auction = nil from gifts.auction(giftId)
+state opening = false
 
 func rotatesAuction() {
     let groups = groupBy(traits, item => item.kind)
@@ -81,10 +82,12 @@ on change(slot) {
     }
 }
 on primary() {
-    if auction.finished == true { ui.done() } else if button.enabled {
+    if auction.finished == true { ui.done() } else if button.enabled && !opening {
+        opening = true
         try { await navigate.giftAuction(giftId, nil) } catch err {
             if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
         }
+        opening = false
     }
 }
 
