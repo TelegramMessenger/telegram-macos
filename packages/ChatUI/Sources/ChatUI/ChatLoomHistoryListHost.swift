@@ -192,11 +192,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {
         pins.hold(animated: range.length > 0)
-        motion.begin(view: list.root, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
+        motion.begin(view: list.view, removing: removing, reshaping: reshaping, rows: { rows(items, in: range) })
     }
 
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {
-        self.motion.end(motion, view: list.root, rows: { rows(items, in: range) })
+        self.motion.end(motion, view: list.view, rows: { rows(items, in: range) })
         calibrateDocumentFrame()
         pins.release(!motion.follows && (motion.slides || motion.resizes) ? .chatHistory : nil)
     }
@@ -256,9 +256,9 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         calibrateDocumentFrame()
     }
 
-    var surfaceAppliesScrollUpdates: Bool { list.root.isApplyingScroll }
+    var surfaceAppliesScrollUpdates: Bool { list.view.isApplyingScroll }
 
-    var surfaceLayoutGeneration: Int? { list.root.renderPasses }
+    var surfaceLayoutGeneration: Int? { list.view.renderPasses }
 
     func surfaceDidMeasure(width: CGFloat) {
         guard model.frame.width == width, drawnWidth.points == width else { return }
@@ -355,7 +355,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
 extension ChatLoomHistoryListHost: ChatSelectTextSource {
     func selectionScroller(for event: PlatformInputEvent) -> LoomView? {
-        let view = list.root
+        let view = list.view
         guard !event.modifiers.contains(.control), let window = view.hostWindow, (event.hostWindow ?? window) === window,
               window.host(at: event.locationInWindow)?.isWithin(view) == true,
               let scroll = list.scrollElement else { return nil }

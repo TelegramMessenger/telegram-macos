@@ -24,9 +24,9 @@ extension ChatHistoryMediaModeTests {
                 let (model, host) = try UITestBootstrap.historyHost(interaction.context, in: window, size: frame.size)
                 let item = try row(2, "Choose one", button: true)
                 model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
-                let view = try XCTUnwrap(host.list.loomView)
+                let view = host.list.view
                 view.updateNow()
-                let button = try XCTUnwrap(host.list.drawnPressable(key: host.list.key(for: item), id: "mk0_1")), rect = view.rect(of: button)
+                let button = try XCTUnwrap(host.list.realizedRowPart(key: host.list.key(for: item), id: "mk0_1")), rect = view.rect(of: button)
                 let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
                 var calls = 0
                 interaction.requestMessageActionCallback = { _, _, _ in calls += 1 }
@@ -56,7 +56,7 @@ extension ChatHistoryMediaModeTests {
                 return item
             }
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-            let view = try XCTUnwrap(host.list.loomView)
+            let view = host.list.view
             for deleted in [[], [0]] {
                 if !deleted.isEmpty { model.merge(with: ChatHistoryTransition(deleted: deleted, inserted: [], updated: [])) }
                 view.updateNow()

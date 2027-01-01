@@ -11,7 +11,7 @@ import InputDataUI
 
 final class ChatLoomHistoryList {
     typealias RowPositions = LoomReversedListIndex
-    let root: LoomView
+    let root: any LoomPageView
     let isAttached: Bool
     let drawnRows: ChatLoomDrawnRows
     private(set) lazy var pins = ChatHistoryPins(list: self)
@@ -29,13 +29,15 @@ final class ChatLoomHistoryList {
     var onScroll: (() -> Void)?
     var opened = false
     private(set) var isBound = false
-    private var observers: [Int] = []
+    private var stopScrolls: [() -> Void] = []
+    private var scrolled: CGPoint?
     let surfaceMenu = MetaDisposable()
     typealias Reference = (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)
     private(set) var drawnTheme: Reference? { didSet { drawnAssistantTheme = nil } }
     private var drawnAssistantTheme: Reference??
-    var view: LoomView { root }
-    var loomView: LoomView? { root }
+    var view: LoomView { root as! LoomView }
+    var loomView: (any LoomPageView)? { root }
+    var isUpdating: Bool { (root as? LoomView)?.isUpdating == true }
     private var screen: LoomEmbeddedScreen?
     private var nextKey = 0
     private var itemRowState: [Int: [String: Value]] = [:]
@@ -49,8 +51,16 @@ final class ChatLoomHistoryList {
     private var insets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     private(set) var pendingInvalidations = Set<Int>()
 
-    init(attaching root: LoomView, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows, context: (any AccountContextProtocol)?, embedded: Bool = true) {
-        self.root = root
+    private var emit: ((String, [Value]) -> Void)?
+    var onEmit: ((String, [Value]) -> Void)? {
+        get { (root as? LoomView).map(\.onEmit) ?? emit }
+        set { if let view = root as? LoomView { view.onEmit = newValue } else { emit = newValue } }
+    }
+    var audio: ChatLoomDrawnAudioLive?
+
+    init(attaching root: any LoomPageView, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows, context: (any AccountContextProtocol)?, embedded: Bool = true,
+         emit: ((String, [Value]) -> Void)? = nil) {
+        (self.root, self.emit) = (root, emit)
         isAttached = embedded
         drawnRows = owner
         drawnTheme = (presentation, root.theme.identity, root.theme.hostTextContentFilter?.id)
@@ -66,10 +76,10 @@ final class ChatLoomHistoryList {
                                               hostTextRegistry: owner.registry) else { return nil }
         self.init(attaching: screen.view, presentation: theme, owner: owner, context: context, embedded: false)
         self.screen = screen
-        root.media = { [weak self] element, _ in self?.mediaControl(element) }
-        root.onScroll = { [weak self] _ in self?.rootScrolled() }
-        root.renderMargins = (0, 0)
-        root.mediaFollowsScroll = Self.mediaFollowsScroll
+        view.media = { [weak self] element, _ in self?.mediaControl(element) }
+        view.onScroll = { [weak self] _ in self?.rootScrolled() }
+        view.renderMargins = (0, 0)
+        view.mediaFollowsScroll = Self.mediaFollowsScroll
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
             _ = self.bindDrawnRows(to: view, owner: owner)
@@ -77,14 +87,14 @@ final class ChatLoomHistoryList {
             if let drawnTheme = self.drawnTheme { self.updateAttachedReference(drawnTheme.presentation) }
             view.configureTable(from: view.pageDocument, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         }
-        root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
+        view.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         chainAttachedImages()
         guard bindAttached() else { return nil }
         installDrawn(owner, context: context)
     }
 
     deinit {
-        observers.forEach { root.removeScrollObserver($0) }
+        stopScrolls.forEach { $0() }
         surfaceMenu.dispose()
     }
 
@@ -118,7 +128,7 @@ final class ChatLoomHistoryList {
               var context = Self.themeContext(presentation) else { return }
         Self.chainImages(&context.theme, owner: drawnRows)
         drawnTheme = (presentation, context.theme.identity, context.theme.hostTextContentFilter?.id)
-        root.update(theme: context)
+        view.update(theme: context)
         republish(forced: [])
     }
 
@@ -141,18 +151,25 @@ final class ChatLoomHistoryList {
 
     func installDrawn(_ drawnRows: ChatLoomDrawnRows, context: (any AccountContextProtocol)?) {
         if isAttached {
-            observers.append(root.addScrollObserver { [weak self] _ in self?.rootScrolled() })
+            stopScrolls.append(root.followScrolls { [weak self] in
+                guard let self, let offset = root.pageScroll?.scrollOffset, offset != scrolled else { return }
+                scrolled = offset
+                rootScrolled()
+            })
         }
-        observers.append(root.addScrollObserver(strips: true) { [weak self] scroll in
-            if scroll.kind == .hscroll { self?.stripScrolled(scroll) }
-        })
+        if let view = root as? LoomView {
+            let id = view.addScrollObserver(strips: true) { [weak self] scroll in
+                if scroll.kind == .hscroll { self?.stripScrolled(scroll) }
+            }
+            stopScrolls.append { [weak view] in view?.removeScrollObserver(id) }
+        }
         drawnRows.installHostedLayers(on: root)
         drawnRows.capacityAvailable = { [weak self] in self?.scheduleDrawnCapacityRetry() }
         drawnRows.rowItem = { [weak self] in self?.item(for: $0) }
         drawnRows.visual.attach { [weak self] in self?.republish(forced: $0) }
         drawnRows.visual.displayView = root
         if let context {
-            ChatLoomDrawnAudioLive.install(on: root, owner: drawnRows, context: context)
+            ChatLoomDrawnAudioLive.install(on: self, context: context)
             root.images = drawnRows.imageChain(context: context, base: ChatLoomDrawnRichImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages))
         }
         ChatLoomDrawnRichTextRefresh.register(self) { [weak self] item in
@@ -251,7 +268,7 @@ final class ChatLoomHistoryList {
         guard source.hasPrefix(ChatSurfaceControl.sourcePrefix),
               let key = source.dropFirst(ChatSurfaceControl.sourcePrefix.count).split(separator: ":").first.flatMap({ Int($0) }) else { return nil }
         return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(release: { [weak root, weak element] in
-            if let element { _ = root?.releaseNative(for: element) }
+            if let element { _ = (root as? LoomView)?.releaseNative(for: element) }
         }, key: key, in: root)
     }
 
@@ -265,10 +282,8 @@ final class ChatLoomHistoryList {
         onScroll?()
     }
 
-    func bindDrawnRows(to view: LoomView, owner: ChatLoomDrawnRows) -> Bool {
-        let lists = view.pageLists
-        guard lists.count == 1, let list = lists.first else { return false }
-        return view.bindLazyRowResources(to: list, prepare: { [weak self] lifetime, value in
+    func bindDrawnRows(to view: any LoomPageView, owner: ChatLoomDrawnRows) -> Bool {
+        view.bindRowResources(prepare: { [weak self] lifetime, value in
             guard let self, let row = LoomTableRow.identity(value), lifetime.key == .int(row.key),
                   let palette = self.drawnPalette else { return }
             let item = self.item(for: row.key)
@@ -320,7 +335,7 @@ final class ChatLoomHistoryList {
     private func startPrefetching() {
         guard !prefetching else { return }
         prefetching = true
-        root.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
+        view.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
     }
 
     @discardableResult

@@ -88,7 +88,7 @@ extension ChatHistoryMediaModeTests {
             let window = UITestBootstrap.window(size: frame.size, deferred: false)
             defer { window.close() }
             let host = try UITestBootstrap.historyHost(interaction.context, in: window, size: window.frame.size).host
-            let view = try XCTUnwrap(host.list.loomView)
+            let view = host.list.view
             let original = plainTextMessage(chat: peer, text: "Meet on Saturday")
             let quote = EngineMessageReplyQuote(text: "Saturday", offset: 8, entities: [], media: nil)
             let reply = plainTextMessage(chat: peer, id: 2, text: "See you then", replyTo: original)
@@ -98,7 +98,7 @@ extension ChatHistoryMediaModeTests {
             host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, item)], updated: [], state: .down(false)))
             view.updateNow()
             let key = try XCTUnwrap(host.list.drawnKey(for: item))
-            let rect = view.rect(of: try XCTUnwrap(host.list.drawnPressable(key: key, id: "reply-\(key)")))
+            let rect = view.rect(of: try XCTUnwrap(host.list.realizedRowPart(key: key, id: "reply-\(key)")))
             let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
             var jumps = 0
             interaction.focusMessageId = { source, target, state in
@@ -116,7 +116,7 @@ extension ChatHistoryMediaModeTests {
     func testGroupHistoryDrawsEveryBubbleAtEveryInterfaceScale() throws {
         let (window, host, _, _) = try history(width: 631, height: 600, count: 4)
         defer { window.close() }
-        let view = try XCTUnwrap(host.list.loomView), rows = host.model.list
+        let view = host.list.view, rows = host.model.list
         for density: CGFloat in [1, 1.1, 1.25, 1.5, 1.75, 2, 2.2, 2.5, 3, 3.5, 4, 1] {
             view.setDeveloperRasterScale(density)
             view.updateNow()
@@ -131,7 +131,7 @@ extension ChatHistoryMediaModeTests {
     func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
         let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
-        let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
+        let model = host.model, view = host.list.view, scroll = try XCTUnwrap(host.list.scrollElement)
         let initialStructural = view.structuralAnimation
         XCTAssertTrue(model.container === view && view.superview === window.contentHost && view.enclosingChatHistoryModel === model)
         #if canImport(AppKit)
@@ -166,7 +166,7 @@ extension ChatHistoryMediaModeTests {
     func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {
         let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
-        let model = host.model, view = try XCTUnwrap(host.list.loomView), scroll = try XCTUnwrap(host.list.scrollElement)
+        let model = host.model, view = host.list.view, scroll = try XCTUnwrap(host.list.scrollElement)
         func pass(_ interval: Double) {
             #if !canImport(AppKit)
             Thread.sleep(forTimeInterval: interval)
@@ -249,7 +249,7 @@ extension ChatHistoryMediaModeTests {
             "Message \($0) \(samples[$0 % samples.count])"
         }
         defer { window.close() }
-        let model = host.model, view = try XCTUnwrap(host.list.loomView)
+        let model = host.model, view = host.list.view
         view.updateNow()
 
         let anchorIndex = 48, anchor = model.list[anchorIndex]

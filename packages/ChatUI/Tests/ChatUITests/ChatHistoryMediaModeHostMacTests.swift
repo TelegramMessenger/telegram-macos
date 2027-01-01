@@ -23,28 +23,28 @@ extension ChatHistoryMediaModeTests {
         let frame = CGRect(x: 0, y: 0, width: 460, height: 240), window = UITestBootstrap.window(size: frame.size, deferred: false)
         defer { window.contentView = nil; window.close() }
         let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
-        window.contentView = list.root
+        window.contentView = list.view
         let id: Int64 = 9823010, value = MessageReaction.Reaction.custom(id)
         let file = localTestFile(id, mime: "image/webp", attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "✅", packReference: nil)])
         let attrs = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [.init(value: value, count: 1, chosenOrder: 0)], recentPeers: [.init(value: value, isLarge: false, isUnseen: false, isMy: true, peerId: chat.me.id, timestamp: nil)], topPeers: [])
         let message = makeChatTestMessage(stableId: 1, id: chat.message(1, incoming: false).id, timestamp: 1_800_000_030, flags: [], author: chat.me, text: "Test", attributes: [attrs], peers: chat.peers, associatedMedia: [EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id): file])
         let row = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: chat.interaction, width: frame.width).first as? ChatCompactTextItem)
         list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
-        list.root.updateNow()
-        list.root.rustPage?.flushPendingSync()
+        list.view.updateNow()
+        list.view.rustPage?.flushPendingSync()
         let key = list.key(for: row)
         func registered() throws -> String {
             guard case let .record(data) = list.drawnRows.registration(for: key)?.value, case let .record(chip) = data["reactions"]?.asList?.first else { XCTFail("Missing reaction"); return "" }
             let name = try XCTUnwrap(chip["emoji"]?.asString)
             XCTAssertEqual(chip["avatars"]?.asList?.count, 1)
             XCTAssertEqual(chip["selected"], .bool(true))
-            XCTAssertEqual(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value))?.style.image, name)
+            XCTAssertEqual(list.realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value))?.style.image, name)
             return try XCTUnwrap(name.split(separator: ":").dropFirst().first.map(String.init))
         }
         let media = try registered(), (icon, picture) = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
         XCTAssertNotNil(picture())
-        let element = try XCTUnwrap(list.drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)))
-        let layers = try XCTUnwrap(list.root.captureLayers(of: element))
+        let element = try XCTUnwrap(list.realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)))
+        let layers = try XCTUnwrap(list.view.captureLayers(of: element))
         func concealed() -> Bool { layers.contains { layer in (layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" } } }
         let flight = ChatReactionIconHandoff(hide: { icon.hide(for: ChatDrawnReactionFlight.iconSafety) }, show: { icon.show() })
         flight.contentDidDraw()
@@ -86,7 +86,7 @@ extension ChatHistoryMediaModeTests {
                     guard case let .record(span)? = part.style.spans.asList?.first else { return false }
                     return span["text"]?.asString == "test"
                 }, name)
-                return try XCTUnwrap(flightList.root.attachmentLayer(for: part), name)
+                return try XCTUnwrap(flightList.view.attachmentLayer(for: part), name)
             }
         }
         let landed = try flightLayers()
@@ -123,7 +123,7 @@ extension ChatHistoryMediaModeTests {
             let list = try XCTUnwrap(ChatLoomHistoryList(context: group.interaction.context, environment: environment, frame: frame, bubbleShape: .direct))
             func item(_ n: Int32, _ edit: Int, _ reaction: Bool) throws -> ChatCompactTextItem {
                 let message = group.message(n, incoming: true, text: "Row \(n) \(edit)", attributes: reaction ? [resizeReactions()] : [])
-                return try XCTUnwrap(self.prepareRows([bubbleTestEntry(message)], interaction: group.interaction, width: list.root.bounds.width).first as? ChatCompactTextItem)
+                return try XCTUnwrap(self.prepareRows([bubbleTestEntry(message)], interaction: group.interaction, width: list.view.bounds.width).first as? ChatCompactTextItem)
             }
             return (list, item)
         }
@@ -134,10 +134,10 @@ extension ChatHistoryMediaModeTests {
         for step in 0 ... 150 {
             let action = step == 0 ? -1 : next(11)
             if action == 9 { chat = 1 - chat }
-            let (list, item) = chats[chat], view = list.root
+            let (list, item) = chats[chat], view = list.view
             if window.contentView !== view { window.contentView = view }
             var rows = histories[chat], inserted = Set<AnyHashable>()
-            let index = rows.indices.first { list.drawnRowRect(key: list.key(for: rows[$0]))?.intersects(view.bounds) == true } ?? next(rows.count)
+            let index = rows.indices.first { list.realizedRowRect(key: list.key(for: rows[$0]))?.intersects(view.bounds) == true } ?? next(rows.count)
             switch action {
             case 0, 1, 2, 8:
                 let scroll = try XCTUnwrap(list.scrollElement)
@@ -201,7 +201,7 @@ extension ChatHistoryMediaModeTests {
         window.resize(to: size)
         window.acceptsMouseMovedEvents = true
         window.mount(model.container)
-        let list = host.list, view = list.root, pins = try host.pinsInScene(), selection = ChatSelectText(source: host)
+        let list = host.list, view = list.view, pins = try host.pinsInScene(), selection = ChatSelectText(source: host)
         host.pins.photos.isEnabled = true
         selection.initializeHandlers(for: window, chatInteraction: interaction)
         defer { selection.removeHandlers(for: window); selectManager.removeAll(); context.playbackWindow = nil; window.close() }

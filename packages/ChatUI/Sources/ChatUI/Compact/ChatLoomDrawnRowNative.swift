@@ -553,8 +553,8 @@ final class ChatLoomDrawnRowNative {
         }
     }
 
-    private func scalePress(_ element: Element, key: Int) {
-        if let root = host?.root, root.pressScale(element, on: true) {
+    private func scalePress(_ element: Element, key: Int, root: any LoomPageView) {
+        if let root = root as? LoomView, root.pressScale(element, on: true) {
             scaledPresses.append((key, element))
             #if os(macOS) && !LOOM_PORTABLE
             if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(for: element) {
@@ -587,7 +587,7 @@ final class ChatLoomDrawnRowNative {
         richButtonRelease?()
         richButtonRelease = nil
         for press in scaledPresses {
-            host?.root.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
+            (host?.drawnRoot as? LoomView)?.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -602,7 +602,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func shown(_ element: Element, key: Int) -> Element? {
-        element.style.id.isEmpty ? (host?.root.isRendered(element) == true ? element : nil) : host?.drawnPressable(key: key, id: element.style.id)
+        element.style.id.isEmpty ? ((host?.drawnRoot as? LoomView)?.isRendered(element) == true ? element : nil) : host?.realizedRowPart(key: key, id: element.style.id)
     }
 
     private func cancelHeldPress() {
@@ -633,7 +633,7 @@ final class ChatLoomDrawnRowNative {
 
     func historyRendered() {
         if scaledPresses.contains(where: { shown($0.element, key: $0.key) == nil }) ||
-            servicePress.map({ host?.drawnRowRect(key: $0.key) == nil }) == true {
+            servicePress.map({ host?.realizedRowRect(key: $0.key) == nil }) == true {
             cancelHeldPress()
         }
         if let press, (press.canForcePress || press.canDragMedia),
@@ -699,8 +699,8 @@ final class ChatLoomDrawnRowNative {
            let hit = host.drawnServiceHit(atRoot: root.convert(event.locationInWindow, from: nil)) {
             servicePress = ServicePress(key: hit.key, region: hit.region, window: event.locationInWindow)
             if (hit.item as? ChatHistoryMessageRow)?.chatInteraction.presentation.state != .selecting,
-               let element = host.drawnPressable(key: hit.key, atRoot: root.convert(event.locationInWindow, from: nil)) {
-                scalePress(element, key: hit.key)
+               let element = host.realizedRowPress(key: hit.key, at: root.convert(event.locationInWindow, from: nil)) {
+                scalePress(element, key: hit.key, root: root)
             }
         }
         dropTextSelection(event)
@@ -744,14 +744,14 @@ final class ChatLoomDrawnRowNative {
             }
             if let anchor = target.anchors.last(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) {
                 let id = "mk" + anchor.id.dropFirst("markup:".count).replacingOccurrences(of: ":", with: "_")
-                if let element = host?.drawnPressable(key: target.key, id: id) { scalePress(element, key: target.key) }
+                if let element = host?.realizedRowPart(key: target.key, id: id) { scalePress(element, key: target.key, root: root) }
             }
             if let index = ChatLoomDrawnRichText.buttonAnchor(at: local, in: target.anchors) {
                 richButtonRelease = (item as? ChatCompactTextItem)?.pressRichButton(index)
             }
             if let id = ChatLoomDrawnRowChrome.pressId(press?.region, key: target.key),
-               let element = host?.drawnPressable(key: target.key, id: id) {
-                scalePress(element, key: target.key)
+               let element = host?.realizedRowPart(key: target.key, id: id) {
+                scalePress(element, key: target.key, root: root)
             }
         }
         return false
@@ -1436,7 +1436,7 @@ final class ChatLoomDrawnRowNative {
         guard !voiceOver, let interaction = observedInteraction, interaction.presentation.selectionState == nil else {
             return host.drawnKeys
         }
-        var keys = host.drawnRealizedKeys
+        var keys = host.drawnRows.realizedKeys
         keys.formUnion(reveals.keys)
         keys.formUnion(lingering.keys)
         keys.formUnion(quotes.keys)

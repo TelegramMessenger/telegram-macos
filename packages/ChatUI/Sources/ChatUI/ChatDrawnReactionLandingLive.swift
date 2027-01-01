@@ -25,7 +25,7 @@ extension ChatDrawnReactionLanding {
 enum ChatDrawnReactionFlight {
     static let iconSafety: TimeInterval = 4
 
-    static func start(_ icon: (backing: LoomElementBacking, picture: () -> LoomPixelImage?)?, from source: NSRect, to target: NSRect, view: LoomView,
+    static func start(_ icon: (backing: LoomElementBacking, picture: () -> LoomPixelImage?)?, from source: NSRect, to target: NSRect, view: any LoomPageView,
                       conceals: Bool, isLarge: Bool, completion: @escaping () -> Void) -> (() -> Void)? {
         guard let window = view.window, let icon, let picture = icon.picture() else { return nil }
         let layer = SimpleLayer(frame: CGRect(origin: .zero, size: target.size))
@@ -102,13 +102,13 @@ extension ChatLoomHistoryList {
     func drawnReactionLocation(for item: HostedRowItem, value: MessageReaction.Reaction) -> ChatDrawnReactionLanding.Location {
         guard let root = loomView, root.window != nil, let key = drawnKey(for: item) else { return .unavailable }
         if let rect = drawnReactionRect(for: item, value: value) { return .ready(rect) }
-        if let row = drawnRowRect(key: key) { return row.intersects(root.visibleRect) ? .waiting : .unavailable }
+        if let row = realizedRowRect(key: key) { return row.intersects(root.visibleRect) ? .waiting : .unavailable }
         return root.hasPendingUpdate ? .waiting : .unavailable
     }
 
     func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> (backing: LoomElementBacking, picture: () -> LoomPixelImage?)? {
-        guard let root = loomView, let key = drawnKey(for: item),
-              let element = drawnPressable(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
+        guard let root = loomView as? LoomView, let key = drawnKey(for: item),
+              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
         let backing = LoomElementBacking(element, in: root, withHosted: true)
         return (backing, { withExtendedLifetime(element) { backing.picture() } })
     }

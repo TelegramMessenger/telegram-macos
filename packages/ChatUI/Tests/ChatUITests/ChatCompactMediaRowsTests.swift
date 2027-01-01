@@ -40,7 +40,7 @@ extension ChatHistoryMediaModeTests {
             $0.closeHistoryRange(peerId: chat.groupId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max - 1)
         }.start()
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: Array(rows.enumerated()), updated: [], state: .down(false)))
-        host.list.root.updateNow()
+        host.list.view.updateNow()
         for (row, (local, _)) in zip(rows.reversed(), media) {
             for (state, expected) in [(EngineMediaResourceStatus.Remote(progress: 0), "fetch"), (.Fetching(isActive: true, progress: 0.5), "cancel"), (.Paused(progress: 0.5), "cancel"), (.Local, local)] {
                 status.set(state)

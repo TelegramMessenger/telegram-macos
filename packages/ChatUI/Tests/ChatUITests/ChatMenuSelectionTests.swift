@@ -97,7 +97,7 @@ extension ChatHistoryMediaModeTests {
         defer { LoomAppMenuHooks.customPresenter = presenter; selectManager.removeAll(); context.playbackWindow = nil; window.close() }
         let (model, host) = try UITestBootstrap.historyHost(interaction.context, in: window, size: frame.size)
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: items.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        let view = try XCTUnwrap(host.list.loomView)
+        let view = host.list.view
         view.updateNow()
         let selection = ChatSelectText(source: host)
         selection.initializeHandlers(for: window, chatInteraction: interaction)

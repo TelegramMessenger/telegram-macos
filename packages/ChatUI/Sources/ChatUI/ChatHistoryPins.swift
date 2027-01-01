@@ -43,7 +43,7 @@ final class ChatHistoryPins {
         view.pinRows(to: list.root)
         view.onUnconsumedScrollWheel = { [weak list] event in
             guard let list, let scroll = list.scrollElement, list.view.bounds.contains(list.view.convert(event.locationInWindow, from: nil)) else { return false }
-            event.platformEvent.map { list.root.scroll($0, in: scroll) }
+            event.platformEvent.map { list.view.scroll($0, in: scroll) }
             return true
         }
         update()

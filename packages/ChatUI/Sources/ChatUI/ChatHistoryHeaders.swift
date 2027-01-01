@@ -84,7 +84,7 @@ final class ChatHistoryHeaders {
 
     private func float(_ key: Int, _ floats: Bool) {
         if floats { floating.insert(key) } else { floating.remove(key) }
-        guard list?.root.isUpdating == true || pins.view?.isUpdating == true else { return hideRows() }
+        guard list?.isUpdating == true || pins.view?.isUpdating == true else { return hideRows() }
         guard !hidingScheduled else { return }
         hidingScheduled = true
         DispatchQueue.main.async { [weak self] in self?.hideRows() }

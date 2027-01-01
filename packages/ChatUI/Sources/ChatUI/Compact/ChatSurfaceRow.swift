@@ -6,7 +6,7 @@ import LoomWidgets
 
 protocol ChatSurfaceRow: HostedRowItem {
     func surface(key: Int) -> Value?
-    func surfaceControl(release: @escaping () -> Void, key: Int, in history: LoomView) -> LoomNativeControl?
+    func surfaceControl(release: @escaping () -> Void, key: Int, in history: any LoomPageView) -> LoomNativeControl?
 }
 
 class ChatSurfaceControl: LoomHostedControl, LoomSceneProjectedControl {
@@ -29,7 +29,7 @@ final class ChatWidgetSurfaceControl: ChatSurfaceControl, LoomNativePlaybackCont
     private let container = LoomWidgetHostView()
     private let session: LoomWidgetSession
 
-    init(_ session: LoomWidgetSession, item: ChatCompactLoomWidgetItem, release: @escaping () -> Void, key: Int, in history: LoomView) {
+    init(_ session: LoomWidgetSession, item: ChatCompactLoomWidgetItem, release: @escaping () -> Void, key: Int, in history: any LoomPageView) {
         self.session = session
         let view = session.makeView(width: item.contentSize.width)
         super.init(view)
@@ -37,7 +37,7 @@ final class ChatWidgetSurfaceControl: ChatSurfaceControl, LoomNativePlaybackCont
         container.returnToInput = { [weak interaction] in interaction?.focusInputField() }
         container.captureHint = L.plugins.pressEscToExit
         container.released = release
-        container.focusMoved = { [weak history] in _ = history?.handle("widgetFocus", [.int(key), .bool($0)]) }
+        container.focusMoved = { [weak history] in _ = history?.dispatch("widgetFocus", [.int(key), .bool($0)]) }
         container.display(Hosts.current.widgetSurface(view))
     }
 

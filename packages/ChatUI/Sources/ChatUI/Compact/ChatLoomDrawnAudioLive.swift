@@ -103,7 +103,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         let resource: EngineRawMediaResourceId
     }
 
-    private weak var root: LoomView?
+    private weak var root: (any LoomPageView)?
     private weak var owner: ChatLoomDrawnRows?
     private let context: any AccountContextProtocol
     let images: ChatLoomDrawnAudioImages
@@ -120,7 +120,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private let mirrors = NSMapTable<NSString, GIFPlayerMirror>.strongToWeakObjects()
     private var previousEmit: ((String, [Value]) -> Void)?
 
-    private init(root: LoomView, owner: ChatLoomDrawnRows, context: any AccountContextProtocol) {
+    private init(root: any LoomPageView, owner: ChatLoomDrawnRows, context: any AccountContextProtocol) {
         self.root = root
         self.owner = owner
         self.context = context
@@ -134,12 +134,12 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         }
     }
 
-    static func install(on root: LoomView, owner: ChatLoomDrawnRows, context: any AccountContextProtocol) {
-        let live = ChatLoomDrawnAudioLive(root: root, owner: owner, context: context)
-        root.companions[ObjectIdentifier(ChatLoomDrawnAudioLive.self)] = live
-        owners.setObject(live, forKey: owner)
-        live.previousEmit = root.onEmit
-        root.onEmit = { [weak live] name, arguments in
+    static func install(on list: ChatLoomHistoryList, context: any AccountContextProtocol) {
+        let live = ChatLoomDrawnAudioLive(root: list.root, owner: list.drawnRows, context: context)
+        list.audio = live
+        owners.setObject(live, forKey: list.drawnRows)
+        live.previousEmit = list.onEmit
+        list.onEmit = { [weak live] name, arguments in
             guard let live else { return }
             if !live.handle(name, arguments) { live.previousEmit?(name, arguments) }
         }
@@ -277,12 +277,12 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     private func refresh(_ entry: Tracked) {
         guard tracked[entry.id] === entry, isCurrent(entry), let item = entry.item, let root, let value = resolved(entry, item) else { return }
         entry.isPatched = true
-        root.runtime.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: value])])
+        root.pageSession.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: value])])
     }
 
     func restorePatches() {
         for entry in tracked.values where entry.isPatched && isCurrent(entry) {
-            entry.value.map { root?.runtime.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: $0])]) }
+            entry.value.map { root?.pageSession.applyListOps("rows", [.patch(key: .int(entry.key), fields: [entry.id: $0])]) }
         }
     }
 
@@ -1006,7 +1006,7 @@ enum ChatLoomLiveRows {
         return arrived ? first : nil
     }
 
-    static func publish(_ values: [String: Value], name: String, on view: LoomView, continues: (Value, Value) -> Bool) {
+    static func publish(_ values: [String: Value], name: String, on view: any LoomPageView, continues: (Value, Value) -> Bool) {
         if let first = firstShown(values, shown: view.value(of: name), continues: continues) {
             let structural = view.structuralAnimation
             view.structuralAnimation = 0
@@ -1016,6 +1016,6 @@ enum ChatLoomLiveRows {
             if first == values { return }
         }
         view.set(name, .record(LoomRecord(values)))
-        view.updateNow(movingRows: view.structuralAnimation)
+        view.updateQuietly(movingRows: view.structuralAnimation)
     }
 }

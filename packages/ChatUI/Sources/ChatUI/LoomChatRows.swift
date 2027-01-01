@@ -22,7 +22,7 @@ public final class LoomChatRows {
             interaction.inlineAudioPlayer = { audio($0) }
             interaction.getGradientOffsetRect = { [weak self] in
                 guard let view = self?.view else { return .zero }
-                return CGRect(origin: CGPoint(x: 0, y: view.firstScroll()?.scrollOffset.y ?? 0), size: view.bounds.size)
+                return CGRect(origin: CGPoint(x: 0, y: view.pageScroll?.scrollOffset.y ?? 0), size: view.bounds.size)
             }
             return selectText(in: interaction.interactionContext.window)
         }, update: { [self] entries in
@@ -33,23 +33,24 @@ public final class LoomChatRows {
 
     private let interaction: ChatInteraction
     private weak var screen: LoomScreenController?
-    private weak var view: LoomView? {
+    private weak var view: (any LoomPageView)? {
         didSet {
             guard oldValue !== view else { return }
-            if let id = scrollObserver { oldValue?.removeScrollObserver(id) }
-            scrollObserver = nil
+            stopScrolls?()
+            stopScrolls = nil
             attachScrollObserver()
             attachDrawnList()
         }
     }
     private var scrollListeners: [(token: ScrollListenerToken, listener: () -> Void)] = []
-    private var scrollObserver: Int?
+    private var stopScrolls: (() -> Void)?
     private let drawnOwner = ChatLoomDrawnRows(textOffset: 0, shape: .direct, options: .init(showsHostedBackdrops: true))
     private var drawnList: ChatLoomHistoryList?
     private var drawnItems: [HostedRowItem] = []
     private var drawnCache: [AnyHashable: (entry: ChatHistoryEntry, width: CGFloat, item: HostedRowItem)] = [:]
     private var drawnRowsList: [ChatHistoryEntry] = []
     private var drawnEpoch = 0
+    private var pageEvents: ((String, [Value]) -> Void)??
     private var drawnWidth: CGFloat = 0
     public var referencePresentation: TelegramPresentationTheme?
 
@@ -58,7 +59,7 @@ public final class LoomChatRows {
     }
 
     deinit {
-        if let id = scrollObserver { view?.removeScrollObserver(id) }
+        stopScrolls?()
     }
 
     private func attachDrawnList() {
@@ -66,7 +67,10 @@ public final class LoomChatRows {
         drawnCache.removeAll()
         drawnItems = []
         guard let view else { return }
-        drawnList = ChatLoomHistoryList(attaching: view, presentation: referencePresentation ?? theme, owner: drawnOwner, context: interaction.interactionContext)
+        let isDirect = !(view is LoomView)
+        if isDirect, pageEvents == nil { pageEvents = .some(screen?.onEvent) }
+        drawnList = ChatLoomHistoryList(attaching: view, presentation: referencePresentation ?? theme, owner: drawnOwner, context: interaction.interactionContext, emit: pageEvents ?? nil)
+        if isDirect { screen?.onEvent = { [weak self] in self?.drawnList?.onEmit?($0, $1) } }
         view.onFrameSizeChange = { [weak self] _, _ in
             guard let self, let view = self.view, view.bounds.width != self.drawnWidth, !self.drawnRowsList.isEmpty else { return }
             _ = self.update(self.drawnRowsList)
@@ -135,7 +139,7 @@ public final class LoomChatRows {
     }
 
     public func setActive(_ active: Bool) {
-        view = active ? screen?.loomView : nil
+        view = active ? screen?.platformView : nil
     }
 
     public func selectText(in window: HandlerWindow) -> () -> Void {
@@ -147,8 +151,8 @@ public final class LoomChatRows {
     private final class ScrollListenerToken {}
 
     private func attachScrollObserver() {
-        guard scrollObserver == nil, !scrollListeners.isEmpty, let view else { return }
-        scrollObserver = view.addScrollObserver { [weak self] _ in
+        guard stopScrolls == nil, !scrollListeners.isEmpty, let view else { return }
+        stopScrolls = view.followScrolls { [weak self] in
             guard let self else { return }
             for (_, listener) in self.scrollListeners { listener() }
         }
@@ -177,7 +181,7 @@ extension LoomChatRows: ChatSelectTextSource {
 
     func selectionRowFrame(stableId: AnyHashable) -> NSRect? {
         guard let view, let drawnList, let item = drawnItems.first(where: { $0.stableId == stableId }),
-              let rect = drawnList.drawnKey(for: item).flatMap(drawnList.drawnRowRect) else { return nil }
+              let rect = drawnList.drawnKey(for: item).flatMap(drawnList.realizedRowRect) else { return nil }
         return view.convert(rect, from: drawnList.root)
     }
 
@@ -210,9 +214,9 @@ extension LoomChatRows: ChatSelectTextSource {
 
     func selectionRemoveScrollListener(_ token: AnyObject) {
         scrollListeners.removeAll { $0.token === token }
-        if scrollListeners.isEmpty, let id = scrollObserver {
-            view?.removeScrollObserver(id)
-            scrollObserver = nil
+        if scrollListeners.isEmpty {
+            stopScrolls?()
+            stopScrolls = nil
         }
     }
 }

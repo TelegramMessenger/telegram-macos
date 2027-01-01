@@ -91,8 +91,8 @@ extension ChatHistoryMediaModeTests {
             window.mount(list.view)
             list.set(newestFirst: [item], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
             list.view.layoutSubtreeIfNeeded()
-            root = try XCTUnwrap(list.loomView)
-            row = try XCTUnwrap(list.drawnRowRect(key: list.key(for: item)))
+            root = list.view
+            row = try XCTUnwrap(list.realizedRowRect(key: list.key(for: item)))
             for _ in 0 ..< 10 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.03)); window.showChanges() }
         }
 

@@ -101,7 +101,7 @@ extension ChatHistoryMediaModeTests {
         let menuRow = try XCTUnwrap(prepareRows([.MessageEntry(cardMessage(chat: peer, media: [media], peers: [author]), cardMessage(chat: peer, media: [media], peers: [author]).index, true, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, rateData)], interaction: interaction).first as? ChatLoomHistoryServiceItem)
         let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 260)); defer { window.close() }
         let content = try XCTUnwrap(window.contentView)
-        let root = try XCTUnwrap(list.loomView), mountedCard = MountedCard(), origMedia = root.media
+        let root = list.view, mountedCard = MountedCard(), origMedia = root.media
         root.media = { el, ch in el.style.id == "walletTransfer" ? mountedCard : origMedia?(el, ch) }
         list.set(newestFirst: [menuRow], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
         let card = mountedCard.view; XCTAssertTrue(card.window === window)
@@ -153,7 +153,7 @@ extension ChatHistoryMediaModeTests {
         let quoteItem = try XCTUnwrap(prepareRows([.MessageEntry(quoteMsg, quoteMsg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
         let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 160), rows: [quoteItem])
         defer { window.close() }
-        let view = try XCTUnwrap(list.loomView), qKey = list.key(for: quoteItem), qRect = try XCTUnwrap(list.drawnRowRect(key: qKey))
+        let view = list.view, qKey = list.key(for: quoteItem), qRect = try XCTUnwrap(list.realizedRowRect(key: qKey))
         let target = try XCTUnwrap(list.floatingMessageTarget(atWindowPoint: view.convert(CGPoint(x: qRect.midX, y: qRect.midY), to: nil)))
         XCTAssertTrue(target.message.id == quoteMsg.id && target.bubble != nil)
         let bubble = quoteItem.drawnBubbleFrame(rowWidth: qRect.width).offsetBy(dx: qRect.minX + list.drawnOffset(qKey), dy: qRect.minY)

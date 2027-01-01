@@ -46,7 +46,7 @@ extension ChatHistoryMediaModeTests {
         let model = ChatLoomHistoryModel(frame: frame)
         let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
         window.contentView?.addSubview(model.container)
-        let view = try XCTUnwrap(host.list.loomView)
+        let view = host.list.view
         let interaction = ChatInteraction(chatLocation: .peer(commentedChannelId), context: context, mode: .history)
         func row(_ id: Int32, comments: Int32 = 5) throws -> ChatCompactTextItem {
             let item = try XCTUnwrap(ChatCompactTextItem(frame.size, entry: makeChannelPostEntry(id: id, hasThread: true, commentCount: comments), interaction: interaction, presentation: theme, channelCommentButton: true))

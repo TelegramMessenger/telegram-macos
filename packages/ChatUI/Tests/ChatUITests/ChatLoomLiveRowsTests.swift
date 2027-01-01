@@ -3,8 +3,7 @@ import LoomTelegram
 @testable import ChatUI
 
 final class ChatLiveRowsScene: LoomListHost {
-    let root: LoomView
-    @_implements(LoomListHost, root) var page: any LoomPageView { root }
+    let root: any LoomPageView
     init(_ view: LoomView) { root = view }
     func rowLocation(key: Int) -> (index: Int, count: Int, id: String)? {
         let rows = root.renderedRows()

@@ -56,8 +56,8 @@ extension ChatHistoryMediaModeTests {
             let collapsed = try present("First words", version: 0, pending: true)
             model.scroll(to: .up(false))
             let key = list.key(for: collapsed), nextKey = list.key(for: try XCTUnwrap(model.item(stableId: links[0].stableId)))
-            func frame(_ k: Int) throws -> CGRect { try XCTUnwrap(list.drawnRowRect(key: k)) }
-            func toggle() { list.loomView?.onEmit?("chatAudio", [.int(key), .string("transcribe")]) }
+            func frame(_ k: Int) throws -> CGRect { try XCTUnwrap(list.realizedRowRect(key: k)) }
+            func toggle() { list.onEmit?("chatAudio", [.int(key), .string("transcribe")]) }
             let initial = try frame(key), initialNext = try frame(nextKey)
             toggle()
             let partial = try XCTUnwrap(try present("First words", version: 0, pending: true) as? ChatCompactAttachmentItem)
@@ -82,7 +82,7 @@ extension ChatHistoryMediaModeTests {
             model.setClipOrigin(CGPoint(x: 0, y: 125), cancel: false)
             wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in model.positionBridge.summary.tracking == nil }, object: nil)], timeout: 3)
             let anchor = list.key(for: try XCTUnwrap(model.visibleItems().first?.0)), before = try frame(anchor)
-            XCTAssertTrue(list.view.bounds.intersects(before) && list.drawnRowRect(key: key) == nil)
+            XCTAssertTrue(list.view.bounds.intersects(before) && list.realizedRowRect(key: key) == nil)
             let final = try present(transcript + transcript, version: 2, pending: false)
             let after = try frame(anchor)
             XCTAssertTrue(final.height > full.height && after == before)

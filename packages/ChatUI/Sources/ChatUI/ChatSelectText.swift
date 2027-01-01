@@ -420,7 +420,7 @@ final class ChatSelectText {
             var action = step.action
             var consume = step.consume
             if step.scroll {
-                if let list = table.selectionList, let scroll = list.scrollElement { list.root.autoscroll(scroll, with: event) }
+                if let list = table.selectionList, let scroll = list.scrollElement { list.view.autoscroll(scroll, with: event) }
                 let selectingNow = chatInteraction.presentation.isSelecting
                 let pressureNow = self.inPressedState
                 if (selectingNow != selecting || pressureNow != pressure),

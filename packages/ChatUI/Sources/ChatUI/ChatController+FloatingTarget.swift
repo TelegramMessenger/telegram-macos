@@ -9,7 +9,7 @@ import TelegramTheme
 public struct ChatFloatingMessageTarget {
     public let message: EngineMessage
     public let rect: NSRect
-    public let view: LoomView
+    public let view: any LoomPageView
     public let cornerRadius: CGFloat
     public let bubble: Value?
 }

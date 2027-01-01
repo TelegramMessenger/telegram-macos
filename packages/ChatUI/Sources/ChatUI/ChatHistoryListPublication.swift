@@ -269,7 +269,7 @@ extension ChatLoomHistoryList {
 
     private func realizedKeys(owner: ChatLoomDrawnRows) -> Set<Int> {
         var result = Set(owner.realizedKeyView)
-        if let lazyForEach = root.pageLists.first,
+        if let lazyForEach = (root as? LoomView)?.pageLists.first,
            let lazy = lazyForEach.lazyRows,
            let span = lazyForEach.realizedSpan {
             let lower = max(0, span.lowerBound)

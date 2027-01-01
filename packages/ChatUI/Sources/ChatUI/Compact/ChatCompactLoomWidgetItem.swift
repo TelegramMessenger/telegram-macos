@@ -202,7 +202,7 @@ final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
         ])
     }
 
-    func surfaceControl(release: @escaping () -> Void, key: Int, in history: LoomView) -> LoomNativeControl? {
+    func surfaceControl(release: @escaping () -> Void, key: Int, in history: any LoomPageView) -> LoomNativeControl? {
         ChatWidgetSurfaceControl(makeSession(), item: self, release: release, key: key, in: history)
     }
 

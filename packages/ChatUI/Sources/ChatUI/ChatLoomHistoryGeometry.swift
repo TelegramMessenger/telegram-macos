@@ -1,5 +1,6 @@
 import Foundation
 import LoomApp
+import LoomUI
 
 struct ChatLoomHistoryRows {
     let offsets: [CGFloat]
@@ -54,7 +55,7 @@ struct ChatLoomHistoryRows {
 
 extension ChatLoomHistoryList {
     var historyRows: ChatLoomHistoryRows? {
-        guard let loomView, let scroll = scrollElement, let rows = loomView.listLayout(in: scroll) else { return nil }
+        guard let loomView = loomView as? LoomView, let scroll = scrollElement, let rows = loomView.listLayout(in: scroll) else { return nil }
         let offsets = rows.rowOffsets
         let heights = rows.rowHeightList
         guard offsets.count == order.count, heights.count == order.count else { return nil }

@@ -1266,26 +1266,16 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         ChatLoomDrawnWebpageLiveLayer.pointerMoved()
     }
 
-    private final class HostedLayersBase {
-        let layers: LoomHostedLayerFactory?
+    private var hostedBase: (view: ObjectIdentifier, layers: LoomHostedLayerFactory?)?
 
-        init(layers: LoomHostedLayerFactory?) { self.layers = layers }
-    }
-
-    func installHostedLayers(on view: LoomView) {
-        let base: HostedLayersBase
-        if let existing = view.companions[ObjectIdentifier(HostedLayersBase.self)] as? HostedLayersBase {
-            base = existing
-        } else {
-            base = HostedLayersBase(layers: view.hostedLayers)
-            view.companions[ObjectIdentifier(HostedLayersBase.self)] = base
-        }
-        let previousLayers = base.layers
+    func installHostedLayers(on view: any LoomPageView) {
+        if hostedBase?.view != ObjectIdentifier(view) { hostedBase = (ObjectIdentifier(view), view.hostedLayers) }
+        let previousLayers = hostedBase?.layers
         view.hostedLayers = { [weak self] element in
             if Self.hostsLayer(element.style.image) { return self?.hostedLayer(source: element.style.image, size: element.frame.size) }
             return previousLayers?(element)
         }
-        view.pacesHostedStartsWhileScrolling = true
+        (view as? LoomView)?.pacesHostedStartsWhileScrolling = true
     }
 
     func mediaControl(source: String, size: NSSize) -> LoomNativeControl? {

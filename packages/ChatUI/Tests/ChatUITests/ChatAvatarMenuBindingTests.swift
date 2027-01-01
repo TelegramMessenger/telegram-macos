@@ -180,7 +180,7 @@ extension ChatHistoryMediaModeTests {
         let frame = CGRect(x: 0, y: 0, width: width, height: 320), side = CGSize(width: 36, height: 36)
         let (list, window) = try UITestBootstrap.historyList(context, size: frame.size)
         defer { window.close() }
-        let root = list.root
+        let root = list.view
         var opened = [EngineMessage.Id](), toggled = 0
         interaction.openChatPeerStories = { message, peer, _ in XCTAssertEqual(peer, text.peer?.id); opened.append(message) }
         interaction.toggleUnderMouseMessage = { toggled += 1 }

@@ -123,7 +123,7 @@ final class ChatHistoryPhotos {
         ChatLoomAvatarVideo.make(source) { list?.item(for: $0) as? any ChatFloatingAvatarRow }
     }
 
-    func perform(_ name: String, _ arguments: [Value], in host: LoomView? = nil) -> Bool {
+    func perform(_ name: String, _ arguments: [Value], in host: (any LoomPageView)? = nil) -> Bool {
         guard ["openAuthor", "selectMessage", "photoPress", "photoHold", "photoMenu", "senderStories", "listSender"].contains(name) else { return false }
         guard let view = host ?? pins.view, let key = arguments.first?.asInt, let row = list?.item(for: key) as? any ChatFloatingAvatarRow, let peer = row.peer else { return true }
         let progress: (Signal<Never, NoError>) -> Void = { [weak view] signal in
@@ -131,7 +131,7 @@ final class ChatHistoryPhotos {
         }
         switch name {
         case "listSender":
-            view.handle("activateListSender", [.int(key), .bool(row.chatInteraction.presentation.isSelecting)])
+            view.dispatch("activateListSender", [.int(key), .bool(row.chatInteraction.presentation.isSelecting)])
         case "senderStories":
             if let id = row.message?.id { row.chatInteraction.openChatPeerStories(id, peer.id, progress) }
         case "openAuthor", "selectMessage":

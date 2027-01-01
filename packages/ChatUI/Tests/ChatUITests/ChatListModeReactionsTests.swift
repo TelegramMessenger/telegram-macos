@@ -81,7 +81,7 @@ extension ChatHistoryMediaModeTests {
             for item in items {
                 let id = try XCTUnwrap(item.message?.id.id), layout = try XCTUnwrap(item.reactionsLayout)
                 let expected = Set(layout.reactions.map { "reaction-" + ChatLoomDrawnReactions.id($0.value.value) })
-                let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key)), rowRect = try XCTUnwrap(list.drawnRowRect(key: key))
+                let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key)), rowRect = try XCTUnwrap(list.realizedRowRect(key: key))
                 var drawn = Set<String>()
                 row.forEachDescendant { el in
                     guard expected.contains(el.style.id), list.view.isRendered(el) else { return }

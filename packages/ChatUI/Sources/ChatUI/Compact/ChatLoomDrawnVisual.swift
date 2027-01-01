@@ -979,7 +979,7 @@ final class ChatLoomVisualStore: ChatLoomFallbackImages {
     private static var flights: [PhotoCacheKeyEntry: Flight] = [:]
 
     let scope = UUID().uuidString
-    weak var displayView: LoomView?
+    weak var displayView: (any LoomPageView)?
     private weak var owner: ChatLoomDrawnRows?
     var fallback: LoomImageSource?
     private var refresh: ((Set<Int>) -> Void)?

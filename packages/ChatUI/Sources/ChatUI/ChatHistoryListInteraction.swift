@@ -13,8 +13,6 @@ import TelegramCore
 import TelegramTheme
 
 extension ChatLoomHistoryList: LoomListHost {
-    @_implements(LoomListHost, root) var page: any LoomPageView { root }
-
     private var mouseUpEvent: PlatformInputEvent? {
         Platform.current.input.currentEvent.flatMap { $0.kind == .mouseUp ? $0 : nil }
     }
@@ -120,7 +118,7 @@ extension ChatLoomHistoryList: LoomListHost {
             }
             let hover = text.hover(selecting: selecting, rightToLeft: root.pageRightToLeft) { id in
                 if let offset = stripOffsets[id] { return offset }
-                let offset = drawnPressable(key: key, id: id).map { root.visualScrollOffset(of: $0).x } ?? 0
+                let offset = realizedRowPart(key: key, id: id).map { ((root as? LoomView)?.visualScrollOffset(of: $0) ?? $0.scrollOffset).x } ?? 0
                 stripOffsets[id] = offset
                 return offset
             }
@@ -142,8 +140,8 @@ extension ChatLoomHistoryList {
             if let self, self.isAttached { self.chainAttachedImages() }
             native?.historyRendered()
         }
-        let previous = root.onEmit
-        root.onEmit = { [weak self] name, arguments in
+        let previous = onEmit
+        onEmit = { [weak self] name, arguments in
             if let self, self.pins.photos.perform(name, arguments, in: self.root) { return }
             if name == "widgetNetworkNotice" {
                 guard let key = arguments.first?.asInt, let row = self?.drawnRowItem(for: key) as? ChatCompactWidgetMediaItem,
@@ -237,8 +235,6 @@ extension ChatLoomHistoryList {
 
     var drawnKeys: [Int] { order.filter { item(for: $0) is ChatHistoryMessageRow } }
 
-    var drawnRealizedKeys: Set<Int> { drawnRows.realizedKeys }
-
     func drawnKey(for item: HostedRowItem) -> Int? { keys[item.stableId] }
 
     func drawnRowItem(for key: Int) -> (any ChatHistoryMessageRow)? { item(for: key) as? ChatHistoryMessageRow }
@@ -262,21 +258,11 @@ extension ChatLoomHistoryList {
 
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget? {
         guard let hit = realizedRow(at: point), let element = realizedRowElement(key: hit.key, forMotion: true),
-              !root.isLifted(element) else { return nil }
+              (root as? LoomView)?.isLifted(element) != true else { return nil }
         return drawnTarget(key: hit.key, rect: hit.rect)
     }
 
-    func drawnRowRect(key: Int) -> CGRect? { realizedRowRect(key: key) }
-
-    func drawnTarget(key: Int) -> ChatLoomDrawnRowTarget? { drawnRowRect(key: key).flatMap { drawnTarget(key: key, rect: $0) } }
-
-    func drawnPressable(key: Int, id: String) -> Element? {
-        realizedRowPart(key: key, id: id)
-    }
-
-    func drawnPressable(key: Int, atRoot point: CGPoint) -> Element? {
-        realizedRowPress(key: key, at: point)
-    }
+    func drawnTarget(key: Int) -> ChatLoomDrawnRowTarget? { realizedRowRect(key: key).flatMap { drawnTarget(key: key, rect: $0) } }
 
     func drawnTarget(for item: HostedRowItem) -> ChatLoomDrawnRowTarget? { drawnKey(for: item).flatMap { drawnTarget(key: $0) } }
 
