@@ -105,7 +105,7 @@ final class WalletCardSession {
     static let documentName = "wallet.card"
     private static let libraries = LoomLibraries.standard
 
-    private(set) weak var view: LoomView?
+    private(set) weak var view: (any LoomPageView)?
     private let stickerImages = WalletCardStickerImages()
     private var details: (handler: String, arguments: [Value])?
     private var stickers: [WalletContext.CardSticker] = []
@@ -147,6 +147,7 @@ final class WalletCardSession {
         var context = LoomUIContext(theme: .light, localize: _NSLocalizedString)
         context.libraries = Self.libraries
         let child = LoomChildDocument(document: document, trust: .app, context: context, images: stickerImages, initialState: ["ready": .bool(false), "diamond": .bool(walletDrawsDiamond)], configure: { [weak self] view in
+            view.onEmit = { self?.handle($0, $1) }
             self?.attach(view)
         })
         child.followsAncestorOpacity = true
@@ -161,15 +162,12 @@ final class WalletCardSession {
         parent.childDocuments[Self.documentName] = child
     }
 
-    private func attach(_ view: LoomView) {
+    private func attach(_ view: any LoomPageView) {
         self.view = view
         view.backgroundToken = "clear"
         view.acceptsFocus = false
         view.passesThroughUnpainted = true
         view.setAccessibilityElement(false)
-        view.onEmit = { [weak self] name, arguments in
-            self?.handle(name, arguments)
-        }
         view.onWindowChange = { [weak self, weak view] change in
             guard let self, let view, self.view === view else { return }
             self.updateScale(in: view)
@@ -188,7 +186,7 @@ final class WalletCardSession {
         view.updateNow()
     }
 
-    private func updateScale(in view: LoomView) {
+    private func updateScale(in view: any LoomPageView) {
         view.set("scale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
     }
 
@@ -337,7 +335,7 @@ final class WalletCardSession {
         return view.convert(point, to: nil)
     }
 
-    func stickerPose(_ sticker: WalletContext.CardSticker, in target: LoomView) -> WalletStickerPose? {
+    func stickerPose(_ sticker: WalletContext.CardSticker, in target: LoomPlatformView) -> WalletStickerPose? {
         guard let view, view.frame.width > 0 else { return nil }
         let local = stickerCenter(sticker)
         let center = target.convert(local, from: view)
