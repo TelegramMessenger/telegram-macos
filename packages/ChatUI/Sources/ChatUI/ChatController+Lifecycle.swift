@@ -5,6 +5,7 @@ import HiddenChats
 enum ChatTask: Hashable {
     case addMembers, appearance, buttonCallback, comments, composerFocus, composerMessages, date, deleteChat, editedMedia, editedMessage, editedPhoto, failures, focus
     case joinRequests, jump, linkPreview, members, messagesToDelete, nextUnseen, peek, phoneNumber, reading, readingReactions, recording
+    case profileSearch, profilePollRefreshes
     case report, rewrite, selectRange, selectedMessages, selection, sidebarFocus, slowMode, suggestions, topic, unblock, walletAddress
     case pin(EngineMessage.Id), poll(EngineMessage.Id), transcription(EngineMessage.Id)
 }
@@ -19,7 +20,13 @@ extension ChatController {
             return
         }
         didCleanup = true
-        cancelAlwaysUseAIRequest()
+        if chatInteraction.isProfileTab {
+            let requests = profilePollRequests.values
+            profilePollRequests.removeAll()
+            requests.forEach { $0.dispose() }
+        } else {
+            cancelAlwaysUseAIRequest()
+        }
         chatInteraction.invalidateDeferredSendActions()
 
         visibleMessagesWork?.cancel()
@@ -28,7 +35,7 @@ extension ChatController {
         presentationUpdatesDisposable.dispose()
         contextQueryState?.1.dispose()
         self.urlPreviewQueryState?.1.dispose()
-        context.addRecentlyUsedPeer(peerId: chatInteraction.peerId)
+        if !chatInteraction.isProfileTab { context.addRecentlyUsedPeer(peerId: chatInteraction.peerId) }
         context.account.viewTracker.endMessageCounterContext(context: ObjectIdentifier(self).hashValue)
         chatInteraction.presentation.recordingState?.cancel()
         localVoiceTranscriptionRequests.values.forEach { $0.dispose() }

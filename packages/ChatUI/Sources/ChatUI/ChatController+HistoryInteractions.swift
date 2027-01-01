@@ -77,10 +77,6 @@ extension ChatController {
             }
         })
 
-        chatInteraction.messageProgress = { [weak self] id in
-            self?.genericView.loomHistoryList.list.messageProgress(id)
-        }
-
         installForwardingActions()
     }
 }

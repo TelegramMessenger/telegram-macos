@@ -58,6 +58,7 @@ struct ChatHistoryMachine {
         var hidesHistory = false
         var readsLiveEdge = false
         var scrollsToUnread = false
+        var isProfile = false
     }
 
     struct Place {
@@ -139,7 +140,8 @@ struct ChatHistoryMachine {
     }
 
     var isWaitingForFrame: Bool {
-        guard isDirty, awaited.isEmpty, let shown = answer?.input, let request else { return false }
+        guard isDirty, awaited.isEmpty, let request else { return false }
+        guard let shown = answer?.input else { return rules.isProfile && !inputs.search.query.isEmpty }
         return shown.chatLocation == request.chatLocation && shown.tag == request.tag
     }
 
@@ -151,13 +153,13 @@ struct ChatHistoryMachine {
     }
 
     mutating func frame(timeDifference: Double) -> ChatHistoryFrame? {
-        guard isWaitingForFrame, let answer else { return nil }
+        guard isWaitingForFrame, let request else { return nil }
         let change = self.change?.value ?? ChatHistoryChange()
         self.change = nil
         isDirty = false
         let readIndex: EngineMessage.Index?
         if case let .at(index) = unread { readIndex = index } else { readIndex = nil }
-        return ChatHistoryFrame(answer: answer, change: change, readIndex: readIndex, heldBack: heldBack, inputs: inputs, overlay: overlay,
+        return ChatHistoryFrame(answer: answer ?? ChatHistoryAnswer(input: request), change: change, readIndex: readIndex, heldBack: heldBack, inputs: inputs, overlay: overlay,
                                 timeDifference: timeDifference, answerRevision: answerRevision, inputsRevision: inputsRevision)
     }
 
@@ -181,6 +183,10 @@ struct ChatHistoryMachine {
     mutating func handle(_ event: Event) -> [Effect] {
         switch event {
         case let .show(content, chatLocation, tag):
+            if rules.isProfile, content.isAtUpperBound, request?.chatLocation == chatLocation, request?.tag == tag {
+                guard request?.content != content else { return [] }
+                answer = nil
+            }
             landing = nil
             return show(content, chatLocation, tag)
         case let .answered(answer, place):
@@ -246,11 +252,14 @@ struct ChatHistoryMachine {
     }
 
     private mutating func answered(_ next: ChatHistoryAnswer, _ place: Place) -> [Effect] {
+        if rules.isProfile {
+            guard let window = next.window, !window.isLoading || !window.messages.isEmpty else { return [] }
+        }
         let isNew = next.serial != seen
         seen = next.serial
-        if next.fillsHole, !rules.isCustom { return isNew ? refill(place) : [] }
+        if next.fillsHole, !rules.isCustom, !rules.isProfile { return isNew ? refill(place) : [] }
         guard let request else { return [] }
-        if unloads(place, next.window) { return reload(around: place) }
+        if !rules.isProfile, unloads(place, next.window) { return reload(around: place) }
         answer = next
         answer?.input = request
         answerRevision += 1
