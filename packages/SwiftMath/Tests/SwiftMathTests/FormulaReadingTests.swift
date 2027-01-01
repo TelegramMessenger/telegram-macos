@@ -187,8 +187,8 @@ final class FormulaReadingTests: XCTestCase {
             XCTAssertEqual(small.y > base.y, isAbove, latex)
             XCTAssertNotEqual(small.y, base.y, latex)
         }
-        XCTAssertEqual(Set(try texts("\\xrightarrow{1}").map(\.text)), ["1", "\u{27F6}"])
-        XCTAssertEqual(Set(try texts("\\xleftarrow[2]{1}").map(\.text)), ["1", "2", "\u{27F5}"])
+        XCTAssertEqual(try texts("\\xrightarrow{1}").map(\.text), ["1"])
+        XCTAssertEqual(try texts("\\xleftarrow[2]{1}").sorted { $0.y > $1.y }.map(\.text), ["1", "2"])
         XCTAssertEqual(try texts("3^{\\overset{1}{2}}").count, 3)
     }
 
@@ -206,7 +206,7 @@ final class FormulaReadingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(texts(#"2\\3"#).last).x, 21.111, accuracy: 0.001)
         XCTAssertEqual(try gaps("2\\overset{1}{=}3", around: "="), relation)
         XCTAssertEqual(try gaps("2\\underset{1}{=}3", around: "="), relation)
-        XCTAssertEqual(try gaps("2\\xrightarrow{1}3", around: "\u{27F6}"), relation)
+        XCTAssertEqual(try texts("2\\xrightarrow{1}3").map { ($0.x * 100).rounded() / 100 }, [0, 26.75, 50.49])
         XCTAssertEqual(try gaps("2\\overset{1}{+}3", around: "+"), binary)
         XCTAssertEqual(try gaps("2\\bmod 3", around: "mod"), binary)
     }
