@@ -80,7 +80,7 @@ private final class StickerToMp4Context {
                 self.finish(path: nil)
                 return
             }
-            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_convert_file_\(path)"), size: NSMakeSize(640, 640)), type: type)
+            let animation = LottieAnimation(compressed: data, key: .init(key: .bundle("_convert_file_\(path)"), size: NSMakeSize(640, 640), backingScale: 1), type: type)
             self.process(animation, background: background)
         }, error: { [weak self] _ in
             self?.finish(path: nil)
@@ -126,7 +126,7 @@ private final class StickerToMp4Context {
         let count = Int((Double(start.duration.ticks) * Double(fps) / Double(start.duration.timescale)).rounded(.up))
         var previousFrame: RenderedFrame? = firstFrame
         let cancelled = self.cancelled
-        let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: count, fps: Int(fps), bitRate: 1_500_000, keyFrameInterval: 3, maximumBytes: avatarVideoMaximumBytes, isCancelled: { cancelled.with { $0 } }, prepare: { range in
+        let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: count, fps: Int(fps), bitRate: 1_500_000, keyFrameInterval: 30, maximumBytes: avatarVideoMaximumBytes, batchSize: 1, isCancelled: { cancelled.with { $0 } }, prepare: { range in
             if range.lowerBound == 0 {
                 (sequence, previousFrame) = (start, firstFrame)
             }
