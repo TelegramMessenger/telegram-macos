@@ -1,6 +1,6 @@
 import Foundation
 #if !canImport(Darwin)
-import LoomCore
+import LoomApp
 #endif
 
 public struct DetectedLink: Equatable {

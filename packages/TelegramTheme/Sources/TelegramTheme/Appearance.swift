@@ -26,7 +26,7 @@ public func generateLiveStreamBadge(fontSize: CGFloat = .small, outerColor: Plat
     palette.colors["badgeRim"] = outerColor?.cgColor
     return ThemeInk.badge.image(state: ["kind": .string("live"), "fontSize": .double(fontSize), "rim": .bool(outerColor != nil),
                                         "monochrome": .bool(colors.parent.isMonochrome)],
-                                theme: palette, scale: System.backingScale, space: deviceColorSpace)
+                                theme: palette, scale: System.backingScale)!
 }
 
 private func generateGradientBubble(_ colors: [PlatformColor]) -> LoomPixelImage {
@@ -111,7 +111,7 @@ private func textBadge(_ label: String, kind: String, foreground: PlatformColor,
     var palette = LoomTheme.light
     palette.colors["badgeInk"] = foreground.cgColor
     palette.colors["badgeFill"] = background.cgColor
-    return ThemeInk.badge.image(state: ["kind": .string(kind), "label": .string(label)], theme: palette, scale: System.backingScale, space: deviceColorSpace)
+    return ThemeInk.badge.image(state: ["kind": .string(kind), "label": .string(label)], theme: palette, scale: System.backingScale)!
 }
 
 public func generateTextIcon_NewBadge(bgColor: PlatformColor, textColor: PlatformColor) -> LoomPixelImage {

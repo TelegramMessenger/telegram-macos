@@ -39,7 +39,7 @@ public func makeTopicIcon(_ title: String, _ color: Int32) -> Signal<ImageDataTr
     topicIcon(scale: System.backingScale) { arguments in
         let size = arguments.boundingSize, side = min(size.width, size.height)
         let state: [String: Value] = ["title": .string(title), "color": .int(Int(UInt32(bitPattern: color))), "side": .double(side)]
-        let image = TelegramThemeInk.topicIcon.renderIfPossible(state: state, theme: .light) { $0.renderedImage(scale: System.backingScale, colorSpace: deviceColorSpace) }
+        let image = TelegramThemeInk.topicIcon.image(state: state, theme: .light, scale: System.backingScale)
         return (size, CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side), image)
     }
 }

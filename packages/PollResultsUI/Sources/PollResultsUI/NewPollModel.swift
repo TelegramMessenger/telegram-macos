@@ -1,7 +1,7 @@
 import Foundation
 import TelegramCore
 import InputView
-import LoomCore
+import LoomApp
 import Strings
 import PollDraftRules
 
