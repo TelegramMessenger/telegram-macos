@@ -48,6 +48,18 @@ fn chromium_editable_text_keeps_adjacent_spaces() {
 }
 
 #[test]
+fn preserve_wrap_keeps_spaces_and_line_breaks_in_either_order() {
+    for value in ["preserve wrap", "wrap preserve", "nowrap preserve"] {
+        let data = format!("<span style='white-space:{value}'>Gate  A\nRow  2</span>");
+        for sanitized in [false, true] {
+            assert_eq!(html::read(data.as_bytes(), sanitized, |_| false).unwrap().text, b"Gate  A\nRow  2");
+        }
+    }
+    let bad = b"<span style='white-space:preserve wrap nowrap'>A  B</span>";
+    assert_eq!(html::read(bad, true, |_| false).unwrap().text, b"A B");
+}
+
+#[test]
 fn pre_line_collapses_spaces_but_keeps_line_breaks() {
     let data = b"<span style='white-space:pre-line'>Room  \t1  \r\n  Floor   2&#10;&NewLine;Desk <b>A   B</b></span>";
     for sanitized in [false, true] {

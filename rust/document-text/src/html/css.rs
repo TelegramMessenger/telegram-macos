@@ -22,6 +22,7 @@ enum Property {
     Slant,
     Decoration,
     Space,
+    SpaceCollapse,
     ListMarker,
     ListStyle,
 }
@@ -201,7 +202,8 @@ fn property(name: &[u8]) -> Option<Property> {
         b"text-decoration" | b"text-decoration-line" => Property::Decoration,
         b"list-style-type" => Property::ListMarker,
         b"list-style" => Property::ListStyle,
-        b"white-space" | b"white-space-collapse" => Property::Space,
+        b"white-space" => Property::Space,
+        b"white-space-collapse" => Property::SpaceCollapse,
         _ => return None,
     })
 }
@@ -240,13 +242,16 @@ fn slant(word: &[u8]) -> Option<bool> {
     }
 }
 
-fn space(values: &[u8]) -> Option<Option<bool>> {
+fn space(values: &[u8], shorthand: bool) -> Option<Option<bool>> {
     let mut words = words(values);
     let first = words.next()?;
-    let second = words.next();
-    if second.is_some() {
-        let keeps = first == b"preserve" && second == Some(b"nowrap") && words.next().is_none();
-        return keeps.then_some(Some(true));
+    if let Some(second) = words.next() {
+        let keeps = match (first, second) {
+            (b"preserve", b"nowrap") => true,
+            (b"preserve", b"wrap") | (b"wrap" | b"nowrap", b"preserve") => shorthand,
+            _ => false,
+        };
+        return (keeps && words.next().is_none()).then_some(Some(true));
     }
     match first {
         b"inherit" | b"unset" => Some(None),
@@ -281,8 +286,8 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
                 }
             }
         }
-        Property::Space => {
-            if let Some(space) = space(values) {
+        Property::Space | Property::SpaceCollapse => {
+            if let Some(space) = space(values, matches!(property, Property::Space)) {
                 look.set(PREFORMATTED, space);
                 look.set(PRE_LINE, space.map(|_| matches!(only(values), Some(b"pre-line" | b"preserve-breaks"))));
             }
