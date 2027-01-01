@@ -121,29 +121,9 @@ fn without_blocks(text: &str, marks: &[Mark]) -> Draft {
     Draft { text: text.to_owned(), marks: kept, selection: length..length }
 }
 
-pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
-    if marks.iter().all(|mark| mark.kind != Kind::Pre) {
-        return without_blocks(text, marks);
-    }
-    let source: Vec<_> = text.encode_utf16().collect();
-    let mut marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
+fn add_fences(source: &[u16], blocks: &[Mark], languages: &[&str]) -> Edits {
     let mut edits = Edits::default();
-    let first = marks.partition_point(|m| m.kind < Kind::Pre);
-    let past = marks.partition_point(|m| m.kind <= Kind::Pre);
-    let blocks = &marks[first..past];
-    let mut fenced = Vec::new();
-    for (index, &block) in blocks.iter().enumerate() {
-        // Two touching fences have no textual boundary; preserve both native
-        // code attributes rather than making an ambiguous run of backticks.
-        if index > 0 && blocks[index - 1].end == block.start
-            || blocks.get(index + 1).is_some_and(|next| block.end == next.start)
-            || block.start > 0 && source[block.start as usize - 1] == 96
-            || source.get(block.end as usize) == Some(&96)
-            || !can_name_a_language(languages.get(block.payload).copied().unwrap_or_default())
-        {
-            continue;
-        }
-        fenced.push(block);
+    for &block in blocks {
         let start = block.start as usize;
         let end = block.end as usize;
         let code = &source[start..end];
@@ -161,9 +141,55 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         }
         let ticks = std::iter::repeat_n(96, width);
         let opening = ticks.clone().chain(language.encode_utf16()).chain(newline.then_some(10));
-        edits.push(&source, start..start, opening, Some(block));
-        edits.push(&source, end..end, ticks, Some(block));
+        edits.push(source, start..start, opening, Some(block));
+        edits.push(source, end..end, ticks, Some(block));
     }
+    edits
+}
+
+pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
+    if marks.iter().all(|mark| mark.kind != Kind::Pre) {
+        return without_blocks(text, marks);
+    }
+    let source: Vec<_> = text.encode_utf16().collect();
+    let mut marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
+    let first = marks.partition_point(|m| m.kind < Kind::Pre);
+    let past = marks.partition_point(|m| m.kind <= Kind::Pre);
+    let blocks = &marks[first..past];
+    let mut fenced = Vec::new();
+    for (index, &block) in blocks.iter().enumerate() {
+        // Two touching fences have no textual boundary; preserve both native
+        // code attributes rather than making an ambiguous run of backticks.
+        if index > 0 && blocks[index - 1].end == block.start
+            || blocks.get(index + 1).is_some_and(|next| block.end == next.start)
+            || block.start > 0 && source[block.start as usize - 1] == 96
+            || source.get(block.end as usize) == Some(&96)
+            || !can_name_a_language(languages.get(block.payload).copied().unwrap_or_default())
+        {
+            continue;
+        }
+        fenced.push(block);
+    }
+    let edits = loop {
+        let edits = add_fences(&source, &fenced, languages);
+        if !source.contains(&96) {
+            break edits;
+        }
+        let mut units = edits.units.clone();
+        units.extend_from_slice(&source[edits.changes.last().map_or(0, |e| e.end as usize)..]);
+        if units.len() > marks::LIMIT {
+            break edits;
+        }
+        let found: Vec<_> = marks::scan(&units).filter(|m| m.kind == Kind::Pre).map(|m| m.full).collect();
+        let mut pairs = edits.changes.chunks_exact(2);
+        let count = fenced.len();
+        fenced.retain(|_| {
+            pairs.next().is_some_and(|pair| found.contains(&(pair[0].before as usize..pair[1].after as usize)))
+        });
+        if fenced.len() == count {
+            break edits;
+        }
+    };
     marks.retain(|mark| mark.kind != Kind::Pre || fenced.binary_search_by_key(&mark.start, |block| block.start).is_err());
     edits.finish(&source, marks, true)
 }
