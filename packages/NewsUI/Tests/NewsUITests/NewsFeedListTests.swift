@@ -98,13 +98,8 @@ final class NewsFeedListTests: XCTestCase {
         XCTAssertEqual(third.map(NewsFeedRows.scope(of:)), [2, 2])
         XCTAssertEqual(keys(forYou), first)
         XCTAssertEqual(keys(forYou, ["two", "one"]), [first[1], first[0]])
-        let refreshed = try XCTUnwrap(forYou.refresh(keys: [first[0]]))
-        guard case let .record(record) = refreshed[1] else { return XCTFail("Expected the refreshed row") }
-        XCTAssertEqual(record["key"]?.asInt, first[0])
-        XCTAssertEqual(record["rev"]?.asInt, 1)
         XCTAssertEqual(keys(forYou, ["two"]), [first[1]])
         XCTAssertNil(forYou.row(forKey: first[0]))
-        XCTAssertNil(forYou.refresh(keys: [first[0]]))
         XCTAssertGreaterThan(try XCTUnwrap(keys(forYou, ["one", "two"]).first), first[1])
         XCTAssertEqual(NewsFeedRows.elementId(second[0]), "news_row_\(second[0])")
     }

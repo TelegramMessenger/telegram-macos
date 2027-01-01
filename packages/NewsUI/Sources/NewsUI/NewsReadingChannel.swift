@@ -52,7 +52,7 @@ final class NewsReadingChannel {
 
     private static func parsed(_ reading: Value) -> NewsReading? {
         guard case let .record(record) = reading, let identity = record["identity"]?.asString else { return nil }
-        return NewsReading(identity: identity, fraction: record["fraction"]?.asDouble ?? 0, page: record["page"]?.asInt, jumps: record["jump"]?.isTruthy == true, snaps: record["snap"]?.isTruthy == true)
+        return NewsReading(identity: identity, fraction: record["fraction"]?.asDouble ?? 0, jumps: record["jump"]?.isTruthy == true, snaps: record["snap"]?.isTruthy == true)
     }
 
     func observeReading(in view: (any LoomPageView)?, update: @escaping (Value) -> Void) -> () -> Void {

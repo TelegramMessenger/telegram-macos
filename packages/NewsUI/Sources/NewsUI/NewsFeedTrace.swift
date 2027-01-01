@@ -7,17 +7,6 @@ public enum NewsTraceMonitor {
         NewsFeedTrace.log("trace started at launch")
         #endif
     }
-
-    @discardableResult
-    public static func log(_ message: @autoclosure () -> String) -> Bool {
-        #if DEBUG
-        guard NewsFeedTrace.enabled else { return false }
-        NewsFeedTrace.log(message())
-        return true
-        #else
-        return false
-        #endif
-    }
 }
 
 enum NewsFeedTrace {

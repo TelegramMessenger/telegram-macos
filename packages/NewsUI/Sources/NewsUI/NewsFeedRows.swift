@@ -105,7 +105,6 @@ final class NewsFeedRows {
     private var heightChanged = false
     private var menuShown = false
     private var menuClosedAt: CFTimeInterval = 0
-    private var refreshes = 0
     private var releaseAt: Double?
     private var stopFollowing: (() -> Void)?
     private var followedOffset: CGFloat = 0
@@ -337,21 +336,6 @@ final class NewsFeedRows {
         }
         lock.unlock()
         jobs.forEach { buildPayloadOnMain($0.post, width: $0.width, reason: reason) }
-    }
-
-    func refresh(keys refreshed: [Int]) -> [Value]? {
-        lock.lock()
-        var changed = false
-        for key in refreshed {
-            guard let index = publishedIndex[key], index < published.count, case var .record(fields) = published[index] else { continue }
-            refreshes += 1
-            fields["rev"] = .int(refreshes)
-            published[index] = .record(fields)
-            changed = true
-        }
-        let result = changed ? published : nil
-        lock.unlock()
-        return result
     }
 
     func drop(_ stableIds: [AnyHashable]) -> [Value]? {
@@ -686,7 +670,7 @@ final class NewsFeedRows {
         return .record(["key": .int(key), "linkTarget": .string(target), "linkValue": .string(info.0),
                         "copyTitle": .string(info.1), "protected": .bool(item.post.isCopyProtected)])
     }
-    func closeReveal(animated: Bool = true) { view?.closeReveal(animated: animated) }
+    func closeReveal() { view?.closeReveal(animated: true) }
 
     func swipe(_ key: Int, _ action: String) {
         guard let item = postItem(key) else { return }

@@ -93,7 +93,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         }
         guard NewsFeedTrace.section("prewarm.reader", { prepareReader(paneWidth: paneSize.width) }) else { return }
         reader?.setShown(false)
-        setHasReader(true)
+        showReaderColumn()
         NewsIdlePasses.run("news.readerView", [{ [weak self] in
             guard let self, let readerScreen = self.readerScreen, let reader = self.reader, !readerScreen.isLoaded() else { return }
             NewsFeedTrace.section("prewarmReaderView") {
@@ -110,12 +110,12 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     }
 
     public func showReader(paneWidth: CGFloat) {
-        if readerScreen != nil || prepareReader(paneWidth: paneWidth) { setHasReader(true) }
+        if readerScreen != nil || prepareReader(paneWidth: paneWidth) { showReaderColumn() }
     }
 
-    private func setHasReader(_ hasReader: Bool) {
-        model.setHasReader(hasReader)
-        model.lists.forEach { $0.feed.headersOnly = hasReader }
+    private func showReaderColumn() {
+        model.setHasReader(true)
+        model.lists.forEach { $0.feed.headersOnly = true }
     }
 
     func pickTab(_ index: Int) -> Bool {
@@ -243,7 +243,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         guard readerScreen == nil, model.arguments != nil, let pane = readerPane?(),
               NewsFeedTrace.section("reader.expected", { prepareReader(paneWidth: pane.width) }) else { return }
         reader?.setShown(false)
-        setHasReader(true)
+        showReaderColumn()
     }
 
     private func ensureHome() {

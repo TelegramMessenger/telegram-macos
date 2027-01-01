@@ -160,7 +160,6 @@ final class NewsFeedList {
     }
 
     private var isParked: Bool { isDormant && view?.window == nil }
-    var publishedRecords: [Value] { keys.asList ?? [] }
     var view: (any LoomPageView)? { surface.view }
     var feedScroll: (any LoomScrollMetrics)? { view?.scrollView(scrollId) }
     var allItems: [NewsRow] { layout.items }

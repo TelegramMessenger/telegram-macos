@@ -127,10 +127,10 @@ final class NewsFeedModel {
     func list(_ tab: NewsTab) -> NewsFeedPage { tab == .recommended ? forYouList : addedList }
     func tableView(_ tab: NewsTab) -> NewsFeedList { list(tab).feed }
     func isAtTop(_ tableView: NewsFeedList) -> Bool { tableView.documentOffset.y <= -tableView.contentInsets.top }
-    func visibleViewport(of table: NewsFeedList, clampingHeight: Bool = false) -> CGRect {
+    func visibleViewport(of table: NewsFeedList) -> CGRect {
         let topInset = table.contentInsets.top
         let height = table.frame.height - topInset
-        return CGRect(x: 0, y: table.documentOffset.y + topInset, width: table.frame.width, height: clampingHeight ? max(0, height) : height)
+        return CGRect(x: 0, y: table.documentOffset.y + topInset, width: table.frame.width, height: height)
     }
 
     func isActiveSurface(_ scope: Int) -> Bool {
@@ -387,9 +387,9 @@ final class NewsFeedModel {
         updateState { $0.addedReposition += 1 }
     }
 
-    func checkEdges(force: Bool) {
-        checkEdges(.recommended, force: force)
-        checkEdges(.added, force: force)
+    func checkEdges() {
+        checkEdges(.recommended, force: true)
+        checkEdges(.added, force: true)
     }
 
     func checkEdges(_ tab: NewsTab, force: Bool) {
@@ -739,7 +739,7 @@ final class NewsFeedModel {
         refreshForYouOnOpen()
         updateHistoryPreload()
         trackAddedReading()
-        checkEdges(force: true)
+        checkEdges()
     }
 
     func willDisappear() {
@@ -777,6 +777,6 @@ final class NewsFeedModel {
     func searchDidClose() {
         refreshForYouOnOpen(returning: true)
         trackAddedReading()
-        checkEdges(force: true)
+        checkEdges()
     }
 }

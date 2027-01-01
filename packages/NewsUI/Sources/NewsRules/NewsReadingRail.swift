@@ -3,14 +3,12 @@ import Foundation
 package struct NewsReading {
     package let identity: String
     package let fraction: Double
-    package let page: Int?
     package let jumps: Bool
     package let snaps: Bool
 
-    package init(identity: String, fraction: Double, page: Int?, jumps: Bool, snaps: Bool) {
+    package init(identity: String, fraction: Double, jumps: Bool, snaps: Bool) {
         self.identity = identity
         self.fraction = fraction
-        self.page = page
         self.jumps = jumps
         self.snaps = snaps
     }

@@ -3,7 +3,7 @@ import XCTest
 
 final class NewsReadingRailTests: XCTestCase {
     private func reading(_ identity: String, _ fraction: Double = 0, jumps: Bool = false, snaps: Bool = false) -> NewsReading {
-        NewsReading(identity: identity, fraction: fraction, page: nil, jumps: jumps, snaps: snaps)
+        NewsReading(identity: identity, fraction: fraction, jumps: jumps, snaps: snaps)
     }
 
     func testAnUnplacedListWaitsForNoTab() {

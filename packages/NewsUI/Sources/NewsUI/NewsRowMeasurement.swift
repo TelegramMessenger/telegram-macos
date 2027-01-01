@@ -18,8 +18,6 @@ enum NewsRowMeasurement {
 
     static let feedbackHeight = height(feedback.make(.string("feedback"), .bool(false)))
     static let slimFeedbackHeight = height(feedback.make(.string("feedback"), .bool(true)))
-    static let channelHeight = height(.record(["kind": .string("channel")]))
-    static let channelHeaderHeight = height(.record(["kind": .string("channelHeader")]))
 
     private static let geometry = LoomScreenSource.bundledPlan(id: "news.row.measurement", bundle: .module, input: "metrics")
 
@@ -53,8 +51,8 @@ enum NewsRowMeasurement {
         plan(chips.make(.string("interests"), number(header), .list(widths.map { number($0) }), number(width), LoomSkinHost.chatTokens))
     }
 
-    static func wrappedHeight(kind: String, header: CGFloat = 0, widths: [CGFloat], width: CGFloat) -> CGFloat {
-        height(chips.make(.string(kind), number(header), .list(widths.map { number($0) }), number(width), .null))
+    static func wrappedHeight(kind: String, widths: [CGFloat], width: CGFloat) -> CGFloat {
+        height(chips.make(.string(kind), .double(0), .list(widths.map { number($0) }), number(width), .null))
     }
 
     private static func number(_ value: CGFloat?) -> Value { value.map { .double(Double($0)) } ?? .null }
