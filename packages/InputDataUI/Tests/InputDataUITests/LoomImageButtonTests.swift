@@ -22,6 +22,7 @@ final class LoomImageButtonTests: XCTestCase {
             view.updateNow()
             XCTAssertEqual(try XCTUnwrap(view.element(id: "button")).children.map(view.rect), [CGRect(x: 8, y: 8, width: 24, height: 24)])
         }
+        System.updateScaleFactor(2)
         let images = TelegramLoomImages.resolver(theme, host: .init())
         XCTAssert(images("icon.stickersAddedFeatured") === theme.icons[.stickersAddedFeatured])
         XCTAssert(images("icon.chatListMuted") === theme.icons[.dialogMuteImage])
