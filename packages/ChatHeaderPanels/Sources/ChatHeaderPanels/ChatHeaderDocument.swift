@@ -23,6 +23,7 @@ public final class ChatHeaderDocumentView {
     private var lastClusterActions: (Value, LoomRecord)?
     private var stripMetrics: Value = LoomSkinHost.chatMetrics(for: "chat.screen")
     private var showsStatusDots = false
+    private weak var chatInteraction: ChatInteraction?
     private let customTitle: Bool
     private weak var backgroundPresentation: TelegramPresentationTheme?
     private var barBackground: Value = .null
@@ -38,36 +39,9 @@ public final class ChatHeaderDocumentView {
     init(_ chatInteraction: ChatInteraction, scene: ChatHeaderScene) {
         self.scene = scene
         view = scene.view
+        self.chatInteraction = chatInteraction
         customTitle = chatInteraction.mode.customChatContents != nil
         scene.sources.document = self
-        let forward = view.onEmit
-        view.onEmit = { [weak self, weak chatInteraction] name, arguments in
-            if name == "headerResult", case let .record(record)? = arguments.first {
-                self?.result = record
-            } else if let action = LoomChatHeaderAction(rawValue: name), let namespace = arguments.first?.asString {
-                self?.perform(action, namespace: namespace, arguments: Array(arguments.dropFirst()))
-            } else if name == "restartTopic" {
-                chatInteraction?.restartTopic()
-            } else if name == "dismiss" {
-                chatInteraction?.dismissPeerStatusOptions()
-            } else if name == "selection", let chatInteraction, let kind = arguments.first?.asString {
-                switch kind {
-                case "sendNow": chatInteraction.sendScheduledNow()
-                case "delete": chatInteraction.deleteSelectedMessages()
-                case "forward": chatInteraction.forwardSelectedMessages()
-                case "cancel": chatInteraction.update { $0.withoutSelectionState() }
-                case "restriction":
-                    if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
-                default: break
-                }
-            } else if name == "panelGlass" {
-                self?.pressGlass(arguments)
-            } else if name == "trackHeaderPress" {
-                self?.trackPress(arguments)
-            } else {
-                forward?(name, arguments)
-            }
-        }
         let windowChanged = view.onWindowChange
         view.onWindowChange = { [weak self] change in
             windowChanged?(change)
@@ -332,6 +306,35 @@ public final class ChatHeaderDocumentView {
         let end = endTrackedPress
         endTrackedPress = nil
         if notify { end?() }
+    }
+
+    func receive(_ name: String, _ arguments: [Value]) -> Bool {
+        if name == "headerResult", case let .record(record)? = arguments.first {
+            result = record
+        } else if let action = LoomChatHeaderAction(rawValue: name), let namespace = arguments.first?.asString {
+            perform(action, namespace: namespace, arguments: Array(arguments.dropFirst()))
+        } else if name == "restartTopic" {
+            chatInteraction?.restartTopic()
+        } else if name == "dismiss" {
+            chatInteraction?.dismissPeerStatusOptions()
+        } else if name == "selection", let chatInteraction, let kind = arguments.first?.asString {
+            switch kind {
+            case "sendNow": chatInteraction.sendScheduledNow()
+            case "delete": chatInteraction.deleteSelectedMessages()
+            case "forward": chatInteraction.forwardSelectedMessages()
+            case "cancel": chatInteraction.update { $0.withoutSelectionState() }
+            case "restriction":
+                if let text = arguments.dropFirst().first?.asString, !text.isEmpty { chatInteraction.showRestrictionToast(text) }
+            default: break
+            }
+        } else if name == "panelGlass" {
+            pressGlass(arguments)
+        } else if name == "trackHeaderPress" {
+            trackPress(arguments)
+        } else {
+            return false
+        }
+        return true
     }
 
     deinit {

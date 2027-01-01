@@ -252,7 +252,8 @@ public final class ChatInputDocumentHost {
         view = scene.view
         composerFrame = frame
         scene.sources.field = fieldControl
-        let updated = view.onUpdate, pressed = view.externalGlassPress, forward = view.onEmit
+        scene.sources.host = self
+        let updated = view.onUpdate, pressed = view.externalGlassPress
         view.onUpdate = { [weak self] metrics in
             updated?(metrics)
             self?.notifyRenderedParts()
@@ -261,26 +262,28 @@ public final class ChatInputDocumentHost {
             self?.pressGlass(from: element, transform: transform, motion: motion) == true || pressed?(element, transform, motion) == true
         }
         if stripMetrics != .record(LoomRecord()) { planningRuntime.set("stripMetrics", stripMetrics) }
-        view.onEmit = { [weak self] name, args in
-            if name == "composerResult" {
-                ChatInputRootPlanner.shared.receive(name, args)
-            } else if name == "boost" {
-                if let count = args.first?.asInt.flatMap(Int32.init(exactly:)) { self?.onBoost?(count) }
-            } else if name.hasPrefix("part"), let key = args.first?.asString {
-                self?.registered.first { $0.key == key }?.onEvent?(name, args)
-            } else if name == "effectMenu", let key = args.first?.asString {
-                self?.onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
-            } else if name == "effectEnded" {
-                self?.onEffectEnd?()
-            } else if name == "composerStaged" {
-                self?.place(motion: args.first == .bool(true) ? Value.null : nil)
-            } else {
-                forward?(name, args)
-            }
-        }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.skinChanged()
         }
+    }
+
+    func receive(_ name: String, _ args: [Value]) -> Bool {
+        if name == "composerResult" {
+            ChatInputRootPlanner.shared.receive(name, args)
+        } else if name == "boost" {
+            if let count = args.first?.asInt.flatMap(Int32.init(exactly:)) { onBoost?(count) }
+        } else if name.hasPrefix("part"), let key = args.first?.asString {
+            registered.first { $0.key == key }?.onEvent?(name, args)
+        } else if name == "effectMenu", let key = args.first?.asString {
+            onEffectMenu?(key, args.dropFirst().first?.isTruthy == true)
+        } else if name == "effectEnded" {
+            onEffectEnd?()
+        } else if name == "composerStaged" {
+            place(motion: args.first == .bool(true) ? Value.null : nil)
+        } else {
+            return false
+        }
+        return true
     }
 
     deinit { if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) } }

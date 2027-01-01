@@ -107,6 +107,7 @@ final class ChatScreenLoomTests: XCTestCase {
         func place(_ duration: Double = 0) throws {
             _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
         }
+        root.onEmit = { [weak layout] in _ = layout?.receive($0, $1) }
         func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomView(document: document, frame: .zero))
         _ = layout.request("topics", [.record(["layout": "vertical"])])

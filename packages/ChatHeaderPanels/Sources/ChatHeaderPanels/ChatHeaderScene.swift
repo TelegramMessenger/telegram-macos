@@ -32,6 +32,7 @@ public final class ChatHeaderSceneSources: LoomRoutedImages {
 
     public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { document?.media(element) }
     public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { document?.hostedLayer(element) }
+    public func perform(_ name: String, _ arguments: [Value]) -> Bool { document?.receive(name, arguments) == true }
 
     private func panel(_ name: String) -> (source: LoomImageSource, name: String)? {
         guard let routed = ChatHeaderDocumentLayout.route(name), let document, document.routesImages(routed.key),

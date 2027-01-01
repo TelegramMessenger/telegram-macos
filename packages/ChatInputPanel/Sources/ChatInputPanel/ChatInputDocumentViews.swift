@@ -19,11 +19,13 @@ public final class ChatComposerSceneSources: LoomRoutedImages {
     private static let prefix = "composer|"
     var images: [LoomImageSource] = []
     var field: LoomNativeControl?
+    weak var host: ChatInputDocumentHost?
     let scene: LoomImageSource
 
     public init(scene: LoomImageSource) { self.scene = scene }
 
     public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { element.image == "composer:field" ? field : nil }
+    public func perform(_ name: String, _ arguments: [Value]) -> Bool { host?.receive(name, arguments) == true }
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         let routed = name.hasPrefix(Self.prefix), local = routed ? String(name.dropFirst(Self.prefix.count)) : name
