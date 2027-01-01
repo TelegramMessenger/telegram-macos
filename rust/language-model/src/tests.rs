@@ -134,6 +134,64 @@ fn fullwidth_periods_keep_the_same_unspaced_and_lowercase_exceptions() {
     }
 }
 
+fn hides_a_language(text: &str, target: &str) -> bool {
+    let sure = |text: &str| {
+        let mut out = [(0, 0.0); 2];
+        let count = hypotheses_into(Sample::Simple(&text.to_lowercase()), &mut out);
+        out[..count].iter().filter(|(index, _)| LANGUAGES[*index] != target).map(|(_, value)| value).sum::<f64>() >= 0.9
+    };
+    !sure(text) && !sentences(text).into_iter().any(|range| sure(&text[range]))
+}
+
+fn check_sentences(rows: &[&[&str]]) {
+    for &expected in rows {
+        let text = expected.concat();
+        let parts = sentences(&text).into_iter().map(|range| &text[range]).collect::<Vec<_>>();
+        assert_eq!(parts, expected, "{text}");
+    }
+}
+
+#[test]
+fn closing_quotes_and_brackets_stay_with_their_sentence() {
+    assert!(!hides_a_language("„Wir treffen uns morgen am Bahnhof.“ Давайте встретимся там утром.", "ru"));
+    check_sentences(&[
+        &["„Wir treffen uns morgen.“ ", "Давайте встретимся."],
+        &["»Wir treffen uns morgen.« ", "Давайте встретимся."],
+        &["‚Wir kommen!‘ ", "Давайте встретимся."],
+        &["‹Nous arrivons demain.› ", "Давайте встретимся."],
+        &["›Wir kommen?‹ ", "Давайте встретимся."],
+        &["他说：《我们明天见。》", "Давайте встретимся."],
+        &["【明天见！】", "〈明天见？〉", "〔明天见。〕", "〖明天见。〗", "［明天见。］", "再见"],
+        &["He left. ", "“Давайте встретимся.” ", "«Bonjour.» ", "„Hallo.“"],
+    ]);
+}
+
+#[test]
+fn double_exclamation_and_question_marks_end_a_sentence() {
+    assert!(!hides_a_language("See you tomorrow at the station‼️ Давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow‼ ", "Давайте встретимся."],
+        &["See you tomorrow‼️ ", "Давайте встретимся⁉️ ", "Yes"],
+        &["See you tomorrow⁇ ", "Давайте встретимся⁈ ", "Yes⁉"],
+        &["See you tomorrow‼️", "Давайте встретимся."],
+        &["example.com‼️да"],
+        &["go!\u{fe0f}界"],
+    ]);
+}
+
+#[test]
+fn an_emoji_after_the_mark_does_not_join_two_sentences() {
+    assert!(!hides_a_language("See you tomorrow at the station!😀 Давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow!😀 ", "Давайте встретимся."],
+        &["See you tomorrow.👍🏽❤️ ", "Давайте встретимся?🇺🇦 ", "Yes!👨‍👩‍👧"],
+        &["(See you!)😀\n", "Да"],
+        &["go?🙂界"],
+        &["See you.😀 tomorrow"],
+        &["你好。", "😀 Да"],
+    ]);
+}
+
 #[test]
 fn fast_tables_agree_with_unicode() {
     let fixture: std::collections::HashMap<_, _> = include_str!("../tests/classification.txt")

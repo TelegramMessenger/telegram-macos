@@ -36,11 +36,21 @@ fn period(c: char) -> bool {
     matches!(c, '.' | '．')
 }
 
+fn exclaims(c: char) -> bool {
+    matches!(c, '!' | '?' | '‼' | '⁇' | '⁈' | '⁉')
+}
+
 fn spaced(c: char) -> bool {
-    period(c) || matches!(c, '!' | '?' | '…')
+    period(c) || exclaims(c) || c == '…'
 }
 fn mark(c: char) -> bool {
     spaced(c) || (!c.is_ascii() && "。！？؟۔।॥։።፧။។៕།".contains(c))
+}
+fn closing(c: char) -> bool {
+    "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
+}
+fn emoji(c: char) -> bool {
+    matches!(c, '\u{2600}'..='\u{27bf}' | '\u{1f1e6}'..='\u{1f1ff}' | '\u{1f300}'..='\u{1faff}')
 }
 fn line(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
@@ -63,7 +73,8 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
     let first = |i: usize| if ascii { text.as_bytes()[i] as char } else { text[pos(i)..].chars().next().unwrap() };
     let single = |i: usize| {
         let c = first(i);
-        if ascii || pos(i + 1) - pos(i) == c.len_utf8() || line(c) { c } else { '\0' }
+        let rest = if ascii { "" } else { &text[pos(i) + c.len_utf8()..pos(i + 1)] };
+        if rest.is_empty() || line(c) || matches!(c, '‼' | '⁉') && rest == "\u{fe0f}" { c } else { '\0' }
     };
     let mut out = Vec::new();
     let mut start = 0;
@@ -86,10 +97,19 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
             }
             while i < count {
                 let next = single(i);
-                if !mark(next) && !"\"')]}»”’」』）".contains(next) {
+                if !mark(next) && !closing(next) {
                     break;
                 }
                 i += 1;
+            }
+            if spaced(c) {
+                let mut after = i;
+                while after < count && emoji(first(after)) {
+                    after += 1;
+                }
+                if after == count || first(after).is_whitespace() {
+                    i = after;
+                }
             }
         }
         let end = i;
@@ -100,7 +120,7 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
         }
         if spaced(c) && i < count && !newline {
             if end == i {
-                if at == 0 || !matches!(c, '!' | '?') || !changes(first(at - 1), first(i)) {
+                if at == 0 || !exclaims(c) || !changes(first(at - 1), first(i)) {
                     continue;
                 }
                 if at >= token_end {
