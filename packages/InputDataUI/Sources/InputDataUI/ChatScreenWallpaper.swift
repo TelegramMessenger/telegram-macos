@@ -25,33 +25,20 @@ public final class ChatScreenWallpaperImages: LoomImageSource {
     }
 }
 
-public struct ChatScreenWallpaper: Equatable {
-    public var colors: [String]
-    public var rotation: Double
-    public var pattern: String
-    public var patternSize: NSSize?
-    public var intensity: Double
-    public var invert: Bool
-
-    public static func make(_ mode: TableBackgroundMode, background: PlatformColor, isDark: Bool, pattern: (LoomImage) -> String) -> ChatScreenWallpaper {
+public enum ChatScreenWallpaper {
+    public static func make(_ mode: TableBackgroundMode, background: PlatformColor, isDark: Bool, pattern: (LoomImage) -> String) -> LoomRecord {
         let opaque: ([LoomColor]) -> [String] = { $0.map { PlatformColor($0).withAlphaComponent(1).loomSRGBHex } }
+        func record(_ colors: [String], rotation: Double = 0, pattern: String = "", size: CGSize? = nil, intensity: Double = 50, invert: Bool = isDark) -> LoomRecord {
+            ["colors": .list(colors.map(Value.string)), "rotation": .double(rotation), "pattern": .string(pattern), "patternSize": size.map { [.double($0.width), .double($0.height)] } ?? .null,
+             "intensity": .double(intensity), "invert": .bool(invert)]
+        }
         switch mode {
-        case .plain, .tiled: return ChatScreenWallpaper(colors: [background.loomSRGBHex], rotation: 0, pattern: "", patternSize: nil, intensity: 50, invert: isDark)
-        case let .color(color): return ChatScreenWallpaper(colors: opaque([color]), rotation: 0, pattern: "", patternSize: nil, intensity: 50, invert: isDark)
-        case let .gradient(colors, rotation): return ChatScreenWallpaper(colors: opaque(colors), rotation: Double(rotation ?? 0), pattern: "", patternSize: nil, intensity: 50, invert: isDark)
+        case .plain, .tiled: return record([background.loomSRGBHex])
+        case let .color(color): return record(opaque([color]))
+        case let .gradient(colors, rotation): return record(opaque(colors), rotation: Double(rotation ?? 0))
         case let .background(image, intensity, colors, rotation):
             let colors = opaque(colors ?? [])
-            return ChatScreenWallpaper(colors: colors, rotation: Double(rotation ?? 0), pattern: pattern(image), patternSize: image.size, intensity: Double(abs(intensity ?? 50)), invert: isDark || colors.count == 1)
+            return record(colors, rotation: Double(rotation ?? 0), pattern: pattern(image), size: image.size, intensity: Double(abs(intensity ?? 50)), invert: isDark || colors.count == 1)
         }
-    }
-
-    public func value(_ rect: NSRect? = nil) -> Value {
-        .record(LoomRecord([
-            "x": rect.map { .double($0.minX) } ?? .null, "y": rect.map { .double($0.minY) } ?? .null,
-            "w": rect.map { .double(max(0, $0.width)) } ?? .null, "h": rect.map { .double(max(0, $0.height)) } ?? .null,
-            "colors": .list(colors.map(Value.string)), "rotation": .double(rotation), "pattern": .string(pattern),
-            "patternSize": patternSize.map { .list([.double(Double($0.width)), .double(Double($0.height))]) } ?? .null,
-            "intensity": .double(intensity), "invert": .bool(invert),
-        ]))
     }
 }

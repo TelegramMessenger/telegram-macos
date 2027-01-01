@@ -192,17 +192,17 @@ open class LoomScreenModal: ModalPresentable {
                 content.alphaValue = pushing ? 0 : 1
                 if !pushing { finish() }
             } else if pushing {
-                LoomHostMotion.host.play("pagePush", motion, [.play("page.incoming", on: pageView.layer), .play("page.outgoing", on: content.layer)])
+                LoomKeyframePlayer.host.play("pagePush", motion, [.play("page.incoming", on: pageView.layer), .play("page.outgoing", on: content.layer)])
                 content.alphaValue = 0
             } else {
                 content.alphaValue = 1
-                LoomHostMotion.host.play("pagePop", motion, [.hold("page.outgoing", on: pageView.layer), .play("page.incoming", on: content.layer)], completion: finish)
+                LoomKeyframePlayer.host.play("pagePop", motion, [.hold("page.outgoing", on: pageView.layer), .play("page.incoming", on: content.layer)], completion: finish)
                 pageView.alphaValue = 0
             }
         } else {
             if !pushing { pageView.frame.origin.x += width }
             if animated {
-                LoomHostMotion.host.play(pushing ? "pagePush" : "pagePop", motion, [.play("page.incoming", on: (pushing ? pageView : content).layer), .play("page.outgoing", on: (pushing ? content : pageView).layer)], completion: pushing ? nil : finish)
+                LoomKeyframePlayer.host.play(pushing ? "pagePush" : "pagePop", motion, [.play("page.incoming", on: (pushing ? pageView : content).layer), .play("page.outgoing", on: (pushing ? content : pageView).layer)], completion: pushing ? nil : finish)
             } else if !pushing { finish() }
         }
         modal?.updateHeader(animated: animated)

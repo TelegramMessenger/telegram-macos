@@ -760,7 +760,7 @@ public final class GalleryPageController: PageStripSource {
         navigation?.handle("leave")
 
         let fade: (AnyHashable?) -> Void = { [view] id in
-            LoomHostMotion.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }
+            LoomKeyframePlayer.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }
         }
         guard let selectedView = selectedMagnifyView, let item = selectedItem else { return fade(nil) }
         if isOpening {

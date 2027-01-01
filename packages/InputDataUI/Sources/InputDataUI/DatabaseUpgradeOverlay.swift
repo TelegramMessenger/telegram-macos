@@ -3,17 +3,6 @@ import Foundation
 import LoomApp
 import TelegramTheme
 
-final class DatabaseUpgradeImages: LoomImageSource {
-    static let iconName = "app.icon"
-    func handles(_ name: String) -> Bool { name == DatabaseUpgradeImages.iconName }
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        let side = size.width > 0 ? size.width : 84
-        let icon = handles(name) ? Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side * scale, height: side * scale))?.cgImage : nil
-        update(icon.map { LoomImage($0, size: CGSize(width: side, height: side)).precomposed(scale: scale) }, false)
-        return nil
-    }
-}
-
 public final class DatabaseUpgradeOverlay {
     private static let removalFallback: TimeInterval = 0.8
     private static var shown: [DatabaseUpgradeOverlay] = []
@@ -38,8 +27,13 @@ public final class DatabaseUpgradeOverlay {
 
     public init?(size: CGSize) {
         let source = LoomScreenSource.bundled(id: "passcode.database-upgrade", bundle: .module)
+        let icon = LoomChainedImageSource(.exact("app.icon")) { _, size, scale, _, update in
+            let side = (size.width > 0 ? size.width : 84) * scale
+            update(Platform.current.application.icon?.bitmap(pixelSize: CGSize(width: side, height: side))?.cgImage, false)
+            return nil
+        }
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: DatabaseUpgradeImages(), prefetchImages: false) else {
+              let screen = LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(origin: .zero, size: size), images: icon, prefetchImages: false) else {
             return nil
         }
         self.screen = screen

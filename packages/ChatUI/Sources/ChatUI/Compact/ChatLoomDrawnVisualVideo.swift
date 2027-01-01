@@ -33,7 +33,7 @@ extension MediaPlayerSurface {
         let opacity: Float = visible ? 1 : 0
         guard layer.opacity != opacity else { return }
         if !visible, animateHide {
-            LoomHostMotion.host.play("fade", [.double(1), .double(0), .double(0.3)], [.play("fade", on: layer)])
+            LoomKeyframePlayer.host.play("fade", [.double(1), .double(0), .double(0.3)], [.play("fade", on: layer)])
         }
         layer.opacity = opacity
     }

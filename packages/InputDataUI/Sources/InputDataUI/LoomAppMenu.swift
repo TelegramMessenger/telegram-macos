@@ -175,12 +175,12 @@ public final class LoomAppMenu {
         if origin.x + size.width > visible.maxX { origin.x = frame.minX + 14 - size.width }
         origin.y = max(visible.minY, min(origin.y, visible.maxY - size.height))
         side.place(NSRect(origin: origin, size: size), below: presenter?.windows.first)
-        LoomHostMotion.host.play("menuSideShow", [.double(Double(size.width)), .double(Double(size.height)), .bool(origin.x < frame.minX)], [.play("menu.side", on: (side.contentHost as? LoomPlatformView)?.layer, flippedParent: side.contentHost?.parentHost?.isFlipped ?? false)])
+        LoomKeyframePlayer.host.play("menuSideShow", [.double(Double(size.width)), .double(Double(size.height)), .bool(origin.x < frame.minX)], [.play("menu.side", on: (side.contentHost as? LoomPlatformView)?.layer, flippedParent: side.contentHost?.parentHost?.isFlipped ?? false)])
     }
 
     private func closeSideWindow() {
         guard let window = menu.options.sideWindow as? HandlerWindow, let view = window.contentHost as? LoomPlatformView else { return }
-        LoomHostMotion.host.play("menuSideHide", [], [.hold("menu.side", on: view.layer, flippedParent: view.superview?.isFlipped ?? false)]) { [weak view, weak window] in
+        LoomKeyframePlayer.host.play("menuSideHide", [], [.hold("menu.side", on: view.layer, flippedParent: view.superview?.isFlipped ?? false)]) { [weak view, weak window] in
             view?.removeFromSuperview()
             window?.orderOut(nil)
         }

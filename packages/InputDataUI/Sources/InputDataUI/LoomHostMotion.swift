@@ -3,24 +3,8 @@ import Colors
 @_exported import enum LoomUI.LoomHostedKeyframes
 @_exported import class LoomUI.LoomKeyframePlayer
 
-public final class LoomHostMotion {
-    public typealias Target = LoomKeyframePlayer.Target
-    public static let host = LoomHostMotion("ui.host.motion", bundle: .module)
-    private let player: LoomKeyframePlayer
-
-    public init(_ id: String, bundle: Bundle) {
-        #if DEBUG
-        let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).developmentDocument()
-        #else
-        let document = try? LoomScreenSource.bundled(id: id, bundle: bundle).bundledDocument()
-        #endif
-        player = LoomKeyframePlayer(document: document)
-    }
-
-    @discardableResult
-    public func play(_ event: String, _ arguments: [Value] = [], _ targets: [Target], completion: (() -> Void)? = nil) -> Bool {
-        player.play(event, arguments, targets, completion: completion)
-    }
+public extension LoomKeyframePlayer {
+    static let host = LoomKeyframePlayer(bundled: "ui.host.motion", bundle: .module)
 }
 
 public final class LoomMotionPlan {

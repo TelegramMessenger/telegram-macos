@@ -5,14 +5,8 @@ public enum LoomInputRichText {
     public static func displayRecords(_ entities: [MessageTextEntity]) -> Value {
         .list(entities.compactMap { entity in
             guard entity.range.lowerBound >= 0, !entity.range.isEmpty, let (type, extra) = displayKind(entity.type) else { return nil }
-            return makeRecord(type, entity.range, extra)
+            return .record(LoomRecord(extra.merging(["type": .string(type), "offset": .int(entity.range.lowerBound), "length": .int(entity.range.count)]) { $1 }))
         })
-    }
-
-    private static func makeRecord(_ type: String, _ range: Range<Int>, _ extra: [String: Value] = [:]) -> Value {
-        var fields: [String: Value] = ["type": .string(type), "offset": .int(range.lowerBound), "length": .int(range.count)]
-        for (key, value) in extra { fields[key] = value }
-        return .record(fields)
     }
 
     private static func displayKind(_ type: MessageTextEntityType) -> (String, [String: Value])? {

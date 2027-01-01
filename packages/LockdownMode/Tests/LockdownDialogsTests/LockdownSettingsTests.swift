@@ -119,17 +119,18 @@ final class LockdownSettingsTests: XCTestCase {
 
     func testTheSecondQuestionSaysWhatHappensToTheMessages() throws {
         enable()
-        var asked: LoomAppUI.DeletionNotice?
+        var asked: LoomRecord?
         answering("ok") { LoomAppUI.askToDelete(deletion, for: window) { asked = $1 } }
         let notice = try XCTUnwrap(asked)
-        XCTAssertNotEqual(notice.forEveryone, notice.forMe)
-        let answers: [(InteractiveMessagesDeletionType, String)] = [(.forEveryone, notice.forEveryone), (.forLocalPeer, notice.forMe)]
+        let forEveryone = try XCTUnwrap(notice["forEveryone"]?.asString), forMe = try XCTUnwrap(notice["forMe"]?.asString), title = try XCTUnwrap(notice["title"]?.asString)
+        XCTAssertNotEqual(forEveryone, forMe)
+        let answers: [(InteractiveMessagesDeletionType, String)] = [(.forEveryone, forEveryone), (.forLocalPeer, forMe)]
         for (type, text) in answers {
             for confirmed in [false, true] {
                 var deleted: [InteractiveMessagesDeletionType] = []
                 answering("ok") { confirmMessageDeletion(deletion, scope: .baseline, for: window, type: { _ in type }) { deleted.append($0) } }
                 let screen = try question()
-                XCTAssertEqual(["title", "information"].map { screen.slotValue($0) }, [.string(notice.title), .string(text)])
+                XCTAssertEqual(["title", "information"].map { screen.slotValue($0) }, [.string(title), .string(text)])
                 XCTAssertEqual(deleted, [])
                 screen.finish(.bool(confirmed))
                 XCTAssertEqual(deleted, confirmed ? [type] : [])

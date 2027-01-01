@@ -26,7 +26,7 @@ final class ChatScreenLoomHost {
     let avatars: any LoomPeerAvatarSource
     private var wake: PlatformObservation?
     private let environment: LoomUIEnvironment
-    private var wallpaper: ChatScreenWallpaper
+    private var wallpaper: LoomRecord
     private var mode: TableBackgroundMode?
     private var average: String?
     private var chatTheme: TelegramPresentationTheme
@@ -91,10 +91,7 @@ final class ChatScreenLoomHost {
         ChatComposerScene(view: view, sources: composerSources, viewport: { [weak self] in self?.slots.viewportFrame ?? .zero })
     }
 
-    private var wallpaperValue: Value {
-        guard case let .record(record) = wallpaper.value() else { return .null }
-        return .record(record.merging(["average": average.map(Value.string) ?? .null]))
-    }
+    private var wallpaperValue: Value { .record(wallpaper.merging(["average": average.map(Value.string) ?? .null])) }
 
     private static let identifier = "chat.screen"
 

@@ -8,7 +8,7 @@ public func confirmMessageDeletion(_ question: Value, scope: LockdownMode.Scope,
                                    delete: @escaping (InteractiveMessagesDeletionType) -> Void) {
     LoomAppUI.askToDelete(question, for: window) { everyone, notice in
         let type = type(everyone)
-        confirmLockdownDestructiveAction(for: window, scope: scope, title: notice.title, information: type == .forEveryone ? notice.forEveryone : notice.forMe, action: L.confirm.delete) { confirmed in
+        confirmLockdownDestructiveAction(for: window, scope: scope, title: notice["title"]?.text ?? "", information: notice[type == .forEveryone ? "forEveryone" : "forMe"]?.text ?? "", action: L.confirm.delete) { confirmed in
             if confirmed { delete(type) }
         }
     }

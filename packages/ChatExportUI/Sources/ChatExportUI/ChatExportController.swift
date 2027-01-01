@@ -156,12 +156,12 @@ public func showExportBanner(in context: any AccountContextProtocol) {
     }
     session.banners.add((session.changes |> deliverOnMainQueue).start(next: { [weak navigation, weak screen, weak session] in
         guard let session else { return }
-        if session.hidesBanner { navigation?.hideBar(.additional, animated: true) }
+        if session.hidesBanner { navigation?.hideHeader(.additional, animated: true) }
         screen?.set("data", session.state.value())
     }))
     let height = screen.platformView.measurePage(in: CGSize(width: navigation.view.bounds.width, height: .infinity)).height
-    navigation[bar: .additional] = screen
-    navigation.showBar(.additional, screen, height: height, realHeight: nil)
+    navigation.headerOwners[.additional] = screen
+    navigation.showHeader(.additional, view: screen.platformView, height: height)
 }
 
 // MARK: - Start / banner presentation
