@@ -137,3 +137,33 @@ fn common_labels_use_the_syntax_of_their_language() {
         assert_eq!(normalized_language(label), None, "{label}");
     }
 }
+
+#[test]
+fn highlight_js_labels_of_pascal_powershell_java_and_others_use_the_syntax_of_their_language() {
+    let mut tokenizer = Tokenizer::new(support::grammars()).unwrap();
+    let mut spans = |language: &str, code: &str| -> Option<Vec<Span>> { decode(&tokenizer.tokenize(language, code)?, code) };
+    for (labels, canonical, code) in [
+        (&["dfm", "freepascal", "lazarus", "lpr", "lfm"][..], "pascal", "begin\nend.\n"),
+        (&["ps"], "powershell", "$a = Get-Item \"b\"\n"),
+        (&["jsp"], "java", "class A { String b = \"c\"; }\n"),
+        (&["st"], "smalltalk", "a := 'b'.\n"),
+        (&["reasonml", "re"], "reason", "let a = \"b\";\n"),
+        (&["pp"], "puppet", "class a { file { 'b': ensure => present } }\n"),
+        (&["k", "kdb"], "q", "a:1 2 3\n"),
+        (&["bind", "zone"], "dns-zone", "a IN A 127.0.0.1\n"),
+        (&["nc"], "gcode", "G1 X1 Y2\n"),
+        (&["xjb", "wsf"], "xml", "<a b=\"c\">d</a>\n"),
+        (&["ls"], "livescript", "a = -> 1\n"),
+        (&["do"], "stata", "program define a\n  display \"b\"\nend\n"),
+        (&["craftcms"], "twig", "{% if a %}b{% endif %}\n"),
+        (&["julia-repl", "jldoctest"], "julia", "a = \"b\"\n"),
+        (&["x86asm"], "nasm", "mov eax, 1 ; c\n"),
+    ] {
+        let expected = spans(canonical, code);
+        assert!(expected.as_ref().is_some_and(|spans| !spans.is_empty()), "{canonical}");
+        for label in labels {
+            assert_eq!(normalized_language(label).as_deref(), Some(canonical), "{label}");
+            assert_eq!(spans(label, code), expected, "{label}");
+        }
+    }
+}
