@@ -31,11 +31,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var listeners: [TableScrollListener] = []
     private var viewportObservers: [Int: () -> Void] = [:]
     private var nextObserver = 0
-    private var loomObservers: (live: Int, scroll: Int)?
     private var lastOffset: CGFloat?
     private var publishedWidth: CGFloat = 0
     fileprivate weak var mediaPane: PeerInfoPageMediaPaneControl?
-    private(set) var liveScrolling = false
     private var cardTexts: [Int: PeerInfoProfileRowText] = [:]
     private var cardRecords: [Int: (width: CGFloat, record: Value)] = [:]
     private var cardResize: [Int: (hours: Bool, resize: Value)] = [:]
@@ -115,10 +113,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         cardTexts.values.forEach { $0.reset() }
         noteSuggestions.reset()
         headerBinding?.detach()
-        if let loomObservers, let view = screen?.loomView {
-            view.removeLiveScrollObserver(loomObservers.live)
-            view.removeScrollObserver(loomObservers.scroll)
-        }
         for item in items where item.owner === self {
             item.owner = nil
         }
@@ -190,6 +184,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 self?.removeFadedProfilePattern()
             } else if name == "pinnedSubtitleSlideFinished", let serial = args.first?.asInt {
                 self?.releasePinnedSubtitle(serial)
+            } else if name == "liveScrollBegan" {
+                self?.mediaPane?.outerLiveScrollStarted()
             } else {
                 previousEvent?(name, args)
             }
@@ -198,7 +194,15 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             self?.didScroll()
         }
         screen.onStateUpdate = { [weak self] in
-            guard let self, let view = self.screen?.loomView else { return }
+            guard let self, let view = self.screen?.platformView else { return }
+            #if os(macOS) && !LOOM_PORTABLE
+            if let old = self.screen?.loomView, !self.measuringInfo, !self.measuringEdit,
+               !self.editNeedsMeasure.isEmpty || self.orderedCards.contains(where: { $0.item.containsInfoText }) {
+                (self.measuringInfo, self.measuringEdit) = (true, true)
+                old.updateNow()
+                (self.measuringInfo, self.measuringEdit) = (false, false)
+            }
+            #endif
             self.measureInfoCards(in: view)
             guard !self.measuringEdit, !self.orderedEditCards.isEmpty else { return }
             self.editCardsRendered(in: view, force: false)
@@ -207,21 +211,9 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         screen.view.frame = initialFrame
         screen.view.autoresizingMask = []
         self.screen = screen
-        screen.loomView?.dispatch("updatePinnedHeader", [pendingPinnedHeaderIdentity])
-        if let view = screen.loomView {
-            view.mediaFollowsScroll = true
-            view.liftsContentOverMedia = true
-            installCardHooks(view)
-            installHostHooks(view)
-            let live = view.addLiveScrollObserver { [weak self] _, started in
-                self?.setLiveScrolling(started)
-            }
-            let scroll = view.addScrollObserver { [weak self, weak view] element in
-                guard element === view?.firstScroll() else { return }
-                self?.didScroll()
-            }
-            loomObservers = (live, scroll)
-        }
+        screen.platformView?.dispatch("updatePinnedHeader", [pendingPinnedHeaderIdentity])
+        if let view = screen.loomView { installCardHooks(view) }
+        if let view = screen.platformView { installHostHooks(view) }
         publish()
         if let binding = headerBinding, let item = binding.boundItem {
             binding.update(item, animated: false)
@@ -304,18 +296,18 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func updateHeaderPhotoMorph(for item: HostedRowItem, started: Bool) {
         guard items.first === item, let key = keys[item.stableId] else { return }
-        screen?.loomView?.dispatch("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
+        screen?.platformView?.dispatch("headerPhotoMorph", [.string(Self.media(key)), .bool(started)])
     }
 
     func showProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.show(pattern) || fadingProfilePattern else { return }
         fadingProfilePattern = false
-        screen?.loomView?.dispatch("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
+        screen?.platformView?.dispatch("profilePattern", [.bool(true), animated ? .double(PlatformClock.now) : .null])
     }
 
     func hideProfilePattern(_ pattern: PeerInfoSpawnEmojiPattern, animated: Bool) {
         guard coverPattern.pattern === pattern else { return }
-        fadingProfilePattern = animated && screen?.loomView?.dispatch("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
+        fadingProfilePattern = animated && screen?.platformView?.dispatch("profilePattern", [.bool(false), .double(PlatformClock.now)]) == true
         if !fadingProfilePattern { coverPattern.show(nil) }
     }
 
@@ -358,7 +350,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         headerUpload = nil
         guard headerFacts != .null else { return }
         headerFacts = .null
-        screen?.loomView?.dispatch("headerFacts", [.null])
+        screen?.platformView?.dispatch("headerFacts", [.null])
     }
 
     func setHeaderAvatarPeers(_ item: HostedRowItem, peers: [EnginePeer]) {
@@ -376,7 +368,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func setHeaderFacts(_ item: HostedRowItem, _ facts: LoomRecord, upload: PeerInfoUpdatingPhotoState?, open: @escaping () -> Void) -> LoomRecord {
-        guard items.first === item, let pageClient = screen?.loomView else { return [:] }
+        guard items.first === item, let pageClient = screen?.platformView else { return [:] }
         headerPhoto = open
         if let image = upload?.image {
             if headerUpload?.image !== image {
@@ -406,7 +398,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     private func placeHeaderIdentity(top: CGFloat, centerX: CGFloat, nameTop: CGFloat? = nil, nav: CGRect? = nil, availableWidth: CGFloat? = nil, titleX: CGFloat? = nil, colored: Bool = false, media: ProfileMediaSubtitle? = nil, fadeSubtitle: Bool = false, animateSubtitle: Bool = false, captureSelection: () -> LoomPixelImage? = { nil }) -> (record: Value, pinned: Bool) {
-        guard let pageClient = screen?.loomView else { return (.null, false) }
+        guard let pageClient = screen?.platformView else { return (.null, false) }
         func num(_ x: CGFloat?) -> Value { x.map { .double(Double($0)) } ?? .null }
         let input: LoomRecord = [
             "top": num(top), "cx": num(centerX), "nameTop": num(nameTop), "scale": num(headerBackingScale),
@@ -458,7 +450,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         guard let view = screen?.platformView, view.selectedPageText?.id == id else { return nil }
         let snapshot = view.snapshot(id: id, scale: nil)
         view.clearTextSelection(inID: id)
-        screen?.loomView?.setInteractionHidden(false, id: id)
+        view.setInteractionHidden(false, id: id)
         return snapshot
     }
 
@@ -474,7 +466,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         guard pendingPinnedHeaderIdentity != .null else { return }
         pendingPinnedHeaderIdentity = .null
         headerSubtitleImages = [:]
-        screen?.loomView?.dispatch("updatePinnedHeader", [.null])
+        screen?.platformView?.dispatch("updatePinnedHeader", [.null])
     }
 
     func setPinnedHeaderIdentityVisible(_ visible: Bool) {
@@ -508,24 +500,22 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         }
         publishedWidth = bounds.width
         let refreshed = refreshCards()
-        guard let screen else { return }
+        guard let view = screen?.platformView else { return }
         let edit = refreshEditCards()
-        screen.loomView?.dispatch("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor), edit])
-        if let view = screen.loomView {
-            if !changed.isEmpty {
-                view.invalidateMedia { changed.contains($0) }
-            }
-            if view.window != nil, view.hasPendingUpdate {
-                view.updateNow()
-            }
-            if refreshed { applyCardGradients() }
-            measureInfoCards(in: view)
-            if !orderedEditCards.isEmpty || !editSpaces.isEmpty {
-                editCardsRendered(in: view, force: true)
-            }
-            if orderedEditCards.isEmpty {
-                noteSuggestions.reset()
-            }
+        view.dispatch("updatePage", [rowsValue(), headerValue(), .double(bounds.width), .double(backingScaleFactor), edit])
+        if !changed.isEmpty {
+            view.invalidateMedia { changed.contains($0) }
+        }
+        if view.window != nil, view.hasPendingUpdate {
+            view.updateNow()
+        }
+        if refreshed { applyCardGradients() }
+        measureInfoCards(in: view)
+        if !orderedEditCards.isEmpty || !editSpaces.isEmpty {
+            editCardsRendered(in: view, force: true)
+        }
+        if orderedEditCards.isEmpty {
+            noteSuggestions.reset()
         }
     }
 
@@ -617,8 +607,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     func peerInfoHostsMediaPane(_ view: PlatformHost) -> Bool { mediaPane?.hosts(view) == true }
 
     func peerInfoCancelScrollAnimation() {
-        if let view = screen?.loomView, let scroll = view.firstScroll() {
-            view.scroll(scroll, toOffset: scroll.scrollOffset.y, animated: false)
+        if let view = screen?.platformView, let scroll = view.pageScroll {
+            view.scrollPage(to: scroll.scrollOffset.y, animated: false)
         }
     }
 
@@ -635,13 +625,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return control
         }
         return (item as? PeerInfoBotProfileWidgetRow)?.mountWidget()
-    }
-
-    private func setLiveScrolling(_ started: Bool) {
-        liveScrolling = started
-        if started {
-            mediaPane?.outerLiveScrollStarted()
-        }
     }
 
     private func didScroll() {
@@ -673,7 +656,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     var liveDocumentOffset: NSPoint { screen?.pageOffset ?? .zero }
 
-    private func installHostHooks(_ view: LoomView) {
+    private func installHostHooks(_ view: any LoomPageView) {
         view.onFrameSizeChange = { [weak self] previous, current in
             guard previous != current else { return }
             self?.frameSizeChanged(current)
@@ -757,14 +740,14 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func peerInfoScroll(to state: TableScrollState, toVisible: Bool, completion: @escaping (Bool) -> Void) {
-        guard let view = screen?.loomView else {
+        guard let view = screen?.platformView else {
             completion(false)
             return
         }
         if view.hasPendingUpdate {
             view.updateNow()
         }
-        guard let scroll = view.firstScroll() else {
+        guard let scroll = view.pageScroll else {
             completion(false)
             return
         }
@@ -795,7 +778,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
                 return
             }
         }
-        view.scroll(scroll, toOffset: y + scroll.contentInsetTop, animated: animated, completion: { [weak self] finished in
+        view.scrollPage(to: y + scroll.contentInsetTop, animated: animated, completion: { [weak self] finished in
             self?.didScroll()
             completion(finished)
         })
@@ -803,16 +786,16 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func peerInfoScroll(toY y: CGFloat, animated: Bool) {
-        guard animated, let view = screen?.loomView else {
+        guard animated, let view = screen?.platformView else {
             peerInfoScroll(toY: y)
             return
         }
         if view.hasPendingUpdate {
             view.updateNow()
         }
-        guard let scroll = view.firstScroll() else { return }
+        guard let scroll = view.pageScroll else { return }
         let target = min(max(0, y), max(0, contentHeight - bounds.height))
-        view.scroll(scroll, toOffset: target + scroll.contentInsetTop, animated: true, completion: { [weak self] _ in
+        view.scrollPage(to: target + scroll.contentInsetTop, animated: true, completion: { [weak self] _ in
             self?.didScroll()
         })
     }
@@ -872,7 +855,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 
     func contentInteractionAnchor(for stableId: AnyHashable, animateIn: Bool) -> InteractionContentAnchor? {
         guard let header = boundHeader(stableId) else { return nil }
-        return screen?.loomView?.interactionView(id: header.interactionPhoto(animateIn: animateIn)).map(InteractionContentAnchor.init(view:))
+        return screen?.platformView?.interactionView(id: header.interactionPhoto(animateIn: animateIn)).map(InteractionContentAnchor.init(view:))
     }
 
     func interactionControllerDidFinishAnimation(interactive _: Bool, for stableId: AnyHashable) {
@@ -984,9 +967,9 @@ extension PeerInfoLoomPage {
 
     private func applyCardGradients() {
         let space = "profileCard"
-        guard let view = screen?.loomView else { return }
+        guard let view = screen?.platformView else { return }
         guard let color = cardColor, cardAppearance != nil else { view.removeGradientSpace(space); return }
-        if orderedCards.contains(where: { view.element(id: Self.media($0.key)) != nil }) { view.setGradientSpace(space, offset: frame.minY, color: color) }
+        if orderedCards.contains(where: { view.pageRect(id: Self.media($0.key)) != nil }) { view.setGradientSpace(space, offset: frame.minY, color: color) }
     }
 
     private func card(link: String) -> PeerInfoLoomRowsItem? {
@@ -1247,29 +1230,28 @@ extension PeerInfoLoomPage {
         orderedEditCards.first { $0.ns == ns }
     }
 
-    private func measureInfoCards(in view: LoomView) {
+    private func measureInfoCards(in view: any LoomPageView) {
         guard !measuringInfo else { return }
         var changed = false
-        for card in orderedCards where card.item.containsInfoText { changed = card.item.readDocumentHeights { view.element(id: $0)?.frame } || changed }
+        for card in orderedCards where card.item.containsInfoText { changed = card.item.readDocumentHeights { view.pageRect(id: $0) } || changed }
         guard changed else { return }
         measuringInfo = true; defer { measuringInfo = false }
         publish(); fireScrollListeners()
     }
 
-    private func editCardsRendered(in view: LoomView, force: Bool) {
+    private func editCardsRendered(in view: any LoomPageView, force: Bool) {
         guard measureEditCards(in: view, force: force) || force else { return }
         validateEditCards(in: view); applyEditGradients(); noteSuggestions.updateLayout(); peerInfoApplyValidationShake()
     }
 
     @discardableResult
-    private func measureEditCards(in view: LoomView, force: Bool) -> Bool {
+    private func measureEditCards(in view: any LoomPageView, force: Bool) -> Bool {
         guard !measuringEdit else { return false }
         var changed = false, measured = false
         for card in orderedEditCards where force || editNeedsMeasure.contains(card.key) {
-            guard let body = view.element(id: card.ns + "body") else { continue }
+            guard let height = view.pageRect(id: card.ns + "body")?.height else { continue }
             measured = true
             editNeedsMeasure.remove(card.key)
-            let height = body.frame.height
             guard height > 0, card.item.contentHeight != height else { continue }
             let previous = card.item.height
             card.item.contentHeight = height
@@ -1283,13 +1265,13 @@ extension PeerInfoLoomPage {
         return true
     }
 
-    private func validateEditCards(in view: LoomView) {
+    private func validateEditCards(in view: any LoomPageView) {
         let pending = orderedEditCards.filter { editValidated[$0.key] != ObjectIdentifier($0.item) && !$0.item.isStandaloneFooter }.map { card in
             (card, card.item.expectedFields.map { card.ns + $0.rawValue })
         }
         guard !pending.isEmpty else { return }
         for (card, ids) in pending {
-            guard ids.allSatisfy({ view.placement(id: $0)?.isTextField == true }) else { continue }
+            guard ids.allSatisfy({ view.pageRect(id: $0) != nil }) else { continue }
             editValidated[card.key] = ObjectIdentifier(card.item)
             guard !ids.isEmpty else { continue }
             card.item.editSession?.hasMountedLoom = true
@@ -1299,7 +1281,7 @@ extension PeerInfoLoomPage {
 
     fileprivate func editScrolled() {
         guard !orderedEditCards.isEmpty else { return }
-        if let view = screen?.loomView, !editNeedsMeasure.isEmpty {
+        if let view = screen?.platformView, !editNeedsMeasure.isEmpty {
             measureEditCards(in: view, force: false)
         }
         guard editAppearance != nil, let screen else { return }
@@ -1318,7 +1300,7 @@ extension PeerInfoLoomPage {
     }
 
     private func applyEditGradients(force: Bool = true) {
-        guard let view = screen?.loomView else { return }
+        guard let view = screen?.platformView else { return }
         guard editAppearance != nil, let fill = editFill, !orderedEditCards.isEmpty else {
             editSpaces.forEach(view.removeGradientSpace)
             editSpaces.removeAll()
@@ -1389,7 +1371,7 @@ extension PeerInfoLoomPage {
     }
 
     func peerInfoEditMorphSource(stableId: AnyHashable) -> PlatformHost? {
-        guard let view = screen?.loomView else { return nil }
+        guard let view = screen?.platformView else { return nil }
         for card in orderedEditCards {
             if let id = card.item.actionRowId(stableId: stableId) {
                 return view.interactionView(id: card.ns + id)
