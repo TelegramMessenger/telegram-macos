@@ -14,8 +14,8 @@ public final class ModelPreviewBubbleView {
     public var openHandler: (() -> Void)?, fetchHandler: (() -> Void)?, fallbackHandler: (() -> Void)?
 
     private let store: ModelPreviewStore
-    private var screen: LoomEmbeddedScreen!
-    public var view: LoomView { screen.view }
+    private(set) var screen: LoomEmbeddedScreen!
+    public var view: any LoomPageView { screen.platformView }
     private var snapshot: LoomPixelImage?
     private var snapshotRevision = 0
     private var source: ModelPreviewSource?
@@ -24,7 +24,7 @@ public final class ModelPreviewBubbleView {
     private var failed = false, isDark = false
     private var isLoading: Bool { source != nil && model == nil && !failed }
     private var isLive: Bool { Self.live === self && model != nil }
-    private var task: Progress?
+    private var task: Progress?, smartTap: PlatformObservation?
     private var renderedSize: CGSize = .zero
 
     public init(store: ModelPreviewStore = .shared) {
@@ -49,14 +49,10 @@ public final class ModelPreviewBubbleView {
         view.onWindowChange = { [weak self] change in
             if case .attachment = change { self?.windowChanged() }
         }
-        view.onHostMagnify = { [weak self] event in
-            guard let self, self.isLive, event.platformEvent?.kind != .magnify else { return false }
-            return self.view.handle("reset")
-        }
         view.onHostScrollWheel = { [weak self] event in
             guard let self else { return false }
             if self.isLive, let wheel = event.platformEvent, !wheel.modifiers.isDisjoint(with: [.command, .option]) {
-                return self.view.handle("wheel", [.double(Double(wheel.scrollingDeltaY)), .bool(wheel.hasPreciseScrollingDeltas)])
+                return self.screen.handle("wheel", [.double(Double(wheel.scrollingDeltaY)), .bool(wheel.hasPreciseScrollingDeltas)])
             }
             self.view.nextResponder?.scrollWheel(with: event)
             return true
@@ -65,15 +61,16 @@ public final class ModelPreviewBubbleView {
 
     deinit {
         task?.cancel()
+        smartTap?.cancel()
     }
 
     public func update(path: String?, fileName: String?, mimeType: String?, backgroundColor: PlatformColor, foregroundColor: PlatformColor, isDark: Bool) {
-        view.publish("fill", .string(backgroundColor.loomSRGBHex))
-        view.publish("ink", .string(foregroundColor.loomSRGBHex))
+        screen.set("fill", .string(backgroundColor.loomSRGBHex))
+        screen.set("ink", .string(foregroundColor.loomSRGBHex))
 
         let themeChanged = self.isDark != isDark
         self.isDark = isDark
-        view.publish("dark", .bool(isDark))
+        screen.set("dark", .bool(isDark))
 
         let source = path.map { ModelPreviewSource(path: $0, fileName: fileName, mimeType: mimeType) }
         if source != self.source {
@@ -92,7 +89,7 @@ public final class ModelPreviewBubbleView {
         failed = false
         model = nil
         renderedSize = .zero
-        view.handle("renew", [name(nil)])
+        screen.handle("renew", [name(nil)])
     }
 
     private func name(_ image: PlatformModelSnapshot?) -> Value {
@@ -102,8 +99,8 @@ public final class ModelPreviewBubbleView {
     }
 
     private func publishState() {
-        view.publish("failed", .bool(failed))
-        view.publish("model", model.flatMap { model in scene?.opened(radius: model.radius) } ?? .null)
+        screen.set("failed", .bool(failed))
+        screen.set("model", model.flatMap { model in scene?.opened(radius: model.radius) } ?? .null)
     }
 
     private func requestSnapshot() {
@@ -121,7 +118,7 @@ public final class ModelPreviewBubbleView {
             self.task = nil
             self.failed = model == nil && isFinal
             if let model = model {
-                if !self.isLive { self.view.handle("renew", [self.name(image)]) }
+                if !self.isLive { self.screen.handle("renew", [self.name(image)]) }
                 self.model = model
             }
             self.publishState()
@@ -138,7 +135,7 @@ public final class ModelPreviewBubbleView {
         if view.hostWindow == nil {
             task?.cancel()
             task = nil
-            view.handle("leave")
+            screen.handle("leave")
             if isLoading {
                 renderedSize = .zero
             }
@@ -148,16 +145,22 @@ public final class ModelPreviewBubbleView {
     }
 
     private func enter() {
-        if Self.live !== self { Self.live?.view.handle("leave") }
+        if Self.live !== self { Self.live?.screen.handle("leave") }
         Self.live = self
+        smartTap = smartTap ?? Platform.current.input.monitorLocal(mask: 1 << 32) { [weak self] event in
+            if let self, self.isLive { self.screen.handle("reset") }
+            return event
+        }
         if isLoading, task == nil { requestSnapshot() }
     }
 
     private func leave(_ orbit: Value) {
         if Self.live === self { Self.live = nil }
+        smartTap?.cancel()
+        smartTap = nil
         let size = view.bounds.size
         guard orbit != .null, size.width > 0, size.height > 0, let model else { return }
-        view.publish("snapshot", name(scene?.picture(radius: model.radius, ["orbit": orbit, "dark": .bool(isDark)], size: size, scale: view.hostWindow?.backingScaleFactor ?? 1)))
+        screen.set("snapshot", name(scene?.picture(radius: model.radius, ["orbit": orbit, "dark": .bool(isDark)], size: size, scale: view.hostWindow?.backingScaleFactor ?? 1)))
     }
 
     private func tap() {

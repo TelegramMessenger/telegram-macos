@@ -67,15 +67,10 @@ final class ModelPreviewSharedViewTests: XCTestCase {
         return bubble
     }
 
-    private func value(_ name: String, in bubble: ModelPreviewBubbleView) -> Value? { bubble.view.runtime.value(of: name) }
+    private func value(_ name: String, in bubble: ModelPreviewBubbleView) -> Value? { bubble.screen.slotValue(name) }
 
     private func drag(_ bubble: ModelPreviewBubbleView, _ x: Int, began: Value = false, ended: Value = false) {
-        bubble.view.handle("dragged", [.int(x), 0, began, ended, []])
-    }
-
-    private func tap(_ bubble: ModelPreviewBubbleView) throws {
-        let page = bubble.view.runtime
-        page.perform(action: try XCTUnwrap(page.root.style.onTap), on: page.root)
+        bubble.screen.handle("dragged", [.int(x), 0, began, ended, []])
     }
 
     private func scroll(_ bubble: ModelPreviewBubbleView, _ modifiers: DesktopKeyModifiers = []) {
@@ -104,18 +99,18 @@ final class ModelPreviewSharedViewTests: XCTestCase {
 
     func testThePointerTakesTheLiveModelFromBubbleToBubble() throws {
         let first = try bubble(0), second = try bubble(1)
-        first.view.handle("pointer", [true])
+        first.screen.handle("pointer", [true])
         assertShown(in: first, second)
-        second.view.handle("pointer", [true])
+        second.screen.handle("pointer", [true])
         assertShown(in: second, first)
-        second.view.handle("pointer", [false])
+        second.screen.handle("pointer", [false])
         flush()
         XCTAssertEqual(value("shown", in: second), false)
     }
 
     func testAPointerThatComesStraightBackFindsTheModelAgain() throws {
         let first = try bubble(0), second = try bubble(1)
-        for isInside in [true, false, true] as [Value] { first.view.handle("pointer", [isInside]) }
+        for isInside in [true, false, true] as [Value] { first.screen.handle("pointer", [isInside]) }
         assertShown(in: first, second)
         flush()
         assertShown(in: first, second)
@@ -131,27 +126,27 @@ final class ModelPreviewSharedViewTests: XCTestCase {
         }
         empty.view.frame = CGRect(x: 100, y: 0, width: 100, height: 100)
         window.root.addSubview(empty.view)
-        for bubble in [loaded, empty] { try tap(bubble) }
+        for bubble in [loaded, empty] { bubble.screen.onEvent?("tap", []) }
         XCTAssertEqual(calls, ["open", "fetch"])
         empty.update(path: directory.appendingPathComponent("none").path, fileName: "none", mimeType: nil, backgroundColor: .white, foregroundColor: .black, isDark: false)
         settle { value("failed", in: empty) == true }
-        try tap(empty)
+        empty.screen.onEvent?("tap", [])
         XCTAssertEqual(calls, ["open", "fetch", "fallback"])
     }
 
     func testTheWheelZoomsOnlyWithAKeyAndATurnedModelKeepsItsPicture() throws {
         let bubble = try bubble(0), still = value("snapshot", in: bubble), orbit = value("orbit", in: bubble)
         XCTAssertNotEqual(still, "")
-        bubble.view.handle("pointer", [true])
+        bubble.screen.handle("pointer", [true])
         scroll(bubble)
         XCTAssertEqual(value("orbit", in: bubble), orbit)
-        bubble.view.handle("pointer", [false])
+        bubble.screen.handle("pointer", [false])
         XCTAssertEqual(value("snapshot", in: bubble), still)
-        bubble.view.handle("pointer", [true])
+        bubble.screen.handle("pointer", [true])
         scroll(bubble, .meta)
         let zoomed = value("orbit", in: bubble)
         XCTAssertNotEqual(zoomed, orbit)
-        bubble.view.handle("pointer", [false])
+        bubble.screen.handle("pointer", [false])
         XCTAssertNotEqual(value("snapshot", in: bubble), still)
         XCTAssertEqual(value("orbit", in: bubble), zoomed)
     }
