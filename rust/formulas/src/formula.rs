@@ -367,6 +367,25 @@ impl Formula {
         })
     }
 
+    pub(crate) fn column_rules(&self, table: &Table) -> Vec<usize> {
+        let mut rules = vec![0; table.columns as usize + 1];
+        if let Columns::Letters(span) = table.alignments {
+            let mut column = 0;
+            for letter in self.text(span).chars() {
+                match letter {
+                    '|' => {
+                        if let Some(count) = rules.get_mut(column) {
+                            *count += 1;
+                        }
+                    }
+                    'l' | 'c' | 'r' => column += 1,
+                    _ => {}
+                }
+            }
+        }
+        rules
+    }
+
     pub fn alignments(&self, table: &Table) -> impl Iterator<Item = Alignment> {
         let columns = table.alignments;
         let mut letters = match columns {
