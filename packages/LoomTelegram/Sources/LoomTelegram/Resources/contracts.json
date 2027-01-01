@@ -1450,7 +1450,7 @@
     },
     "MessageText": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "Message text the host laid out and styled: spans at the host's position, with reveal keyframes, a shimmer while loading, clipping to a block and its transitions.",
+      "summary": "Message text the host laid out and styled: spans at the host's position, with reveal keyframes, a shimmer while loading, clipping to a block and its transitions. f.sel is the selection of its letters: page joins them to the selection of the page, never protects them from any copy.",
       "parameters": ["s", "x", "y", "f", "m = null", "fade = false", "ins = 0", "above = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "s: nil, x: nil, y: nil, f: nil"
@@ -2260,20 +2260,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "part: nil, previewBadgeAnimation: nil"
     },
-    "FallbackTextLabel": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The text label of a message whose content cannot be shown.",
-      "parameters": ["frame", "spans", "name"],
-      "events": {"inkLink": [1], "textPress": [1], "textMenu": [1]}, "ids": [], "roles": [], "sizes": {},
-      "sample": "frame: nil, spans: nil, name: nil"
-    },
     "ContentFallback": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The fallback drawing of a message whose content cannot be shown: the bubble, icon and text.",
+      "summary": "The bubble behind the text of a message whose content cannot be shown.",
       "parameters": ["p", "bubbleRadius"],
-      "events": {"hover": [2], "bodyLink": [1], "inkLink": [1], "textPress": [1], "textMenu": [1]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["p: [\"direct\": true, \"body\": [\"w\": 120, \"h\": 30], \"bodySpans\": [[\"text\": \"Open\", \"link\": \"more\"]], \"updateTitle\": \"\", \"hover\": [[\"id\": 1, \"link\": \"open\"]], \"links\": [[\"id\": 1, \"label\": \"Open\"]]], bubbleRadius: 10"],
-      "sample": "p: nil, bubbleRadius: nil"
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "p: [\"content\": [8, 2, 120, 40], \"fill\": \"accent\"], bubbleRadius: 12"
     },
     "AppUpdateKindBadge": {
       "family": "chat", "version": 1, "protected": false,

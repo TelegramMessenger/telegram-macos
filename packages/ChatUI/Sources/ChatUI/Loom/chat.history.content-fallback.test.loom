@@ -1,0 +1,24 @@
+test "A right click on a text that may not be copied asks for the menu of its row" {
+    set(fallbackRow: ["width": 300, "height": 60, "content": [12, 2, 140, 50], "fill": "accent", "body": ["spans": [["text": "Body", "link": "open"]], "frame": [20, 10, 120, 16], "linked": true, "speech": "Body"],
+        "update": ["spans": [["text": "Update", "link": "open"]], "frame": [20, 30, 120, 16], "linked": true, "speech": "Update", "text": "Update"], "spoken": "Body", "selected": false, "selecting": false, "copies": false])
+    menu("fallback-body")
+    expectEvent("menu", count: 1)
+}
+
+test "Both texts stand where the row puts them, over the bubble" {
+    set(fallbackRow: ["width": 300, "height": 60, "content": [12, 2, 140, 50], "fill": "accent", "body": ["spans": [["text": "Body", "link": "open"]], "frame": [20, 10, 120, 16], "linked": true, "speech": "Body"],
+        "update": ["spans": [["text": "Update", "link": "open"]], "frame": [20, 30, 120, 16], "linked": true, "speech": "Update", "text": "Update"], "spoken": "Body", "selected": false, "selecting": false, "copies": true])
+    expect(element("fallback-bubble").frame.width == 140)
+    expect(element("fallback-update").frame.y == 30)
+    set(fallbackRow: ["width": 300, "height": 60, "content": [12, 2, 140, 50], "fill": nil, "body": ["spans": [["text": "Body", "link": "open"]], "frame": [20, 10, 120, 16], "linked": true, "speech": "Body"],
+        "update": nil, "spoken": "Body", "selected": false, "selecting": false, "copies": true])
+    expect(element("fallback-update").exists == false)
+    expect(element("fallback-bubble").exists == false)
+}
+
+test "A press on the row selects its message while messages are selected" {
+    set(fallbackRow: ["width": 300, "height": 60, "content": [12, 2, 140, 50], "fill": "accent", "body": ["spans": [["text": "Body", "link": "open"]], "frame": [20, 10, 120, 16], "linked": true, "speech": "Body"],
+        "update": ["spans": [["text": "Update", "link": "open"]], "frame": [20, 30, 120, 16], "linked": true, "speech": "Update", "text": "Update"], "spoken": "Body", "selected": false, "selecting": true, "copies": false])
+    tap("fallback-row")
+    expectEvent("select", count: 1)
+}

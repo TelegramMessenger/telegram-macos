@@ -1,3 +1,0 @@
-component FallbackLabel(frame, spans, name) {
-    FallbackTextLabel(frame: frame, spans: spans, name: name)
-}

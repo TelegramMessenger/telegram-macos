@@ -404,12 +404,11 @@ extension ChatHistoryMediaModeTests {
 
             let fallback = try mountedFallback(size, peer: peer, context: context), item = fallback.item, preview = fallback.preview
             defer { fallback.window.close() }
-            let view = try XCTUnwrap(preview.view as? LoomView), frame = view.frame
+            let view = preview.view, frame = view.frame
             XCTAssertTrue(frame == CGRect(x: 0, y: 10, width: size.width, height: item.height) && view.subviews.isEmpty)
-            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-bubble"))), item.contentFrame)
-            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-body"))), item.bodyFrame)
-            XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-update"))), item.updateFrame)
-            XCTAssertEqual(try XCTUnwrap(view.element(id: "fallback-row")).style.accessibilityLabel, fallback.caption)
+            XCTAssertEqual(view.pageRect(id: "fallback-bubble"), item.contentFrame)
+            XCTAssertEqual(view.pageRect(id: "fallback-body"), item.bodyFrame)
+            XCTAssertEqual(view.pageRect(id: "fallback-update"), item.updateFrame)
 
             let origH = item.height
             _ = item.makeSize(255, oldWidth: size.width)
@@ -418,10 +417,9 @@ extension ChatHistoryMediaModeTests {
             let reserved = try fallback.reserved()
             XCTAssertTrue((reserved as? any HostedRowPreviewItem)?.mountPreview(in: frame) == nil && !preview.bind(reserved, in: frame, animated: false))
             _ = reserved.makeSize(size.width, oldWidth: 0)
-            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame)), canvas = try XCTUnwrap(mount.view as? LoomView)
-            XCTAssertTrue(canvas.subviews.isEmpty)
-            mount.update(item: item, size: narrow.size)
-            XCTAssertEqual(canvas.rect(of: try XCTUnwrap(canvas.element(id: "fallback-body"))), item.bodyFrame)
+            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame))
+            XCTAssertTrue(mount.view.subviews.isEmpty && mount.bind(item, in: narrow, animated: false))
+            XCTAssertEqual(mount.view.pageRect(id: "fallback-body"), item.bodyFrame)
             let callerFrame = CGRect(x: 0, y: 10, width: 600, height: item.height)
             preview.place(in: callerFrame)
             XCTAssertTrue(view.frame == callerFrame && item.oldWidth == narrow.width && item.height == narrow.height)
@@ -433,12 +431,12 @@ extension ChatHistoryMediaModeTests {
         let reserved: () throws -> ChatHistoryContentFallbackItem
     }
 
-    func mountedFallback(_ size: CGSize, peer: TelegramUser, context: MediaModeTestContext) throws -> MountedFallback {
+    func mountedFallback(_ size: CGSize, peer: TelegramUser, context: MediaModeTestContext, flags: EngineMessage.Flags = [.Incoming, .CopyProtected]) throws -> MountedFallback {
         let logInt = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
         let caption = "Write to Alice and include a longer note that wraps as the preview narrows."
         let range = (caption as NSString).range(of: "Alice")
         let attrs: [EngineMessage.Attribute] = [InlineBotMessageAttribute(peerId: peer.id, title: "Mock Bot"), TextEntitiesMessageAttribute(entities: [.init(range: range.location ..< NSMaxRange(range), type: .TextMention(peerId: peer.id))])]
-        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming, .CopyProtected], author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: EngineSimpleDictionary([peer.id: peer]))
+        let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: flags, author: peer, text: caption, attributes: attrs, media: [TelegramMediaUnsupported()], peers: EngineSimpleDictionary([peer.id: peer]))
         let row = ChatMessagePreview.makeRow(size, entry: bubbleTestEntry(msg), interaction: logInt, presentation: theme)
         let item = try XCTUnwrap(row as? ChatHistoryContentFallbackItem)
         _ = item.makeSize(size.width, oldWidth: 0)

@@ -399,6 +399,7 @@ open class Window: NSWindow, PlatformNamedWindow {
         applyResponderIfNeeded(event)
         if belongsToInputMethod(event) { return .invokeNext }
         guard let key = KeyboardKey(rawValue: event.keyCode) else { return .invokeNext }
+        if (firstResponder as? any LoomPageView)?.extendsSelection(event) == true { return .invoked }
         let pressed = KeyboardShortcut(key, PlatformModifierFlags(rawValue: event.modifierFlags.rawValue))
         let commands = shortcuts.commands(for: pressed)
         router.commands = { _ in commands }

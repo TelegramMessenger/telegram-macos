@@ -1,6 +1,4 @@
-
 meta background = "clear"
-meta acceptsFocus = false
 meta structuralAnimation = 0
 meta pixelSnap = false
 
@@ -55,33 +53,31 @@ on place(row, body, update) {
     frames = measuredFrames(row, body, update)
 }
 
-on key(name, modifiers) {
-    if fallbackRow.direct && contains(modifiers, "shift") && (name == "left" || name == "right") {
-        emit("textSelectionKey", name == "right")
-    } else {
-        emit("passKey")
-    }
-}
-
-component FallbackContent(p) {
-    ContentFallback(p: p, bubbleRadius: bubbleRadius)
+component FallbackText(line, name, copies) {
+    ZStack(alignment: .topLeading) {
+        MessageText(s: line.spans, x: 0, y: 0, f: ["sel": copies ? "page" : "never"])
+            .onLink { emit("link", name, url) }.accessibility(role: line.linked ? "" : "none")
+    }.frame(width: line.frame[2], height: line.frame[3]).margin(top: line.frame[1], leading: line.frame[0]).pixelSnap(false).id("fallback-" + name)
 }
 
 component FallbackGroup(p) {
     ZStack(alignment: .topLeading) {
-        FallbackContent(p: p)
+        if p.fill != nil {
+            ContentFallback(p: p, bubbleRadius: bubbleRadius)
+        }
+        FallbackText(line: p.body, name: "body", copies: p.copies)
+        if p.update != nil { FallbackText(line: p.update, name: "update", copies: p.copies) }
     }.frame(width: p.width, height: p.height).layoutDirection(.leftToRight)
         .accessibility(p.spoken, role: "groupWithChildren", selected: p.selected)
-        .accessibilityAction(p.updateTitle) { emit("updateApp") }.onMenu { emit("menu") }.id("fallback-row")
+        .accessibilityAction(p.update.text ?? "") { emit("updateApp") }.onMenu { emit("menu") }.id("fallback-row")
 }
 
 ZStack(alignment: .topLeading) {
-    if fallbackRow {
-        let p = fallbackRow
-        if p.selecting {
-            FallbackGroup(p: p).onAccessibilityPress { emit("select") }.onTap { emit("select") }
+    if fallbackRow != nil {
+        if fallbackRow.selecting {
+            FallbackGroup(p: fallbackRow).onAccessibilityPress { emit("select") }.onTap { emit("select") }
         } else {
-            FallbackGroup(p: p)
+            FallbackGroup(p: fallbackRow)
         }
     }
 }.fillWidth().fillHeight()

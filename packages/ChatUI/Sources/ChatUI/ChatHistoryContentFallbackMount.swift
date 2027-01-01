@@ -1,483 +1,119 @@
-import InlineText
-import PlatformServices
 import HostedRows
 import InputDataUI
 import InputTextView
+import Foundation
 import LoomApp
-import LoomCore
 import LoomUI
-import Strings
 import SwiftSignalKit
-import Foundation; import FoundationUtils; import Colors
-import LocalAnimations
-import InputView
 import TelegramCore
 import TelegramTheme
+import PlatformServices; import FoundationUtils
 
-final class ChatHistoryContentFallbackMount {
-    private enum Slot: String, CaseIterable {
-        case body
-        case update
-
-        var labelID: String { "fallback-\(rawValue)" }
-        var inkID: String { "\(labelID)-ink" }
-    }
-
-    private final class OverrideLabel: LoomSlotView {
-        let canvas: LoomView
-        let slot: Slot
-        private var publication = Value.null
-
-        init(document: Document, slot: Slot, theme: LoomTheme, registry: LoomHostText) {
-            self.slot = slot
-            self.canvas = LoomView(document: document, theme: theme, trust: .app, rendersInitially: false, hostTextRegistry: registry)
-            super.init(canvas)
-            canvas.backgroundToken = "clear"
-        }
-
-        override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-            updateTheme(theme)
-        }
-
-        func updateTheme(_ theme: LoomTheme) {
-            if canvas.theme.identity != theme.identity || canvas.theme.hostTextContentFilter?.id != theme.hostTextContentFilter?.id {
-                canvas.theme = theme
-            }
-        }
-
-        func publish(_ value: Value) {
-            guard publication != value else { return }
-            publication = value
-            canvas.publish("label", value)
-            canvas.updateNow()
-        }
-    }
-
-    private static let labelDocument = try? LoomScreenSource.bundled(id: "chat.history.content-fallback.label", bundle: .module).bundledDocument()
-
-    private struct Text {
-        let label: TelegramTextLayout
-        let frame: CGRect
-    }
-
-    private struct Link {
-        let slot: Slot
-        let value: Any
-        let range: NSRange
-    }
-
-    private struct Selection {
-        let slot: Slot
-        let range: NSRange
-        let text: String
-    }
-
+final class ChatHistoryContentFallbackMount: HostedRowPreviewMount {
     private let screen: LoomEmbeddedScreen
-    private let registry: LoomHostText
-    private var publication = Value.null
-    private var texts: [Slot: Text] = [:]
-    private var spans: [Slot: Value] = [:]
-    private var paletteIdentity: Int?
-    private var paletteRefreshQueued = false
-    private var linkTargets: [Link] = []
-    private var accessibilityLinks: [Value] = []
-    private var hoverRegions: [Value] = []
-    private let linkHover = ChatTextLinkHover()
-    private let keyboardOwner = DrawnRowLease()
-    private weak var keyWindow: HandlerWindow?
-    private weak var keyboardView: LoomView?
-    private var selectionRuntime: Rules?
-    private var selecting = false
-    private var overrideLabels = LoomWeakSet<OverrideLabel>()
-    private var publishedTrust = LoomTrust.app
+    private let labels: [String: ChatPreviewLabel]
+    private let hover = ChatTextLinkHover()
     private let menu = MetaDisposable()
     private var menuRevision = 0
+    private var published = Value.null
+    private var copies = false
 
     private(set) var item: ChatHistoryContentFallbackItem
-    private var row: LoomView { screen.view }
-    var view: any LoomPageView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
-    init?(item: ChatHistoryContentFallbackItem, frame: CGRect, environment: LoomUIEnvironment? = nil) {
+    init?(item: ChatHistoryContentFallbackItem, frame: CGRect) {
         let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light
         let context = item.chatInteraction.interactionContext
-        let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
+        let environment = (context as? LoomUIContextProviding)?.loomUI ?? LoomUIEnvironment {
             LoomUIContext(theme: appearance, localize: { $0 })
         }
-        let registry = LoomHostText(limit: 2, keepsTextForRegistration: true)
-        weak var owner: ChatHistoryContentFallbackMount?
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.content-fallback", bundle: .module),
-                                              environment: environment, account: context as AnyObject, frame: frame,
-                                              media: { element, _ in
-                                                  guard let slot = Slot.allCases.first(where: { "chat.fallback." + $0.rawValue == element.style.image }), let owner else { return nil }
-                                                  return owner.makeOverrideLabel(slot)
-                                              },
-                                              automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
-                                              hostTextRegistry: registry) else { return nil }
+        let registry = LoomHostText(limit: 8, keepsTextForRegistration: true)
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.history.content-fallback", bundle: .module), environment: environment,
+                                              account: context as AnyObject, frame: frame, automaticallyUpdatesAppearance: false,
+                                              prefetchImages: false, rendersInitially: false, hostTextRegistry: registry) else { return nil }
         self.screen = screen
         self.item = item
-        self.registry = registry
-        owner = self
-        screen.onEvent = { [weak self] action, values in
-            guard let self else { return }
-            perform(action, values, in: row)
+        labels = ["body": ChatPreviewLabel(kind: "body", registry: registry), "update": ChatPreviewLabel(kind: "update", registry: registry)]
+        screen.onEvent = { [weak self] action, values in self?.perform(action, values) }
+        view.autoresizingMask = []
+        view.layer?.masksToBounds = true
+        view.onHostPointerMove = { [weak self] in self?.moveHover(to: $0) }
+        view.preservesPointerFocus = { [weak self] point in
+            guard let self, copies else { return true }
+            return !self.item.bodyFrame.contains(point) && !self.item.updateFrame.contains(point)
         }
-        let copy = configureInteraction(row)
-        row.preservesPointerFocus = { [weak self] point in self?.texts.values.contains(where: { $0.frame.contains(point) }) != true }
-        row.onUpdate = { [weak self] _ in self?.configureRootPresentation(copy: copy) }
-        row.autoresizingMask = []
-        row.layer?.masksToBounds = true
-        update(item: item, size: frame.size)
+        update()
     }
 
-    deinit {
-        keyWindow?.removeAllHandlers(for: keyboardOwner)
-        menu.dispose()
-    }
+    deinit { menu.dispose() }
 
-    func update(item: ChatHistoryContentFallbackItem, size: CGSize) {
-        if item !== self.item {
-            self.item = item
+    func bind(_ next: HostedRowItem, in frame: CGRect, animated: Bool) -> Bool {
+        guard let next = next as? ChatHistoryContentFallbackItem, next === item || next.supportsPreview else { return false }
+        if item !== next {
+            item = next
             menuRevision += 1
             menu.set(nil)
         }
-        let hosted = overrideLabels.live
-        let selectionCanvas = keyboardView ?? hosted.first(where: { $0.canvas.selectedTextRange != nil })?.canvas ?? row
-        let previousSelection = selection(in: selectionCanvas)
-        screen.presentationOverride = item.presentation
-        let fill = item.bubbleColor.cgColor
-        let hostFilter = presentation.hostTextContentFilter
-        let paletteChanged = row.theme.colors["chatFallbackBubble"] != fill || row.theme.hostTextContentFilter?.id != hostFilter?.id
-        if paletteChanged {
-            row.theme.colors["chatFallbackBubble"] = fill
-            row.theme.hostTextContentFilter = hostFilter
-        }
-        var nextTexts: [Slot: Text] = [.body: Text(label: item.textLayout.label, frame: item.bodyFrame)]
-        if let update = item.updateLayout?.label { nextTexts[.update] = Text(label: update, frame: item.updateFrame) }
-        let textChanged = paletteIdentity != row.theme.identity || Slot.allCases.contains { slot in
-            texts[slot]?.label !== nextTexts[slot]?.label || texts[slot]?.frame != nextTexts[slot]?.frame
-        }
-        if textChanged {
-            linkHover.cancel()
-            selectionRuntime?.handle("resetSelection")
-            row.clearTextSelection()
-            for label in hosted { label.canvas.clearTextSelection() }
-            texts = nextTexts
-            publishLabels()
-        }
-        selecting = item.isSelectable && item.chatInteraction.presentation.selectionState != nil
-        for label in hosted { publishOverrideLabel(label) }
-        let state: Value = .record([
-            "width": .double(size.width), "height": .double(size.height), "bubble": .bool(item.isBubbled),
-            "content": box(item.contentFrame), "body": box(item.bodyFrame), "update": box(item.updateFrame),
-            "spoken": .string(item.accessibilitySpokenLabel ?? ""), "links": .list(accessibilityLinks),
-            "updateTitle": .string(item.updateLayout?.value.string ?? ""),
-            "selected": .bool(item.accessibilityIsSelected), "selecting": .bool(selecting), "direct": .bool(true),
-            "bodySpans": spans[.body] ?? .null, "updateSpans": spans[.update] ?? .null, "hover": .list(hoverRegions)
-        ])
-        if row.frame.size != size { row.setFrameSize(size) }
-        guard state != publication || paletteChanged else { return }
-        publication = state
-        row.publish("fallbackRow", state)
-        row.updateNow()
-        restoreSelection(previousSelection, in: selectionCanvas)
-    }
-
-    @discardableResult
-    private func configureInteraction(_ canvas: LoomView) -> LoomAttributedTextCopier {
-        canvas.textSelectionColor = { [weak self] element in Slot.allCases.first(where: { $0.inkID == element.style.id }).flatMap { self?.texts[$0]?.label.selectText.cgColor } }
-        canvas.preservesTextSelectionOnThemeChange = true
-        canvas.onKeyboardFocus = { [weak self, weak canvas] focused in
-            guard let self, let canvas else { return }
-            updateKeyboardFocus(focused, in: canvas)
-        }
-        canvas.onWindowChange = { [weak self, weak canvas] change in
-            guard let self, let canvas else { return }
-            switch change {
-            case .attachment(nil):
-                linkHover.cancel()
-                updateKeyboardFocus(false, in: canvas)
-            case .backingProperties:
-                if let selection = selection(in: canvas), let element = canvas.element(id: selection.slot.inkID) {
-                    canvas.setTextSelection(element, selection.range)
-                }
-            default: break
-            }
-        }
-        let copy: LoomAttributedTextCopier = { [weak self, weak canvas] _ in
-            if let self, let canvas, screen.trust == .app, let selection = selection(in: canvas),
-               let label = texts[selection.slot]?.label { self.copy(selection.range, from: label) }
-            return true
-        }
-        canvas.copyAttributedText = copy
-        canvas.copyText = Self.suppressDefaultCopy
-        return copy
-    }
-
-    private static let suppressDefaultCopy: LoomTextCopier = { _ in true }
-
-    private func configureRootPresentation(copy: @escaping LoomAttributedTextCopier) {
-        let rendersText = row.element(id: Slot.body.inkID) != nil
-        row.acceptsFocus = rendersText
-        row.routesKeys = rendersText
-        row.nativeParagraphText = rendersText && !selecting ? texts[.body].map { LoomCoreTextBackend.Label($0.label.value.string, font: .normal(.text)) } : nil
-        row.copyAttributedText = copy
-        row.copyText = Self.suppressDefaultCopy
-        if publishedTrust != screen.trust {
-            publishedTrust = screen.trust
-            for label in overrideLabels.live { publishOverrideLabel(label) }
-        }
-        if let paletteIdentity, paletteIdentity != row.theme.identity, !paletteRefreshQueued {
-            paletteRefreshQueued = true
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                paletteRefreshQueued = false
-                if self.paletteIdentity != row.theme.identity { update(item: item, size: row.frame.size) }
-            }
-        }
-    }
-
-    private func makeOverrideLabel(_ slot: Slot) -> OverrideLabel? {
-        guard screen.trust == .app, texts[slot] != nil, let document = Self.labelDocument else { return nil }
-        let label = OverrideLabel(document: document, slot: slot, theme: row.theme, registry: registry)
-        let canvas = label.canvas
-        overrideLabels.insert(label)
-        configureInteraction(canvas)
-        canvas.acceptsFocus = true
-        canvas.routesKeys = true
-        canvas.shouldScroll = { [weak self] event in event.platformEvent.flatMap { self?.screen.externalScroll?($0) } != true }
-        canvas.preservesPointerFocus = { [weak canvas] point in canvas?.bounds.contains(point) != true }
-        canvas.onEmit = { [weak self, weak canvas] action, values in
-            guard let self, let canvas, screen.trust == .app else { return }
-            perform(action, values, in: canvas)
-        }
-        publishOverrideLabel(label)
-        return label
-    }
-
-    private func publishOverrideLabel(_ control: OverrideLabel) {
-        let slot = control.slot
-        let canvas = control.canvas
-        guard screen.trust == .app, let text = texts[slot] else {
-            canvas.nativeParagraphText = nil
-            control.publish(.null)
-            return
-        }
-        control.updateTheme(row.theme)
-        canvas.nativeParagraphText = selecting ? nil : LoomCoreTextBackend.Label(text.label.value.string, font: .normal(.text))
-        control.publish(.record([
-            "name": .string(slot.rawValue), "frame": box(CGRect(origin: .zero, size: text.frame.size)),
-            "origin": box(text.frame), "spans": spans[slot] ?? .null, "hover": .list(hoverRegions)
-        ]))
-    }
-
-    private func box(_ frame: CGRect) -> Value {
-        .record(["x": .double(frame.minX), "y": .double(frame.minY), "w": .double(frame.width), "h": .double(frame.height)])
-    }
-
-    private func publishLabels() {
-        paletteIdentity = row.theme.identity
-        linkTargets.removeAll(keepingCapacity: true)
-        accessibilityLinks.removeAll(keepingCapacity: true)
-        hoverRegions.removeAll(keepingCapacity: true)
-        for slot in Slot.allCases {
-            let text = texts[slot]
-            let ranges = text.map { registerLinks($0, slot: slot) } ?? []
-            if let text, let layout = ChatPlainLabel.hostLayout(text.label) {
-                let generation = registry.register(slot.rawValue, layout.withLinks(ranges, paletteIdentity: row.theme.identity).withRectangularSelection())
-                spans[slot] = LoomHostText.spans(id: slot.rawValue, generation: generation, text: text.label.value.string)
-            } else {
-                registry.unregister(slot.rawValue)
-                spans[slot] = nil
-            }
-        }
-    }
-
-    private func registerLinks(_ text: Text, slot: Slot) -> [(range: NSRange, target: String)] {
-        let label = text.label
-        var ranges: [(range: NSRange, target: String)] = []
-        for (range, value) in label.value.linkRuns {
-            let id = linkTargets.count
-            linkTargets.append(Link(slot: slot, value: value, range: range))
-            ranges.append((range, String(id)))
-            let name = String.spokenLabel(label.value.substring(range) ?? "")
-            if slot == .body, !name.isEmpty, let frame = ChatTextLinkGeometry.frame(of: range, lines: label.drawnLines, origins: label.drawnOrigins,
-                                                                    lineHeight: label.drawnLineHeight) {
-                accessibilityLinks.append(.record([
-                    "id": .int(id), "label": .string(name), "x": .double(text.frame.minX + frame.minX), "y": .double(text.frame.minY + frame.minY),
-                    "w": .double(frame.width), "h": .double(frame.height)
-                ]))
-            }
-            if label.interactions.longHoverOnLink != nil {
-                hoverRegions += label.rects(of: range).enumerated().map { index, frame in
-                    .record([
-                        "id": .string("\(id)-\(index)"), "link": .int(id), "slot": .string(slot.rawValue),
-                        "x": .double(text.frame.minX + frame.minX), "y": .double(text.frame.minY + frame.minY),
-                        "w": .double(frame.width), "h": .double(frame.height)
-                    ])
-                }
-            }
-        }
-        return ranges
-    }
-
-    private func selection(in canvas: LoomView) -> Selection? {
-        guard let range = canvas.selectedTextRange else { return nil }
-        for slot in Slot.allCases {
-            if let element = canvas.element(id: slot.inkID), canvas.hasTextSelection(in: element), let text = texts[slot] {
-                return Selection(slot: slot, range: range, text: text.label.value.string)
-            }
-        }
-        return nil
-    }
-
-    private func restoreSelection(_ previous: Selection?, in canvas: LoomView) {
-        if let previous, let text = texts[previous.slot], let element = canvas.element(id: previous.slot.inkID),
-           previous.text.utf16.elementsEqual(text.label.value.string.utf16),
-           NSMaxRange(previous.range) <= text.label.value.length, !canvas.hasTextSelection(in: element) {
-            canvas.setTextSelection(element, previous.range)
-        }
-    }
-
-    private func mayCopy(_ label: TelegramTextLayout) -> Bool {
-        label.mayItems && !item.renderedMessage.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData)
-    }
-
-    private func copy(_ range: NSRange, from label: TelegramTextLayout) {
-        let interactions = label.interactions
-        guard mayCopy(label), interactions.copy?() != true, mayCopy(label), !interactions.copyValue(label.value, range) else { return }
-        if mayCopy(label), let text = label.value.substring(range) { LoomView.copyPlainText(text) }
-    }
-
-    private func updateKeyboardFocus(_ focused: Bool, in canvas: LoomView) {
-        if !focused && keyboardView !== canvas { return }
-        keyWindow?.removeAllHandlers(for: keyboardOwner)
-        keyWindow = nil
-        keyboardView = nil
-        selectionRuntime?.handle("resetSelection")
-        guard focused, let window = canvas.handlerWindow else { return }
-        keyWindow = window
-        keyboardView = canvas
-        for key: KeyboardKey in [.LeftArrow, .RightArrow] {
-            window.set(key, .shift, with: keyboardOwner, priority: .modal) { [weak canvas] event in
-                guard let canvas, canvas.window?.firstResponder === canvas,
-                      let name = LoomView.keyName(event) else { return .rejected }
-                return canvas.handleTaking("key", [.string(name), LoomView.keyModifiers(event.modifiers)]) ? .invoked : .rejected
-            }
-        }
-    }
-
-    private func reduceSelection(_ action: String, _ values: [Value]) -> Value? {
-        if selectionRuntime == nil, let document = Self.labelDocument { selectionRuntime = Rules(document: document, trust: .app) }
-        return selectionRuntime?.run(action, values, reading: "cursor")
-    }
-
-    private func moveSelection(forward: Bool, in canvas: LoomView) -> Bool {
-        let current: Value = selection(in: canvas).map {
-            .record(["slot": .string($0.slot.rawValue), "start": .int($0.range.location), "length": .int($0.range.length)])
-        } ?? .null
-        let lengths = Dictionary(uniqueKeysWithValues: texts.map { (slot, text) in
-            (slot.rawValue, Value.int(text.label.value.length))
-        })
-        guard case let .record(result)? = reduceSelection("moveSelection", [.bool(forward), current, .record(lengths)]),
-              let slot = result["slot"]?.asString.flatMap(Slot.init(rawValue:)), let element = canvas.element(id: slot.inkID),
-              let start = result["start"]?.asInt, let length = result["length"]?.asInt else { return false }
-        canvas.setTextSelection(element, NSRange(location: start, length: length))
+        place(in: frame)
         return true
     }
 
-    private func perform(_ action: String, _ values: [Value], in canvas: LoomView) {
+    func place(in frame: CGRect) {
+        view.frame = frame
+        update()
+    }
+
+    func updateBackground(animated: Bool, rotated: Bool) { update() }
+
+    private func update() {
+        screen.presentationOverride = item.presentation
+        let selecting = item.isSelectable && item.chatInteraction.presentation.selectionState != nil
+        copies = !selecting && !item.renderedMessage.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData)
+        let size = view.bounds.size, palette = view.theme.identity
+        let next: Value = .record([
+            "width": .double(size.width), "height": .double(size.height), "content": ChatScreenLoomLayout.rectValue(item.contentFrame),
+            "fill": item.isBubbled ? .string(item.bubbleColor.loomSRGBHex) : .null,
+            "body": labels["body"]?.value(item.textLayout.label, frame: item.bodyFrame, palette: palette) ?? .null,
+            "update": labels["update"]?.value(item.updateLayout?.label, frame: item.updateFrame, palette: palette) ?? .null,
+            "spoken": .string(item.accessibilitySpokenLabel ?? ""), "selected": .bool(item.accessibilityIsSelected),
+            "selecting": .bool(selecting), "copies": .bool(copies)
+        ])
+        guard published != next else { return }
+        published = next
+        hover.cancel()
+        view.publish("fallbackRow", next)
+        view.updateNow()
+    }
+
+    private func moveHover(to point: CGPoint?) {
+        guard let target = point.flatMap({ view.linkTarget(at: $0) }), let label = labels.values.first(where: { $0.links[target] != nil }) else {
+            return hover.cancel()
+        }
+        label.hover(target, with: hover, over: view)
+    }
+
+    private func perform(_ action: String, _ values: [Value]) {
         switch action {
-        case "menu": showMenu(event: canvas.menuInput)
+        case "menu": showMenu()
         case "select": _ = item.accessibilityPerformPress()
         case "updateApp": openAppUpdate(item.chatInteraction.interactionContext)
-        case "textPress":
-            let event = Platform.current.input.currentEvent
-            let x = event?.hostWindow === canvas.window ? event?.locationInWindow.x : canvas.window?.mouseLocationOutsideOfEventStream.x
-            _ = reduceSelection("textPress", [values.first ?? .null, .double(x ?? 0)])
-        case "textSelectionKey":
-            if !moveSelection(forward: values.first?.isTruthy == true, in: canvas) { canvas.passEvent() }
-        case "passKey": canvas.passEvent()
-        case "bodyLink":
-            if let id = values.first?.asInt { openLink(id, anchor: false, in: canvas) }
-        case "inkLink":
-            if let id = values.first?.asString.flatMap(Int.init) { openLink(id, anchor: true, in: canvas) }
-        case "hover":
-            guard let id = values.first?.asInt, values.last?.isTruthy == true, linkTargets.indices.contains(id),
-                  let label = texts[linkTargets[id].slot]?.label else { linkHover.cancel(); return }
-            let link = linkTargets[id]
-            linkHover.begin(link: link.value, range: link.range, in: label, over: canvas, isCurrent: { [weak self, weak label] in
-                guard let self, let label, self.row.window != nil else { return false }
-                return self.texts[link.slot]?.label === label
-            })
-        case "textMenu":
-            if let slot = values.first?.asString.flatMap(Slot.init(rawValue:)) { showTextMenu(slot, in: canvas) }
+        case "link":
+            guard let name = values.first?.asString, let target = values.last?.asString else { return }
+            labels[name]?.open(target, in: view, id: "fallback-" + name)
         default: break
         }
     }
 
-    private func openLink(_ id: Int, anchor: Bool, in canvas: LoomView) {
-        guard linkTargets.indices.contains(id) else { return }
-        let link = linkTargets[id]
-        guard let text = texts[link.slot] else { return }
-        if anchor, let event = Platform.current.input.currentEvent, event.kind == .mouseUp, let window = canvas.window,
-                  event.hostWindow === window, let element = canvas.element(id: link.slot.labelID) {
-            let origin = canvas.rect(of: element).origin
-            let point = canvas.convert(event.locationInWindow, from: nil).offsetBy(dx: -origin.x, dy: -origin.y)
-            guard let actual = text.label.link(at: point), NSIntersectionRange(actual.2, link.range).length > 0 else { return }
-            let frame = actual.3.offsetBy(dx: origin.x, dy: origin.y)
-            if frame.width >= 1, frame.height >= 1, let image = LoomModalMorph.controlImage(canvas, rect: frame) {
-                LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(canvas.convert(frame, to: nil)))
-            }
-        }
-        text.label.interactions.processURL(link.value)
-    }
-
-    private func showTextMenu(_ slot: Slot, in canvas: LoomView) {
-        let event = canvas.menuInput
-        guard let event, let text = texts[slot], mayCopy(text.label),
-              let labelElement = canvas.element(id: slot.labelID), let ink = canvas.element(id: slot.inkID) else { showMenu(event: event); return }
-        let point = canvas.convert(event.locationInWindow, from: nil)
-        let origin = canvas.rect(of: labelElement).origin
-        let local = point.offsetBy(dx: -origin.x, dy: -origin.y)
-        let link = text.label.link(at: local)
-        var range = canvas.hasTextSelection(in: ink) ? canvas.selectedTextRange : nil
-        if range == nil, link != nil {
-            let previous = text.label.selectedRange
-            text.label.selectWord(at: local)
-            range = text.label.selectedRange.range
-            text.label.selectedRange = previous
-        }
-        guard let range, range.location != NSNotFound, range.length > 0,
-              NSMaxRange(range) <= text.label.value.length else { showMenu(event: event); return }
-        canvas.setTextSelection(ink, range)
-        let label = text.label
-        let interactions = label.interactions
-        let selected = label.value.substring(range) ?? ""
-        let address = link.flatMap { interactions.resolveLink($0.0) }
-        let title = link.map { interactions.localizeLinkCopy($0.1) } ?? localizedString("Text.Copy")
-        let copyItem = ContextMenuItem(title, handler: { [weak self, weak label] in
-            guard let self, let label, self.texts[slot]?.label === label, self.mayCopy(label) else { return }
-            if let address { LoomView.copyPlainText(address) }
-            else { self.copy(range, from: label) }
-        }, itemImage: MenuAnimation.menu_copy.rawValue)
-        var items = [copyItem]
-        if address == nil, let window = canvas.handlerWindow, let translate = interactions.translate?(selected, window) {
-            items.append(translate)
-        }
-        canvas.showMenu(items, event: event)
-    }
-
-    private func showMenu(event: PlatformInputEvent?) {
-        guard let event, let window = row.window else { return }
+    private func showMenu() {
+        guard let event = view.menuInput, let window = view.window else { return }
         let item = self.item
-        let point = row.convert(event.locationInWindow, from: nil)
         menuRevision += 1
         let revision = menuRevision
-        let entries = item.menuItems(in: point) |> take(1)
+        let entries = item.menuItems(in: view.convert(event.locationInWindow, from: nil)) |> take(1)
         let source = ChatLoomDrawnRowNative.rowMenuSources(entries, addition: item.menuAdditionView, side: item.menuSideView)
         menu.set(source.start(next: { [weak self, weak item, weak window] items, top, side in
-            guard let self, let item, let window, self.item === item, self.row.window === window, self.menuRevision == revision else { return }
-            self.row.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
+            guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
+            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
         }))
     }
 }
@@ -495,23 +131,5 @@ extension ChatHistoryContentFallbackItem: HostedRowPreviewItem {
     func mountPreview(in frame: CGRect) -> (any HostedRowPreviewMount)? {
         guard supportsPreview else { return nil }
         return ChatHistoryContentFallbackMount(item: self, frame: frame)
-    }
-}
-
-extension ChatHistoryContentFallbackMount: HostedRowPreviewMount {
-    func bind(_ item: HostedRowItem, in frame: CGRect, animated: Bool) -> Bool {
-        guard let item = item as? ChatHistoryContentFallbackItem, item === self.item || item.supportsPreview else { return false }
-        row.setFrameOrigin(frame.origin)
-        update(item: item, size: frame.size)
-        return true
-    }
-
-    func place(in frame: CGRect) {
-        guard row.frame != frame else { return }
-        _ = bind(item, in: frame, animated: false)
-    }
-
-    func updateBackground(animated: Bool, rotated: Bool) {
-        update(item: item, size: row.bounds.size)
     }
 }
