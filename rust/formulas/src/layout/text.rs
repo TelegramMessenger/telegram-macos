@@ -45,9 +45,9 @@ impl Typesetter<'_> {
             self.foreign.push(ForeignText { text: span.start..span.end, size });
         }
         let text = Run { start: span.start, end: span.end };
-        let part = Part::Text { text, first_letter, size: self.nodes.keep_size(size) };
-        let width = most(advance, bounds.right());
-        (self.nodes.add(part, [bounds.ascent(), bounds.descent(), width]), advance)
+        let [ascent, descent, width] = [bounds.ascent(), bounds.descent(), most(advance, bounds.right())];
+        let size_and_edges = self.nodes.keep([size, bounds.x, width, ascent, -descent]);
+        (self.nodes.add(Part::Text { text, first_letter, size_and_edges }, [ascent, descent, width]), advance)
     }
 
     fn has_long_cluster(&self, span: Span) -> bool {

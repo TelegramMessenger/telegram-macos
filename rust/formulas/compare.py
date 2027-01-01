@@ -450,7 +450,7 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi flat natural sharp clubsuit diamondsuit heartsuit
     ratio coloncolon dots N R Z Complex natnums reals Reals cnums isin exist empty sub sube supe lang rang real image
     rarr rArr Rarr larr lArr Larr harr lrarr hArr Harr lrArr Lrarr uarr uArr Uarr darr dArr Darr plusmn sdot bull
-    infin alef alefsym
+    infin alef alefsym overleftarrow overrightarrow overleftrightarrow
     spadesuit llbracket rrbracket ulcorner urcorner llcorner lrcorner vcentcolon Bbb pod enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\}|begin\{array\}\{[lcr ]*\|)")
 
 
@@ -528,10 +528,23 @@ def build_swift(out, revision):
                             "var fontStyle: MTFontStyle = .defaultStyle\n    var scaledSize: CGFloat = 0")
             text = replaced(text, "previous.type == .number, previous.subScript",
                             "previous.type == .number, previous.scaledSize == atom.scaledSize, previous.subScript")
+            text = replaced(text, "createLineForMathList(degree, font: font, style: .script)", "createLineForMathList(degree, font: font.scaled(for: .scriptOfScript), style: .scriptOfScript)")
             text = replaced(text, "var limits: Bool = false", "var limits: Bool = false\n    var explicitLimits = false")
             text = replaced(text, "limits && (base != nil || style == .display || style == .text)",
                             "limits && (explicitLimits || style == .display)")
             text = replaced(text, "self.limits = true\n        if spacing", "self.limits = true\n        self.explicitLimits = true\n        if spacing")
+            text = replaced(text, "atom.subScript == nil, atom.superScript == nil else { return nil }\n        return atom\n    }",
+                            '''atom.subScript == nil, atom.superScript == nil else { return nil }
+        return baseLetter == nil ? nil : atom
+    }
+
+    var baseLetter: Character? {
+        guard let atoms = innerList?.atoms, atoms.count == 1, let atom = atoms.first,
+              atom.nucleus.count == 1, atom.subScript == nil, atom.superScript == nil else { return nil }
+        guard let accent = atom as? MTAccent else { return atom.nucleus.first }
+        if case .arrow = accent.kind { return nil }
+        return accent.baseLetter
+    }''')
         if path.endswith("/MTMathListBuilder.swift"):
             text = replaced(text, "base.atoms.count == 1 ? base.atoms[0].type.operatorSpacingMu : 0",
                             "base.atoms.count == 1 && (base.atoms[0] as? MTLargeOperator)?.formulaArrow == nil ? base.atoms[0].type.operatorSpacingMu : 0")
@@ -698,14 +711,23 @@ def build_swift(out, revision):
                             "let target = min(requestedHeight, horizontal ? 8192 : font.fontSize * Self.maximumConstructedGlyphHeightInEms)")
             text = replaced(text, "let parts = font.getVerticalGlyphAssembly(forGlyph: glyph)",
                             "let parts = horizontal ? font.formulaHorizontalParts(glyph) : font.getVerticalGlyphAssembly(forGlyph: glyph)")
-            text = replaced(text, "offsets.append(CGPoint(x: 0, y: CGFloat(y)))",
-                            "offsets.append(horizontal ? CGPoint(x: CGFloat(y), y: 0) : CGPoint(x: 0, y: CGFloat(y)))")
-            text = replaced(text, "            display.width = font.metrics(of: display.glyph).advance",
-                            '''            if horizontal {
-                display.width = target > minHeight ? offsets[count - 1].x + last.fullAdvance : minHeight
+            text = replaced(text, "            let gap = target > minHeight ?", '''            if horizontal {
+                let gap = target > minHeight ? (target - minHeight) / CGFloat(count - 1) : 0
+                var (glyphs, ends, at) = ([UInt16](), [CGPoint](), CGFloat(0))
+                previous = nil
+                for part in parts where !part.isExtender || repeats > 0 {
+                    if let previous { at += previous.distance(to: part) + gap }
+                    let start = at
+                    if part.isExtender { at += CGFloat(repeats - 1) * (part.distance(to: part) + gap) }
+                    glyphs.append(part.glyph)
+                    ends.append(CGPoint(x: start, y: at))
+                    previous = part
+                }
+                let display = MTGlyphDisplay(glyphs: glyphs, offsets: ends, font: font)
+                display.width = target > minHeight ? target : at + last.fullAdvance
                 return display
             }
-            display.width = font.metrics(of: display.glyph).advance''')
+            let gap = target > minHeight ?''')
             text = replaced(text, "    func makeLargeOp(_ op: MTLargeOperator) -> MTDisplay? {",
                             r'''    private func makeFormulaArrow(_ op: MTLargeOperator, character: Character, minimum: CGFloat) -> MTDisplay {
         let (upper, lower) = Self.scriptLines(for: op, font: font, style: style, cramped: cramped)
@@ -718,22 +740,24 @@ def build_swift(out, revision):
         let glyph = arrowFont.typeface.glyph(for: character)
         let variants = arrowFont.getHorizontalVariantsForGlyph(glyph)
         let body = variants.first(where: { arrowFont.metrics(of: $0).advance >= target })
+        let assembled = body == glyph ? nil : constructGlyph(glyph, withHeight: target, horizontal: true)
         let pieces: [MTDisplay]
         let shaftWidth: CGFloat
-        func piece(_ glyph: UInt16, x: CGFloat) -> MTDisplay {
+        func piece(_ glyph: UInt16, from: CGFloat, to: CGFloat) -> MTDisplay {
             let sign = MTGlyphDisplay(glyph: glyph, range: op.indexRange, font: arrowFont)
             let metrics = arrowFont.metrics(of: glyph)
-            sign.width = metrics.advance
+            sign.scaleX = metrics.bounds.width > 0 ? 1 + (to - from) / metrics.bounds.width : 1
+            sign.width = to - from + metrics.advance
             sign.ascent = metrics.bounds.maxY
             sign.descent = -metrics.bounds.minY
-            sign.position.x = x
+            sign.position.x = from + metrics.bounds.minX * (1 - sign.scaleX)
             return sign
         }
-        if body == nil, let assembled = constructGlyph(glyph, withHeight: target, horizontal: true) {
+        if let assembled, body.map({ assembled.width < arrowFont.metrics(of: $0).advance }) ?? true {
             shaftWidth = assembled.width
-            pieces = zip(assembled.glyphs, assembled.offsets).map { piece($0.0, x: $0.1.x) }
+            pieces = zip(assembled.glyphs, assembled.offsets).map { piece($0.0, from: $0.1.x, to: $0.1.y) }
         } else {
-            let sign = piece(body ?? variants.last ?? glyph, x: 0)
+            let sign = piece(body ?? variants.last ?? glyph, from: 0, to: 0)
             shaftWidth = sign.width
             pieces = [sign]
         }
@@ -773,6 +797,7 @@ def build_swift(out, revision):
             text = replaced(text, "variant(accentFont.typeface.glyph(named: name), fitting: width)",
                             "variant(glyph, fitting: width, needsAdvance: true)")
             text = replaced(text, "func stretched(_ name: String,", "func stretched(_ glyph: UInt16,")
+            text = replaced(text, "single?.nucleus.first.map", "accent.baseLetter.map")
             text = replaced(text, "stretched(name, fitting: base.width * 1.1", "stretched(accentFont.typeface.glyph(named: name), fitting: base.width * 1.1")
             text = replaced(text, "if mark.width < base.width {", "if mark.width < base.width || (padding == 0 && base.width > 0) {")
             text = replaced(text, "stretched(name, fitting: base.width * wideAccentMultiplier(list), padding: accentFont.fontSize / 10",
@@ -780,8 +805,57 @@ def build_swift(out, revision):
         if path.endswith("/MTMathListDisplay.swift"):
             text = replaced(text, "private let glyphs: [UInt16]", "let glyphs: [UInt16]")
             text = replaced(text, "private let offsets: [CGPoint]", "let offsets: [CGPoint]")
+            text = replaced(text, "self.degree = degree\n",
+                            "self.degree = degree\n        let higher = max(ascent, raise + degree.ascent)\n        topKern += higher - ascent\n        ascent = higher\n")
             text = replaced(text, "degree.appendMarks(to: &marks, origin: origin, at: degree.position)",
                             "degree.appendMarks(to: &marks, origin: origin.offset(by: position), at: degree.position)")
+        if path.endswith("/MTMathRenderer.swift"):
+            text = replaced(text, "private static func render(mathList", '''private static func ink(_ marks: [PlatformFormulaMark], _ font: MTFont) -> [CGFloat] {
+        var left = CGFloat(0), right = CGFloat(0), top = CGFloat(0), bottom = CGFloat(0)
+        func cover(_ at: CGPoint, _ from: CGFloat, _ to: CGFloat, _ above: CGFloat, _ below: CGFloat) {
+            left = min(left, at.x + from)
+            right = max(right, at.x + to)
+            top = max(top, at.y + above)
+            bottom = min(bottom, at.y + below)
+        }
+        for mark in marks {
+            switch mark {
+            case let .glyphs(glyphs, offsets, size, stretch, at):
+                for (glyph, offset) in zip(glyphs, offsets) {
+                    let bounds = font.typeface.metrics(of: glyph, size: size).bounds
+                    cover(CGPoint(x: at.x, y: at.y + offset.y), NSMinX(bounds) * stretch, NSMaxX(bounds) * stretch, NSMaxY(bounds), NSMinY(bounds))
+                }
+            case let .text(text, size, at, origin):
+                guard !text.isEmpty else { continue }
+                let (advance, bounds) = { ($0.advance, $0.bounds) }(font.typeface.metrics(of: text, size: size))
+                cover(CGPoint(x: origin.x + at.x, y: origin.y + at.y), NSMinX(bounds), max(advance, NSMaxX(bounds)),
+                      max(0, NSMaxY(bounds)), min(0, NSMinY(bounds)))
+            case .line: break
+            }
+        }
+        return [left, right, top, bottom]
+    }
+
+    private static func render(mathList''')
+            text = replaced(text, """        let width = max(1.0, ceil(displayList.width))
+        let height""", """        var marks: [PlatformFormulaMark] = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: 0, y: displayList.descent))
+        let drawn = ink(marks, font)
+        let (shownWidth, shownHeight) = (max(1.0, ceil(displayList.width)), max(1.0, ceil(displayList.ascent + displayList.descent)))
+        var start = CGFloat(0)
+        if max(-drawn[0], drawn[1] - shownWidth, drawn[2] - shownHeight, -drawn[3]) > 0.05 {
+            start = -drawn[0]
+            displayList.width = max(displayList.width, drawn[1]) - drawn[0]
+            displayList.ascent = max(displayList.ascent, drawn[2] - displayList.descent)
+            displayList.descent = max(displayList.descent, displayList.descent - drawn[3])
+        }
+        let width = max(1.0, ceil(displayList.width))
+        let height""")
+            text = replaced(text, """        var marks: [PlatformFormulaMark] = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: 0, y: displayList.descent))
+        let drawing""", """        marks = []
+        displayList.appendMarks(to: &marks, origin: CGPoint(), at: CGPoint(x: start, y: displayList.descent))
+        let drawing""")
         if path.endswith("/MTTypesetter+Line.swift"):
             text = replaced(text, "        case .largeOperator:\n            guard let op",
                             "        case .largeOperator, .relation where atom is MTLargeOperator:\n            guard let op")

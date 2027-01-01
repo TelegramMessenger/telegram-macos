@@ -1,14 +1,18 @@
 use super::nodes::{Id, Node, Part};
-use super::{Drawing, MAXIMUM_AREA, MAXIMUM_SIDE, Shape, TextPlace, Typesetter};
+use super::{Drawing, MAXIMUM_AREA, MAXIMUM_SIDE, Piece, Shape, TextPlace, Typesetter};
 use crate::numbers::{Point, least, most};
+
+const UNSEEN_CUT: f64 = 0.05;
 
 impl Typesetter<'_> {
     pub(super) fn draw(&self, root: Id) -> Option<Drawing> {
         let Node { width, ascent, descent, .. } = self.nodes[root];
-        self.ink.set([0.0, width, ascent + descent, 0.0]);
+        self.ink.set([0.0, width, 0.0, 0.0]);
         let drawing = self.draw_sized(root, [width, ascent, descent], 0.0)?;
         let [left, right, top, bottom] = self.ink.get();
-        if left >= 0.0 && right <= width && top <= ascent + descent && bottom >= 0.0 {
+        let [canvas_width, canvas_height] = drawing.canvas;
+        let past_the_edge = [-left, right - canvas_width, top - canvas_height, -bottom];
+        if past_the_edge.iter().all(|length| *length <= UNSEEN_CUT) {
             return Some(drawing);
         }
         let grown = [right - left, most(ascent, top - descent), most(descent, descent - bottom)];
@@ -27,6 +31,16 @@ impl Typesetter<'_> {
         Some(drawing)
     }
 
+    fn cover(&self, at: Point, [from, to, above, below]: [f64; 4]) {
+        let [left, right, top, bottom] = self.ink.get();
+        self.ink.set([
+            least(left, at.x + from),
+            most(right, at.x + to),
+            most(top, at.y + above),
+            least(bottom, at.y + below),
+        ]);
+    }
+
     fn draw_node(&self, id: Id, origin: Point, at: Point, drawing: &mut Drawing) {
         let nodes = &self.nodes;
         let Node { part, ascent, descent, width, .. } = nodes[id];
@@ -38,17 +52,25 @@ impl Typesetter<'_> {
                     self.draw_node(id, origin, nodes[id].at, drawing);
                 }
             }
-            Part::Text { text, first_letter, size } => {
+            Part::Text { text, first_letter, size_and_edges } => {
                 let count = self.formula.text[text.start as usize..text.end as usize].chars().count() as u32;
                 let letters = first_letter..first_letter + count;
-                let [size] = nodes.kept(size);
+                let [size, edges @ ..] = nodes.kept(size_and_edges);
                 drawing.text_places.push(TextPlace { list: origin, in_list: at });
                 let at = Point { x: origin.x + at.x, y: origin.y + at.y };
+                if count > 0 {
+                    self.cover(at, edges);
+                }
                 drawing.shapes.push(Shape::Text { text: text.range(), letters, size, at });
             }
             Part::Sign { pieces, size_stretch_shift } => {
                 let [size, stretch, shift] = nodes.kept(size_stretch_shift);
                 let at = origin.moved(at, 0.0, -shift);
+                for Piece { glyph, up } in &self.pieces[pieces.start as usize..pieces.end as usize] {
+                    let bounds = self.metrics(*glyph, size).1;
+                    let at = Point { x: at.x, y: at.y + f64::from(*up) };
+                    self.cover(at, [bounds.x * stretch, bounds.right() * stretch, bounds.top(), bounds.y]);
+                }
                 drawing.shapes.push(Shape::Sign { pieces: pieces.range(), size, stretch, at });
             }
             Part::Fraction { numerator, denominator, up_down_axis_thickness } => {
@@ -89,15 +111,8 @@ impl Typesetter<'_> {
             Part::Shifted { inner, shift } => {
                 let [shift] = nodes.kept(shift);
                 let at = Point { x: at.x + shift, y: at.y };
-                let start = origin.moved(at, 0.0, 0.0);
-                let [left, right, top, bottom] = self.ink.get();
                 let Node { width, ascent, descent, .. } = nodes[inner];
-                self.ink.set([
-                    least(left, start.x),
-                    most(right, start.x + width),
-                    most(top, start.y + ascent),
-                    least(bottom, start.y - descent),
-                ]);
+                self.cover(origin.moved(at, 0.0, 0.0), [0.0, width, ascent, -descent]);
                 self.draw_node(inner, origin, at, drawing);
             }
             Part::Ruled { inner, shift_thickness } => {
