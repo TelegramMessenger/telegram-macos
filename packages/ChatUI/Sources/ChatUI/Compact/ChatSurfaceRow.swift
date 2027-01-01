@@ -11,7 +11,7 @@ protocol ChatSurfaceRow: HostedRowItem {
 
 class ChatSurfaceControl: LoomHostedControl, LoomSceneProjectedControl {
     static let sourcePrefix = "chatsurface:"
-    let projectedView: LoomView
+    let projectedView: any LoomPageView
 
     init(_ view: LoomView) {
         projectedView = view
