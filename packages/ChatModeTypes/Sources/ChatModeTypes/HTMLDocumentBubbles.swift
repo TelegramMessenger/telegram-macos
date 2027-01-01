@@ -60,12 +60,6 @@ public enum HTMLDocumentBubbles {
     }
 }
 
-public protocol HTMLContentAttribute: EngineMessage.Attribute {}
-
-public extension EngineRawMessage {
-    var hasHTMLContent: Bool { attributes.contains { $0 is any HTMLContentAttribute } }
-}
-
 public enum HTMLWidgetSize {
     public static let minimumWidth: CGFloat = 200
     public static let minimumHeight: CGFloat = 50

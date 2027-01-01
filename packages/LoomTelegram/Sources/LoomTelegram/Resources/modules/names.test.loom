@@ -87,6 +87,17 @@ test "Sharp s matches the uppercase spelling in either direction" {
     expect(count(matching(range(1000) + [["name": "Straße"]], "name", "STRASSE")) == 1)
 }
 
+test "French oe, Danish ae and Dutch ij ligatures are found by their two letters and back" {
+    expect(fits("Cœur", typed("coeur")))
+    expect(fits("Œuvre", typed("oeuvre")))
+    expect(fits("Coeur", typed("cœur")))
+    expect(fits("Ærø", typed("aero")))
+    expect(fits("Aero", typed("ærø")))
+    expect(fits("Ĳsselmeer", typed("ijssel")))
+    expect(fits("IJsselmeer", typed("ĳssel")))
+    expect(!fits("Cœur", typed("cour")))
+}
+
 test "Topic search folds stroked letters along with accents" {
     expect(fits("Łódź", typed("Lodz")))
     expect(fits("Søren", typed("Soren")))
@@ -150,4 +161,25 @@ test "the search field names the key Quick Search has now, and none after it was
 test "Saved Messages is found by the start of its name, with spaces around it and in English" {
     expect(savedMessages("saved") && savedMessages("Saved Messages ") && savedMessages(" Saved Messages "))
     expect(!savedMessages("messages") && !savedMessages("   ") && !savedMessages("") && !savedMessages(nil))
+}
+
+test "Persian and Arabic spellings of kaf and yeh find each other" {
+    expect(fits("کتاب", typed("كتاب")))
+    expect(fits("كتاب", typed("کتاب")))
+    expect(fits("علی رضایی", typed("علي")))
+    expect(fits("علي", typed("علی")))
+    expect(fits("على", typed("علي")))
+    expect(fits("محـــمد", typed("محمد")))
+    expect(!fits("کتاب", typed("كتب")))
+}
+
+test "Arabic-Indic, Persian and Devanagari digits are found by their Latin digits and back" {
+    expect(fits("غرفة ١٢", typed("12")))
+    expect(fits("اتاق ۱۲", typed("12")))
+    expect(fits("कमरा १२", typed("12")))
+    expect(fits("কক্ষ ১২", typed("12")))
+    expect(fits("Room 12", typed("۱۲")))
+    expect(fits("Room 12", typed("١٢")))
+    expect(fits("اتاق ۱۲", typed("١٢")))
+    expect(!fits("اتاق ۱۲", typed("13")))
 }

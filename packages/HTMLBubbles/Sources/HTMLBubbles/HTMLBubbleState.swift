@@ -30,7 +30,6 @@ public final class HTMLBubbleState {
     public var isWidget: Bool { lock.lock(); defer { lock.unlock() }; return summary.isWidget }
     public var plainText: String { lock.lock(); defer { lock.unlock() }; return summary.plainText }
     private var summary: HTMLPreview
-    public let conversationId: String?
     public let engine: HTMLRenderEngine
     public let selfContained: Bool
 
@@ -163,11 +162,9 @@ public final class HTMLBubbleState {
         return L.htmlBubble.stateWidgetStopped
     }
     private var bubbleStorageGeneration = 0
-    public var showsStats: Bool = true
     public weak var visibility: HTMLBubbleVisibility?
 
     private let lock = NSLock()
-    private var keys: [String]
     private var version: Int = 0
     private var payloadGeneration = 0
     private var loadingPayload = false
@@ -232,22 +229,12 @@ public final class HTMLBubbleState {
         WidgetWarmup.prewarm(renderers: 0, engines: 1, validators: 1)
     }()
 
-    static func prewarmLibraries() {
-        _ = HTMLBubbleState.sandboxLibraries
-    }
-
-    public convenience init(html: String, outgoing: Bool, activeKeys: [String] = [], conversationId: String? = nil, engine: HTMLRenderEngine = .twidget, selfContained: Bool = false) {
-        self.init(html: html, outgoing: outgoing, activeKeys: activeKeys, conversationId: conversationId, engine: engine, selfContained: selfContained, summary: nil)
-    }
-
-    init(html: String, outgoing: Bool, activeKeys: [String], conversationId: String?, engine: HTMLRenderEngine, selfContained: Bool, summary: HTMLPreview?) {
+    public init(html: String, outgoing: Bool, engine: HTMLRenderEngine = .twidget, selfContained: Bool = false) {
         _ = HTMLBubbleState.sandboxLibraries
         self.engine = engine
         self.selfContained = selfContained
         self.outgoing = outgoing
-        self.summary = summary ?? HTMLPreview(html)
-        self.keys = activeKeys
-        self.conversationId = conversationId
+        self.summary = HTMLPreview(html)
         lockdownObserver = NotificationCenter.default.addObserver(forName: LockdownMode.changed, object: nil, queue: .main) { [weak self] _ in
             self?.lockdownPolicyChanged()
         }
@@ -360,10 +347,6 @@ public final class HTMLBubbleState {
         return attachedWidgetContext
     }
 
-    public var statsReservedHeight: CGFloat {
-        return HTMLBubbleStatsOverlay.reservedHeight(self)
-    }
-
     public var contentVersion: Int {
         lock.lock()
         defer { lock.unlock() }
@@ -420,7 +403,7 @@ public final class HTMLBubbleState {
         }
         lock.lock()
         defer { lock.unlock() }
-        return "<style>\(appearance.css)</style>" + summary.wrap(dark: appearance.dark, outgoing: outgoing, activeKeys: keys)
+        return "<style>\(appearance.css)</style>" + summary.wrap(dark: appearance.dark, outgoing: outgoing, activeKeys: [])
     }
 
     static let sandboxFeatures: Set<String> = ["binaryOps", "canvasWords", "webAnimations", "morphUpdates"]
@@ -1221,16 +1204,8 @@ public final class HTMLBubbleState {
         callbacks.forEach { $0() }
     }
 
-    var twidgetSandboxStats: SandboxStats? {
-        return twidgetBubble?.host?.diagnostics.stats
-    }
-
     private var usesRemoteRenderer: Bool {
         return engine == .twidget && TwidgetRemoteRendering.inProcess == nil
-    }
-
-    var twidgetRendererStats: (frames: Int, update: Double, draw: Double, composited: Int)? {
-        return twidgetRenderer?.stats
     }
 
     private func twidgetChanged(height: CGFloat) {
@@ -1289,9 +1264,6 @@ public final class HTMLBubbleState {
         return HTMLBubbleMarkup.escape(text)
     }
 
-    public static func looksLikeHTML(_ text: String) -> Bool {
-        HTMLPreview.hasMarkup(text)
-    }
 }
 
 enum HTMLBubbleUserAction {

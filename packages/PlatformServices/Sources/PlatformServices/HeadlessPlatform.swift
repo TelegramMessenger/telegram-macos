@@ -47,7 +47,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     private let isolatedHelpers: IsolatedBackend
     private var isolatedServices: [String: [Set<IsolatedOperationID>: IsolatedService]] = [:]
     private let videoSamples: PlatformVideoSamples?
-    private let videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)?
 
     init(windows: HeadlessWindows = HeadlessWindows(), isolatedHelpers: IsolatedBackend = HeadlessIsolatedHelpers(), speech: PlatformSpeech = HeadlessSpeech(), webViews: PlatformWebViews? = nil,
          workspace: PlatformWorkspace? = nil, pasteboard: PlatformPasteboard? = nil, screens: PlatformScreens? = nil,
@@ -56,7 +55,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          capturePermissions: PlatformCapturePermissions = HeadlessCapturePermissions(), captureDevices: PlatformCaptureDevices = HeadlessCaptureDevices(),
          cameraSession: ((String, PlatformCapturePermissions) -> PlatformCameraSession?)? = nil, videoSamples: PlatformVideoSamples? = nil, fonts: PlatformFonts? = nil, audio: PlatformAudio? = nil,
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
-         videoEncoder: ((PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder?)? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
          modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
@@ -74,7 +72,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.cameraSession = cameraSession
         self.videoSamples = videoSamples
         self.mediaControls = mediaControls
-        self.videoEncoder = videoEncoder
         self.speech = speech
         ownAudio = audio
         ownSystemProxy = systemProxy
@@ -99,13 +96,11 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
 
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { cameraSession?(uniqueID, capturePermissions) }
 
-    func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { videoEncoder?(configuration) }
 
     var mediaEditing: PlatformMediaEditing? { films?.mediaEditing }
     func makeMediaPlayer() -> PlatformMediaPlayer? { films?.makeMediaPlayer() }
     func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { films?.makeLoopingVideoPlayer(url: url, range: range) }
     func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { films?.makeVideoEditSession(url: url) }
-    func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { films?.makeVideoFileExport(request) }
 
     func makeVideoSample(pixelBuffer: AnyObject, position: PlatformSampleTime, duration: PlatformSampleTime) -> PlatformMediaSample? {
         videoSamples?.makeVideoSample(pixelBuffer: pixelBuffer, position: position, duration: duration)
@@ -247,10 +242,12 @@ open class MemoryPasteboard: PlatformPasteboard {
     open func copyImage(_ image: PlatformImage) -> Bool { false }
 }
 
-private final class HeadlessScreens: PlatformScreens {
-    var main: PlatformScreen? { return nil }
-    var all: [PlatformScreen] { return [] }
-    func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
+public final class HeadlessScreens: PlatformScreens {
+    public let all: [PlatformScreen]
+    public var main: PlatformScreen? { all.first }
+
+    public init(_ all: [PlatformScreen] = []) { self.all = all }
+    public func observeParameters(_ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
 }
 
 private final class HeadlessFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
@@ -446,7 +443,7 @@ final class HeadlessApplication: PlatformApplication, PlatformInput {
     func terminate() {}
     var restartArguments: [String] = []
     func relaunchAfterExit() throws { throw CocoaError(.featureUnsupported) }
-    var deviceModelName: String { SystemDeviceModel.current?.name ?? "" }
+    var deviceModelName: String { "PC" }
     var dockBadgeLabel: String?
     func requestUserAttention(_ request: PlatformAttentionRequest) -> Int { return 0 }
     var effectiveAppearance: PlatformAppearance { appearance?.effectiveAppearance ?? .light }

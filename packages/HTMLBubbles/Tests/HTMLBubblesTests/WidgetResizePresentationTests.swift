@@ -26,7 +26,6 @@ final class WidgetResizePresentationTests: NovaTestCase {
         let appearance = HTMLBubbleAppearance(key: "resize-test", css: "", dark: false, incoming: true)
         let state = HTMLBubbleState(html: html, outgoing: false, engine: .twidget, selfContained: true)
         state.isWidgetMessage = true
-        state.showsStats = false
         let window = VisibleWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
@@ -76,7 +75,6 @@ final class WidgetResizePresentationTests: NovaTestCase {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../third-party/widget-sandbox/corpus/htmlbubbles-ported/03-stress-test/06-fuzz.html").standardized
         let state = HTMLBubbleState(html: try String(contentsOf: url), outgoing: false, engine: .twidget, selfContained: true)
         state.isWidgetMessage = true
-        state.showsStats = false
         let appearance = HTMLBubbleAppearance(key: "table-lifecycle", css: "", dark: false, incoming: true)
         let window = VisibleWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -159,7 +157,6 @@ final class WidgetResizePresentationTests: NovaTestCase {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../third-party/widget-sandbox/corpus/resize/3-grows-down/03-show-more.html").standardized
         let state = HTMLBubbleState(html: try String(contentsOf: url, encoding: .utf8), outgoing: false, engine: .twidget, selfContained: true)
         state.isWidgetMessage = true
-        state.showsStats = false
         let appearance = HTMLBubbleAppearance(key: "offscreen-owner", css: "", dark: false, incoming: true)
         let window = VisibleWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

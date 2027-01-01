@@ -35,7 +35,7 @@ final class ChatCompactWidgetContent {
         }
         let size = state.layout(width: width, appearance: appearance)
         let scrollInset = size.width > width + 0.5 ? HTMLBubbleView.scrollIndicatorInset : 0
-        return CGSize(width: width, height: max(1, size.height + scrollInset + state.statsReservedHeight))
+        return CGSize(width: width, height: max(1, size.height + scrollInset))
     }
 
     func setTimestamp(_ size: CGSize, overlays: Bool) {

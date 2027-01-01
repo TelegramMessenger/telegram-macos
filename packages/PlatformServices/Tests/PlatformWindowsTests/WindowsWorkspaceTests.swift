@@ -26,10 +26,8 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertFalse(base.openSettings(.camera))
     }
 
-    private let sessionBus = FakeSessionBus()
     private let base = FakeBaseWorkspace()
-    private lazy var events = WindowsSessionEvents(bus: sessionBus, deliver: { $0() })
-    private lazy var workspace = WindowsWorkspace(shell: shell, events: events, base: base, deliver: { $0() })
+    private lazy var workspace = WindowsWorkspace(shell: shell, base: base, deliver: { $0() })
 
     func testViewerKeepsCombiningMarksAfterDriveRoot() throws {
         let probe = try XCTUnwrap(URL(string: "https://telegram.org"))
@@ -153,19 +151,8 @@ final class WindowsWorkspaceTests: XCTestCase {
         XCTAssertEqual(base.downloaded, [file])
     }
 
-    func testObserveRoutesThroughWindowsSessionEventsOrBase() {
-        var received: [PlatformWorkspaceEvent] = []
-        let obs = workspace.observe(.willSleep) { received.append(.willSleep) }
-        XCTAssertNil(workspace.isScreenLocked)
-        sessionBus.emit(.sessionLocked(true))
-        XCTAssertEqual(workspace.isScreenLocked, true)
-        sessionBus.emit(.suspend)
-        XCTAssertEqual(received, [.willSleep])
-        XCTAssertEqual(base.observedEvents, [])
-        obs.cancel()
-
-        let withoutEvents = WindowsWorkspace(shell: shell, events: nil, base: base, deliver: { $0() })
-        _ = withoutEvents.observe(.didWake) {}
+    func testEventsOfTheSessionComeFromTheBase() {
+        _ = workspace.observe(.didWake) {}
         XCTAssertEqual(base.observedEvents, [.didWake])
     }
 }

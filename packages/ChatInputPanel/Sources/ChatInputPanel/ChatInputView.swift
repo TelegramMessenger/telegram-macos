@@ -466,7 +466,6 @@ public final class ChatInputView {
             case .quickReplyMessageInput: mode = "quickReply"
             case .welcomeMessages: mode = "welcome"
             case .searchHashtag: mode = "hashtag"
-            case .htmlDemo: mode = "html"
             case .aiAssistant: mode = "assistant"
             }
         case .customLink: mode = "link"

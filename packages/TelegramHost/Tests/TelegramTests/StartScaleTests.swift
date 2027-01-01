@@ -17,7 +17,7 @@ final class StartScaleTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testTheAppTakesTheScaleOfItsScreenAndFollowsItsWindow") }
         addTeardownBlock { [usualScale = System.backingScale] in System.updateScaleFactor(usualScale) }
         let area = CGRect(x: 0, y: 0, width: 1920, height: 1080), screens = [PlatformScreen(displayID: 1, frame: area, visibleFrame: area, backingScaleFactor: 1)]
-        install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        install(Platform.headless(screens: HeadlessScreens(screens)))
         System.updateScaleFactor(2)
 
         let start = try TelegramStart(folder: newFolder(), size: TelegramStart.size, warn: { _ in })

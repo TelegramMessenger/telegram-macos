@@ -13,7 +13,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InputView
-import HTMLBubbles
 import AppAnalytics
 import LoomApp
 
@@ -225,11 +224,6 @@ extension ChatController {
                 if customChatContents != nil { submission?.discard() }
                 if let reason = self.mode.customChatContents?.inputLockedReason {
                     LoomAppUI.toast(reason, for: self.context.window)
-                    return
-                }
-                if let contents = self.mode.customChatContents as? HTMLDemoChatContents,
-                   contents.handleGameCommand(self.chatInteraction.presentation.effectiveInput.inputText) {
-                    self.chatInteraction.updateInput(with: "")
                     return
                 }
                 #if DEBUG
@@ -960,10 +954,6 @@ extension ChatController {
         chatInteraction.sendCommand = { [weak self] command in
             guard let strongSelf = self else { return }
             let text = "/" + command.command.text
-            if let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents, contents.handleGameCommand(text) {
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
             if strongSelf.mode.customChatContents?.inputCommands != nil {
                 strongSelf.chatInteraction.updateInput(with: text)
                 strongSelf.chatInteraction.sendMessage(false, nil, nil)

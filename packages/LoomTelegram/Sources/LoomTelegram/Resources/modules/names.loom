@@ -48,7 +48,18 @@ func latinKey(key) {
 
 func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(text, i, i + 1))), "")
 
-func searchable(text) = replace(lower(text ?? ""), "ß", "ss")
+func arabicLetters(text) = replace(replace(replace(replace(text, "ک", "ك"), "ی", "ي"), "ى", "ي"), "ـ", "")
+
+func ligatures(text) = replace(replace(replace(text, "æ", "ae"), "œ", "oe"), "ĳ", "ij")
+
+func asciiDigit(digit) {
+    let point = codepoints(digit)[0]
+    return str(point >= 2534 ? point - 2534 : point >= 2406 ? point - 2406 : point >= 1776 ? point - 1776 : point - 1632)
+}
+
+func asciiDigits(text) = reduce(unique(regexFindAll(text, "[٠-٩۰-۹०-९০-৯]", 4096) ?? []), text, (line, digit) => replace(line, digit, asciiDigit(digit)))
+
+func searchable(text) = asciiDigits(ligatures(arabicLetters(replace(lower(text ?? ""), "ß", "ss"))))
 
 export func typed(query) {
     let text = searchable(query)

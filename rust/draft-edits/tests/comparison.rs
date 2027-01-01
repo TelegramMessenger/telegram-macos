@@ -55,7 +55,7 @@ fn same_drafts_as_swift() {
         };
         let want = match i + 1 {
             64 => Draft { text: "\n\n~~<3\u{a0}~".into(), marks: marks("0,3,5,0 2,0,4,3 3,4,6,0 11,2,8,0"), selection: 8..8 },
-            72 => Draft { text: text("c2a02a7e7e60203a6772696e3a20f09f91a8e2808df09f91a67eefbfbc615f5fc285c285610d616060606060c2a02a2ac2a06060602a606060"), marks: marks("0,0,8,0 0,10,28,0 1,23,26,0 2,0,32,3 6,3,9,3 6,25,34,0 11,12,32,0"), selection: 44..44 },
+            72 => Draft { text: text("c2a02a7e7e60203a6772696e3a20f09f91a8e2808df09f91a67eefbfbc615f5fc285c285610d616060606060c2a02a2ac2a02a"), marks: marks("0,0,8,0 0,10,28,0 1,23,26,0 2,0,32,3 2,37,38,0 6,3,9,3 6,25,34,0 11,12,32,0"), selection: 38..38 },
             76 => Draft { text: text("203a6a6f793a2020f09f99822060600a203a6772696e3a206060c2a00a6060cc8160"), marks: marks("0,12,15,0 2,16,30,3 10,5,7,1 11,0,6,1 11,6,30,0"), selection: 30..30 },
             _ => want,
         };
