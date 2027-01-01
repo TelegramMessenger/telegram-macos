@@ -41,12 +41,12 @@ public final class CallNavigationLoomContent {
         self.screen = screen
         self.navigation = navigation
         screen.onEvent = { [weak self] event, _ in self?.perform(event) }
-        screen.view.onWindowChange = { [weak self] change in
+        screen.platformView.onWindowChange = { [weak self] change in
             if case let .attachment(window) = change { self?.windowChanged(attached: window != nil) }
         }
-        screen.view.autoresizingMask = [.width]
-        screen.view.layer?.masksToBounds = false
-        cancelFrameObserver = Hosts.current.observeFrame(of: screen.view) { [weak self] in self?.viewFrameChanged() }
+        screen.platformView.autoresizingMask = [.width]
+        screen.platformView.layer?.masksToBounds = false
+        cancelFrameObserver = Hosts.current.observeFrame(of: screen.platformView) { [weak self] in self?.viewFrameChanged() }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: nil) { [weak self] _ in
             if let facts = self?.facts { self?.apply(facts) }
         }
@@ -114,7 +114,7 @@ public final class CallNavigationLoomContent {
             let firstState = self.facts == nil
             apply(facts)
             if firstState {
-                if screen.view.window != nil, let binding = self.binding { startEffects(binding) }
+                if screen.platformView.window != nil, let binding = self.binding { startEffects(binding) }
                 navigation?.showHeader(.call, view: screen.platformView, height: 47, realHeight: hostHeight)
             }
         }))
@@ -148,13 +148,13 @@ public final class CallNavigationLoomContent {
     private func apply(_ facts: LoomRecord) {
         self.facts = facts
         let arguments: [Value] = [.record(facts), .bool(binding?.isFlat ?? false), .double(Date().timeIntervalSince1970)]
-        screen.view.dispatch("skin", [LoomSkinHost.chat?.tokens ?? .record(LoomRecord())])
-        if screen.view.bounds.width > 0 { screen.handle("call", arguments) } else { screen.view.dispatch("call", arguments) }
+        screen.platformView.dispatch("skin", [LoomSkinHost.chat?.tokens ?? .record(LoomRecord())])
+        if screen.platformView.bounds.width > 0 { screen.handle("call", arguments) } else { screen.platformView.dispatch("call", arguments) }
         updateHostHeight()
     }
 
     private func updateHostHeight() {
-        guard let measured = screen.view.value(of: "hostHeight")?.asDouble, CGFloat(measured) != hostHeight else { return }
+        guard let measured = screen.platformView.value(of: "hostHeight")?.asDouble, CGFloat(measured) != hostHeight else { return }
         hostHeight = CGFloat(measured)
         if let navigation, navigation.hasHeader(.call), navigation.headerOwners[.call] === self {
             navigation.showHeader(.call, view: screen.platformView, height: 47, realHeight: hostHeight)
@@ -162,9 +162,9 @@ public final class CallNavigationLoomContent {
     }
 
     private func viewFrameChanged() {
-        let size = screen.view.bounds.size
+        let size = screen.platformView.bounds.size
         guard contentSize != size else { return }
         contentSize = size
-        screen.view.dispatch("resize", [.double(size.width), .double(size.height)])
+        screen.platformView.dispatch("resize", [.double(size.width), .double(size.height)])
     }
 }
