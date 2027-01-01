@@ -45,6 +45,9 @@ impl Replacement {
     }
 }
 
+/// The letters of U+FB00 to U+FB06, which fonts draw as one glyph and people search for as letters.
+const LIGATURES: [&str; 7] = ["ff", "fi", "fl", "ffi", "ffl", "st", "st"];
+
 fn shift(x: f64, y: f64) -> Matrix {
     Matrix([1., 0., 0., 1., x, y])
 }
@@ -255,7 +258,12 @@ impl<'a> Painter<'_, 'a> {
                 self.string.push(' ');
             }
         }
-        self.string.push_str(value);
+        for ch in value.chars() {
+            match ch {
+                '\u{fb00}'..='\u{fb06}' => self.string.push_str(LIGATURES[ch as usize - 0xfb00]),
+                _ => self.string.push(ch),
+            }
+        }
         self.last = Some(piece);
     }
 }
