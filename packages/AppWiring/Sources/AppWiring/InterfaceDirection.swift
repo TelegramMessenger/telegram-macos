@@ -1,6 +1,7 @@
 import Foundation
 import InAppSettings
 import Localization
+import LoomNavigation
 import LoomUI
 import SwiftSignalKit
 
@@ -18,8 +19,8 @@ public enum AppInterfaceDirection {
     public static func follow(changed: @escaping (Bool) -> Void = { _ in }) -> Disposable {
         combineLatest(queue: .mainQueue(), languageSignal, DeviceSettings.rightToLeftInterfaceEnabledSignal).start(next: { language, enabled in
             let rightToLeft = isRightToLeft(language, enabled: enabled, forced: forced)
-            guard LoomView.interfaceRightToLeft != rightToLeft else { return }
-            LoomView.setInterfaceRightToLeft(rightToLeft)
+            guard LoomNavigationStage.rightToLeft != rightToLeft else { return }
+            LoomNavigationStage.turnPages(rightToLeft: rightToLeft)
             changed(rightToLeft)
         })
     }

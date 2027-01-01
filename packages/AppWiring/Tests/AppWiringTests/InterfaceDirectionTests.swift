@@ -2,6 +2,7 @@
 import Foundation
 import InAppSettings
 import Localization
+import LoomNavigation
 import LoomUI
 import TelegramCore
 import XCTest
@@ -62,14 +63,14 @@ final class InterfaceDirectionTests: XCTestCase {
         apply("ar")
         DeviceSettings.rightToLeftInterfaceEnabled = true
         let following = AppInterfaceDirection.follow {
-            XCTAssertEqual(LoomView.interfaceRightToLeft, $0)
+            XCTAssertEqual(LoomNavigationStage.rightToLeft, $0)
             turns.append($0)
         }
         defer {
             following.dispose()
             DeviceSettings.rightToLeftInterfaceEnabled = enabled
             apply("en")
-            LoomView.setInterfaceRightToLeft(false)
+            LoomNavigationStage.turnPages(rightToLeft: false)
         }
         settle()
         XCTAssertEqual(turns, [true])
