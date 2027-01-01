@@ -160,3 +160,20 @@ test "blocked rows use the loaded warning and verification marks" {
     set(list: [])
     expect(!element("42.verification.frames").exists && !element("42.status.icon").exists)
 }
+
+test "Escape ends editing and the next Escape leaves the page" {
+    scenario("editing")
+    expect(editing)
+    handle("key", args: ["escape"])
+    expect(!editing && bar[0].title == "Navigation.Edit")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Return is left to the page while editing" {
+    scenario("editing")
+    handle("key", args: ["return"])
+    expect(editing)
+    expectCall("ui.pass", count: 1)
+}
