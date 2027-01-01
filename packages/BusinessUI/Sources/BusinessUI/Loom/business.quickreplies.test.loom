@@ -201,3 +201,16 @@ test "an old menu cannot delete the replacement quick reply" {
     expectCall("ui.ask", count: 0)
     expectCall("business.deleteQuickReplies", count: 0)
 }
+
+test "the focus ring of the remove button has no outer space and the press area stays" {
+    set(replies: ["ready": true, "configured": 4, "items": [["id": "hours"]]])
+    set(source: [["id": 5, "shortcut": "hours", "preview": ["text": "Hi", "marks": []], "total": 1]])
+    set(editing: true)
+    expect(element("remove.hours").frame.width == 17)
+    expect(element("remove.hours").frame.height == 17)
+    expect(element("remove.area.hours").frame.width == 37 && element("remove.area.hours").frame.height == 17)
+    expect(element("remove.area.hours").frame.x == element("remove.hours").frame.x - 20 && element("remove.area.hours").frame.y == element("remove.hours").frame.y - 0)
+    tap("remove.area.hours")
+    expectCall("ui.ask", count: 1)
+    expectCall("navigate.quickReply", count: 0)
+}

@@ -127,3 +127,14 @@ test "an incompatible payment attempt leaves an unresolved form closable and pre
     expectCall("payments.submitPayment", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "the focus ring of the terms checkbox has no outer space and the press area stays" {
+    set(form: ["status": "ready", "merchant": "Shop", "terms": ["recurring": false, "url": "https://shop.example/terms"]])
+    scroll(100000)
+    expect(element("acceptTerms").frame.width == 30)
+    expect(element("acceptTerms").frame.height == 20)
+    expect(element("acceptTermsArea").frame.width == 44 && element("acceptTermsArea").frame.height == 20)
+    expect(element("acceptTermsArea").frame.x == element("acceptTerms").frame.x - 14 && element("acceptTermsArea").frame.y == element("acceptTerms").frame.y - 0)
+    tap("acceptTermsArea")
+    expect(accepted)
+}

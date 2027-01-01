@@ -309,7 +309,10 @@ component ShortcutRow(action, keys, changed, isRecording, rowNotice) {
         }
         Spacer()
         if changed && !isRecording {
-            Label(text: l10n("NetworkUsage.ResetConfirm.Ok"), role: .caption, tone: .accent).padding(trailing: 10).onTap { reset(action.id) }.id("reset:" + action.id)
+            HStack(spacing: 0) {
+                Label(text: l10n("NetworkUsage.ResetConfirm.Ok"), role: .caption, tone: .accent).onTap { reset(action.id) }.id("reset:" + action.id)
+                HitArea(width: 10, height: 14).onTap { reset(action.id) }.focusable(false).accessibility(role: "none").id("reset.area:" + action.id)
+            }
         }
         if !action.editable {
             Icon(name: "theme:Icon_EmojiLock:text").padding(trailing: 6).accessibility(l10n("ShortcutsController.Fixed"), role: "image").id("fixed:" + action.id)
@@ -328,7 +331,10 @@ component CustomRow(entry, isRecording, rowNotice) {
         }
         Spacer()
         if !isRecording {
-            Label(text: l10n("Modal.Remove"), role: .caption, tone: .destructive).padding(trailing: 10).onTap { removeCustom(entry.command) }.id("remove:" + entry.command)
+            HStack(spacing: 0) {
+                Label(text: l10n("Modal.Remove"), role: .caption, tone: .destructive).onTap { removeCustom(entry.command) }.id("remove:" + entry.command)
+                HitArea(width: 10, height: 14).onTap { removeCustom(entry.command) }.focusable(false).accessibility(role: "none").id("remove.area:" + entry.command)
+            }
         }
         if isRecording {
             ListRowTitle(text: l10n("ShortcutsController.Recording"), role: .accent).id("value:" + entry.command)

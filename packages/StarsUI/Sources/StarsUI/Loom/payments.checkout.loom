@@ -306,11 +306,14 @@ Screen {
             Card(trailing: 0) {
                 let terms = termsSpans()
                 HStack(spacing: 0) {
-                    ZStack(alignment: .leading) {
-                        Checkbox(selected: accepted, unselectedImage: "icon.chatSelectionUnselected").offset(y: -1)
-                    }.padding(leading: 14).frame(width: 44, height: 20).id("acceptTerms")
-                        .accessibility(join(map(terms, "text"), ""), role: "checkBox", value: accepted)
-                        .onTap { emit("toggleTerms") }
+                    ZStack(alignment: .topLeading) {
+                        HitArea(width: 44, height: 20).onTap { emit("toggleTerms") }.focusable(false).accessibility(role: "none").id("acceptTermsArea")
+                        ZStack(alignment: .leading) {
+                            Checkbox(selected: accepted, unselectedImage: "icon.chatSelectionUnselected").offset(y: -1)
+                        }.frame(width: 30, height: 20).margin(leading: 14).id("acceptTerms")
+                            .accessibility(join(map(terms, "text"), ""), role: "checkBox", value: accepted)
+                            .onTap { emit("toggleTerms") }
+                    }
                     RichLabel(spans: terms).accessibility(role: "").onLink { navigate.link(url) }.padding(trailing: 14)
                     Spacer()
                 }.frame(minHeight: 20).padding(v: 12).fillWidth().id("terms")

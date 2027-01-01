@@ -280,3 +280,15 @@ test "sensitive content is sent once while Telegram hasn't answered and comes ba
     handle("toggle", args: ["sensitive"])
     expectCall("dataStorage.setSensitive", count: 2)
 }
+
+test "the focus ring of a chat type switch has no outer space and the press area stays" {
+    set(data: ["ready": true, "storage": 1048577, "network": 2560000000, "autoDownload": true, "photo": ["privateChats": true, "groups": true, "channels": true, "fileSize": nil], "video": ["privateChats": true, "groups": true, "channels": true, "fileSize": 10485760], "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil], "resetEnabled": false, "folder": "~/Downloads", "autoplayGifs": true, "autoplayVideos": true, "proxy": "disabled", "canSensitive": false, "sensitive": false])
+    set(loaded: true, groupedDownloads: true, savedSources: [:])
+    scroll(200)
+    expect(element("toggle.privateChats").frame.width == 44)
+    expect(element("toggle.privateChats").frame.height == 39)
+    expect(element("toggle.area.privateChats").frame.width == 12 && element("toggle.area.privateChats").frame.height == 39)
+    expect(element("toggle.area.privateChats").frame.x == element("toggle.privateChats").frame.x - 12 && element("toggle.area.privateChats").frame.y == element("toggle.privateChats").frame.y - 0)
+    tap("toggle.area.privateChats")
+    expectCall("autoDownload.toggle", args: ["photo", "privateChats"], count: 1)
+}

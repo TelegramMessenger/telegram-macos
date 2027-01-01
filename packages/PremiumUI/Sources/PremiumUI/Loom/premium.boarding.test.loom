@@ -339,3 +339,14 @@ test "gift code presence is derived from rawSlug when hasCode is omitted" {
     set(data: ["source": "gift", "isPremium": false, "header": [:], "gift": ["sent": false, "recipient": true, "unclaimed": true, "prefix": "https://t.me/", "rawSlug": nil]])
     expect(!hasGiftCode(data.gift) && !activateForFree() && !showGiftLink())
 }
+
+test "the focus ring of the copy button has no outer space and the press area stays" {
+    set(data: ["source": "gift", "isPremium": false, "header": [:], "gift": ["sent": false, "recipient": true, "unclaimed": true, "prefix": "https://t.me/", "rawSlug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    set(boarding: ["ready": true], accountLimits: [:], appTheme: [:])
+    expect(element("copy").frame.width == 17)
+    expect(element("copy").frame.height == 17)
+    expect(element("copyArea").frame.width == 27 && element("copyArea").frame.height == 17)
+    expect(element("copyArea").frame.x == element("copy").frame.x - 0 && element("copyArea").frame.y == element("copy").frame.y - 0)
+    tap("copyArea")
+    expectCall("ui.copy", count: 1)
+}

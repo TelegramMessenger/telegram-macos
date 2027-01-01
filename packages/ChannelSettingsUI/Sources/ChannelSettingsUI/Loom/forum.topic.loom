@@ -303,7 +303,7 @@ ZStack(alignment: .topLeading) {
                         }.frame(width: 30, height: 30).geometry($iconBox).id("topicIcon")
                     }.pressScale(1.03).pressOpacity(1).disabled(!choosesColor()).onTap { emit("nextColor") }
                         .accessibility(choosesColor() ? l10n("VoiceOver.Common.Color") : "", role: choosesColor() ? "button" : "none", value: colorName())
-                        .id("nextColor").padding(leading: 12)
+                        .id("nextColor").margin(leading: 12)
                 }.pixelCenter("round").fillWidth().id("nameRow")
             }
             SectionGap()

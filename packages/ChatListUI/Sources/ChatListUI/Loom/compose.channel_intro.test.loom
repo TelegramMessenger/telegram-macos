@@ -4,3 +4,7 @@ test "both create actions advance the channel flow without popping the intro" {
     expectEvent("next", count: 2)
     expectCall("ui.done", count: 0)
 }
+
+test "the focus ring of Create Channel has no outer space" {
+    expect(element("create").frame.height < 30)
+}

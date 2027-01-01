@@ -119,10 +119,16 @@ component ProxyRow(server, last) {
             }.padding(top: 7, bottom: 6).fillHeight()
             Spacer()
             ZStack(alignment: .leading) {
-                Icon(name: "icon.proxyDeleteListItem").padding(leading: 10, top: 2).margin(leading: 30)
-                    .onTap { emit("askRemove", server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button")
-                Icon(name: "icon.proxyInfoListItem").padding(top: 2)
-                    .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button")
+                ZStack(alignment: .topLeading) {
+                    HitArea(width: 27, height: 19).onTap { emit("askRemove", server.id) }.focusable(false).accessibility(role: "none").id("delete.area." + server.id)
+                    Icon(name: "icon.proxyDeleteListItem").margin(leading: 10, top: 2)
+                        .onTap { emit("askRemove", server.id) }.accessibility(l10n("VoiceOver.Common.Delete"), role: "button").id("delete." + server.id)
+                }.margin(leading: 30)
+                ZStack(alignment: .topLeading) {
+                    HitArea(width: 17, height: 19).onTap { proxy.edit(server.id) }.focusable(false).accessibility(role: "none").id("info.area." + server.id)
+                    Icon(name: "icon.proxyInfoListItem").margin(top: 2)
+                        .onTap { proxy.edit(server.id) }.accessibility(l10n("VoiceOver.Common.Info"), role: "button").id("info." + server.id)
+                }
             }
         }.onTap { proxy.connect(server.id) }.id(server.id)
             .accessibility(serverEndpoint(server), role: "buttonWithChildren", value: status)

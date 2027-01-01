@@ -553,10 +553,10 @@ SettingsPage(sections: [
                             Spacer().frame(width: 20)
                             CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button").id("accent.custom")
                             if !any(availableAccents, a => accentSelected(a)) {
-                                AccentSwatch(color: "accent", selected: true, ring: "card").padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentAccent), role: "button", value: l10n("VoiceOver.Common.Selected"))
+                                AccentSwatch(color: "accent", selected: true, ring: "card").margin(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentAccent), role: "button", value: l10n("VoiceOver.Common.Selected"))
                             }
                             for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
-                                AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).padding(trailing: 20).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
+                                AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).margin(trailing: 20).id("swatch." + a.id).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                             }
                         }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "groupWithChildren").id("theme_accent_list")
                     }

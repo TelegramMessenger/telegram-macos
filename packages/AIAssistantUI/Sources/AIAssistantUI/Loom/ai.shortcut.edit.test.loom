@@ -144,3 +144,12 @@ test "a description typed while the AI writes stays for the next request" {
     handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather"]])
     expect(script == "ask: Weather" && describe == "Add the weather and the news")
 }
+
+test "the focus ring of the emoji button has no outer space and the press area stays" {
+    expect(element("emojiPicker").frame.width == 17)
+    expect(element("emojiPicker").frame.height == 17)
+    expect(element("emojiPickerArea").frame.width == 31 && element("emojiPickerArea").frame.height == 19)
+    expect(element("emojiPickerArea").frame.x == element("emojiPicker").frame.x - 0 && element("emojiPickerArea").frame.y == element("emojiPicker").frame.y - 2)
+    tap("emojiPickerArea")
+    expectCall("ai.pickEmoji", args: ["emoji", "emojiPickerArea"], count: 1)
+}

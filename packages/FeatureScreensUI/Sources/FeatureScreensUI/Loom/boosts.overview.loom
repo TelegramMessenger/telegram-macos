@@ -214,9 +214,12 @@ FillScreen(bottom: facts.onlyFeatures || (admin() && status.next != nil) ? 20 : 
             Card(trailing: 0) {
                 ZStack(alignment: .trailing) {
                     Label(text: boostLink(), role: .text).selectable().padding(leading: 14, trailing: 59, v: 12).fillWidth()
-                    ImageButton(image: "icon.fastCopyLink", scale: 1.03).padding(trailing: 10)
-                        .accessibility(l10n("VoiceOver.Common.Copy")).id("copy")
-                        .onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }
+                    ZStack(alignment: .topLeading) {
+                        HitArea(width: 27, height: 17).onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }.focusable(false).accessibility(role: "none").id("copyArea")
+                        ImageButton(image: "icon.fastCopyLink", scale: 1.03).margin(trailing: 10)
+                            .accessibility(l10n("VoiceOver.Common.Copy")).id("copy")
+                            .onTap { ui.copy(boostLink(), l10n("Share.Link.Copied")) }
+                    }
                 }.pixelCenter("round")
             }
         }

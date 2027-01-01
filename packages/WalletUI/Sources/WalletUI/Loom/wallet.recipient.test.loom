@@ -184,3 +184,8 @@ test "a username whose peers never load says so and closes instead of waiting fo
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "the focus ring of a recipient initial has no outer space" {
+    set(peers: [["id": "7", "title": "Ann", "avatar": "", "status": "online", "active": false]])
+    expect(element("initial.7").frame.x == 34)
+}
