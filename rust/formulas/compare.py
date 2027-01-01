@@ -444,7 +444,7 @@ x_i^2
 added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hline cancel bcancel xcancel phantom hphantom vphantom
     hspace mspace hskip mskip kern mkern tag label nonumber notag mathscr varGamma varDelta varTheta varLambda varXi varPi
     varSigma varUpsilon varPhi varPsi varOmega lbrack rbrack lparen rparen oiint oiiint intop iddots adots ldotp
-    blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
+    matrix pmatrix blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
     doublecup""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases)\})")
 
