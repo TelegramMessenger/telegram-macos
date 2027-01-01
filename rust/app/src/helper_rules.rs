@@ -151,7 +151,7 @@ mod tests {
         assert!(!accepted(&reply(code, &[0, 2, 1, 1, 1, 1])));
         assert!(!accepted(&reply(code, &[2, 2, 1, 0, 1, 1])));
         for cut in 1..good.len() {
-            assert_eq!(accepted(&good[..cut]), cut >= 5 + code.len() && (cut - 5 - code.len()) % 12 == 0, "{cut}");
+            assert_eq!(accepted(&good[..cut]), cut >= 5 + code.len() && (cut - 5 - code.len()).is_multiple_of(12), "{cut}");
         }
         assert!(!accepted(&[&good[..], &[0]].concat()));
         assert!(!accepted(&reply(&[0xff], &[])));
