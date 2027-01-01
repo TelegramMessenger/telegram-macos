@@ -467,7 +467,10 @@ component TopBar() {
 func pageOpen() = feature != nil
 func shiftX() = pageOpen() ? -30 : 0
 func shiftDuration() = standalone() ? 0 : 0.4
-func pageMotion() = feature.animated ? "slideRight/0.4/spring|slideRight/0.4/spring" : "none|slideRight/0.4/spring"
+func pageMotion() {
+    let slide = (env.rtl ? "slideLeft" : "slideRight") + "/0.4/spring"
+    return (feature.animated ? slide : "none") + "|" + slide
+}
 func dimMotion() = feature.animated ? "fade/0.35/easeOut|fade/0.35/easeOut" : "none|fade/0.35/easeOut"
 
 component FeaturePage() {
