@@ -19,7 +19,7 @@ final class ChatUnsupportedPreviewMount: HostedRowPreviewMount {
     private var menuRevision = 0
     private var published = Value.null
 
-    var view: LoomView { screen.view }
+    var view: any LoomPageView { screen.platformView }
 
     init?(item: ChatCompactUnsupportedItem, frame: CGRect) {
         let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light

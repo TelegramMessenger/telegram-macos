@@ -9,7 +9,7 @@ extension ChatHistoryMediaModeTests {
             let size = CGSize(width: 460, height: 0)
             let fallback = try mountedFallback(size, peer: peer, context: context), item = fallback.item, preview = fallback.preview, caption = fallback.caption, range = fallback.range
             defer { fallback.window.close() }
-            let view = preview.view, frame = view.frame
+            let view = try XCTUnwrap(preview.view as? LoomView), frame = view.frame
             let interactions = item.textLayout.label.interactions
             let prev = (interactions.processURL, interactions.copy, interactions.copyValue)
             defer { interactions.processURL = prev.0; interactions.copy = prev.1; interactions.copyValue = prev.2 }
@@ -34,7 +34,7 @@ extension ChatHistoryMediaModeTests {
             let reserved = try fallback.reserved()
             _ = reserved.makeSize(size.width, oldWidth: 0)
             let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame))
-            let canvas = mount.view
+            let canvas = try XCTUnwrap(mount.view as? LoomView)
             canvas.setTextSelection(try XCTUnwrap(canvas.element(id: "fallback-body-ink")), range)
             let copyFn = try XCTUnwrap(canvas.copyAttributedText), selectedAttr = try XCTUnwrap(canvas.selectedAttributedText)
             XCTAssertTrue(canvas.subviews.isEmpty && canvas.selectedText == "Alice" && copyFn(selectedAttr) && !copied)

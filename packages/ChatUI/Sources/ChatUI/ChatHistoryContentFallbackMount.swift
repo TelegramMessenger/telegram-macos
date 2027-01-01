@@ -94,7 +94,8 @@ final class ChatHistoryContentFallbackMount {
     private var menuRevision = 0
 
     private(set) var item: ChatHistoryContentFallbackItem
-    var view: LoomView { screen.view }
+    private var row: LoomView { screen.view }
+    var view: any LoomPageView { screen.view }
 
     init?(item: ChatHistoryContentFallbackItem, frame: CGRect, environment: LoomUIEnvironment? = nil) {
         let appearance: LoomTheme = item.presentation.colors.isDark ? .dark : .light
@@ -118,13 +119,13 @@ final class ChatHistoryContentFallbackMount {
         owner = self
         screen.onEvent = { [weak self] action, values in
             guard let self else { return }
-            perform(action, values, in: view)
+            perform(action, values, in: row)
         }
-        let copy = configureInteraction(view)
-        view.preservesPointerFocus = { [weak self] point in self?.texts.values.contains(where: { $0.frame.contains(point) }) != true }
-        view.onUpdate = { [weak self] _ in self?.configureRootPresentation(copy: copy) }
-        view.autoresizingMask = []
-        view.layer?.masksToBounds = true
+        let copy = configureInteraction(row)
+        row.preservesPointerFocus = { [weak self] point in self?.texts.values.contains(where: { $0.frame.contains(point) }) != true }
+        row.onUpdate = { [weak self] _ in self?.configureRootPresentation(copy: copy) }
+        row.autoresizingMask = []
+        row.layer?.masksToBounds = true
         update(item: item, size: frame.size)
     }
 
@@ -140,25 +141,25 @@ final class ChatHistoryContentFallbackMount {
             menu.set(nil)
         }
         let hosted = overrideLabels.live
-        let selectionCanvas = keyboardView ?? hosted.first(where: { $0.canvas.selectedTextRange != nil })?.canvas ?? view
+        let selectionCanvas = keyboardView ?? hosted.first(where: { $0.canvas.selectedTextRange != nil })?.canvas ?? row
         let previousSelection = selection(in: selectionCanvas)
         screen.presentationOverride = item.presentation
         let fill = item.bubbleColor.cgColor
         let hostFilter = presentation.hostTextContentFilter
-        let paletteChanged = view.theme.colors["chatFallbackBubble"] != fill || view.theme.hostTextContentFilter?.id != hostFilter?.id
+        let paletteChanged = row.theme.colors["chatFallbackBubble"] != fill || row.theme.hostTextContentFilter?.id != hostFilter?.id
         if paletteChanged {
-            view.theme.colors["chatFallbackBubble"] = fill
-            view.theme.hostTextContentFilter = hostFilter
+            row.theme.colors["chatFallbackBubble"] = fill
+            row.theme.hostTextContentFilter = hostFilter
         }
         var nextTexts: [Slot: Text] = [.body: Text(label: item.textLayout.label, frame: item.bodyFrame)]
         if let update = item.updateLayout?.label { nextTexts[.update] = Text(label: update, frame: item.updateFrame) }
-        let textChanged = paletteIdentity != view.theme.identity || Slot.allCases.contains { slot in
+        let textChanged = paletteIdentity != row.theme.identity || Slot.allCases.contains { slot in
             texts[slot]?.label !== nextTexts[slot]?.label || texts[slot]?.frame != nextTexts[slot]?.frame
         }
         if textChanged {
             linkHover.cancel()
             selectionRuntime?.handle("resetSelection")
-            view.clearTextSelection()
+            row.clearTextSelection()
             for label in hosted { label.canvas.clearTextSelection() }
             texts = nextTexts
             publishLabels()
@@ -173,11 +174,11 @@ final class ChatHistoryContentFallbackMount {
             "selected": .bool(item.accessibilityIsSelected), "selecting": .bool(selecting), "direct": .bool(true),
             "bodySpans": spans[.body] ?? .null, "updateSpans": spans[.update] ?? .null, "hover": .list(hoverRegions)
         ])
-        if view.frame.size != size { view.setFrameSize(size) }
+        if row.frame.size != size { row.setFrameSize(size) }
         guard state != publication || paletteChanged else { return }
         publication = state
-        view.publish("fallbackRow", state)
-        view.updateNow()
+        row.publish("fallbackRow", state)
+        row.updateNow()
         restoreSelection(previousSelection, in: selectionCanvas)
     }
 
@@ -215,29 +216,29 @@ final class ChatHistoryContentFallbackMount {
     private static let suppressDefaultCopy: LoomTextCopier = { _ in true }
 
     private func configureRootPresentation(copy: @escaping LoomAttributedTextCopier) {
-        let rendersText = view.element(id: Slot.body.inkID) != nil
-        view.acceptsFocus = rendersText
-        view.routesKeys = rendersText
-        view.nativeParagraphText = rendersText && !selecting ? texts[.body].map { LoomCoreTextBackend.Label($0.label.value.string, font: .normal(.text)) } : nil
-        view.copyAttributedText = copy
-        view.copyText = Self.suppressDefaultCopy
+        let rendersText = row.element(id: Slot.body.inkID) != nil
+        row.acceptsFocus = rendersText
+        row.routesKeys = rendersText
+        row.nativeParagraphText = rendersText && !selecting ? texts[.body].map { LoomCoreTextBackend.Label($0.label.value.string, font: .normal(.text)) } : nil
+        row.copyAttributedText = copy
+        row.copyText = Self.suppressDefaultCopy
         if publishedTrust != screen.trust {
             publishedTrust = screen.trust
             for label in overrideLabels.live { publishOverrideLabel(label) }
         }
-        if let paletteIdentity, paletteIdentity != view.theme.identity, !paletteRefreshQueued {
+        if let paletteIdentity, paletteIdentity != row.theme.identity, !paletteRefreshQueued {
             paletteRefreshQueued = true
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 paletteRefreshQueued = false
-                if self.paletteIdentity != view.theme.identity { update(item: item, size: view.frame.size) }
+                if self.paletteIdentity != row.theme.identity { update(item: item, size: row.frame.size) }
             }
         }
     }
 
     private func makeOverrideLabel(_ slot: Slot) -> OverrideLabel? {
         guard screen.trust == .app, texts[slot] != nil, let document = Self.labelDocument else { return nil }
-        let label = OverrideLabel(document: document, slot: slot, theme: view.theme, registry: registry)
+        let label = OverrideLabel(document: document, slot: slot, theme: row.theme, registry: registry)
         let canvas = label.canvas
         overrideLabels.insert(label)
         configureInteraction(canvas)
@@ -261,7 +262,7 @@ final class ChatHistoryContentFallbackMount {
             control.publish(.null)
             return
         }
-        control.updateTheme(view.theme)
+        control.updateTheme(row.theme)
         canvas.nativeParagraphText = selecting ? nil : LoomCoreTextBackend.Label(text.label.value.string, font: .normal(.text))
         control.publish(.record([
             "name": .string(slot.rawValue), "frame": box(CGRect(origin: .zero, size: text.frame.size)),
@@ -274,7 +275,7 @@ final class ChatHistoryContentFallbackMount {
     }
 
     private func publishLabels() {
-        paletteIdentity = view.theme.identity
+        paletteIdentity = row.theme.identity
         linkTargets.removeAll(keepingCapacity: true)
         accessibilityLinks.removeAll(keepingCapacity: true)
         hoverRegions.removeAll(keepingCapacity: true)
@@ -282,7 +283,7 @@ final class ChatHistoryContentFallbackMount {
             let text = texts[slot]
             let ranges = text.map { registerLinks($0, slot: slot) } ?? []
             if let text, let layout = ChatPlainLabel.hostLayout(text.label) {
-                let generation = registry.register(slot.rawValue, layout.withLinks(ranges, paletteIdentity: view.theme.identity).withRectangularSelection())
+                let generation = registry.register(slot.rawValue, layout.withLinks(ranges, paletteIdentity: row.theme.identity).withRectangularSelection())
                 spans[slot] = LoomHostText.spans(id: slot.rawValue, generation: generation, text: text.label.value.string)
             } else {
                 registry.unregister(slot.rawValue)
@@ -405,7 +406,7 @@ final class ChatHistoryContentFallbackMount {
                   let label = texts[linkTargets[id].slot]?.label else { linkHover.cancel(); return }
             let link = linkTargets[id]
             linkHover.begin(link: link.value, range: link.range, in: label, over: canvas, isCurrent: { [weak self, weak label] in
-                guard let self, let label, self.view.window != nil else { return false }
+                guard let self, let label, self.row.window != nil else { return false }
                 return self.texts[link.slot]?.label === label
             })
         case "textMenu":
@@ -467,16 +468,16 @@ final class ChatHistoryContentFallbackMount {
     }
 
     private func showMenu(event: PlatformInputEvent?) {
-        guard let event, let window = view.window else { return }
+        guard let event, let window = row.window else { return }
         let item = self.item
-        let point = view.convert(event.locationInWindow, from: nil)
+        let point = row.convert(event.locationInWindow, from: nil)
         menuRevision += 1
         let revision = menuRevision
         let entries = item.menuItems(in: point) |> take(1)
         let source = ChatLoomDrawnRowNative.rowMenuSources(entries, addition: item.menuAdditionView, side: item.menuSideView)
         menu.set(source.start(next: { [weak self, weak item, weak window] items, top, side in
-            guard let self, let item, let window, self.item === item, self.view.window === window, self.menuRevision == revision else { return }
-            self.view.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
+            guard let self, let item, let window, self.item === item, self.row.window === window, self.menuRevision == revision else { return }
+            self.row.showMenu(items, event: event, appearance: item.menuPresentation, topWindow: top, sideWindow: side)
         }))
     }
 }
@@ -500,17 +501,17 @@ extension ChatHistoryContentFallbackItem: HostedRowPreviewItem {
 extension ChatHistoryContentFallbackMount: HostedRowPreviewMount {
     func bind(_ item: HostedRowItem, in frame: CGRect, animated: Bool) -> Bool {
         guard let item = item as? ChatHistoryContentFallbackItem, item === self.item || item.supportsPreview else { return false }
-        view.setFrameOrigin(frame.origin)
+        row.setFrameOrigin(frame.origin)
         update(item: item, size: frame.size)
         return true
     }
 
     func place(in frame: CGRect) {
-        guard view.frame != frame else { return }
+        guard row.frame != frame else { return }
         _ = bind(item, in: frame, animated: false)
     }
 
     func updateBackground(animated: Bool, rotated: Bool) {
-        update(item: item, size: view.bounds.size)
+        update(item: item, size: row.bounds.size)
     }
 }

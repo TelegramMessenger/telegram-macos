@@ -6,7 +6,7 @@ public protocol HostedRowPreviewItem: AnyObject {
 }
 
 public protocol HostedRowPreviewMount: AnyObject {
-    var view: LoomView { get }
+    var view: any LoomPageView { get }
     func bind(_ item: HostedRowItem, in frame: CGRect, animated: Bool) -> Bool
     func place(in frame: CGRect)
     func updateBackground(animated: Bool, rotated: Bool)

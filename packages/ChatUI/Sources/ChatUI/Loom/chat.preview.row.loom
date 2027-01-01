@@ -309,10 +309,10 @@ component PreviewAvatar(peer, video, animated, ringEntering) {
             }.frame(width: avatarDiameter, height: avatarDiameter).transition(ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
                 .accessibility(role: "none").hitThrough()
         }
-        Media("preview:avatar").frame(width: side, height: side).margin(leading: inset, top: inset).id("preview-avatar-image")
+        Media("layer:avatar").frame(width: side, height: side).margin(leading: inset, top: inset).id("preview-avatar-image")
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
         if video != nil {
-            RoundVideoAvatar(name: "preview:avatar-video:" + video, side: side, inset: inset).clip().id("preview-avatar-video")
+            RoundVideoAvatar(name: "layer:avatar-video:" + video, side: side, inset: inset).clip().id("preview-avatar-video")
                 .animation(duration: animated ? 0.2 : 0, curve: "easeOut").accessibility(role: "none").hitThrough()
         }
     }.fillWidth().fillHeight().id("preview-avatar").pressScale(1.03)

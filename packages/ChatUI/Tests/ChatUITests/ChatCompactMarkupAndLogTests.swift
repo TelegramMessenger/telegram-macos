@@ -404,7 +404,7 @@ extension ChatHistoryMediaModeTests {
 
             let fallback = try mountedFallback(size, peer: peer, context: context), item = fallback.item, preview = fallback.preview
             defer { fallback.window.close() }
-            let view = preview.view, frame = view.frame
+            let view = try XCTUnwrap(preview.view as? LoomView), frame = view.frame
             XCTAssertTrue(frame == CGRect(x: 0, y: 10, width: size.width, height: item.height) && view.subviews.isEmpty)
             XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-bubble"))), item.contentFrame)
             XCTAssertEqual(view.rect(of: try XCTUnwrap(view.element(id: "fallback-body"))), item.bodyFrame)
@@ -418,7 +418,7 @@ extension ChatHistoryMediaModeTests {
             let reserved = try fallback.reserved()
             XCTAssertTrue((reserved as? any HostedRowPreviewItem)?.mountPreview(in: frame) == nil && !preview.bind(reserved, in: frame, animated: false))
             _ = reserved.makeSize(size.width, oldWidth: 0)
-            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame)), canvas = mount.view
+            let mount = try XCTUnwrap(ChatHistoryContentFallbackMount(item: reserved, frame: frame)), canvas = try XCTUnwrap(mount.view as? LoomView)
             XCTAssertTrue(canvas.subviews.isEmpty)
             mount.update(item: item, size: narrow.size)
             XCTAssertEqual(canvas.rect(of: try XCTUnwrap(canvas.element(id: "fallback-body"))), item.bodyFrame)

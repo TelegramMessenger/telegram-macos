@@ -190,7 +190,8 @@ enum ChatLoomDrawnReply {
 }
 
 final class ChatLoomReplySurface {
-    let view: LoomView
+    let page: LoomApplicationPage
+    var view: any LoomPageView { page.platformView }
     private let registry: LoomHostText
     private let images: ChatLoomBubbleImages
     private var names: [String] = []
@@ -207,10 +208,9 @@ final class ChatLoomReplySurface {
         let source = images.inlineEmoji.attach(context: context, fallback: nil)
         self.registry = registry
         self.images = images
-        self.view = LoomView(document: document, theme: theme, frame: bounds, images: source, trust: .app,
-                             startsSources: false, rendersInitially: false, hostTextRegistry: registry)
-        self.view.backgroundToken = "clear"
-        self.view.acceptsFocus = false
+        page = LoomApplicationPage(id: "chat.preview.row", document: document, context: LoomUIContext(theme: theme, localize: { $0 }), initialState: [:],
+                                   frame: bounds, images: source, trust: .app, hostTextRegistry: registry)
+        page.startSources()
     }
 
     @discardableResult

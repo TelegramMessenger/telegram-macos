@@ -98,7 +98,7 @@ final class TagPreviewMedia: LoomBoundLibrary, LoomPageBackend {
         return cachedMessage
     }
 
-    private func mount(_ message: TagPreviewMessage) -> LoomView? {
+    private func mount(_ message: TagPreviewMessage) -> (any LoomPageView)? {
         let item = message.item
         let frame = CGRect(x: 0, y: 0, width: item.width, height: item.height)
         directPreview = (item as? HostedRowPreviewItem)?.mountPreview(in: frame)

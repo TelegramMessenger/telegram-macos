@@ -4480,12 +4480,12 @@ component PreviewStampFrame(s) {
 component PreviewBackdropFrame(b) {
     ZStack(alignment: .topLeading) {
         content
-    }.frame(width: b.w, height: b.h).background(.previewBackdrop).clip()
+    }.frame(width: b.w, height: b.h).background(b.base).clip()
 }
 component PreviewBackdropMask(b) {
     ZStack(alignment: .topLeading) {
         content
-    }.frame(width: b.w, height: b.h).background(.previewBackdrop).clip()
+    }.frame(width: b.w, height: b.h).background(b.base).clip()
         .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale)
 }
 component RoundVideoAvatar(name, side, inset) {

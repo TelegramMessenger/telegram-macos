@@ -85,7 +85,8 @@ enum ChatLoomAvatarVideo {
 
 final class ChatLoomAvatar {
     static let document = try? LoomScreenSource.bundled(id: "chat.preview.row", bundle: .module).bundledDocument()
-    let view: LoomView
+    private var page: LoomApplicationPage!
+    var view: any LoomPageView { page.platformView }
     private let artwork = ChatLoomAvatarArtwork()
     private var loadingToken = 0
     private var storyRequest: Disposable?
@@ -105,31 +106,21 @@ final class ChatLoomAvatar {
             guard key == "VoiceOver.Common.PhotoOf", let name = args.first?.asString else { return nil }
             return L.voiceOver.commonPhotoOf(name)
         }
-        view = LoomView(document: document, context: context, frame: .zero, trust: .app, rendersInitially: false)
-        view.acceptsFocus = false
-        view.backgroundToken = "clear"
-        #if os(macOS) && !LOOM_PORTABLE
-        view.scalesHostLayerOnPress = true
-        #endif
-        view.hostedLayers = { [weak self] element in
-            guard let self else { return nil }
-            switch element.style.image {
-            case "preview:avatar": return self.artwork
-            case let image where image.hasPrefix("preview:avatar-video:"): return self.video
-            default: return nil
-            }
-        }
+        page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context, initialState: [:], frame: .zero, layers: { [weak self] element in
+            element.style.image == "layer:avatar" ? self?.artwork : self?.video
+        }, trust: .app)
+        page.startSources()
         view.onWindowChange = { [weak self] change in
             guard let self, case let .attachment(window) = change else { return }
             if window != nil, self.loadingToken != 0 {
-                self.view.handle("beginAvatarStoryLoad", [.int(self.loadingToken), .double(PlatformClock.now), .bool(true)])
+                self.page.handle("beginAvatarStoryLoad", [.int(self.loadingToken), .double(PlatformClock.now), .bool(true)])
             }
         }
-        view.onEmit = { [weak self] event, arguments in
+        page.onEvent = { [weak self] event, arguments in
             guard let self, let item = self.item else { return }
             switch event {
             case "avatarPressed":
-                self.view.handle("activateAvatar", [.bool(item.chatInteraction.presentation.isSelecting)])
+                self.page.handle("activateAvatar", [.bool(item.chatInteraction.presentation.isSelecting)])
             case "avatarPress":
                 self.pressEvent = arguments.first?.isTruthy == true ? Platform.current.input.currentEvent : nil
             case "selectMessage":
@@ -169,7 +160,7 @@ final class ChatLoomAvatar {
         pressEvent = nil
         if colors !== theme.colors {
             colors = theme.colors
-            view.theme = .telegram(colors, nextIcon: nil)
+            page.update(context: LoomUIContext(theme: .telegram(colors, nextIcon: nil), localize: _NSLocalizedString), themeOnly: true)
         }
         let context = item.chatInteraction.interactionContext
         artwork.image.setPeer(account: context.account, peer: peer, message: item.message.map(EngineMessage.init))
@@ -195,8 +186,8 @@ final class ChatLoomAvatar {
         loadingToken &+= 1
         let token = loadingToken
         storyRequest?.dispose()
-        view.handle("beginAvatarStoryLoad", [.int(token), .double(PlatformClock.now)])
-        let finish: () -> Void = { [weak self] in self?.view.handle("endAvatarStoryLoad", [.int(token)]) }
+        page.handle("beginAvatarStoryLoad", [.int(token), .double(PlatformClock.now)])
+        let finish: () -> Void = { [weak self] in self?.page.handle("endAvatarStoryLoad", [.int(token)]) }
         let request = (signal |> deliverOnMainQueue).start(completed: finish)
         storyRequest = request
         SetOpenStoryDisposable(ActionDisposable {
@@ -212,6 +203,6 @@ final class ChatLoomAvatar {
         videoPeer = enabled ? peer : nil
         video = enabled ? LoomMediaPlayerLayer(context: context, peer: peer._asPeer()) : nil
         photoGeneration &+= 1
-        view.handle("showAvatarVideo", [video == nil ? .null : .string(String(photoGeneration))])
+        page.handle("showAvatarVideo", [video == nil ? .null : .string(String(photoGeneration))])
     }
 }

@@ -41,7 +41,7 @@ public enum ChatMessagePreview {
         public let collapsedHeight: CGFloat?
         public let shortCollapsedHeight: CGFloat?
         public let shortCollapsedLineEnd: CGPoint?
-        public let makeView: () -> LoomView
+        public let makeView: () -> LoomHost
         public let claimOwner: (AnyObject) -> AnyObject?
         public var sections: String = ""
     }
@@ -252,7 +252,7 @@ public enum ChatMessagePreview {
 private final class ChatPreviewNewsOwners {
     private var pending: [ObjectIdentifier: ChatDirectPreviewMount] = [:]
 
-    func hold(_ mount: ChatDirectPreviewMount) -> LoomView {
+    func hold(_ mount: ChatDirectPreviewMount) -> LoomHost {
         pending[ObjectIdentifier(mount.view)] = mount
         return mount.view
     }
@@ -263,7 +263,7 @@ private final class ChatPreviewNewsOwners {
 }
 
 final class ChatDirectPreviewMount: HostedRowPreviewMount {
-    var view: LoomView { chrome.view }
+    var view: any LoomPageView { chrome.view }
 
     private let chrome: ChatPreviewChromeSurface
     private let content: ChatPreviewRowContent
@@ -349,7 +349,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
         if self.item.stableId != item.stableId { cancelMenu() }
         self.item = item
         view.frame = frame
-        Hosts.current.setAccessibility(view, role: item.accessibilityRole ?? .group, actions: item.accessibilityCustomActions)
+        Hosts.current.setAccessibility(chrome.view, role: item.accessibilityRole ?? .group, actions: item.accessibilityCustomActions)
         view.setAccessibilityLabel(item.accessibilitySpokenLabel)
         view.setAccessibilityValue(item.accessibilitySpokenValue)
         view.setAccessibilityHelp(item.accessibilityHelp)
@@ -397,7 +397,7 @@ final class ChatDirectPreviewMount: HostedRowPreviewMount {
     private func updateAuthorTracking() {
         let needed = chrome.tracksAuthorPointer && view.window != nil
         guard needed != (tracking != nil) else { return }
-        tracking = needed ? Hosts.current.trackHover(view, moved: chrome.moveAuthorPointer, exited: {}) : nil
+        tracking = needed ? Hosts.current.trackHover(chrome.view, moved: chrome.moveAuthorPointer, exited: {}) : nil
     }
 }
 
@@ -527,11 +527,11 @@ private final class ChatPreviewRowContent {
         surface.view.frame.size = model.size
         if surface.view.theme.isDark != palette.isDark {
             palette.images = surface.view.theme.images
-            surface.view.theme = palette
+            surface.page.update(context: LoomUIContext(theme: palette, localize: { $0 }), themeOnly: true)
         }
         surface.view.set("replySpeech", .list([model.headerSpans, model.messageSpans].compactMap { $0.map { .string($0.spoken) } }))
         surface.updateTextPreview(model: model, frame: bounds)
-        surface.view.onEmit = { [weak item] event, _ in
+        surface.page.onEvent = { [weak item] event, _ in
             guard event == "openReply", let item, let message = item.message else { return }
             item.chatInteraction.focusInputField()
             ChatHistoryRowActions.openReplyMessage(message, interaction: item.chatInteraction)
@@ -606,22 +606,24 @@ private final class ChatPreviewRowContent {
 }
 
 private final class ChatPreviewBackdrop {
-    let view: LoomView
+    private var page: LoomApplicationPage!
+    var view: any LoomPageView { page.platformView }
     private var images: [String: LoomPixelImage] = [:]
     private var revision = 0
     private var source: (mask: LoomPixelImage?, insets: PlatformEdgeInsets, fill: LoomPixelImage)?
     private var size = CGSize.zero
+    private var base = Value.null
     private var gradient: [Value] = []
 
     var frame: CGRect? { view.isHidden ? nil : view.frame }
 
     init(document: Document) {
-        view = LoomView(document: document, trust: .app, startsSources: false, rendersInitially: false)
-        view.acceptsFocus = false
-        view.backgroundToken = "clear"
+        var context = LoomUIContext(theme: .light, localize: { $0 })
+        context.theme.images = { [weak self] name in self?.images[name] }
+        page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context, initialState: [:], frame: .zero, trust: .app)
+        page.startSources()
         view.allowsHitTest = { _ in false }
         view.setAccessibilityElement(false)
-        view.theme.images = { [weak self] name in self?.images[name] }
     }
 
     func update(mask: (LoomPixelImage, PlatformEdgeInsets)?, fill: LoomPixelImage, base: PlatformColor) {
@@ -633,9 +635,9 @@ private final class ChatPreviewBackdrop {
             images = [:]
             gradient = []
         }
-        let color = base.cgColor
-        guard changed || view.theme.colors["previewBackdrop"] != color else { return }
-        view.theme.colors["previewBackdrop"] = color
+        let color = Value.string(ChatLoomTextBubble.color(base))
+        guard changed || self.base != color else { return }
+        self.base = color
         publish()
     }
 
@@ -667,7 +669,7 @@ private final class ChatPreviewBackdrop {
 
     private func publish() {
         guard let source else { return }
-        var record: [String: Value] = ["w": .double(Double(size.width)), "h": .double(Double(size.height)), "fill": .null, "mask": .null]
+        var record: [String: Value] = ["w": .double(Double(size.width)), "h": .double(Double(size.height)), "base": base, "fill": .null, "mask": .null]
         if let mask = source.mask {
             let insets = source.insets
             let assetScale = CGFloat(mask.width) / (insets.left + insets.right + 1)

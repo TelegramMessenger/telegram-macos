@@ -35,8 +35,7 @@ extension ChatHistoryMediaModeTests {
         let surface = ChatLoomReplySurface(context: context, document: document, bounds: bounds, theme: .light)
         let view = surface.view
         func paintedImage(_ thumb: ChatReplyThumbnail) throws -> LoomPixelImage {
-            let el = try XCTUnwrap(view.elements(where: { $0.style.image == thumb.name }).last)
-            XCTAssertEqual(view.rect(of: el).size, thumb.arguments.boundingSize); XCTAssertNil(view.nativeView(for: el))
+            XCTAssertEqual(view.pageRect(id: "reply-thumb-0")?.size, thumb.arguments.boundingSize); XCTAssertTrue(view.subviews.isEmpty)
             return try XCTUnwrap(view.theme.images?(thumb.name))
         }
         for (model, thumb, color) in [(replyModel as ChatAccessoryModel, try XCTUnwrap(replyModel.thumbnail(scale: scale)), PlatformColor(0x007AFF)), (replacement as ChatAccessoryModel, try XCTUnwrap(replacement.thumbnail(scale: scale)), PlatformColor(0xAF52DE)), (storyModel as ChatAccessoryModel, try XCTUnwrap(storyModel.thumbnail(scale: scale)), PlatformColor(0x34C759))] {
@@ -51,7 +50,7 @@ extension ChatHistoryMediaModeTests {
             }
         }
         XCTAssertFalse(surface.update(model: nil, frame: .zero))
-        XCTAssertNil(view.element(id: "preview-reply")); XCTAssertTrue(view.subviews.isEmpty)
+        XCTAssertNil(view.pageRect(id: "preview-reply")); XCTAssertTrue(view.subviews.isEmpty)
 
         let samples: [(String, [EngineRawMedia], EngineMessageReplyQuote?, Bool)] = [
             ("Hi", [], nil, false), ("", [], nil, false),

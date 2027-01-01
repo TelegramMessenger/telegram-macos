@@ -50,7 +50,8 @@ extension ChatHistoryMediaModeTests {
         _ = mount.bind(item, in: mount.view.frame, animated: false)
     }
     func descendants<T: LoomPlatformView>(_ type: T.Type, in view: LoomPlatformView) -> [T] { view.subviews.flatMap { ([$0 as? T].compactMap { $0 }) + descendants(type, in: $0) } }
-    func previewReplySurface(in row: LoomPlatformView) -> LoomView? { descendants(LoomView.self, in: row).first { $0.element(id: "preview-reply") != nil } }
+    func previewSurface(_ id: String, in row: LoomPlatformView) -> (any LoomPageView)? { descendants(LoomPlatformView.self, in: row).lazy.compactMap { $0 as? any LoomPageView }.first { $0.pageRect(id: id) != nil } }
+    func previewReplySurface(in row: LoomPlatformView) -> (any LoomPageView)? { previewSurface("preview-reply", in: row) }
     func previewParagraph(in row: LoomPlatformView) -> LoomView? { descendants(LoomView.self, in: row).first { $0.element(id: "body-ink") != nil && $0.nativeParagraphText != nil } }
 
     func testMemberTagFallbackNewsUnmeasuredAndMotion() throws {
@@ -59,7 +60,7 @@ extension ChatHistoryMediaModeTests {
             let item = try previewItem(tagEntry("Captain", renderType: renderType), interaction: interaction)
             let view = try previewView(item)
             let row = try XCTUnwrap(view.subviews.compactMap { $0 as? LoomView }.first { $0.runtime.value(of: "previewRowRoot")?.isTruthy == true })
-            let backdrop = row.subviews.compactMap { $0 as? LoomView }.first { $0.element(id: "preview-backdrop") != nil }
+            let backdrop = previewSurface("preview-backdrop", in: view)
             XCTAssertEqual(backdrop == nil || backdrop?.isHidden == true, !item.isBubbled)
             if let backdrop, item.isBubbled { XCTAssertTrue(row.subviews.first === backdrop && backdrop.hitTest(CGPoint(x: backdrop.frame.midX, y: backdrop.frame.midY)) == nil) }
             let header = try XCTUnwrap(item.isList ? item.listHeader : item.chrome.header)
@@ -123,8 +124,8 @@ extension ChatHistoryMediaModeTests {
         let item = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source), interaction: interaction)
         let reply = try XCTUnwrap(item.previewReply), message = try XCTUnwrap(reply.measuredHistoryMessage)
         XCTAssertTrue(message.lineLimit == 1 && message.layout.lines.count == 1 && message.layout.isTruncated && reply.messageSpans?.string == message.layout.string.string)
-        let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row)), acc = try XCTUnwrap(surface.element(id: "preview-reply"))
-        XCTAssertTrue(surface.nativeView(for: acc) == nil && acc.style.accessibilityRole == "button" && acc.style.accessibilityLabel.hasSuffix(text) && surface.frame.size == reply.size && surface.subviews.isEmpty)
+        let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row))
+        XCTAssertTrue(surface.pageRect(id: "preview-reply") == surface.bounds && surface.runtime.value(of: "replySpeech")?.asList?.last?.asString?.hasSuffix(text) == true && surface.frame.size == reply.size && surface.subviews.isEmpty)
 
         var opened = [EngineMessage.Id](), focused = 0
         interaction.focusInputField = { focused += 1 }; interaction.focusMessageId = { _, target, _ in opened.append(target.messageId) }
@@ -150,11 +151,10 @@ extension ChatHistoryMediaModeTests {
         rebind(row, protItem)
         let protSurf = try XCTUnwrap(previewReplySurface(in: row))
         XCTAssertTrue(protSurf === surface && protSurf.subviews.isEmpty)
-        protSurf.runtime.root.forEachDescendant { XCTAssertTrue(!$0.style.selectable && protSurf.nativeView(for: $0) == nil) }
         let center = CGPoint(x: protSurf.bounds.midX, y: protSurf.bounds.midY)
         XCTAssertTrue(row.hitTest(protSurf.convert(center, to: row.superview)) === protSurf)
         window.click(protSurf, at: center)
-        XCTAssertTrue(focused == 2 && opened == [source.id, source.id])
+        XCTAssertTrue(focused == 2 && opened == [source.id, source.id] && protSurf.selectedPageText == nil)
         rebind(row, item); XCTAssertTrue(previewReplySurface(in: row) != nil && surface.subviews.isEmpty)
 
         let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
@@ -169,24 +169,21 @@ extension ChatHistoryMediaModeTests {
         thumb.cache(TransformImageResult(try XCTUnwrap(LoomRaster.image(in: thumb.arguments.boundingSize.bounds, scale: System.backingScale, flipped: false, space: deviceColorSpace, draw: { [s = thumb.arguments.boundingSize] c in c.setFillColor(PlatformColor(0xaf52de).cgColor); c.fill(CGRect(origin: .zero, size: s)) })), true), scale: System.backingScale)
         let nSurf = ChatLoomReplySurface(context: normal.context, document: doc, bounds: CGRect(origin: .zero, size: normal.size), theme: .light)
         XCTAssertTrue(nSurf.update(model: normal, frame: CGRect(origin: .zero, size: normal.size)))
-        var thumbEl: Element?; nSurf.view.runtime.root.forEachDescendant { if $0.style.image == thumb.name { thumbEl = $0 } }
-        let el = try XCTUnwrap(thumbEl)
-        XCTAssertTrue(nSurf.view.rect(of: el) == CGRect(x: normal.leftInset, y: 4, width: 30, height: 30) && nSurf.view.nativeView(for: el) == nil && nSurf.view.theme.images?(thumb.name) != nil && nSurf.view.subviews.isEmpty)
+        XCTAssertTrue(nSurf.view.pageRect(id: "reply-thumb-0") == CGRect(x: normal.leftInset, y: 4, width: 30, height: 30) && nSurf.view.theme.images?(thumb.name) != nil && nSurf.view.subviews.isEmpty)
 
         let prot = photoReply(id: 97013, msgId: 14, prot: true), pThumb = try XCTUnwrap(prot.thumbnail(scale: System.backingScale))
         let pSurf = ChatLoomReplySurface(context: prot.context, document: doc, bounds: CGRect(origin: .zero, size: prot.size), theme: .light)
-        XCTAssertTrue(prot.replyIsCopyProtected(cachedData: nil) && pSurf.updateTextPreview(model: prot, frame: CGRect(origin: .zero, size: prot.size)) && pSurf.view.element(id: "preview-reply") != nil && pSurf.view.theme.images?(pThumb.name) == nil)
-        pSurf.view.runtime.root.forEachDescendant { XCTAssertNotEqual($0.style.image, pThumb.name) }
+        XCTAssertTrue(prot.replyIsCopyProtected(cachedData: nil) && pSurf.updateTextPreview(model: prot, frame: CGRect(origin: .zero, size: prot.size)) && pSurf.view.pageRect(id: "preview-reply") != nil && pSurf.view.pageRect(id: "reply-thumb-0") == nil && pSurf.view.theme.images?(pThumb.name) == nil)
     }
 
     func testAvatarSurfacesMissingPeerAndFloatingStoryTransition() throws {
         let interaction = try previewInteraction(), stories = EnginePeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
-        let avatarSurf = { self.descendants(LoomView.self, in: row).first { $0.element(id: "preview-avatar") != nil } }
-        let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
-        XCTAssertTrue(try surface.nativeView(for: art) == nil && surface.element(id: "preview-avatar-image") != nil && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !art.style.accessibilityLabel.isEmpty)
+        let avatarSurf = { self.previewSurface("preview-avatar", in: row) }
+        let surface = try XCTUnwrap(avatarSurf())
+        XCTAssertTrue(try surface.subviews.isEmpty && surface.pageRect(id: "preview-avatar-image") != nil && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !LoomRecordFields(surface.runtime.value(of: "avatar")).text("title").isEmpty)
         rebind(row, try previewItem(tagEntry(nil, renderType: .list, storyStats: stories), interaction: interaction))
-        XCTAssertTrue(avatarSurf() === surface && surface.element(id: "preview-avatar-ring") != nil)
+        XCTAssertTrue(avatarSurf() === surface && surface.pageRect(id: "preview-avatar-ring") != nil)
 
         let missing = try previewItem(tagEntry(nil, renderType: .list, storyStats: stories, hasAuthor: false), interaction: interaction)
         XCTAssertNil(missing.peer)
@@ -196,10 +193,10 @@ extension ChatHistoryMediaModeTests {
         fv.setFrameSize(CGSize(width: 36, height: 36)); floating.update(storyItem, peer: EnginePeer(try XCTUnwrap(storyItem.peer)))
         let container = LoomHostView(frame: CGRect(x: 0, y: 0, width: 200, height: 120)), window = TestWindow.hosting(container); defer { window.close() }
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
-        XCTAssertNotNil(fv.element(id: "preview-avatar-ring"))
-        XCTAssertTrue(try fv.nativeSubviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
+        XCTAssertNotNil(fv.pageRect(id: "preview-avatar-ring"))
+        XCTAssertTrue(fv.subviews.isEmpty && fv.interactiveRegion(at: CGPoint(x: 18, y: 18))?.id == "preview-avatar" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
         var opened: [(EngineMessage.Id, EnginePeer.Id)] = []; interaction.openChatPeerStories = { id, p, _ in opened.append((id, p)) }
-        fv.handle("activateAvatar", [.bool(true)])
+        fv.dispatch("activateAvatar", [.bool(true)])
         XCTAssertTrue(try opened.count == 1 && opened.first?.0 == XCTUnwrap(storyItem.message).id && opened.first?.1 == XCTUnwrap(storyItem.peer).id)
         let anchor = try XCTUnwrap(floating.storyControl as? LoomInteractionView)
         XCTAssertTrue(anchor.frame == CGRect(x: 3, y: 3, width: 30, height: 30) && anchor.hitTest(CGPoint(x: 8, y: 8)) == nil)

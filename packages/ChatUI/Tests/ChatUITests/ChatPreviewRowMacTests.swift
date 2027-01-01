@@ -26,10 +26,12 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(view.selectedText == nil && view.selectedAttributedText == nil && !view.responds(to: NSSelectorFromString("copy:")) && view.copyText?("synthetic") == true && view.copyAttributedText?(NSAttributedString(string: "synthetic")) == true, file: file, line: line)
     }
 
-    private func storyRingInk(_ view: LoomView) throws -> [Bool] {
-        let (bytes, width) = try ChatDecorationProbe.pixels(view, scale: 2), ring = view.rect(of: try XCTUnwrap(view.element(id: "preview-avatar-ring")))
+    private func storyRingInk(_ view: any LoomPageView) throws -> [Bool] {
+        let scale = 2.0, width = Int(view.bounds.width * scale), rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: Int(view.bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = view.bounds.size; view.cacheDisplay(in: view.bounds, to: rep)
+        let bytes = ChatDecorationProbe.pixels(try XCTUnwrap(rep.cgImage)), ring = try XCTUnwrap(view.pageRect(id: "preview-avatar-ring"))
         return (0 ..< 12).map { step in
-            let angle = Double(step) * .pi / 6 + 0.1, x = Int((ring.midX + cos(angle) * (ring.width / 2 - 1)) * 2), y = Int((ring.midY + sin(angle) * (ring.width / 2 - 1)) * 2)
+            let angle = Double(step) * .pi / 6 + 0.1, x = Int((ring.midX + cos(angle) * (ring.width / 2 - 1)) * scale), y = Int((ring.midY + sin(angle) * (ring.width / 2 - 1)) * scale)
             let pixel = bytes[(y * width + x) * 4 ..< (y * width + x) * 4 + 4].map(Int.init)
             return pixel[3] == 255 && pixel[1] > pixel[0] + 40 && pixel[2] > pixel[0] + 40
         }
@@ -53,8 +55,10 @@ extension ChatHistoryMediaModeTests {
             let item = try previewItem(tagEntry("Captain", renderType: .bubble), interaction: previewInteraction(selects: selects))
             let frame = CGRect(x: 7, y: 11, width: item.width, height: item.height), host = NSView(frame: CGRect(x: 0, y: 0, width: 500, height: 200))
             let row = try XCTUnwrap(HostedRowView(frame: frame)); host.addSubview(row.view); row.set(item: item, animated: false)
-            XCTAssertTrue(item.hostsRowView && host.hitTest(CGPoint(x: frame.midX, y: frame.midY)) === (selects ? row.view : host) && row.view.frame == frame && row.item === item && row.isAccessibilityElement() && row.view.isAccessibilityElement())
-            XCTAssertTrue(Platform.current.accessibility.role(of: row.view) == (item.accessibilityRole ?? .group) && row.view.accessibilityLabel() == item.accessibilitySpokenLabel && (row.view.accessibilityValue() as? String) == (item.accessibilitySpokenValue as? String))
+            XCTAssertTrue(item.hostsRowView && host.hitTest(CGPoint(x: frame.midX, y: frame.midY)) === (selects ? row.view : host) && row.view.frame == frame && row.item === item)
+            row.view.updateNow()
+            let spoken = try XCTUnwrap(row.view.accessibilityChildren()?.first as? NSAccessibilityElement)
+            XCTAssertTrue(spoken.isAccessibilityElement() && Platform.current.accessibility.role(of: spoken) == (item.accessibilityRole ?? .group) && spoken.accessibilityLabel() == item.accessibilitySpokenLabel && (spoken.accessibilityValue() as? String) == (item.accessibilitySpokenValue as? String))
         }
     }
 
@@ -63,20 +67,20 @@ extension ChatHistoryMediaModeTests {
         let group = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
         let source = cardMessage(id: 9, chat: group, media: []).withUpdatedText(text), interaction = try previewInteraction()
         let item = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source), interaction: interaction)
-        let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row)), acc = try XCTUnwrap(surface.element(id: "preview-reply"))
+        let row = try previewView(item), surface = try XCTUnwrap(previewReplySurface(in: row))
 
         var opened = [EngineMessage.Id](), focused = 0
         interaction.focusInputField = { focused += 1 }; interaction.focusMessageId = { _, target, _ in opened.append(target.messageId) }
         let window = PreviewPointerWindow.host(row); defer { window.close() }
-        let btn = try XCTUnwrap(surface.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityLabel() == acc.style.accessibilityLabel })
+        let btn = try XCTUnwrap(surface.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button && $0.accessibilityLabel()?.hasSuffix(text) == true })
         XCTAssertTrue(btn.accessibilityPerformPress() && focused == 1 && opened == [source.id])
 
         let protItem = try previewItem(tagEntry(nil, renderType: .bubble, replyTo: source.withUpdatedFlags(.CopyProtected)), interaction: interaction)
         window.sharingType = .none; rebind(row, protItem)
         let protSurf = try XCTUnwrap(previewReplySurface(in: row))
-        XCTAssertTrue(protSurf === surface && protSurf.subviews.isEmpty && !protSurf.acceptsFirstResponder && window.sharingType == .none && protSurf.selectedText == nil && protSurf.selectedAttributedText == nil)
-        var copied = [String](); protSurf.copyText = { copied.append($0); return true }
-        _ = protSurf.tryToPerform(NSSelectorFromString("copy:"), with: nil); XCTAssertTrue(copied.isEmpty)
+        XCTAssertTrue(protSurf === surface && protSurf.subviews.isEmpty && !protSurf.acceptsFirstResponder && window.sharingType == .none && protSurf.selectedPageText == nil)
+        let copies = NSPasteboard.general.changeCount
+        _ = protSurf.tryToPerform(NSSelectorFromString("copy:"), with: nil); XCTAssertEqual(NSPasteboard.general.changeCount, copies)
         let protBtn = try XCTUnwrap(protSurf.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first)
         XCTAssertTrue(protBtn.accessibilityRole() == .button && protBtn.accessibilityLabel()?.hasSuffix(text) == true && (protBtn.accessibilityChildren() ?? []).isEmpty && protBtn.accessibilityPerformPress())
         let center = CGPoint(x: protSurf.bounds.midX, y: protSurf.bounds.midY)
@@ -87,12 +91,11 @@ extension ChatHistoryMediaModeTests {
     func testAvatarRingInkAndFloatingStoryTransition() throws {
         let interaction = try previewInteraction(), stories = EnginePeerStoryStats(totalCount: 1, unseenCount: 1, hasUnseenCloseFriends: false, hasLiveItems: false)
         let item = try previewItem(tagEntry(nil, renderType: .list), interaction: interaction), row = try previewView(item)
-        let avatarSurf = { self.descendants(LoomView.self, in: row).first { $0.element(id: "preview-avatar") != nil } }
-        let surface = try XCTUnwrap(avatarSurf()), art = try XCTUnwrap(surface.element(id: "preview-avatar"))
-        XCTAssertTrue(try surface.nativeView(for: art) == nil && XCTUnwrap(surface.attachmentLayer(id: "preview-avatar-image")).sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && !art.style.accessibilityLabel.isEmpty)
-        let page = try XCTUnwrap(surface.rustPage), now = Date().timeIntervalSince1970; page.clock = { now }
+        let avatarSurf = { self.previewSurface("preview-avatar", in: row) }
+        let surface = try XCTUnwrap(avatarSurf()), spoken = { (view: any LoomPageView) in view.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityRole() == .button } }
+        XCTAssertTrue(try surface.subviews.isEmpty && XCTUnwrap(surface.attachmentLayer(id: "preview-avatar-image")).sublayers?.isEmpty == false && surface.frame == CGRect(x: item.leftInset, y: 6, width: 36, height: 36) && spoken(surface)?.accessibilityLabel()?.isEmpty == false)
         rebind(row, try previewItem(tagEntry(nil, renderType: .list, storyStats: stories), interaction: interaction))
-        page.clock = { now + 0.25 }; page.sync(.motion)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
         XCTAssertTrue(try avatarSurf() === surface && !storyRingInk(surface).contains(false))
 
         let storyItem = try previewItem(tagEntry(nil, renderType: .bubble, storyStats: stories), interaction: interaction)
@@ -102,7 +105,7 @@ extension ChatHistoryMediaModeTests {
         fv.frame.origin = CGPoint(x: 14, y: 20); container.addSubview(fv); fv.updateNow()
         let imgLayer = try XCTUnwrap(fv.attachmentLayer(id: "preview-avatar-image"))
         XCTAssertEqual(try storyRingInk(fv), Array(repeating: true, count: 12))
-        XCTAssertTrue(try fv.subviews.isEmpty && XCTUnwrap(fv.element(id: "preview-avatar")).style.accessibilityRole == "button" && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
+        XCTAssertTrue(try fv.subviews.isEmpty && XCTUnwrap(spoken(fv)).isAccessibilityElement() && fv.hitTest(fv.convert(CGPoint(x: 18, y: 18), to: container)) === fv)
         let anchor = try XCTUnwrap(floating.storyControl as? LoomInteractionView)
         anchor.alphaValue = 0; CATransaction.flush(); XCTAssertTrue(imgLayer.isHidden)
         XCTAssertEqual(try storyRingInk(fv), Array(repeating: true, count: 12))
