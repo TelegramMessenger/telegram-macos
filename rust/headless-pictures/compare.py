@@ -463,8 +463,10 @@ def compare_pictures(options, swift):
     if options.record:
         scenes = [scene for scene in run(rust, ["scenes", "1", "4000"], []) if " render " in scene]
         answers = run(swift, ["record"], scenes)
-        small = [(s, a) for s, a in zip(scenes, answers) if len(a.split()[-1]) <= 700 and len(s) < 700]
+        small = [(s, a) for s, a in zip(scenes, answers, strict=True) if len(a.split()[-1]) <= 700 and len(s) < 700]
         drawn = [pair for pair in small if " none" not in pair[1]][:90]
+        if not drawn:
+            sys.exit("Swift drew none of the scenes, the recorded answers are kept")
         text = "".join(f"{scene.strip()}\n{answer.strip()}\n" for scene, answer in drawn)
         return (CRATE / "tests/swift.txt").write_text(text)
 
