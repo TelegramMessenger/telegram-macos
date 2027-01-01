@@ -13,7 +13,7 @@ import LoomCore
 import LoomTelegramAPI
 import TelegramCoreBackend
 import LoomUI
-import Foundation
+import LoomApp
 import SettingsUI
 import SwiftSignalKit
 import TelegramCore
