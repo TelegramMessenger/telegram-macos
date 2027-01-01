@@ -7,7 +7,9 @@ requires account
 
 import account
 import navigate
+import time
 import ui
+import "telegram:refusals"
 
 state change = false
 state spaceActions = false
@@ -31,10 +33,14 @@ func savePhrase() {
         if remembered && !saving {
             saving = true
             try {
-                await account.saveHiddenPhrase(change)
+                let late = await race(account.saveHiddenPhrase(change), time.sleep(saveReplyTimeout))
                 saving = false
-                ui.toast(change ? l10n("HiddenChats.Phrase.Changed") : l10n("HiddenChats.Phrase.SetDone"))
-                navigate.back()
+                if late == true {
+                    ui.info(refusal("timeout"))
+                } else {
+                    ui.toast(change ? l10n("HiddenChats.Phrase.Changed") : l10n("HiddenChats.Phrase.SetDone"))
+                    navigate.back()
+                }
             } catch error {
                 saving = false
                 if error == "inUse" { ui.info(l10n("HiddenChats.Phrase.InUse")) }
