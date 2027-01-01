@@ -20,14 +20,6 @@ final class PeerInfoSectionTextItem: PeerInfoRowItem {
         switch text {
         case let .plain(value):
             return PeerInfoRowText(spans: LoomCaptionSpans.emphasized([.init(value, font: font, color: textColor.cgColor)], font: emphasis))
-        case let .markdown(value, action):
-            var spans: [LoomCoreTextBackend.Label.Span] = []
-            LoomMarkdown.forEachLinkRun(value, keepUnmatchedBrackets: false) { run, target in
-                var span = LoomCoreTextBackend.Label.Span(run, font: font, color: (target == nil ? textColor : theme.colors.link).cgColor)
-                span.linkValue = target.map { inAppLink.callback($0, action) }
-                spans.append(span)
-            }
-            return PeerInfoRowText(spans: LoomCaptionSpans.emphasized(spans, font: emphasis))
         case let .spans(spans):
             return PeerInfoRowText(spans: LoomCaptionSpans.emphasized(spans, font: emphasis))
         case let .text(value):
@@ -126,13 +118,13 @@ final class PeerInfoProfileRowText {
 
     func trackFooter(_ row: PeerInfoEditFooterItem) {
         let id = row.kind.rawValue
-        if let selection = sectionSelections[id], selection.row != row.stableId || selection.source != row.text.string {
+        if let selection = sectionSelections[id], selection.row != row.stableId || selection.source != row.plain {
             sectionSelections[id] = nil
         }
     }
 
     func selectedText(_ row: PeerInfoEditFooterItem, proposed: NSRange?) -> ChatTextCopy? {
-        selectedText(row, id: row.kind.rawValue, source: row.text.string, proposed: proposed, copy: row.selectionText)
+        selectedText(row, id: row.kind.rawValue, source: row.plain, proposed: proposed, copy: row.selectionText)
     }
 
     private func selectedText(_ row: PeerInfoRowItem, id: String, source: String, proposed: NSRange?,

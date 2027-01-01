@@ -527,13 +527,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
         let accountId = context.peerId, preferences = AccountPreferences(context.account.id.int64)
         if preferences.botAccessTo(kind.rawValue, peerId: peer.id, accountId: accountId) { return reply(.allow) }
         let runConfirm: () -> Void = { [weak self] in
-            let info = webAppAlertInformation { values in
-                switch kind {
-                case .camera: return L.webApp.accessVideo(values.insert(peer.displayTitle))
-                case .microphone: return L.webApp.accessAudio(values.insert(peer.displayTitle))
-                case .cameraAndMicrophone: return L.webApp.accessAudioVideo(values.insert(peer.displayTitle))
-                }
-            }
+            let info = webAppAlertInformation("\(kind)", peer.displayTitle)
             guard let window = self?.window else { return reply(.deny) }
             LoomAppUI.ask(plain: info, ok: L.webApp.accessAllow, for: window) { answer in
                 guard answer.ok else { return reply(.deny) }
@@ -1044,9 +1038,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
                 if confirmed { performDownload() } else { cancelDownload() }
             }
         case .allow:
-            let information = webAppAlertInformation { values in
-                L.webapp.documentDownloadInfo(values.insert(bot.displayTitle), "**" + values.insert(fileName) + "**" + values.insert(fileSize))
-            }
+            let information = webAppAlertInformation("download", bot.displayTitle, fileName, fileSize)
             LoomAppUI.ask(plain: information, title: title, ok: L.webapp.documentDownloadOK, for: window) { answer in
                 if answer.ok { performDownload() } else { cancelDownload() }
             }
@@ -1063,7 +1055,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
             if result {
                 send(true)
             } else if let window = self?.window {
-                let information = webAppAlertInformation { L.webapp.allowMessagesText($0.insert(data.bot.displayTitle)) }
+                let information = webAppAlertInformation("messages", data.bot.displayTitle)
                 LoomAppUI.ask(plain: information, title: L.webapp.allowMessagesTitle, ok: L.webapp.allowMessagesOK, for: window) { answer in
                     guard answer.ok else { send(false); return }
                     _ = pendingToast(engine.messages.allowBotSendMessages(botId: data.bot.id), for: window).start(completed: { send(true) })
@@ -1083,9 +1075,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
         |> take(1)
         _ = isBlocked.start(next: { [weak self] isBlocked in
             guard let window = self?.window else { return }
-            let text = webAppAlertInformation {
-                isBlocked ? L.conversation.shareBotContactConfirmationUnblock($0.insert(botPeer.displayTitle)) : L.conversation.shareBotContactConfirmation($0.insert(botPeer.displayTitle))
-            }
+            let text = webAppAlertInformation(isBlocked ? "contactUnblock" : "contact", botPeer.displayTitle)
             LoomAppUI.ask(plain: text, title: L.conversation.shareBotContactConfirmationTitle, ok: L.conversation.shareBotContactConfirmationOK, for: window) { answer in
                 guard answer.ok else { send(false); return }
                 _ = (WebAppMiniAppReply.phoneShare(backend.share(botPeer.id, isBlocked)) |> deliverOnMainQueue).start(next: send)

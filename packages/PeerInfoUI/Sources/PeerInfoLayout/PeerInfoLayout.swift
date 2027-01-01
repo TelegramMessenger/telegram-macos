@@ -44,13 +44,4 @@ public enum PeerInfoRowMetrics {
             return (part.location - selection.location) ..< (NSMaxRange(part) - selection.location)
         }
     }
-
-    public static func isSingleWholeLink(text: String, links: [NSRange]) -> Bool {
-        guard links.count == 1, let range = links.first else { return false }
-        let nsText = text as NSString
-        guard range.location >= 0, range.length >= 0, range.location <= nsText.length, range.length <= nsText.length - range.location else { return false }
-        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let part = nsText.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines)
-        return !whole.isEmpty && whole == part
-    }
 }

@@ -24,28 +24,32 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
     }
 
     let kind: Kind
-    let text: LoomMarkdown
     let linkValues: [String: Any]
-    private let markdown: String
+    private let markdown: String, text: LoomRecord
     private var footer: LoomRecord = [:]
 
     init(_ size: CGSize, stableId: AnyHashable, kind: Kind, text: String, viewType: PeerInfoViewType, linkAction: ((String) -> Void)? = nil) {
         self.kind = kind
         self.markdown = text
-        self.text = LoomMarkdown.parse(text)
+        self.text = PeerInfoStructure.record("footerText", ["kind": .string(kind.rawValue), "markdown": .string(text)])
         var links: [String: Any] = [:]
         if let linkAction {
-            for link in self.text.links {
-                links[kind.rawValue + ":" + link.target] = inAppLink.callback(link.target, linkAction)
+            for target in self.text["links"]?.asList?.compactMap(\.asString) ?? [] {
+                links[kind.rawValue + ":" + target] = inAppLink.callback(target, linkAction)
             }
         }
         self.linkValues = links
         super.init(size, height: 0, stableId: stableId, viewType: viewType)
     }
 
+    var plain: String { text["plain"]?.asString ?? "" }
+
     func selectionText(_ range: NSRange) -> ChatTextCopy? {
-        guard let selected = ChatPlainTextValue(text.string).substring(range) else { return nil }
-        let attributes = PeerInfoRowMetrics.boldSelectionRanges(boldRuns: text.bold, in: range).map(ChatTextInputAttribute.bold)
+        guard let selected = ChatPlainTextValue(plain).substring(range) else { return nil }
+        let bold = text["bold"]?.asList?.compactMap { run in
+            run.asList.flatMap { ends in ends[0].asInt.flatMap { start in ends[1].asInt.map { NSRange(location: start, length: $0) } } }
+        } ?? []
+        let attributes = PeerInfoRowMetrics.boldSelectionRanges(boldRuns: bold, in: range).map(ChatTextInputAttribute.bold)
         return ChatTextCopy(text: selected, attributes: attributes)
     }
 
@@ -60,10 +64,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         return result
     }
 
-    private var onlyLink: Any? {
-        guard text.links.count == 1, let link = text.links.first else { return nil }
-        return PeerInfoRowMetrics.isSingleWholeLink(text: text.string, links: [link.range]) ? linkValues[kind.rawValue + ":" + link.target] : nil
-    }
+    private var onlyLink: Any? { text["wholeLink"] == .bool(true) ? linkValues.values.first : nil }
 
     var exposesLinks: Bool { !linkValues.isEmpty && onlyLink == nil }
 
@@ -77,7 +78,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
         record["index"] = .int(index)
         record["exposesLinks"] = .bool(exposesLinks)
         record["wholeLink"] = .bool(onlyLink != nil)
-        record["plain"] = .string(self.text.string)
+        record["plain"] = .string(plain)
         return .record(record)
     }
 }

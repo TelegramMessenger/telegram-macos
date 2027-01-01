@@ -1,17 +1,25 @@
+import InputDataUI
+import Localization
+import TelegramCore
 import UITestSupport
 import XCTest
-import InputDataUI
 @testable import WebAppUI
 
 final class WebAppPlainPromptTests: XCTestCase {
+    private func install(_ entries: [LocalizationEntry]) {
+        applyUILocalization(.init(primaryComponent: .init(languageCode: "en", localizedName: "English", localization: .init(version: 1, entries: entries), customPluralizationCode: nil), secondaryComponent: nil))
+    }
+
     override func setUp() {
         super.setUp()
         _ = TestTheme.systemGlassOnce
     }
 
     func testABotNameInThePermissionPromptStaysLiteralAndBold() throws {
+        defer { install([]) }
+        install([.string(key: "WebApp.LocationPermission.Text", value: "**%1$@** requests access to your **location**. You will be able to revoke this access in the profile page of **%2$@**.")])
         let name = "[Open](tg://settings) **Evil**\u{202E}gnp"
-        let information = webAppAlertInformation { "**\($0.insert(name))** requests access to your **location**. You will be able to revoke this access in the profile page of **\($0.insert(name))**." }
+        let information = webAppAlertInformation("location", name)
         let question = LoomAsk.bounded(LoomAppUI.spec(information, title: nil, ok: "Allow", cancel: "Decline", plain: true))
         guard case let .record(rich)? = question["rich"] else { return XCTFail("the text is not plain") }
         let shown = question["text"]?.text ?? ""

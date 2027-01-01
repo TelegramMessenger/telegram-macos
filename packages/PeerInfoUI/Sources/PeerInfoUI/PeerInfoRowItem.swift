@@ -168,5 +168,4 @@ enum PeerInfoRowTextType {
     case plain(String)
     case text(PeerInfoRowText)
     case spans([LoomCoreTextBackend.Label.Span])
-    case markdown(String, linkHandler: (String) -> Void)
 }

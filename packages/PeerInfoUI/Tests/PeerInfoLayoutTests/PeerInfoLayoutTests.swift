@@ -35,16 +35,6 @@ final class PeerInfoLayoutTests: XCTestCase {
         XCTAssertEqual(PeerInfoRowMetrics.boldSelectionRanges(boldRuns: runs, in: NSRange(location: 20, length: 5)), [])
     }
 
-    func testSingleWholeLinkValidation() {
-        XCTAssertTrue(PeerInfoRowMetrics.isSingleWholeLink(text: "  Telegram \n", links: [NSRange(location: 2, length: 8)]))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "   ", links: [NSRange(location: 0, length: 3)]))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "Visit Telegram", links: [NSRange(location: 6, length: 8)]))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "AB", links: [NSRange(location: 0, length: 1), NSRange(location: 1, length: 1)]))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "AB", links: []))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "AB", links: [NSRange(location: 0, length: 10)]))
-        XCTAssertFalse(PeerInfoRowMetrics.isSingleWholeLink(text: "AB", links: [NSRange(location: NSNotFound, length: 1)]))
-    }
-
     func testRowPositionRawValues() {
         for (name, position) in [("first", PeerInfoRowPosition.first), ("last", .last), ("inner", .inner), ("single", .single)] {
             XCTAssertEqual(PeerInfoRowPosition(rawValue: name), position)

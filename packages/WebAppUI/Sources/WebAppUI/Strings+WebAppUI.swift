@@ -21,10 +21,8 @@ enum L {
     }
 
     enum conversation {
-        static func shareBotContactConfirmation(_ p1: String) -> String { Localization.translate(key: "Conversation.ShareBotContactConfirmation", hash: 0xbb0c8a2d271896ad, [p1]) }
         static var shareBotContactConfirmationOK: String { Localization.translate(key: "Conversation.ShareBotContactConfirmationOK", hash: 0xccd0b3e134ef0e5d) }
         static var shareBotContactConfirmationTitle: String { Localization.translate(key: "Conversation.ShareBotContactConfirmationTitle", hash: 0x9fcc275f12a04880) }
-        static func shareBotContactConfirmationUnblock(_ p1: String) -> String { Localization.translate(key: "Conversation.ShareBotContactConfirmation.Unblock", hash: 0xfa1a326856ed1708, [p1]) }
     }
 
     enum emoji {
@@ -60,10 +58,7 @@ enum L {
 
     enum webApp {
         static var accessAllow: String { Localization.translate(key: "WebApp.Access.Allow", hash: 0x5c406a53a72a6985) }
-        static func accessAudio(_ p1: String) -> String { Localization.translate(key: "WebApp.Access.Audio", hash: 0x86c0a935268ea924, [p1]) }
-        static func accessAudioVideo(_ p1: String) -> String { Localization.translate(key: "WebApp.Access.AudioVideo", hash: 0x923e9ec27b83a537, [p1]) }
         static var accessDeny: String { Localization.translate(key: "WebApp.Access.Deny", hash: 0xdeecfe0072eff241) }
-        static func accessVideo(_ p1: String) -> String { Localization.translate(key: "WebApp.Access.Video", hash: 0xdc5bd361de402d15, [p1]) }
         static func attachRemoveSuccess(_ p1: String) -> String { Localization.translate(key: "WebApp.AttachRemove.Success", hash: 0xdd384e65ba3456b1, [p1]) }
         static func attachSuccess(_ p1: String) -> String { Localization.translate(key: "WebApp.Attach.Success", hash: 0xb753071b9fff5c9e, [p1]) }
         static func biometryConfirmFaceId(_ p1: String) -> String { Localization.translate(key: "WebApp.Biometry.Confirm.FaceId", hash: 0x378fb069a28dd476, [p1]) }
@@ -72,7 +67,6 @@ enum L {
         static var locationPermissionAllow: String { Localization.translate(key: "WebApp.LocationPermission.Allow", hash: 0xadb420cc158c4865) }
         static var locationPermissionDecline: String { Localization.translate(key: "WebApp.LocationPermission.Decline", hash: 0xb1a8abf553ed9b99) }
         static func locationPermissionSucceed(_ p1: String) -> String { Localization.translate(key: "WebApp.LocationPermission.Succeed", hash: 0x4061c32522064747, [p1]) }
-        static func locationPermissionText(_ p1: String, _ p2: String) -> String { Localization.translate(key: "WebApp.LocationPermission.Text", hash: 0xdaba66ee03a81257, [p1, p2]) }
     }
 
     enum webBot {
@@ -90,10 +84,8 @@ enum L {
 
     enum webapp {
         static var allowMessagesOK: String { Localization.translate(key: "Webapp.AllowMessages.OK", hash: 0x5d9d86f39ee7af6d) }
-        static func allowMessagesText(_ p1: String) -> String { Localization.translate(key: "Webapp.AllowMessages.Text", hash: 0x38e903ccc283da40, [p1]) }
         static var allowMessagesTitle: String { Localization.translate(key: "Webapp.AllowMessages.Title", hash: 0xa42b307f48df8454) }
         static var documentDownload: String { Localization.translate(key: "Webapp.Document.Download", hash: 0xaa3889a5c1210beb) }
-        static func documentDownloadInfo(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Webapp.Document.Download.Info", hash: 0x49b63288bd1c3028, [p1, p2]) }
         static var documentDownloadOK: String { Localization.translate(key: "Webapp.Document.Download.OK", hash: 0xc9726ded4dd172d2) }
         static var documentDownloadPhotoTitle: String { Localization.translate(key: "Webapp.Document.DownloadPhotoTitle", hash: 0x7eac07f46a2d0f8f) }
         static var documentDownloadVideoTitle: String { Localization.translate(key: "Webapp.Document.DownloadVideoTitle", hash: 0x63b437019525e769) }

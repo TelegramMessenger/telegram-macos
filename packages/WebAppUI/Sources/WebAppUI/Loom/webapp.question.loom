@@ -1,0 +1,20 @@
+import markdown from "telegram:markdown"
+
+state result = []
+
+func questionText(kind) =
+    kind == "camera" ? l10n("WebApp.Access.Video", "{{0}}")
+    : kind == "microphone" ? l10n("WebApp.Access.Audio", "{{0}}")
+    : kind == "cameraAndMicrophone" ? l10n("WebApp.Access.AudioVideo", "{{0}}")
+    : kind == "location" ? l10n("WebApp.LocationPermission.Text", "{{0}}", "{{0}}")
+    : kind == "messages" ? l10n("Webapp.AllowMessages.Text", "{{0}}")
+    : kind == "contact" ? l10n("Conversation.ShareBotContactConfirmation", "{{0}}")
+    : kind == "contactUnblock" ? l10n("Conversation.ShareBotContactConfirmation.Unblock", "{{0}}")
+    : l10n("Webapp.Document.Download.Info", "{{0}}", "**{{1}}**{{2}}")
+
+func questionRuns(kind, names) = map(markdown.filled(questionText(kind), names, ["bold": ["bold": true], "link": ["bold": true]]),
+    run => ["text": run.text, "bold": run.bold == true])
+
+on question(kind, names) { result = questionRuns(kind, names) }
+
+VStack {}
