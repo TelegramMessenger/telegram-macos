@@ -65,11 +65,14 @@ func hiragana(text) = reduce(unique(regexFindAll(text, "[ァ-ヶ]", 4096) ?? [])
 
 func searchable(text) = hiragana(replace(asciiDigits(ligatures(arabicLetters(replace(lower(narrow(text ?? "")), "ß", "ss")))), "ς", "σ"))
 
+func umlautFree(text) = replace(replace(replace(text, "ae", "a"), "oe", "o"), "ue", "u")
+
 export func typed(query) {
     let text = searchable(query)
     let latin = onLatinKeys(text)
     let texts = latin != text && contains(latin, "ю") ? [text, latin, replace(latin, "ю", ".")] : [text, latin]
-    return unique(map(texts + map(texts, text => plain(text, accents(text))), text => splitWhitespace(text)))
+    let spellings = texts + map(texts, text => umlautFree(text))
+    return unique(map(spellings + map(spellings, text => plain(text, accents(text))), text => splitWhitespace(text)))
 }
 
 func holds(text, typed) = any(typed, words => all(words, word => contains(text, word)))
