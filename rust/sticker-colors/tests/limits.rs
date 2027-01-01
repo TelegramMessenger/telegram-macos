@@ -81,6 +81,26 @@ fn indented_arrays_keep_partial_blocks() {
 }
 
 #[test]
+fn tint_colors_written_with_exponents() {
+    let input = br#"{"ty":"fl","c":{"a":0,"k":[1,0,0,1]}}"#;
+    let tint = |data: &[u8], rgb| {
+        let options = Options { color: Some(rgb), ..Options::default() };
+        prepare_lottie_input(data, options, |_, _| unreachable!()).unwrap()
+    };
+    let first = tint(input, [1.0, 1e-5, 0.0]);
+    let blue = [0.0, 0.0, 1.0];
+    assert_eq!(tint(first.as_bytes(), blue), tint(input, blue));
+    let tone = Options { fitz_modifier: Some(4), ..Options::default() };
+    let prepare = |data: &[u8]| prepare_lottie_input(data, tone, |_, _| unreachable!()).unwrap();
+    let decimal = prepare(br#"{"k":[1,0.6941,0.2235,1]}"#);
+    assert_eq!(prepare(br#"{"k":[1E+0,6.941e-1,0.2235,1e0]}"#), decimal);
+    for number in ["1e", "1e+", "1e-", "1e2e3"] {
+        let text = format!(r#"{{"k":[{number},0,0,1]}}"#);
+        assert_eq!(tint(text.as_bytes(), blue), text);
+    }
+}
+
+#[test]
 fn recolor_a_pretty_printed_lottie_without_changing_quoted_names() {
     let input = concat!(
         "{\n\t\"nm\": \"Magnification glass - right\",\r\n",

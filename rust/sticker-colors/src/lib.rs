@@ -114,6 +114,19 @@ fn fields(text: &str) -> Option<([&str; 4], usize)> {
         loop {
             match *text.as_bytes().get(end)? {
                 b'0'..=b'9' | b'.' => end += 1,
+                b'e' | b'E' if end > start => {
+                    end += 1;
+                    if matches!(text.as_bytes().get(end), Some(b'+' | b'-')) {
+                        end += 1;
+                    }
+                    while text.as_bytes().get(end).is_some_and(u8::is_ascii_digit) {
+                        end += 1;
+                    }
+                    if text.as_bytes().get(end) != Some(delimiter) || !number(&text[start..end])?.is_finite() {
+                        return None;
+                    }
+                    break;
+                }
                 b if b == *delimiter && end > start => break,
                 128.. => {
                     let c = text[end..].chars().next()?;
