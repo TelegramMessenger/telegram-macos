@@ -26,7 +26,7 @@ extension ServiceTextContext {
         case let .giveawayLaunched(stars):
             text = stars.map { L.chat.serviceGiveawayStartedStars(authorName, Int($0)) } ?? L.chat.serviceGiveawayStarted(authorName)
         case let .giveawayResults(winners, unclaimed, stars):
-            text = ChatServicePresentation.text("giveawayResults", ["winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars)]) ?? ""
+            text = ChatServicePresentation.text("giveawayResults", ["winners": .int(Int(winners)), "unclaimed": .int(Int(unclaimed)), "stars": .bool(stars), "plain": true]) ?? ""
         case let .boostsApplied(boosts):
             text = boostsAppliedServiceText(boosts, sender: message.author?.compactDisplayTitle ?? "",
                                             sentByAccount: message.author?.id == accountPeerId)
@@ -73,7 +73,7 @@ extension ServiceTextContext {
                 text = dappName.map { L.chat.serviceWalletRequestFrom($0) } ?? L.chat.serviceWalletRequest
             }
         case .suggestedPostSuccess, .suggestedPostRefund:
-            text = ChatServicePresentation.plain(ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId)) ?? ""
+            text = ChatServicePresentation.plain(ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId, plain: true)) ?? ""
         case .noPaidMessagesTokenUsed:
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
             let serviceText = noPaidMessagesTokenUsedText(peerName: peerName, isAuthor: authorId == accountPeerId)
