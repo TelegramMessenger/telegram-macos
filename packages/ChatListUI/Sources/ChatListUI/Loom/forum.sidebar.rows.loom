@@ -99,7 +99,7 @@ component ForumSenderLine(chat, sender, active) {
     if chat.topic != "" {
         HStack(spacing: 0, alignment: .top) {
             ChatListRichText(spans: sender, role: .senderFixed, active: active, smooth: smoothText).lineLimit(1).frame(maxWidth: rowFields.senderMax(chat, rowWidth))
-            ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }.frame(width: 8, height: 18).margin(leading: 2, trailing: 2).accessibility(role: "none")
+            ZStack(alignment: .leading) { Icon(name: active ? "icon.chatListTopicArrowActive" : "icon.chatListTopicArrow") }.frame(width: 8, height: 18).flipsForRightToLeft().margin(leading: 2, trailing: 2).accessibility(role: "none")
             ChatListText(text: chat.topic, role: .senderFixed, active: active).lineLimit(1).frame(maxWidth: rowFields.topicMax(chat, rowWidth))
         }
     } else {

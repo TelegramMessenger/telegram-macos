@@ -197,7 +197,7 @@ component MessageShareButton(s, id = "") {
         if !s.hide {
             ZStack {
                 Image(s.i).opacity(0)
-            }.background(.text).mask(image: s.i).frame(width: s.iw, height: s.ih).offset(x: s.ix, y: s.iy)
+            }.background(.text).mask(image: s.i).frame(width: s.iw, height: s.ih).flipsForRightToLeft().offset(x: s.ix, y: s.iy)
         }
     }.frame(width: s.w, height: s.h).glass(radius: min(s.w, s.h) / 2, shadow: true, border: true, interactive: true)
         .offset(x: s.x, y: s.y).id(id)
@@ -223,7 +223,7 @@ component CommentsBar(f, m = null) {
             Image(f.i).frame(width: f.iw, height: f.ih).scale(x: 1, y: -1).offset(x: f.x + (f.m ? 19 : 0), y: f.y + round((f.h - f.ih) / 2)).animation(m)
         }
         if f.m && !f.ld {
-            Image(f.a).frame(width: f.aw, height: f.ah).offset(x: f.x + f.w - f.aw - 6, y: f.y + round((f.h - f.ah) / 2)).animation(m)
+            Image(f.a).frame(width: f.aw, height: f.ah).flipsForRightToLeft().offset(x: f.x + f.w - f.aw - 6, y: f.y + round((f.h - f.ah) / 2)).animation(m)
         }
         Text(f.t).font(size: f.s).color(f.c).lineLimit(1).counter().offset(x: f.x + tx, y: f.y + round((f.h - f.th) / 2) - 1).animation(m).id("commentsCounter")
         if f.u {
@@ -2559,12 +2559,12 @@ component ReactionsBarBlur(dark, behindWindow, size, barWidth, barHeight, barX, 
 }
 component TopicChevron(frame, ink, image = nil) {
     if image != nil {
-        Icon(name: image).contentMode("stretch").frame(width: frame[2], height: frame[3])
+        Icon(name: image).contentMode("stretch").frame(width: frame[2], height: frame[3]).flipsForRightToLeft()
             .offset(x: frame[0], y: frame[1])
     } else {
         Rect().background(ink).frame(width: frame[2], height: frame[3]).mask {
             Icon(name: "theme:Icon_Affiliate_Chevron:text").contentMode("stretch").frame(width: frame[2], height: frame[3])
-        }.opacity(0.6).offset(x: frame[0], y: frame[1]).accessibility(role: "none")
+        }.opacity(0.6).flipsForRightToLeft().offset(x: frame[0], y: frame[1]).accessibility(role: "none")
     }
 }
 component TopicPill(row, frame, style) {

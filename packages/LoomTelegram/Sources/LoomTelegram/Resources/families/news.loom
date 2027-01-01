@@ -161,7 +161,7 @@ component NewsInterestLabel(c, on, motion) {
 }
 component NewsBarButton(icon, tint, title = nil, pad = 12, pop = [], shake = [], since = 0) {
     HStack(spacing: 5, alignment: .center) {
-        Image(icon).contentMode("fit").frame(width: 14, height: 14).hoverTint(tint).pressTint(tint).crossfade(0.2)
+        Image(icon).contentMode("fit").frame(width: 14, height: 14).hoverTint(tint).pressTint(tint).crossfade(0.2).flipsForRightToLeft(icon == "theme:Icon_MessageActionPanelForward:grayIcon")
             .keyframes(scale: pop, rotation: shake, duration: 0.5, since: since, curve: "easeOut")
         if title != nil {
             Text(title).font(size: 12, weight: "medium").color(.secondary).lineLimit(1)

@@ -133,7 +133,7 @@ if chatSurface {
         Surface(role: .plain, shape: .capsule) { Media("bubble.avatar").frame(width: 40, height: 40) }.clip()
     }
     BubbleFace(id: "reply", visible: face == Face.reply, scale: face == Face.reply ? 1 : 0.4, stiffness: stiffness, damping: damping, faceDuration: faceDuration) {
-        SymbolIcon(name: "arrowshape.turn.up.left.fill", ink: "text", size: 22, weight: "semibold")
+        SymbolIcon(name: "arrowshape.turn.up.left.fill", ink: "text", size: 22, weight: "semibold").flipsForRightToLeft()
             .keyframes(scale: bubble.eagerness == 2 ? [1, 1.12, 1] : [], times: [0, 0.5, 1], duration: 1.2, delay: 0.35, repeat: true, curve: "easeInOut")
     }
     let slot = (bubble.busySlot ?? 0) > 0 ? bubble.busySlot : max(activeSlot, heldSlot)
