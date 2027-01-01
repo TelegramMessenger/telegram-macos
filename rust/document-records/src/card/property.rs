@@ -21,7 +21,7 @@ const CHARSETS: [(Charset, &[&str]); 21] = [
     (Charset::Koi8R, &["KOI8-R"]),
     (Charset::Koi8U, &["KOI8-U"]),
     (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS"]),
-    (Charset::EucJp, &["EUC-JP"]),
+    (Charset::EucJp, &["EUC-JP", "EUCJP", "EUC_JP", "X-EUC-JP", "UJIS", "CSEUCPKDFMTJAPANESE"]),
     (Charset::Gb18030, &["GB18030", "GBK", "GB2312"]),
     (Charset::Big5, &["BIG5"]),
     (Charset::EucKr, &["EUC-KR"]),
