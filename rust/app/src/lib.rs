@@ -387,6 +387,7 @@ mod proxy_rules;
 mod avatar_video;
 mod isolated_session;
 mod broadcast_timeline;
+mod chunk_playback;
 mod drop_target;
 mod link_parts;
 mod instant_page_source;

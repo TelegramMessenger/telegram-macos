@@ -205,7 +205,7 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
     private weak var store: ChatLoomVisualStore?
     private var config: ChatLoomVisualPlayerConfig
     private var surface: MediaPlayerSurface?
-    private var player: (any ChatDrawnVideoAutoplayPlayer)?
+    private var player: MediaPlayer?
     private var surfaceBounds: CGRect = .zero
     private var playerScheduled = false
     private static let playerDelay: TimeInterval = 0.15
@@ -254,31 +254,28 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         attach(made.surface, made.player)
     }
 
-    private static func make(_ config: ChatLoomVisualPlayerConfig) -> (surface: MediaPlayerSurface, player: any ChatDrawnVideoAutoplayPlayer) {
+    private static func make(_ config: ChatLoomVisualPlayerConfig) -> (surface: MediaPlayerSurface, player: MediaPlayer) {
         let surface = MediaPlayerSurface()
         surface.preventsCapture = config.protected
         surface.corners = config.corners
-        let player: any ChatDrawnVideoAutoplayPlayer
-        if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
-            player = ChatVideoChunkedAutoplayPlayer(account: config.account, fileReference: config.reference, volume: 0.0, surface: surface)
-        } else {
-            player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
-                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
-                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
-        }
+        let chunked = config.mode == .autoplay && shouldUseChunkedVideoPlayer(file: config.reference.media)
+        let player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: chunked || config.file.isStreamable,
+                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false,
+                                 resourceSize: chunked ? config.reference.media.size : nil)
         switch config.mode {
         case .autoplay:
-            player.setActionAtEnd(.loop(nil))
+            player.actionAtEnd = .loop(nil)
             surface.setVideoLayerGravity(config.fill ? .resizeAspectFill : .resize)
         case .live:
-            player.setActionAtEnd(.stop)
+            player.actionAtEnd = .stop
             surface.setVideoLayerGravity(.resizeAspectFill)
             surface.layer.opacity = 0
         }
         return (surface, player)
     }
 
-    private func attach(_ surface: MediaPlayerSurface, _ player: any ChatDrawnVideoAutoplayPlayer) {
+    private func attach(_ surface: MediaPlayerSurface, _ player: MediaPlayer) {
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)
         let source = config.source
