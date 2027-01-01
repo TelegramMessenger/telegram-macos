@@ -712,3 +712,18 @@ fn obj_dissolve_makes_a_material_clear() {
     let shown = telegram_models::viewer::shown(&payload.encode(), ViewerLimits::STANDARD).expect("shown");
     assert!(shown.is_clear);
 }
+
+#[test]
+fn usd_opacity_makes_a_material_clear() {
+    for (inputs, alpha) in [
+        ("float inputs:opacity = 0.25", 0.25),
+        ("", 1.0),
+        ("float inputs:opacity = 0.75\nfloat inputs:opacityThreshold = 0.5", 1.0),
+    ] {
+        let payload = usda(&format!(
+            "def Material \"Glass\" {{ token outputs:surface.connect = </Glass/S.outputs:surface>\n def Shader \"S\" {{ uniform token info:id = \"UsdPreviewSurface\"\n {inputs}\n token outputs:surface }} }}\n{}",
+            triangle("Pane", 1, " rel material:binding = </Glass>\n")
+        ));
+        assert_eq!(payload.materials[0].color[3], alpha, "{inputs}");
+    }
+}
