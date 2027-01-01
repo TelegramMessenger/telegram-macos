@@ -12,6 +12,7 @@ pub const FONT_SIZE: f32 = 16.0;
 const MOST_DASHES: usize = 1024;
 const LONGEST_ORDER: usize = 64;
 const LONGEST_BLEND: usize = 16;
+const LONGEST_ORIGIN: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Own {
@@ -31,6 +32,7 @@ pub struct Own {
     pub mask: Option<Reference>,
     pub filter: Option<Span>,
     pub matrix: Option<Matrix>,
+    pub origin: [f32; 2],
 }
 
 impl Own {
@@ -51,6 +53,7 @@ impl Own {
         mask: None,
         filter: None,
         matrix: None,
+        origin: [0.0; 2],
     };
 }
 
@@ -123,7 +126,11 @@ impl Look {
         let diagonal = ((view[0] * view[0] + view[1] * view[1]) / 2.0).sqrt();
         for declaration in looks {
             let place = declaration.value();
-            self.take(tree, declaration.name, tree.text(place), place, diagonal);
+            if declaration.name == Name::TransformOrigin {
+                replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view));
+            } else {
+                self.take(tree, declaration.name, tree.text(place), place, diagonal);
+            }
         }
     }
 
@@ -204,6 +211,21 @@ fn replace<T>(known: &mut T, value: Option<T>) {
 fn length(value: &[u8], font_size: f32, whole: f32) -> Option<f32> {
     let length = starts_number(byte(value, 0)).then(|| pixels(value, font_size, Reach::of(whole)));
     length.filter(|length| length.is_finite())
+}
+
+fn origin(value: &[u8], font_size: f32, view: [f32; 2]) -> Option<[f32; 2]> {
+    let mut parts = words(prefix(value, LONGEST_ORIGIN));
+    let first = parts.next()?;
+    let second = parts.next().unwrap_or(b"center");
+    let is = |word: &[u8], known: &[u8]| word.eq_ignore_ascii_case(known);
+    let is_upright = |word| is(word, b"top") || is(word, b"bottom");
+    let is_level = |word| is(word, b"left") || is(word, b"right");
+    let pair = if is_upright(first) || is_level(second) { [second, first] } else { [first, second] };
+    let side = |word: &[u8], whole: f32| match choice(word, &[b"left", b"top", b"center", b"right", b"bottom"]) {
+        Some(index) => Some([0.0, 0.0, 0.5, 1.0, 1.0][usize::from(index)] * whole),
+        None => length(word, font_size, whole),
+    };
+    Some([side(pair[0], view[0])?, side(pair[1], view[1])?])
 }
 
 fn choice(value: &[u8], words: &[&[u8]]) -> Option<u8> {
