@@ -220,6 +220,12 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
 
 #[rustfmt::skip]
 const ALIASES: &[(&str, &str)] = &[
+    ("rarr", "rightarrow"), ("rArr", "Rightarrow"), ("Rarr", "Rightarrow"),
+    ("larr", "leftarrow"), ("lArr", "Leftarrow"), ("Larr", "Leftarrow"),
+    ("harr", "leftrightarrow"), ("lrarr", "leftrightarrow"), ("hArr", "Leftrightarrow"),
+    ("Harr", "Leftrightarrow"), ("lrArr", "Leftrightarrow"), ("Lrarr", "Leftrightarrow"),
+    ("uarr", "uparrow"), ("uArr", "Uparrow"), ("Uarr", "Uparrow"),
+    ("darr", "downarrow"), ("dArr", "Downarrow"), ("Darr", "Downarrow"),
     ("ratio", "vcentcolon"), ("coloncolon", "dblcolon"),
     ("natnums", "N"), ("reals", "R"), ("Reals", "R"), ("cnums", "Complex"),
     ("isin", "in"), ("exist", "exists"), ("empty", "emptyset"), ("sub", "subset"), ("sube", "subseteq"), ("supe", "supseteq"),
@@ -242,6 +248,8 @@ const DELIMITERS: &[(&str, char)] = &[
     ("(", '('), (")", ')'), ("[", '['), ("]", ']'), ("<", '\u{2329}'), (">", '\u{232A}'), ("/", '/'), ("\\", '\\'),
     ("|", '|'), ("lgroup", '\u{27EE}'), ("rgroup", '\u{27EF}'), ("||", '\u{2016}'), ("Vert", '\u{2016}'),
     ("vert", '|'), ("lvert", '|'), ("rvert", '|'), ("lVert", '\u{2016}'), ("rVert", '\u{2016}'),
+    ("uarr", '\u{2191}'), ("darr", '\u{2193}'), ("uArr", '\u{21D1}'), ("dArr", '\u{21D3}'),
+    ("Uarr", '\u{21D1}'), ("Darr", '\u{21D3}'),
     ("uparrow", '\u{2191}'), ("downarrow", '\u{2193}'), ("updownarrow", '\u{2195}'), ("Uparrow", '\u{21D1}'),
     ("Downarrow", '\u{21D3}'), ("Updownarrow", '\u{21D5}'), ("backslash", '\\'), ("rangle", '\u{232A}'),
     ("langle", '\u{2329}'), ("rbrace", '}'), ("}", '}'), ("{", '{'), ("lbrace", '{'), ("lceil", '\u{2308}'),

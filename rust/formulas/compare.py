@@ -449,6 +449,7 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
     doublecup mbox pmb mathord mathbin mathrel mathopen mathclose mathpunct mathinner mathstrut checkmark digamma Alpha
     Beta Epsilon Zeta Eta Iota Kappa Mu Nu Omicron Rho Tau Chi flat natural sharp clubsuit diamondsuit heartsuit
     ratio coloncolon dots N R Z Complex natnums reals Reals cnums isin exist empty sub sube supe
+    rarr rArr Rarr larr lArr Larr harr lrarr hArr Harr lrArr Lrarr uarr uArr Uarr darr dArr Darr
     spadesuit llbracket rrbracket ulcorner urcorner llcorner lrcorner vcentcolon Bbb pod enskip negmedspace negthickspace hbox tg ctg arctg arcctg cotg cosec sh ch th cth""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases|alignat\*?|alignedat|subarray)\}|begin\{array\}\{[lcr ]*\|)")
 
 

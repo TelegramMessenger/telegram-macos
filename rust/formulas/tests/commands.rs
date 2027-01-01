@@ -524,3 +524,24 @@ fn set_notation_keeps_the_kind_of_each_symbol() {
     assert_same(r"x\not\isin A", r"x\notin A");
     assert_same(r"A\not\sub B", r"A\not\subset B");
 }
+
+#[test]
+fn short_arrow_names_keep_direction_and_number_of_strokes() {
+    assert_same(r"\left\uarr\frac12\right\darr", r"\left\uparrow\frac12\right\downarrow");
+    for (names, target) in [
+        ("rarr", "rightarrow"),
+        ("rArr Rarr", "Rightarrow"),
+        ("larr", "leftarrow"),
+        ("lArr Larr", "Leftarrow"),
+        ("harr lrarr", "leftrightarrow"),
+        ("hArr Harr lrArr Lrarr", "Leftrightarrow"),
+        ("uarr", "uparrow"),
+        ("uArr Uarr", "Uparrow"),
+        ("darr", "downarrow"),
+        ("dArr Darr", "Downarrow"),
+    ] {
+        for name in names.split_whitespace() {
+            assert_same(&format!(r"a\{name} b"), &format!(r"a\{target} b"));
+        }
+    }
+}
