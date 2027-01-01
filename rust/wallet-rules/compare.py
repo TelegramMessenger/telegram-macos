@@ -97,6 +97,16 @@ def cases():
         rows[0] = r.choice([rows[0], rows[0], r.choice(texts[:-1]), "1 2 bad", "99999999999999999999999. big"])
         yield "words|0|" + r.choice([" ", ";", ",", "\\r\\n"]).join(rows)
 
+def declined(line, reply):
+    """A refusal agrees with Swift only for the two the crate documents; Swift answered every line, so any other one is a difference."""
+    kind = line.split("|", 1)[0]
+    if reply == "!CharacterBoundary":
+        return kind in ("words", "slug", "id") and not line.isascii()
+    if reply == "!Base64Padding":
+        return kind == "hash"
+    return False
+
+
 def run(*args, **kwargs):
     return subprocess.run(args, cwd=root, check=True, **kwargs)
 
@@ -121,7 +131,7 @@ with tempfile.TemporaryDirectory() as folder:
         errors = refusals = 0
         records = []
         for line, a, b in zip(inputs, expected, actual, strict=True):
-            if b.startswith("!"):
+            if b.startswith("!") and declined(line, b):
                 refusals += 1
             elif a != b:
                 if errors < 8:
