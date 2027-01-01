@@ -152,6 +152,14 @@ test "Hebrew vowel points in a name or query are optional" {
     expect(!fits("שלום", typed("ֹ")))
 }
 
+test "Azeri schwa is found by the letter e typed on a Turkish keyboard" {
+    expect(fits("Əli Məmmədov", typed("eli memmedov")))
+    expect(fits("Bakı Şəhər", typed("baki seher")))
+    expect(fits("Eli", typed("Əli")))
+    expect(fits("ƏLİ", typed("eli")))
+    expect(!fits("Əli", typed("ali")))
+}
+
 test "a phone has no key hints and a computer names its keys" {
     expect(touchOnly() == (keyLabel("Search (⌘K)") == "Search"))
     expect(keyHint("⌘R") == (touchOnly() ? "" : keyLabel("⌘R")))
