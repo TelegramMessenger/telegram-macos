@@ -324,10 +324,8 @@ func drawChatMessageWebFilePhoto(arguments: TransformImageArguments, data: Image
     }
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
     if useActualDimensions, let image { size = image.size.aspectFilled(arguments.boundingSize) }
-    return arguments.layered(scale: scale, rect: arguments.centered(size, scale: scale), blurred: nil, image: image,
-                             isHighQuality: data.fullSizeComplete && image != nil, quality: data.fullSizeComplete ? .low : .medium) { drawing in
-        if arguments.boundingSize != arguments.imageSize { drawing.fill(arguments.drawingRect, blend: .copy) }
-    }
+    return arguments.composed(PictureRule(under: .differs, sharpness: .lowWhenComplete), size: size, scale: scale, image: image,
+                              isHighQuality: data.fullSizeComplete && image != nil, complete: data.fullSizeComplete)
 }
 
 public func chatWebpageSnippetPhotoData(account: Account, imageRefence: ImageMediaReference, small: Bool) -> Signal<Data?, NoError> {
@@ -451,19 +449,8 @@ func drawChatMessagePhotoThumbnail(arguments: TransformImageArguments, data: Ima
 }
 
 public func drawMediaThumbnail(_ thumbnail: LoomPixelImage?, image: LoomPixelImage?, isHighQuality: Bool, coversThumbnail: Bool = false, arguments: TransformImageArguments, scale: CGFloat) -> LoomPicture? {
-    let blurred = thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }
-    let facts = [1] + [arguments.imageSize.width, arguments.imageSize.height, arguments.boundingSize.width, arguments.boundingSize.height, scale, blurred == nil ? 0 : 1, image == nil ? 0 : 1, coversThumbnail ? 1 : 0].map { Double($0).bitPattern }
-    var layers = [Double](repeating: 0, count: 18)
-    guard telegram_image_blur_plan(0, facts, facts.count * 8, &layers, layers.count * 8) == TELEGRAM_RUST_DONE else { return nil }
-    return arguments.picture(scale: scale, isHighQuality: isHighQuality) { drawing in
-        for start in stride(from: 0, to: layers.count, by: 6) {
-            let rect = CGRect(x: layers[start + 1], y: layers[start + 2], width: layers[start + 3], height: layers[start + 4])
-            let blend: LoomPictureDrawing.Blend = layers[start + 5] == 0 ? .copy : .normal
-            if layers[start] == 1 { drawing.fill(rect, blend: blend) }
-            if layers[start] == 2, let blurred { drawing.draw(blurred, in: rect, quality: .low, blend: blend) }
-            if layers[start] == 3, let image { drawing.draw(image, in: rect, quality: .medium, blend: blend) }
-        }
-    }
+    arguments.composed(PictureRule(under: .underfills), size: snappedToBoundingSize(arguments.imageSize, arguments), scale: scale,
+                       blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: false) }, image: image, isHighQuality: isHighQuality, covers: coversThumbnail)
 }
 
 func blurredMediaImage(_ image: LoomPixelImage, size: CGSize, strong: Bool, quality: LoomPictureDrawing.Quality = .none) -> LoomPixelImage? {
@@ -484,6 +471,50 @@ func concealedMediaImage(_ data: Data?, identity: String? = nil) -> LoomPixelIma
 private func concealedMediaImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     blurredMediaImage(image, size: image.size.aspectFilled(CGSize(width: 20, height: 20)), strong: false)
         .flatMap { blurredMediaImage($0, size: image.size.aspectFitted(CGSize(width: 100, height: 100)), strong: false) }
+}
+
+struct PictureRule {
+    enum Under: Int64 { case none, underfills, differs, differsOrEmpty, backdrop, backdropOrGray, transparent }
+    enum Sharpness: Int64 { case medium, lowWhenComplete, automaticWithEmptyColor }
+    enum Blending: Int64 { case copy, over, overOnBackdrop }
+    var under = Under.none, sharpness = Sharpness.medium, blending = Blending.copy
+}
+
+extension TransformImageArguments {
+    func composed(_ rule: PictureRule, size: CGSize, scale: CGFloat, blurred: LoomPixelImage? = nil, image: LoomPixelImage? = nil, isHighQuality: Bool = true, complete: Bool = false, covers: Bool = false,
+                  backdrop: LoomPixelImage? = nil, fallback: LoomColor? = nil, picture draw: ((inout LoomPictureDrawing, LoomPixelImage, CGRect) -> Void)? = nil) -> LoomPicture? {
+        let (mode, color): (Double, LoomColor?) = switch resizeMode {
+        case .none: (0, nil)
+        case .blurBackground: (1, nil)
+        case let .fill(color): (2, color)
+        case .fillTransparent: (3, nil)
+        case .imageColor: (4, nil)
+        }
+        let sizes: [Double] = [imageSize.width, imageSize.height, boundingSize.width, boundingSize.height, size.width, size.height, scale, mode]
+        let flags: [Double] = [blurred != nil, image != nil, covers, complete, emptyColor != nil].map { $0 ? 1 : 0 }
+        let facts = [1, rule.under.rawValue, rule.sharpness.rawValue, rule.blending.rawValue] + (sizes + flags).map { Int64(bitPattern: $0.bitPattern) }
+        var layers = [Double](repeating: 0, count: 28)
+        guard telegram_image_blur_plan(0, facts, facts.count * 8, &layers, layers.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+        return picture(scale: scale, isHighQuality: isHighQuality) { drawing in
+            for start in stride(from: 0, to: layers.count, by: 7) {
+                let rect = CGRect(x: layers[start + 1], y: layers[start + 2], width: layers[start + 3], height: layers[start + 4])
+                let blend: LoomPictureDrawing.Blend = layers[start + 5] == 0 ? .copy : .normal
+                let quality: LoomPictureDrawing.Quality = layers[start + 6] == 0 ? .automatic : layers[start + 6] == 1 ? .low : .medium
+                switch layers[start] {
+                case 1: drawing.fill(rect, blend: blend)
+                case 2: drawing.fill(rect, theme.colors.transparentBackground, blend: blend)
+                case 3: drawing.fill(rect, fallback, blend: blend)
+                case 4: drawBackdrop(backdrop, strong: quality == .medium, fallback: fallback, in: &drawing)
+                case 5: if let blurred { drawing.draw(blurred, in: rect, quality: quality, blend: blend) }
+                case 6:
+                    guard let image else { break }
+                    if let draw { draw(&drawing, image, rect) } else { drawing.draw(image, in: rect, quality: quality, blend: blend) }
+                case 7: drawing.fill(rect, color, blend: blend)
+                default: break
+                }
+            }
+        }
+    }
 }
 
 public extension TransformImageArguments {

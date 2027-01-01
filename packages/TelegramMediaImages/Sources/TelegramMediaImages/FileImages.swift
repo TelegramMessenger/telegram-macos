@@ -119,9 +119,7 @@ func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRen
     let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
     let limit = Int(exactly: (max(size.width, size.height) * scale).rounded(.up)).flatMap { $0 > 0 ? $0 : nil }
     let image = data.fullSizeData.flatMap { bytes in limit.flatMap { isolatedCGImage(data: bytes, maxPixelSize: $0, sourceIdentity: data.fullSizeIdentity) } }
-    let rect = arguments.centered(size, scale: scale)
-    return arguments.picture(scale: scale) { drawing in
-        guard let image else { return }
+    return arguments.composed(PictureRule(blending: .over), size: size, scale: scale, image: image) { drawing, image, rect in
         if case let .color(color)? = arguments.emptyColor, isDarkTemplate(image) {
             drawing.isolated {
                 $0.mirror(vertically: true, about: CGPoint(x: rect.midX, y: rect.midY))
