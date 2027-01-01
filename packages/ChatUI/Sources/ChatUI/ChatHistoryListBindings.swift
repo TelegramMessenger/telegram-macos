@@ -35,9 +35,10 @@ final class ChatLoomHistoryList {
     typealias Reference = (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)
     private(set) var drawnTheme: Reference? { didSet { drawnAssistantTheme = nil } }
     private var drawnAssistantTheme: Reference??
-    var view: LoomView { root as! LoomView }
     var loomView: (any LoomPageView)? { root }
-    var isUpdating: Bool { (root as? LoomView)?.isUpdating == true }
+    var isUpdating: Bool { root.isUpdating }
+    var scope: String { "history.rows" }
+    var onLiveScroll: ((Bool) -> Void)?
     private var screen: LoomEmbeddedScreen?
     private var nextKey = 0
     private var itemRowState: [Int: [String: Value]] = [:]
@@ -53,14 +54,14 @@ final class ChatLoomHistoryList {
 
     private var emit: ((String, [Value]) -> Void)?
     var onEmit: ((String, [Value]) -> Void)? {
-        get { (root as? LoomView).map(\.onEmit) ?? emit }
-        set { if let view = root as? LoomView { view.onEmit = newValue } else { emit = newValue } }
+        get { screen.map(\.onEvent) ?? (root as? LoomView).map(\.onEmit) ?? emit }
+        set { if let screen { screen.onEvent = newValue } else if let view = root as? LoomView { view.onEmit = newValue } else { emit = newValue } }
     }
     var audio: ChatLoomDrawnAudioLive?
 
-    init(attaching root: any LoomPageView, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows, context: (any AccountContextProtocol)?, embedded: Bool = true,
+    init(attaching root: any LoomPageView, screen: LoomEmbeddedScreen? = nil, presentation: TelegramPresentationTheme, owner: ChatLoomDrawnRows, context: (any AccountContextProtocol)?, embedded: Bool = true,
          emit: ((String, [Value]) -> Void)? = nil) {
-        (self.root, self.emit) = (root, emit)
+        (self.root, self.screen, self.emit) = (root, screen, emit)
         isAttached = embedded
         drawnRows = owner
         drawnTheme = (presentation, root.theme.identity, root.theme.hostTextContentFilter?.id)
@@ -74,12 +75,10 @@ final class ChatLoomHistoryList {
                                               frame: ChatHistoryPublicationPolicy.sizing.bounds(frame.size), libraries: LoomLibraries.rowData(owner),
                                               automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
                                               hostTextRegistry: owner.registry) else { return nil }
-        self.init(attaching: screen.view, presentation: theme, owner: owner, context: context, embedded: false)
-        self.screen = screen
-        view.media = { [weak self] element, _ in self?.mediaControl(element) }
-        view.onScroll = { [weak self] _ in self?.rootScrolled() }
-        view.renderMargins = (0, 0)
-        view.mediaFollowsScroll = Self.mediaFollowsScroll
+        self.init(attaching: screen.platformView, screen: screen, presentation: theme, owner: owner, context: context, embedded: false)
+        root.media = { [weak self] element, _ in self?.mediaControl(element) }
+        (root as? LoomView)?.renderMargins = (0, 0)
+        (root as? LoomView)?.mediaFollowsScroll = Self.mediaFollowsScroll
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
             _ = self.bindDrawnRows(to: view, owner: owner)
@@ -87,7 +86,7 @@ final class ChatLoomHistoryList {
             if let drawnTheme = self.drawnTheme { self.updateAttachedReference(drawnTheme.presentation) }
             if let document = view.pageDocument { view.configureTable(from: document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride) }
         }
-        view.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
+        root.configureTable(from: screen.document, margin: Self.lazyMarginOverride, keep: Self.lazyKeepOverride)
         chainAttachedImages()
         guard bindAttached() else { return nil }
         installDrawn(owner, context: context)
@@ -128,7 +127,7 @@ final class ChatLoomHistoryList {
               var context = Self.themeContext(presentation) else { return }
         Self.chainImages(&context.theme, owner: drawnRows)
         drawnTheme = (presentation, context.theme.identity, context.theme.hostTextContentFilter?.id)
-        view.update(theme: context)
+        screen?.application.update(context: context, themeOnly: true)
         republish(forced: [])
     }
 
@@ -150,19 +149,13 @@ final class ChatLoomHistoryList {
     }
 
     func installDrawn(_ drawnRows: ChatLoomDrawnRows, context: (any AccountContextProtocol)?) {
-        if isAttached {
-            stopScrolls.append(root.followScrolls { [weak self] in
-                guard let self, let offset = root.pageScroll?.scrollOffset, offset != scrolled else { return }
-                scrolled = offset
-                rootScrolled()
-            })
-        }
-        if let view = root as? LoomView {
-            let id = view.addScrollObserver(strips: true) { [weak self] scroll in
-                if scroll.kind == .hscroll { self?.stripScrolled(scroll) }
-            }
-            stopScrolls.append { [weak view] in view?.removeScrollObserver(id) }
-        }
+        stopScrolls.append(root.followScrolls { [weak self] in
+            guard let self else { return }
+            stripsScrolled()
+            guard let offset = (isAttached ? root.pageScroll : root.scrollView(scope))?.scrollOffset, offset != scrolled else { return }
+            scrolled = offset
+            rootScrolled()
+        })
         drawnRows.installHostedLayers(on: root)
         drawnRows.capacityAvailable = { [weak self] in self?.scheduleDrawnCapacityRetry() }
         drawnRows.rowItem = { [weak self] in self?.item(for: $0) }
@@ -237,15 +230,16 @@ final class ChatLoomHistoryList {
         }
     }
 
-    private func stripScrolled(_ strip: Element) {
-        let id = strip.style.id
-        guard id.hasPrefix("rt"), let key = strip.ancestorValue({ $0.hasPrefix("m") ? Int($0.dropFirst()) : nil }) else { return }
-        let range = strip.contentSize.width - strip.frame.width
-        let progress = Value.double(range > 0 ? Double(min(1, max(0, strip.scrollOffset.x / range))) : 0)
-        let thumb = ChatLoomDrawnRichTextContent.scrollerThumbId(id)
-        guard stripRowState[key]?[thumb] != progress else { return }
-        stripRowState[key, default: [:]][thumb] = progress
-        scheduleRowState()
+    private func stripsScrolled() {
+        for (key, id) in drawnRows.strips {
+            guard let strip = root.scrollView(id) else { continue }
+            let range = strip.contentSize.width - strip.frame.width
+            let progress = Value.double(range > 0 ? Double(min(1, max(0, strip.scrollOffset.x / range))) : 0)
+            let thumb = ChatLoomDrawnRichTextContent.scrollerThumbId(id)
+            guard (stripRowState[key]?[thumb] ?? .double(0)) != progress else { continue }
+            stripRowState[key, default: [:]][thumb] = progress
+            scheduleRowState()
+        }
     }
 
     private func forgetStrips(_ key: Int) {
@@ -268,7 +262,7 @@ final class ChatLoomHistoryList {
         guard source.hasPrefix(ChatSurfaceControl.sourcePrefix),
               let key = source.dropFirst(ChatSurfaceControl.sourcePrefix.count).split(separator: ":").first.flatMap({ Int($0) }) else { return nil }
         return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(release: { [weak root, weak element] in
-            if let element { _ = (root as? LoomView)?.releaseNative(for: element) }
+            if let element { _ = root?.releaseNative(id: element.style.id) }
         }, key: key, in: root)
     }
 
@@ -335,7 +329,7 @@ final class ChatLoomHistoryList {
     private func startPrefetching() {
         guard !prefetching else { return }
         prefetching = true
-        view.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
+        (root as? LoomView)?.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
     }
 
     @discardableResult

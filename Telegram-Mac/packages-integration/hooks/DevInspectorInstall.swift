@@ -208,7 +208,7 @@ enum DevInspector {
         }
         let screens = views.map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
-        if stressEnabled, let view = views.compactMap({ $0 as? LoomView }).last(where: { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil }) {
+        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && $0.pageScroll != nil }) {
             out["offset"] = view.enclosingChatHistoryModel?.documentOffset.y
             out["dark"] = view.theme.isDark
             if case let .record(flights)? = view.value(of: "flights") {
@@ -600,7 +600,7 @@ private final class DevInspectorScrollSampler {
     private let resize: Bool
     private var typing = 0
     private var originalSize: CGSize?
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private weak var scroll: (any LoomScrollMetrics)?
     private weak var content: CALayer?
     private weak var root: CALayer?
@@ -616,12 +616,12 @@ private final class DevInspectorScrollSampler {
         guard let contentView = window.contentView else { return nil }
         let environment = ProcessInfo.processInfo.environment
         stress = DevInspector.stressEnabled && probe?.hasPrefix("stress-") == true
-        let views = DevInspectorTree.loomViews(in: contentView).compactMap { $0 as? LoomView }.filter { $0.convert($0.bounds, to: nil).contains(location) }
-        let scrolling = views.last { $0.firstScroll() != nil }
-        let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil } : nil
+        let views = DevInspectorTree.loomViews(in: contentView).filter { $0.convert($0.bounds, to: nil).contains(location) }
+        let scrolling = views.last { ($0 as? LoomView)?.firstScroll() != nil }
+        let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.pageScroll != nil } : nil
         guard let view = history ?? scrolling else { return nil }
-        let scroll = view.firstScroll()
-        let content = scroll.flatMap { view.scrollContentLayers(of: $0).first }
+        let old = view as? LoomView, scroll = old?.firstScroll()
+        let content = scroll.flatMap { old?.scrollContentLayers(of: $0).first }
         guard content != nil || stress && LoomHeadless.enabled else { return nil }
         self.view = view
         self.scroll = scroll
@@ -697,7 +697,7 @@ private final class DevInspectorScrollSampler {
         guard let view, let window = view.window, let history = view.enclosingChatHistoryModel else { return [:] }
         let origin = DevInspectorTree.windowRect(view.bounds, in: view)
         let top = origin.minY + window.frame.height - (window.contentView?.bounds.height ?? window.frame.height)
-        let counters = view.renderCounters
+        let old = view as? LoomView, counters = old?.renderCounters
         var tiles: [[Any]] = []
         let rows: [[Any]] = history.visibleItems().compactMap { item, y, _ in
             guard let row = item as? any ChatHistoryMessageRow, let message = row.firstMessage else { return nil }
@@ -712,8 +712,8 @@ private final class DevInspectorScrollSampler {
         var result: [String: Any] = [
             "bounds": [origin.minX, top, origin.width, origin.height, window.frame.width, window.frame.height],
             "rows": rows, "headless": LoomHeadless.enabled, "offset": history.documentOffset.y,
-            "loom": ["renders": view.renderPasses, "layout": view.layoutMeasures, "walked": counters.walked, "painted": counters.painted,
-                     "motion": counters.motionPainted, "moved": counters.moved, "flat": counters.flatPainted, "text": counters.textRasterized]
+            "loom": ["renders": view.renderPasses, "layout": old?.layoutMeasures ?? 0, "walked": counters?.walked ?? 0, "painted": counters?.painted ?? 0,
+                     "motion": counters?.motionPainted ?? 0, "moved": counters?.moved ?? 0, "flat": counters?.flatPainted ?? 0, "text": counters?.textRasterized ?? 0]
         ]
         if let frames, let image = DevInspector.capture(window) {
             let name = "\(Int64(now * 1000000)).jpg"
@@ -747,7 +747,7 @@ private final class DevInspectorScrollSampler {
         let time = ((now - LoomTraceClock.origin) * 10000).rounded() / 10000
         if stress, LoomHeadless.enabled, let view, let history = view.enclosingChatHistoryModel {
             let offset = history.documentOffset.y
-            samples.append([time, offset, offset, history.documentHeight, [], [], 0, view.frameClockDivisor, stressFrame(now)])
+            samples.append([time, offset, offset, history.documentHeight, [], [], 0, (view as? LoomView)?.frameClockDivisor ?? 1, stressFrame(now)])
             return
         }
         guard let content, let scroll, let view = DevInspectorScrollSampler.frame(content.superlayer) else { return }
@@ -774,7 +774,7 @@ private final class DevInspectorScrollSampler {
         let stale = presentation != nil && presentation === presented
         presented = presentation
         let shown = -(presentation?.position.y ?? content.position.y)
-        var sample: [Any] = [time, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, self.view?.frameClockDivisor ?? 0]
+        var sample: [Any] = [time, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, (self.view as? LoomView)?.frameClockDivisor ?? 0]
         if stress { sample.append(stressFrame(now)) }
         samples.append(sample)
     }

@@ -22,7 +22,7 @@ extension ChatHistoryMediaModeTests {
         context.reactions.installAvailable(testAvailableReactions())
         let frame = CGRect(x: 0, y: 0, width: 460, height: 240), window = UITestBootstrap.window(size: frame.size, deferred: false)
         defer { window.contentView = nil; window.close() }
-        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: UITestBootstrap.environment(), frame: frame, bubbleShape: .direct))
         window.contentView = list.view
         let id: Int64 = 9823010, value = MessageReaction.Reaction.custom(id)
         let file = localTestFile(id, mime: "image/webp", attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "✅", packReference: nil)])
@@ -73,7 +73,7 @@ extension ChatHistoryMediaModeTests {
             return try XCTUnwrap(prepareRows([.MessageEntry(m, m.index, read, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())], interaction: interaction).first as? ChatCompactTextItem)
         }
         let pending = try sendRow(Namespaces.Message.Local, 1, [.Unsent], false), confirmed = try sendRow(Namespaces.Message.Cloud, 2, [], true), updated = try sendRow(Namespaces.Message.Cloud, 2, [], true, edited: true)
-        let flightList = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct))
+        let flightList = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: UITestBootstrap.environment(), frame: frame, bubbleShape: .direct))
         flightList.set(newestFirst: [pending], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
         let fKey = flightList.key(for: pending); flightList.set(newestFirst: [confirmed], animated: false)
         func flightLayers() throws -> [CALayer] {
@@ -119,8 +119,7 @@ extension ChatHistoryMediaModeTests {
         defer { window.contentView = nil; window.close() }
         let chats = try [11, 21].map { id in
             let group = try resizeConversation(id: Int64(id), title: "Group")
-            let environment = LoomUIEnvironment { LoomUIContext(theme: id == 11 ? .light : .dark, localize: { $0 }) }
-            let list = try XCTUnwrap(ChatLoomHistoryList(context: group.interaction.context, environment: environment, frame: frame, bubbleShape: .direct))
+            let list = try XCTUnwrap(ChatLoomHistoryList(context: group.interaction.context, environment: UITestBootstrap.environment(id == 11 ? .light : .dark), frame: frame, bubbleShape: .direct))
             func item(_ n: Int32, _ edit: Int, _ reaction: Bool) throws -> ChatCompactTextItem {
                 let message = group.message(n, incoming: true, text: "Row \(n) \(edit)", attributes: reaction ? [resizeReactions()] : [])
                 return try XCTUnwrap(self.prepareRows([bubbleTestEntry(message)], interaction: group.interaction, width: list.view.bounds.width).first as? ChatCompactTextItem)
@@ -191,7 +190,7 @@ extension ChatHistoryMediaModeTests {
         let interaction = ChatInteraction(chatLocation: .peer(chat.groupId), context: context, mode: .history), size = CGSize(width: width, height: 1500)
         interaction.update { $0.updatingHeader { $0.peer = chat.peers[chat.groupId] } }
         let window = UITestBootstrap.pointerWindow(size: size), model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: UITestBootstrap.environment(), bubbleShape: .direct))
         context.playbackWindow = window
         context.reactions.installAvailable(testAvailableReactions())
         let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObject

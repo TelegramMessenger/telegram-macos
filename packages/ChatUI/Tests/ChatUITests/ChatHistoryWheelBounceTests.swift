@@ -44,7 +44,7 @@ extension ChatHistoryMediaModeTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         let model = ChatLoomHistoryModel(frame: frame)
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: UITestBootstrap.environment(), bubbleShape: .direct))
         window.contentView?.addSubview(model.container)
         let view = host.list.view
         let interaction = ChatInteraction(chatLocation: .peer(commentedChannelId), context: context, mode: .history)
@@ -80,8 +80,8 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
-        let chat = try openAnna(), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.history.surface?.surfaceView), scroll = try XCTUnwrap(view.firstScroll())
+        let chat = try openAnna(in: UITestBootstrap.environment()), oldest = try XCTUnwrap(chat.ids.first)
+        let view = try XCTUnwrap(chat.list as? LoomView), scroll = try XCTUnwrap(view.firstScroll())
         let replay = WheelReplay(view, scroll)
         defer { replay.end() }
         try replay.wheel(0, phase: 1)

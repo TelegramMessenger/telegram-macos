@@ -27,7 +27,7 @@ final class ChatHistoryPins {
     private(set) weak var view: (any LoomPageView)?
     private var holds = 0
     private(set) var animatesChange = false
-    var isUpdating: Bool { (view as? LoomView)?.isUpdating == true }
+    var isUpdating: Bool { view?.isUpdating == true }
     private(set) lazy var headers = ChatHistoryHeaders(self)
     private(set) lazy var photos = ChatHistoryPhotos(self)
     private(set) lazy var empty = ChatHistoryEmpty(self)
@@ -43,8 +43,10 @@ final class ChatHistoryPins {
         self.view = view
         view.pinRows(to: list.root)
         view.onUnconsumedScrollWheel = { [weak list] event in
-            guard let list, let scroll = list.scrollElement, list.view.bounds.contains(list.view.convert(event.locationInWindow, from: nil)) else { return false }
-            event.platformEvent.map { list.view.scroll($0, in: scroll) }
+            guard let list, list.root.bounds.contains(list.root.convert(event.locationInWindow, from: nil)) else { return false }
+            event.platformEvent.map { event in
+                if let view = list.root as? LoomView, let scroll = list.scrollElement { view.scroll(event, in: scroll) } else { list.root.deliver(event) }
+            }
             return true
         }
         update()

@@ -23,6 +23,7 @@ meta table = ["margin": 0.125, "keep": 1, "padViewport": true, "suppressRowMotio
 state menuMotion = nil
 state rows = []
 state profileTab = false
+state scrollerBottom = 0
 state chromeHover = -1
 state senderLoading = nil
 state ix = [:]
@@ -40,6 +41,10 @@ state covered = false
 state reducedMotion = false from motion.reduced()
 state emojiLoaded = [:]
 state now = 0 from time.now(1000, auctionRuns(auctions, now))
+
+on liveScroll(phase) {
+    if phase != "changed" { emit("liveScroll", phase == "began") }
+}
 
 on replaySticker(key) {
     stickerPlays["\(key)"] = (stickerPlays["\(key)"] ?? 0) + 1
@@ -211,6 +216,6 @@ ScrollView(anchor: profileTab ? .top : .bottom) {
             }
         }.rowHeight(historyRowHeight(row))
     }.padding(v: profileTab && count(rows) > 0 ? sectionGap : 0)
-}.fillWidth().fillHeight().id("history.rows")
+}.fillWidth().fillHeight().scrollerInsets(top: 0, bottom: scrollerBottom).id("history.rows")
 
 }.fillWidth().fillHeight().opacity(covered ? 0 : 1).id("history")

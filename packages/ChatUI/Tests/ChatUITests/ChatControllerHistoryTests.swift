@@ -184,7 +184,8 @@ final class OpenChat {
         return true
     }
 
-    var scroll: Element { history.surface!.surfaceView.firstScroll()! }
+    var list: any LoomPageView { history.surface!.surfaceView }
+    var scroll: any LoomScrollMetrics { list.scrollView("history.rows")! }
     var distanceToNewest: CGFloat { scroll.maxScrollOffset - scroll.scrollOffset.y }
     var isPinned: Bool { history.positionBridge.isPinned }
 
@@ -305,11 +306,12 @@ extension ChatHistoryMediaModeTests {
     }
     #endif
 
-    func makeChat(isMain: Bool = false) throws -> OpenChat {
+    func makeChat(isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
         installPreviewHooks()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let chat = OpenChat(try openAccount(at: root.path), isMain: isMain)
+        if let environment { chat.context.loomUI = environment }
         addTeardownBlock {
             chat.close()
             chat.window.close()
@@ -318,12 +320,12 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func openAnna(_ count: Int32 = 400, unread: Int32 = 0, isMain: Bool = false) throws -> OpenChat {
-        try openAnna((1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread, isMain: isMain)
+    func openAnna(_ count: Int32 = 400, unread: Int32 = 0, isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
+        try openAnna((1 ... count).map { message($0, in: anna, flags: $0 % 3 == 0 ? [] : .Incoming) }, unread: unread, isMain: isMain, in: environment)
     }
 
-    private func openAnna(_ messages: [EngineTestStoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil, isMain: Bool = false) throws -> OpenChat {
-        let chat = try makeChat(isMain: isMain)
+    private func openAnna(_ messages: [EngineTestStoreMessage], unread: Int32 = 0, hole: ClosedRange<Int32>? = nil, isMain: Bool = false, in environment: LoomUIEnvironment? = nil) throws -> OpenChat {
+        let chat = try makeChat(isMain: isMain, in: environment)
         chat.seed([anna], messages, unread: unread, hole: hole)
         chat.open(anna)
         return chat
@@ -405,7 +407,7 @@ extension ChatHistoryMediaModeTests {
             chat.context.openChat(.peer(id), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: id, namespace: cloud, id: 60)))
             XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == id && chat.presented?.chatHistory.count ?? 0 > 60 })
             chat.reach(within: 0.1) { false }
-            let view = try XCTUnwrap(chat.presented?.genericView.view as? LoomView), photos = try XCTUnwrap(view.runtime.value(of: "senderPhotos")?.asList)
+            let view = try XCTUnwrap(chat.presented?.genericView.loomHistoryList.list.root), photos = try XCTUnwrap(view.value(of: "senderPhotos")?.asList)
             XCTAssertGreaterThanOrEqual(pins(in: try XCTUnwrap(view.layer)), photos.count, "\(round)")
             XCTAssertGreaterThan(photos.count, 9)
         }
@@ -1182,7 +1184,7 @@ extension ChatHistoryMediaModeTests {
     func testTheReaderScrollsAwayFromAMovingChat() throws {
         let chat = try openAnna(45)
         let turns: [(OpenChat) -> Void] = [
-            { chat in chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: -300) },
+            { chat in chat.list.scrollRows(in: "history.rows", to: chat.scroll.scrollOffset.y - 300, animated: false) },
             { $0.scroll(by: 300) },
             { $0.history.scrollPage(up: true) },
         ]
@@ -1244,11 +1246,10 @@ extension ChatHistoryMediaModeTests {
             chat.seed([news], (1 ... 120).map { message($0, in: news, tags: pinned && $0 == 110 ? .pinned : [], text: $0 == (tall ? 120 : 119) ? text : nil) }, unread: Int32(unread))
             chat.push(news)
             XCTAssertTrue(chat.reach { chat.chat.page?.didSetReady == true && !chat.history.isEmpty })
-            let view = chat.history.surface!.surfaceView
             func placement() throws -> [CGFloat] {
                 let row = try XCTUnwrap(chat.history.list.firstIndex { $0 is ChatLoomUnreadRowItem })
-                let scroll = chat.scroll, offset = view.visualScrollOffset(of: scroll).y
-                XCTAssertNil(view.scrollFlight(of: scroll))
+                let scroll = chat.scroll, shown = try XCTUnwrap(chat.list.shownScroll(in: "history.rows")), offset = shown.offset
+                XCTAssertFalse(shown.jumps)
                 let top = scroll.contentLead + scroll.contentInsetTop + chat.history.listHeight - chat.history.rectOf(index: row).maxY - offset
                 XCTAssertTrue(unread == 1 && !tall ? chat.isPinned && top > chat.history.frame.height / 2 : abs(top - scroll.contentInsetTop) <= 0.5, "\(top)")
                 XCTAssertEqual(scroll.contentInsetTop, pinned ? 102 : 62)
@@ -1282,7 +1283,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(chat.shown.contains(target))
             let position = chat.top(target), inset = chat.history.contentInsets.top, lines = chat.history.positionBridge.engine.lines
             XCTAssertEqual(lines.bottomPx, lines.scale.px(Double(chat.history.frame.height - chat.chat.chatInteraction.bottomInset.with { $0 })))
-            XCTAssertNil(chat.history.surface!.surfaceView.scrollFlight(of: chat.scroll))
+            XCTAssertEqual(chat.list.shownScroll(in: "history.rows")?.jumps, false)
             chat.settle()
             XCTAssertEqual(chat.top(target), position, accuracy: 0.5)
             XCTAssertEqual(chat.history.contentInsets.top, inset)

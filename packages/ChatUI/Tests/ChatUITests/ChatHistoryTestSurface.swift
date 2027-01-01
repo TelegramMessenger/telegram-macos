@@ -6,8 +6,7 @@ import PlatformServices
 @testable import ChatUI
 
 class ChatHistoryTestSurface: ChatLoomHistorySurface {
-    let surfaceView = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
-    var surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? { nil }
+    let surfaceView: any LoomPageView = LoomView(document: Document(nodes: [Node(kind: .group)]), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
     weak var model: ChatLoomHistoryModel?
     var distance: CGFloat = 0
     var motions: [ChatLoomHistoryMotion] = []
@@ -39,7 +38,6 @@ class ChatHistoryTestSurface: ChatLoomHistorySurface {
     func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) { motions.append(motion) }
     func surfaceLayout(frame: NSRect, insets: PlatformEdgeInsets) {}
     func surfaceReload(_ item: HostedRowItem) {}
-    func surfaceDidChange() {}
     func surfaceDidMeasure(width: CGFloat) {}
     func surfaceIsRealized(_ item: HostedRowItem) -> Bool { realized }
     func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool { false }

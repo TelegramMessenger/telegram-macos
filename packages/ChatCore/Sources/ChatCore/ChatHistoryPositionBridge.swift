@@ -502,8 +502,7 @@ public final class ChatHistoryPositionBridge {
     public func hold(for decision: Decision) -> ChatHistoryRowPosition? {
         if decision.mode.tracking == .trackpad,
            let view = model.surface?.surfaceView,
-           let scroll = view.firstScroll(),
-           view.overscroll(of: scroll) > 0 {
+           view.overscroll(in: "history.rows") > 0 {
             return nil
         }
         if let displayed, displayed.sequence == decision.sequence {
