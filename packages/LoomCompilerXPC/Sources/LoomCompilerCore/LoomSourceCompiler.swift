@@ -56,15 +56,15 @@ public enum LoomSourceCompiler {
             switch profile {
             case .widget: libraries = LoomWidgetProfile.libraries
             case .plugin: libraries = LoomPluginLibraries.declarations()
-            case .screen:
+            case .screen, .page:
                 libraries = LoomTelegramLibraries.registry()
                 if level == .app && includeTelegramReads { libraries.declare(TelegramReadLibrary.declaration) }
                 if level == .app && libraries.libraries["finder"] == nil && text.contains("import finder") { libraries.declare(LoomTelegramLibraries.messageFinder) }
                 if libraries.libraries["mock"] == nil && text.contains("import mock") { libraries.declare(LoomTelegramLibraries.mockups) }
             }
             var warnings: [LoomCompileDiagnostic] = []
-            let addon = profile != .screen
-            let (document, map) = try LoomCompiler.compileWithSourceMap(text, prelude: addon ? LoomAddonPrelude.source : preludeText, preludeCache: addon ? addonPreludeCache : preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, performanceChecks: checks, warnings: {
+            let addon = profile == .plugin || profile == .widget, prelude = addon ? LoomAddonPrelude.source : preludeText, preludeCache = addon ? addonPreludeCache : self.preludeCache
+            let (document, map) = profile == .page ? (try LoomCompiler.compile(text, prelude: prelude, preludeCache: preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, prune: true), [:]) : try LoomCompiler.compileWithSourceMap(text, prelude: prelude, preludeCache: preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, performanceChecks: checks, warnings: {
                 if warnings.count < LoomCompilerXPCInterface.maximumWarnings {
                     warnings.append(diagnostic($0.message, line: $0.line, column: $0.column, file: $0.file, fix: $0.fix, isError: false))
                 }

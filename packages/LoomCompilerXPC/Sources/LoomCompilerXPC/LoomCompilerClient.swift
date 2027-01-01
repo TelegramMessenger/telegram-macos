@@ -60,7 +60,7 @@ public final class LoomCompilerClient {
     }
 
     public func compileEncoded(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false) throws -> Data {
-        try compiled(compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .screen), modules: modules).document
+        try compiled(compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .page), modules: modules).document
     }
 
     public func editSkin(_ data: Data, fields: [String: String]) throws -> Data { try edit(data, fields: fields, screen: false) }

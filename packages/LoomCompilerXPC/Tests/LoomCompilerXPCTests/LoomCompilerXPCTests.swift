@@ -40,12 +40,12 @@ final class LoomCompilerXPCTests: XCTestCase {
     #endif
 
     func testCompilesInTheHelperWithSourceMapsAndTheSameBytes() throws {
-        let source = "import format\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
+        let source = "import format\nfunc unused(n) = n * 2\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
         let (doc, map) = try client.compile(source, prelude: nil, trust: .untrusted)
         let local = try LoomCompiler.compileWithSourceMap(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted)
         XCTAssertEqual(doc.encoded(), local.document.encoded())
         XCTAssertEqual(map, local.sourceMap)
-        XCTAssertEqual(try client.compileEncoded(source, prelude: nil, trust: .untrusted), local.document.encoded(), "the encoded reply is the compiled document, not decoded in the app")
+        XCTAssertEqual(try client.compileEncoded(source, prelude: nil, trust: .untrusted), try LoomCompiler.compile(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted, prune: true).encoded(), "the encoded reply is the page a build packs, not decoded in the app")
     }
 
     #if !APP_STORE
