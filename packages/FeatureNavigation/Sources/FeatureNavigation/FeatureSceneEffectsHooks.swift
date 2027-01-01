@@ -5,8 +5,8 @@ import LoomUI
 import TelegramContext
 
 public enum FeatureSceneEffectsHooks {
-    public static func playConfetti(for window: PlatformWindow, playEffect: Bool = false, stars: Bool = false) {
-        PlayConfetti(for: window, playEffect: playEffect, stars: stars)
+    public static func playConfetti(for window: PlatformWindow, stars: Bool = false) {
+        PlayConfetti(for: window, playEffect: false, stars: stars)
     }
 
     public static func reactionSlot(frame: CGRect, context: any AccountContextProtocol, fileId: Int64, onFinish: @escaping () -> Void = {}) -> LoomViewSlot? {

@@ -50,8 +50,8 @@ public enum FeatureFilePanelsHooks {
         if case .failed = response { LoomAppUI.toast(L.unscoped.unknownError, for: window) }
     }
 
-    public static func selectFolder(for window: PlatformWindow, analyticsContext: AnalyticsContext? = nil, completion: @escaping (String) -> Void) {
-        present(.systemFolderPicker, analyticsContext, show: { show, finish in
+    public static func selectFolder(for window: PlatformWindow, completion: @escaping (String) -> Void) {
+        present(.systemFolderPicker, nil, show: { show, finish in
             let request = PlatformOpenPanelRequest(canChooseFiles: false, canChooseDirectories: true, canCreateDirectories: true, allowsMultipleSelection: false)
             Platform.current.filePanels.open(request, host: .sheet(window: window), willPresent: show, completion: finish)
         }) { response in
