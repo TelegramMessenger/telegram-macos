@@ -1092,7 +1092,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertTrue(eventCompletions.contains { $0.label == "onNewMessage" })
 
         let sigSource = "import telegram\nButton(\"x\") { await telegram.write.sendText(\"peer:2:42\", "
-        let sig = LoomCompletion.signature(sigSource, cursor: sigSource.utf8.count, data: completionData)
+        let sig = LoomCompletion.signatureHelp(sigSource, cursor: sigSource.utf16.count, data: completionData)?.signature
         XCTAssertTrue(sig?.contains("telegram.write.sendText") == true)
         XCTAssertTrue(sig?.contains("text") == true)
 
