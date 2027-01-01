@@ -2,8 +2,19 @@ use crate::CONTEXT_LINES;
 use crate::edits::{Edit, Kind};
 use crate::output::Output;
 
-pub fn write(edits: &[Edit], output: &mut Output) -> bool {
-    write_with(edits, |parts| output.line(parts))
+pub fn write(old: &str, new: &str, output: &mut Output) -> bool {
+    let mut before: Vec<_> = old.split_terminator('\n').collect();
+    let mut after: Vec<_> = new.split_terminator('\n').collect();
+    let marked;
+    if old.ends_with('\n') != new.ends_with('\n') {
+        let unterminated = if old.ends_with('\n') { &mut after } else { &mut before };
+        if let Some(last) = unterminated.last_mut() {
+            marked = format!("{last}\n\\ No newline at end of file");
+            *last = &marked;
+        }
+    }
+    let edits = crate::edits::between(&before, &after);
+    write_with(&edits, |parts| output.line(parts))
 }
 
 pub fn lines(edits: &[Edit]) -> Vec<String> {
