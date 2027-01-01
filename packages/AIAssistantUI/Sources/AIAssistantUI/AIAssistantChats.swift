@@ -703,9 +703,9 @@ public final class AIAssistantChats {
         show(contents(id), animated: animated)
     }
 
-    private func show(_ contents: AIAssistantChatContents, animated: Bool = true) {
+    private func show(_ contents: AIAssistantChatContents, animated: Bool = true, draft: String? = nil) {
         pickForTab(contents.conversationId)
-        AIAssistantChats.open?(context, contents, animated, nil)
+        AIAssistantChats.open?(context, contents, animated, draft)
     }
 
     private func pickForTab(_ id: Int32) {
@@ -914,33 +914,15 @@ public final class AIAssistantChats {
         LoomAppUI.info(AIAssistantChats.storeFullText, for: context.window)
     }
 
-    public func openAgent(_ agent: LocalAgentCustomAgent) {
+    public func openAgent(_ agent: LocalAgentCustomAgent, draft: String? = nil) {
         agentChanged(agent)
         Logger.shared.log("AIAssistant", "open agent \(agent.id): conversation \(store.conversation(agent: agent.id).map { String($0.id) } ?? "new"), hook \(AIAssistantChats.open != nil)")
-        if let existing = store.conversation(agent: agent.id) {
-            open(existing.id)
-            return
-        }
-        guard store.nextFreeId != nil else {
-            storeFull()
-            return
-        }
-        open(store.create(title: agent.name, agent: agent.id).id)
-    }
-
-    public func openAgent(_ agent: LocalAgentCustomAgent, draft: String) {
-        agentChanged(agent)
         guard let target = agentContents(id: agent.id, name: agent.name) else {
             return
         }
         select(target.conversationId)
         changed(leaving: .window)
-        if let present = AIAssistantChats.open {
-            pickForTab(target.conversationId)
-            present(context, target, true, draft)
-        } else {
-            show(target)
-        }
+        show(target, draft: draft)
     }
 
     private let profileDisposable = MetaDisposable()
