@@ -671,7 +671,7 @@ final class PortableHosts: HostProvider {
 
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { PortableFloatingPicture(image, frame: frame, in: Platform.current.application.keyWindow as? LoomViewWindow) }
     func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { (view as LoomHostView).trackHover(moved: moved, exited: exited) as AnyObject }
-    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
         PortableDrag(token, from: view, at: event.locationInWindow, frame: frame, image: image, size: size, moved: moved, ended: ended)
     }

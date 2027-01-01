@@ -147,7 +147,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         return session
     }
 
-    func dragToken(_ token: String, from view: LoomView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
+    func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject? {
         let session = AppDragSession(token, moved: moved, ended: ended)
         session.begin(token.pasteboardItem(.loomAppDrag), from: view, event: event, frame: frame, image: image, size: size)
