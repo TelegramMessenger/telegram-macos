@@ -844,7 +844,7 @@ component UnicodeCell(item, isRecent, cellW) {
 }
 
 func giftTint(item) = item.giftColors != nil && count(item.giftColors) > 0 ? item.giftColors[0] : nil
-func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "text" : data.customTint ?? "text")
+func animatedTint(item, isCollectibles) = giftTint(item) ?? (isCollectibles ? "text" : data.customTint ?? (item.isBundle ? "accent" : "text"))
 
 func animatedCell(section, item) {
     let name = itemRules.itemMedia(item)

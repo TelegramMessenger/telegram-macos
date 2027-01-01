@@ -179,7 +179,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private var hostItems: [EngineMedia.Id: EmojiesItem] = [:]
     private var segments: Value?
     private let pickerFrames = PickerFrames()
-    private lazy var clearImages = EmojiesClearImages { [weak self] in self?.mediaFile(for: $0) }
     private var popupKeys: [String: String] = [:]
     private let fileResolver = EmojiesFileResolver(capacity: 384)
     private var loadsReactionPacksFirst: Bool { rules.reactionsFirst }
@@ -214,7 +213,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             Platform.current.input.currentEvent?.modifiers.contains(.control) == true
         }, selection: subscribeSelection, perform: apply)
         screen.libraries = libraries
-        screen.images = clearImages
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -959,21 +957,6 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             "segments": segments ?? .list([]),
             "timestamp": .int(Int(context.timestamp)),
         ]) { $1 }))
-    }
-}
-
-private final class EmojiesClearImages: LoomImageSource {
-    private let file: (String) -> TelegramMediaFile?
-
-    init(file: @escaping (String) -> TelegramMediaFile?) { self.file = file }
-
-    func handles(_ name: String) -> Bool { name.hasPrefix("emojiesClear:") }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        let resource = file(name)?.resource as? LocalBundleResource
-        let icon = resource.flatMap { TelegramVectorIcons.named($0.name)?.precomposed($0.color?.cgColor, scale: scale) }
-        update(icon.flatMap { LoomImageTransform.apply($0, size: size, scale: scale, options: LoomImageOptions(contentMode: "fit")) }, false)
-        return nil
     }
 }
 
