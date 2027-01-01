@@ -12,12 +12,18 @@ state markdown = false
 state button = ""
 state maxWidth = 350
 state align = "center"
-state anchorShift = 0
+state at = nil
+state point = nil
+state gap = 0
+state left = 0
 state shown = false
-state reduced = false
+state moves = false
+state fades = true
+state closing = nil
+state ticking = nil
 state box = ["width": 0, "height": 0]
 state viewport = ["width": 1000, "height": 1000]
-state placement = ["x": 0, "y": 0, "below": false, "duration": 0.2, "curve": "easeOut"]
+state place = ["shown": false, "side": "above", "tail": 0, "x": 0, "y": 0]
 
 func tailWidth() = 28.62
 func tailHeight() = 9.34
@@ -31,9 +37,14 @@ func textAlignment() = align == "left" ? "natural" : (align == "right" ? "traili
 
 func tailCenter(width, r, shift) = width < 2 * r + tailWidth() ? width / 2 : min(max(width / 2 + shift, r + tailWidth() / 2), width - r - tailWidth() / 2)
 
+func isBelow() = place.side == "below"
+func isVisible() = shown && place.shown
+func twoDigits(n) = n < 10 ? "0\(n)" : "\(n)"
+func waitText(seconds) = l10n("Channel.SlowMode.ToolTip", twoDigits(floor(seconds / 60)), twoDigits(seconds % 60))
+
 func n(x) = str(round(x * 100) / 100)
 
-func pt(x, y) = n(x) + " " + n(placement.below ? box.height - y : y) + " "
+func pt(x, y) = n(x) + " " + n(isBelow() ? box.height - y : y) + " "
 
 func outline(w, h, r, c) = outlineBody(w, h - tailHeight(), r, r * 0.5523, c)
 
@@ -53,51 +64,75 @@ func outlineBody(w, b, r, k, c) = "M" + pt(r, 0)
     + "L" + pt(0, r)
     + "C" + pt(0, r - k) + pt(r - k, 0) + pt(r, 0) + "Z"
 
-func tooltipPlacement(a, w) {
-    let x = min(max(floor((a.midX - w / 2) * a.scale) / a.scale, tooltipEdge), viewport.width - w - tooltipEdge)
-    let h = ceil(box.height)
-    let gap = tooltipGap + a.offset
-    let bottom = a.maxY - a.anchorHeight
-    let limit = viewport.height - h - tooltipEdge
-    let below = a.maxY + gap > limit && bottom > viewport.height - a.maxY
-    let y = max(tooltipEdge, min(below ? bottom - gap - h : a.maxY + gap, limit))
-    return ["x": x, "y": y, "below": below, "shift": round(a.pointer - x - w / 2), "duration": 0.2, "curve": "easeOut"]
+on open(hint) {
+    closing.cancel()
+    ticking.cancel()
+    moves = shown
+    fades = true
+    text = hint.text
+    markdown = hint.markdown
+    button = hint.button
+    maxWidth = hint.maxWidth
+    align = hint.align
+    at = hint.at
+    point = hint.point
+    gap = hint.gap
+    left = hint.left
+    shown = true
+    if left > 1 {
+        ticking = every(1) {
+            left -= 1
+            text = waitText(left)
+            if left <= 1 { ticking.cancel() }
+        }
+    }
+    closing = after(hint.seconds) { emit("timeout") }
 }
 
-on place(a, w) {
-    placement = tooltipPlacement(a, w)
-    anchorShift = placement.shift
-}
-
-on dismiss() {
+on close(animated) {
+    closing.cancel()
+    ticking.cancel()
+    fades = animated
     shown = false
+    closing = after(animated ? 0.2 : 0.01) { emit("closed") }
 }
 
 ZStack(alignment: .topLeading) {
-    if box.width > 0 {
-        TooltipBubble(outline: outline(box.width, box.height, radius(), tailCenter(box.width, radius(), anchorShift)), width: box.width, height: box.height, radius: radius(), shown: shown)
-    }
-    HStack(spacing: 8, alignment: .center) {
-        TooltipText(text: text, spans: spans, markdown: markdown, width: textWidth(), alignment: textAlignment())
-        if button != "" {
-            TextButtonFrame(title: button) {
-                TooltipActionLabel(title: button)
+    ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
+            if box.width > 0 {
+                TooltipBubble(outline: outline(box.width, box.height, radius(), tailCenter(box.width, radius(), place.tail)), width: box.width, height: box.height, radius: radius(), shown: moves)
             }
-                .justify(.center)
-                .padding(h: 4)
-                .pressOpacity(0.6)
-                .tapOnPress()
-                .onTap { emit("button") }
-                .accessibility(button, role: "button")
-                .id("button")
+            HStack(spacing: 8, alignment: .center) {
+                TooltipText(text: text, spans: spans, markdown: markdown, width: textWidth(), alignment: textAlignment())
+                if button != "" {
+                    TextButtonFrame(title: button) {
+                        TooltipActionLabel(title: button)
+                    }
+                        .justify(.center)
+                        .padding(h: 4)
+                        .pressOpacity(0.6)
+                        .tapOnPress()
+                        .onTap { emit("button") }
+                        .accessibility(button, role: "button")
+                        .id("button")
+                }
+            }
+            .padding(leading: padH(), trailing: padH(), top: padV() + (isBelow() ? tailHeight() : 0), bottom: padV() + (isBelow() ? 0 : tailHeight()))
+            .frame(minWidth: 40, maxWidth: bubbleWidthLimit(), minHeight: button != "" ? 32 + tailHeight() : 0)
+            .geometry($box)
+            .id("content")
         }
+        .opacity(isVisible() ? 1 : 0)
+        .offsetY(isVisible() || env.reduceMotion ? 0 : (isBelow() ? 5 : -5))
+        .animation(duration: fades ? 0.2 : 0, curve: "easeOut")
+        .id("tooltip")
     }
-    .padding(leading: padH(), trailing: padH(), top: padV() + (placement.below ? tailHeight() : 0), bottom: padV() + (placement.below ? 0 : tailHeight()))
-    .frame(minWidth: 40, maxWidth: bubbleWidthLimit(), minHeight: button != "" ? 32 + tailHeight() : 0)
-    .geometry($box)
-    .id("content")
+    .tooltip(at: at, side: .above, gap: tooltipGap + gap, edge: tooltipEdge, point: point, place: $place)
+    .offset(x: place.x, y: place.y)
+    .animation(duration: moves ? 0.2 : 0, curve: "easeOut")
+    .id("hint")
 }
-.opacity(shown ? 1 : 0)
-.offsetY(shown || reduced ? 0 : (placement.below ? 5 : -5))
-.animation(duration: 0.2, curve: "easeOut")
-.id("tooltip")
+.fillWidth()
+.fillHeight()
+.geometry($viewport)

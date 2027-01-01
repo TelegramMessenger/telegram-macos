@@ -1,4 +1,7 @@
 import ColorPalette
+import Localization
+import LoomCore
+import LoomUI
 import TelegramTheme
 import TelegramUtils
 import XCTest
@@ -14,7 +17,7 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         addTeardownBlock { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
         let window = UITestBootstrap.window(400, 300, titled: true)
         self.window = window
-        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: _NSLocalizedString) } })
         LoomTooltip.install()
         anchors = [100, 200].map { LoomPlatformView(frame: NSRect(x: $0, y: 100, width: 40, height: 20)) }
         anchors.forEach { window.contentView?.addSubview($0) }
@@ -56,16 +59,17 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         waitForDismissal()
     }
 
-    func testTooltipGoesAwayWhenItsAnchorLeavesTheWindow() {
+    func testTooltipGoesAwayWhenItsAnchorLeavesTheWindow() throws {
         LoomTooltip.show(at: .init(view: anchors[0], rect: anchors[0].bounds), text: "Copied", timeout: 30)
         XCTAssertEqual(tooltips.count, 1)
-        let tip = tooltips[0].frame, anchor = anchors[0].frame
+        let page = try XCTUnwrap(tooltips[0] as? any LoomPageView), anchor = anchors[0].frame
+        let tip = page.convert(try XCTUnwrap(page.pageRect(id: "content")), to: window.contentView)
         XCTAssertTrue(window.contentView?.isFlipped == true ? tip.maxY <= anchor.minY : tip.minY >= anchor.maxY, "\(tip) is not above \(anchor)")
         anchors[0].removeFromSuperview()
         waitForDismissal()
     }
 
-    private var shownText: String? { (tooltips.first as? LoomView)?.runtime.value(of: "text")?.asString }
+    private var shownText: String? { (tooltips.first as? any LoomPageView)?.value(of: "text")?.asString }
 
     func testSlowModeSaysHowLongToWaitAndCountsDown() {
         let anchor = InteractionContentAnchor.Region(view: anchors[0], rect: anchors[0].bounds)
