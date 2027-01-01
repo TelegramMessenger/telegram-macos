@@ -152,10 +152,6 @@ public final class PremiumStatusLayer: LoomFixedLayer {
 public final class PremiumStatusControl {
     public static func prefetch() { PremiumStatusPresentation.prefetch() }
 
-    public static func accessibilityTrustLabel(_ peer: EngineRawPeer) -> String? {
-        PremiumStatusPresentation.forPeer(peer, left: false).trust.localized
-    }
-
     public static func badge(_ peer: EngineRawPeer) -> PremiumStatusBadge? {
         PremiumStatusPresentation.forPeer(peer, left: false).badge
     }

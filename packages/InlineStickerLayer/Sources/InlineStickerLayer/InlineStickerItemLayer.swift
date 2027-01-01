@@ -394,13 +394,6 @@ public final class InlineStickerItemLayer : SimpleLayer {
     public var stopped: Bool = false
     public var ignorePreview: Bool = false
 
-    public func resumeIfNeeded() {
-        guard self.isPlayable == true, self.contextToken == nil, self.playerState == .stoped, let sourceAnimation = self.sourceAnimation else {
-            return
-        }
-        self.set(sourceAnimation.withUpdatedPolicy(self.playPolicy), force: true)
-    }
-
     public var isPlayable: Bool? = nil {
         didSet {
             if oldValue != isPlayable {
@@ -635,4 +628,18 @@ public final class InlineStickerItemLayer : SimpleLayer {
     }
 
 
+}
+
+private func inlineStickerTintColor(for file: TelegramMediaFile, textColor: PlatformColor, override: PlatformColor?) -> PlatformColor? {
+    if let override { return override }
+    if file.paintToText { return textColor }
+    if isDefaultStatusesPackId(file.emojiReference) { return theme.colors.accent }
+    return nil
+}
+
+private func inlineStickerImageSignal(for file: TelegramMediaFile, engine: TelegramEngine, reference: FileMediaReference, aspectSize: CGSize, scale: CGFloat, fetched: Bool) -> Signal<ImageDataTransformation, NoError> {
+    if file.mimeType == "image/webp" {
+        return chatMessageSticker(engine: engine, file: reference, small: aspectSize.width <= 5, scale: scale, fetched: fetched)
+    }
+    return chatMessageAnimatedSticker(engine: engine, file: reference, small: aspectSize.width <= 5, scale: scale, size: aspectSize, fetched: fetched, thumbAtFrame: 0, isVideo: file.fileName == "webm-preview" || file.isVideoSticker)
 }

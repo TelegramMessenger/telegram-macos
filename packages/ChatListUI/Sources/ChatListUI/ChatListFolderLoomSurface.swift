@@ -168,13 +168,10 @@ final class ChatListFolderLoomPointer: LoomPagePressPlugin {
     }
 
     func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool {
-        invalidate()
-        consumed = false
-        guard let event = event.platformEvent, isPlain(event),
-              !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
-              candidate.avatar.visibleFrame?.contains(point) == true,
-              let hit = view.pressHit(at: point) else { return false }
-        press = (event, point, candidate, hit.identity, hit.target.style.onTap, nil)
+        guard let event = event.platformEvent else { return false }
+        take(event, at: point, on: view)
+        guard let taken = press, !view.isReordering, let hit = view.pressHit(at: point) else { press = nil; return false }
+        press = (event, point, taken.candidate, hit.identity, hit.target.style.onTap, nil)
         if let action = hit.target.style.onLongPress, let delay = LoomPointerPress.holdDelay(of: hit.target) {
             let hold = DispatchWorkItem { [weak self, weak view] in
                 guard let self, let view, self.press?.event === event else { return }
