@@ -37,6 +37,9 @@ fn inline_code_inside_brackets() {
         ("Run ( `git --version`)", 7..20),
         ("Run [`git --version`]", 6..19),
         ("Run {`git --version`}", 6..19),
+        ("输入「`ls`」命令", 4..6),
+        ("输入（`ls`）命令", 4..6),
+        ("输入【`ls`】命令", 4..6),
     ] {
         let text: Vec<_> = input.encode_utf16().collect();
         let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
@@ -46,7 +49,7 @@ fn inline_code_inside_brackets() {
 
 #[test]
 fn bracket_delimiters_only_apply_to_inline_code() {
-    for input in ["call(syntax`literal`)", "Run (**this**)", "Run [__this__]", "Run (||this||)"] {
+    for input in ["call(syntax`literal`)", "Run (**this**)", "Run [__this__]", "Run (||this||)", "输入「**ls**」", "）`ls`（"] {
         let text: Vec<_> = input.encode_utf16().collect();
         assert!(scan(&text).next().is_none(), "{input:?}");
     }
@@ -60,6 +63,9 @@ fn inline_code_inside_quotes() {
         ("Run '", "' again."),
         ("Check ‘", "’ now."),
         ("Введите «", "»."),
+        ("Tippe „", "“ ein."),
+        ("Tippe ‚", "‘ ein."),
+        ("Tapez ‹", "› ici."),
         ("🧑🏽‍💻 Type \"", " again."),
         ("Type ", "\" in the terminal."),
     ] {
@@ -75,12 +81,28 @@ fn inline_code_inside_quotes() {
 }
 
 #[test]
+fn punctuation_after_inline_code() {
+    for suffix in ["。", "，然后", "؟", "…", ".", ", then"] {
+        let input = format!("`ls`{suffix}");
+        let text: Vec<_> = input.encode_utf16().collect();
+        let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
+        assert_eq!(actual, [(Code, 0..4, 1..3)], "{input:?}");
+    }
+    for input in ["**ls**。", "…`ls`", "`ls`然后", "name`ls`؟"] {
+        let text: Vec<_> = input.encode_utf16().collect();
+        assert!(scan(&text).next().is_none(), "{input:?}");
+    }
+}
+
+#[test]
 fn quoted_style_markers_and_word_adjacent_backticks_stay_plain() {
     for input in [
         "Say \"**important**\".",
         "Say “__important__”.",
         "Say «||important||».",
         "Say ‘~~important~~’.",
+        "Tippe „**wichtig**“ ein.",
+        "Tapez ‹`ls`ici›.",
         "Type name`literal`\".",
         "Type \"`literal`name.",
     ] {
