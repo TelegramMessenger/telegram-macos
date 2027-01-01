@@ -169,6 +169,10 @@ The integer keys in `style.tokens` follow these ranges.
 | chatTopicRowHeight, chatTopicIcon, chatTopicTextLeading | 40–84, 16–48, 28–100 | With chatRowHeight set, a forum topic row in the chat list is chatTopicRowHeight tall with its topic icon chatTopicIcon wide at the top and the text from chatTopicTextLeading (icon + 19 by default); the name sits at (height − 40) / 2 and the preview 22 below it. Without chatTopicRowHeight a topic row takes the chat row layout |
 | chatArchiveBarHeight | 24–60 | Height of the collapsed archive bar at the top of the chat list; with it the bar spans the full row and `ArchiveSummary` gets the archive's unread count. Without it the bar is 35 tall with a 5 pt inset |
 | searchSectionHeight | 16–40 | Height of the section bars between chat list search results (Recent, Chats, Global search, Messages), 20 by default |
+| storyStripPhoto, storyStripCompactPhoto | 32–56, 16–28 | Size of a photo in the open and in the closed strip of stories over the chat list, 44 and 20 by default |
+| storyStripStep | 12–24 | Distance between the photos of the closed strip, 12 by default |
+| storyStripGap, storyStripLeading | 4–24, 0–24 | Gap between the rings of the open strip and the space before the first one; without the gap the strip spreads a few stories over its width |
+| storyStripPhotoTop, storyStripTitleTop, storyStripTitleSize | 3–16, 42–76, 9–14 | The name begins `storyStripTitleTop - storyStripPhotoTop - storyStripPhoto` under the photo, 7 by default, in text of `storyStripTitleSize`, 10 by default |
 | searchTabsHeight | 28–44 | Height of the row of search tabs (Chats, Topics, Apps, …); the bar under the selected tab begins 3 above its end, 30 by default |
 | searchRowHeight, searchPhoto | 40–72, 28–56 | Height of a chat or contact row in the chat list search and its userpic size, 50 and 36 by default |
 | searchMessageHeight | 40–90 | Height of a message result in the chat list search, 70 by default; a skin whose `SearchMessageLayout` picks the dialog layout lays it out with the chatRow tokens |

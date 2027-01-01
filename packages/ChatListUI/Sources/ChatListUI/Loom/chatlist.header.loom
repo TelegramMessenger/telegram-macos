@@ -156,6 +156,8 @@ component ScrollUp(rect) {
         .transition(dockMove != "" ? "fade/0.2|fade/0.2" : "")
 }
 
+func closedStoriesWidth(shown) = storyStripCompactPhoto + storyStripStep * (min(3, shown) - 1) + 22
+
 component HeaderContent(fold) {
     ZStack(alignment: .topLeading) {
         let p = panels
@@ -176,10 +178,10 @@ component HeaderContent(fold) {
         let field = lowered(f.search, shift)
         let inner = p.oneRow ? floor((field[3] - 30) / 2) : 0
         let lock = !p.oneRow || p.searching ? 0 : (p.proxy ? 30 : 0) + (p.apps ? 30 : 0)
-        let reserve = p.oneRow && stories.shown && !p.searching ? min(76, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
+        let reserve = p.oneRow && stories.shown && !p.searching ? min(closedStoriesWidth(3) + 10, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
         let locks = p.oneRow && !p.searching && facts.passcode == true
         let fieldEnd = field[0] + field[2] - lock
-        let stripStart = p.oneRow ? fieldEnd - 66 + max(0, 3 - stories.count) * 12 : heading.strip
+        let stripStart = p.oneRow ? fieldEnd - closedStoriesWidth(stories.count) : heading.strip
         if p.rail || p.topicBar {
             Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
         }
