@@ -184,6 +184,17 @@ fn hidden_and_tracked_deleted_text_is_not_imported() {
 }
 
 #[test]
+fn an_rtf_footnote_continuation_notice_is_not_body_text() {
+    for (body, text) in [
+        (r"{\ftncn\pard Continued on next page\par}Chapter 1", "Chapter 1"),
+        (r"{\aftncn Continued\par}Chapter 2", "Chapter 2"),
+    ] {
+        let read = rtf::read(&document(body), true, |_| false).map(|read| read.text);
+        assert_eq!(read.as_deref(), Some(text), "{body}");
+    }
+}
+
+#[test]
 fn rich_text_matches_swift() {
     let (wide, shared): (Vec<_>, Vec<_>) =
         cases().into_iter().partition(|(_, d)| d.windows(9).any(|p| p == br"\ansicpg9"));
