@@ -444,7 +444,7 @@ x_i^2
 added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hline cancel bcancel xcancel phantom hphantom vphantom
     hspace mspace hskip mskip kern mkern tag label nonumber notag mathscr varGamma varDelta varTheta varLambda varXi varPi
     varSigma varUpsilon varPhi varPsi varOmega lbrack rbrack lparen rparen oiint oiiint intop iddots adots ldotp
-    blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
+    matrix pmatrix blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
     lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
     doublecup""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases)\})")
 
@@ -674,10 +674,19 @@ def build_swift(out, revision):
                             " ?? MTMathAtomFactory.atom(forCharacter: char)"
                             " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forVisible: char))"
                             " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forMarked: char))")
+            text = replaced(text, "            let char = self.getNextCharacter()\n            \n            if oneCharOnly {",
+                            r'''            let char = self.getNextCharacter()
+            if char == "%", !spacesAllowed, string[..<string.index(before: currentCharIndex)].last.map({ "0123456789".contains($0) }) != true {
+                while hasCharacters, !["\n", "\r", "\r\n"].contains(string[currentCharIndex]) { _ = getNextCharacter() }
+                continue
+            }
+
+            if oneCharOnly {''')
             text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
                             'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
                             '            if env == "gathered" { table.cellStyle = .display }')
         if path.endswith("/MTTypesetter.swift"):
+            text = "#if canImport(CoreGraphics)\nimport CoreGraphics\n#endif\nimport Foundation\n" + text
             text = replaced(text, "func constructGlyph(_ glyph: UInt16, withHeight requestedHeight: CGFloat)",
                             "func constructGlyph(_ glyph: UInt16, withHeight requestedHeight: CGFloat, horizontal: Bool = false)")
             text = replaced(text, "let target = min(requestedHeight, font.fontSize * Self.maximumConstructedGlyphHeightInEms)",

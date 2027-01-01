@@ -40,15 +40,9 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: EngineP
         guard let data = cachedData as? CachedChannelData, let peer = peer?._asPeer(), peer.isSupergroup || peer.isGigagroup, !peer.isMonoForum else { return false }
         return !data.isNotAccessible
     } : absent(.members)
-    let commonGroups: Signal<PeerMediaTabAvailability, NoError>
-    if plan.needsCommonGroups {
-        commonGroups = combineLatest(peerView, visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { view, visibleCount in
-            let data = view.1 as? CachedUserData
-            return (.commonGroups, data.map { (visibleCount ?? $0.commonGroupCount) > 0 } ?? false, true)
-        }
-    } else {
-        commonGroups = absent(.commonGroups)
-    }
+    let commonGroups = plan.needsCommonGroups ? watch(.commonGroups, combineLatest(peerView, visibleCommonGroupsCount(context: context, peerId: peerId))) { view, visibleCount in
+        (view.1 as? CachedUserData).map { (visibleCount ?? $0.commonGroupCount) > 0 } ?? false
+    } : absent(.commonGroups)
 
     let stories = plan.needsStories ? watchStories(.stories, storyListContext()) : absent(.stories)
     let archive = archiveStoryListContext.map { watchStories(.archiveStories, $0) } ?? absent(.archiveStories)

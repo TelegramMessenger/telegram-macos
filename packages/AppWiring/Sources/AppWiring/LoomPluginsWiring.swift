@@ -54,7 +54,6 @@ public enum TelegramLoomPlugins {
     private static var loadCompletions: [(TelegramLoomPluginAccount?) -> Void] = []
     private static var surfacesPending = false
     private static var surfaceWaiters: [() -> Void] = []
-    private static let arrowKeys: [KeyboardKey] = [.UpArrow, .DownArrow, .LeftArrow, .RightArrow]
 
     public static func activate(_ context: (any AppAccountContext)?, passcode: Signal<Bool, NoError>, host: TelegramLoomPluginHost) {
         resetService()
@@ -138,7 +137,8 @@ public enum TelegramLoomPlugins {
 
     public static func openSettings(_ context: any AccountContextProtocol) {
         guard LoomPlatform.supportsUntrustedContent else {
-            showUnsupportedSettings(context)
+            if let screen = LoomScreens.controller("plugin.settings", context: context,
+                      state: ["available": false, "requiresNewerOS": true]) as? LoomScreenController { context.bindings.rootNavigation().push(screen) }
             return
         }
         load(for: context) { $0?.showSettings() }
@@ -156,12 +156,6 @@ public enum TelegramLoomPlugins {
 
     private static func storage(for context: any AppAccountContext) -> URL {
         URL(fileURLWithPath: context.account.basePath, isDirectory: true).appendingPathComponent("loom-plugins", isDirectory: true)
-    }
-
-    private static func showUnsupportedSettings(_ context: any AccountContextProtocol) {
-        guard let screen = LoomScreens.controller("plugin.settings", context: context,
-                  state: ["available": false, "requiresNewerOS": true]) as? LoomScreenController else { return }
-        context.bindings.rootNavigation().push(screen)
     }
 
     public static func load(for account: any AccountContextProtocol, completion: @escaping (TelegramLoomPluginAccount?) -> Void) {
@@ -260,7 +254,7 @@ public enum TelegramLoomPlugins {
     public static func setCurrentScreen(_ context: any AccountContextProtocol, peer: EnginePeer.Id?, screen: String, view: PlatformHost? = nil) {
         guard let service = existing(context) else { return }
         service.runtime.setCurrentScreen(peer.map(pluginPeer), screen: screen)
-        service.showContextOverlay(screen: screen, peer: peer.map(pluginPeer), view: view)
+        service.interface.overlays.showContext(screen == "chat" ? .chat : (screen == "profile" ? .profile : nil), peer: peer.map(pluginPeer), in: view)
     }
 
     public static func setChatListOverlay(_ context: any AccountContextProtocol, view: PlatformHost) {
@@ -276,18 +270,6 @@ public enum TelegramLoomPlugins {
         guard let runtime = existing(context)?.runtime, let item = runtime.emptyChat,
               let digest = runtime.registry.record(item.pluginID)?.digest else { return nil }
         return (item, item.pluginID + ":" + item.entryID + ":" + digest + ":" + appCurrentLanguage.primaryLanguage.languageCode)
-    }
-
-    public static func routeArrows(_ owner: AnyObject, window: HandlerWindow?, route: @escaping (PlatformInputEvent) -> Bool) {
-        for key in arrowKeys { window?.set(key, nil, with: owner, priority: .high) { route($0) ? .invoked : .rejected } }
-    }
-
-    public static func stopRoutingArrows(_ owner: AnyObject, window: HandlerWindow?) {
-        for key in arrowKeys { window?.remove(key, of: owner) }
-    }
-
-    public static func keepsPluginPage(_ navigation: LoomNavigationHost) -> Bool {
-        PluginMount.binding(navigation.controller)?.page?.keepsInNavigation == true
     }
 
     public static func pluginChatKind(_ peer: EngineRawPeer?) -> LoomPluginChatKind? {
@@ -401,7 +383,7 @@ public enum TelegramLoomPlugins {
                   let parsed = TelegramReadPeerID(peer.id) else { return false }
             let peerId = peerID(parsed)
             let navigation = context.bindings.rootNavigation()
-            let above = keepsPluginPage(navigation)
+            let above = PluginMount.binding(navigation.controller)?.page?.keepsInNavigation == true
             if let message, let parsedMsg = TelegramReadMessageID(message.id) {
                 let messageId = EngineMessage.Id(peerId: peerId, namespace: parsedMsg.namespace, id: parsedMsg.id)
                 context.focusChatMessage(messageId, in: navigation, additional: above)
@@ -464,11 +446,6 @@ public enum TelegramLoomPlugins {
 }
 
 private extension TelegramLoomPluginAccount {
-    func showContextOverlay(screen: String, peer: LoomPluginPeer?, view: PlatformHost?) {
-        let target: LoomPluginOverlayTarget? = screen == "chat" ? .chat : (screen == "profile" ? .profile : nil)
-        interface.overlays.showContext(target, peer: peer, in: view)
-    }
-
     func toggleSidePanel(_ peer: LoomPluginPeer, anchor: PlatformHost) {
         let context = LoomPluginContext.sidePanel(peer)
         let contributions = runtime.contributions(context)
@@ -515,6 +492,7 @@ public final class PluginMount: LoomScreenLibrary {
     private var session: LoomPluginSession?
     private var widgetView: LoomView?
     private let appearance = MetaDisposable()
+    private static let arrowKeys: [KeyboardKey] = [.UpArrow, .DownArrow, .LeftArrow, .RightArrow]
     public private(set) var page: LoomPluginPage?
     public var onEnded: (() -> Void)?
 
@@ -608,8 +586,8 @@ public final class PluginMount: LoomScreenLibrary {
     private func perform(_ event: String) {
         guard let screen else { return }
         switch event {
-        case "route": TelegramLoomPlugins.routeArrows(screen, window: screen.window) { [weak self] in self?.page?.routeArrow($0) ?? false }
-        case "stopRouting": TelegramLoomPlugins.stopRoutingArrows(screen, window: screen.window)
+        case "route": for key in Self.arrowKeys { screen.window?.set(key, nil, with: screen, priority: .high) { [weak self] in self?.page?.routeArrow($0) == true ? .invoked : .rejected } }
+        case "stopRouting": for key in Self.arrowKeys { screen.window?.remove(key, of: screen) }
         case "close": release()
         case "checkStack": if screen.navigationController?.stack.firstIndex(of: screen) == nil { release() }
         case "removed": if screen.view.window == nil { release() }

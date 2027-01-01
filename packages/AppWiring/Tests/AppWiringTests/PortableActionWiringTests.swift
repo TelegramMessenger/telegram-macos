@@ -4,7 +4,6 @@ import ChatListUI
 import ColorPalette
 import Foundation
 import InputDataUI
-import InviteLinksUI
 import PeerInfoUI
 import PlatformServices
 import StarsUI

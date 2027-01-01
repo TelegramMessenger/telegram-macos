@@ -447,7 +447,7 @@
     },
     "MenuRowFrame": {
       "family": "menu", "version": 1, "protected": false,
-      "summary": "The optional plain record supplies animation, image, column, submenu, arrowSpace, shortcut, destructive, ink and iconInk for simple entries. An optional folderMark carries a sidebar icon name and optional numeric tag color. Rich entries use the original content. The pressable frame of a menu item around the caller's icon, title and accessories: side padding, row height (open height when wrap is positive), the selected fill, hover and press feedback and the corner shape. Taps emit menuPick(pick) when pick is not negative; the item reads as a menu item titled title with the accessibility value value.",
+      "summary": "The optional plain record supplies animation, template (the animation is a still template image), image, column, submenu, arrowSpace, shortcut, destructive, ink and iconInk for simple entries. An optional folderMark carries a sidebar icon name and optional numeric tag color. Rich entries use the original content. The pressable frame of a menu item around the caller's icon, title and accessories: side padding, row height (open height when wrap is positive), the selected fill, hover and press feedback and the corner shape. Taps emit menuPick(pick) when pick is not negative; the item reads as a menu item titled title with the accessibility value value.",
       "parameters": ["title", "pick = -1", "enabled = true", "selected = false", "height = 26", "wrap = 0", "value = \"\"", "plain = nil"],
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
@@ -9575,12 +9575,12 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spark: true, ink: \"#3388ee\", size: 12"
     },
-    "QrStudioRevealMask": {
+    "QrStudioBackdropWave": {
       "family": "containers", "version": 1, "protected": false,
-      "summary": "The feathered alpha mask for the QR Studio backdrop reveal: a square of side points with an opaque white disc through radius 0.72 and a linear fade to a transparent edge.",
-      "parameters": ["side"],
+      "summary": "The wave that uncovers a new QR Studio backdrop from the card outwards: a feathered growing mask over the content and the soft light ring at its edge. The caller supplies the backdrop as content and the measured plan.",
+      "parameters": ["plan"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "side: 128"
+      "sample": "plan: [\"duration\": 0.9, \"start\": [0.5, 0.5], \"edgeEnd\": [1.2, 1.2], \"ringEnd\": [1.1, 1.1], \"edge\": [[0, 0, 0.1], [0, 0.8, 1]], \"ring\": [[0, 0.05, 0.1], [0.9, 0.95, 1]], \"glow\": [0, 0]]"
     },
     "QrStudioGiftGradient": {
       "family": "containers", "version": 1, "protected": false,
@@ -9616,6 +9616,20 @@
       "parameters": ["side", "shape", "logo", "ink", "fade = nil", "sweep = nil"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "side: 200, shape: [\"M0 0H252V252H0Z\"], logo: 50, ink: \"#050506\""
+    },
+    "QrStudioPillBurn": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The light layer of the fee button of the QR editor that pours in and burns down with its code, and the sparks at its edge. The caller supplies the ink of the layer as content; since is a media time. still is the age of the layer in seconds when motion is reduced: it burns down without sparks.",
+      "parameters": ["width", "since", "pour", "lifetime", "still = 0"],
+      "events": {}, "ids": [], "roles": ["none"], "sizes": {},
+      "sample": "width: 158, since: 1, pour: 0, lifetime: 60"
+    },
+    "QrStudioPillShatter": {
+      "family": "containers", "version": 1, "protected": false,
+      "summary": "The sparks left when the light layer of the fee button of the QR editor is taken away before its code expires. front is the width that was still lit.",
+      "parameters": ["width", "front", "since"],
+      "events": {}, "ids": [], "roles": ["none"], "sizes": {},
+      "sample": "width: 158, front: 80, since: 1"
     },
     "QrStudioCardInk": {
       "family": "containers", "version": 1, "protected": false,

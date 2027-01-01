@@ -1,20 +1,12 @@
 import Foundation
 import LoomApp
 
-public final class PeerInfoUpdatingPhotoState : Equatable {
-    public let progress: Float
-    public let cancel: () -> Void
-    public let image: LoomPixelImage?
-    public init(progress: Float, image: LoomPixelImage? = nil, cancel: @escaping () -> Void) {
-        self.progress = progress
-        self.cancel = cancel
-        self.image = image
-    }
-    public func withUpdatedProgress(_ progress: Float) -> PeerInfoUpdatingPhotoState {
-        return PeerInfoUpdatingPhotoState(progress: progress, image: self.image, cancel: self.cancel)
-    }
+struct PeerInfoUpdatingPhotoState: Equatable {
+    var progress: Float
+    var image: LoomPixelImage?
+    let cancel: () -> Void
 
-    public static func == (lhs: PeerInfoUpdatingPhotoState, rhs: PeerInfoUpdatingPhotoState) -> Bool {
+    static func == (lhs: PeerInfoUpdatingPhotoState, rhs: PeerInfoUpdatingPhotoState) -> Bool {
         return lhs.progress == rhs.progress && lhs.image == rhs.image
     }
 }

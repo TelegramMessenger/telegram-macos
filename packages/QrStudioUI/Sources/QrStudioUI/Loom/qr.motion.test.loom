@@ -22,14 +22,3 @@ test "the label uses the short fade" {
     handle("fade", args: [false])
     expect(state("result").duration == 0.12)
 }
-
-test "the background wave covers the far corner and its feather, the ring goes dark" {
-    handle("reveal", args: [[100, 100], [400, 500], 12])
-    expect(count(state("result").mask.gradientStops) == 31)
-    expect(state("result").mask.params.endX[30] == 1.675)
-    expect(state("result").mask.params.endY[30] == 1.34)
-    expect(state("result").mask.duration == 0.9)
-    expect(state("result").ring.since == 12)
-    expect(abs(state("result").ring.opacity[30]) < 0.00001)
-    expect(abs(state("result").disc.side - 570 * 2 / 0.72) < 0.00001)
-}

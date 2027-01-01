@@ -13,7 +13,6 @@
     "data": {
       "screenHeight": 740,
       "panelIsDark": false,
-      "scale": 2,
       "palettes": [
         {
           "id": 1,
@@ -103,7 +102,6 @@
         "data": {
           "screenHeight": 740,
           "panelIsDark": false,
-          "scale": 2,
           "palettes": [
             {
               "id": 1,
@@ -199,7 +197,6 @@
         "data": {
           "screenHeight": 740,
           "panelIsDark": true,
-          "scale": 2,
           "palettes": [
             {
               "id": 1,
@@ -270,7 +267,6 @@
         "data": {
           "screenHeight": 740,
           "panelIsDark": false,
-          "scale": 2,
           "palettes": [
             {
               "id": 1,

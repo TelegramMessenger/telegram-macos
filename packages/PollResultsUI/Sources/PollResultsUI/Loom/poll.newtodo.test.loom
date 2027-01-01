@@ -595,3 +595,14 @@ test "a long task shows how many characters are left" {
     handle("input", args: ["task.1", "task task task task task task task task task task task task task task task task task task task task task task task task task task task task task task ", []])
     expect(element("task.1.counter").exists)
 }
+
+test "premium gives the title and each task an emoji button that opens the picker at itself" {
+    scenario("multi")
+    set(premium: false)
+    expect(!element("title.emoji").exists && !element("task.1.emoji").exists)
+    set(premium: true)
+    tap("title.emoji")
+    expectCall("ui.insertEmoji", args: ["title", "title.emoji", true], count: 1)
+    tap("task.1.emoji")
+    expectCall("ui.insertEmoji", args: ["task.1", "task.1.emoji", true], count: 1)
+}

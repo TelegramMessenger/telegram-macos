@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use super::{
     after_cr,
-    css::Css,
+    css::{Css, Display},
     element::{Element, HIDDEN, IN_HEAD, Look, Name, kind},
     is_name_byte, is_space,
     list::Marker,
@@ -32,6 +32,7 @@ pub(super) struct Tag<'a> {
     pub look: Look,
     pub target: Target,
     pub is_hidden: bool,
+    pub display: Display,
     pub alt: Option<&'a [u8]>,
     pub column_span: Option<u16>,
     pub row_span: Option<u16>,
@@ -48,6 +49,7 @@ impl Tag<'_> {
         look: Look::NONE,
         target: Target::Unchanged,
         is_hidden: false,
+        display: Display::Inline,
         alt: None,
         column_span: None,
         row_span: None,
@@ -159,7 +161,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         }
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
-        tag.is_hidden = displayed.or(hidden).unwrap_or(false);
+        tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).unwrap_or(false);
+        tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
         Some(cursor + 1)
     }

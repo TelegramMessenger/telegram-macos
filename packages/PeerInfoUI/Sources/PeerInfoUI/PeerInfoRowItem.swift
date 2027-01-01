@@ -156,11 +156,8 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     }
 
     override var height: CGFloat {
-        documentHeight > 0 ? documentHeight : height(usingTitleHeight: viewType == .legacy || name.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title)))
-    }
-
-    func height(usingTitleHeight titleHeight: CGFloat) -> CGFloat {
-        let insets = viewType.innerInset
+        guard documentHeight <= 0 else { return documentHeight }
+        let insets = viewType.innerInset, titleHeight = viewType == .legacy || name.isEmpty ? 0 : TextSystem.singleLineHeight(for: .normal(.title))
         return PeerInfoRowMetrics.actionRowHeight(baseHeight: super.height, isLegacy: viewType == .legacy, verticalInsets: insets.top + insets.bottom, titleHeight: titleHeight)
     }
 

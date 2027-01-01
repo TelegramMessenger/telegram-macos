@@ -222,7 +222,6 @@ loom_bridge::border! {
 }
 
 loom_bridge::border! {
-    fill telegram_particles_qr_pill = telegram_particles::qr_pill::wire;
     fill telegram_particles_burst_advance = burst_advance;
     fill telegram_particles_burst_read = burst_read;
     fill telegram_particles_confirm_advance = confirm_advance;

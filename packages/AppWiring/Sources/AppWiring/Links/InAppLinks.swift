@@ -1,4 +1,5 @@
 import ChatCore; import LoomUI; import ChatUI
+import PeerInfoUI
 import PlatformServices
 import Foundation; import Localization
 import TelegramCore
@@ -13,7 +14,6 @@ import AppAnalytics
 import LockdownMode
 import FeatureNavigation
 import InputDataUI
-import InviteLinksUI
 import LoomCore
 import FeatureScreensUI
 import ChatModeTypes

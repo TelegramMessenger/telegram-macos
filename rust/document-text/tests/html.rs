@@ -453,3 +453,43 @@ fn every_named_entity_is_read_in_text_and_links() {
     let link = html::read(b"<a href='https://e.org/&lowbar;?a&vert=1'>x</a>", false, |_| true).unwrap();
     assert_eq!(link.links, b"https://e.org/_?a&vert=1");
 }
+
+#[test]
+fn neighbours_that_css_puts_on_separate_lines_do_not_join_into_one_word() {
+    for (input, text) in [
+        ("<a style=\"display: block\"><b>Title</b><span style=\"display: block\">Author</span></a>", "Title\nAuthor\n"),
+        ("<div style=\"display: flex\"><span>1 hour ago</span><a>Reply</a>Share</div>", "1 hour ago\nReply\nShare\n"),
+        (
+            "<div style=\"display: grid\"><span style=\"display: contents\"><b>Code</b><b>Issues</b></span><i>5</i></div>",
+            "Code\nIssues\n5\n",
+        ),
+        ("<p>See <a style=\"display: inline-flex\"><span>one</span></a>", "See\none\n"),
+        (
+            "<pre><span style=\"display: block\">if a:</span><span style=\"display: block\">  b()</span></pre>",
+            "if a:\n  b()\n",
+        ),
+    ] {
+        let html = html::read(input.as_bytes(), true, |_| true).unwrap();
+        assert_eq!(String::from_utf8(html.text).unwrap(), text, "{input}");
+    }
+}
+
+#[test]
+fn inline_and_hidden_neighbours_stay_on_their_line() {
+    for (input, text) in [
+        (
+            "<p>one <span style=\"display: inline-block\">two</span> <a style=\"display: inline\">three</a>",
+            "one two three",
+        ),
+        ("<div style=\"display: flex\"><span>see <b>this</b> page</span></div>", "see this page\n"),
+        ("<div style=\"display: flex\"><b>A</b><b style=\"display: none\">B</b><b hidden>C</b></div>", "A\n"),
+        ("a<span style=\"display: contents\">b</span>c", "abc"),
+        (
+            "<p>x = <span style=\"display: inline-table\"><span style=\"display: block\">1</span><span>/2</span></span> here",
+            "x = 1/2 here",
+        ),
+    ] {
+        let html = html::read(input.as_bytes(), true, |_| true).unwrap();
+        assert_eq!(String::from_utf8(html.text).unwrap(), text, "{input}");
+    }
+}

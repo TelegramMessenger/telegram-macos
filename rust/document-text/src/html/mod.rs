@@ -5,7 +5,7 @@ mod output;
 mod tags;
 mod tree;
 
-use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, PART, SPECIAL, VOID};
+use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, LINE, PART, SPECIAL, VOID};
 use output::Output;
 use tags::{Found, Tags, decoded};
 use tree::Tree;
@@ -135,7 +135,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
     }
 
     fn tag(&mut self, found: Found<'a>, start: usize) -> Result<usize, Refused> {
-        let Found { tag, is_closing, end } = found;
+        let Found { mut tag, is_closing, end } = found;
         let tree = &mut self.tree;
         let element = tag.name.element;
         self.count += 1;
@@ -185,7 +185,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if !tag.has(SPECIAL) || matches!(element, Element::Button | Element::Select) {
             tree.reopen()?;
         }
-        if tag.has(BREAKING) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
+        tag.traits |= tree.display_traits(&tag);
+        if tag.has(BREAKING | LINE) && !tag.is_hidden && !tree.style.has(style::HIDDEN) {
             if matches!(element, Element::Ol | Element::Ul) {
                 tree.flush_marker()?;
             }

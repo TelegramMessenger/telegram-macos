@@ -53,15 +53,9 @@ final class PeerInfoProfileMusic {
     }
 
     func facts(_ file: TelegramMediaFile) -> Value {
-        var title: String?
-        var performer: String?
-        for attribute in (track?.file ?? file).attributes {
-            if case let .Audio(_, _, audioTitle, audioPerformer, _) = attribute {
-                title = audioTitle
-                performer = audioPerformer
-                break
-            }
+        for case let .Audio(_, _, title, performer, _) in (track?.file ?? file).attributes {
+            return ["title": .optionalString(title), "performer": .optionalString(performer), "playing": .bool(track?.playing == true)]
         }
-        return .record(["title": title.map(Value.string) ?? .null, "performer": performer.map(Value.string) ?? .null, "playing": .bool(track?.playing == true)])
+        return ["title": .null, "performer": .null, "playing": .bool(track?.playing == true)]
     }
 }

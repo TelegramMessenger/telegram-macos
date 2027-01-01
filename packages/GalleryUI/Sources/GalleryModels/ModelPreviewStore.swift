@@ -87,7 +87,7 @@ public final class ModelPreviewStore {
 
     @discardableResult
     public func loadModel(_ source: ModelPreviewSource, completion: @escaping (ModelPreviewModel?) -> Void) -> Progress {
-        let task = Progress()
+        let task = Progress(totalUnitCount: 1)
         request(source, task: task) { model, _ in
             if !task.isCancelled {
                 completion(model)
@@ -239,7 +239,7 @@ public final class ModelPreviewStore {
 
     @discardableResult
     func renderPreview(_ source: ModelPreviewSource, size: CGSize, scale: CGFloat, isDark: Bool, completion: @escaping (ModelPreviewModel?, PlatformModelSnapshot?, Bool) -> Void) -> Progress {
-        let task = Progress()
+        let task = Progress(totalUnitCount: 1)
         request(source, task: task) { [weak self] model, isFinal in
             guard let self = self, !task.isCancelled else {
                 return

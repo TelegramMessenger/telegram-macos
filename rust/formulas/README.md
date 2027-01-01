@@ -20,6 +20,7 @@ These were refused before, so a formula with one of them was shown as its source
 
 - `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
 - `\middle` between `\left` and `\right`, as tall as both.
+- Plain TeX `\matrix{..}` and `\pmatrix{..}` with `&` between columns and `\cr` or `\\` between rows. An empty row after the last `\cr` is not drawn.
 - `\hline` at the start of a row of an environment and after its last row.
 - `dcases`, `rcases` and `drcases`.
 - `gathered` centers successive equations in one column. Rows use display style even inside an inline formula and get the same extra spacing as `gather`. `compare.py` gives the old Swift reference the same rule.
@@ -70,6 +71,10 @@ Swift left out a character outside ASCII that no rule names, so `x⁻¹` was dra
 ## Letters with a combining mark
 
 A Latin or Greek letter with one combining mark that has no composed form in the Swift table is drawn with the accent of the matching command, so `x` with U+0304 is `\bar{x}`. Swift dropped the letter and the mark. This is an intended difference, and `compare.py` applies the same rule. This changes 74 of the 42,595 entries in `tests/layout.hashes` and 74 of the 30,753 entries in `tests/reading.hashes`.
+
+## Comments
+
+Swift dropped `%` and drew the rest of the line, so `x = 1 % note` showed the letters of the note. As in TeX, the crate skips a `%` and the rest of its line. Two cases differ from TeX, so that users do not lose text: a `%` directly after a digit, as in `50% of x`, and a `%` in `\text` are read as before. `compare.py` makes the same change in the old Swift. This changes 42 of the 42,595 entries in `tests/layout.hashes` and 51 of the 30,753 entries in `tests/reading.hashes`, all with a `%`.
 
 ## Tests
 

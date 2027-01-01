@@ -1194,8 +1194,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertNil(LoomCardCommand.decode("app.panCard", [.double(.nan), 2, true]))
         XCTAssertNil(LoomCardCommand.decode("app.exportCard", ["send"]))
         XCTAssertNotNil(LoomCardCommand.decode("app.exportCard", ["share"]))
-        XCTAssertNotNil(LoomCardCommand.decode("app.setCardLink", ["https://t.me/contact/example", 25, 60, true]))
-        XCTAssertNil(LoomCardCommand.decode("app.setCardLink", ["url", -1, 60, true]))
+        XCTAssertNotNil(LoomCardCommand.decode("app.setCardLink", ["https://t.me/contact/example"]))
+        XCTAssertNil(LoomCardCommand.decode("app.setCardLink", ["url", -1]))
 
         XCTAssertNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", false]]))
         XCTAssertNotNil(LoomAttachmentCommand.decode("app.addDroppedFiles", [["a", "b"]]))

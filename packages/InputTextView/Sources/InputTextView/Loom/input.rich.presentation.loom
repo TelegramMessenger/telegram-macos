@@ -7,7 +7,6 @@ func fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
     let measured = !growing && (measurement == "available" || (measurement != nil && measurement > 0))
     let reacts = !!options.reactions
     let fullFormats = !!options.fullTransforms
-    let emojiPicker = !growing && !!options.emoji
     return [
         "growing": growing, "measurement": measured ? measurement : nil,
         "minimum": growing ? 34 : measured ? (minimum ?? 20) : 20,
@@ -25,26 +24,20 @@ func fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
         "simpleTransforms": !growing && !fullFormats,
         "transforms": !contains(options, "transforms") || !!options.transforms,
         "selectOnShake": !contains(options, "selectOnShake") || !!options.selectOnShake,
-        "emojiPicker": emojiPicker,
         "topInset": growing || measured ? 0 : 5,
-        "trailingInset": growing || measured || reacts ? 0 : emojiPicker ? 28 : 4,
+        "trailingInset": growing || measured || reacts ? 0 : 4,
         "reactionBleed": reacts ? 14 : 0, "reactionFont": 18
     ]
 }
 
-func fieldGeometry(width, emojiWidth, trailing, bleed, inset) {
-    return [
-        "editorWidth": max(0, width - trailing) + bleed,
-        "emojiX": width - emojiWidth, "emojiY": inset - 3
-    ]
-}
+func fieldGeometry(width, trailing, bleed) = ["editorWidth": max(0, width - trailing) + bleed]
 
 on configure(options, measurement, minimum, maximum, placeholderLines) {
     field = fieldPresentation(options, measurement, minimum, maximum, placeholderLines)
 }
 
-on layout(width, emojiWidth, trailing, bleed, inset) {
-    geometry = fieldGeometry(width, emojiWidth, trailing, bleed, inset)
+on layout(width, trailing, bleed) {
+    geometry = fieldGeometry(width, trailing, bleed)
 }
 
 on dim(builtin, level) {

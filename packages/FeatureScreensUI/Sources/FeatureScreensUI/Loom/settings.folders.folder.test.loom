@@ -357,3 +357,8 @@ test "Create of a folder that gets no answer gives the button back after 30 seco
     advance(15000)
     expectCall("ui.done", count: 0)
 }
+
+test "the name's emoji button opens the picker at itself" {
+    tap("name.emoji")
+    expectCall("ui.insertEmoji", args: ["name", "name.emoji", true], count: 1)
+}

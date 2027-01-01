@@ -22,7 +22,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     private static func field(_ style: any LoomInputAttributes, options: LoomRecord) -> LoomRecord? {
         let width = options["measurementWidth"]
         let measurement: Value = width?.asString == "available" ? .string("available") : width?.asFiniteDouble.map(Value.double) ?? .null
-        let keys = ["plainGrowing", "reactions", "fullTransforms", "emoji", "appearance", "play", "digits",
+        let keys = ["plainGrowing", "reactions", "fullTransforms", "appearance", "play", "digits",
                     "transforms", "selectOnShake"]
         let presentationOptions = LoomRecord(pairs: keys.compactMap { key in options[key].map { (key, $0) } })
         return presentation("configure", [
@@ -33,8 +33,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
 
     private let textView: InputEditingSession
     private lazy var loomSurface: LoomView = {
-        let images = LoomClosureImageSource(prefix: "rich-input-emoji:") { [weak self] _ in self?.surfaceEmoji?.image }
-        guard let surface = textView.makeLoomSurface(images: images, masksToBounds: false) else {
+        guard let surface = textView.makeLoomSurface(masksToBounds: false) else {
             preconditionFailure("Rich input Loom surface is missing")
         }
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
@@ -42,11 +41,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         surface.onHostPrimaryPointer = { [weak self] event, point in
             guard event.eventKind == .primaryDown, let self else { return false }
             let frame = textView.scrollView.frame
-            return point.y >= frame.maxY && (surfaceEmoji == nil || point.x < frame.maxX) && textView.focus()
-        }
-        surface.onEmit = { [weak self, weak surface] name, arguments in
-            guard name == "rich-input-emoji", let surface else { return }
-            self?.showEmojiPicker(in: surface, delay: arguments.first?.asFiniteDouble ?? 0)
+            return point.y >= frame.maxY && textView.focus()
         }
         return surface
     }()
@@ -66,14 +61,11 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         var caret: LoomColor?
         var link: LoomColor?
         var selection: LoomColor?
-        var emoji: LoomColor?
     }
 
     private var paletteKey: Palette?
     private var applying = false
     private var fitsPlaceholder = false
-    private var surfaceEmoji: (image: LoomPixelImage, size: CGSize)?
-    private var surfaceEmojiRevision = 0
     private var fieldId = ""
     private var reactions = false
     private var level: Int?
@@ -235,31 +227,16 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         guard let geometry = layoutGeometry(), let editorWidth = geometry["editorWidth"]?.asDouble else { return }
         let width = CGFloat(editorWidth)
         let (size, height) = textSize(width)
-        placeEditor(size: size, textHeight: height, geometry: geometry)
+        placeEditor(size: size, textHeight: height)
         updateDimming()
     }
 
-    private func placeEditor(size: CGSize, textHeight: CGFloat, curve: LoomCurve? = nil, geometry: LoomRecord? = nil) {
+    private func placeEditor(size: CGSize, textHeight: CGFloat, curve: LoomCurve? = nil) {
         let surface = loomSurface
-        let asset: Value = surfaceEmoji.map { emoji in
-            .record([
-                "image": .string("rich-input-emoji:\(surfaceEmojiRevision)"),
-                "width": .double(Double(emoji.size.width)),
-                "height": .double(Double(emoji.size.height)),
-                "label": .string(L.voiceOver.commonEmoji),
-            ])
-        } ?? .null
         let editor = textView.scrollView
         let previousFrame = editor.frame
         surface.performPresentationUpdate {
             surface.set("editorSize", [.double(Double(size.width)), .double(Double(size.height))])
-            if surface.value(of: "emoji") != asset {
-                surface.dispatch("configureEmoji", [asset])
-            }
-            if surfaceEmoji != nil, let x = geometry?["emojiX"], let y = geometry?["emojiY"] {
-                surface.set("emojiOrigin", [x, y])
-            }
-            surface.usesAppKitAccessibility = surfaceEmoji == nil
             surface.updateNow()
         }
         let placedFrame = editor.frame
@@ -303,26 +280,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             all.append(contentsOf: opacities.map { $0.asFiniteFloat ?? 1 })
         }
         textView.view.setEmojiOpacities(all)
-    }
-
-    private func updateEmoji(_ enabled: Bool, paletteChanged: Bool, tint: PlatformColor) {
-        guard enabled else { return surfaceEmoji = nil }
-        if surfaceEmoji == nil || paletteChanged {
-            let image = themeImage(.iconCustomEmojiSmall).precomposed(tint.cgColor)
-            surfaceEmoji = (image, image.backingSize)
-            surfaceEmojiRevision += 1
-        }
-    }
-
-    private func showEmojiPicker(in surface: LoomView, delay: Double) {
-        guard textView.interactions.canMutateContent, let context = textView.context,
-              let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true, "glassSurface": true]) as? LoomScreenController else { return }
-        picker.onResult = { [weak self, weak picker] result in
-            if case let .record(record) = result, let file = picker?.stickerFiles.file(record["file"]?.text ?? "") {
-                self?.insert(.animated(file, text: file.customEmojiText ?? file.stickerText ?? clown))
-            } else if let text = result.asString { self?.insert(Updated_ChatTextInputState(string: text)) }
-        }
-        LoomPopovers.show(picker, in: surface, element: "rich-input-emoji", hoverDelay: delay)
     }
 
     public func insert(_ string: Updated_ChatTextInputState, at location: Int? = nil) {
@@ -435,8 +392,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             surface: fieldColor("surface") ?? loomTheme.colorOrNil(.token("fieldSurface")),
             caret: fieldColor("caret") ?? loomTheme.colorOrNil(style.caretColor) ?? loomTheme.colorOrNil(.token("fieldCaret")),
             link: fieldColor("linkTint") ?? loomTheme.colorOrNil(.token("fieldLink")),
-            selection: fieldColor("selectionTint"),
-            emoji: fieldColor("emojiTint")
+            selection: fieldColor("selectionTint")
         )
         let paletteChanged = paletteKey != palette
         let baseTheme = isDark ? darkAppearance.inputTheme : theme.inputTheme
@@ -469,8 +425,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             placeholder = nil
         }
         textView.placeholderMaxLines = Int32(clamping: field["placeholderLines"]?.asInt ?? 1)
-        let emojiTint = palette.emoji.map { PlatformColor($0) } ?? theme.colors.grayIcon
-        updateEmoji(field["emojiPicker"]?.isTruthy == true, paletteChanged: paletteChanged, tint: emojiTint)
         if placeholder != style.placeholder || spokenName != style.accessibilityLabel {
             placeholder = style.placeholder
             spokenName = style.accessibilityLabel
@@ -518,7 +472,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private func layoutGeometry() -> LoomRecord? {
-        let arguments = [view.bounds.width, surfaceEmoji?.size.width ?? 0, trailingInset, reactionBleed, topInset].map { Value.double(Double($0)) }
+        let arguments = [view.bounds.width, trailingInset, reactionBleed].map { Value.double(Double($0)) }
         if let lastGeometry, lastGeometry.arguments == arguments { return lastGeometry.output }
         guard let geometry = Self.presentation("layout", arguments, result: "geometry") else { return nil }
         lastGeometry = (arguments, geometry)

@@ -530,10 +530,10 @@ screens:
     sources: ["class:WebAppUI/InstantViewInBrowser"]
   link.invite_preview:
     status: static
-    sources: ["inputdata:InviteLinksUI/JoinLinkPreviewModalController"]
+    sources: ["inputdata:PeerInfoUI/JoinLinkPreviewModalController"]
   link.join_request:
     status: static
-    sources: ["inputdata:InviteLinksUI/RequestJoinChatModalController"]
+    sources: ["inputdata:PeerInfoUI/RequestJoinChatModalController"]
   macos.account_switcher:
     status: live
     sources: ["class:ChatListUI/QuickSwitcherModalController"]
@@ -641,19 +641,19 @@ screens:
     sources: ["inputdata:PeerInfoUI/PreHistorySettingsController"]
   peer_info.invite_links:
     status: live
-    sources: ["inputdata:InviteLinksUI/InviteLinksController"]
+    sources: ["inputdata:PeerInfoUI/InviteLinksController"]
   peer_info.invite_links.editor:
     status: live
-    sources: ["inputdata:InviteLinksUI/ClosureInviteLinkController"]
+    sources: ["inputdata:PeerInfoUI/ClosureInviteLinkController"]
   peer_info.invite_links.link:
     status: live
-    sources: ["inputdata:InviteLinksUI/ExportedInvitationController"]
+    sources: ["inputdata:PeerInfoUI/ExportedInvitationController"]
   peer_info.invite_restricted:
     status: static
-    sources: ["inputdata:InviteLinksUI/InvitePrivacyLimitedController"]
+    sources: ["inputdata:PeerInfoUI/InvitePrivacyLimitedController"]
   peer_info.join_requests:
     status: static
-    sources: ["inputdata:InviteLinksUI/RequestJoinMemberListController"]
+    sources: ["inputdata:PeerInfoUI/RequestJoinMemberListController"]
   peer_info.manage:
     status: live
     sources: ["class:PeerInfoUI/PeerInfoController"]

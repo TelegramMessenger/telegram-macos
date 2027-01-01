@@ -1,8 +1,8 @@
 import AppWiring
 import InputDataUI
-@testable import InviteLinksUI
 import LoomCore
 import LoomTelegramAPI
+@testable import PeerInfoUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

@@ -217,5 +217,8 @@ fn family(command: u8) -> u8 {
 
 fn angle(ux: f32, uy: f32, vx: f32, vy: f32) -> f32 {
     let ratio = (ux * vx + uy * vy) / ((ux * ux + uy * uy).sqrt() * (vx * vx + vy * vy).sqrt());
+    if ratio >= 1.0 {
+        return (ux * vy - uy * vx).atan2(ux * vx + uy * vy);
+    }
     (if ux * vy < uy * vx { -1.0 } else { 1.0 }) * ratio.clamp(-1.0, 1.0).acos()
 }

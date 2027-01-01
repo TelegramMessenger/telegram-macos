@@ -70,7 +70,7 @@ extension AgentIconDelivery: LoomPageBackend {
         return providers.filter { !connected.contains($0.id) }
     }
 
-    private static func failure(_ error: EngineAgentError) -> Value {
+    static func failure(_ error: EngineAgentError) -> Value {
         switch error {
         case .keyInvalid: "invalidKey"
         case .providerUnavailable: "unavailable"

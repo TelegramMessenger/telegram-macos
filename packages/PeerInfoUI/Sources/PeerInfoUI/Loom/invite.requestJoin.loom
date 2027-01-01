@@ -6,7 +6,7 @@ meta returnKey = "primary"
 meta analytics = "link.join_request"
 meta title = name
 meta avatarFont = [20, 30]
-meta host = "InviteLinksUI.InvitePage"
+meta host = "PeerInfoUI.InvitePage"
 requires account
 
 import format

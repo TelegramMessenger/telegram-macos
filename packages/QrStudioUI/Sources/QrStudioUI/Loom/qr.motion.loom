@@ -1,6 +1,5 @@
 state result = nil
 state qrFade = nil
-state qrReveal = nil
 
 on fade(label) {
     result = ["transition": "fade", "duration": qrFade != nil ? qrFade / 1000 : label ? 0.2 : 0.25, "curve": label ? nil : "easeInOut"]
@@ -13,36 +12,6 @@ on frames(n, period, group, groups, epoch, now, paused, first) {
     let index = clamp(floor((cycles - floor(cycles)) * n), 0, n - 1)
     result = ["frame": first && !paused ? 0 : index, "duration": animated && !paused ? period : 0,
               "repeat": true, "since": first ? epoch - offset + ceil(cycles) * period : epoch, "offset": first ? 0 : offset]
-}
-
-func radiusAt(t, center, size, feather) {
-    let dx = max(center[0], size[0] - center[0])
-    let dy = max(center[1], size[1] - center[1])
-    return (sqrt(dx * dx + dy * dy) + feather) * t
-}
-
-func wave(t, center, size, feather, band) {
-    let u = 1 - (1 - t) * (1 - t)
-    let r = max(0.01, radiusAt(u, center, size, feather))
-    let peak = max(0.01, r - feather / 2)
-    let outer = peak + band
-    return ["radius": r, "outer": outer, "edge": [0, max(0, (r - feather) / r), 1],
-        "ring": [max(0, (peak - band) / outer), peak / outer, 1], "alpha": sin(3.141592653589793 * min(1, u * 1.15))]
-}
-
-func radial(clock, frames, center, size, radius, stops, colors) = [...clock,
-    "center": [center[0] / size[0], center[1] / size[1]], "colors": colors,
-    "params": ["endX": map(frames, f => (center[0] + f[radius]) / size[0]), "endY": map(frames, f => (center[1] + f[radius]) / size[1])],
-    "gradientStops": map(frames, f => f[stops])]
-
-on reveal(center, size, since) {
-    let clock = ["since": since, "duration": qrReveal == nil ? 0.9 : qrReveal / 1000, "curve": "linear"]
-    let frames = map(range(31), i => wave(i / 30, center, size, 70, 12))
-    let edge = radial(clock, frames, center, size, "radius", "edge", [1, 1, 0])
-    let ring = radial(clock, frames, center, size, "outer", "ring", [0, 0.5, 0])
-    let sides = map(frames, f => f.radius * 2 / 0.72)
-    result = ["mask": edge, "ring": [...ring, "opacity": map(frames, f => f.alpha)],
-              "disc": [...clock, "absolute": true, "width": sides, "height": sides, "side": last(sides)]]
 }
 
 Spacer()

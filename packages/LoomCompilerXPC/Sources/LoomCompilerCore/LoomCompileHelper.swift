@@ -38,16 +38,8 @@ public enum LoomCompileHelper {
     }
 
     private static func onDeepStack(_ work: @escaping () -> Result<Data, IsolatedFailureCode>) -> Result<Data, IsolatedFailureCode> {
-        let done = DispatchSemaphore(value: 0)
         var result = Result<Data, IsolatedFailureCode>.failure(.internalError)
-        let thread = Thread {
-            result = work()
-            done.signal()
-        }
-        thread.stackSize = stackSize
-        thread.qualityOfService = .userInitiated
-        thread.start()
-        done.wait()
+        DeepStackWorker.run { result = work() }
         return result
     }
 
@@ -78,5 +70,35 @@ public enum LoomCompileHelper {
         if let failure = output.failure { return .success(LoomCompileReply.failed(failure).encode()) }
         guard let document = output.bytes, let map = output.map else { return .failure(.internalError) }
         return .success(LoomCompileReply.compiled(document: document, sourceMap: map, warnings: output.warnings).encode())
+    }
+}
+
+private final class DeepStackWorker {
+    private static let lock = NSLock()
+    private static var idle: [DeepStackWorker] = []
+
+    private let start = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+    private var work: (() -> Void)?
+
+    static func run(_ work: @escaping () -> Void) {
+        let worker = lock.withLock { idle.popLast() } ?? DeepStackWorker()
+        worker.work = work
+        worker.start.signal()
+        worker.done.wait()
+        lock.withLock { idle.append(worker) }
+    }
+
+    private init() {
+        let thread = Thread { [self] in
+            while true {
+                start.wait()
+                autoreleasepool { work?() }
+                work = nil
+                done.signal()
+            }
+        }
+        thread.stackSize = LoomCompileHelper.stackSize
+        thread.qualityOfService = .userInitiated
+        thread.start()
     }
 }

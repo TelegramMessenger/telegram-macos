@@ -8,7 +8,7 @@ meta height = 350
 meta ready = "details"
 meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
-meta host = "InviteLinksUI.InvitePage"
+meta host = "PeerInfoUI.InvitePage"
 
 import amounts from "telegram:amounts"
 import account

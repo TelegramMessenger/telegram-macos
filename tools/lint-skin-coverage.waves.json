@@ -3,7 +3,7 @@
     {"id": "modal", "title": "Modal box and alerts (skin-arch branch)", "done": true,
      "match": ["alerts."]},
     {"id": "settings", "title": "Settings and lists", "done": true,
-     "match": ["SettingsUI/(?!developer\\.)", "DataUsageUI/", "BusinessUI/", "ChannelSettingsUI/", "PeerModerationUI/", "InviteLinksUI/",
+     "match": ["SettingsUI/(?!developer\\.)", "DataUsageUI/", "BusinessUI/", "ChannelSettingsUI/", "PeerModerationUI/",
                "ChatExportUI/", "InputDataUI/", "FeatureScreensUI/(settings|channel|community|calendar|app|translate|about|share|ai)\\.",
                "FeatureScreensUI/chat\\.(member_tag_info|savedtagname)$"]},
     {"id": "chatlist", "title": "Chat list, sidebar and empty-chat widgets", "done": true,

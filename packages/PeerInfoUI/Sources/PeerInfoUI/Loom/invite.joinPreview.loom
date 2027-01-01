@@ -7,7 +7,7 @@ meta width = 300
 meta analytics = "link.invite_preview"
 meta title = " "
 meta avatarFont = [20, 30]
-meta host = "InviteLinksUI.InvitePage"
+meta host = "PeerInfoUI.InvitePage"
 requires account
 
 import app

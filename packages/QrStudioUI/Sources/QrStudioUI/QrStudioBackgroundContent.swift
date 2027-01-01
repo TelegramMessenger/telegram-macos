@@ -14,6 +14,20 @@ enum QrStudioClock {
     static var uptime: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
 }
 
+enum QrStudioBackdrop {
+    case color(QrStudioPalette)
+    case emoji([TelegramMediaFile], palette: QrStudioPalette)
+    case gift(QrStudioGift)
+
+    var key: String {
+        switch self {
+        case let .color(palette): return "color-\(palette.name)"
+        case let .emoji(_, palette): return "emoji-\(palette.name)"
+        case let .gift(gift): return "gift-\(gift.id)"
+        }
+    }
+}
+
 protocol QrStudioBackgroundContent: AnyObject {
     var layer: SimpleLayer { get }
     var wantsFullFrameRate: Bool { get }
@@ -39,28 +53,6 @@ let qrStudioSRGB: LoomColorSpace = LoomRasterSpace.sRGB
 
 func qrStudioNoActions(_ body: () -> Void) {
     Platform.current.compositor.batch(animated: false, body)
-}
-
-func qrStudioInstallTransition(using compositor: PlatformCompositor, install: () -> Void, completion: @escaping () -> Void) {
-    var installed = false
-    var completed = false
-    var cleanup: (() -> Void)? = completion
-
-    func finishIfReady() {
-        guard installed, completed, let action = cleanup else { return }
-        cleanup = nil
-        action()
-    }
-
-    compositor.batch(animated: false) {
-        compositor.afterAnimations {
-            completed = true
-            finishIfReady()
-        }
-        install()
-        installed = true
-        finishIfReady()
-    }
 }
 
 func qrStudioMakeRootLayer(masksToBounds: Bool) -> SimpleLayer {
@@ -113,7 +105,7 @@ func qrStudioStickerPlaceholder(file: TelegramMediaFile, size: CGSize, scale: CG
     return ImageDecodeClient.shared.stickerThumbnail(data, size: size, scale: scale, side: side, colorRGBA: color.sRGB.components.map { Double($0) }) { $0.map(ready) }
 }
 
-let qrStudioMotion = LoomMotionPlan("qr.motion", bundle: .module, tokens: ["qrFade", "qrReveal"])
+let qrStudioMotion = LoomMotionPlan("qr.motion", bundle: .module, tokens: ["qrFade"])
 
 func qrStudioFade(_ layer: SimpleLayer, key: String = "contents", label: Bool = false) {
     LoomHostedKeyframes.transition(qrStudioMotion("fade", .bool(label)), on: layer, key: key)

@@ -345,12 +345,8 @@ private final class LoomPluginPanel {
     func maximize() {
         guard !placement.docked, let screen = window.visibleScreenFrame.map(window.screenFrame) else { return }
         if !maximized { restoredFrame = window.screenFrame(window.frame) }
-        maximized = true
-        minimized = false
         placement.frame = LoomPluginPanelPlacement.fit(screen, within: screen, configuration: configuration)
-        applyFrame()
-        window.show(makingKey: false)
-        session.windowStateChanged(windowState)
+        reshape(maximized: true)
     }
 
     func restore() {
@@ -359,18 +355,18 @@ private final class LoomPluginPanel {
             placement.frame = LoomPluginPanelPlacement.fit(restoredFrame, within: window.visibleScreenFrame.map(window.screenFrame) ?? restoredFrame, configuration: configuration)
         }
         restoredFrame = nil
-        maximized = false
-        minimized = false
-        applyFrame()
-        window.show(makingKey: false)
-        session.windowStateChanged(windowState)
+        reshape(maximized: false)
     }
 
     func resize(width: Double, height: Double) {
         guard !placement.docked, width.isFinite, height.isFinite else { return }
         let frame = window.screenFrame(CGRect(x: window.frame.minX, y: window.frame.minY, width: width, height: height))
         placement.frame = LoomPluginPanelPlacement.fit(frame, within: window.visibleScreenFrame.map(window.screenFrame) ?? frame, configuration: configuration)
-        maximized = false
+        reshape(maximized: false)
+    }
+
+    private func reshape(maximized: Bool) {
+        self.maximized = maximized
         minimized = false
         applyFrame()
         window.show(makingKey: false)

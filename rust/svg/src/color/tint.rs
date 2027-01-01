@@ -48,6 +48,18 @@ pub fn parse(text: &[u8]) -> Option<Tint> {
     if is_one_of(["hsl", "hsla"]) {
         return of_values(text, |values| of_a_turn(values.map(|(value, _)| value)));
     }
+    if word.eq_ignore_ascii_case(b"oklab") {
+        return of_values(text, |[light, green_red, blue_yellow]| {
+            of_oklab(share(light, 1.0), share(green_red, 0.4), share(blue_yellow, 0.4))
+        });
+    }
+    if word.eq_ignore_ascii_case(b"oklch") {
+        return of_values(text, |[light, chroma, hue]| {
+            let (sine, cosine) = hue.0.to_radians().sin_cos();
+            let chroma = larger(0.0, share(chroma, 0.4));
+            of_oklab(share(light, 1.0), chroma * cosine, chroma * sine)
+        });
+    }
     if word.eq_ignore_ascii_case(b"transparent") {
         return Some(CLEAR);
     }
@@ -91,6 +103,26 @@ fn of_a_turn([turn, strength, light]: [f64; 3]) -> [f32; 3] {
     [0.0, 8.0, 4.0].map(|start| {
         let step = (start + turn) % 12.0;
         part(light - reach * larger(-1.0, smaller(smaller(step - 3.0, 9.0 - step), 1.0)))
+    })
+}
+
+fn share((value, is_percent): (f64, bool), whole: f64) -> f64 {
+    if is_percent { value / 100.0 * whole } else { value }
+}
+
+fn of_oklab(light: f64, green_red: f64, blue_yellow: f64) -> [f32; 3] {
+    let light = f64::from(part(light));
+    let cone = |toward: f64, across: f64| (light + toward * green_red + across * blue_yellow).powi(3);
+    let long = cone(0.396_337_777_4, 0.215_803_757_3);
+    let medium = cone(-0.105_561_345_8, -0.063_854_172_8);
+    let short = cone(-0.089_484_177_5, -1.291_485_548);
+    [
+        4.076_741_662_1 * long - 3.307_711_591_3 * medium + 0.230_969_929_2 * short,
+        -1.268_438_004_6 * long + 2.609_757_401_1 * medium - 0.341_319_396_5 * short,
+        -0.004_196_086_3 * long - 0.703_418_614_7 * medium + 1.707_614_701 * short,
+    ]
+    .map(|linear| {
+        part(if linear <= 0.003_130_8 { 12.92 * linear } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 })
     })
 }
 

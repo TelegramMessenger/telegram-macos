@@ -2,10 +2,9 @@ import LoomApp
 
 public enum LoomCardCommand {
     public enum Destination: String { case share, save, copy }
-    case export(Destination), animate(String), pan(Double, Double, Bool)
-    case link(String, Int?, Double?, Bool)
+    case export(Destination), refreshPicker, pan(Double, Double, Bool), link(String)
 
-    public static let actions = ["app.exportCard", "app.animateCard", "app.panCard", "app.setCardLink"]
+    public static let actions = ["app.exportCard", "app.refreshCardPicker", "app.panCard", "app.setCardLink"]
 
     public static func decode(_ name: String, _ args: [Value]) -> Self? {
         var decoder = AppDataDecoder(args)
@@ -13,17 +12,14 @@ public enum LoomCardCommand {
         case "app.exportCard":
             guard args.count == 1, let value = decoder.value().asString, let target = Destination(rawValue: value) else { return nil }
             return .export(target)
-        case "app.animateCard":
-            guard args.count == 1, let name = decoder.value().asString, name.utf8.count <= 128 else { return nil }
-            return .animate(name)
+        case "app.refreshCardPicker":
+            return args.isEmpty ? .refreshPicker : nil
         case "app.panCard":
             guard args.count == 3, let x = decoder.value().asFiniteDouble, let y = decoder.value().asFiniteDouble, case let .bool(end) = decoder.value() else { return nil }
             return .pan(x, y, end)
         case "app.setCardLink":
-            let (link, position, duration, flag) = (decoder.value(), decoder.value(), decoder.value(), decoder.value())
-            guard args.count == 4, let url = link.asString, url.utf8.count <= 8192, case let .bool(exempt) = flag,
-                  position == .null || (position.asInt ?? -1) >= 0, duration == .null || (duration.asFiniteDouble ?? -1) >= 0 else { return nil }
-            return .link(url, position.asInt, duration.asFiniteDouble, exempt)
+            guard args.count == 1, let url = decoder.value().asString, url.utf8.count <= 8192 else { return nil }
+            return .link(url)
         default: return nil
         }
     }

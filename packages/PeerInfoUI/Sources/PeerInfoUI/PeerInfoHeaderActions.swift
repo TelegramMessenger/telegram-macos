@@ -101,7 +101,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "archiveStories": arguments.archiveStories, "translate": translate, "search": arguments.searchChat,
         "report": groupArguments?.report ?? channelArguments?.report, "leave": groupArguments?.delete ?? channelArguments?.delete,
         "deleteGroup": groupArguments.map { arguments in { arguments.delete(force: true) } },
-        "openChannel": channelArguments?.open_channel, "joinChannel": channelArguments?.join_channel ?? { ChatCore.joinChannel(context: context, peerId: peerId) }, "giftChannel": channelArguments?.giftPremium,
+        "openChannel": channelArguments.map { arguments in { arguments.openChat(peerId) } }, "joinChannel": channelArguments?.join_channel ?? { ChatCore.joinChannel(context: context, peerId: peerId) }, "giftChannel": channelArguments?.giftPremium,
         "shareChannel": channelArguments?.share, "shareTopic": topicArguments?.share,
         "boostGroup": access.map { access in { arguments.boosts(access) } }, "boostChannel": access.map { access in { arguments.boosts(access) } },
         "boostStats": { arguments.pushLoomScreen("channel.booststats", native: ["peerId": peerId, "isGroup": peer?.isSupergroup == true]) },
@@ -144,7 +144,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
                     "promptCount": enabled ? .null : .int(DeviceSettings.disableSharingModalShownCountAndIncrement())
                 ])])
             }
-        case "shareBot": return address.flatMap { address in userArguments.map { a in { a.botShare(address) } } }
+        case "shareBot": return address.flatMap { address in userArguments.map { a in { a.showShareLink(context.meUrlPrefix + address) } } }
         case "addMembers":
             if let channelArguments { return { channelArguments.visibilitySetupDisposable.set(selectForumMembers(context: context, peerId: peerId)) } }
             return groupArguments.map { a in { a.addMember(access?.canCreateInviteLink == true) } }
@@ -156,7 +156,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
             return { channelArguments.stats(cachedChannel.statsDatacenterId, monetization: flags.contains(.canViewRevenue), stars: flags.contains(.canViewStarsRevenue)) }
         case "monoforum":
             guard let channelArguments, let id = channel?.linkedMonoforumId else { return nil }
-            return { channelArguments.open_chat(id) }
+            return { channelArguments.openChat(id) }
         case "discussion":
             guard let channelArguments, let id = cachedChannel?.linkedDiscussionPeerId.peerId else { return nil }
             return { [weak channelArguments] in channelArguments?.peerChat(id) }

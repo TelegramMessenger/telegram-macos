@@ -368,6 +368,24 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         }
     }
 
+    @available(macOS 14.0, *)
+    func testASheetGrowsFromTheRowPressedOnADirectPage() throws {
+        let document = try LoomCompiler.compile("Rect().fill(.accent).frame(width: 200, height: 160).id(\"row\").onTap { emit(\"open\") }")
+        let page = LoomApplicationPage(id: "row", document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 200, height: 160), trust: .app)
+        let view = try XCTUnwrap(page.platformView), window = pluginTestWindow(view.frame)
+        defer { page.page?.close(); window.close() }
+        window.contentView = view
+        var source: LoomPlatformView?
+        page.onEvent = { _, _ in source = LoomPluginInterface.morphSource(of: view)?() as? LoomPlatformView }
+        page.startSources()
+        view.updateNow()
+        for (type, press) in [(NSEvent.EventType.leftMouseDown, view.mouseDown), (.leftMouseUp, view.mouseUp)] {
+            press(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: 100, y: 80), to: nil), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)))
+        }
+        XCTAssertEqual(source?.frame, view.bounds)
+        XCTAssertNil(LoomPluginInterface.morphSource(of: view))
+    }
+
     func testConfirmationModalRefusesActionsWithoutDirectHardwareInput() throws {
         _ = NSApplication.shared
         let root = try pluginTestDirectory()

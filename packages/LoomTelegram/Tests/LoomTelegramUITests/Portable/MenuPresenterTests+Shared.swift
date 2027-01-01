@@ -318,17 +318,20 @@ final class MenuPresenterTests: XCTestCase {
         menu.close()
     }
 
-    func testCopyOfTheDesktopSkinIsStaticAndStartsNoPlay() throws {
-        let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data])
-        let view = LoomView(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 240, height: 80), trust: .app)
+    func testEveryRowOfTheDesktopSkinIsStaticAndHasTheSameText() throws {
+        let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data, entry("Bold", lottie: "menu_bold").data])
+        let view = LoomView(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items, "menuIcons": ["templates": ["menu_bold"]]], frame: CGRect(x: 0, y: 0, width: 240, height: 120), trust: .app)
         view.updateNow()
         XCTAssertTrue(view.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
-        for row in [0, 1] {
+        for row in 0..<3 {
             view.runtime.set("hovered", .int(row))
             view.updateNow()
-            XCTAssertEqual(view.runtime.value(of: "playing"), .record(row == 0 ? [:] : ["1": true]))
+            XCTAssertEqual(view.runtime.value(of: "playing"), .record([:]))
+            XCTAssertEqual(try menuText(view, row).style.font, try menuText(view, 0).style.font)
+            XCTAssertEqual(try textX(view, row), try textX(view, 0))
         }
-        XCTAssertEqual(try icon(view, 1).style.image, "frames:menu.menu_voice:once:end=first:tint:rate=60:play=1")
+        XCTAssertEqual(try icon(view, 1).style.image, "frames:menu.menu_voice:once:end=first:tint:rate=60:play=0")
+        XCTAssertEqual(view.elements(in: "menu.2", where: { $0.style.image == "menu_bold" }).count, 1)
     }
 
     func hoverEntry(_ title: String, hovers: Bool = true, enabled: Bool = true) -> LoomMenuEntry {
