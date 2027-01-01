@@ -31,13 +31,13 @@ public enum DocumentInlineMarkdownParser {
         guard source.utf8.count <= DocumentTextPolicy.maximumTextUnits || source.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
         let flags: UInt64 = (arriving ? 1 : 0) | (display ? 2 : 0) | (lockdown == nil ? 4 : 0)
         guard let raw = telegram_document_text_inline(flags, source, source.utf8.count).bytes else { return nil }
-        var reader = DocumentTextBytes(bytes: raw)
-        guard let options = reader.u8(), options < 4, let body = reader.slice(), let count = reader.u32(), count <= body.count else { return nil }
+        var reader = TelegramRustReader(raw)
+        guard let options = reader.u8(), options < 4, let body = reader.slice(), let count = reader.items(of: 9), count <= body.count else { return nil }
         let text = options & 2 == 0 ? String(decoding: body, as: UTF8.self) : source
         var entities: [Entity] = []
         entities.reserveCapacity(min(count, DocumentTextPolicy.maximumRuns))
         for _ in 0 ..< count {
-            guard let start = reader.u32(), let end = reader.u32(), start < end, let tag = reader.u8() else { return nil }
+            guard let start = reader.count(), let end = reader.count(), start < end, let tag = reader.u8() else { return nil }
             let kind: Entity.Kind
             switch tag {
             case 0: kind = .Bold

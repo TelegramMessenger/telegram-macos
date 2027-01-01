@@ -16,9 +16,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
         let flags: UInt64 = (isBGRA ? 1 : 0) | (validPoint != nil ? 2 : 0)
         var input = [UInt8]()
         input.reserveCapacity(48 + data.count)
-        for word in [UInt64(width), UInt64(height), UInt64(bytesPerRow), flags, Double(validPoint?.x ?? 0).bitPattern, Double(validPoint?.y ?? 0).bitPattern] {
-            for shift in 0 ..< 8 { input.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
-        }
+        for word in [UInt64(width), UInt64(height), UInt64(bytesPerRow), flags, Double(validPoint?.x ?? 0).bitPattern, Double(validPoint?.y ?? 0).bitPattern] { input.append(littleEndian: word) }
         input.append(contentsOf: data)
         guard let id = telegram_subject_cutout_open(0, input, input.count).object else { return nil }
         (self.id, self.width, self.height) = (id, width, height)
@@ -42,16 +40,16 @@ public final class PortableSubjectReader: DocumentSubjectReader {
         let none: [UInt8] = []
         guard let bytes = telegram_subject_cutout_read(id, none, 0).bytes, let status = bytes.first else { return nil }
         if status == 2 { throw CocoaError(.userCancelled) }
-        guard status == 1, bytes.count >= 9 else { return nil }
-        func u32(_ offset: Int) -> Int {
-            Int(UInt32(bytes[offset]) | (UInt32(bytes[offset + 1]) << 8) | (UInt32(bytes[offset + 2]) << 16) | (UInt32(bytes[offset + 3]) << 24))
-        }
-        let gridWidth = u32(1), gridHeight = u32(5), count = gridWidth * gridHeight
+        var reader = TelegramRustReader(bytes)
+        reader.offset = 1
+        guard status == 1, let gridWidth = reader.count(), let gridHeight = reader.count(),
+              gridHeight == 0 || gridWidth <= bytes.count / gridHeight else { return nil }
+        let count = gridWidth * gridHeight
         guard bytes.count == 9 + count * 4 else { return nil }
         var labels = [Int](repeating: 0, count: count)
         var instances = IndexSet()
         for index in 0 ..< count {
-            let value = u32(9 + index * 4)
+            guard let value = reader.count() else { return nil }
             labels[index] = value
             if value > 0 { instances.insert(value) }
         }
@@ -65,10 +63,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
         if isCancelled() { throw CocoaError(.userCancelled) }
         var wanted: [UInt8] = []
         wanted.reserveCapacity(instances.count * 4)
-        for value in instances {
-            let word = UInt32(truncatingIfNeeded: value)
-            for shift in 0 ..< 4 { wanted.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
-        }
+        for value in instances { wanted.append(littleEndian: UInt32(truncatingIfNeeded: value)) }
         return (width, height, width * 4, { [self] in
             telegram_subject_cutout_cut(id, wanted, wanted.count).bytes.map { Data($0) }
         })

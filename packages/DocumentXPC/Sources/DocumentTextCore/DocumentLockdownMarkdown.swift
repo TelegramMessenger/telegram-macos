@@ -7,7 +7,7 @@ public enum DocumentLockdownMarkdown {
         guard labels.isValid, markdown.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
         var input: [UInt8] = []
         func append(_ value: String) {
-            DocumentTextBytes.appendU32(value.utf8.count, to: &input)
+            input.append(littleEndian: UInt32(value.utf8.count))
             input.append(contentsOf: value.utf8)
         }
         input.reserveCapacity(markdown.utf8.count + labels.imageWithAlt.utf8.count + labels.image.utf8.count + 12)
@@ -16,14 +16,14 @@ public enum DocumentLockdownMarkdown {
         append(markdown)
         for _ in 0...2 {
             guard let raw = bytes(telegram_document_text_inline(16, input, input.count)) else { return nil }
-            var reader = DocumentTextBytes(bytes: raw)
+            var reader = TelegramRustReader(raw)
             switch reader.u8() {
             case 0:
                 return String(decoding: raw.dropFirst(), as: UTF8.self)
             case 1:
                 while reader.offset < raw.count {
                     guard let address = reader.slice() else { return nil }
-                    DocumentTextBytes.appendSlice(address, to: &input)
+                    input.append(counted: address)
                     if let name = host(String(decoding: address, as: UTF8.self)) {
                         input.append(1)
                         append(name)

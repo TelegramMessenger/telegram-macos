@@ -10,20 +10,20 @@ public enum DocumentMarkdownReader {
         guard !source.isEmpty else { return (nil, 0) }
         let input = Array(source.utf8)
         guard var raw = telegram_document_text_markdown(0, input, input.count).bytes else { return (nil, 0) }
-        var reader = DocumentTextBytes(bytes: raw)
+        var reader = TelegramRustReader(raw)
         guard var tag = reader.u8(), var steps = reader.u64().flatMap(Int.init(exactly:)) else { return (nil, 0) }
         if tag == 1 {
-            guard let count = reader.u32() else { return (nil, steps) }
+            guard let count = reader.items(of: 4) else { return (nil, steps) }
             var second: [UInt8] = []
-            DocumentTextBytes.appendU32(count, to: &second)
+            second.append(littleEndian: UInt32(count))
             for _ in 0 ..< count {
                 guard let key = reader.slice() else { return (nil, steps) }
-                DocumentTextBytes.appendSlice(key, to: &second)
+                second.append(counted: key)
                 let text = String(decoding: key, as: UTF8.self)
                 if let url = URL(string: text)?.absoluteString {
                     second.append(DocumentTextPolicy.safeLink(url) != nil ? 2 : 1)
                     let utf8 = Array(url.utf8)
-                    DocumentTextBytes.appendSlice(utf8[...], to: &second)
+                    second.append(counted: utf8)
                 } else {
                     second.append(0)
                 }
@@ -31,7 +31,7 @@ public enum DocumentMarkdownReader {
             second.append(contentsOf: input)
             guard let retried = telegram_document_text_markdown(1, second, second.count).bytes else { return (nil, steps) }
             raw = retried
-            reader = DocumentTextBytes(bytes: raw)
+            reader = TelegramRustReader(raw)
             guard let nextTag = reader.u8(), let nextSteps = reader.u64().flatMap(Int.init(exactly:)) else { return (nil, steps) }
             (tag, steps) = (nextTag, nextSteps)
         }
@@ -39,17 +39,17 @@ public enum DocumentMarkdownReader {
               let textBytes = reader.slice(),
               let stringsBytes = reader.slice(),
               let columnsBytes = reader.slice(),
-              let componentCount = reader.u32() else { return (nil, steps) }
+              let componentCount = reader.items(of: 26) else { return (nil, steps) }
         var paths: [[DocumentMarkdownText.Component]] = [[]]
         paths.reserveCapacity(componentCount + 1)
         let columnsBase = columnsBytes.startIndex
         for index in 0 ..< componentCount {
-            guard let parent = reader.u32(),
-                  let value = reader.u32(),
+            guard let parent = reader.count(),
+                  let value = reader.count(),
                   let kind = reader.u8() else { return (nil, steps) }
             let hint = reader.span(in: stringsBytes)
-            guard let colStart = reader.u32(),
-                  let colEnd = reader.u32(),
+            guard let colStart = reader.count(),
+                  let colEnd = reader.count(),
                   colStart <= colEnd,
                   colEnd <= columnsBytes.count,
                   parent < paths.count else { return (nil, steps) }
@@ -59,14 +59,14 @@ public enum DocumentMarkdownReader {
             path.append(contentsOf: paths[parent])
             paths.append(path)
         }
-        guard let runCount = reader.u32() else { return (nil, steps) }
+        guard let runCount = reader.items(of: 32) else { return (nil, steps) }
         var runs: [DocumentMarkdownText.Run] = []
         runs.reserveCapacity(runCount)
         for _ in 0 ..< runCount {
-            guard let location = reader.u32(),
-                  let length = reader.u32(),
-                  let component = reader.u32(),
-                  let style = reader.u16(),
+            guard let location = reader.count(),
+                  let length = reader.count(),
+                  let component = reader.count(),
+                  let style = reader.word(UInt16.self),
                   component < paths.count else { return (nil, steps) }
             let link = reader.span(in: stringsBytes)
             let title = reader.span(in: stringsBytes)

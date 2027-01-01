@@ -22,8 +22,8 @@ public func markdownPreparedSource(data: Data) -> MarkdownPreparedSource? {
     guard data.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
     let bytes = [UInt8](data)
     guard let raw = telegram_document_text_prepare(0, bytes, bytes.count).bytes else { return nil }
-    var reader = DocumentTextBytes(bytes: raw)
-    guard let textBytes = reader.slice(), let count = reader.u32() else { return nil }
+    var reader = TelegramRustReader(raw)
+    guard let textBytes = reader.slice(), let count = reader.items(of: 5) else { return nil }
     var formulas: [String: MarkdownFormulaDescriptor] = [:]
     formulas.reserveCapacity(count)
     for index in 0 ..< count {

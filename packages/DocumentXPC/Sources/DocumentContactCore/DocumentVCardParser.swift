@@ -7,40 +7,24 @@ public enum DocumentVCardParser {
         guard data.count <= DocumentLimits.maximumContactBytes else { return nil }
         let input = [UInt8](data)
         guard let raw = telegram_document_records_cards(0, input, input.count).bytes else { return nil }
-        var offset = 0
-        func u8() -> UInt8? {
-            guard offset < raw.count else { return nil }
-            defer { offset += 1 }
-            return raw[offset]
-        }
-        func u32() -> Int? {
-            guard raw.count - offset >= 4 else { return nil }
-            defer { offset += 4 }
-            let word = UInt32(raw[offset]) | UInt32(raw[offset + 1]) << 8 | UInt32(raw[offset + 2]) << 16 | UInt32(raw[offset + 3]) << 24
-            return Int(exactly: word)
-        }
+        var reader = TelegramRustReader(raw)
         func optionalInt() -> Int? {
-            guard let present = u8(), let value = u32() else { return nil }
+            guard let present = reader.u8(), let value = reader.count() else { return nil }
             return present == 1 ? value : nil
         }
-        func string() -> String? {
-            guard let length = u32(), raw.count - offset >= length else { return nil }
-            defer { offset += length }
-            return String(decoding: raw[offset ..< offset + length], as: UTF8.self)
-        }
-        guard let count = u32() else { return nil }
+        guard let count = reader.items(of: 33) else { return nil }
         var result: [DocumentContactSource] = []
         result.reserveCapacity(count)
         for _ in 0 ..< count {
             var source = DocumentContactSource()
-            guard let givenName = string(),
-                  let familyName = string(),
-                  let middleName = string(),
-                  let namePrefix = string(),
-                  let nameSuffix = string(),
-                  let organizationName = string(),
-                  let jobTitle = string(),
-                  let hasBirthday = u8() else { return nil }
+            guard let givenName = reader.string(),
+                  let familyName = reader.string(),
+                  let middleName = reader.string(),
+                  let namePrefix = reader.string(),
+                  let nameSuffix = reader.string(),
+                  let organizationName = reader.string(),
+                  let jobTitle = reader.string(),
+                  let hasBirthday = reader.u8() else { return nil }
             source.givenName = givenName
             source.familyName = familyName
             source.middleName = middleName
@@ -56,17 +40,17 @@ public enum DocumentVCardParser {
                 birthday.day = optionalInt()
                 source.birthday = birthday
             }
-            guard let fieldCount = u32() else { return nil }
+            guard let fieldCount = reader.items(of: 10) else { return nil }
             for _ in 0 ..< fieldCount {
-                guard let kind = u8(), let hasLabel = u8() else { return nil }
+                guard let kind = reader.u8(), let hasLabel = reader.u8() else { return nil }
                 let label: String?
                 if hasLabel == 1 {
-                    guard let decoded = string() else { return nil }
+                    guard let decoded = reader.string() else { return nil }
                     label = decoded
                 } else {
                     label = nil
                 }
-                guard let value = string(), let identifier = string() else { return nil }
+                guard let value = reader.string(), let identifier = reader.string() else { return nil }
                 let item = DocumentContactSource.Item(label: label, value: value, identifier: identifier)
                 switch kind {
                 case 0: source.phones.append(item)
@@ -80,7 +64,7 @@ public enum DocumentVCardParser {
             }
             result.append(source)
         }
-        return offset == raw.count ? result : nil
+        return reader.offset == raw.count ? result : nil
     }
 
     public static func contact(_ data: Data, formatPhone: (String) -> String?) -> DocumentContact? {
