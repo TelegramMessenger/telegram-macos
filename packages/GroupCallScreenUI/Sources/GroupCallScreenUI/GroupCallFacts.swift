@@ -101,8 +101,7 @@ struct GroupCallFacts {
         facts["screencastDevice"] = Self.text(state.sources.screencast)
         facts["sharingFailed"] = .bool(state.sources.failed)
         facts["presentationEndpoint"] = Self.text(state.presentationEndpointId)
-        facts["hasMessagesSetting"] = .bool(state.messagesEnabled != nil)
-        facts["commentsEnabled"] = .bool(state.messagesEnabled?.isEnabled == true)
+        facts["messagesEnabled"] = state.messagesEnabled.map { .bool($0.isEnabled) } ?? .null
         facts["peer"] = chatPeer.map(Self.chatRecord) ?? .null
         facts["account"] = .record(Self.peerRecord(account.peer, ["about": .string(account.about ?? "")]))
         facts["participants"] = .list(participants.map { .record(participantRecord($0.peer, $0.value)) })

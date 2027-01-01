@@ -698,9 +698,46 @@ test "microphone visuals follow the raw mute state and manager permission" {
 }
 
 test "invited members show the success check outside conferences only" {
-    handle("membersInvited", args: [true])
+    handle("membersInvited", args: [true, 3, 1, false])
     expectCall("ui.success", count: 0)
-    handle("membersInvited", args: [false])
+    expectCall("ui.toast", count: 0)
+    handle("membersInvited", args: [false, 3, 1, false])
+    expectCall("ui.success", args: [2], count: 1)
+    handle("membersInvited", args: [false, 3, 1, true])
+    expectCall("ui.success", args: [2], count: 2)
+    expectCall("ui.toast", count: 0)
+}
+
+test "the raw optional comments setting distinguishes absent disabled and enabled" {
+    fixture("live-facts")
+    expect(state("data").hasMessagesSetting && state("data").commentsEnabled)
+    set(call: mergeRecord(state("call"), ["messagesEnabled": false]))
+    handle("change", args: ["call"])
+    expect(state("data").hasMessagesSetting && !state("data").commentsEnabled)
+    set(call: mergeRecord(state("call"), ["messagesEnabled": nil]))
+    handle("change", args: ["call"])
+    expect(!state("data").hasMessagesSetting && !state("data").commentsEnabled)
+    set(call: mergeRecord(state("call"), ["messagesEnabled": true]))
+    handle("change", args: ["call"])
+    expect(state("data").hasMessagesSetting && state("data").commentsEnabled)
+}
+
+test "nothing is said when nobody was picked for a group channel or conference" {
+    handle("membersInvited", args: [false, 0, 0, false])
+    handle("membersInvited", args: [false, 0, 0, true])
+    handle("membersInvited", args: [true, 0, 0, false])
+    expectCall("ui.success", count: 0)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a channel can send only links but a group or conference must call someone" {
+    handle("membersInvited", args: [false, 2, 0, true])
+    expectCall("ui.success", args: [2], count: 1)
+    expectCall("ui.toast", count: 0)
+    handle("membersInvited", args: [false, 1, 0, false])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    handle("membersInvited", args: [true, 2, 0, false])
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 2)
     expectCall("ui.success", args: [2], count: 1)
 }
 

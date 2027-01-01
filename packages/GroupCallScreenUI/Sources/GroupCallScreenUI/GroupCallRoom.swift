@@ -156,11 +156,8 @@ public class GroupCallRoom: LoomPageBackend {
 
     func invite(_ peers: [EnginePeer.Id], isVideo: Bool = false) {
         let ids = conferenceInvitationPeerIds(peers), people = session.guests.called(among: ids) { $0.namespace == Namespaces.Peer.CloudUser }
-        switch session.audience.outcome(picked: ids.count, invited: people.filter { session.invitePeer($0, isVideo: isVideo) }.count) {
-        case .invited: handle("membersInvited", [.bool(session.isConference)])
-        case .failed: handle("notice", ["inviteFailed"])
-        case nil: break
-        }
+        let audience = session.audience, invited = people.filter { session.invitePeer($0, isVideo: isVideo) }.count
+        handle("membersInvited", [.bool(session.isConference), .int(ids.count), .int(invited), .bool(audience == .channel)])
     }
 
     var enabledReactions: [AvailableReactions.Reaction] { reactions.filter(\.isEnabled) }

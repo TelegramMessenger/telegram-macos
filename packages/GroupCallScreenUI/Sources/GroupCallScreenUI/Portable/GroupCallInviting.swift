@@ -22,16 +22,6 @@ enum GroupCallAudience {
         case .conference: freePlaces > 0 ? freePlaces : nil
         }
     }
-
-    func outcome(picked: Int, invited: Int) -> GroupCallInvitationOutcome? {
-        guard picked > 0 else { return nil }
-        return invited > 0 || self == .channel ? .invited : .failed
-    }
-}
-
-enum GroupCallInvitationOutcome {
-    case invited
-    case failed
 }
 
 struct GroupCallGuests<ID: Hashable> {
