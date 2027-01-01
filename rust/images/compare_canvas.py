@@ -11,6 +11,8 @@ parser.add_argument("out", type=Path, help="directory for build products and the
 parser.add_argument("--count", type=int, default=20_000, help="number of random pictures")
 parser.add_argument("--seed", type=int, default=1)
 args = parser.parse_args()
+if args.count <= 0:
+    parser.error("--count must be positive")
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
@@ -254,6 +256,8 @@ for batch in batches:
     report = subprocess.run([rust], input=answers, stdout=subprocess.PIPE, check=True).stdout.decode().split()
     checked, refused, unread, size, different = map(int, report)
     assert checked + unread == len(batch), (checked, unread, len(batch))
+    if checked == 0:
+        raise SystemExit(f"Swift read none of the {len(batch)} pictures of a batch, nothing was compared")
     total, failures, skipped, compared = total + checked, failures + refused, skipped + unread, compared + size
     if different:
         (out / "difference.bin").write_bytes(data)
