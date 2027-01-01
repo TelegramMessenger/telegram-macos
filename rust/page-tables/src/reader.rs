@@ -324,6 +324,9 @@ pub fn column_widths(
             total += grow_max;
         }
     }
+    if available == 0. {
+        return Some(width);
+    }
     let free = if available > 0. {
         available
     } else {
