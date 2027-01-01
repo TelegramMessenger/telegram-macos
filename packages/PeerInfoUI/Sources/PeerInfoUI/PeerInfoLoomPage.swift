@@ -801,9 +801,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     }
 
     func peerInfoScroll(toY y: CGFloat) {
-        if let view = screen?.platformView, view.hasPendingUpdate {
-            view.updateNow()
-        }
+        screen?.platformView?.updateNow()
         screen?.pageScroll(toY: y)
         didScroll()
     }
