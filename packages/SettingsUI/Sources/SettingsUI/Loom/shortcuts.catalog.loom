@@ -45,8 +45,12 @@ export let commands = [
 ]
 
 export let system = [
-    "cmd+Q", "cmd+W", "cmd+H", "opt+cmd+H", "cmd+M", "cmd+C", "cmd+V", "shift+cmd+V", "opt+cmd+V", "cmd+X", "cmd+Z", "shift+cmd+Z", "cmd+A",
-    "cmd+Comma", "cmd+Tab", "shift+cmd+Tab", "cmd+Grave", "cmd+Space", "ctrl+Space", "ctrl+cmd+F", "ctrl+cmd+Q",
+    "cmd+Q", "cmd+W", "cmd+M", "cmd+C", "cmd+V", "shift+cmd+V", "cmd+X", "cmd+Z", "shift+cmd+Z", "cmd+A",
+    "cmd+Comma", "cmd+Tab", "shift+cmd+Tab", "cmd+Space", "ctrl+Space"
+]
+
+export let macSystem = [
+    "cmd+H", "opt+cmd+H", "opt+cmd+V", "cmd+Grave", "ctrl+cmd+F", "ctrl+cmd+Q",
     "shift+cmd+Three", "shift+cmd+Four", "shift+cmd+Five"
 ]
 
@@ -54,7 +58,10 @@ export let taken = [
     "cmd+O", "cmd+Slash", "cmd+Zero", "cmd+Equal", "shift+cmd+Equal", "cmd+Minus", "cmd+Y", "cmd+Return", "cmd+KeypadEnter", "shift+cmd+Return", "shift+cmd+KeypadEnter",
     "ctrl+Tab", "ctrl+shift+Tab", "opt+UpArrow", "opt+DownArrow",
     "cmd+One", "cmd+Two", "cmd+Three", "cmd+Four", "cmd+Five", "cmd+Six", "cmd+Seven", "cmd+Eight", "cmd+Nine",
-    "opt+cmd+One", "opt+cmd+Two", "opt+cmd+Three", "opt+cmd+Four", "opt+cmd+Five", "opt+cmd+Six", "opt+cmd+Seven", "opt+cmd+Eight", "opt+cmd+Nine", "opt+cmd+Minus",
+    "opt+cmd+One", "opt+cmd+Two", "opt+cmd+Three", "opt+cmd+Four", "opt+cmd+Five", "opt+cmd+Six", "opt+cmd+Seven", "opt+cmd+Eight", "opt+cmd+Nine", "opt+cmd+Minus"
+]
+
+export let macTaken = [
     "ctrl+One", "ctrl+Two", "ctrl+Three", "ctrl+Four", "ctrl+Five", "ctrl+Six", "ctrl+Seven", "ctrl+Eight", "ctrl+Nine"
 ]
 
@@ -71,8 +78,10 @@ export func labels(keys) = join(map(keys, k => label(k)), " / ")
 
 export func needsModifier(text) = !contains(modifiersOf(text), "cmd") && !contains(modifiersOf(text), "ctrl") && !contains(modifiersOf(text), "opt")
 
-export func isSystem(text) = contains(system, text)
+func macKeys() = keyLabel("⌘K") == "⌘K"
 
-export func isTaken(text) = contains(taken, text)
+export func isSystem(text) = contains(system, text) || (macKeys() && contains(macSystem, text))
+
+export func isTaken(text) = contains(taken, text) || (macKeys() && contains(macTaken, text))
 
 export func scopesOverlap(a, b) = a == b || a == "app" || b == "app" || (a != "call" && b != "call" && a != "media" && b != "media")

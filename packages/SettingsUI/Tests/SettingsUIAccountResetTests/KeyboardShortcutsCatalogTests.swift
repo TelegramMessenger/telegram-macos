@@ -4,6 +4,7 @@ import XCTest
 @testable import SettingsUI
 
 final class KeyboardShortcutsCatalogTests: XCTestCase {
+    private let owner = NSObject()
     private let fixed: Set<String> = ["chat_open_info", "edit_message", "reply_to_message"]
 
     func testBundledScreenCarriesTheCatalog() throws {
@@ -13,11 +14,16 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.action("quick_search")?.defaults, [KeyboardShortcut(.K, .command)])
         XCTAssertEqual(catalog.action("quick_search")?.menu, "showQuickSwitcher:")
         XCTAssertEqual(catalog.action("global_search")?.menu, "globalSearch:")
-        XCTAssertTrue(catalog.reserved.contains(KeyboardShortcut(.Q, .command)))
-        XCTAssertTrue(catalog.reserved.contains(KeyboardShortcut(.Zero, .command)))
+        XCTAssertTrue([KeyboardShortcut(.Q, .command), KeyboardShortcut(.Zero, .command)].allSatisfy(catalog.reserved.contains))
         XCTAssertFalse(catalog.allows(KeyboardShortcut(.W, .command)))
         XCTAssertFalse(catalog.allows(KeyboardShortcut(.B, .shift)))
         XCTAssertTrue(catalog.allows(KeyboardShortcut(.B, [.control, .option])))
+        let macOnly = try ["shift+cmd+Three", "shift+cmd+Four", "shift+cmd+Five", "cmd+H"].map { try XCTUnwrap(KeyboardShortcut($0)) }
+        #if os(macOS)
+        XCTAssertEqual(macOnly.filter(catalog.allows), [])
+        #else
+        XCTAssertEqual(macOnly.filter(catalog.allows), macOnly)
+        #endif
         let defaults = catalog.actions.flatMap(\.defaults)
         XCTAssertEqual(Set(defaults).count, defaults.count)
         XCTAssertEqual(catalog.commands.map(\.id), ["open_saved_messages", "show_chats", "show_calls", "show_settings", "toggle_mute_chat"])
@@ -47,7 +53,6 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         let (catalog, shortcuts) = try open(Shortcuts.Store(load: { stored }, save: { stored = $0 }))
         let window = window(shortcuts)
 
-        let owner = NSObject()
         var runs: [String] = []
         let editable = catalog.actions.filter(\.editable)
         for action in editable {
@@ -65,11 +70,10 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
             }
         }
 
-        let letters = "ABCDEFGHIJKLMNOPRSTUVWXYZ".map(String.init)
-        var overrides: [String: String] = [:]
-        for (index, action) in editable.enumerated() {
-            overrides[action.id] = "ctrl+opt+cmd+\(letters[index])"
-        }
+        var overrides = Dictionary(uniqueKeysWithValues: zip(editable, "ABCDEFGHIJKLMNOPRSTUVWXYZ").map { ($0.id, "ctrl+opt+cmd+\($1)") })
+        #if !os(macOS)
+        overrides["quick_search"] = "shift+cmd+Three"
+        #endif
         shortcuts.replaceSettings(ShortcutSettings(overrides: overrides))
         XCTAssertEqual(shortcuts.settings.overrides, overrides)
 
@@ -100,7 +104,6 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
         let (catalog, shortcuts) = try open()
         let window = window(shortcuts)
 
-        let owner = NSObject()
         var runs: [String] = []
         for command in catalog.commands {
             window.set(shortcut: command.id, with: owner, priority: .low) { _ in
@@ -108,11 +111,7 @@ final class KeyboardShortcutsCatalogTests: XCTestCase {
                 return .invoked
             }
         }
-        let letters = ["A", "B", "C", "D", "E", "F", "G"]
-        var custom: [String: String] = [:]
-        for (index, command) in catalog.commands.enumerated() {
-            custom[command.id] = "ctrl+opt+\(letters[index])"
-        }
+        let custom = Dictionary(uniqueKeysWithValues: zip(catalog.commands, "ABCDEFG").map { ($0.id, "ctrl+opt+\($1)") })
         for command in catalog.commands {
             runs.removeAll()
             press(try XCTUnwrap(KeyboardShortcut(try XCTUnwrap(custom[command.id]))), in: window)

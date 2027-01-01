@@ -438,7 +438,7 @@ private struct CatalogFile {
             Action(id: try XCTUnwrap(field("id", in: line)), scope: try XCTUnwrap(field("scope", in: line)), editable: line.contains("\"editable\": true"),
                    keys: strings(in: try XCTUnwrap(match("\"keys\": \\[([^\\]]*)\\]", in: line))), menu: field("menu", in: line))
         }
-        return CatalogFile(actions: actions, reserved: strings(in: try block("system", in: source)) + strings(in: try block("taken", in: source)))
+        return CatalogFile(actions: actions, reserved: try ["system", "taken", "macSystem", "macTaken"].flatMap { strings(in: try block($0, in: source)) })
     }
 
     private static func block(_ name: String, in source: String) throws -> String {
