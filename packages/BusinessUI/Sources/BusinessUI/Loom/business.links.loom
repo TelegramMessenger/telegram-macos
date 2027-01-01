@@ -127,9 +127,8 @@ SettingsPage(sections: [
                                 Icon(name: "theme:Icon_ExportedInvitation_Link:white", role: "onAccent", size: 24)
                             }.frame(width: 30, height: 30).margin(trailing: 10)
                             VStack(spacing: 0, alignment: .leading) {
-                                HStack(spacing: 0, alignment: .top) {
-                                    Label(text: l.name != "" ? l.name : l.link, role: .headline).lineLimit(1)
-                                    Spacer().frame(minWidth: 10)
+                                HStack(spacing: 10, alignment: .top) {
+                                    Label(text: l.name != "" ? l.name : l.link, role: .headline).lineLimit(1).fillWidth()
                                     Label(text: counts.grouped(l10n("Business.Links.Item.Clicks_other", l.clicks), l.clicks), role: .small, tone: .secondary).lineLimit(1).id("clicks:\(l.link)")
                                 }
                                 Spacer()
