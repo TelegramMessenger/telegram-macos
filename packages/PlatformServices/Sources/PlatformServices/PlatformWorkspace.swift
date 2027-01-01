@@ -42,7 +42,6 @@ public protocol PlatformWorkspace: AnyObject {
     @discardableResult func openFile(_ path: String) -> Bool
     func openDocumentOrReveal(_ file: URL)
     func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool
-    var revealsFiles: Bool { get }
     func activateFileViewerSelecting(_ urls: [URL])
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
     func urlForApplication(toOpen url: URL) -> URL?
@@ -78,7 +77,6 @@ public protocol PlatformAccessibility: AnyObject {
     func screenFrame(of element: Any) -> CGRect
     func spokenText(of element: Any) -> String?
     func children(of element: Any) -> [Any]
-    func inspect(_ object: AnyObject) -> PlatformInspectedElement?
     var reduceMotion: Bool { get }
     var reduceTransparency: Bool { get }
     var caretBlinkInterval: TimeInterval? { get }

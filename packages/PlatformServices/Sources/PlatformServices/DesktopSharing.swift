@@ -1,43 +1,5 @@
 import Foundation
 
-public enum DesktopShareAnchorEdge: Equatable {
-    case left
-    case top
-    case right
-    case bottom
-
-    public init(_ edge: PlatformRectEdge) {
-        switch edge {
-        case .minX:
-            self = .left
-        case .minY:
-            self = .top
-        case .maxX:
-            self = .right
-        case .maxY:
-            self = .bottom
-        }
-    }
-}
-
-public struct DesktopShareRect: Equatable {
-    public let x: Double
-    public let y: Double
-    public let width: Double
-    public let height: Double
-
-    public init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x.isFinite ? x : 0
-        self.y = y.isFinite ? y : 0
-        self.width = width.isFinite ? max(0, width) : 0
-        self.height = height.isFinite ? max(0, height) : 0
-    }
-
-    public init(_ rect: CGRect) {
-        self.init(x: Double(rect.origin.x), y: Double(rect.origin.y), width: Double(rect.size.width), height: Double(rect.size.height))
-    }
-}
-
 public enum DesktopSharePayloadItem: Equatable {
     case text(String)
     case uri(URL)
@@ -45,10 +7,7 @@ public enum DesktopSharePayloadItem: Equatable {
 }
 
 public struct DesktopShareRequest: Equatable {
-    public let token: UInt64
     public let items: [DesktopSharePayloadItem]
-    public let anchor: DesktopShareRect
-    public let preferredEdge: DesktopShareAnchorEdge
 }
 
 public protocol DesktopShareTransport: AnyObject {
@@ -64,23 +23,10 @@ public final class DesktopSharing: PlatformSharing {
 
     private let transport: DesktopShareTransport
     private let maxItems: Int
-    private let lock = NSLock()
-    private var nextToken: UInt64 = 1
-    private var pending: [UInt64: (Bool) -> Void] = [:]
 
     public init(transport: DesktopShareTransport, maxItems: Int = defaultMaxItems) {
         self.transport = transport
         self.maxItems = max(1, maxItems)
-    }
-
-    deinit {
-        cancelAll()
-    }
-
-    public var pendingRequestCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return pending.count
     }
 
     public func showPicker(
@@ -96,48 +42,7 @@ public final class DesktopSharing: PlatformSharing {
             return
         }
 
-        let token: UInt64
-        lock.lock()
-        token = nextToken
-        nextToken &+= 1
-        if nextToken == 0 { nextToken = 1 }
-        if let completion = completion {
-            pending[token] = completion
-        }
-        lock.unlock()
-
-        let request = DesktopShareRequest(
-            token: token,
-            items: payload,
-            anchor: DesktopShareRect(rectInWindow),
-            preferredEdge: DesktopShareAnchorEdge(preferredEdge)
-        )
-        transport.showShareUI(request, for: window) { [weak self] shared in
-            self?.finish(token: token, shared: shared)
-        }
-    }
-
-    public func cancel(token: UInt64) {
-        finish(token: token, shared: false)
-    }
-
-    public func cancelAll() {
-        let completions: [(Bool) -> Void]
-        lock.lock()
-        completions = Array(pending.values)
-        pending.removeAll()
-        lock.unlock()
-        for completion in completions {
-            completion(false)
-        }
-    }
-
-    private func finish(token: UInt64, shared: Bool) {
-        let completion: ((Bool) -> Void)?
-        lock.lock()
-        completion = pending.removeValue(forKey: token)
-        lock.unlock()
-        completion?(shared)
+        transport.showShareUI(DesktopShareRequest(items: payload), for: window) { completion?($0) }
     }
 
     public static func sanitize(_ items: [PlatformShareItem], maxItems: Int = defaultMaxItems) -> [DesktopSharePayloadItem] {

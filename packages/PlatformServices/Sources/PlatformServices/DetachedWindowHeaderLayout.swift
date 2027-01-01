@@ -1,8 +1,6 @@
 import Foundation
 
 public struct DetachedWindowHeaderLayout {
-    public static let standardLayoutWidth: CGFloat = 650
-    public static func usesCompactLayout(width: CGFloat) -> Bool { width < standardLayoutWidth }
     public static let sideInset: CGFloat = 12, topInset: CGFloat = 12, height: CGFloat = 40, spacing: CGFloat = 10
     public let buttonsOffset: CGPoint, capsuleFrame: CGRect
     public init(buttonsFrame: CGRect, titlebarFrame: CGRect) {

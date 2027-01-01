@@ -176,7 +176,7 @@ public protocol MacSnapshotHost: PlatformHost {
                                             prepareFallback: (() -> Void)?) -> CGImage?
 }
 
-extension NSView: @retroactive PlatformHost, MacSnapshotHost, MacInspectedHost {
+extension NSView: @retroactive PlatformHost, MacSnapshotHost {
     public var snapshotScale: CGFloat { window?.backingScaleFactor ?? 2 }
     public func attachSnapshotLayer(_ overlay: CALayer) {
         wantsLayer = true
