@@ -42,6 +42,7 @@ pub(super) struct Tag<'a> {
     pub reversed: bool,
     pub makes_marker: bool,
     pub checkbox: Option<bool>,
+    pub indent: u8,
 }
 
 impl Tag<'_> {
@@ -60,6 +61,7 @@ impl Tag<'_> {
         reversed: false,
         makes_marker: true,
         checkbox: None,
+        indent: 0,
     };
 
     pub fn flags(&self, outside: u8) -> u8 {

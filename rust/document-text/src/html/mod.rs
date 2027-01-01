@@ -4,6 +4,7 @@ mod element;
 mod list;
 mod office;
 mod output;
+mod slack;
 mod tags;
 mod tree;
 mod word;
@@ -176,7 +177,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if tag.has(DROPPED) {
             if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
-                self.emoji(&decoded(alt), &tag)?;
+                match slack::emoji(&self.bytes[start..end]) {
+                    Some(emoji) => self.picture(&emoji, &tag)?,
+                    None => self.emoji(&decoded(alt), &tag)?,
+                }
             }
             if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden) {
                 self.checkbox(is_checked, &tag)?;
@@ -207,6 +211,15 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
                 tree.output.push(tree.style, filler.text().as_bytes(), true)?;
             }
             return Ok(after);
+        }
+        if !is_closing
+            && element != Element::Br
+            && slack::is_paragraph_break(&self.bytes[start..end])
+            && tag.flags(tree.style.flags) & style::HIDDEN == 0
+        {
+            tree.flush_marker()?;
+            tree.output.push_line(false)?;
+            tree.output.push_line(true)?;
         }
         if is_closing {
             if !tag.has(VOID) {
@@ -247,6 +260,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             let counts = self.reversed.get_or_insert_with(|| list::reversed_counts(self.bytes, start));
             tag.ordinal = counts.get(&start).copied();
         }
+        tag.indent = slack::indent(element, &self.bytes[start..end]);
         tree.open(tag)?;
         Ok(match element {
             Element::Pre => self.after_first_line_end(end),
@@ -307,6 +321,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if !is_emoji_sequence(alt) {
             return Ok(());
         }
+        self.picture(alt, tag)
+    }
+
+    fn picture(&mut self, text: &str, tag: &tags::Tag<'_>) -> Result<(), Refused> {
         let tree = &mut self.tree;
         if tree.last().is_some_and(|tag| tag.has(GRID)) {
             tree.leave_grid()?;
@@ -320,7 +338,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         tree.flush_marker()?;
         let mut visible = tree.style;
         visible.flags &= !style::INVISIBLE;
-        tree.output.push(visible, alt.as_bytes(), true)
+        tree.output.push(visible, text.as_bytes(), true)
     }
 
     fn checkbox(&mut self, is_checked: bool, tag: &tags::Tag<'_>) -> Result<(), Refused> {

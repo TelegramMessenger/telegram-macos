@@ -139,7 +139,9 @@ impl<'a, 'b> Tree<'a, 'b> {
 
     fn start_marker(&mut self, item: Tag<'a>) {
         let is_list = |frame: &Frame<'_>| matches!(frame.tag.name.element, Element::Ol | Element::Ul);
-        let depth = self.stack.iter().filter(|frame| is_list(frame)).count();
+        let lists = self.stack.iter().filter(|frame| is_list(frame));
+        let indent = lists.clone().map(|frame| frame.tag.indent).max().unwrap_or(0).max(item.indent);
+        let depth = lists.count() + usize::from(indent);
         let Some(list) = self
             .stack
             .iter_mut()
