@@ -210,10 +210,6 @@ final class AIFloatingBubbleView {
         refreshLayout()
     }
 
-    func apply(theme: PresentationTheme) {
-        refreshLayout()
-    }
-
     func setDeforming(_ value: Bool) {
         guard value != source.snapshot.deform, !AIFloatingBubbleView.usesDuck else {
             return
@@ -417,7 +413,7 @@ final class AIFloatingBubbleView {
         source.update { $0.selected = count }
     }
 
-    private func refreshLayout() {
+    func refreshLayout() {
         duckHost.refresh()
         if AIFloatingBubbleView.usesDuck {
             frost.update(style: duck.duckStyle, pose: duck.duckPose, mirrored: duck.mirrored)

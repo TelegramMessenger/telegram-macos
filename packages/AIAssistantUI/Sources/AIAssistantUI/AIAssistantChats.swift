@@ -23,7 +23,6 @@ public final class AIAssistantChats {
     private static var instances: [AccountRecordId: AIAssistantChats] = [:]
 
     public static var open: ((any AccountContextProtocol, AIAssistantChatContents, Bool, String?) -> Void)?
-    public static var updateSidebar: ((any AccountContextProtocol, Bool) -> Void)?
     public static var notify: ((any AccountContextProtocol, Int32, String, String) -> Void)?
     public static var installProject: ((any AccountContextProtocol, [String: String]) -> Void)?
     static let storeFullText = L.aiAssistant.chatsChatLimitReached
@@ -1266,7 +1265,7 @@ public final class AIAssistantChats {
             completion(nil)
             self.open(conversation.id)
         }, error: { error in
-            completion(error.loomValue)
+            completion(LoomAppDataAIAssistant.errorValue(error))
         }))
     }
 

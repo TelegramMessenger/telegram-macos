@@ -5,7 +5,6 @@ package struct AIDuckBubblePhysics {
     package struct Vector {
         package var dx: CGFloat
         package var dy: CGFloat
-        package static let zero = Vector(dx: 0, dy: 0)
         package var length: CGFloat { (dx * dx + dy * dy).squareRoot() }
     }
 
@@ -21,28 +20,6 @@ package struct AIDuckBubblePhysics {
 
     package struct Node {
         package var position: CGPoint
-    }
-
-    package struct Layout: Equatable {
-        package let bubble: CGFloat
-        package let avatar: CGFloat
-        package let core: CGFloat
-        package static let wall: CGFloat = 0.94
-
-        package static func make(count: Int, core: Bool) -> Layout {
-            var input: (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) = (
-                0, 0, 0, 0, 0, 0, 0, 0, 4, UInt64(max(0, count)), core ? 1 : 0
-            )
-            var out: (UInt64, UInt64, UInt64) = (0, 0, 0)
-            guard telegram_assistant_bubble_query(0, &input, 88, &out, 24) == TELEGRAM_RUST_DONE else {
-                return Layout(bubble: 0, avatar: 0, core: 0)
-            }
-            return Layout(
-                bubble: CGFloat(Double(bitPattern: out.0)),
-                avatar: CGFloat(Double(bitPattern: out.1)),
-                core: CGFloat(Double(bitPattern: out.2))
-            )
-        }
     }
 
     private final class Box {
@@ -69,16 +46,13 @@ package struct AIDuckBubblePhysics {
     package var bounds: CGRect { didSet { dirty = true } }
     package var busy: Bool { didSet { dirty = true } }
     package private(set) var time: Double = 0
-    package private(set) var position: (x: CGFloat, y: CGFloat, z: CGFloat) = (0, 0, 0)
-    package private(set) var velocity: (x: CGFloat, y: CGFloat, z: CGFloat) = (0, 0, 0)
     package private(set) var nodes: [Node]
     package private(set) var avatars: [Avatar] = []
     package private(set) var coreLevel: CGFloat = 0
-    package private(set) var layout: Layout = Layout(bubble: 0, avatar: 0, core: 0)
+    package private(set) var avatarRadius: CGFloat = 0
     package private(set) var front = true
 
     private var storage: Box
-    private var cachedDepth: CGFloat = 0
     private var cachedScale: CGFloat = 1
     private var cachedOpacity: CGFloat = 1
     private var cachedProjected: CGPoint = NSZeroPoint
@@ -170,11 +144,8 @@ package struct AIDuckBubblePhysics {
         }
         let buf = storage.outBuf
         time = Double(bitPattern: buf[0])
-        position = (CGFloat(Double(bitPattern: buf[1])), CGFloat(Double(bitPattern: buf[2])), CGFloat(Double(bitPattern: buf[3])))
-        velocity = (CGFloat(Double(bitPattern: buf[4])), CGFloat(Double(bitPattern: buf[5])), CGFloat(Double(bitPattern: buf[6])))
         coreLevel = CGFloat(Double(bitPattern: buf[7]))
-        layout = Layout(bubble: CGFloat(Double(bitPattern: buf[8])), avatar: CGFloat(Double(bitPattern: buf[9])), core: CGFloat(Double(bitPattern: buf[10])))
-        cachedDepth = CGFloat(Double(bitPattern: buf[11]))
+        avatarRadius = CGFloat(Double(bitPattern: buf[9]))
         cachedScale = CGFloat(Double(bitPattern: buf[12]))
         cachedOpacity = CGFloat(Double(bitPattern: buf[13]))
         cachedProjected = CGPoint(x: CGFloat(Double(bitPattern: buf[14])), y: CGFloat(Double(bitPattern: buf[15])))
@@ -223,42 +194,19 @@ package struct AIDuckBubblePhysics {
         )
     }
 
-    private func queryMetrics() -> (depth: CGFloat, scale: CGFloat, opacity: CGFloat, projected: CGPoint, radius: CGFloat, calm: Bool) {
+    private func queryMetrics() -> (scale: CGFloat, opacity: CGFloat, projected: CGPoint, radius: CGFloat, calm: Bool) {
         var input = queryInput(op: 3, arg0: 0, arg1: 0)
         var out: (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) = (0, 0, 0, 0, 0, 0, 0)
         guard telegram_assistant_bubble_query(storage.id, &input, 88, &out, 56) == TELEGRAM_RUST_DONE else {
-            return (cachedDepth, cachedScale, cachedOpacity, cachedProjected, cachedRadius, cachedCalm)
+            return (cachedScale, cachedOpacity, cachedProjected, cachedRadius, cachedCalm)
         }
         return (
-            CGFloat(Double(bitPattern: out.0)),
             CGFloat(Double(bitPattern: out.1)),
             CGFloat(Double(bitPattern: out.2)),
             CGPoint(x: CGFloat(Double(bitPattern: out.3)), y: CGFloat(Double(bitPattern: out.4))),
             CGFloat(Double(bitPattern: out.5)),
             out.6 != 0
         )
-    }
-
-    package static func phase(_ id: Int64) -> Double {
-        var input: (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) = (
-            0, 0, 0, 0, 0, 0, 0, 0, 5, UInt64(bitPattern: id), 0
-        )
-        var out: UInt64 = 0
-        guard telegram_assistant_bubble_query(0, &input, 88, &out, 8) == TELEGRAM_RUST_DONE else { return 0 }
-        return Double(bitPattern: out)
-    }
-
-    package static func slot(_ index: Int) -> Double {
-        var input: (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) = (
-            0, 0, 0, 0, 0, 0, 0, 0, 6, UInt64(bitPattern: Int64(index)), 0
-        )
-        var out: UInt64 = 0
-        guard telegram_assistant_bubble_query(0, &input, 88, &out, 8) == TELEGRAM_RUST_DONE else { return 0 }
-        return Double(bitPattern: out)
-    }
-
-    package var count: Int {
-        max(1, avatars.reduce(0) { $0 + ($1.leaving ? 0 : 1) })
     }
 
     package var members: [Int64] {
@@ -278,7 +226,6 @@ package struct AIDuckBubblePhysics {
         applySnapshot(capacityWords: needed)
     }
 
-    package var depth: CGFloat { dirty ? queryMetrics().depth : cachedDepth }
     package var scale: CGFloat { dirty ? queryMetrics().scale : cachedScale }
     package var opacity: CGFloat { dirty ? queryMetrics().opacity : cachedOpacity }
     package var projected: CGPoint { dirty ? queryMetrics().projected : cachedProjected }
@@ -289,13 +236,6 @@ package struct AIDuckBubblePhysics {
         if !dirty { return cachedScreenPositions }
         let m = queryMetrics()
         return avatars.map { CGPoint(x: m.projected.x + $0.position.x * m.scale, y: m.projected.y + $0.position.y * m.scale) }
-    }
-
-    package func target(at angle: Double) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
-        var input = queryInput(op: 2, arg0: angle.bitPattern, arg1: 0)
-        var out: (UInt64, UInt64, UInt64) = (0, 0, 0)
-        guard telegram_assistant_bubble_query(storage.id, &input, 88, &out, 24) == TELEGRAM_RUST_DONE else { return (0, 0, 0) }
-        return (CGFloat(Double(bitPattern: out.0)), CGFloat(Double(bitPattern: out.1)), CGFloat(Double(bitPattern: out.2)))
     }
 
     package func shape(_ angle: Double) -> CGFloat {
@@ -320,10 +260,5 @@ package struct AIDuckBubblePhysics {
     package mutating func advance(_ elapsed: Double) {
         ensureUnique()
         runStep(op: 0, arg: elapsed)
-    }
-
-    package mutating func step(_ h: Double) {
-        ensureUnique()
-        runStep(op: 1, arg: h)
     }
 }

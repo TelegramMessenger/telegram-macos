@@ -339,10 +339,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
 
     init(context: any AccountContextProtocol, chats: AIAssistantChats, conversation: Int32) {
         self.mainWindow = { [weak context] in context?.window as? AssistantWindow }
-        self.installProject = { [weak context] files in
-            guard let context else { return }
-            AIAssistantChats.installProject?(context, files)
-        }
         self.conversationId = conversation
         self.chats = chats
         self.engine = context.engine
@@ -769,8 +765,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         case none, ready, failed, pending
     }
 
-    private let installProject: ([String: String]) -> Void
-
     static func loomSpec(_ widget: AIAssistantRecord.Widget, source: String) -> Result<LoomWidgetPayload.Spec, LoomWidgetPayload.Rejection> {
         guard let files = widget.plugin, let entry = widget.pluginEntry else {
             return LoomWidgetPayload.parse(source: source, version: widget.loomVersion ?? 1, stateJSON: widget.loomState)
@@ -835,8 +829,8 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     }
 
     public func installLoomWidget(_ message: EngineRawMessage) {
-        guard !AIAssistantLockdown.isOn, let widget = readRecord(withId: recordId(message.id))?.widget, widget.isPlugin, let files = widget.plugin else { return }
-        installProject(files)
+        guard !AIAssistantLockdown.isOn, let widget = readRecord(withId: recordId(message.id))?.widget, widget.isPlugin, let files = widget.plugin, let context = chats?.context else { return }
+        AIAssistantChats.installProject?(context, files)
     }
 
     public func activity(_ message: EngineRawMessage) -> ChatCustomActivity? {
@@ -1513,7 +1507,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         guard var data = try? Data(contentsOf: file.url) else {
             return nil
         }
-        let resource = mediaResource("staged-" + UUID().uuidString)
+        let resource = AIAssistantMediaCache.resource("staged-" + UUID().uuidString)
         let mediaId = resource.mediaId
         let ext = file.url.pathExtension.lowercased()
         if file.isImage, ext != "gif", let oriented = decodedImage {
@@ -3713,7 +3707,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
             let existing = self.record(withId: recordId)?.voice?.fileName
             if existing?.isEmpty != false, let name = self.history.storeVoice(audio) {
                 self.history.update(id: recordId) { $0.voice?.fileName = name }
-                let resource = self.mediaResource(name)
+                let resource = AIAssistantMediaCache.resource(name)
                 self.restoredVoices.insert(resource.id.stringRepresentation)
                 AIAssistantMediaCache.store(audio, resource: resource, engine: self.engine, authorized: LocalAgentPasscodeGate.shared.authorizationCheck())
             }
@@ -3862,10 +3856,6 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         return (file.isVideo ? "video" : file.isMusic ? "audio" : "file") + "." + ext
     }
 
-    private func mediaResource(_ name: String) -> AIAssistantMediaResource {
-        AIAssistantMediaCache.resource(name)
-    }
-
     private func removeMarkdownPage(_ id: Int32) {
         inlineMarkdownRequests.removeValue(forKey: id)?.request.cancel()
         inlineMarkdownPending.remove(id)
@@ -3938,7 +3928,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
     private static let inlineMarkdownLimit: Int64 = 256 * 1024
 
     private func restoredResource(_ key: String, name: String, tracker: AIAssistantRestoreTracker) -> AIAssistantMediaResource {
-        let resource = mediaResource(key)
+        let resource = AIAssistantMediaCache.resource(key)
         if tracker.insert(resource.id.stringRepresentation) {
             restore(resource, name: name)
         }
