@@ -56,6 +56,7 @@ test "gift code, unclaimed giveaway, and Stars prize retain their distinct actio
     expect(state("plan").header == [["text": "Congratulations!", "bold": true]])
     expect(state("plan").description[0] == ["text": "You won a prize in a giveaway organized by "])
     expect(count(where(state("plan").description, "bold", true)) == 2)
+    expect(state("plan").description == [["text": "You won a prize in a giveaway organized by "], ["text": "**[a](b)**", "bold": true], ["text": ".\n\nYour prize is "], ["text": "2.5K Stars", "bold": true], ["text": "."]])
     expect(state("plan").action == "Open")
     expect(state("plan").sticker == "premium_gift_3")
 }

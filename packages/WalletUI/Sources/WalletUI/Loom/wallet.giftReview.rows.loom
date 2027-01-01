@@ -53,7 +53,7 @@ func offerRows(r) = r.decision == "accept" ? [
         reviewGramRow(r, l10n("WalletUI.Integration.ContractFee"), r.prepared, "")
     ] + (r.gasless == nil ? [] : [reviewGramRow(r, l10n("WalletUI.Integration.GaslessAlternative"), r.gasless, "")])
     + attributeRows(r, "model") + attributeRows(r, "pattern") + attributeRows(r, "backdrop")
-    + [plainRow(l10n("Gift.Unique.Availability"), l10n("WalletUI.Integration.IssuedAvailability_other", r.issued, formatNumber(r.issued), formatNumber(r.total)))]
+    + [plainRow(l10n("Gift.Unique.Availability"), l10n("WalletUI.Integration.IssuedAvailability_other", formatNumber(r.issued), formatNumber(r.total), r.issued))]
     : r.decision == "offer" ? [
         reviewGramRow(r, l10n("WalletUI.Integration.YourOffer"), r.amount, ""),
         reviewGramRow(r, l10n("Wallet.TransactionController.PlatformFee"), r.platformFee, reviewPercent(r)),

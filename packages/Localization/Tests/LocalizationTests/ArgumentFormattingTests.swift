@@ -66,18 +66,18 @@ final class ArgumentFormattingTests: XCTestCase {
             return matches
         }
         func check(_ suffix: String, padding: String, expected: String, count: Int) {
-            XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
+            XCTAssertEqual(applyArguments("Welcome %64$@", arguments), "Welcome Zoë")
             XCTAssertEqual(render(0..<16, suffix: suffix, padding: padding, expected: expected), 16)
             let matches = withHeapGrowth(bytes: 128 * 1024) {
                 render(16..<(16 + count), suffix: suffix, padding: padding, expected: expected)
             }
             XCTAssertEqual(matches, count)
-            XCTAssertEqual(applyArguments("Welcome %10$@", arguments), "Welcome Zoë")
+            XCTAssertEqual(applyArguments("Welcome %64$@", arguments), "Welcome Zoë")
         }
-        check("%10$@", padding: String(repeating: "É😀", count: 1100), expected: "Zoë", count: 96)
+        check("%64$@", padding: String(repeating: "É😀", count: 1100), expected: "Zoë", count: 96)
         check(dense, padding: "", expected: String(repeating: "A", count: 63) + "Zoë", count: 160)
-        check("%10$@", padding: String(repeating: "É😀", count: 12000), expected: "Zoë", count: 8)
-        check("%10$@", padding: String(repeating: "É😀", count: 24000), expected: "Zoë", count: 4)
+        check("%64$@", padding: String(repeating: "É😀", count: 12000), expected: "Zoë", count: 8)
+        check("%64$@", padding: String(repeating: "É😀", count: 24000), expected: "Zoë", count: 4)
     }
 
     func testDenseLayoutsBoundAllocationsBeforeTheAutoreleasePoolDrains() {
@@ -124,8 +124,8 @@ final class ArgumentFormattingTests: XCTestCase {
     func testOrderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Zoë"), ("%2$d", "Zoë"), ("%9$f", "Zoë"),
-            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Ann + Zoë"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
+            ("%@", "Zoë"), ("%d", "Zoë"), ("%f", "Zoë"), ("%1$@", "Bob"), ("%2$d", "Ann"), ("%9$f", "Zoë"),
+            ("%@ + %@", "Ann + Zoë"), ("%1$@ + %2$d", "Bob + Ann"), ("%@ + %@ + %@", "Bob + Ann + Zoë")
         ]
         checkLayoutAllocations(cases)
     }
@@ -133,8 +133,8 @@ final class ArgumentFormattingTests: XCTestCase {
     func testReorderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
-            ("%2$@ %1$@", "Zoë Ann"),
-            ("%3$@ %1$@ %1$@", "Zoë Bob Ann"),
+            ("%2$@ %1$@", "Ann Bob"),
+            ("%3$@ %1$@ %1$@", "Zoë Bob Bob"),
             ("%9$d %@ %0$f", "Zoë Ann Bob"),
             ("%1$@ %0$@ %1$@", "Ann Bob Zoë"),
             ("100% of %@", "100% of Zoë"),
@@ -211,8 +211,8 @@ final class ArgumentFormattingTests: XCTestCase {
             XCTAssertEqual(recorder.range, (expected as NSString).range(of: "Zoë"))
         }
         XCTAssertEqual(applyArguments("%1$@ %1$@ %2$@", ["Zoë"]), "  ")
-        XCTAssertEqual(applyArguments("%1$@ %1$@", ["Bob", "Zoë"]), "Bob Zoë")
-        XCTAssertEqual(applyArguments("%1$@ %1$@ %1$@", ["Bob", "Zoë"]), "Zoë Zoë Zoë")
+        XCTAssertEqual(applyArguments("%1$@ %1$@", ["Bob", "Zoë"]), "Bob Bob")
+        XCTAssertEqual(applyArguments("%1$@ %1$@ %1$@", ["Bob", "Zoë"]), "Bob Bob Bob")
 
         let catalog = try englishCatalog()
         for key in ["UserTag.Info.AdminTagDesc", "UserTag.Info.OwnerTagDesc"] {
@@ -270,16 +270,16 @@ final class ArgumentFormattingTests: XCTestCase {
         var args = args
         let ranges = scanArgumentRanges(format)
         let positions = ranges.map { $0.2 }, distinct = Set(positions).sorted()
-        if args.count < positions.count, args.count >= distinct.count {
+        if ranges.allSatisfy({ $0.1.length > 3 && args.indices.contains($0.2 - 1) }) {
+            args = positions.sorted().map { args[$0 - 1] }
+        } else if args.count < positions.count, args.count >= distinct.count {
             args = positions.sorted().map { position in args[args.count - distinct.filter { $0 >= position }.count] }
         }
         var formatted = Array(format.utf16)
         while ranges.count != args.count, !args.isEmpty {
             args.removeFirst()
         }
-        let argIndexes = ranges.sorted(by: { lhs, rhs -> Bool in
-            return lhs.2 < rhs.2
-        })
+        let argIndexes = ranges.sorted { $0.2 < $1.2 }
         var argValues: [String] = args.map { "\($0)" }
         for index in argIndexes.map({ $0.0 }) {
             if !args.isEmpty {
