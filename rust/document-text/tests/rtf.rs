@@ -514,6 +514,20 @@ fn a_long_stretch_ends_at_the_longest_text() {
 }
 
 #[test]
+fn apple_display_p3_and_gray_keep_opacity_with_the_rgb_fallback() {
+    let data = document(concat!(
+        r"{\colortbl;\red255\green255\blue255;\red246\green0\blue30;\red83\green83\blue83;}",
+        r"{\*\expandedcolortbl;;\cspthree\c90000\c10000\c20000\c40000;\csgray\c40000\c50000;}",
+        r"\cf2 \cb3 hello",
+    ));
+    for sanitized in [false, true] {
+        let text = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(text.runs[0].foreground, Some([246. / 255., 0., 30. / 255., 0.4]));
+        assert_eq!(text.runs[0].background, Some([83. / 255., 83. / 255., 83. / 255., 0.5]));
+    }
+}
+
+#[test]
 fn an_rtf_unicode_alternative_replaces_the_legacy_spelling() {
     for (body, text) in [
         (r"{\upr{Munchen}{\*\ud M\u252?nchen}}", "München"),
