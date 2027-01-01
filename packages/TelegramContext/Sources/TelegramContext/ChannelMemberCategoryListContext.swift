@@ -141,8 +141,7 @@ enum ChannelMemberListCategory {
     case recentSearch(String)
     case mentions(EngineMessage.Id?, String?)
     case admins
-    case contacts(String?)
-    case bots(String?)
+    case contacts
     case restricted(String?)
     case banned(String?)
 
@@ -154,7 +153,7 @@ enum ChannelMemberListCategory {
             return participant.banInfo?.rights.flags.contains(.banReadMessages) == false
         case .banned:
             return participant.banInfo?.rights.flags.contains(.banReadMessages) == true
-        case .recent, .recentSearch, .contacts, .bots:
+        case .recent, .recentSearch, .contacts:
             return isParticipantMember(participant, infoIsMember: isMember)
         case .mentions:
             return false
@@ -184,9 +183,9 @@ enum ChannelMemberListCategory {
     func replaying(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)], on original: [RenderedChannelParticipant]) -> [RenderedChannelParticipant]? {
         let mayInsert: Bool
         switch self {
-        case .mentions, .contacts(.some), .bots(.some):
+        case .mentions:
             return nil
-        case .contacts(nil), .bots(nil):
+        case .contacts:
             mayInsert = false
         default:
             mayInsert = true
@@ -418,10 +417,8 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
             }
         case .admins:
             requestCategory = .admins
-        case let .contacts(query):
-            requestCategory = .contacts(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
-        case let .bots(query):
-            requestCategory = .bots(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
+        case .contacts:
+            requestCategory = .contacts(.all)
         case let .restricted(query):
             requestCategory = .restricted(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
         case let .banned(query):
@@ -656,7 +653,7 @@ final class PeerChannelMemberCategoriesContext {
         }
         let emptyTimeout: Double
         switch key {
-        case .admins, .banned(nil), .restricted(nil), .restrictedAndBanned(nil), .recent:
+        case .admins, .banned, .restricted, .recent:
             emptyTimeout = defaultEmptyTimeout
         default:
             emptyTimeout = 0.0
@@ -682,11 +679,10 @@ final class PeerChannelMemberCategoriesContext {
         case .recent: category = .recent
         case let .recentSearch(query): category = .recentSearch(query)
         case .admins: category = .admins
-        case let .contacts(query): category = .contacts(query)
-        case let .bots(query): category = .bots(query)
+        case .contacts: category = .contacts
         case let .mentions(threadId, query): category = .mentions(threadId, query)
-        case let .restricted(query): category = .restricted(query)
-        case let .banned(query): category = .banned(query)
+        case .restricted: category = .restricted(nil)
+        case .banned: category = .banned(nil)
         case .restrictedAndBanned: category = .recent
         }
         return ChannelMemberSingleCategoryListContext(engine: engine, peerId: peerId, category: category)

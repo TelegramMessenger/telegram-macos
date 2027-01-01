@@ -152,8 +152,8 @@ final class MemberCategoryLifetimeTests: XCTestCase {
                 releases += 1
             }
             channel = owner
-            let first = owner!.getContext(key: .bots(nil), requestUpdate: false, updated: { _ in }) { MemberList(bots) }
-            subscription = owner!.getContext(key: .contacts(nil), requestUpdate: false, updated: { _ in }) { MemberList(contacts) }.0
+            let first = owner!.getContext(key: .recentSearch("bots"), requestUpdate: false, updated: { _ in }) { MemberList(bots) }
+            subscription = owner!.getContext(key: .contacts, requestUpdate: false, updated: { _ in }) { MemberList(contacts) }.0
             first.0.dispose()
         }
         wait(for: [bots], timeout: 2)
@@ -177,7 +177,7 @@ final class MemberCategoryLifetimeTests: XCTestCase {
         let channel = PeerChannelMemberCategoriesContext { _ in expired += 1 }
         Queue.mainQueue().sync {
             func subscribe() -> Disposable {
-                channel.getContext(key: .contacts(nil), requestUpdate: false, updated: { _ in }) {
+                channel.getContext(key: .contacts, requestUpdate: false, updated: { _ in }) {
                     created += 1
                     return MemberList(released)
                 }.0

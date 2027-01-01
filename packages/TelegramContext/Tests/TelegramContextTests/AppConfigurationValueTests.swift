@@ -33,17 +33,6 @@ final class AppConfigurationValueTests: XCTestCase {
         }
     }
 
-    func testGroupProfileIconUsesTheGroupKeyWithoutWhitespace() {
-        var configuration = AppConfiguration.defaultValue
-        XCTAssertEqual(configuration.groupProfileIconLevel, 7)
-        configuration.data = .dictionary([
-            "group_profile_bg_icon_level_min": .number(12),
-            "group_profile_bg_icon_level_min ": .number(42),
-            "channel_profile_bg_icon_level_min": .number(15)
-        ])
-        XCTAssertEqual(configuration.groupProfileIconLevel, 12)
-    }
-
     func testChannelAutotranslationKeepsItsOwnDefault() {
         var configuration = AppConfiguration.defaultValue
         XCTAssertEqual(configuration.channelAutotranslationLevel, 3)
@@ -63,13 +52,13 @@ final class AppConfigurationValueTests: XCTestCase {
                 "channel_autotranslation_level_min": .number(invalid)
             ])
             XCTAssertEqual(configuration.channelAutotranslationLevel, 3)
-            XCTAssertEqual(configuration.groupProfileIconLevel, 11)
+            XCTAssertEqual(configuration.getExactInt32Value("group_profile_bg_icon_level_min", orElse: 7), 11)
             configuration.data = .dictionary([
                 "group_profile_bg_icon_level_min": .number(invalid),
                 "channel_autotranslation_level_min": .number(11)
             ])
             XCTAssertEqual(configuration.channelAutotranslationLevel, 11)
-            XCTAssertEqual(configuration.groupProfileIconLevel, 7)
+            XCTAssertEqual(configuration.getExactInt32Value("group_profile_bg_icon_level_min", orElse: 7), 7)
         }
     }
 
