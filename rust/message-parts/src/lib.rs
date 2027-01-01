@@ -240,14 +240,14 @@ fn split_parts<'a>(
             fragment(&mut units[start..end], !marks.is_empty())
         };
         let mut range = start + retained.start..start + retained.end;
-        if start != 0
-            && retained.start != 0
+        if retained.start != 0
             && !range.is_empty()
             && let Some(code) = groups
                 .iter()
                 .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))
             && let Some(mark) = code.get(code.partition_point(|m| m.end <= range.start as isize))
             && mark.start <= start as isize
+            && (start != 0 || mark.end as usize == units.len())
         {
             range.start = units[start..range.start]
                 .iter()
