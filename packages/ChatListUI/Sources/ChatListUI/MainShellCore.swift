@@ -242,7 +242,6 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
 
     private func resize() {
         navigation.frame = bounds
-        contacts.frame = bounds
         updateChrome?.updateLayout(compact: context.layout == .minimisize, parentSize: bounds.size)
         updateChatListBottomOverlays()
     }
