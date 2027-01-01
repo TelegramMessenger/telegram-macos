@@ -71,7 +71,6 @@ final class StartApp {
         StartTheme.install(isDark: isDark)
         LottieRemoteHooks.install(log: warn)
         StartStore.install()
-        AppHooks.installPeerBadges()
         navigation = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
         navigation.defaultEmpty.barTitle = ""
         libraries = StartLibraries(shared, window: window, updates: updates)

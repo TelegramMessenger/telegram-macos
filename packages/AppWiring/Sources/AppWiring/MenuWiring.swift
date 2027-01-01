@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
 import LoomApp
@@ -19,7 +18,8 @@ extension AppHooks {
         LoomAppMenuHooks.images = { view in
             guard let context = (LoomScreenController.account(of: view) as? any AppAccountContext) ?? account() else { return nil }
             return loomNamedPictures([]) { [weak context] id, size, tint in
-                context.flatMap { LoomAnimatedEmoji.make(id, size: size, tint: tint, context: $0, animated: true) }
+                guard let context, let fileId = Int64(id) else { return nil }
+                return LoomFrameEmoji(fileId, size: size, ink: PlatformColor(tint), context: context)
             }
         }
     }

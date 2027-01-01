@@ -17,7 +17,6 @@ import SceneEffects
 import TelegramCoreBackend
 import InputDataUI
 import TelegramCore
-import InlineStickerLayer
 import InputTextView
 import AIAssistantUI
 import PasscodeCore
@@ -86,9 +85,7 @@ func installLoomEngines() {
     AppTheme.installHostFonts()
     LoomImageNames.named = TelegramVectorIcons.bundledNamed
     LoomSkinHost.bundledIcons = bundledIconsContext
-    PremiumStatusControl.prefetch()
     AppHooks.installAvatars()
-    AppHooks.installPeerBadges()
     LoomShaders.allowsDocumentPrograms = false
     installLoomSandboxNatives()
     LoomGlassWaves.enabled = { System.liquidGlass }

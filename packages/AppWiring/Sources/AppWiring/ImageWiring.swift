@@ -1,6 +1,5 @@
 import ColorPalette
 import Dispatch
-import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
 import LoomApp
@@ -21,12 +20,6 @@ public extension AppHooks {
         TelegramPeerAvatars.install()
     }
 
-    static func installPeerBadges() {
-        LoomScreenController.defaultLayers = .init(claims: { $0.image.hasPrefix(LoomEmojiStatusLayer.prefix) }, make: { element, screen in
-            (screen.account as? any AccountContextProtocol).flatMap { LoomEmojiStatusLayer.make(element, avatars: screen.images as? LoomPeerLookup, context: $0) }
-        })
-    }
-
     static func installStatusFrames(_ shared: SharedAccountCore) {
         LoomImagePipeline.provideNamedPictures()
         FrameSource.shared?.resolve("status") { [weak shared] name in
@@ -42,10 +35,7 @@ public extension AppAccountContext {
     func pageImages(_ more: [LoomNamedPictures] = []) -> LoomImageSource? {
         let messages = LoomMessageImages.namedPictures(account: account, emoji: { [weak self] in self?.inlinePacksContext.load(fileId: $0) ?? .single(nil) })
         let pictures = loomNamedPictures(messages + [.plain("qr:", loomQrCode)] + more) { [weak self] id, size, tint in
-            guard let self else { return nil }
-            let color = PlatformColor(tint)
-            return LoomInlineSticker.picture(id, tint: color, context: self) ?? LoomInlineSticker.make(id, size: size, tint: color, context: self) ?? LoomInlineSticker.screenSticker(id, size: size, context: self)
-                ?? LoomAnimatedEmoji.make(id, size: size, tint: tint, context: self)
+            self.flatMap { loomInlinePicture(id, size: size, tint: PlatformColor(tint), context: $0) }
         }
         return UniqueGiftLoomImages(context: self, fallback: LoomPeerAvatars.make(account: account, fallback: pictures))
     }
@@ -60,56 +50,18 @@ private func loomQrCode(_ name: String, size: CGSize, scale: CGFloat, deliver: @
     return {}
 }
 
-private final class LoomInlineSticker: LoomInlineMedia, LoomNativeContentProvider {
-    let layer: SimpleLayer
-    var nativeContent: LoomHostLayer { layer }
-    private var sticker: InlineStickerItemLayer?
-    private let pending: (fileId: Int64, size: CGSize)?
-    private weak var context: (any AppAccountContext)?
-    private var playable = false
-
-    private init(_ sticker: InlineStickerItemLayer? = nil, pending: (fileId: Int64, size: CGSize)? = nil, context: any AppAccountContext) {
-        (layer, self.sticker, self.pending, self.context) = (sticker ?? SimpleLayer(), sticker, pending, context)
+private func loomInlinePicture(_ id: String, size: CGSize, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineMedia? {
+    if id.hasPrefix("image:") {
+        guard let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
+        let content = image.precomposed(tint), layer = SimpleLayer()
+        layer.contents = content
+        layer.contentsGravity = .center
+        layer.contentsScale = CGFloat(content.width) / image.size.width
+        return LoomHostedArtwork(layer)
     }
-
-    static func picture(_ id: String, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineSticker? {
-        guard id.hasPrefix("image:"), let image = TelegramVectorIcons.named(String(id.dropFirst("image:".count))), image.size.width > 0 else { return nil }
-        let content = image.precomposed(tint)
-        let media = LoomInlineSticker(context: context)
-        media.layer.contents = content
-        media.layer.contentsGravity = .center
-        media.layer.contentsScale = CGFloat(content.width) / image.size.width
-        return media
-    }
-
-    static func make(_ id: String, size: CGSize, tint: PlatformColor, context: any AppAccountContext) -> LoomInlineSticker? {
-        guard id.hasPrefix("lottie:"), size.width > 10 else { return nil }
-        let parts = id.dropFirst("lottie:".count).split(separator: ":"), options = parts.dropFirst()
-        guard let name = parts.first, let file = LocalAnimatedSticker(rawValue: String(name))?.file else { return nil }
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: file.fileId.id, file: file, emoji: clown, color: options.contains("plain") ? nil : tint), size: size, playPolicy: options.contains("still") ? .framesCount(1) : options.contains("once") ? .onceEnd : .loop, textColor: tint)
-        sticker.isPlayable = false
-        return LoomInlineSticker(sticker, context: context)
-    }
-
-    static func screenSticker(_ id: String, size: CGSize, context: any AppAccountContext) -> LoomInlineSticker? {
-        guard let fileId = LoomStickerFiles.fileId(id), size.width > 0, size.height > 0 else { return nil }
-        return LoomInlineSticker(pending: (fileId, size), context: context)
-    }
-
-    func setPlayable(_ playable: Bool) {
-        self.playable = playable
-        sticker?.isPlayable = playable && context?.isLite(.emoji) == false
-    }
-
-    func attached(to host: LoomHost?) {
-        let view = host as? PlatformHost
-        if sticker == nil, let pending, let view, let context, let file = LoomStickerFiles.owner(of: view)?.file(id: pending.fileId) {
-            let created = InlineStickerItemLayer(account: context.account, file: file, size: pending.size)
-            created.frame = CGRect(origin: .zero, size: pending.size)
-            layer.addSublayer(created)
-            sticker = created
-            setPlayable(playable)
-        }
-        sticker?.superview = view
-    }
+    if let fileId = LoomStickerFiles.fileId(id) { return LoomFrameEmoji(fileId, size: size, ink: theme.colors.accent, context: context, ofScreen: true) }
+    guard id.hasPrefix("lottie:"), size.width > 10 else { return Int64(id).flatMap { LoomFrameEmoji($0, size: size, ink: tint, context: context) } }
+    let parts = id.dropFirst("lottie:".count).split(separator: ":"), options = parts.dropFirst()
+    guard let file = parts.first.flatMap({ LocalAnimatedSticker(rawValue: String($0)) })?.file else { return nil }
+    return LoomFrameEmoji(file.fileId.id, file: file, size: size, ink: tint, context: context, tinted: !options.contains("plain"), once: options.contains("once"), still: options.contains("still"))
 }
