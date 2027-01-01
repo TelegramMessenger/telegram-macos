@@ -1,5 +1,5 @@
 import Foundation
-import MediaDecodeValidation
+import TelegramRust
 
 public enum MediaDecodeWire {
     public static func word(_ value: Double) -> Int64 { Int64(bitPattern: value.bitPattern) }
@@ -13,7 +13,10 @@ public enum MediaDecodeWire {
 
     public static func decode(_ data: Data, count: Int) -> [Int64]? {
         guard (1 ... 16).contains(count), data.count == count * 8 else { return nil }
-        return (0 ..< count).map { readLittleEndianInt64(data, at: data.startIndex + $0 * 8) }
+        var values = [Int64](repeating: 0, count: count)
+        guard values.withContiguousMutableStorageIfAvailable({ data.copyBytes(to: $0) }) == data.count else { return nil }
+        for i in values.indices { values[i] = Int64(littleEndian: values[i]) }
+        return values
     }
 
     static func writeLittleEndian(_ value: Int64, to buffer: inout [UInt8], at offset: Int) {
@@ -49,25 +52,18 @@ public struct MediaDecodeInfo {
     }
 
     public init?(values: [Int64]) {
-        guard values.count == 8 || values.count == 15 || values.count == 16,
-              values[4] >= 0, MediaDecodeLimits.acceptsTime(value: values[4], timescale: values[5]) else { return nil }
-        let video = values[0] > 0 && values[1] > 0 && values[0] <= MediaDecodeLimits.maximumSide && values[1] <= MediaDecodeLimits.maximumSide && values[0] <= Int64(MediaDecodeLimits.maximumPixels) / values[1] && values[2] == 0 && values[3] == 0
-        let audio = values[0] == 0 && values[1] == 0 && (8000 ... 192000).contains(values[2]) && (1 ... 2).contains(values[3])
-        let rotation = MediaDecodeWire.double(values[6]), aspect = MediaDecodeWire.double(values[7])
-        guard (video || audio), rotation.isFinite, aspect.isFinite, aspect > 0, aspect <= 100 else { return nil }
-        let rate = video && values.count == 16 ? MediaDecodeWire.double(values[15]) : 0
-        guard rate.isFinite, (0 ... 1000).contains(rate) else { return nil }
-        frameRate = rate
+        var ok: UInt8 = 0
+        guard !values.isEmpty, telegram_media_check(8, values, values.count * 8, &ok, 1) == TELEGRAM_RUST_DONE, ok != 0 else { return nil }
         width = Int(values[0]); height = Int(values[1]); sampleRate = Int(values[2]); channels = Int(values[3])
         durationValue = values[4]
         durationTimescale = Int32(values[5])
-        rotationRadians = rotation; sampleAspectRatio = aspect
+        rotationRadians = MediaDecodeWire.double(values[6])
+        sampleAspectRatio = MediaDecodeWire.double(values[7])
+        frameRate = width > 0 && values.count == 16 ? MediaDecodeWire.double(values[15]) : 0
         if values.count >= 15 && values[14] == 1 {
-            let transform = values[8 ..< 14].map(MediaDecodeWire.double)
-            guard transform.allSatisfy({ $0.isFinite && abs($0) <= 32768 }), abs(transform[0] * transform[3] - transform[1] * transform[2]) > 0.000000000001 else { return nil }
-            displayMatrix = (transform[0], transform[1], transform[2], transform[3], transform[4], transform[5])
+            displayMatrix = (MediaDecodeWire.double(values[8]), MediaDecodeWire.double(values[9]), MediaDecodeWire.double(values[10]),
+                             MediaDecodeWire.double(values[11]), MediaDecodeWire.double(values[12]), MediaDecodeWire.double(values[13]))
         } else {
-            guard values.count == 8 || values[8 ... 14].allSatisfy({ $0 == 0 }) else { return nil }
             displayMatrix = nil
         }
     }

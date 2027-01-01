@@ -1,6 +1,7 @@
 import Foundation
 import MediaDecodeValidation
 import PlatformServices
+import TelegramRust
 
 public struct MediaDecodeNeed: Equatable {
     public static let maximumBytes = 512 * 1024
@@ -197,44 +198,12 @@ public struct MediaDecodeReply {
     public var needsRoom: Bool { status == .busy && !values.isEmpty }
     public var carriesSurface: Bool { status == .frame || status == .picture || (status == .opened && values.count == Self.frameWords) }
 
-    private var isWellFormed: Bool {
-        guard need == nil || status == .waiting || status == .audio else { return false }
-        guard (title == nil && performer == nil) || status == .facts else { return false }
-        guard (title?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes,
-              (performer?.utf8.count ?? 0) <= MediaDecodeLimits.maximumMetadataStringBytes else { return false }
-        switch status {
-        case .waiting: return need != nil && info.isEmpty && values.isEmpty && bytes.isEmpty
-        case .opened:
-            guard info.count == Self.infoWords else { return false }
-            switch values.count {
-            case 0, Self.frameWords: return bytes.isEmpty
-            case 2: return !bytes.isEmpty
-            default: return false
-            }
-        case .frame: return info.isEmpty && values.count == Self.frameWords && bytes.isEmpty
-        case .audio: return info.isEmpty && values.count == 2 && !bytes.isEmpty
-        case .picture: return info.isEmpty && values.count == 3 && bytes.isEmpty
-        case .facts: return info.isEmpty && !values.isEmpty && bytes.isEmpty
-        case .artwork, .encoded: return info.isEmpty && values.isEmpty && !bytes.isEmpty
-        case .busy: return info.isEmpty && (values.isEmpty || values == [1]) && bytes.isEmpty
-        default: return info.isEmpty && values.isEmpty && bytes.isEmpty
-        }
-    }
-
-    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int) -> Bool {
-        guard isWellFormed, surfaces == (carriesSurface ? 1 : 0) else { return false }
-        switch kind {
-        case .warmUp, .release, .close: return status == .done
-        case .open: return [.waiting, .opened, .rejected, .busy, .missingTrack].contains(status)
-        case .read: return [.waiting, .frame, .audio, .ended, .rejected, .busy, .unknownStream].contains(status)
-        case .supply: return ![.done, .facts, .artwork, .encoded].contains(status)
-        case .seek: return [.waiting, .sought, .rejected, .busy, .unknownStream].contains(status)
-        case .firstFrame: return [.waiting, .picture, .rejected, .busy].contains(status)
-        case .timing: return status == .rejected || status == .facts && values.count == 7 && title == nil && performer == nil
-        case .metadata: return status == .rejected || status == .facts && values.count == 9
-        case .artwork: return status == .rejected || status == .artwork
-        case .encode, .write, .finish: return [.encoded, .rejected, .busy, .unknownStream].contains(status)
-        }
+    func answers(_ kind: MediaDecodeCommand.Kind, surfaces: Int, portable: Bool = false) -> Bool {
+        var fields = (Int64(kind.rawValue), Int64(status.rawValue), need == nil ? Int64(0) : 1,
+                      Int64(info.count), Int64(values.count), values.first ?? 0, Int64(bytes.count),
+                      Int64(title?.utf8.count ?? -1), Int64(performer?.utf8.count ?? -1), Int64(surfaces))
+        var ok: UInt8 = 0
+        return telegram_media_check(portable ? 7 : 6, &fields, 80, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 }
 

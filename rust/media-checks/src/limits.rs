@@ -41,7 +41,7 @@ pub const fn accepts_time(value: i64, timescale: i64) -> bool {
 }
 
 pub const fn valid_dimensions(width: i64, height: i64) -> bool {
-    width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE && width <= MAXIMUM_PIXELS / height
+    width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE && width * height <= MAXIMUM_PIXELS
 }
 
 pub const fn valid_plane(

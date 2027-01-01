@@ -40,16 +40,15 @@ public enum MediaDecodeLimits {
     public static let timeout: TimeInterval = 10
 
     public static func validDimensions(width: Int, height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width <= maximumPixels / height
+        var size = SIMD2(Int64(width), Int64(height))
+        var ok: UInt8 = 0
+        return telegram_media_check(0, &size, 16, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 
     public static func validPlane(width: Int, height: Int, bytesPerRow: Int, bytesPerElement: Int, offset: Int, allocationSize: Int) -> Bool {
-        guard width > 0, width <= maximumSide, height > 0, height <= maximumSide,
-              bytesPerElement > 0, bytesPerElement <= 4, bytesPerRow > 0,
-              allocationSize > 0, allocationSize <= maximumSurfaceBytes, offset >= 0, offset < allocationSize else { return false }
-        let minimumRow = width.multipliedReportingOverflow(by: bytesPerElement)
-        let length = bytesPerRow.multipliedReportingOverflow(by: height)
-        return !minimumRow.overflow && !length.overflow && bytesPerRow >= minimumRow.partialValue && length.partialValue <= allocationSize - offset
+        var plane = (Int64(width), Int64(height), Int64(bytesPerRow), Int64(bytesPerElement), Int64(offset), Int64(allocationSize))
+        var ok: UInt8 = 0
+        return telegram_media_check(1, &plane, 48, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 
     public static func validPlanes(_ planes: [MediaDecodePlane], width: Int, height: Int, alpha: Bool, bytesPerSample: Int, allocationSize: Int) -> Bool {
@@ -62,6 +61,6 @@ public enum MediaDecodeLimits {
             args[base] = Int64(p.width); args[base + 1] = Int64(p.height); args[base + 2] = Int64(p.bytesPerRow); args[base + 3] = Int64(p.bytesPerElement); args[base + 4] = Int64(p.offset)
         }
         var ok: UInt8 = 0
-        return telegram_media_valid_planes(UInt64(expected), &args, (5 + expected * 5) * 8, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
+        return telegram_media_check(UInt64(expected), &args, (5 + expected * 5) * 8, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 }
