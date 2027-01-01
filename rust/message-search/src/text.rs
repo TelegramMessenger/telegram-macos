@@ -103,10 +103,12 @@ fn hebrew(letter: Option<char>) -> bool {
 
 pub(crate) fn statistics_words(text: &str) -> impl Iterator<Item = &str> {
     let place = move |word: &str| word.as_ptr() as usize - text.as_ptr() as usize;
+    let joins = text.contains('\u{5f4}');
     let mut words = ranking_words(text).peekable();
     std::iter::from_fn(move || {
         let mut word = words.next()?;
-        while let Some(&next) = words.peek()
+        while joins
+            && let Some(&next) = words.peek()
             && text[place(word) + word.len()..place(next)] == *"\u{5f4}"
             && hebrew(word.chars().next_back())
             && hebrew(next.chars().next())
@@ -153,14 +155,30 @@ impl<'a> Body<'a> {
 
     pub fn position(&self, needle: &Needle) -> Option<usize> {
         let text = self.text.as_ref();
-        let mut found = needle.find(text)?;
-        if self.stand_alone {
+        self.place(text, needle).or_else(|| {
+            if !needle.has_double_s() {
+                return None;
+            }
+            let has_sharp_s = text.contains('ß');
+            if !has_sharp_s && !needle.text().contains('ß') {
+                return None;
+            }
+            let folded = needle.text().replace('ß', "ss");
+            let haystack = if has_sharp_s { Cow::Owned(text.replace('ß', "ss")) } else { Cow::Borrowed(text) };
+            self.place(&haystack, &Needle::new(&folded))
+        })
+    }
+
+    fn place(&self, haystack: &str, needle: &Needle) -> Option<usize> {
+        let text = self.text.as_ref();
+        let mut found = needle.find(haystack)?;
+        if self.stand_alone && std::ptr::eq(haystack, text) {
             return Some(text[..found].chars().count());
         }
         let mut end = 0;
         for (position, start) in std::iter::once(0).chain(boundaries(text)).enumerate() {
             if start > found {
-                found = start + needle.find(&text[start..])?;
+                found = start + needle.find(&haystack[start..])?;
             }
             if start == found {
                 let target = start + needle.text().len();

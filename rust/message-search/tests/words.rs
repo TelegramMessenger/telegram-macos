@@ -217,3 +217,22 @@ fn search_finds_a_conjunct_written_with_a_zero_width_joiner() {
     assert!(words("👨\u{200d}👩 a\u{200d}b").eq(["a", "b"]));
     assert_eq!(snippets("क्षेत्र", "क्षेत्र"), ["क्षेत्र"]);
 }
+
+#[test]
+fn search_reads_sharp_s_and_double_s_as_the_same_letters() {
+    for (word, query) in [("Straße", "STRASSE"), ("Straße", "strasse"), ("STRASSE", "Straße"), ("STRAẞE", "strasse")] {
+        let text = format!("{}{word}{}", "🙂".repeat(50), ".".repeat(100));
+        let expected = format!("…{}{word}{}…", "🙂".repeat(40), ".".repeat(100 - word.chars().count()));
+        assert_eq!(snippets(&text, query), [expected], "{query} in {word}");
+    }
+    let text = format!("{} Straße {}", "ß".repeat(100), "a".repeat(200));
+    assert!(snippets(&text, "STRASSE")[0].contains("Straße"));
+    for (word, query) in [("Maß", "mas"), ("Maß", "smus"), ("ß", "s"), ("Straße", "strase"), ("Strase", "straße")] {
+        assert_eq!(snippets(word, query), Vec::<String>::new(), "{query} in {word}");
+    }
+    for (word, query) in [("Straße", "Stra"), ("Straße", "aße"), ("ssß", "ß"), ("sß", "ss"), ("ß\u{301} ß", "ss")] {
+        assert_eq!(snippets(word, query), [word], "{query} in {word}");
+    }
+    assert_eq!(snippets("STRASSE", "Straßenbahn"), Vec::<String>::new());
+    assert_eq!(snippets("Straßenbahn", "STRASSE"), ["Straßenbahn"]);
+}

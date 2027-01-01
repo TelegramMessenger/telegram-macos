@@ -116,16 +116,22 @@ pub fn words(text: &str) -> impl Iterator<Item = &str> {
 pub(crate) struct Needle<'a> {
     text: &'a str,
     places: [usize; 2],
+    double_s: bool,
 }
 
 impl<'a> Needle<'a> {
     pub fn new(text: &'a str) -> Self {
         let first = text.chars().next().map_or(1, char::len_utf8);
-        Self { text, places: [first, text.len()].map(|end| end.saturating_sub(1)) }
+        let places = [first, text.len()].map(|end| end.saturating_sub(1));
+        Self { text, places, double_s: text.contains("ss") || text.contains('ß') }
     }
 
     pub fn text(&self) -> &'a str {
         self.text
+    }
+
+    pub fn has_double_s(&self) -> bool {
+        self.double_s
     }
 
     pub fn find(&self, text: &str) -> Option<usize> {
