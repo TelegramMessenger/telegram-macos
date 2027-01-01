@@ -24,7 +24,8 @@ const PHOTO_EXTENSIONS: [&str; 19] = [
     ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".tiff", ".tif", ".webp", ".heic", ".heif", ".avif", ".bmp",
     ".jxl", ".apng", ".jif", ".jfi", ".pjpeg", ".pjp",
 ];
-const VIDEO_EXTENSIONS: [&str; 5] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
+const VIDEO_EXTENSIONS: [&str; 11] =
+    [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".3gp", ".3g2", ".qt", ".mpg", ".mpeg", ".avi"];
 
 fn longer_than(value: &str, limit: usize) -> bool {
     clusters(value).nth(limit).is_some()
