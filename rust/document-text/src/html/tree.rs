@@ -1,7 +1,10 @@
 use std::{collections::BTreeMap, mem::take};
 
 use super::{
-    element::{BREAKING, CELL, Element, FORMATTING, GRID, HEADING, Name, PART, SCOPE, SPECIAL, TABLE_ROW},
+    css::Display,
+    element::{
+        BREAKING, CELL, Element, FORMATTING, GRID, HEADING, ITEMS, LINE, Name, PART, SCOPE, SPECIAL, TABLE_ROW, VOID,
+    },
     list::Marker,
     output::{Output, Style},
     style::{HIDDEN, PREFORMATTED},
@@ -85,6 +88,19 @@ impl<'a, 'b> Tree<'a, 'b> {
 
     pub fn has_unfinished(&self) -> bool {
         !self.unfinished.is_empty()
+    }
+
+    pub fn display_traits(&self, tag: &Tag<'a>) -> u16 {
+        let is_item = self.last().is_some_and(|parent| parent.has(ITEMS));
+        let (is_line, has_items) = match tag.display {
+            Display::Contents => (false, is_item),
+            Display::Items { is_line } => (is_line || is_item, true),
+            display => (display == Display::Line || is_item, false),
+        };
+        let breaks =
+            is_line && !tag.has(BREAKING | PART | VOID) && !self.is_inside(|open| open.display == Display::InlineTable);
+        let line = if breaks { LINE } else { 0 };
+        line | if has_items { ITEMS } else { 0 }
     }
 
     fn find(&self, closes: impl Fn(&Tag) -> bool, stops: impl Fn(&Tag) -> bool) -> Option<usize> {
@@ -216,7 +232,7 @@ impl<'a, 'b> Tree<'a, 'b> {
             return Ok(());
         };
         let content = inside.first().map_or(inner, |frame| frame.outside);
-        if closed.tag.has(BREAKING) && !content.has(HIDDEN) {
+        if closed.tag.has(BREAKING | LINE) && !content.has(HIDDEN) {
             let is_pre = inner.has(PREFORMATTED) || closed.tag.name.element == Element::Pre;
             let is_empty = is_pre && closed.start == self.output.text.len();
             self.output.is_started |= is_empty;

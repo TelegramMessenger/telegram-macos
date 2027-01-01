@@ -32,6 +32,16 @@ struct Declaration {
     is_important: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Display {
+    Hidden,
+    Contents,
+    Inline,
+    InlineTable,
+    Line,
+    Items { is_line: bool },
+}
+
 #[derive(Default)]
 pub(super) struct Css {
     text: Vec<u8>,
@@ -40,9 +50,9 @@ pub(super) struct Css {
 }
 
 impl Css {
-    pub fn apply(&mut self, css: &[u8], look: &mut Look, marker: &mut Option<Marker>) -> (Option<bool>, bool) {
+    pub fn apply(&mut self, css: &[u8], look: &mut Look, marker: &mut Option<Marker>) -> (Option<Display>, bool) {
         self.read(css);
-        let mut is_hidden = None;
+        let mut shown = None;
         let mut makes_marker = true;
         for is_important in [false, true] {
             for declaration in &self.declarations {
@@ -52,7 +62,7 @@ impl Css {
                 let values = &self.text[declaration.values.clone()];
                 match declaration.property {
                     Property::Display if is_display(values) => {
-                        is_hidden = Some(is_only(values, b"none"));
+                        shown = Some(display(values));
                         makes_marker = words(values).any(|word| {
                             matches!(word, b"list-item" | b"revert" | b"revert-layer")
                                 || contains(word, b"var(--")
@@ -77,7 +87,7 @@ impl Css {
                 }
             }
         }
-        (is_hidden, makes_marker)
+        (shown, makes_marker)
     }
 
     fn read(&mut self, css: &[u8]) {
@@ -279,6 +289,24 @@ fn restyle(look: &mut Look, property: Property, values: &[u8]) {
                 look.set(flag, words(values).any(|word| word == name).then_some(true));
             }
         }
+    }
+}
+
+fn display(values: &[u8]) -> Display {
+    let has = |names: &[&[u8]]| words(values).any(|word| names.contains(&word));
+    let is_line = !words(values).any(|word| word.starts_with(b"inline") || word.starts_with(b"-webkit-inline"));
+    if is_only(values, b"none") {
+        Display::Hidden
+    } else if is_only(values, b"contents") {
+        Display::Contents
+    } else if is_only(values, b"inline-table") {
+        Display::InlineTable
+    } else if has(&[b"flex", b"grid", b"inline-flex", b"inline-grid", b"-webkit-flex", b"-webkit-inline-flex"]) {
+        Display::Items { is_line }
+    } else if is_line && has(&[b"block", b"flow-root", b"list-item", b"table", b"-webkit-box"]) {
+        Display::Line
+    } else {
+        Display::Inline
     }
 }
 
