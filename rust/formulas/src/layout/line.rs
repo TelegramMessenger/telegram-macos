@@ -106,7 +106,7 @@ impl Typesetter<'_> {
                 let next = rest.first().map(|next| self.formula.atoms[next].kind);
                 let ends = matches!(next, None | Some(Kind::Relation | Kind::Punctuation | Kind::Close));
                 if is_unary_after(previous) || (is_final && ends) {
-                    self.formula.atoms[index].kind = Kind::Ordinary;
+                    self.formula.make_ordinary(index);
                 }
             }
             Kind::Ordinary if !matches!(content, Content::Text(_)) => {

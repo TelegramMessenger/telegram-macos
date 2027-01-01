@@ -936,6 +936,25 @@ impl<'a> Reader<'a> {
                 let list = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?.first;
                 Atom::new(Kind::Underline, Content::Boxed(list))
             }
+            Command::Class(kind) => {
+                let mut base = self.read_list(Until::One)?;
+                if let Some(index) = base.first.first()
+                    && let Some(atom) = self.formula.atoms.get(index)
+                    && matches!(atom.kind, Kind::BinaryOperator | Kind::Relation)
+                {
+                    self.formula.make_ordinary(index);
+                }
+                let spacing = kind.operator_spacing();
+                if spacing > 0 {
+                    self.prepend(&mut base, Atom::new(Kind::Space, Content::Space(spacing.into())));
+                }
+                Atom::new(kind, Content::Stack { base: base.first, spacing, limits: Limits::Side })
+            }
+            Command::Strut => {
+                let parenthesis = self.sign(Kind::Open, '(');
+                let list = self.single(parenthesis).first;
+                Atom::new(Kind::Underline, Content::Phantom { list, has_width: false, has_height: true })
+            }
             Command::InlineMath => {
                 let previous = (self.font, self.keeps_spaces);
                 (self.font, self.keeps_spaces) = (FontStyle::Default, false);

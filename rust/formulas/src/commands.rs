@@ -15,6 +15,8 @@ pub(crate) enum Command {
     InlineMath,
     Emphasis,
     TextBox,
+    Class(Kind),
+    Strut,
     Accent(Mark),
     Colored,
     Fraction(Option<LineStyle>),
@@ -221,7 +223,7 @@ const ALIASES: &[(&str, &str)] = &[
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
-    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"),
+    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"),
     ("operatornamewithlimits", "operatorname*"),
 ];
 
@@ -319,6 +321,20 @@ const OTHERS: &[(&str, Command)] = &[
     ("brace", Command::Over { has_rule: false, brackets: Brackets::Curly }),
     ("bra", Command::Bra), ("ket", Command::Ket), ("braket", Command::BraKet),
     ("operatorname", Command::OperatorName { limits: false }), ("operatorname*", Command::OperatorName { limits: true }),
+    ("mathord", Command::Class(Kind::Underline)), ("mathbin", Command::Class(Kind::BinaryOperator)),
+    ("mathrel", Command::Class(Kind::Relation)), ("mathopen", Command::Class(Kind::Open)),
+    ("mathclose", Command::Class(Kind::Close)), ("mathpunct", Command::Class(Kind::Punctuation)),
+    ("mathinner", Command::Class(Kind::Inner)), ("mathstrut", Command::Strut),
+    ("mbox", Command::Font { style: FontStyle::Roman, keeps_spaces: true }),
+    ("checkmark", Command::Sign(Kind::Ordinary, '\u{2713}')),
+    ("digamma", Command::Sign(Kind::Variable, '\u{3DD}')),
+    ("Alpha", Command::Sign(Kind::Variable, '\u{391}')), ("Beta", Command::Sign(Kind::Variable, '\u{392}')),
+    ("Epsilon", Command::Sign(Kind::Variable, '\u{395}')), ("Zeta", Command::Sign(Kind::Variable, '\u{396}')),
+    ("Eta", Command::Sign(Kind::Variable, '\u{397}')), ("Iota", Command::Sign(Kind::Variable, '\u{399}')),
+    ("Kappa", Command::Sign(Kind::Variable, '\u{39A}')), ("Mu", Command::Sign(Kind::Variable, '\u{39C}')),
+    ("Nu", Command::Sign(Kind::Variable, '\u{39D}')), ("Omicron", Command::Sign(Kind::Variable, '\u{39F}')),
+    ("Rho", Command::Sign(Kind::Variable, '\u{3A1}')), ("Tau", Command::Sign(Kind::Variable, '\u{3A4}')),
+    ("Chi", Command::Sign(Kind::Variable, '\u{3A7}')),
     ("mathop", Command::MathOperator), ("plim", Command::ProbabilityLimit),
     ("varlimsup", Command::LimitWithLine { above: true }), ("varliminf", Command::LimitWithLine { above: false }),
     ("sqrt", Command::Root), ("left", Command::Left), ("right", Command::Right),
@@ -580,7 +596,7 @@ mod tests {
         for (name, delimiter) in BOUNDARIES.entries {
             assert_eq!(BOUNDARIES.find(name), Some(&delimiter), "{name}");
         }
-        for name in ["", "alph", "alphaa", "Alpha", "*", "leftrightarrowleftrightarrow"] {
+        for name in ["", "alph", "alphaa", "ALPHA", "*", "leftrightarrowleftrightarrow"] {
             assert_eq!(COMMANDS.find(name), None, "{name}");
         }
     }
