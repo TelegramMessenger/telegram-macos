@@ -97,6 +97,27 @@ pub(crate) fn ranking_words(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| !word.is_empty())
 }
 
+fn hebrew(letter: Option<char>) -> bool {
+    matches!(letter, Some('\u{591}'..='\u{5f2}'))
+}
+
+pub(crate) fn statistics_words(text: &str) -> impl Iterator<Item = &str> {
+    let place = move |word: &str| word.as_ptr() as usize - text.as_ptr() as usize;
+    let mut words = ranking_words(text).peekable();
+    std::iter::from_fn(move || {
+        let mut word = words.next()?;
+        while let Some(&next) = words.peek()
+            && text[place(word) + word.len()..place(next)] == *"\u{5f4}"
+            && hebrew(word.chars().next_back())
+            && hebrew(next.chars().next())
+        {
+            word = &text[place(word)..place(next) + next.len()];
+            words.next();
+        }
+        Some(word)
+    })
+}
+
 pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
     let mut key = normalized(text);
     if key.contains('ς') {

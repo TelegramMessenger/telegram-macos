@@ -175,3 +175,27 @@ fn a_word_after_a_variation_selector_or_enclosing_mark_is_the_plain_word() {
         assert_eq!((stats.total_words, stats.top_words), (2, vec![("coffee".to_owned(), 2)]), "{text:?}");
     }
 }
+
+fn top_words(text: &str) -> (usize, Vec<(String, usize)>) {
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let stats = Batch::new(text, &messages).unwrap().analytics(0..=1, 10, 10);
+    (stats.total_words, stats.top_words)
+}
+
+fn snippets(text: &str, query: &str) -> Vec<String> {
+    let messages = [Message { text: 0..text.len(), ..Message::default() }];
+    let page = Batch::new(text, &messages).unwrap().search(&Search { query, ..Search::default() });
+    page.hits.iter().map(|hit| hit.snippet.to_string()).collect()
+}
+
+#[test]
+fn statistics_keep_a_hebrew_acronym_as_one_word() {
+    for text in ["צה״ל צה״ל צה״ל", "״צה״ל״, צה״ל! (צה״ל)"] {
+        assert_eq!(top_words(text), (3, vec![("צה״ל".to_owned(), 3)]), "{text}");
+    }
+    assert_eq!(top_words("דו״ח״כ"), (1, vec![("דו״ח״כ".to_owned(), 1)]));
+    for (text, total) in [("abc״def", 2), ("צה״ def", 2), ("צה״״ל", 2), ("צה ״ ל", 2), ("״", 0)] {
+        assert_eq!(top_words(text).0, total, "{text}");
+    }
+    assert_eq!(snippets("צה\"ל", "צה״ל"), ["צה\"ל"]);
+}
