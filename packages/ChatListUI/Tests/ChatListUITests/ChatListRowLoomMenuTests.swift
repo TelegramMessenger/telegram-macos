@@ -1,7 +1,7 @@
 import XCTest
 import FoundationUtils; import Colors
 import LocalAnimations
-import InputDataUI
+@testable import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -29,6 +29,11 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         return item
     }
 
+    private func rows(_ items: [ContextMenuItem]) -> (menu: LoomAppMenu, entries: [LoomMenuEntry]) {
+        let host = LoomMenuHost.menu(items), menu = LoomAppMenu(menu: host)
+        return (menu, menu.entries(host))
+    }
+
     func testRowMenuBecomesRecordsWithSubmenusHoversAndRichTitles() throws {
         var log: [String] = []
         let folders = ContextMenuItem("Add to Folder", itemImage: MenuAnimation.menu_add_to_folder.rawValue)
@@ -36,22 +41,18 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         folderList.items.append(folderItem { log.append($0) })
         folders.documentSubmenu = folderList
         let items = [ContextMenuItem("Pin", handler: { log.append("pick Pin") }, itemImage: MenuAnimation.menu_pin.rawValue), soundMenu { log.append($0) }, folders, ContextMenuItem.separator(), ContextMenuItem("Delete", handler: { log.append("pick Delete") }, destructive: true, itemImage: MenuAnimation.menu_delete.rawValue)]
-        let menu = ChatListRowLoomMenu()
-        let records = try XCTUnwrap(menu.records(items)?.asList)
+        let (menu, entries) = rows(items), records = entries.map(\.data)
         XCTAssertEqual(records.count, 5)
-        XCTAssertEqual(field(records[0], "icon"), .string(MenuAnimation.menu_pin.rawValue))
-        XCTAssertEqual(field(records[0], "id"), .int(0))
-        XCTAssertEqual(field(records[3], "separator"), .bool(true))
+        XCTAssertEqual(LoomAppMenuHooks.hasIcon(MenuAnimation.menu_pin.rawValue) ? field(records[0], "lottie") : .string(MenuAnimation.menu_pin.rawValue), .string(MenuAnimation.menu_pin.rawValue))
+        XCTAssertTrue(entries[3].separator)
         XCTAssertEqual(field(records[4], "destructive"), .bool(true))
 
-        let sounds = try XCTUnwrap(field(records[1], "items")?.asList)
-        XCTAssertNil(field(records[1], "id"))
-        XCTAssertEqual(sounds.map { field($0, "hover") }, [.bool(true), nil, .bool(true)])
-        XCTAssertEqual(sounds.map { field($0, "checked") }, [.bool(true), nil, .bool(false)])
-        XCTAssertEqual(field(sounds[0], "id"), .int(1))
-        XCTAssertEqual(field(sounds[2], "id"), .int(2))
+        let sounds = entries[1].submenu
+        XCTAssertFalse(entries[1].picksWithSubmenu)
+        XCTAssertEqual(sounds.map(\.hovers), [true, false, true])
+        XCTAssertEqual(sounds.map { field($0.data, "checked") == .bool(true) }, [true, false, false])
 
-        let folder = try XCTUnwrap(field(records[2], "items")?.asList?.first)
+        let folder = try XCTUnwrap(entries[2].submenu.first?.data)
         XCTAssertEqual(field(folder, "title"), .string("🎉 Party"))
         XCTAssertEqual(field(folder, "enabled"), .bool(false))
         XCTAssertEqual(field(folder, "checked"), .bool(true))
@@ -64,12 +65,12 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         XCTAssertEqual(field(spans[1], "color"), .string("#ff0000ff"))
         XCTAssertNil(field(spans[1], "weight"))
 
-        menu.hover(.int(2))
-        menu.hover(.int(1))
-        menu.hover(.int(0))
+        let note = try XCTUnwrap(field(sounds[2].data, "pick")?.asInt), silent = try XCTUnwrap(field(sounds[0].data, "pick")?.asInt)
+        menu.items[note].hover?()
+        menu.items[silent].hover?()
+        XCTAssertNil(menu.items[try XCTUnwrap(field(records[0], "pick")?.asInt)].hover)
         XCTAssertEqual(log, ["hover Note", "hover Default"])
-        menu.pick(.int(2))
-        menu.pick(.int(0))
+        menu.pick(note)
         XCTAssertEqual(log, ["hover Note", "hover Default", "pick Note"])
     }
 
@@ -79,49 +80,30 @@ final class ChatListRowLoomMenuTests: ChatListTestCase {
         let submenu = LoomMenuHost()
         submenu.items.append(soundMenu { log.append($0) })
         unmute.documentSubmenu = submenu
-        let menu = ChatListRowLoomMenu()
-        let records = try XCTUnwrap(menu.records([unmute]))
-        let record = try XCTUnwrap(records.asList?.first)
-        let id = try XCTUnwrap(field(record, "id"))
-        XCTAssertNil(field(record, "hover"))
-        let sound = try XCTUnwrap(field(record, "items")?.asList?.first)
-        XCTAssertNil(field(sound, "id"))
-
-        let parsed = try XCTUnwrap(LoomMenuItem.parse(records).first)
-        XCTAssertTrue(parsed.picksWithSubmenu)
-        XCTAssertFalse(try XCTUnwrap(parsed.submenu.first).picksWithSubmenu)
-        let (entries, leaves) = LoomMenuDocument.entries([parsed], hasIcon: { _ in true })
+        let (menu, entries) = rows([unmute])
         XCTAssertTrue(entries[0].picksWithSubmenu)
-        XCTAssertFalse(entries[0].submenu[0].picksWithSubmenu)
-        let pick = try XCTUnwrap(field(entries[0].data, "pick")?.asInt)
-        XCTAssertEqual(leaves[pick].reply, id)
-
-        menu.pick(id)
+        XCTAssertFalse(entries[0].hovers)
+        XCTAssertFalse(try XCTUnwrap(entries[0].submenu.first).picksWithSubmenu)
+        menu.pick(try XCTUnwrap(field(entries[0].data, "pick")?.asInt))
         XCTAssertEqual(log, ["pick Unmute"])
     }
 
-    func testUnsupportedMenuRecordsAreRejected() {
-        let menu = ChatListRowLoomMenu()
-        XCTAssertNil(menu.records([ContextMenuItem("Locked", locked: true)]))
-        XCTAssertNil(menu.records([ContextMenuItem("Wide", removeTail: false)]))
-        let keyed = menu.records([ContextMenuItem("Copy", keyEquivalent: .cmdc), ContextMenuItem("Info", removeTail: false, overrideWidth: 240)])?.asList
-        XCTAssertEqual(keyed.map { $0.map { field($0, "key") } }, [.string("⌘C"), nil])
-        XCTAssertEqual(keyed.map { $0.map { field($0, "wrap") } }, [nil, .int(240)])
-        XCTAssertNil(menu.records([ContextMenuItem("Image", image: LoomImage(size: CGSize(width: 18, height: 18)))]))
-        let parent = ContextMenuItem("More")
-        let sub = LoomMenuHost()
+    func testLocksKeysWidthsAndOwnImagesReachTheirRows() throws {
+        let parent = ContextMenuItem("More"), sub = LoomMenuHost()
         sub.items.append(ContextMenuItem("Locked", locked: true))
         parent.documentSubmenu = sub
-        XCTAssertNil(menu.records([ContextMenuItem("Fine"), parent]))
-        XCTAssertNotNil(menu.records([ContextMenuItem("Fine")]))
-        XCTAssertNil(menu.bridge.rejection)
-        XCTAssertNil(menu.records([ContextMenuItem("Fine"), parent]))
-        XCTAssertEqual(menu.bridge.rejection, "Locked: locked")
+        let image = LoomImage(testPicture(), size: CGSize(width: 18, height: 18))
+        let entries = rows([ContextMenuItem("Wide", removeTail: false), ContextMenuItem("Copy", keyEquivalent: .cmdc), ContextMenuItem("Info", removeTail: false, overrideWidth: 240), ContextMenuItem("Image", image: image), parent]).entries
+        XCTAssertEqual(entries.map { field($0.data, "tail") }, [.bool(false), .bool(true), .bool(false), .bool(true), .bool(true)])
+        XCTAssertEqual(entries[1].key, "⌘C")
+        XCTAssertEqual(entries.map { field($0.data, "wrap") }, [nil, nil, .int(240), nil, nil])
+        XCTAssertNotNil(field(entries[3].data, "image")?.asString)
+        XCTAssertEqual(field(try XCTUnwrap(entries[4].submenu.first).data, "locked"), .bool(true))
     }
 
     func testBoldRunsCarryTheirWeight() throws {
         let item = ContextMenuItem("Bold plain", titleSpans: .list([.record(["text": "Bold", "weight": "semibold"]), .record(["text": " plain"])]))
-        let record = try XCTUnwrap(ChatListRowLoomMenu().records([item])?.asList?.first)
+        let record = try XCTUnwrap(rows([item]).entries.first?.data)
         let spans = try XCTUnwrap(field(record, "spans")?.asList)
         XCTAssertEqual(spans.map { field($0, "weight") }, [.string("semibold"), nil])
     }

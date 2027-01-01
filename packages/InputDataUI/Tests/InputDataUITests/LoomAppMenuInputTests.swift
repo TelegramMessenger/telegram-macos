@@ -188,37 +188,20 @@ final class LoomAppMenuInputTests: XCTestCase {
             XCTAssertTrue(images != nil && images === page.images)
         }
     }
-    func testAnimatedAccessoryMountsDirectlyInTheLoomMenu() throws {
-        let (window, anchor) = menuWindow()
-        final class Artwork: LoomHostedLayer {
-            #if os(macOS)
-            let layer = CALayer()
-            func hosted(in view: NSView?) { host = view }
-            #else
-            let layer = SimpleLayer()
-            var mountLayer: LoomHostLayer { layer }
-            func mount(in host: LoomHost?) { self.host = host?.hostView }
-            #endif
-            weak var host: LoomPlatformView?
-            func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-        }
-        final class Item: ContextMenuItem {
-            let artwork = Artwork()
-            lazy var accessory = LoomMenuLayerAccessory(size: CGSize(width: 16, height: 16)) { [artwork] in artwork }
-            override var rowFields: [String: Any] { ["accessory": ["layer": accessory, "gap": 6]] }
-        }
-        let item = Item("Reaction", handler: {}), menu = LoomMenuHost.menu([item])
+    func testAnItemsOwnPictureMountsDirectlyInTheLoomMenu() throws {
+        let (window, anchor) = menuWindow(), picture = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 16, height: 16))
+        let item = ContextMenuItem("Reaction", handler: {}), menu = LoomMenuHost.menu([item])
+        item.customImage = LoomViewSlot(picture)
         LoomAppMenu(menu: menu).show(event: UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
-        XCTAssertTrue(item.artwork.host is LoomView)
-        #if os(macOS)
-        XCTAssertNotNil(item.artwork.layer.superlayer)
-        #endif
-        XCTAssertEqual(item.artwork.layer.frame.size, CGSize(width: 16, height: 16))
+        XCTAssertNotNil(picture.hostWindow)
+        XCTAssertFalse(picture.hostWindow === window)
+        XCTAssertEqual(picture.frame.size, CGSize(width: 16, height: 16))
     }
     func testMenuImagesDeduplicatesSameImage() {
-        let image = UITestBootstrap.pixels(8, 8), store = LoomAppMenuImages(fallback: nil)
-        XCTAssertEqual(store.register(image), store.register(image))
+        let image = LoomImage(UITestBootstrap.pixels(8, 8)), size = CGSize(width: 8, height: 8), store = LoomAppMenuImages(fallback: nil)
+        XCTAssertNotNil(store.register(image, scale: 1, size: size))
+        XCTAssertEqual(store.register(image, scale: 1, size: size), store.register(image, scale: 1, size: size))
     }
     func testWaitingMenuEarlyReturnDoesNotLeakInShown() throws {
         let detachedAnchor = LoomPlatformView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))

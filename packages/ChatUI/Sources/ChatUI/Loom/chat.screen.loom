@@ -3418,11 +3418,6 @@ func textLockHint(allowed) = count(allowed) == 0
     ? l10n("Channel.Persmission.Denied.SendMessages.DefaultRestrictedText")
     : l10n("Chat.SendAllowedContentText", join(map(allowed, kind => textLockKindTitle(kind)), ", "))
 
-on openChipMenu(key, items) {
-    let choice = await ui.menu(items)
-    if choice != nil { emit("partPick", key, choice) }
-}
-
 component ChatInputDocumentPart(p) {
     ZStack(alignment: .topLeading) {
         if p.kind == "state" {

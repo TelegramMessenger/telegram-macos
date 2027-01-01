@@ -4,13 +4,17 @@ test "Menu title and subtitle stay literal" {
 }
 
 test "Only links use the accent" {
-    handle("linkedTitle", args: [["title": "Open [Telegram](telegram)", "ink": "text", "accent": "accent"]])
-    expect(state("items") == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accent"]])
+    expect(markedTitle(["title": "Open [Telegram](telegram)"]).spans == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accentIcon"]])
 }
 
 test "Bold words of a translated title are drawn bold, without their marks" {
-    handle("linkedTitle", args: [["title": "Tarjimalar **#Cocoon** yordamida. [Bu qanday?](cocoon)", "ink": "text", "accent": "accent"]])
-    expect(state("items") == [["text": "Tarjimalar ", "color": "text"], ["text": "#Cocoon", "weight": "bold", "color": "text"], ["text": " yordamida. ", "color": "text"], ["text": "Bu qanday?", "weight": "bold", "color": "accent"]])
+    expect(markedTitle(["title": "Tarjimalar **#Cocoon** yordamida. [Bu qanday?](cocoon)"]).title == "Tarjimalar #Cocoon yordamida. Bu qanday?")
+    expect(markedTitle(["title": "Tarjimalar **#Cocoon** yordamida. [Bu qanday?](cocoon)"]).spans == [["text": "Tarjimalar ", "color": "text"], ["text": "#Cocoon", "weight": "bold", "color": "text"], ["text": " yordamida. ", "color": "text"], ["text": "Bu qanday?", "weight": "bold", "color": "accentIcon"]])
+}
+
+test "A marked title is grey when its item is off and red when it destroys" {
+    expect(markedTitle(["title": "A **b**", "enabled": false, "destructive": true]).spans[0].color == "secondary@0.75")
+    expect(markedTitle(["title": "A **b**", "destructive": true]).spans[1].color == "red")
 }
 
 test "A speed slider keeps its focus while the reset row comes and goes below it" {

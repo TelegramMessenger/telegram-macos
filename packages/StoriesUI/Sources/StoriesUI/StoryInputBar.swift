@@ -143,10 +143,10 @@ final class StoryInputBar {
         case "viewsMenu":
             showViewersMenu()
         case "more":
-            if let plan = arguments.actions?.storyContextMenu(story) {
+            if let items = arguments.actions?.storyContextMenu(story) {
                 let anchor = controlAnchor(id: "mine.more")
                 if let event = (screen.platformView.menuEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent ?? anchor.centeredMenuEvent() {
-                    StoryViewerLoomMenus.show(plan, event: event, for: anchor)
+                    StoryViewerLoomMenus.show(items, event: event, for: anchor)
                 }
             }
         case "delete":
@@ -207,7 +207,7 @@ final class StoryInputBar {
         guard !items.isEmpty else { return }
         let colors = action == "attach" ? darkAppearance.colors : darkPalette
         let menu = LoomMenuHost.menu(items, presentation: action == "copyLinkMenu" ? nil : colors, betterInside: action == "attach")
-        menu.name = StoryViewerLoomMenus.name
+        StoryViewerLoomMenus.prepare(menu)
         LoomMenuHost.present(menu, event: event, for: anchor)
     }
 

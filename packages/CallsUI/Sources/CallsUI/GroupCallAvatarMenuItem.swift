@@ -106,12 +106,10 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
     private static let size = NSSize(width: 190, height: 194)
     private static let source = LoomScreenSource.bundled(id: "calls.participant.photos", bundle: .module)
     private let name: String
-    private let makeMedia: () -> LoomViewSlot
-    private lazy var media = makeMedia()
     init(_ peer: EngineRawPeer, context: any AccountContextProtocol) {
         name = peer.displayTitle
-        makeMedia = { LoomViewSlot(Self.makeView(peer: peer, context: context)) }
         super.init("")
+        customImage = LoomViewSlot(Self.makeView(peer: peer, context: context))
     }
 
     private static func makeView(peer: EngineRawPeer, context: any AccountContextProtocol) -> LoomView {
@@ -133,5 +131,8 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
         return loom
     }
 
-    public override var rowFields: [String: Any] { ["row": "media", "inert": true, "labelKey": "VoiceOver.Common.PhotoOf", "labelArgs": [name], "media": ["view": media, "fillsWidth": true]] }
+    public override var rowFields: [String: Any] {
+        let fields: [String: Value] = ["row": "media", "inert": true, "labelKey": "VoiceOver.Common.PhotoOf", "labelArgs": [.string(name)]]
+        return fields
+    }
 }

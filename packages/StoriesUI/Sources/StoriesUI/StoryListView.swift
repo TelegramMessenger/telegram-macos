@@ -193,7 +193,7 @@ final class StoryListView {
     private func showStoryMenu(event: PlatformInputEvent, anchor control: LoomPresentationHost) {
         guard let arguments, let story, let peer = story.peer else { return }
         if peer.isService {
-            if let plan = arguments.actions?.storyContextMenu(story) { StoryViewerLoomMenus.show(plan, event: event, for: control) }
+            if let items = arguments.actions?.storyContextMenu(story) { StoryViewerLoomMenus.show(items, event: event, for: control) }
             return
         }
         let window: Signal<PlatformWindow?, NoError> = story.peerId == arguments.context.peerId ? .single(nil) : (storyReactionsWindow(
@@ -201,8 +201,8 @@ final class StoryListView {
             onClose: {}, selectedItems: selectedStoryReactions(story.storyItem.myReaction)
         ) |> deliverOnMainQueue)
         _ = window.start(next: { [weak arguments] panel in
-            guard let plan = arguments?.actions?.storyContextMenu(story) else { return }
-            StoryViewerLoomMenus.show(plan, event: event, for: control, topWindow: panel)
+            guard let items = arguments?.actions?.storyContextMenu(story) else { return }
+            StoryViewerLoomMenus.show(items, event: event, for: control, topWindow: panel)
         })
     }
 
@@ -220,7 +220,7 @@ final class StoryListView {
         guard !items.isEmpty else { return }
         chrome.handle("areaMenu", [.bool(true)])
         LoomMenuHost.present(items, event: event, for: anchor, presentation: darkAppearance.colors) { menu in
-            menu.name = StoryViewerLoomMenus.name
+            StoryViewerLoomMenus.prepare(menu)
             menu.options.onClose = { [weak self] in self?.arguments?.actions?.deactivateMediaArea() }
         }
     }
@@ -301,8 +301,8 @@ final class StoryListView {
                 LoomMenuHost.present(menu, event: event, for: anchor)
             }
         case "more":
-            if let anchor = chrome?.headerAnchor(values.first), let event = chrome?.currentEvent ?? anchor.centeredMenuEvent(), let story, let plan = arguments?.actions?.storyContextMenu(story) {
-                StoryViewerLoomMenus.show(plan, event: event, for: anchor)
+            if let anchor = chrome?.headerAnchor(values.first), let event = chrome?.currentEvent ?? anchor.centeredMenuEvent(), let story, let items = arguments?.actions?.storyContextMenu(story) {
+                StoryViewerLoomMenus.show(items, event: event, for: anchor)
             }
         case "privacy":
             if let story, let arguments, chrome != nil {

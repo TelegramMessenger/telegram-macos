@@ -8,50 +8,20 @@ import LoomCompiler
 @testable import ChatListUI
 
 final class ChatListPluginComposeMenuTests: ChatListTestCase {
-    private func composeMenu(plugins: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
-        var items = [
-            ContextMenuItem("New Story", handler: {}, itemImage: MenuAnimation.menu_stories.rawValue),
-            ContextMenuItem("New Group", handler: {}, itemImage: MenuAnimation.menu_create_group.rawValue),
-            ContextMenuItem("New Secret Chat", handler: {}, itemImage: MenuAnimation.menu_lock.rawValue),
-            ContextMenuItem("New Channel", handler: {}, itemImage: MenuAnimation.menu_channel.rawValue),
-        ]
-        let pluginItems = ChatListPluginHooks.headerMenuItems(plugins)
-        if !pluginItems.isEmpty { items.append(ContextMenuItem.separator()); items.append(contentsOf: pluginItems) }
-        return items
-    }
-
-    func testComposeMenuPluginPresentationOverflowAndEmptySeparator() throws {
+    func testComposeMenuPluginOverflowAndEmptyList() throws {
         var opened: [String] = []
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.header-control", withExtension: "loomb", subdirectory: "Loom"))
-        var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
-        let view = LoomView(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), context: context, initialState: ["presentsMenu": .bool(true)], frame: CGRect(x: 0, y: 0, width: 40, height: 40), trust: .app)
-        let window = TestWindow.make(CGSize(width: 200, height: 120), titled: true)
-        window.mount(view); addTeardownBlock { window.close() }
-
-        let group = ChatListPluginMenuGroup(items: [ChatListPluginMenuEntry(title: "Terminal", open: { opened.append("Terminal") })], more: [], moreTitle: "More")
-        let items = composeMenu(plugins: [group]), menu = ChatListRowLoomMenu()
-        var shown: Value?
-        let event = window.mouseEvent(.mouseDown, at: CGPoint(x: 10, y: 10))
-        menu.present(items, in: view, options: LoomMenuOptions(event: event, anchor: view)) { shown = $0 }
-        let records = try XCTUnwrap(shown?.asList)
-        XCTAssertNil(menu.bridge.rejection)
-        XCTAssertEqual(records.compactMap { field($0, "title")?.asString }, ["New Story", "New Group", "New Secret Chat", "New Channel", "Terminal"])
-        XCTAssertEqual(field(records[4], "separator"), .bool(true))
-        XCTAssertEqual(field(records[5], "icon"), .string(MenuAnimation.menu_apps.rawValue))
-        let live = try XCTUnwrap(menu.records(items)?.asList)
-        menu.pick(try XCTUnwrap(field(live[5], "id")))
-        XCTAssertEqual(opened, ["Terminal"])
-
         let entries = (0..<5).map { i in ChatListPluginMenuEntry(title: "Entry \(i)", open: { opened.append("Entry \(i)") }) }
+        let terminal = ChatListPluginMenuGroup(items: [ChatListPluginMenuEntry(title: "Terminal", open: { opened.append("Terminal") })], more: [], moreTitle: "More")
         let overflow = ChatListPluginMenuGroup(items: Array(entries.prefix(3)), more: Array(entries.dropFirst(3)), moreTitle: "More from Menu Test")
-        let plugin = Array(try XCTUnwrap(menu.records(composeMenu(plugins: [overflow]))?.asList).dropFirst(5))
-        XCTAssertEqual(plugin.compactMap { field($0, "title")?.asString }, ["Entry 0", "Entry 1", "Entry 2", "More from Menu Test"])
-        let more = try XCTUnwrap(field(plugin[3], "items")?.asList)
+        let menu = ChatListRowMenuPlugins([terminal, overflow]), rows = try XCTUnwrap(menu.records.asList)
+        XCTAssertEqual(rows.compactMap { field($0, "title")?.asString }, ["Terminal", "Entry 0", "Entry 1", "Entry 2", "More from Menu Test"])
+        XCTAssertEqual(field(rows[0], "icon"), .string(MenuAnimation.menu_apps.rawValue))
+        menu.pick(try XCTUnwrap(field(rows[0], "id")))
+        XCTAssertEqual(opened, ["Terminal"])
+        let more = try XCTUnwrap(field(rows[4], "items")?.asList)
         XCTAssertEqual(more.compactMap { field($0, "title")?.asString }, ["Entry 3", "Entry 4"])
         menu.pick(try XCTUnwrap(field(more[1], "id")))
         XCTAssertEqual(opened, ["Terminal", "Entry 4"])
-
-        let empty = try XCTUnwrap(menu.records(composeMenu(plugins: []))?.asList)
-        XCTAssertEqual(empty.count, 4); XCTAssertFalse(empty.contains { field($0, "separator") == .bool(true) })
+        XCTAssertEqual(ChatListRowMenuPlugins().records, .list([]))
     }
 }

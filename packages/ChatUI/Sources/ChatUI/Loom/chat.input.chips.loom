@@ -1,4 +1,3 @@
-import ui
 import "./chat.input.chips.view.loom"
 
 meta background = "clear"
@@ -11,11 +10,6 @@ state c = ["chips": []]
 
 on update(value) {
     c = value
-}
-
-on openChipMenu(key, items) {
-    let choice = await ui.menu(items)
-    if choice != nil { emit("partPick", key, choice) }
 }
 
 ChatInputChipsPart(key: "", st: ["c": c])

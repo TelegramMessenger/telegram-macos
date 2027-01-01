@@ -194,20 +194,25 @@ public enum TelegramLoomPlugins {
         }
     }
 
+    private static func chatMenus(_ peer: EnginePeer.Id) -> [LoomPluginContext] {
+        let peer = pluginPeer(peer)
+        return [.chatMenu(peer), .sidePanel(peer), .floatingPanel(peer), .chatListBadge(peer), .page(peer), .modal(peer)]
+    }
+
     public static func refreshHooks() {
         let points = service?.runtime.activePoints ?? []
         ChatPluginHooks.messageMenu = points.contains(.messageMenu) ? { context, message in
             existing(context)?.menu(.messageMenu(pluginMessage(message))) ?? []
         } : nil
-        let chatMenu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])? =
-            points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal]) ? nil : { context, peer in
-                guard let service = existing(context) else { return [] }
-                let peer = pluginPeer(peer)
-                let menus: [LoomPluginContext] = [.chatMenu(peer), .sidePanel(peer), .floatingPanel(peer), .chatListBadge(peer), .page(peer), .modal(peer)]
-                return menus.flatMap(service.menu)
-            }
-        ChatPluginHooks.chatMenu = chatMenu
-        ChatListPluginHooks.menu = chatMenu
+        let hasChatMenu = !points.isDisjoint(with: [.chatMenu, .sidePanel, .floatingPanel, .chatListBadge, .page, .modal])
+        ChatPluginHooks.chatMenu = hasChatMenu ? { context, peer in
+            guard let service = existing(context) else { return [] }
+            return chatMenus(peer).flatMap(service.menu)
+        } : nil
+        ChatListPluginHooks.menu = hasChatMenu ? { context, peer in
+            guard let service = existing(context) else { return [] }
+            return chatMenus(peer).map(service.menuGroup)
+        } : nil
         ChatPluginHooks.header = points.contains(.chatHeader) ? { context, peerId, peer in
             existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer)).map { LoomViewSlot($0) }
         } : nil
@@ -226,7 +231,7 @@ public enum TelegramLoomPlugins {
             return true
         } : nil
         ChatListPluginHooks.headerMenu = { context in
-            ChatListPluginHooks.headerMenuItems(existing(context)?.chatListMenuGroups() ?? [])
+            existing(context)?.chatListMenuGroups() ?? []
         }
         ChatListPluginHooks.hasBadges = points.contains(.chatListBadge) ? { existing($0) != nil } : nil
         ChatListPluginHooks.badge = points.contains(.chatListBadge) ? { context, peer in
@@ -477,6 +482,12 @@ private extension TelegramLoomPluginAccount {
             guard let index = id.asInt, items.indices.contains(index) else { return }
             self?.interface.present(items[index], context: context)
         }
+    }
+
+    func menuGroup(_ context: LoomPluginContext) -> ChatListPluginMenuGroup {
+        ChatListPluginMenuGroup(items: runtime.contributions(context).map { item in
+            ChatListPluginMenuEntry(title: item.title, open: { [weak self] in self?.interface.present(item, context: context) })
+        }, more: [], moreTitle: "")
     }
 
     private func menuRows(_ items: [LoomPluginContribution]) -> Value {

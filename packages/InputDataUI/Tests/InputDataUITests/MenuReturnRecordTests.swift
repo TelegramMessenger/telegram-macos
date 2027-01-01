@@ -3,10 +3,10 @@ import XCTest
 @testable import InputDataUI
 
 final class MenuReturnRecordTests: XCTestCase {
-    private func fields(_ value: Value?) throws -> [LoomRecord] {
-        let list = try XCTUnwrap(value?.asList), records = list.compactMap { value -> LoomRecord? in if case let .record(record) = value { record } else { nil } }
-        XCTAssertEqual(records.count, list.count)
-        return records
+    private func rows(_ items: [ContextMenuItem]) throws -> (menu: LoomAppMenu, records: [LoomRecord]) {
+        let host = LoomMenuHost.menu(items), menu = LoomAppMenu(menu: host)
+        let records = menu.entries(host).compactMap { entry -> LoomRecord? in if case let .record(record) = entry.data { record } else { nil } }
+        return (menu, records)
     }
 
     private func returnItem(_ title: String, key: String = "\r", modifiers: LoomModifierFlags = [.command, .shift], handler: @escaping () -> Void = {}) -> ContextMenuItem {
@@ -16,7 +16,7 @@ final class MenuReturnRecordTests: XCTestCase {
     }
 
     func testNativeReturnMetadataIsPreservedByRecordBridge() throws {
-        let values = try fields(LoomContextMenuRecords().records([returnItem("Silent")]))
+        let values = try rows([returnItem("Silent")]).records
         XCTAssertEqual(values.count, 1)
         XCTAssertEqual(values[0]["key"], .string("⇧⌘↩"))
     }
@@ -25,11 +25,9 @@ final class MenuReturnRecordTests: XCTestCase {
         var invoked: [String] = []
         let hidden = returnItem("Hidden") { invoked.append("hidden") }, visible = returnItem("Visible") { invoked.append("visible") }
         hidden.isHidden = true
-        let records = LoomContextMenuRecords()
-        let values = try fields(records.records([hidden, visible]))
+        let (menu, values) = try rows([hidden, visible])
         XCTAssertEqual(values.count, 1)
-        records.pick(try XCTUnwrap(values[0]["id"]))
-        records.pick(try XCTUnwrap(values[0]["id"]))
+        menu.pick(try XCTUnwrap(values[0]["pick"]?.asInt))
         XCTAssertEqual(invoked, ["visible"])
     }
 
@@ -37,10 +35,9 @@ final class MenuReturnRecordTests: XCTestCase {
         for hidden in [false, true] {
             var invoked = false
             let item = returnItem("Silent") { invoked = true }
-            let records = LoomContextMenuRecords()
-            let values = try fields(records.records([item]))
+            let (menu, values) = try rows([item])
             if hidden { item.isHidden = true } else { item.isEnabled = false }
-            records.pick(try XCTUnwrap(values[0]["id"]))
+            menu.pick(try XCTUnwrap(values[0]["pick"]?.asInt))
             XCTAssertFalse(invoked)
         }
     }
@@ -49,8 +46,7 @@ final class MenuReturnRecordTests: XCTestCase {
         let enter = returnItem("Enter", key: "\u{3}", modifiers: [.control, .option])
         enter.isEnabled = false
         let copy = ContextMenuItem("Copy", handler: {}, keyEquivalent: .cmdc)
-        let records = LoomContextMenuRecords()
-        let values = try fields(records.records([enter, copy]))
+        let values = try rows([enter, copy]).records
         XCTAssertEqual(values[0]["key"], .string("⌃⌥⌤"))
         XCTAssertEqual(values[0]["enabled"], .bool(false))
         XCTAssertEqual(values[1]["key"], .string("⌘C"))

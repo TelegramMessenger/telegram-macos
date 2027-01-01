@@ -8,61 +8,38 @@ import TelegramUtils
 import SwiftSignalKit
 
 final class ChatListRowLoomMenu {
-    let bridge = LoomContextMenuRecords()
     private var presentationRevision = 0
-
-    func records(_ items: [ContextMenuItem]) -> Value? { bridge.records(items) }
-
-    private var dataMenu: ChatListRowMenu?
-
-    func present(_ items: [ContextMenuItem], in view: any LoomPageView, options: LoomMenuOptions, show: (Value) -> Void) {
-        guard !items.isEmpty, view.window != nil, !LoomMenuPresenter.isShown, let records = records(items) else { return }
-        dataMenu = nil
-        present(in: view, options: options, clear: { [weak self] in _ = self?.bridge.records([]) }) { show(records) }
-    }
+    private var menu: ChatListRowMenu?
 
     func present(_ menu: ChatListRowMenu, in view: any LoomPageView, options: LoomMenuOptions, show: (Value) -> Void) {
         guard view.window != nil, !LoomMenuPresenter.isShown else { return }
-        _ = bridge.records([])
-        dataMenu = menu
+        self.menu = menu
+        presentationRevision &+= 1
+        let revision = presentationRevision
         var options = options
-        let onShow = options.onShow
+        let (onShow, onClose) = (options.onShow, options.onClose)
         options.onShow = {
             menu.opened()
             onShow?()
         }
-        present(in: view, options: options, clear: { [weak self] in self?.dataMenu = nil }) { show(menu.record) }
-    }
-
-    private func present(in view: any LoomPageView, options: LoomMenuOptions, clear: @escaping () -> Void, show: () -> Void) {
-        presentationRevision &+= 1
-        let revision = presentationRevision
-        var options = options
-        let onClose = options.onClose
         options.onClose = { [weak self] in
             onClose?()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.presentationRevision == revision else { return }
-                clear()
+                self.menu = nil
             }
         }
-        view.withMenu(options) { show() }
-        if !LoomMenuPresenter.isShown { clear() }
+        view.withMenu(options) { show(menu.record) }
+        if !LoomMenuPresenter.isShown { self.menu = nil }
     }
 
     func pick(_ id: Value) {
-        if let menu = dataMenu {
-            dataMenu = nil
-            menu.perform(id)
-        } else {
-            bridge.pick(id)
-        }
+        let menu = self.menu
+        self.menu = nil
+        menu?.perform(id)
     }
 
-    func hover(_ id: Value) {
-        if let menu = dataMenu { menu.hover(id) }
-        else { _ = bridge.hover(id) }
-    }
+    func hover(_ id: Value) { menu?.hover(id) }
 
     static func configureMedia(in options: inout LoomMenuOptions, for peers: [EnginePeer], context: any AccountContextProtocol) {
         guard !peers.isEmpty else { return }
@@ -151,34 +128,5 @@ struct ChatListRowMenu {
             }
             return .record(LoomRecord(record))
         }
-    }
-}
-
-final class ChatListRowMenuPlugins {
-    private let bridge = LoomContextMenuRecords()
-    let records: Value
-
-    init(_ items: [ContextMenuItem]) {
-        guard !items.isEmpty, let records = bridge.records(items) else {
-            self.records = .list([])
-            return
-        }
-        self.records = ChatListRowMenuPlugins.tagged(records)
-    }
-
-    func pick(_ id: Value) {
-        guard let index = ChatListRowMenu.argument(id) else { return }
-        bridge.pick(index)
-    }
-
-    private static func tagged(_ value: Value) -> Value {
-        guard let list = value.asList else { return value }
-        return .list(list.map { item in
-            guard case let .record(fields) = item else { return item }
-            var record = fields
-            if let id = record["id"], id != .null { record["id"] = .list([.string("plugin"), id]) }
-            if let items = record["items"] { record["items"] = tagged(items) }
-            return .record(record)
-        })
     }
 }

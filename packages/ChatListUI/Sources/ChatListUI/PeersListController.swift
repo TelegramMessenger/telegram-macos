@@ -474,7 +474,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             let state = self?.state
             let kind = self?.pane.shell.panels.text("menu") ?? "chats"
             var record: [String: Value] = ["kind": .string(kind)]
-            var plugins = ChatListRowMenuPlugins([])
+            var plugins = ChatListRowMenuPlugins()
             if kind == "forum", let peer = state?.forumPeer {
                 let rootController = context.bindings.rootNavigation().controller
                 let screen = rootController as? LoomScreenController

@@ -9,7 +9,6 @@ import TelegramUtils
 
 public protocol LoomMenuSizingAccessory: AnyObject { func panelWidth(for menuWidth: @autoclosure () -> CGFloat) -> CGFloat? }
 private weak var shownLoomMenu: LoomMenuHost?
-private(set) var shownMenuPresenters: [LoomMenuPresenter] = []
 
 final class LoomDocumentMenuLevel {
     let id: Value
@@ -66,27 +65,28 @@ final class LoomDocumentMenuSession {
     }
 }
 
-private var shownMenuSession: LoomDocumentMenuSession?
+private weak var shownMenuSession: LoomDocumentMenuSession?
 
 public struct LoomMenuOptions {
     public var event: PlatformInputEvent?
+    public var presentation: ColorPalette?
     public var topPanel: LoomMenuPresenter.TopPanel?
+    public var topWindow: PlatformWindow?, sideWindow: PlatformWindow?
     public var bottomAnchor: Bool, betterInside: Bool
     public var blocksParentInput = false, allowsNestedPresentation = false
     public weak var anchor: PlatformHost?
+    public var trailingAnchor: CGPoint?
+    public weak var glassSource: LoomView?
+    public var glassAnchor: String?
+    public var glassFrame: CGRect?
     public var onShow: (() -> Void)?, onClose: (() -> Void)?
     public var announceAccessibility: ((LoomView) -> Void)?
-    public var context: LoomUIContext?, style: LoomMenuPresenter.Style?, presentation: ColorPalette?
-    public var images: LoomImageSource?, layers: LoomHostedLayerFactory?
+    public var context: LoomUIContext?, style: LoomMenuPresenter.Style?
+    public var images: LoomImageSource?
 
-    public init(event: PlatformInputEvent? = nil, topPanel: LoomMenuPresenter.TopPanel? = nil, bottomAnchor: Bool = false, anchor: PlatformHost? = nil, betterInside: Bool = false) {
-        (self.event, self.topPanel, self.bottomAnchor) = (event, topPanel, bottomAnchor)
-        (self.anchor, self.betterInside) = (anchor, betterInside)
-    }
-
-    public init(_ menu: LoomMenuHost, event: PlatformInputEvent?, anchor: PlatformHost? = nil) {
-        self.init(event: event, topPanel: menu.options.topWindow.flatMap(LoomMenuOptions.topPanel), bottomAnchor: menu.options.bottomAnchor, anchor: anchor, betterInside: menu.options.betterInside)
-        (onShow, onClose) = ({ menu.options.onShow?() }, { menu.options.onClose?() })
+    public init(event: PlatformInputEvent? = nil, presentation: ColorPalette? = nil, topPanel: LoomMenuPresenter.TopPanel? = nil, bottomAnchor: Bool = false, anchor: PlatformHost? = nil, betterInside: Bool = false) {
+        (self.event, self.presentation, self.topPanel) = (event, presentation, topPanel)
+        (self.bottomAnchor, self.anchor, self.betterInside) = (bottomAnchor, anchor, betterInside)
     }
 
     private final class Accessory {
@@ -109,78 +109,6 @@ public struct LoomMenuOptions {
 }
 
 private var pendingMenu: (view: any LoomPageView, options: LoomMenuOptions)?
-
-public final class LoomContextMenuRecords {
-    private var handlers: [() -> Void] = []
-    private var hovers: [Int: () -> Void] = [:]
-    private let custom: ((ContextMenuItem) -> [String: Value]?)?
-    public private(set) var rejection: String?
-
-    public init(custom: ((ContextMenuItem) -> [String: Value]?)? = nil) { self.custom = custom }
-    public static func hex(_ color: PlatformColor) -> String { LoomColorHex.clampedSRGB(color) }
-
-    public func records(_ items: [ContextMenuItem]) -> Value? {
-        var handlers: [() -> Void] = [], hovers: [Int: () -> Void] = [:]
-        var rejection: String?
-        func reject(_ item: ContextMenuItem, _ reason: String) -> [Value]? { rejection = "\(item.title): \(reason)"; return nil }
-        func register(_ item: ContextMenuItem) -> Int {
-            handlers.append { [handler = item.handler] in if item.isEnabled && !item.isHidden { handler?() } }
-            return handlers.count - 1
-        }
-        func convert(_ items: [ContextMenuItem]) -> [Value]? {
-            var out: [Value] = []
-            for item in items where !item.isHidden {
-                if item.isSeparatorItem { out.append(.record(["separator": .bool(true)])); continue }
-                if type(of: item) != ContextMenuItem.self {
-                    guard var record = custom?(item) else { return reject(item, "\(type(of: item))") }
-                    record["id"] = .int(register(item))
-                    out.append(.record(LoomRecord(record)))
-                    continue
-                }
-                if item.locked { return reject(item, "locked") }
-                if item.image != nil { return reject(item, "image") }
-                if item.stateOnImage != nil { return reject(item, "stateOnImage") }
-                if item.customImage != nil { return reject(item, "customImage") }
-                if !item.removeTail, item.overrideWidth == nil { return reject(item, "removeTail without overrideWidth") }
-                var record: [String: Value] = ["title": .string(item.titleSpans.map(LoomSpans.plainText) ?? item.title), "destructive": .bool(item.destructive), "checked": .bool(item.state == .on)]
-                if let name = item.itemImage { record["icon"] = .string(name) }
-                if let spans = item.titleSpans { record["spans"] = spans }
-                if !item.isEnabled { record["enabled"] = .bool(false) }
-                let key = LoomMenuNavigation.returnKeyEquivalent(key: item.keyEquivalent, modifiers: item.keyEquivalentModifierMask) ?? item.keyEquivalentValue.rawValue
-                if !key.isEmpty { record["key"] = .string(key) }
-                if !item.removeTail, let width = item.overrideWidth { record["wrap"] = .int(Int(width)) }
-                if let submenu = item.documentSubmenu {
-                    guard let children = convert(submenu.items) else { return nil }
-                    record["items"] = .list(children)
-                }
-                if item.documentSubmenu == nil || item.handler != nil {
-                    let id = register(item)
-                    record["id"] = .int(id)
-                    if item.documentSubmenu == nil, let hover = item.hover { record["hover"] = .bool(true); hovers[id] = hover }
-                }
-                out.append(.record(record))
-            }
-            return out
-        }
-        guard let list = convert(items) else { self.rejection = rejection; return nil }
-        (self.handlers, self.hovers, self.rejection) = (handlers, hovers, nil)
-        return .list(list)
-    }
-
-    public func pick(_ id: Value) {
-        guard let index = id.asInt, handlers.indices.contains(index) else { return }
-        let handler = handlers[index]
-        (handlers, hovers) = ([], [:])
-        handler()
-    }
-
-    @discardableResult
-    public func hover(_ id: Value) -> Bool {
-        guard let hover = id.asInt.flatMap({ hovers[$0] }) else { return false }
-        hover()
-        return true
-    }
-}
 
 public enum LoomMenuDocument {
     #if DEBUG
@@ -208,14 +136,15 @@ public enum LoomMenuDocument {
             panel.fill = PlatformColor.clear.cgColor
         }
         var current = document, prepared: LoomView?
-        let rows = skinned(entries)
-        func makeView(_ items: Value) -> LoomView { make(current, context, ["items": items, "skin": skin, "menuIcons": iconSettings]) }
+        func makeView(_ items: Value) -> LoomView {
+            make(current, context, ["items": items, "skin": skin, "rowHeight": LoomSkinHost.menu?.itemHeight.map(Value.int) ?? .null, "menuIcons": iconSettings])
+        }
         func measuredWidth() -> CGFloat {
-            let menu = prepared ?? makeView(.list(rows.map { $0.data }))
+            let menu = prepared ?? makeView(.list(entries.map { $0.data }))
             prepared = menu
             return max(LoomMenuLayout.minWidth, LoomMenuLayout.naturalSize(menu).width)
         }
-        let presenter = LoomMenuPresenter(entries: rows, style: panel, appearMode: mode, maxHeight: maxHeight) { items in
+        let presenter = LoomMenuPresenter(entries: entries, style: panel, appearMode: mode, maxHeight: maxHeight) { items in
             defer { prepared = nil }
             return prepared ?? makeView(items)
         }
@@ -249,37 +178,42 @@ public enum LoomMenuDocument {
 
     public static func entries(_ items: [LoomMenuItem], hasIcon: (String) -> Bool, level: @escaping (Value) -> AnyObject? = { _ in nil }) -> (entries: [LoomMenuEntry], leaves: [LoomMenuItem]) {
         var leaves: [LoomMenuItem] = []
-        func entry(_ item: LoomMenuItem) -> LoomMenuEntry {
-            let submenu = item.submenu.map(entry)
-            let picksWithSubmenu = item.picksWithSubmenu && !submenu.isEmpty
-            let label = item.display["follow"] != nil
-            let pick = item.separator || label || (!submenu.isEmpty && !picksWithSubmenu) ? -1 : leaves.count
-            if pick >= 0 { leaves.append(item) }
-            let icon = item.icon.flatMap { hasIcon($0) ? $0 : nil } ?? ""
-            var fields: [String: Value] = ["title": .string(item.title), "lottie": .string(icon), "checked": .bool(item.checked), "destructive": .bool(item.destructive), "separator": .bool(item.separator), "items": .list(submenu.map { $0.data }), "pick": .int(pick)]
-            if item.spans != .null { fields["spans"] = item.spans }
-            if !item.enabled { fields["enabled"] = .bool(false) }
-            if !item.key.isEmpty { fields["key"] = .string(item.key) }
-            if item.wrap > 0 { fields["wrap"] = .int(item.wrap) }
-            if !item.image.isEmpty { fields["image"] = .string(item.image) }
-            if item.iconSpace { fields["iconSpace"] = .bool(true) }
-            if item.nameMark != .null { fields["nameMark"] = item.nameMark }
-            if item.badgeSpace { (fields["badge"], fields["badgeSpace"]) = (.string(item.badge), .bool(true)) }
-            if !item.avatar.isEmpty { (fields["avatar"], fields["status"], fields["ring"], fields["lock"]) = (.string(item.avatar), .string(item.status), .bool(item.ring), .bool(item.lock)) }
-            let header = item.display["header"]?.isTruthy == true
-            for (key, value) in item.display where key != "header" && key != "strip" && key != "media" { fields[key] = value }
-            if let emoji = item.display["emoji"]?.asInt { fields["drawable"] = .record(["source": .string("menuEmoji:\(emoji)"), "width": .int(18), "height": .int(18)]) }
-            if header { (fields["enabled"], fields["full"]) = (.bool(false), .bool(true)) }
-            if let media = item.display["media"], case .record = media { (fields["row"], fields["media"], fields["label"]) = (.string("media"), media, .string(item.title)) }
-            if let strip = item.display["strip"]?.asList { (fields["row"], fields["tiles"], fields["label"]) = (.string("strip"), .list(strip), .string(item.title)) }
-            if let slider = item.slider { (fields["row"], fields["lottieOn"], fields["lottieOff"], fields["slider"], fields["label"]) = (.string("slider"), .string(slider.icon), .string(slider.iconOff), slider.record, .string(item.title)) }
-            let inert = header || label || fields["row"] != nil
-            var entry = LoomMenuEntry(title: item.title, enabled: item.enabled && !header, separator: item.separator, key: item.key, submenu: submenu, data: .record(LoomRecord(fields)), hovers: item.hovers && pick >= 0 && !inert)
-            (entry.picksWithSubmenu, entry.inert) = (picksWithSubmenu, inert)
+        func convert(_ item: LoomMenuItem) -> LoomMenuEntry {
+            let submenu = item.submenu.map(convert)
+            let leaf = !item.separator && item.display["follow"] == nil && (submenu.isEmpty || item.picksWithSubmenu)
+            let pick = leaf ? leaves.count : -1
+            if leaf { leaves.append(item) }
+            var entry = entry(item, pick: pick, submenu: submenu, hasIcon: hasIcon)
             if !submenu.isEmpty { entry.source = level(item.reply) }
             return entry
         }
-        return (items.map(entry), leaves)
+        return (items.map(convert), leaves)
+    }
+
+    static func entry(_ item: LoomMenuItem, pick: Int, submenu: [LoomMenuEntry] = [], hasIcon: (String) -> Bool) -> LoomMenuEntry {
+        let icon = item.icon.flatMap { hasIcon($0) ? $0 : nil } ?? ""
+        var fields: [String: Value] = ["title": .string(item.title), "lottie": .string(icon), "checked": .bool(item.checked), "destructive": .bool(item.destructive), "separator": .bool(item.separator), "items": .list(submenu.map { $0.data }), "pick": .int(pick)]
+        if item.spans != .null { fields["spans"] = item.spans }
+        if !item.enabled { fields["enabled"] = .bool(false) }
+        if !item.key.isEmpty { fields["key"] = .string(item.key) }
+        if item.wrap > 0 { fields["wrap"] = .int(item.wrap) }
+        if !item.image.isEmpty { fields["image"] = .string(item.image) }
+        if item.iconSpace { fields["iconSpace"] = .bool(true) }
+        if item.nameMark != .null { fields["nameMark"] = item.nameMark }
+        if item.badgeSpace { (fields["badge"], fields["badgeSpace"]) = (.string(item.badge), .bool(true)) }
+        if !item.avatar.isEmpty { (fields["avatar"], fields["status"], fields["ring"], fields["lock"]) = (.string(item.avatar), .string(item.status), .bool(item.ring), .bool(item.lock)) }
+        let header = item.display["header"]?.isTruthy == true
+        for (key, value) in item.display where key != "header" && key != "strip" && key != "media" { fields[key] = value }
+        if let emoji = item.display["emoji"]?.asInt { fields["drawable"] = .record(["source": .string("menuEmoji:\(emoji)"), "width": .int(18), "height": .int(18)]) }
+        if header { (fields["enabled"], fields["full"]) = (.bool(false), .bool(true)) }
+        if let media = item.display["media"], case .record = media { (fields["row"], fields["media"], fields["label"]) = (.string("media"), media, .string(item.title)) }
+        if let strip = item.display["strip"]?.asList { (fields["row"], fields["tiles"], fields["label"]) = (.string("strip"), .list(strip), .string(item.title)) }
+        if let slider = item.slider { (fields["row"], fields["lottieOn"], fields["lottieOff"], fields["slider"], fields["label"]) = (.string("slider"), .string(slider.icon), .string(slider.iconOff), slider.record, .string(item.title)) }
+        let inert = header || item.display["follow"] != nil || fields["row"] != nil
+        var entry = LoomMenuEntry(title: item.title, enabled: item.enabled && !header, separator: item.separator, key: item.key, submenu: submenu, data: .record(LoomRecord(fields)), hovers: item.hovers && pick >= 0 && !inert)
+        (entry.picksWithSubmenu, entry.inert) = (item.picksWithSubmenu && !submenu.isEmpty, inert)
+        if fields["folderMark"] != nil { entry.menuHeightLimit = LoomSkinHost.token("menuFolderMaxHeight", screen: "ui.menu").map { CGFloat($0) } }
+        return entry
     }
 
     public static func style(_ presentation: ColorPalette = theme.colors) -> LoomMenuPresenter.Style {
@@ -297,22 +231,6 @@ public enum LoomMenuDocument {
     }
 
     public static func skinState(dark: Bool) -> Value { LoomSkinHost.menu?.record(dark: dark) ?? .record(LoomRecord()) }
-
-    public static func skinned(_ entries: [LoomMenuEntry]) -> [LoomMenuEntry] {
-        guard let height = LoomSkinHost.menu?.itemHeight else { return entries }
-        return entries.map { entry in
-            var entry = entry
-            entry.submenu = skinned(entry.submenu)
-            if let load = entry.loadSubmenu { entry.loadSubmenu = { done in load { done(skinned($0)) } } }
-            guard case var .record(fields) = entry.data, !entry.separator else { return entry }
-            if fields["folderMark"] != nil, let cap = LoomSkinHost.token("menuFolderMaxHeight", screen: "ui.menu") { entry.menuHeightLimit = CGFloat(cap) }
-            if fields["height"] == nil, fields["row"] == nil {
-                fields["height"] = .int(height)
-                entry.data = .record(fields)
-            }
-            return entry
-        }
-    }
 }
 
 struct LoomMenuButton {
@@ -398,7 +316,7 @@ public extension LoomPageView {
         let glass = Platform.current.glass.enabled && buttonFrame != nil
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = (self as? LoomView)?.images ?? owner?.images] document, context, state in
-            LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, layers: options?.layers, trust: .app)
+            LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
         }
         var trigger = presentation.event
         if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.pageRect(id: $0) }), let window = source.window as? HandlerWindow {
@@ -430,20 +348,13 @@ public extension LoomPageView {
         presenter.onEvent = { name, args in name == "menuRow" && session.rowEvent(args, pick: pick, slide: slide) }
         if let more { presenter.onLoadMore = { [weak session] source in if let session { more(session.levelId(source)) } } }
         shownMenuSession = session
-        shownMenuPresenters.append(presenter)
-        let cleanup = { [weak presenter] in
-            shownMenuPresenters.removeAll { $0 === presenter }
-            if shownMenuSession === session { shownMenuSession = nil }
-        }
-        let ok = presenter.bindAndShow(
+        return presenter.bindAndShow(
             event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
-            onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() }, onCleanup: cleanup,
+            onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() },
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },
             onHover: hover.map { hover in { index in if session.leaves.indices.contains(index) { hover(session.leaves[index]) } } }
-        )
-        guard ok else { cleanup(); return nil }
-        return presenter
+        ) ? presenter : nil
     }
 
     @discardableResult
@@ -451,7 +362,7 @@ public extension LoomPageView {
         guard let session = shownMenuSession, session.view === self, let presenter = session.presenter, !presenter.isClosed else { return false }
         let menu = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         session.leaves = menu.leaves
-        session.update(LoomMenuDocument.skinned(menu.entries), in: presenter)
+        session.update(menu.entries, in: presenter)
         return true
     }
 }

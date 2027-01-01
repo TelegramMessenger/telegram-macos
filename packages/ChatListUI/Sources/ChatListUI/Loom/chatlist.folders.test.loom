@@ -113,12 +113,12 @@ test "the underline follows the drag between tabs of different widths" {
 test "the menu waits on its folder and returns after loading" {
     scenario("pending")
     expect(element("folder.wait.11").exists)
-    handle("folderMenuPick", args: [1])
-    expectEvent("pickFolderAction", count: 0)
+    handle("menu", args: ["11", 1])
+    expectEvent("showFolderMenu", count: 0)
     set(pendingFolder: "")
     expect(!element("folder.wait.11").exists)
-    handle("folderMenuPick", args: [1])
-    expectEvent("pickFolderAction", count: 1)
+    handle("menu", args: ["11", 1])
+    expectEvent("showFolderMenu", args: [1], count: 1)
 }
 
 test "the selected folder reveals after layout for appearance changes" {

@@ -161,7 +161,7 @@ export func tableMenuItems(m) = m.table == nil
     ? [[...glyphEntry(l10n("RichTextEditor.InsertTable"), "menu_table", "insertTable"), "lock": !m.premium]]
     : tableItems(m.table)
 
-func attachItem(m, title, icon, id) = [...entry(title, icon, id), "lock": !m.premium, "enabled": !m.inTable]
+func attachItem(m, title, icon, id) = [...entry(title, icon, id), "lock": !m.premium, "lockImage": "theme:Icon_Menu_Star", "enabled": !m.inTable]
 
 export func attachItems(m) = [
     attachItem(m, l10n("InputAttach.Popover.PhotoOrVideo"), "menu_shared_media", "photoOrVideo"),

@@ -6,6 +6,7 @@ state hovered = -1
 state scrolls = false
 state slide = nil
 state skin = [:]
+state rowHeight = nil
 state menuIcons = [:]
 state plays = [:]
 state playing = [:]
@@ -37,8 +38,11 @@ on subtitleTitle(m) {
     items = [["text": m.title ?? "", "color": ink, "weight": "medium"], ["text": "\n" + m.subtitle, "color": ink]]
 }
 
-on linkedTitle(m) {
-    items = markdown.bold(map(markdown.links(m.title), run => run.link != nil ? ["text": run.text, "weight": "bold", "color": m.accent] : ["text": run.text, "color": m.ink]), ["bold": ["weight": "bold"]])
+func markedTitle(item) {
+    let ink = item.enabled == false ? "secondary@0.75" : item.destructive == true ? "red" : "text"
+    let runs = map(markdown.links(item.title), run => run.link == nil ? ["text": run.text, "color": ink] : ["text": run.text, "weight": "bold", "color": "accentIcon"])
+    let spans = markdown.bold(runs, ["bold": ["weight": "bold"]])
+    return [...item, "title": join(map(spans, span => span.text), ""), "spans": spans]
 }
 
 on loadMore(id) {
@@ -61,7 +65,7 @@ on menuSlide(pick, value) {
 }
 
 component MenuBody() {
-    Menu(items: items, icons: menuIcons, plays: plays, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
+    Menu(items: map(items, item => item.markdown == true ? markedTitle(item) : item), rowHeight: rowHeight ?? 26, icons: menuIcons, plays: plays, selected: selected, hovered: hovered, slide: slide, padding: skin.padding ?? 5, separator: skin.separator ?? "text@0.14", ink: skin.text ?? "text@0.85", iconInk: skin.icon ?? "text@0.85", strongInk: skin.text ?? "text")
         .onChange(of: items) {
             for row in keys(plays) {
                 let i = parseInt(row)

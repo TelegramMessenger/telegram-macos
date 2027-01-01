@@ -317,14 +317,13 @@ final class RichTextEditorCoordinator {
                 "table": tableFacts(editor),
             ]
             if editor.isCaretInTable { actions.merge(tableActions(editor).mapValues(focused)) { $1 } }
-            LoomMenuHost.present(toolbarItems("editorMenu", facts: facts, actions: actions), event: event, for: editor.view)
+            LoomMenuHost.present(documentMenuItems("editorMenu", facts: facts, actions: actions), event: event, for: editor.view)
         }
     }
 
     static func presentEditorMenu(_ editor: RichTextEditorView, request: RichTextEditorMenuRequest) {
         let items = LoomMenuHost.items(RichTextEditorMenuRequest.document, bundle: RichTextEditorMenuRequest.bundle,
                                        data: request.facts, handler: "menu") { request.pick($0.text) }
-        applyEditorGlyphs(items)
         LoomMenuHost.present(items, event: request.event, for: editor.view)
     }
 
@@ -333,7 +332,7 @@ final class RichTextEditorCoordinator {
     static func formatMenuItems(_ editor: RichTextEditorView, premium: Bool,
                                 action: (@escaping () -> Void) -> () -> Void, prompts: [String: () -> Void]) -> [ContextMenuItem] {
         let state = editor.canvas.currentCharacterFormatState()
-        return toolbarItems("formatMenu", facts: [
+        return documentMenuItems("formatMenu", facts: [
             "premium": .bool(premium),
             "style": editor.canvas.currentParagraphFormatState().style.map { .string($0.rawValue) } ?? .null,
             "bold": .bool(state.bold), "italic": .bool(state.italic), "underline": .bool(state.underline),
@@ -372,11 +371,11 @@ final class RichTextEditorCoordinator {
                 }
             })
         })
-        return toolbarItems("quoteMenu", facts: ["inTable": .bool(editor.isCaretInTable)], actions: commands)
+        return documentMenuItems("quoteMenu", facts: ["inTable": .bool(editor.isCaretInTable)], actions: commands)
     }
 
     static func attachMenuItems(_ editor: RichTextEditorView, premium: Bool, actions: [String: () -> Void]) -> [ContextMenuItem] {
-        toolbarItems("attachMenu", facts: ["inTable": .bool(editor.isCaretInTable), "premium": .bool(premium)], actions: actions)
+        documentMenuItems("attachMenu", facts: ["inTable": .bool(editor.isCaretInTable), "premium": .bool(premium)], actions: actions)
     }
 
     static func listMenuItems(_ editor: RichTextEditorView, premium: Bool, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
@@ -394,20 +393,14 @@ final class RichTextEditorCoordinator {
             "indent": { editor.canvas.indent() },
             "outdent": { editor.canvas.outdent() },
         ]
-        return toolbarItems("listMenu", facts: ["premium": .bool(premium), "list": .string(list), "inTable": .bool(editor.isCaretInTable)],
+        return documentMenuItems("listMenu", facts: ["premium": .bool(premium), "list": .string(list), "inTable": .bool(editor.isCaretInTable)],
                             actions: actions.mapValues(action))
     }
 
     static func tableMenuItems(_ editor: RichTextEditorView, premium: Bool, action: (@escaping () -> Void) -> () -> Void) -> [ContextMenuItem] {
         var actions = tableActions(editor)
         actions["insertTable"] = { editor.canvas.insertTable(rows: 2, columns: 2) }
-        return toolbarItems("tableMenu", facts: ["premium": .bool(premium), "table": tableFacts(editor)], actions: actions.mapValues(action))
-    }
-
-    private static func toolbarItems(_ handler: String, facts: [String: Value], actions: [String: () -> Void]) -> [ContextMenuItem] {
-        let items = documentMenuItems(handler, facts: facts, actions: actions)
-        applyEditorGlyphs(items)
-        return items
+        return documentMenuItems("tableMenu", facts: ["premium": .bool(premium), "table": tableFacts(editor)], actions: actions.mapValues(action))
     }
 
     private static func tableFacts(_ editor: RichTextEditorView) -> Value {
@@ -436,18 +429,6 @@ final class RichTextEditorCoordinator {
 
     private static func documentMenuItems(_ handler: String, facts: [String: Value], actions: [String: () -> Void]) -> [ContextMenuItem] {
         LoomMenuHost.items(menus.value(handler, [.record(LoomRecord(facts))], slot: "items") ?? .list([])) { actions[$0.text]?() }
-    }
-
-    private static func applyEditorGlyphs(_ items: [ContextMenuItem]) {
-        for item in items {
-            if let glyph = (item.rowFields["glyph"] as? Value)?.asString, let image = TelegramThemeImage(rawValue: glyph) {
-                item.templateImage = themeImage(image)
-            }
-            if item.locked { item.lockImage = themeImage(.iconMenuStar) }
-            if let submenu = item.documentSubmenu {
-                applyEditorGlyphs(submenu.items)
-            }
-        }
     }
 
     private static func insertMediaGroup(_ urls: [URL], into editor: RichTextEditorView, context: any AccountContextProtocol, cache: MediaFileCache,

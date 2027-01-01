@@ -8,25 +8,31 @@ import TelegramTheme
 import FoundationUtils
 
 public enum ChatListPluginHooks {
-    public static var menu: ((any AccountContextProtocol, EnginePeer.Id) -> [ContextMenuItem])?
-    public static var headerMenu: ((any AccountContextProtocol) -> [ContextMenuItem])?
+    public static var menu: ((any AccountContextProtocol, EnginePeer.Id) -> [ChatListPluginMenuGroup])?
+    public static var headerMenu: ((any AccountContextProtocol) -> [ChatListPluginMenuGroup])?
     public static var hasBadges: ((any AccountContextProtocol) -> Bool)?
     public static var badge: ((any AccountContextProtocol, EnginePeer.Id) -> LoomView?)?
+}
 
-    public static func headerMenuItems(_ groups: [ChatListPluginMenuGroup]) -> [ContextMenuItem] {
-        var actions: [() -> Void] = []
+struct ChatListRowMenuPlugins {
+    private var actions: [() -> Void] = []
+    private(set) var records: Value = .list([])
+
+    init(_ groups: [ChatListPluginMenuGroup] = [], handler: String = "menu") {
+        guard !groups.isEmpty else { return }
         func entry(_ item: ChatListPluginMenuEntry) -> Value {
-            let index = actions.count
             actions.append(item.open)
-            return .record(["title": .string(item.title), "index": .int(index)])
+            return .record(["title": .string(item.title), "index": .int(actions.count - 1)])
         }
         let data = groups.map { group -> Value in
             .record(["visible": .list(group.items.map(entry)), "more": .list(group.more.map(entry)), "title": .string(group.moreTitle)])
         }
-        return LoomMenuHost.items("chatlist.plugins.menu", bundle: .module, data: .list(data)) { [actions] id in
-            guard let index = id.asInt, actions.indices.contains(index) else { return }
-            actions[index]()
-        }
+        records = LoomMenuHost.rows("chatlist.plugins.menu", bundle: .module, data: .list(data), handler: handler)
+    }
+
+    func pick(_ id: Value) {
+        guard let index = ChatListRowMenu.argument(id)?.asInt, actions.indices.contains(index) else { return }
+        actions[index]()
     }
 }
 

@@ -101,14 +101,6 @@ on menu(id, index) {
     if pendingFolder == "" { emit("showFolderMenu", index) }
 }
 
-on folderMenuItems(items) {
-    ui.menu("folderMenuPick", items)
-}
-
-on folderMenuPick(index) {
-    if pendingFolder == "" { emit("pickFolderAction", index) }
-}
-
 func folderBadgeFill(tab) = tab.matchesSelection || tab.hasUnmutedUnread ? badgePalette.accent : badgePalette.muted
 
 component FolderBadge(tab) {

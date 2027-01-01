@@ -13,7 +13,7 @@ extension AppHooks {
         LoomAppMenuHooks.media = media
         LoomAppMenuHooks.customPresenter = { menu, options in
             guard let event = options.event, let anchor = options.anchor else { return false }
-            return StoryVolumeLoomMenu.present(menu, event: event, for: anchor, media: media) || StoryViewerLoomMenus.present(menu, event: event, for: anchor, media: media)
+            return StoryVolumeLoomMenu.present(menu, event: event, for: anchor, media: media)
         }
         LoomAppMenuHooks.hasIcon = { LocalAnimatedSticker(rawValue: $0) != nil }
         LoomAppMenuHooks.images = { view in

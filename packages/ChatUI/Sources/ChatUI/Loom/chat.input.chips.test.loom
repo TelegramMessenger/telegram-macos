@@ -11,8 +11,3 @@ test "A chip draws its symbol in the chip ink" {
     tap("chip0")
     expectEvent("partToggle", args: ["", 0], count: 1)
 }
-
-test "The menu returns its choice to the chip strip that opened it" {
-    handle("openChipMenu", args: ["strip", [["id": "model", "title": "Model"]]])
-    expectEvent("partPick", args: ["strip", "model"], count: 1)
-}

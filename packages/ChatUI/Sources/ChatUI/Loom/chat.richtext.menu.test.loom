@@ -179,10 +179,10 @@ test "Quote transformations preserve code and pull quote precedence at both step
 test "The attach menu offers media, file, location and audio, locked for a free user" {
     handle("attachMenu", args: [["premium": false, "inTable": false]])
     expect(state("items") == [
-        ["title": "Photo Or Video", "icon": "menu_shared_media", "id": "photoOrVideo", "lock": true, "enabled": true],
-        ["title": "File", "icon": "menu_file", "id": "file", "lock": true, "enabled": true],
-        ["title": "Location", "icon": "menu_location", "id": "location", "lock": true, "enabled": true],
-        ["title": "Audio File", "icon": "menu_music", "id": "music", "lock": true, "enabled": true],
+        ["title": "Photo Or Video", "icon": "menu_shared_media", "id": "photoOrVideo", "lock": true, "lockImage": "theme:Icon_Menu_Star", "enabled": true],
+        ["title": "File", "icon": "menu_file", "id": "file", "lock": true, "lockImage": "theme:Icon_Menu_Star", "enabled": true],
+        ["title": "Location", "icon": "menu_location", "id": "location", "lock": true, "lockImage": "theme:Icon_Menu_Star", "enabled": true],
+        ["title": "Audio File", "icon": "menu_music", "id": "music", "lock": true, "lockImage": "theme:Icon_Menu_Star", "enabled": true],
     ])
 }
 

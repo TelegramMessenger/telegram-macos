@@ -771,7 +771,7 @@ public class ChatListRowItem: ChatListRow {
         let screen = self.analyticsMenuScreen
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let hiddenPeerId: EnginePeer.Id? = self.peerId.flatMap { hiddenChats.current.privatePeerIds?.contains($0) == true ? $0 : nil }
-        let plugins = ChatListRowMenuPlugins(self.peerId.flatMap { ChatListPluginHooks.menu?(context, $0) } ?? [])
+        let plugins = ChatListRowMenuPlugins(self.peerId.flatMap { ChatListPluginHooks.menu?(context, $0) } ?? [], handler: "row")
         let common: [String: Value] = [
             "frozen": .bool(context.isFrozen),
             "hidden": .bool(hiddenPeerId != nil),

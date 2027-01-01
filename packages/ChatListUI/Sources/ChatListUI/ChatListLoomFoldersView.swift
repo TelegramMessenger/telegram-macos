@@ -11,7 +11,6 @@ import LoomUI
 final class ChatListLoomFolders {
     private(set) var item: ChatListRevealItem?
     var forwardListScroll: ((PlatformInputEvent) -> Void)?
-    let menus = ChatListRowLoomMenu()
     let menuDisposable = MetaDisposable()
     private(set) var menuProgress: LoomSpinnerBinding?
     let folderText = ChatListFolderStripText()
@@ -33,11 +32,6 @@ final class ChatListLoomFolders {
             screen.onEvent = { [weak self] event, args in
                 guard let self, let value = args.first, let item = self.item else { return }
                 self.folderDrop?.handle(event, args)
-                if event == "pickFolderAction" {
-                    guard self.menuProgress?.isActive != true else { return }
-                    LoomSpinnerBinding.during(self.menuProgress) { self.menus.pick(value) }
-                    return
-                }
                 guard let index = value.asInt, item.tabs.indices.contains(index) else { return }
                 let tab = item.tabs[index]
                 if event == "openFolder" { item.action?(tab) }
@@ -111,9 +105,19 @@ final class ChatListLoomFolders {
         menuProgress = LoomSpinnerBinding { [weak view] pending in
             view?.publish("pendingFolder", .string(pending ? key : ""))
         }
-        let options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: id))
-        menus.present(items, in: view, options: options) { records in
-            _ = screen.handle("folderMenuItems", [records])
+        guard let event, let anchor = view.popoverAnchor(id: id), !LoomMenuPresenter.isShown else { return }
+        track(items)
+        LoomMenuHost.present(items, event: event, for: anchor)
+    }
+
+    private func track(_ items: [ContextMenuItem]) {
+        for item in items {
+            track(item.documentSubmenu?.items ?? [])
+            guard let handler = item.handler else { continue }
+            item.handler = { [weak self] in
+                guard let self, self.menuProgress?.isActive != true else { return }
+                LoomSpinnerBinding.during(self.menuProgress, perform: handler)
+            }
         }
     }
 

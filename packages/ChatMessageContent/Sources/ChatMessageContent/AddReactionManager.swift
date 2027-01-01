@@ -5,7 +5,7 @@ import InputDataUI
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import LoomApp
+import LoomApp; import LoomTelegram
 import LoomUI
 
 public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
@@ -227,12 +227,12 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     fileprivate static func palette(_ presentation: TelegramPresentationTheme) -> [String: Value] {
         let frost = presentation.colors.vibrant.blended(withFraction: 0.1, of: PlatformColor(0x000000))
         let glow: [Value] = [PlatformColor(0xFFAC04).withAlphaComponent(0.28), PlatformColor(0xFFCA35).withAlphaComponent(0.14), PlatformColor(0xFFCA35).withAlphaComponent(0)].map {
-            .string(LoomContextMenuRecords.hex(presentation.contentFilter.apply($0)))
+            .string(LoomColorHex.clampedSRGB(presentation.contentFilter.apply($0)))
         }
         return [
             "starsGlow": .list(glow),
-            "glassTint": .string(presentation.colors.glassTintColor.map { LoomContextMenuRecords.hex($0) } ?? ""),
-            "frostColor": .string(LoomContextMenuRecords.hex(frost)),
+            "glassTint": .string(presentation.colors.glassTintColor.map { LoomColorHex.clampedSRGB($0) } ?? ""),
+            "frostColor": .string(LoomColorHex.clampedSRGB(frost)),
         ]
     }
 

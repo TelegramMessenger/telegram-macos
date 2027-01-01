@@ -1,6 +1,7 @@
 import Foundation
-import InputDataUI
+@testable import InputDataUI
 import LoomApp
+import LoomCore
 import LoomSignalBridge
 import LoomTelegram
 import TelegramCore
@@ -9,6 +10,11 @@ import XCTest
 @testable import StoriesUI
 
 final class StoryViewerRulesTests: XCTestCase {
+    private func field(_ row: LoomMenuEntry, _ name: String) -> Value? {
+        guard case let .record(record) = row.data else { return nil }
+        return record[name]
+    }
+
     func testMediaTooltipFactsAndSaveableMediaHelpers() {
         let resource = LocalFileMediaResource(fileId: 1)
         let image = TelegramMediaImage(
@@ -60,20 +66,17 @@ final class StoryViewerRulesTests: XCTestCase {
         items[0].hover = { hovered = true }
         let menu = LoomMenuHost.menu(items)
 
-        let bridge = LoomContextMenuRecords()
-        let records = try XCTUnwrap(bridge.records(menu.items))
-        let rows = LoomMenuItem.parse(records)
+        let shown = LoomAppMenu(menu: menu), rows = shown.entries(menu)
         XCTAssertEqual(rows.map(\.title), ["Copy Link", "Save", "", "https://example.com/story", "Delete"])
-        XCTAssertEqual(rows.map(\.icon), ["menu_copy_link", "menu_save_as", nil, nil, "menu_delete"])
+        XCTAssertEqual(menu.items.map(\.itemImage), ["menu_copy_link", "menu_save_as", nil, nil, "menu_delete"])
         XCTAssertEqual(rows[0].key, "⌘C")
-        XCTAssertTrue(rows[1].checked)
-        bridge.hover(rows[0].reply)
+        XCTAssertEqual(field(rows[1], "checked"), .bool(true))
+        shown.items[try XCTUnwrap(field(rows[0], "pick")?.asInt)].hover?()
         XCTAssertTrue(hovered)
         XCTAssertTrue(rows[2].separator)
         XCTAssertFalse(rows[3].enabled)
-        XCTAssertTrue(rows[4].destructive)
-        bridge.pick(rows[4].reply)
-        bridge.pick(rows[4].reply)
+        XCTAssertEqual(field(rows[4], "destructive"), .bool(true))
+        shown.pick(try XCTUnwrap(field(rows[4], "pick")?.asInt))
         XCTAssertEqual(picks, ["delete"])
     }
 

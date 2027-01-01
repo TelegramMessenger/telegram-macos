@@ -1983,7 +1983,7 @@ public enum StoryViewerLoomLibrary {
             )
         }
 
-        func storyContextMenu(_ story: StoryContentItem) -> StoryMenuPlan? {
+        func storyContextMenu(_ story: StoryContentItem) -> [ContextMenuItem]? {
             guard let peer = story.peer, let page = hostScreen else { return nil }
             let presentation = interactions.presentation
             let mine = peer.id == context.peerId
@@ -2004,8 +2004,8 @@ public enum StoryViewerLoomLibrary {
             page.set("storyMenuRows", .null)
             guard page.handle("planStoryMenu", [.record(flags)]), let rows = page.slotValue("storyMenuRows"), !rows.isNull else { return nil }
 
-            return StoryMenuPlan(rows: rows) { [weak self, context] action in
-                switch action {
+            return LoomMenuHost.items(rows) { [weak self, context] action in
+                switch action.text {
                 case "copyLink": self?.copyLink(story)
                 case "share": self?.share(story)
                 case "statistics": self?.openStatistics(story)

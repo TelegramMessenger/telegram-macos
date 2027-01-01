@@ -4,3 +4,10 @@ test "the skin button activates the header slot" {
     expectEvent("activate", count: 1)
     expectEvent("menu", count: 0)
 }
+
+test "Plugin actions come after a separator, and no separator stays without them" {
+    handle("composeMenu", args: [["kind": "chats", "plugins": [["title": "Terminal", "icon": "menu_apps", "id": ["plugin", 0]]]]])
+    expect(composeItems(["kind": "chats", "plugins": [["title": "Terminal", "icon": "menu_apps", "id": ["plugin", 0]]]])[4] == ["separator": true])
+    expect(composeItems(["kind": "chats", "plugins": [["title": "Terminal", "icon": "menu_apps", "id": ["plugin", 0]]]])[5].title == "Terminal")
+    expect(count(composeItems(["kind": "chats", "plugins": []])) == 4)
+}

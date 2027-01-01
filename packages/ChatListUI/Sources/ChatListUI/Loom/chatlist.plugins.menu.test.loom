@@ -1,9 +1,16 @@
 test "Visible actions and overflow stay in their own plugin groups" {
     handle("menu", args: [[["visible": [["title": "One", "index": 0]], "more": [["title": "Two", "index": 1]], "title": "More"], ["visible": [["title": "Three", "index": 2]], "more": []]]])
     expect(state("items") == [
-        ["title": "One", "id": 0, "icon": "menu_apps"],
-        ["title": "More", "icon": "menu_apps", "items": [["title": "Two", "id": 1, "icon": "menu_apps"]]],
-        ["title": "Three", "id": 2, "icon": "menu_apps"]])
+        ["title": "One", "id": ["plugin", 0], "icon": "menu_apps"],
+        ["title": "More", "icon": "menu_apps", "items": [["title": "Two", "id": ["plugin", 1], "icon": "menu_apps"]]],
+        ["title": "Three", "id": ["plugin", 2], "icon": "menu_apps"]])
     handle("menu", args: [[]])
     expect(state("items") == [])
+}
+
+test "A chat's plugin actions have no icon and stop at eight for each place" {
+    handle("row", args: [[["visible": [["title": "A", "index": 0], ["title": "A", "index": 1], ["title": "C", "index": 2], ["title": "D", "index": 3], ["title": "E", "index": 4], ["title": "F", "index": 5], ["title": "G", "index": 6], ["title": "H", "index": 7], ["title": "I", "index": 8]], "more": []], ["visible": [["title": "J", "index": 9]], "more": []]]])
+    expect(count(state("items")) == 9)
+    expect(state("items")[0] == ["title": "A", "id": ["plugin", 0]])
+    expect(state("items")[8] == ["title": "J", "id": ["plugin", 9]])
 }

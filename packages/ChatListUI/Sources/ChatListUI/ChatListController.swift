@@ -465,11 +465,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         let menus = item.menuItems()
         loomMenuDisposable.set((menus |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] items in
-            guard let self, let loomRows, let loomView = loomRows.screen.platformView else { return }
-            let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
-            loomRows.rowMenu.present(items, in: loomView, options: options) { records in
-                _ = loomRows.screen.handle("rowMenuItems", [records])
-            }
+            guard let self, let loomRows, let loomView = loomRows.screen.platformView, !items.isEmpty, !LoomMenuPresenter.isShown else { return }
+            let menu = LoomMenuHost(options: self.menuOptions(loomRows, view: loomView, key: key, event: event))
+            menu.items = items
+            LoomMenuHost.present(menu, event: event, for: menu.options.anchor ?? loomView)
         }))
     }
 

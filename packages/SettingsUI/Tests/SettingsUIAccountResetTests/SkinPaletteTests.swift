@@ -1,6 +1,6 @@
 import ColorPalette
 import Colors
-import InputDataUI
+@testable import InputDataUI
 @_spi(CompilerService) import LoomCompilerXPC
 import LoomApp
 import LoomTelegram
@@ -11,9 +11,16 @@ import TelegramCore
 @testable import SettingsUI
 
 final class SkinPaletteTests: XCTestCase {
-    private func height(_ data: Value) -> Value {
-        guard case let .record(fields) = data else { return .null }
-        return fields["height"] ?? .null
+    private func heights(_ entries: [LoomMenuEntry]) throws -> [CGFloat] {
+        var shown: LoomView?
+        let presented = LoomMenuDocument.presenter(entries, document: try XCTUnwrap(LoomMenuDocument.document), context: LoomUIContext(theme: .light, localize: { $0 }), style: LoomMenuDocument.style(), followsTheme: false) { document, context, state in
+            let view = LoomView(document: document, context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 240, height: 400), trust: .app)
+            shown = view
+            return view
+        }
+        _ = presented.1()
+        shown?.updateNow()
+        return entries.indices.filter { entries[$0].title != "Peer" }.compactMap { shown?.pageRect(id: "menu.\($0)")?.height }
     }
 
     func testPicturesOfASkinArePremultipliedAndCheckedAgainstTheirSize() {
@@ -164,9 +171,8 @@ final class SkinPaletteTests: XCTestCase {
         let entries = [LoomMenuEntry(title: "Copy", data: ["title": "Copy"]), LoomMenuEntry(title: "", separator: true, data: ["separator": true]),
                        LoomMenuEntry(title: "Peer", data: ["title": "Peer", "row": "peer"]), LoomMenuEntry(title: "Tall", data: ["title": "Tall", "height": 40]),
                        LoomMenuEntry(title: "More", submenu: [LoomMenuEntry(title: "Inner", data: ["title": "Inner"])], data: ["title": "More"])]
-        let skinned = LoomMenuDocument.skinned(entries)
-        XCTAssertEqual(skinned.map { height($0.data) }, [30, .null, .null, 40, 30])
-        XCTAssertEqual(skinned[4].submenu.first.map { height($0.data) }, 30)
+        XCTAssertEqual(try heights(entries), [32, 42, 32])
+        XCTAssertEqual(try heights(entries[4].submenu), [32])
         XCTAssertEqual(LoomScrollIndicator.style, LoomScrollIndicator.Style(width: 4, radius: 2, inset: 3, day: LoomSkinMenuStyle.color("#00000053"), night: nil))
         XCTAssertEqual(LoomSkinMenuStyle.color("#00000053")?.alpha ?? 0, 0x53 / 255, accuracy: 0.001)
         XCTAssertNil(LoomSkinMenuStyle.color("#FFF"))
@@ -183,7 +189,7 @@ final class SkinPaletteTests: XCTestCase {
         XCTAssertNil(LoomSkinHost.wallpaper(dark: false))
         XCTAssertEqual(LoomSkinHost.chatMetrics(for: "chat.screen"), .record(LoomRecord()))
         XCTAssertEqual(LoomMenuDocument.skinState(dark: false), .record(LoomRecord()))
-        XCTAssertEqual(LoomMenuDocument.skinned(entries).map { height($0.data) }, [.null, .null, .null, 40, .null])
+        XCTAssertEqual(try heights(entries), [28, 42, 28])
     }
 
     private func package(_ id: String, style json: String) throws -> LoomSkinPackage {
@@ -243,7 +249,7 @@ final class SkinPaletteTests: XCTestCase {
         LoomSkinHost.menu = LoomSkinMenuStyle(radius: nil, padding: nil, itemHeight: 32, day: [:], night: [:])
         var loaded: [LoomMenuEntry] = []
         let entry = LoomMenuEntry(title: "More", data: ["title": "More"], loadSubmenu: { done in done([LoomMenuEntry(title: "Inner", data: ["title": "Inner"])]) })
-        LoomMenuDocument.skinned([entry]).first?.loadSubmenu? { loaded = $0 }
-        XCTAssertEqual(loaded.first.map { height($0.data) }, 32)
+        entry.loadSubmenu? { loaded = $0 }
+        XCTAssertEqual(try heights(loaded), [34])
     }
 }
