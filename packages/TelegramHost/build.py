@@ -548,6 +548,19 @@ def build_helper(package, name, ready, jobs, bridge=None, paths=None):
     return built
 
 
+def skin_compiler(scratch, jobs):
+    folder, shared = ROOT / "packages/LoomTelegramCLI", scratch / "helpers-build"
+    with short_folder(shared) as short:
+        run("swift", "build", "--product", "loomc-telegram", *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **HELPER_ENVIRONMENT)
+    return products("release", "--scratch-path", shared, cwd=folder, **HELPER_ENVIRONMENT) / PROGRAM("loomc-telegram")
+
+
+def pack_skins(options, scratch):
+    ready = SYSTEM != "Darwin" and options.configuration == "release" and not options.only_app and not options.test
+    compiled = ["--compiled", scratch / "skins", "--tool", skin_compiler(scratch, options.jobs)] if ready else []
+    run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", *compiled, cwd=ROOT)
+
+
 def resource_bundles(folder):
     return [file for pattern in ("*.bundle", "*.resources") for file in folder.glob(pattern) if file.is_dir()]
 
@@ -1208,7 +1221,7 @@ def inputs(options, engine, scratch, override=_UNREAD_OVERRIDE):
         services = (services / XPC_SERVICES).resolve()
         settings.append(str(services))
     sources = [ROOT, engine, *([services] if services else []), SYSTEM_HEADERS]
-    excluded = [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")]
+    excluded = [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*"), *OFFICIAL_SKINS.glob("*.compiled")]
     with ThreadPoolExecutor(max_workers=2) as pool:
         versions = pool.map(lambda tool: run(tool, "--version", output=subprocess.PIPE), ("swift", "rustc"))
         fingerprint = unchanged.inputs(sources, excluded, *settings,
@@ -1337,7 +1350,7 @@ def build_client(options, engine, scratch):
         elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES,
                                window=folders["LOOM_HOST_LIBRARY"] if SYSTEM == "Windows" else None):
             before = None
-    run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
+    pack_skins(options, scratch)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
     place_resources(library, native_library, output)
     if SYSTEM == "Linux":

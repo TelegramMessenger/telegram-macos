@@ -377,15 +377,17 @@ def tool_environment():
     kept = ("HOME", "TMPDIR", "USER", "LOGNAME", "DEVELOPER_DIR")
     environment = {name: os.environ[name] for name in kept if name in os.environ}
     environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+    if sys.platform == "win32":
+        environment |= {name: os.environ[name] for name in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE") if name in os.environ}
     environment["LOOM_CLI_NO_BUILD"] = "1"
     return environment
 
 
-def compile_official(directory, cache):
+def compile_official(directory, cache, tool=None):
     environment = tool_environment()
     try:
-        binary = subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", check=True,
-                                env=environment).stdout.strip()
+        binary = str(tool) if tool else subprocess.run(loom_command("--print-bin-path"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
+                                                       errors="replace", check=True, env=environment).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as error:
         reason = (getattr(error, "stderr", None) or str(error)).strip()
         print(f"warning: official skins are not precompiled, so a launch without a skin cache compiles the skin: {reason}", flush=True)
@@ -394,8 +396,7 @@ def compile_official(directory, cache):
         return
     build = app_build()
     cache.mkdir(parents=True, exist_ok=True)
-    tool = f"{binary}:{os.stat(binary).st_mtime_ns}:{build}"
-    inputs = hashlib.sha256(tool.encode())
+    inputs = hashlib.sha256(f"{binary}:{os.stat(binary).st_mtime_ns}:{build}".encode())
     for archive in sorted(directory.glob("*.tgskin")):
         inputs.update(archive.name.encode() + hashlib.sha256(archive.read_bytes()).digest())
     key = inputs.hexdigest()
@@ -455,6 +456,7 @@ if __name__ == "__main__":
     parser.add_argument("--write-inputs", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--compiled", type=Path, metavar="CACHE")
+    parser.add_argument("--tool", type=Path, metavar="LOOMC")
     args = parser.parse_args()
     if args.official == (args.folder is not None):
         parser.error("pass a skin folder or --official")
@@ -473,7 +475,10 @@ if __name__ == "__main__":
             else:
                 pack_official(args.output or official)
                 if args.compiled:
-                    compile_official(args.output or official, args.compiled)
+                    compile_official(args.output or official, args.compiled, args.tool)
+                else:
+                    for stale in (args.output or official).glob("*.compiled"):
+                        stale.unlink()
             raise SystemExit(0)
         output = args.output or official / (args.folder.name + ".tgskin")
         if args.watch:

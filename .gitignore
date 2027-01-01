@@ -53,6 +53,7 @@ packages/*/Sources/*/Loom/*.loomb
 
 /skins/OfficialSkins/*.tgskin
 /skins/OfficialSkins/*.tgskin.sig
+/skins/OfficialSkins/*.compiled
 .env
 .env.*
 
