@@ -243,3 +243,21 @@ test "Arabic-Indic, Persian and Devanagari digits are found by their Latin digit
     expect(fits("اتاق ۱۲", typed("١٢")))
     expect(!fits("اتاق ۱۲", typed("13")))
 }
+
+test "German spellings do not widen a search for other names" {
+    expect(!fits("John Smith", typed("joe")))
+    expect(!fits("Susan Baker", typed("sue")))
+    expect(!fits("Sudan", typed("sue")))
+    expect(!fits("Michal Nowak", typed("michael")))
+    expect(!fits("Rafal", typed("rafael")))
+    expect(fits("Joe Bloggs", typed("joe")))
+    expect(fits("Müller", typed("muel")))
+    expect(fits("MÜLLER", typed("MUELLER")))
+    expect(fits("Öztürk", typed("oeztuerk")))
+    expect(fits("Müller", typed("muller")))
+    expect(fits("Müller", typed("müller")))
+    expect(fits("Jürgen Köhler", typed("juergen köhler")))
+    expect(fits("Müller", typed("mueller")))
+    expect(!fits("Muller", typed("muler")))
+    expect(!fits("", typed("joe")))
+}
