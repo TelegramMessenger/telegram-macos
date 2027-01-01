@@ -115,6 +115,17 @@ test "search ignores the dots on ё and keeps й distinct from и" {
     expect(!fits("istanbul", typed("İs")))
 }
 
+test "a Turkish name is found by its small letters" {
+    expect(fits("İspanya", typed("ispanya")))
+    expect(fits("İsmail Yılmaz", typed("yilmaz ismail")))
+    expect(fits("İZMİR", typed("izmir")))
+    expect(fits("Işık", typed("ışık")))
+    expect(fits("IRMAK", typed("ırmak")))
+    expect(fits("Işık", typed("isik")))
+    expect(fits("İzmir Café", typed("İZ cafe")))
+    expect(!fits("İzmir", typed("ozmir")))
+}
+
 test "accent folding on names stops above one thousand rows" {
     expect(count(matching(jsonParse("[" + join(range(999), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 1)
     expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 0)

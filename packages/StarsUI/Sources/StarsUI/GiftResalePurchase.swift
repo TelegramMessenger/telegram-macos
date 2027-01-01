@@ -10,7 +10,7 @@ import SceneEffects
 import TelegramEngineBackend
 
 enum GiftResalePurchase {
-    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)? = nil, morphRegion: (() -> InteractionContentAnchor.Region?)? = nil, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
+    static func start(context: any AccountContextProtocol, gift: StarGift.UniqueGift, toPeerId: EnginePeer.Id, window: PlatformWindow, morphSource: (() -> PlatformHost?)? = nil, morphRegion: (() -> ModalMorphRegion?)? = nil, giftsContext: ProfileGiftsContext?, resaleContext: ResaleGiftsContext?, disposables: DisposableSet, call: LoomCall, onPurchase: ((ProfileGiftsContext.State.StarGift) -> Void)?, onFinish: @escaping () -> Void) {
         let payments = context.engine.payments
         let peerSignal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: toPeerId)) |> deliverOnMainQueue
         func form(ton: Bool) -> Signal<BotPaymentForm?, BotPaymentFormRequestError> {

@@ -249,3 +249,16 @@ test "a tall QR host stays centered when a footer appears or disappears" {
     expect(element("step-token").frame.y == 0)
     expect(element("step-token").frame.height == 600)
 }
+
+test "a language that gets no answer gives the button back after 30 seconds" {
+    scenario("languageNoAnswer")
+    expectCall("auth.applyLanguage", args: ["en"], count: 1)
+    advance(29999)
+    expect(state("applyingLanguage") == true)
+    advance(1)
+    expect(state("applyingLanguage") == false)
+    expect(element("language").exists)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("language")
+    expectCall("auth.applyLanguage", args: ["en"], count: 2)
+}

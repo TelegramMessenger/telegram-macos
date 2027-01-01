@@ -1718,7 +1718,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
                     self.map { s in Set(TelegramWritePermission.all.filter { s.allows($0.rawValue) }) } ?? []
                 },
                 admitWrite: { [weak self] in self?.checkCallBudget() == true },
-                limits: TelegramReadLimits(concurrent: 4, burst: 8, startsPerSecond: 3), eventLimits: TelegramEventLimits()
+                limits: TelegramReadLimits(concurrent: 4, burst: 8, startsPerSecond: 3)
             ))
         }
         if document.functions.contains(where: { $0.hasPrefix("store.") }), let owner {

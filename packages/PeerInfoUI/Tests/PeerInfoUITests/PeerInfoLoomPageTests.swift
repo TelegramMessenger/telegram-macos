@@ -12,7 +12,7 @@ final class PeerInfoLoomPageTests: XCTestCase {
         var value: CGFloat
         var refreshes = 0
         var adopted: [PeerInfoBotProfileWidgetRow] = []
-        let control = LoomDocumentModalView.HostedControl(view: LoomHostedView())
+        let control = LoomHostedControl(LoomHostedView())
         init(_ id: Int, height: CGFloat) {
             value = height
             super.init(NSMakeSize(400, 0), stableId: AnyHashable(id))

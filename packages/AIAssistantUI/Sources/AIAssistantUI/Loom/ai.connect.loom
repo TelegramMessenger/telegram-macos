@@ -8,7 +8,9 @@ meta height = 0
 
 import ai
 import navigate
+import time
 import ui
+import "telegram:refusals"
 import "./ai.error.loom"
 
 state paired = false from ai.pairingStatus()
@@ -22,8 +24,16 @@ on primary() {
         error = ""
         button = ["loading": true]
         try {
-            await ai.acceptPairing()
-            emit("connected")
+            let reply = await race(ai.acceptPairing(), time.sleep(saveReplyTimeout))
+            if reply == true {
+                if phase == "connecting" {
+                    phase = "waiting"
+                    button = ["loading": false]
+                    error = refusal("timeout")
+                }
+            } else {
+                emit("connected")
+            }
         } catch err {
             if phase == "connecting" {
                 phase = "waiting"

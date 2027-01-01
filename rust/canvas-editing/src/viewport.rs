@@ -25,16 +25,9 @@ impl Viewport {
 
     fn fitted(&self) -> [f64; 2] {
         let limit = self.size.map(at_least_one);
-        let mut result = self.image;
-        if result[0] > limit[0] {
-            let wide = if 1.0 >= result[0] { 1.0 } else { result[0] };
-            result = [limit[0], (result[1] * limit[0] / wide).ceil()];
-        }
-        if result[1] > limit[1] {
-            let high = if 1.0 >= result[1] { 1.0 } else { result[1] };
-            result = [(result[0] * limit[1] / high).ceil(), limit[1]];
-        }
-        result
+        let [width, height] = self.image.map(at_least_one);
+        let scale = (limit[0] / width).min(limit[1] / height).min(1.0);
+        self.image.map(|side| side * scale)
     }
 
     fn scaled(&self) -> [f64; 2] {

@@ -259,6 +259,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private var currentpos = ScrollPosition()
     private var previousScrollRect: NSRect?
     private var scrollHandler: (ScrollPosition) -> Void = { _ in }
+    private var ignoreRestoredScroll = false
     private var scrollListeners: [TableScrollListener] = []
     private var listenerRanges: [ObjectIdentifier: NSRange] = [:]
     private var scrollUpdateScheduled = false
@@ -691,7 +692,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         listenerRanges.removeValue(forKey: ObjectIdentifier(listener))
     }
 
-    public func setScrollHandler(_ handler: @escaping (ScrollPosition) -> Void) {
+    public func setScrollHandler(ignoreRestoredScroll: Bool = false, _ handler: @escaping (ScrollPosition) -> Void) {
+        self.ignoreRestoredScroll = ignoreRestoredScroll
         scrollHandler = handler
     }
 
@@ -747,6 +749,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
                 if nearsEnd || newer == 0 || older <= 0 {
                     scrollHandler(nearsEnd ? scroll.current : ScrollPosition(scroll.current.rect, .none, range))
                     previousScrollRect = scroll.current.rect
+                } else if ignoreRestoredScroll {
+                    previousScrollRect = nil
                 }
             }
         }
@@ -1155,6 +1159,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         })
         changeCache.containsNewest = positionWindow.containsNewest
         resetScroll(visibleRows())
+        if ignoreRestoredScroll { previousScrollRect = currentpos.rect }
         surface?.surfaceDidChange()
         clipDidChange()
         return true

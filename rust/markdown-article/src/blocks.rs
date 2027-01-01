@@ -157,15 +157,26 @@ impl<'a, Link: FnMut(&'a str) -> Option<Cow<'a, str>>> Builder<'_, 'a, Link> {
         is_within(depth)?;
         let message = self.message;
         let mut rows = Vec::new();
+        let mut next = None;
         for node in message.children(table) {
-            let is_header = match message.block(node) {
-                Some(Kind::HeaderRow) => true,
-                Some(Kind::Row(_)) => false,
+            let index = match message.block(node) {
+                Some(Kind::HeaderRow) => None,
+                Some(Kind::Row(index)) => Some(index as usize),
                 _ => continue,
             };
+            let missing = index.zip(next).map_or(0, |(at, expected)| at.saturating_sub(expected));
+            next = index.map(|at| at + 1);
             let cells = self.cells(node, columns, depth + 1)?;
+            if missing > 0 && !columns.is_empty() {
+                if missing > (CELLS - self.cells) / columns.len() {
+                    return None;
+                }
+                self.cells += missing * columns.len();
+                let blank = columns.iter().map(|column| empty_cell(Some(column))).collect();
+                rows.resize(rows.len() + missing, Row { is_header: false, cells: blank });
+            }
             if !cells.is_empty() {
-                rows.push(Row { is_header, cells });
+                rows.push(Row { is_header: index.is_none(), cells });
             }
         }
         Some(rows)
@@ -174,12 +185,7 @@ impl<'a, Link: FnMut(&'a str) -> Option<Cow<'a, str>>> Builder<'_, 'a, Link> {
     fn cells(&mut self, row: usize, columns: &[u8], depth: u32) -> Option<Vec<Cell<'a>>> {
         is_within(depth)?;
         let message = self.message;
-        let side = |column: usize| match columns.get(column) {
-            Some(1) => Side::Center,
-            Some(2) => Side::Right,
-            _ => Side::Left,
-        };
-        let empty = |column| Cell { side: side(column), ..Cell::default() };
+        let empty = |column| empty_cell(columns.get(column));
         let mut cells = Vec::with_capacity(columns.len());
         let mut next = 0;
         for node in message.children(row) {
@@ -188,7 +194,7 @@ impl<'a, Link: FnMut(&'a str) -> Option<Cow<'a, str>>> Builder<'_, 'a, Link> {
             cells.extend((next..column).map(empty));
             let mut text = self.text(message.runs(node))?.0;
             text.draw_a_box();
-            cells.push(Cell { text, side: side(column) });
+            cells.push(Cell { text, ..empty(column) });
             next = next.max(column + 1);
         }
         cells.extend((next..columns.len()).map(empty));
@@ -250,6 +256,15 @@ impl<'a, Link: FnMut(&'a str) -> Option<Cow<'a, str>>> Builder<'_, 'a, Link> {
     }
 }
 
+fn empty_cell(column: Option<&u8>) -> Cell<'static> {
+    let side = match column {
+        Some(1) => Side::Center,
+        Some(2) => Side::Right,
+        _ => Side::Left,
+    };
+    Cell { side, ..Cell::default() }
+}
+
 fn is_within(depth: u32) -> Option<()> {
     (depth <= DEPTH).then_some(())
 }
@@ -257,6 +272,14 @@ fn is_within(depth: u32) -> Option<()> {
 fn take_task(blocks: &mut Vec<Block>) -> Option<bool> {
     let count = blocks.len();
     let Some(Block::Paragraph(text)) = blocks.first_mut() else { return None };
+    if let [code, following, ..] = &text.pieces[..]
+        && code.style & crate::article::style::FIXED != 0
+        && code.words().len() == 3
+        && following.style & crate::article::style::FIXED == 0
+        && !following.words().trim_start().is_empty()
+    {
+        return None;
+    }
     let is_done = text.take_task()?;
     if count > 1 && text.is_blank() {
         blocks.remove(0);

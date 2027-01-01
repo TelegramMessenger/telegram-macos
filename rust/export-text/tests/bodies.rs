@@ -35,6 +35,46 @@ fn record(data: &[u8]) -> Vec<u8> {
     bytes
 }
 
+#[test]
+fn formatting_a_custom_emoji_keeps_its_document_in_json() {
+    for styles in [&[0][..], &[1], &[2], &[3], &[4], &[5], &[0, 1, 4]] {
+        for index in 0..=styles.len() {
+            let mut order = styles.to_vec();
+            order.insert(index, 17);
+            let mut body = record("is 🧪!".as_bytes());
+            for tag in order {
+                body.extend(3i32.to_le_bytes());
+                body.extend(5i32.to_le_bytes());
+                body.push(tag);
+                if tag == 17 {
+                    body.extend(77i64.to_le_bytes());
+                }
+            }
+            let mut row = 1i32.to_le_bytes().to_vec();
+            row.extend(0i32.to_le_bytes());
+            row.extend(record(b"1970-01-01T00:00:00"));
+            row.push(0);
+            row.extend(record(b"Ada"));
+            row.extend([0; 7]);
+            row.extend(record(&body));
+            row.extend([0; 9]);
+            let mut writer = telegram_export_text::JsonText::new("");
+            writer.clear();
+            writer.packed_message(&row).unwrap();
+            let page = message_bodies(&record(&body), BodyFormat::Json).unwrap();
+            for output in [writer.bytes(), &page.bytes] {
+                let json = std::str::from_utf8(output).unwrap();
+                let mut documents = json.split('}').filter(|part| part.contains("\"document_id\""));
+                let emoji = documents.next().expect("missing custom emoji document");
+                assert!(emoji.contains("\"document_id\" : 77"));
+                assert!(emoji.contains("\"text\" : \"🧪\""));
+                assert!(emoji.contains("\"type\" : \"custom_emoji\""));
+                assert!(documents.next().is_none());
+            }
+        }
+    }
+}
+
 fn named_link(target: &str) -> Vec<u8> {
     let label = b"Open the agenda";
     let mut row = record(label);

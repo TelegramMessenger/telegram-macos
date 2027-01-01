@@ -35,22 +35,37 @@ final class PeerInfoWiringTests: WiringTestCase {
         XCTAssertTrue(search is any PeerMediaSearchable)
     }
 
-    func testThePollsTabOffersOnlyWhatWorksThere() throws {
+    func testEmbeddedTabsOfferOnlyWhatWorksThere() throws {
         let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), me = wiringUser(context.peerId, "Me")
         AppHooks.install { nil }
         _ = context.account.postbox.transaction { $0.updatePeersInternal([me]) { $1 } }.start()
-        var handled: [EngineMessage.Id] = [], offered: [String] = []
-        chat.deleteMessages = { ids, _ in handled += ids }
-        chat.forwardMessages = { handled += $0.map(\.id) }
-        let page = LoomScreens.controller("peermedia.polls", context: context, native: ["peerId": context.peerId, "interaction": chat, "analytics": Analytics.shared.unresolvedContext()]) as? LoomScreenController
-        let tab: PeerMediaChatRowsDriver = try XCTUnwrap(page?.hostObject("page"))
-        let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "Poll", attributes: [], media: [], peers: EngineSimpleDictionary([me.id: me]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        _ = chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: try XCTUnwrap(tab.rows as? PeerMediaChatRowsHostAdapter).interaction).start(next: { menu in
-            offered = menu.map(\.title)
-            menu.filter { ["Forward", "Delete"].contains($0.title) }.forEach { $0.handler?() }
-        })
-        waitUntil("the menu") { !offered.isEmpty }
-        XCTAssertEqual(handled, [message.id, message.id])
-        XCTAssertFalse(offered.contains("Reply") || offered.contains("Select"), "\(offered)")
+        for mode in ["polls", "saved"] {
+            var handled: [EngineMessage.Id] = [], offered: [String]?
+            chat.deleteMessages = { ids, _ in handled += ids }
+            chat.forwardMessages = { handled += $0.map(\.id) }
+            let page = LoomScreens.controller("chat.screen", context: context, state: ["profileTab": .string(mode)], native: ["peerId": context.peerId, "interaction": chat, "analytics": Analytics.shared.unresolvedContext(), "embedded": true]) as? LoomScreenController
+            let tab = try XCTUnwrap((page?.pageSession as? ChatInterfaceController)?.chatInteraction)
+            let message = EngineRawMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: me.id, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: me, text: "Poll", attributes: [], media: [], peers: EngineSimpleDictionary([me.id: me]), associatedMessages: .init(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            _ = chatMenuItems(for: message, entry: nil, textLayout: nil, chatInteraction: tab).start(next: { menu in
+                offered = menu.map(\.title)
+                menu.filter { ["Forward", "Delete"].contains($0.title) }.forEach { $0.handler?() }
+            })
+            waitUntil("the menu") { offered != nil }
+            let titles = try XCTUnwrap(offered)
+            XCTAssertEqual(Set(titles).intersection(["Reply", "Select", "Forward", "Delete"]), mode == "saved" ? [] : ["Forward", "Delete"])
+            XCTAssertEqual(handled, mode == "saved" ? [] : [message.id, message.id])
+            if mode == "saved" {
+                let page = try XCTUnwrap(page)
+                page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 520, height: 640))
+                let search = PeerMediaSavedSearch()
+                search.attach(page)
+                let limit = String(repeating: "é", count: 2_048)
+                for query in [limit, limit + "a"] {
+                    search.setSearchValue(.single(SearchState(state: .Focus, request: query)))
+                    guard case let .record(searchState)? = page.application?.value(of: "search") else { return XCTFail("Missing Saved search state") }
+                    XCTAssertEqual(searchState["query"]?.asString, limit)
+                }
+            }
+        }
     }
 }

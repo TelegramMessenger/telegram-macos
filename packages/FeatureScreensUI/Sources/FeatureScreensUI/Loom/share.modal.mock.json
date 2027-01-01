@@ -140,6 +140,9 @@
     }
   },
   "scenarios": {
+    "rtl": {
+      "direction": "rtl"
+    },
     "collectible": {
       "state": {
         "collectible": {

@@ -841,10 +841,9 @@ public final class AIAssistantChats {
             agentPeerChanged(id)
         }
         groupAgentsChanged(changedAgents)
-        if !changedAgents.isEmpty {
-            changesPipe.putNext(())
-        }
-        if !changedAgents.isEmpty, hooks.contains(where: { $0.agent.map(changedAgents.contains) ?? false }) {
+        guard !changedAgents.isEmpty else { return }
+        changesPipe.putNext(())
+        if hooks.contains(where: { $0.agent.map(changedAgents.contains) ?? false }) {
             for value in loadedContents.all {
                 value.chatAgentsChanged()
             }

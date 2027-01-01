@@ -20,7 +20,7 @@ final class LockdownPainter: SpriteProgram {
         guard values.count >= 242, 1 ... 8192 ~= width, 1 ... 8192 ~= height else { return nil }
         let sides = SIMD4(Float(caption?.picture.width ?? 0), Float(caption?.picture.height ?? 0), 0, 0)
         var input: [UInt8] = []
-        for vector in [color, view, place, sides] + values.prefix(242) { for index in 0 ..< 4 { input.append(word: vector[index].bitPattern) } }
+        for vector in [color, view, place, sides] + values.prefix(242) { for index in 0 ..< 4 { input.append(littleEndian: vector[index].bitPattern) } }
         input += caption?.pixels ?? []
         return LoomPixelImage.drawn(width: Int(width), height: Int(height)) { telegram_lockdown_track(0, input, input.count, &$0, $1) }
     }

@@ -74,6 +74,11 @@ impl CharacterMap {
         }
     }
 
+    pub fn unicode(name: &str) -> Option<Self> {
+        let every = TextPart { low: 1, high: 0xffff, units: Box::new([1]) };
+        name.starts_with("Identity").then(|| Self { text_parts: vec![every], ..Self::default() })
+    }
+
     pub fn read<'a>(stream: &Stream<'a>, file: &mut File<'a>) -> Option<Self> {
         Self::load(stream, file, 0)
     }

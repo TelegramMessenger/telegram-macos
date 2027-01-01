@@ -8,6 +8,7 @@ import ai
 import navigate
 import time
 import ui
+import "telegram:refusals"
 import timer from "telegram:timer"
 import "./ai.error.loom"
 
@@ -15,6 +16,7 @@ state initialTask = ["id": 0, "title": "", "status": "running", "seconds": 0, "c
 state revision = 0
 state stopRevision = 0
 state stopping = false
+state stopAttempt = 0
 state pollArmed = false
 state detail = nil
 state stepCount = 0
@@ -47,6 +49,9 @@ on open(id) {
     if id == "task-action" && !stopping {
         if currentTask().status == "running" {
             stopping = true
+            stopAttempt += 1
+            let asked = stopAttempt
+            after(saveReplyTimeout / 1000) { emit("stopOverdue", asked) }
             ai.stopTask("stopResult")
         } else {
             ui.done(currentTask())
@@ -54,7 +59,16 @@ on open(id) {
     }
 }
 
+on stopOverdue(asked) {
+    if stopping && asked == stopAttempt {
+        stopAttempt += 1
+        stopping = false
+        ui.info(refusal("timeout"))
+    }
+}
+
 on stopResult(failure) {
+    stopAttempt += 1
     stopping = false
     if failure == nil {
         pollArmed = false

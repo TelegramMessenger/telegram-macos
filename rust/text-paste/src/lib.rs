@@ -134,6 +134,8 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
     if min_decoded_len > label.len() + "https://".len() + 1 {
         return false;
     }
+    let mut in_query = target[..first].contains('?');
+    let mut in_path = !in_query && !target[..first].contains('#');
     decoded.clear();
     decoded.extend_from_slice(&target.as_bytes()[..first]);
     let mut bytes = target.bytes().skip(first);
@@ -142,11 +144,13 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
             let mut digit = || (bytes.next()? as char).to_digit(16);
             let (Some(high), Some(low)) = (digit(), digit()) else { return false };
             let value = (high * 16 + low) as u8;
-            if value == b'#' {
+            if value == b'#' || in_path && value == b'?' || in_query && matches!(value, b'&' | b'+') {
                 return false;
             }
             decoded.push(value);
         } else {
+            in_query |= byte == b'?';
+            in_path &= !in_query && byte != b'#';
             decoded.push(byte);
         }
     }

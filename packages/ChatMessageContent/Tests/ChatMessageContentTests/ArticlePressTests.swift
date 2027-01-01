@@ -20,7 +20,8 @@ final class ArticlePressTests: ArticleTestCase {
         preview.view.updateNow()
         let beside = CGPoint(x: size.width / 2, y: size.height - 10)
         XCTAssertNil(target(preview, at: beside))
-        for kind in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] { window.sendEvent(DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: window, clickCount: 1, location: beside)) }
+        try press(preview, at: beside)
+        for kind in [PlatformEventKind.mouseDragged, .mouseUp] { window.mouse(kind, at: beside) }
         XCTAssertEqual(parent.received, [.primaryDown, .primaryDragged, .primaryUp])
     }
 }

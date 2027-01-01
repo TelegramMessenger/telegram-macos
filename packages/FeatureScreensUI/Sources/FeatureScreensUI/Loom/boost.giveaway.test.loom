@@ -210,6 +210,37 @@ test "start waits for the prices" {
     expect(canSubmit == false)
 }
 
+test "Start follows the prices of the prize that is picked" {
+    set(premium: ["monthly": 1, "options": []], stars: [["id": "1000", "stars": 1000, "amount": 1500, "currency": "USD", "boosts": 4, "default": true, "extended": false,
+        "winners": [["users": 1, "perUser": 1000, "default": true]]]])
+    handle("change", args: ["premium"])
+    handle("change", args: ["stars"])
+    expect(!canSubmit)
+    tap("stars")
+    expect(mode == "stars" && canSubmit)
+    handle("primary")
+    expectCall("giveaway.purchase", count: 1)
+    handle("purchaseResult", args: ["cancelled"])
+    tap("premium")
+    expect(mode == "random" && !canSubmit)
+}
+
+test "Stars prices arriving during Premium checkout are usable after cancelling" {
+    handle("change", args: ["premium"])
+    handle("primary")
+    expect(buying && !canSubmit)
+    set(stars: [["id": "1000", "stars": 1000, "amount": 1500, "currency": "USD", "boosts": 4, "default": true, "extended": false,
+        "winners": [["users": 1, "perUser": 1000, "default": true]]]])
+    handle("change", args: ["stars"])
+    expect(buying && !canSubmit)
+    handle("purchaseResult", args: ["cancelled"])
+    tap("stars")
+    expect(element("star-1000").exists)
+    expect(canSubmit && selectedStars == "1000" && selectedWinners == 1)
+    handle("primary")
+    expectCall("giveaway.purchase", count: 2)
+}
+
 test "a giveaway that was being put together counts as unsaved, one just opened does not" {
     expect(!hasDraft())
     set(setup: [

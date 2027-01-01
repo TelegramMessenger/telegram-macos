@@ -36,7 +36,8 @@ state sequence = 0
 state articleButtons = []
 state buttonPalette = [:]
 state pressedButton = ""
-state hasSelection = false
+state selections = [:]
+state selectionInk = "#000000"
 
 func isHiddenLink(l) = !startsWith(l.url, "#") && !startsWith(l.url, "tg://user?id=") && !startsWith(l.url, "tel:") && l.shown != l.url && "mailto:" + l.shown != l.url
 func shortURL(url) = count(url) > 70 ? substring(url, 0, 67) + "..." : url
@@ -52,12 +53,11 @@ func pressButton(id, down, inside, unsupported) {
 on buttonPress(id, down, inside) { pressButton(id, down, inside, false) }
 
 func clearSelection() {
-    if hasSelection {
-        hasSelection = false
+    if count(selections) > 0 {
+        selections = [:]
         emit("clearSelection")
     }
 }
-on selectionChanged(active) { hasSelection = active }
 func pressOutside() {
     if clicks == 1 { clearSelection() }
     emit("pass")
@@ -358,8 +358,12 @@ component ArticleUnsupported(p) {
     }.frame(width: p.w, height: p.h).id(p.id)
 }
 
-component ArticleGlyph(p) {
-    MeasuredText(spans: p.spans, smooth: scale == 1).id(p.id)
+component ArticleGlyph(p, dx = 0, dy = 0) {
+    for rect, i in selections[p.id] ?? [] key i {
+        ColorFill(color: selectionInk).frame(width: rect.w, height: rect.h)
+            .offset(x: rect.x + dx, y: rect.y + dy).id(p.id + "/selection.\(i)").accessibility(role: "none")
+    }
+    MeasuredText(spans: p.spans, smooth: scale == 1).offset(x: dx, y: dy).id(p.id)
         .accessibility(role: p.concealed || p.kind == "thinking" ? "none" : "")
 }
 
@@ -393,7 +397,7 @@ component ArticleParagraph(p, dx = 0, dy = 0) {
     } else if p.kind == "thinking" {
         ArticleThinking(p: p, dx: dx, dy: dy)
     } else if count(p.marks) == 0 && count(p.buttons) == 0 && count(p.formulas) == 0 && count(p.emoji) == 0 {
-        ArticleGlyph(p: p).offset(x: p.x + dx, y: p.y + dy)
+        ArticleGlyph(p: p, dx: p.x + dx, dy: p.y + dy)
     } else {
         ZStack(alignment: .topLeading) {
             ArticleParagraphInk(p: p)

@@ -56,12 +56,13 @@ public func communityFilterCategories(account: Account) -> Signal<[EnginePeer.Id
 public func chatListFilterPredicate(for filter: ChatListFilter?, communityCategories: [EnginePeer.Id: ChatListFilterPeerCategories]) -> EngineChatListFilterPredicate? {
     guard let filter = filter?.data else { return nil }
     let categories = filter.categories
+    let hasOnlyNamedChats = categories.isEmpty && !filter.includePeers.peers.isEmpty
     return EngineChatListFilterPredicate(
         includePeerIds: Set(filter.includePeers.peers),
         excludePeerIds: Set(filter.excludePeers),
         pinnedPeerIds: filter.includePeers.pinnedPeers,
         messageCounterKind: filter.excludeRead || filter.excludeMuted ? .mention : nil,
-        includeAdditionalPeerGroupIds: filter.excludeArchived ? [] : [Namespaces.PeerGroup.archive],
+        includeAdditionalPeerGroupIds: filter.excludeArchived && !hasOnlyNamedChats ? [] : [Namespaces.PeerGroup.archive],
         include: { peer, isMuted, isUnread, isContact, messageCounterResult in
             if messageCounterResult != true && ((filter.excludeRead && !isUnread) || (filter.excludeMuted && isMuted)) {
                 return false

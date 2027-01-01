@@ -12,17 +12,17 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode) -> [EngineHistoryAdditionalData] {
+func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode, profile: Bool = false) -> [EngineHistoryAdditionalData] {
     let peerId = location.peerId
     var data: [EngineHistoryAdditionalData] = [
-        .cachedPeerData(peerId),
-        .peerNotificationSettings(peerId),
-        .preferencesEntry(PreferencesKeys.limitsConfiguration),
         .preferencesEntry(ApplicationSpecificPreferencesKeys.autoplayMedia),
         .preferencesEntry(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings)
     ]
+    if peerId.namespace == Namespaces.Peer.CloudChannel { data.append(.cacheEntry(cachedChannelAdminRanksEntryId(peerId: peerId))) }
+    guard !profile else { return data }
+    data += [.cachedPeerData(peerId), .peerNotificationSettings(peerId), .preferencesEntry(PreferencesKeys.limitsConfiguration)]
     switch peerId.namespace {
-    case Namespaces.Peer.CloudChannel: data += [.cacheEntry(cachedChannelAdminRanksEntryId(peerId: peerId)), .peer(peerId)]
+    case Namespaces.Peer.CloudChannel: data.append(.peer(peerId))
     case Namespaces.Peer.CloudUser, Namespaces.Peer.SecretChat: data.append(.peerIsContact(peerId))
     default: break
     }
@@ -91,8 +91,12 @@ final class ChatHistoryLoader {
         (mode, peerId, floor) = (interaction.mode, interaction.peerId, interaction.hiddenChatsFloor)
         let contents = mode.customChatContents
         projector = ChatHistoryProjector(context: context, interaction: interaction, plainContent: plainLayout || contents?.kind.isAIAssistant == true, size: size)
-        machine = ChatHistoryMachine(rules: .init(isCustom: contents != nil, hidesHistory: floor != nil, readsLiveEdge: floor == nil && mode == .history,
-                                                  scrollsToUnread: plainLayout))
+        if interaction.isProfileTab {
+            machine = ChatHistoryMachine(rules: .init(windowCount: 100, pageCount: 100, hidesHistory: floor != nil, isProfile: true))
+        } else {
+            machine = ChatHistoryMachine(rules: .init(isCustom: contents != nil, hidesHistory: floor != nil, readsLiveEdge: floor == nil && mode == .history,
+                                                      scrollsToUnread: plainLayout))
+        }
         machine.expect(\.style)
     }
 
@@ -113,6 +117,7 @@ final class ChatHistoryLoader {
     func follow(search: Signal<SearchMessagesResultState, NoError>) {
         let context = self.context, peerId = self.peerId, holder = self.holder
         follow(\.search, search)
+        if machine.rules.isProfile { return }
         follow(\.effects, .single(context.reactions.availableMessageEffects) |> then(context.reactions.messageEffectsValue))
         follow(\.reactions, context.reactions.stateValue)
         follow(\.updatingMedia, context.account.pendingUpdateMessageManager.updatingMessageMedia |> map { $0.filter { $0.key.peerId == peerId } })
@@ -209,11 +214,11 @@ final class ChatHistoryLoader {
     }
 
     private func answers(to input: ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError> {
-        let context = self.context, floor = self.floor, cache = context.diceCache, contents = mode.customChatContents
+        let context = self.context, floor = self.floor, cache = machine.rules.isProfile ? nil : context.diceCache, contents = mode.customChatContents
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let main = floor != nil && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) |> map { $0.map { $0._asMessage() } } : .single([])
         let account = context.account, count = input.content.count, tag = input.tag
-        let data = chatHistoryAdditionalData(input.chatLocation, mode: mode)
+        let data = chatHistoryAdditionalData(input.chatLocation, mode: mode, profile: machine.rules.isProfile)
         let reads: ChatHistoryReads = (
             interest: { [openingView] in openingView ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
             message: { location, id, ignore, cached in
@@ -233,7 +238,7 @@ final class ChatHistoryLoader {
         return combineLatest(queue: queue, updates |> map { [openingRead] update in
             if case .HistoryView = update { _ = openingRead?.swap(true) }
             return (serial.modify { $0 + 1 }, update)
-        }, main, cache.animatedEmojiPackGeneration)
+        }, main, cache?.animatedEmojiPackGeneration ?? .single(0))
         |> mapToQueue { update, main, _ in
             var answer = ChatHistoryAnswer(input: input, serial: update.0, mainMessages: main)
             switch update.1 {
@@ -254,6 +259,7 @@ final class ChatHistoryLoader {
                 ChatHistoryTrace.log("core.update location=\(input.content) change=\(answer.change) window=\(answer.window.map { "\($0.messages.count) earlier=\($0.hasEarlier) later=\($0.hasLater) holes=\($0.holeEarlier),\($0.holeLater)" } ?? "loading")")
             }
             #endif
+            guard let cache else { return .single(answer) }
             var keys = Set<String>()
             if context.sharedContext.baseSettings.bigEmoji {
                 let messages = (answer.view?.entries.map(\.message) ?? []) + (answer.view == nil ? [] : answer.initialData.cachedDataMessages?.values.flatMap { $0 } ?? []) + main

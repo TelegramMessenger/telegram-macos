@@ -48,7 +48,7 @@ final class ChatLoomHistoryList {
     private(set) var floatingSeparators = Set<Int>()
     private var rowState: [String: Value] = [:]
     private var prefetching = false
-    private var insets: (top: CGFloat, bottom: CGFloat) = (0, 0)
+    var insets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     private(set) var pendingInvalidations = Set<Int>()
 
     private var emit: ((String, [Value]) -> Void)?
@@ -339,9 +339,10 @@ final class ChatLoomHistoryList {
     }
 
     @discardableResult
-    func setInsets(top: CGFloat, bottom: CGFloat) -> Bool {
-        guard insets.top != top || insets.bottom != bottom else { return false }
-        insets = (top, bottom)
+    func setInsets(top: CGFloat, bottom: CGFloat, sectionGap: CGFloat) -> Bool {
+        let edges = (top + sectionGap, bottom + sectionGap)
+        guard insets != edges else { return false }
+        insets = edges
         root.setScrollInsets(top: top, bottom: bottom)
         return true
     }

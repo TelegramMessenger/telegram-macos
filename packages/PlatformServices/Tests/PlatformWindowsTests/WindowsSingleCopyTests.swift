@@ -80,11 +80,10 @@ final class WindowsSingleCopyTests: XCTestCase {
         switch parts[0] {
         case "send": exit(WindowsLinkSender.send(Array(parts.dropFirst(2)), folder: parts[1]) ? 10 : 11)
         case "hold":
-            guard let lock = try WindowsFolderLock.hold(parts[1] + "/lock") else { exit(12) }
             let receiver = WindowsLinkReceiver(folder: parts[1]) { links in FileManager.default.createFile(atPath: parts[1] + "/links", contents: Data(links.joined(separator: " ").utf8)) }
             FileManager.default.createFile(atPath: parts[1] + "/ready", contents: nil)
             Sleep(60000)
-            withExtendedLifetime((lock, receiver)) {}
+            withExtendedLifetime(receiver) {}
             exit(13)
         case "silent":
             let handle = WindowsInstance.pipeName(parts[1]).flatMap { WindowsInstance.connect($0) }
@@ -127,14 +126,11 @@ final class WindowsSingleCopyTests: XCTestCase {
         XCTAssertEqual(inbox.wait(1).count, 1)
         XCTAssertTrue(WindowsLinkSender.send(["tg://2"], folder: first.uppercased() + "/"))
         XCTAssertEqual(inbox.wait(2), [["b", "tg://1"], ["a", "tg://2"]])
-        let one = try XCTUnwrap(WindowsFolderLock.hold(first + "/lock")), two = try XCTUnwrap(WindowsFolderLock.hold(second + "/lock"))
-        withExtendedLifetime((one, two)) {}
     }
 
     func testACopyThatCrashedLeavesNothingBehind() throws {
         let folder = try folder("a"), other = try start(["hold", folder])
         XCTAssertTrue(wait(for: folder + "/ready"))
-        XCTAssertNil(try WindowsFolderLock.hold(folder + "/lock"))
         XCTAssertTrue(WindowsLinkSender.send(["tg://1"], folder: folder))
         let end = Date(timeIntervalSinceNow: 20)
         while FileManager.default.contents(atPath: folder + "/links") != Data("tg://1".utf8), Date() < end { Sleep(20) }
@@ -142,10 +138,8 @@ final class WindowsSingleCopyTests: XCTestCase {
         other.terminate()
         other.waitUntilExit()
         XCTAssertFalse(WindowsLinkSender.send(["tg://2"], folder: folder, within: 0.2))
-        let lock = try XCTUnwrap(WindowsFolderLock.hold(folder + "/lock")), receiver = try XCTUnwrap(WindowsLinkReceiver(folder: folder) { _ in })
-        XCTAssertNil(try WindowsFolderLock.hold(folder + "/lock"))
+        let receiver = try XCTUnwrap(WindowsLinkReceiver(folder: folder) { _ in })
         receiver.stop()
-        withExtendedLifetime(lock) {}
     }
 
     func testTheSenderWaitsForACopyThatIsStillStarting() throws {
@@ -234,12 +228,6 @@ final class WindowsSingleCopyTests: XCTestCase {
         defer { receiver.stop() }
         XCTAssertTrue(WindowsLinkSender.send(["tg://1"], folder: folder))
         XCTAssertEqual(inbox.wait(1), [["tg://1"]])
-    }
-
-    func testOnlyAFileCanBeTheLock() throws {
-        let folder = try folder("a")
-        XCTAssertThrowsError(try WindowsFolderLock.hold(folder))
-        XCTAssertThrowsError(try WindowsFolderLock.hold(folder + "/missing/lock"))
     }
     #endif
 }

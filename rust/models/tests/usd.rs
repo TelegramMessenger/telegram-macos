@@ -193,10 +193,7 @@ fn package(files: &[(&str, &[u8])]) -> Vec<u8> {
     bytes
 }
 
-#[test]
-fn a_reference_can_select_a_non_root_layer_in_a_packaged_model() {
-    let empty = b"#usda 1.0\n( defaultPrim = \"Root\" )\ndef Xform \"Root\" {}\n";
-    let triangle = br#"#usda 1.0
+const TRIANGLE: &[u8] = br#"#usda 1.0
 ( defaultPrim = "M" )
 def Mesh "M" {
     int[] faceVertexCounts = [3]
@@ -204,7 +201,11 @@ def Mesh "M" {
     point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
 }
 "#;
-    let parts = package(&[("empty.usda", empty), ("triangle.usda", triangle)]);
+
+#[test]
+fn a_reference_can_select_a_non_root_layer_in_a_packaged_model() {
+    let empty = b"#usda 1.0\n( defaultPrim = \"Root\" )\ndef Xform \"Root\" {}\n";
+    let parts = package(&[("empty.usda", empty), ("triangle.usda", TRIANGLE)]);
     let meshes = |target: &str| {
         let root =
             format!("#usda 1.0\n( defaultPrim = \"Model\" )\ndef \"Model\" ( prepend references = @{target}@ ) {{}}\n");
@@ -214,6 +215,64 @@ def Mesh "M" {
     assert_eq!(meshes("0/parts.usdz[triangle.usda]"), Ok(1));
     assert_eq!(meshes("0/parts.usdz"), Err(telegram_models::Error::EmptyModel));
     assert_eq!(meshes("0/parts.usdz[missing.usda]"), Err(telegram_models::Error::EmptyModel));
+}
+
+fn named_package(member: &[u8]) -> (Vec<u8>, usize) {
+    let root = b"#usda 1.0\ndef \"Model\" ( references = @parts.usdz[model.usdz]@ ) {}\n";
+    let parts = package(&[("model.usdz", member)]);
+    let data = package(&[("root.usda", root), ("parts.usdz", &parts)]);
+    let bytes = data.len() + root.len() + parts.len() + member.len();
+    (data, bytes)
+}
+
+#[test]
+fn the_byte_limit_includes_the_package_of_a_named_layer() {
+    let mut layer = TRIANGLE.to_vec();
+    layer.extend([b' '; 1024]);
+    let model = package(&[("triangle.usda", &layer)]);
+    let (data, bytes) = named_package(&model);
+    let limit = (bytes + layer.len()) / 3;
+    assert!(data.len() < limit);
+    let meshes = |size: usize| {
+        let limits = Limits { max_file_size: size as u64, ..Limits::STANDARD };
+        read(&data, "usdz", limits, &NoResources).map(|model| model.meshes.len())
+    };
+    assert_eq!(meshes(limit), Ok(1));
+    assert_eq!(meshes(limit - 1), Err(telegram_models::Error::TooLarge));
+}
+
+#[test]
+fn a_named_package_counts_as_the_first_level_of_nesting() {
+    let mut model = package(&[("triangle.usda", TRIANGLE)]);
+    for _ in 0..2 {
+        model = package(&[("inner.usdz", &model)]);
+    }
+    let meshes =
+        |member| read(&named_package(member).0, "usdz", Limits::STANDARD, &NoResources).map(|m| m.meshes.len());
+    assert_eq!(meshes(&model), Ok(1));
+    assert_eq!(meshes(&package(&[("inner.usdz", &model)])), Err(telegram_models::Error::TooComplex));
+}
+
+#[test]
+fn named_layers_share_the_outer_package_count_and_can_refer_back_to_their_package() {
+    let meshes = |count| {
+        let mut root = String::from("#usda 1.0\n");
+        let mut packages = Vec::new();
+        for i in 0..count {
+            let name = format!("p{i}.usdz");
+            root.push_str(&format!("def \"M{i}\" ( references = @{name}[part.usda]@ ) {{}}\n"));
+            let part = format!(
+                "#usda 1.0\n( defaultPrim = \"Part\"\n subLayers = [@../{name}[part.usda]@] )\n\
+                 def \"Part\" ( references = @../{name}[triangle.usda]@ ) {{}}\n"
+            );
+            packages.push((name, package(&[("part.usda", part.as_bytes()), ("triangle.usda", TRIANGLE)])));
+        }
+        let mut files = vec![("root.usda", root.as_bytes())];
+        files.extend(packages.iter().map(|(name, data)| (name.as_str(), data.as_slice())));
+        read(&package(&files), "usdz", Limits::STANDARD, &NoResources).map(|model| model.meshes.len())
+    };
+    assert_eq!(meshes(15), Ok(15));
+    assert_eq!(meshes(16), Err(telegram_models::Error::TooComplex));
 }
 
 struct Seen(Vec<u8>, RefCell<Vec<(usize, Vec<u8>)>>);

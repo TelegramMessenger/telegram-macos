@@ -13,7 +13,7 @@ import InputDataUI
 
 func chatHasCoveringModal(_ context: any AccountContextProtocol) -> Bool {
     LoomModals.controllers(in: context.window).contains { modal in
-        modal.isFullScreen || modal.isVisualEffectBackground || modal.background.alphaComponent > 0
+        modal.background.alphaComponent > 0 || (modal as? LoomScreenModal).map { $0.isFullScreen || $0.isVisualEffectBackground } == true
     }
 }
 

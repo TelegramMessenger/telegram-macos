@@ -22,7 +22,8 @@ pub fn detect_media_kind(bytes: &[u8]) -> Option<SourceKind> {
     if bytes.len() >= 2 && bytes[0] == 0x1F && bytes[1] == 0x8B {
         return Some(SourceKind::Lottie);
     }
-    let first = bytes.iter().copied().find(|b| !b.is_ascii_whitespace())?;
+    let text = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    let first = text.iter().copied().find(|b| !b.is_ascii_whitespace())?;
     if first == b'{' {
         return Some(SourceKind::Lottie);
     }
@@ -228,6 +229,10 @@ mod tests {
         assert_eq!(detect_media_kind(&[0x1F, 0x8B, 0x08, 0x00]), Some(SourceKind::Lottie));
         assert_eq!(detect_media_kind(b"  \n\t{\"v\":\"5.5.0\"}"), Some(SourceKind::Lottie));
         assert_eq!(detect_media_kind(b"RIFF\x24\x00\x00\x00AVI "), None);
+        assert_eq!(detect_media_kind(b"\xEF\xBB\xBF{\"v\":\"5.5.0\"}"), Some(SourceKind::Lottie));
+        assert_eq!(detect_media_kind(b"\xEF\xBB\xBF\r\n  {\"v\":\"5.5.0\"}"), Some(SourceKind::Lottie));
+        assert_eq!(detect_media_kind(b"\xEF\xBB\xBFtext"), None);
+        assert_eq!(detect_media_kind(b"\xEF\xBB\xBF"), None);
         assert_eq!(detect_media_kind(b""), None);
         assert_eq!(detect_media_kind(b"random text"), None);
     }

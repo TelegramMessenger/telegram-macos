@@ -181,9 +181,7 @@ final class LinuxRunningApplicationTests: XCTestCase {
         let app = try XCTUnwrap(workspace.frontmostApplication)
         XCTAssertTrue(app.canActivate)
         app.activate()
-        shell.target = .wayland(token: "token")
-        app.activate()
-        for target: LinuxActivationTarget? in [nil, .x11(windowID: 0), .wayland(token: "")] {
+        for target: LinuxActivationTarget? in [nil, .x11(windowID: 0)] {
             shell.target = target
             XCTAssertFalse(app.canActivate)
             app.activate()
@@ -193,11 +191,11 @@ final class LinuxRunningApplicationTests: XCTestCase {
         XCTAssertTrue(app.isTerminated)
         XCTAssertFalse(app.canActivate)
         app.activate()
-        XCTAssertEqual(shell.requests, ["_NET_ACTIVE_WINDOW 77", "xdg_activation_v1 42 token"])
+        XCTAssertEqual(shell.requests, ["_NET_ACTIVE_WINDOW 77"])
     }
 }
 
-private final class ProcessShell: LinuxProcessShell, PortalWorkspaceBus {
+private final class ProcessShell: LinuxProcessShell {
     var currentPID: Int32 = 42
     var frontmostPID: Int32? = 42
     let applicationDirectories = ["/user/applications", "/system/applications"]
@@ -219,10 +217,5 @@ private final class ProcessShell: LinuxProcessShell, PortalWorkspaceBus {
     }
 
     func activationTarget(for pid: Int32) -> LinuxActivationTarget? { pid == 42 ? target : nil }
-    func sendXdgActivationToken(_ token: String, to pid: Int32) { requests.append("xdg_activation_v1 \(pid) \(token)") }
     func requestNetActiveWindow(_ windowID: UInt32) { requests.append("_NET_ACTIVE_WINDOW \(windowID)") }
-    func openURI(_ uri: String) -> Bool { XCTFail(); return false }
-    func openFile(_ path: String) -> Bool { XCTFail(); return false }
-    func showItems(_ uris: [String]) -> Bool { XCTFail(); return false }
-    func openDirectory(containing path: String) { XCTFail() }
 }

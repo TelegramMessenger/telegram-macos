@@ -144,11 +144,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
                 replyToAuthorId: replyToAuthorId.map(Value.string) ?? .null
             )
         }
-
-        fileprivate func patch(_ names: [String], at index: Int) -> LoomListOp {
-            guard case let .record(record) = value else { return .update(key: .string(id), record: value, at: index) }
-            return .patch(key: .string(id), fields: Dictionary(uniqueKeysWithValues: names.map { ($0, record[$0] ?? .null) }), at: index)
-        }
     }
 
     private final class IncrementalSlot {
@@ -164,7 +159,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         }
     }
 
-    public let eventBus: TelegramEventBus
     public let journal = TelegramWriteJournal()
     public var adminPeers: Set<String> = ["peer:2:42", "peer:2:88"]
     public var peerTitles: [String: String] = [:]
@@ -191,10 +185,8 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
     private var slots: [IncrementalSlot] = []
     public private(set) var upstreamStartCount = 0
 
-    public init(preset: Preset = .standard, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        let initialVisibility = TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false)
-        self.visibility = initialVisibility
-        self.eventBus = TelegramEventBus(visibility: initialVisibility, now: now)
+    public init(preset: Preset = .standard) {
+        self.visibility = TelegramReadVisibility(hiddenPeerIds: [], isPrivate: false)
         switch preset {
         case .empty:
             self.fallbackMock = TelegramReadMockBackend(mode: .empty)
@@ -209,7 +201,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
 
     public func updateVisibility(_ visibility: TelegramReadVisibility) {
         lock.withLock { self.visibility = visibility }
-        eventBus.updateVisibility(visibility)
     }
 
     public func currentVisibility() -> TelegramReadVisibility {
@@ -226,7 +217,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         confirmer: TelegramWriteConfirmer? = nil,
         grants: Set<TelegramReadPermission> = Set(TelegramReadSource.allCases.map(\.permission)).union(TelegramWritePermission.all),
         limits: TelegramReadLimits = TelegramReadLimits(),
-        eventLimits: TelegramEventLimits = TelegramEventLimits(),
         writeLimits: TelegramWriteLimits = TelegramWriteLimits(),
         memoryTracker: TelegramPluginMemoryTracker? = nil,
         isBackground: Bool = false,
@@ -237,7 +227,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             backend: self,
             writeBackend: self,
             confirmer: confirmer,
-            eventBus: eventBus,
             memoryTracker: memoryTracker,
             journal: journal,
             pluginId: pluginId,
@@ -247,7 +236,6 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             scheduledMutePolicy: scheduledMutePolicy,
             grants: grants,
             limits: limits,
-            eventLimits: eventLimits,
             writeLimits: writeLimits,
             now: now
         )
@@ -298,11 +286,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
                     authorTitle = "Member"
                 }
                 return TelegramAnalyticsSample(
-                    id: msg.id, peerId: msg.peerId, authorId: msg.authorId,
+                    authorId: msg.authorId,
                     authorTitle: authorTitle,
                     text: msg.text, timestamp: msg.timestamp,
-                    mediaKinds: msg.mediaKinds, hasLink: msg.linkUrl != nil,
-                    replyToMessageId: msg.replyToMessageId
+                    mediaKinds: msg.mediaKinds, hasLink: msg.linkUrl != nil
                 )
             }
             lock.unlock()
@@ -456,36 +443,36 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         pushIncremental(peerId: peerId) { list in
             let clamped = max(0, min(list.count, index))
             list.insert(message, at: clamped)
-            return [.insert(at: clamped, record: message.value)]
+            return true
         }
     }
 
     public func pushIncrementalPatch(peerId: String, messageId: String, fields: [String: Value]) {
         pushIncremental(peerId: peerId) { list in
-            guard let idx = list.firstIndex(where: { $0.id == messageId }) else { return [] }
+            guard let idx = list.firstIndex(where: { $0.id == messageId }) else { return false }
             if let text = fields["text"]?.asString { list[idx].text = text }
             if case let .bool(edited)? = fields["isEdited"] { list[idx].isEdited = edited }
             if let editedAt = fields["editedAt"]?.asInt { list[idx].editedAt = editedAt }
             if case let .bool(isRead)? = fields["isRead"] { list[idx].isRead = isRead }
             if case let .bool(isPinned)? = fields["isPinned"] { list[idx].isPinned = isPinned }
-            return [.patch(key: .string(messageId), fields: fields, at: idx)]
+            return true
         }
     }
 
     public func pushIncrementalRemove(peerId: String, messageId: String) {
         pushIncremental(peerId: peerId) { list in
-            guard let idx = list.firstIndex(where: { $0.id == messageId }) else { return [] }
+            guard let idx = list.firstIndex(where: { $0.id == messageId }) else { return false }
             list.remove(at: idx)
-            return [.remove(key: .string(messageId), at: idx)]
+            return true
         }
     }
 
     public func pushIncrementalMove(peerId: String, messageId: String, to destination: Int) {
         pushIncremental(peerId: peerId) { list in
-            guard let src = list.firstIndex(where: { $0.id == messageId }), list.count > 1 else { return [] }
+            guard let src = list.firstIndex(where: { $0.id == messageId }), list.count > 1 else { return false }
             let dst = max(0, min(list.count - 1, destination))
             list.insert(list.remove(at: src), at: dst)
-            return [.move(key: .string(messageId), to: dst, from: src)]
+            return true
         }
     }
 
@@ -502,11 +489,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         return { cancelled.cancel() }
     }
 
-    private func pushIncremental(peerId: String, _ change: (inout [StoredMessage]) -> [LoomListOp]) {
+    private func pushIncremental(peerId: String, _ change: (inout [StoredMessage]) -> Bool) {
         let targets: [IncrementalSlot]? = lock.withLock {
             var list = messagesByPeer[peerId] ?? []
-            let ops = change(&list)
-            guard !ops.isEmpty else { return nil }
+            guard change(&list) else { return nil }
             messagesByPeer[peerId] = list
             return slots.filter { $0.active && $0.source == .chatsLastMessages && $0.peerId == peerId }
         }
@@ -515,21 +501,19 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         for slot in targets { slot.emitSnapshot(list) }
     }
 
-    private func patchMatching(peerId: String, fields: [String], where predicate: (StoredMessage) -> Bool, mutate: (inout StoredMessage) -> Void) {
+    private func updateMatching(peerId: String, where predicate: (StoredMessage) -> Bool, mutate: (inout StoredMessage) -> Void) {
         pushIncremental(peerId: peerId) { list in
-            list.indices.compactMap { index in
-                guard predicate(list[index]) else { return nil }
-                mutate(&list[index])
-                return list[index].patch(fields, at: index)
-            }
+            let matching = list.indices.filter { predicate(list[$0]) }
+            for index in matching { mutate(&list[index]) }
+            return !matching.isEmpty
         }
     }
 
     private func removeMessages(_ ids: Set<String>, peerId: String) {
         pushIncremental(peerId: peerId) { list in
-            list.indices.reversed().filter { ids.contains(list[$0].id) }.map { index in
-                .remove(key: .string(list.remove(at: index).id), at: index)
-            }
+            let count = list.count
+            list.removeAll { ids.contains($0.id) }
+            return list.count != count
         }
     }
 
@@ -546,18 +530,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
     }
 
     public func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? {
-        messageTexts(ids, ownOnly: true)
-    }
-
-    public func forwardPreview(_ ids: [TelegramReadMessageID]) -> [String]? {
-        messageTexts(ids, ownOnly: false)
-    }
-
-    private func messageTexts(_ ids: [TelegramReadMessageID], ownOnly: Bool) -> [String]? {
         lock.withLock {
             let texts = ids.compactMap { id -> String? in
                 guard let message = messagesByPeer[id.peer.string]?.first(where: { $0.id == id.string }),
-                      !ownOnly || !message.isIncoming else { return nil }
+                      !message.isIncoming else { return nil }
                 return message.text
             }
             return texts.count == ids.count ? texts : nil
@@ -614,35 +590,17 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
                 undoPayload: .record(["peerId": .string(peer.string), "messageIds": .list([.string(stored.id)])])
             )
 
-        case .forward:
-            guard let fromPeer = arguments.peerId(0), let ids = arguments.messageIds(1), let toPeer = arguments.peerId(2) else { return nil }
-            let storedMessages = ids.map { sourceId -> StoredMessage in
-                let originalText = messages(in: fromPeer.string).first(where: { $0.id == sourceId.string })?.text ?? "Forwarded message"
-                return ownMessage(in: toPeer, text: originalText)
-            }
-            let createdIds = storedMessages.map(\.id)
-            pushIncremental(peerId: toPeer.string) { list in
-                for stored in storedMessages {
-                    list.insert(stored, at: 0)
-                }
-                return storedMessages.map { .insert(at: 0, record: $0.value) }
-            }
-            return TelegramWriteExecutionResult(
-                result: .record(["peerId": .string(toPeer.string), "forwardedMessageIds": .list(createdIds.map(Value.string))]),
-                undoPayload: .record(["peerId": .string(toPeer.string), "messageIds": .list(createdIds.map(Value.string))])
-            )
-
         case .react:
             guard let msgId = arguments.messageId(0), let reaction = arguments.string(1) else { return nil }
             let remove = arguments.bool(2) == true
             var hadSelected = false
             pushIncremental(peerId: msgId.peer.string) { list in
-                guard let idx = list.firstIndex(where: { $0.id == msgId.string }) else { return [] }
+                guard let idx = list.firstIndex(where: { $0.id == msgId.string }) else { return false }
                 let prev = list[idx].reactions[reaction] ?? (0, false)
                 hadSelected = prev.selected
-                guard prev.selected == remove else { return [] }
+                guard prev.selected == remove else { return false }
                 list[idx].reactions[reaction] = (max(0, prev.count + (remove ? -1 : 1)), !remove)
-                return [list[idx].patch(["reactions"], at: idx)]
+                return true
             }
             return TelegramWriteExecutionResult(
                 result: .record(["messageId": .string(msgId.string), "reaction": .string(reaction), "removed": .bool(remove)]),
@@ -651,7 +609,7 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
 
         case .markRead:
             guard let peer = arguments.peerId(0) else { return nil }
-            patchMatching(peerId: peer.string, fields: ["isRead"], where: { !$0.isRead }, mutate: { $0.isRead = true })
+            updateMatching(peerId: peer.string, where: { !$0.isRead }, mutate: { $0.isRead = true })
             return TelegramWriteExecutionResult(
                 result: .record(["peerId": .string(peer.string), "markedRead": .bool(true)]),
                 undoPayload: nil
@@ -673,11 +631,11 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             let pinState = operation == .pin
             var previousPin = !pinState
             pushIncremental(peerId: peer.string) { list in
-                guard let idx = list.firstIndex(where: { $0.id == msgId.string }) else { return [] }
+                guard let idx = list.firstIndex(where: { $0.id == msgId.string }) else { return false }
                 previousPin = list[idx].isPinned
-                guard previousPin != pinState else { return [] }
+                guard previousPin != pinState else { return false }
                 list[idx].isPinned = pinState
-                return [list[idx].patch(["isPinned"], at: idx)]
+                return true
             }
             return TelegramWriteExecutionResult(
                 result: .record(["peerId": .string(peer.string), "messageId": .string(msgId.string), "isPinned": .bool(pinState)]),
@@ -757,10 +715,10 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
                   let message = messages(in: id.peer.string).first(where: { $0.id == id.string }) else { return (.null, [:]) }
             let previous = message.text
             pushIncremental(peerId: id.peer.string) { list in
-                guard let index = list.firstIndex(where: { $0.id == id.string }), list[index].text != text || !list[index].isEdited else { return [] }
+                guard let index = list.firstIndex(where: { $0.id == id.string }), list[index].text != text || !list[index].isEdited else { return false }
                 list[index].text = text
                 list[index].isEdited = true
-                return [list[index].patch(["text", "isEdited", "entities", "webPage"], at: index)]
+                return true
             }
             return (.string(previous), [:])
         case .deleteMessages:
@@ -772,11 +730,11 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             return (.null, [:])
         case .unpinAllMessages:
             let threadId = arguments.int64(1).map(String.init)
-            patchMatching(peerId: peer, fields: ["isPinned"], where: { $0.isPinned && (threadId == nil || $0.threadId == threadId) }, mutate: { $0.isPinned = false })
+            updateMatching(peerId: peer, where: { $0.isPinned && (threadId == nil || $0.threadId == threadId) }, mutate: { $0.isPinned = false })
             return (.null, [:])
         case .markTopicRead:
             let threadId = arguments.int64(1).map(String.init) ?? ""
-            patchMatching(peerId: peer, fields: ["isRead"], where: { $0.threadId == threadId && !$0.isRead }, mutate: { $0.isRead = true })
+            updateMatching(peerId: peer, where: { $0.threadId == threadId && !$0.isRead }, mutate: { $0.isRead = true })
             return (.null, [:])
         case .archiveChat, .unarchiveChat:
             return (lock.withLock { toggle(&archivedPeers, peer, operation == .archiveChat) }, [:])
@@ -875,24 +833,24 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
 
     private func revertMessages(_ operation: TelegramWriteOperation, undoPayload: Value) -> Bool? {
         guard case let .record(payload) = undoPayload else { return nil }
-        func revert(_ id: TelegramReadMessageID, _ names: [String], _ change: (inout StoredMessage) -> Bool) -> Bool {
+        func revert(_ id: TelegramReadMessageID, _ change: (inout StoredMessage) -> Bool) -> Bool {
             var isFound = false
             pushIncremental(peerId: id.peer.string) { list in
-                guard let index = list.firstIndex(where: { $0.id == id.string }) else { return [] }
+                guard let index = list.firstIndex(where: { $0.id == id.string }) else { return false }
                 isFound = true
-                return change(&list[index]) ? [list[index].patch(names, at: index)] : []
+                return change(&list[index])
             }
             return isFound
         }
         switch operation {
-        case .sendText, .reply, .forward, .createPoll:
+        case .sendText, .reply, .createPoll:
             guard let peer = payload["peerId"]?.asString, case let .list(ids)? = payload["messageIds"] else { return true }
             removeMessages(Set(ids.compactMap(\.asString)), peerId: peer)
             return true
         case .react:
             guard let id = payload["messageId"]?.asString.flatMap(TelegramReadMessageID.init), let reaction = payload["reaction"]?.asString,
                   case let .bool(restore)? = payload["restoreSelected"] else { return true }
-            _ = revert(id, ["reactions"]) { message in
+            _ = revert(id) { message in
                 let previous = message.reactions[reaction] ?? (0, false)
                 guard previous.selected != restore else { return false }
                 message.reactions[reaction] = (max(0, previous.count + (restore ? 1 : -1)), restore)
@@ -901,7 +859,7 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
             return true
         case .pin, .unpin:
             guard let id = payload["messageId"]?.asString.flatMap(TelegramReadMessageID.init), case let .bool(isPinned)? = payload["previousPinned"] else { return true }
-            _ = revert(id, ["isPinned"]) { message in
+            _ = revert(id) { message in
                 defer { message.isPinned = isPinned }
                 return message.isPinned != isPinned
             }
@@ -909,7 +867,7 @@ public final class TelegramMockEngine: TelegramReadBackend, TelegramWriteBackend
         case .editMessage:
             guard let (arguments, previous) = TelegramWriteUndoPayload.restore(operation, from: undoPayload),
                   let id = arguments.messageId(0), let text = previous.asString else { return false }
-            return revert(id, ["text", "entities", "webPage"]) { message in
+            return revert(id) { message in
                 defer { message.text = text }
                 return message.text != text
             }

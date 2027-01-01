@@ -42,8 +42,6 @@ private final class TestSharing: PlatformScreenSharing, PlatformScreens {
         }
     }
 
-    func observeSources(_ handler: @escaping ([PlatformShareSource]) -> Void) -> PlatformObservation { PlatformBlockObservation {} }
-
     func preview(of id: String, _ settings: PlatformSharePreviewSettings) -> PlatformSharePreview? {
         asked[id] = settings
         return id == "window-7" ? shown : nil

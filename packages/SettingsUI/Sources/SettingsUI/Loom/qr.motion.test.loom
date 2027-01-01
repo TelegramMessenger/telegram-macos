@@ -1,0 +1,45 @@
+test "a paused group freezes at the phased frame and resumes on the common epoch" {
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, true, true])
+    expect(state("result").frame == 9)
+    expect(state("result").duration == 0)
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, false, false])
+    expect(state("result").since == 100)
+    expect(state("result").offset == 1)
+    expect(state("result").frame == 9)
+    expect(state("result").repeat)
+    handle("frames", args: [12, 2, 3, 6, 100, 100.5, false, true])
+    expect(state("result").since == 101)
+    expect(state("result").offset == 0)
+    expect(state("result").frame == 0)
+    handle("frames", args: [1, 0, 0, 1, 10, 10, false, false])
+    expect(state("result").duration == 0)
+}
+
+test "the sticker groups keep their phase when the clock wraps" {
+    handle("frames", args: [12, 3, 0, 6, 0, 0, false, false])
+    expect(state("result").frame == 0)
+    handle("frames", args: [12, 3, 1, 6, 0, 0, false, false])
+    expect(state("result").frame == 2)
+    handle("frames", args: [12, 3, 3, 6, 0, 0, false, false])
+    expect(state("result").frame == 6)
+    handle("frames", args: [12, 3, 5, 6, 0, 0, false, false])
+    expect(state("result").frame == 10)
+    handle("frames", args: [12, 3, 0, 6, 0, 1.5, false, false])
+    expect(state("result").frame == 6)
+    handle("frames", args: [12, 3, 3, 6, 0, 1.5, false, false])
+    expect(state("result").frame == 0)
+    handle("frames", args: [12, 3, 0, 6, 0, 3, false, false])
+    expect(state("result").frame == 0)
+    handle("frames", args: [12, 3, 1, 6, 0, 3.125, false, false])
+    expect(state("result").frame == 2)
+    handle("frames", args: [1, 0, 3, 6, 0, 3, false, false])
+    expect(state("result").frame == 0)
+}
+
+test "the label uses the short fade" {
+    handle("fade", args: [true])
+    expect(state("result").duration == 0.2)
+    set(qrFade: 120)
+    handle("fade", args: [false])
+    expect(state("result").duration == 0.12)
+}

@@ -44,8 +44,24 @@ final class ChatListFilterPredicateTests: XCTestCase {
         }
     }
 
-    private func predicate(_ categories: ChatListFilterPeerCategories, excludeRead: Bool = false, excludeMuted: Bool = false, communities: [EnginePeer.Id: ChatListFilterPeerCategories] = [:]) throws -> EngineChatListFilterPredicate {
-        let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: categories, excludeMuted: excludeMuted, excludeRead: excludeRead, excludeArchived: false, includePeers: .init(), excludePeers: [], color: nil)
+    func testAnArchivedChatStaysInTheFolderItWasAddedTo() throws {
+        let archive = Namespaces.PeerGroup.archive, person = user(bot: false), bot = user(bot: true)
+        func holds(_ peer: EngineRawPeer, _ rule: EngineChatListFilterPredicate) -> Bool {
+            rule.includeAdditionalPeerGroupIds.contains(archive) && rule.includes(peer: peer, groupId: archive, isRemovedFromTotalUnreadCount: false,
+                                                                                  isUnread: false, isContact: false, messageCounterResult: nil)
+        }
+        let named = try predicate([], excludeArchived: true, chats: [person.id])
+        XCTAssertTrue(holds(person, named))
+        XCTAssertFalse(holds(bot, named))
+        XCTAssertFalse(holds(bot, try predicate(.bots, excludeArchived: true)))
+        XCTAssertFalse(holds(bot, try predicate(.bots, excludeArchived: true, chats: [person.id])))
+        XCTAssertTrue(holds(bot, try predicate(.bots)))
+    }
+
+    private func predicate(_ categories: ChatListFilterPeerCategories, excludeRead: Bool = false, excludeMuted: Bool = false, excludeArchived: Bool = false, chats: [EnginePeer.Id] = [], communities: [EnginePeer.Id: ChatListFilterPeerCategories] = [:]) throws -> EngineChatListFilterPredicate {
+        var includePeers = ChatListFilterIncludePeers()
+        for chat in chats { _ = includePeers.addPeer(chat) }
+        let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: categories, excludeMuted: excludeMuted, excludeRead: excludeRead, excludeArchived: excludeArchived, includePeers: includePeers, excludePeers: [], color: nil)
         let filter = ChatListFilter.filter(id: 5, title: .init(text: "Folder", entities: [], enableAnimations: false), emoticon: nil, data: data)
         return try XCTUnwrap(chatListFilterPredicate(for: filter, communityCategories: communities))
     }

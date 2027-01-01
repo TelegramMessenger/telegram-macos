@@ -35,3 +35,18 @@ test "the subtitle writes the commission like the list of programs" {
     expect(contains(subtitleText(["bot": ["title": "Bot"], "commission": 150, "months": 12]), "**15%** of the revenue"))
     expect(contains(subtitleText(["bot": ["title": "Bot"], "commission": 25, "months": 12]), "**" + formatNumber(2.5) + "%** of the revenue"))
 }
+
+test "a join that gets no answer gives the button back after 30 seconds" {
+    scenario("noAnswer")
+    tap("join")
+    expect(joining)
+    expectCall("peers.connectAffiliate", count: 1)
+    advance(29999)
+    expect(joining)
+    advance(1)
+    expect(!joining)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    tap("join")
+    expectCall("peers.connectAffiliate", count: 2)
+}

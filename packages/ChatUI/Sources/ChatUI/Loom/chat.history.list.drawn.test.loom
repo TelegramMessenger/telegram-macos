@@ -592,3 +592,14 @@ test "A click beside the picture of a file, on its name, asks what the picture a
     tap("document.7")
     expectEvent("chatAudio", args: [7, "thumb"], count: 1)
 }
+
+test "Profile history keeps the newest row at the top when an older page arrives" {
+    set(profileTab: true, rows: [["k": 42, "h": 60, "r": 0], ["k": 41, "h": 60, "r": 0]])
+    expect(element("m42").frame.y == element("history.rows").frame.y + 20)
+    expect(element("m41").frame.y == element("m42").frame.y + 60)
+    set(rows: rows + [["k": 40, "h": 2000, "r": 0]])
+    expect(element("m42").frame.y == element("history.rows").frame.y + 20)
+    expect(element("m40").frame.y == element("m42").frame.y + 120)
+    scroll(5000)
+    expect(element("m40").frame.y + 2000 + 20 == element("history.rows").frame.y + element("history.rows").frame.height)
+}

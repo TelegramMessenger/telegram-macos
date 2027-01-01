@@ -370,10 +370,7 @@ open class WPLayout: Equatable {
             Self.openAd(adAttribute, context: context, chatInteraction: chatInteraction)
         } else {
             let link = inApp(for: self.content.url.nsstring, context: context, messageId: parent.id, openInfo: chatInteraction.openInfo)
-            let region = morphRegion.map { source in
-                { source().map { InteractionContentAnchor.Region(view: $0.view, rect: $0.rect) } }
-            }
-            LoomModalMorphContext.withRegion(region) {
+            LoomModalMorphContext.withRegion(morphRegion) {
                 self.chatInteraction.processMessageLink(link, messageId: self.parent.id)
             }
         }

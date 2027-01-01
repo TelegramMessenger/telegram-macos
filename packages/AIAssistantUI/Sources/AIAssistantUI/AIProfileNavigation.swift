@@ -39,7 +39,7 @@ final class AIProfileNavigation {
         root.popFromStack = { [weak modalController] in
             modalController?.closeDirectly()
         }
-        modalController.installCloseButton()
+        modalController.meta["closeButton"] = true
         navigation.modal = modalController
         LoomScreens.present(modalController, for: window)
     }

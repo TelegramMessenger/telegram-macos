@@ -65,15 +65,14 @@ test "a modal stacked on a dimmed one takes over its dim" {
     expect(state("dimMotion") == nil)
 }
 
-test "a layer closing to a rect flies its centre there and scales to its size" {
-    handle("fly", args: [[["source": [0, 0, 100, 50], "target": [200, 100, 50, 100], "duration": 0.25], ["to": 0.5], ["to": 2]]])
-    expect(state("flight").x[0] == 0)
-    expect(state("flight").x[60] == 175)
-    expect(state("flight").y[60] == 125)
-    expect(state("flight").scaleX[60] == 0.5)
-    expect(state("flight").scaleY[60] == 2)
-    expect(state("flight").duration == 0.25)
-    expect(flightFrames([["source": [0, 0, 0, 0], "duration": 0.25]]).x == [])
+test "a notice shows its content alone, fades it in and leaves it whole until it is gone" {
+    set(bw: 800, bh: 600, below: true, filled: false, shadowed: false, header: nil, footer: nil, radius: 0, requested: [200, 60])
+    expect(element("modal.content").frame.x == (element("modal.root").frame.width - 200) / 2 && element("modal.content").frame.y == (element("modal.root").frame.height - 60) / 2)
+    expect(element("modal.content").frame.width == 200 && element("modal.content").frame.height == 60)
+    handle("present", args: [[["from": 0.1, "duration": 0.15], ["property": "spring", "from": 0.5, "duration": 0.3]], 0.3])
+    expect(moves.box.opacity[0] == motionStyle.startAlpha && moves.box.scale == [] && moves.done == "box")
+    handle("dismiss", args: ["common", 0.3])
+    expect(moves.chrome.opacity == [1, 1] && moves.box.opacity == [] && moves.done == "chrome")
 }
 
 test "bottom layers respect narrow window margins and extend the lower corners past the viewport" {
@@ -274,7 +273,7 @@ test "the cancel title comes from the page: its meta, a flag that shows it, or a
     expect(cancelName(["meta": ["cancelButton": "Start", "cancelButtonState": "s"], "state": ["cancelButtonState": false]]) == "")
     expect(cancelName(["meta": ["cancelButton": "Start", "cancelButtonState": "s"], "state": ["cancelButtonState": true]]) == "Start")
     expect(cancelName(["meta": ["cancelButtonState": "s"], "state": ["cancelButtonState": "Later"]]) == "Later")
-    expect(cancelName(["meta": ["cancelButtonState": "s"], "state": ["cancelButtonState": ""]]) == "")
+    expect(cancelName(["meta": ["cancelButtonState": "s"], "state": ["cancelButtonState": ""]]) == "" && cancelName(["meta": ["cancelButtonState": "s"], "state": ["cancelButtonState": nil]]) == "")
     expect(cancelName(["meta": ["cancelButton": "Start", "cancelButtonState": "s"], "state": [:]]) == "")
 }
 

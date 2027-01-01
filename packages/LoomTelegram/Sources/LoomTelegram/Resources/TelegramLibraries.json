@@ -1651,17 +1651,6 @@
     ]
   },
   {
-    "name": "peerMediaPolls",
-    "summary": "Live poll messages from the chat whose shared media tab is open, and actions on those messages.",
-    "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Watches the current page of poll messages. The record has ready, bubbled and embeddedInProfile flags, and rows (hosted chat row IDs, newest first, or nil before the first page). Hosted row controls send pollsVote(id, options, submit), pollsClose(id), and pollsReveal(id). Scrolling near the top sends pollsScrollTop().", "appData":"mediaPolls","route":"scoped"},
-      {"name": "page","parameters": ["direction"],"kind": "action","access": "app","summary": "Loads the next window of poll messages around the visible rows. Direction is older or newer.","appData": "pollsPage","parameterTypes": ["string"],"rules": {"direction": ["older","newer"]}},
-      {"name": "vote","parameters": ["id","options","submit"],"kind": "action","access": "app","summary": "Selects the base64-encoded option IDs for the visible poll row. With submit true, sends the choice to Telegram, or retracts the vote if options is empty. Sends pollsVoteFailed() if the request fails.","appData": "pollsVote","parameterTypes": ["int","list","bool"],"rules": {"id": "int:::strict","options": "pollOptions"}},
-      {"name": "close","parameters": ["id"],"kind": "action","access": "app","summary": "Stops the poll in the given visible row after the poll menu has confirmed the action.","appData": "pollsClose","parameterTypes": ["int"]},
-      {"name": "reveal","parameters": ["id"],"kind": "action","access": "app","summary": "Reveals spoiler media in the given visible poll row.","appData": "pollsReveal","parameterTypes": ["int"]}
-    ]
-  },
-  {
     "name": "folderEditor",
     "summary": "Per-screen capabilities for creating or editing a Telegram chat folder (Settings > Chat Folders > Folder): title with custom emoji entities, folder icon, included and excluded chats and chat-type categories, Premium folder tag colour, shareable invite links and saving.",
     "functions": [
@@ -1705,18 +1694,6 @@
       {"name": "tabs","kind": "source","access": "app","summary": "Streams the sections as [\"titles\" (localized titles), \"selected\" (the selected index), \"label\" (the VoiceOver label of the group)]. The media bar also supplies mainIds, one stable ID per title or nil for an unsupported tab."},
       {"name": "position","kind": "source","access": "app","summary": "Streams the fractional paging position: 0 is the first tab and 0.5 is halfway to the second. Pass it to Segments(position:) to move the selection as the user swipes."},
       {"name": "select","parameters": ["index"],"kind": "action","access": "app","summary": "Switches the screen to the section at index, sliding the sections."}
-    ]
-  },
-  {
-    "name": "peerMediaSavedMessages",
-    "summary": "Shows the messages the current account saved from a particular peer, with search scoped to that peer's Saved Messages thread.",
-    "functions": [
-      {"name": "state","kind": "source","access": "app","summary": "Streams the saved history or current search results. Returns ready, query, hasHistory and hasSearchResult (whether a page has arrived for each stream), isEmbeddedInProfile, bubbled, and rows (stable message and date row handles in the native history order).", "appData":"mediaSavedMessages","route":"scoped"},
-      {"name": "search","parameters": ["query"],"kind": "action","access": "app","summary": "Searches this peer's saved messages. An empty query clears the results and reloads the newest saved history. The state source streams loading and results.","appData": "savedSearch","parameterTypes": ["string"],"rules": {"query": "text:4096:nullEmpty"}},
-      {"name": "page","parameters": ["direction"],"kind": "action","access": "app","summary": "Loads an older or newer history window, keeping a visible message as the scroll anchor. Does nothing while searching.","appData": "savedPage","parameterTypes": ["string"],"rules": {"direction": ["older","newer"]}},
-      {"name": "vote","parameters": ["row","options","submit"],"kind": "action","access": "app","summary": "Updates the selected options for a poll in the given row. Options are base64-encoded identifiers. Submit sends the vote, or retracts it when the list is empty. On failure sends savedVoteFailed(restriction) with ISO country codes, restrictToSubscribers and channelName, or nil for a generic error.","appData": "savedVote","parameterTypes": ["int","list","bool"],"rules": {"row": "int:::strict","options": "pollOptions"}},
-      {"name": "closePoll","parameters": ["row"],"kind": "action","access": "app","summary": "Closes the poll in the visible row after the chat row's stop-poll confirmation.","appData": "savedClose","parameterTypes": ["int"]},
-      {"name": "revealMedia","parameters": ["row","message"],"kind": "action","access": "app","summary": "Reveals spoiler media for this message for the lifetime of the screen. The hosted row supplies the message key so albums reveal the clicked item.","appData": "savedReveal","parameterTypes": ["int","string"]}
     ]
   },
   {
@@ -2238,9 +2215,8 @@
       {"name": "trackMediaStep","parameters": ["step"],"parameterTypes": ["string"],"kind": "action","access": "app","summary": "Records a media journey analytics step (such as \"openConfirmation\") or submission-blocked reason (\"blocked:preparation\", \"blocked:captionLimit\", \"blocked:slowMode\").", "command":"attachment"},
       {"name": "closeAttachmentDraft","kind": "action","access": "app","summary": "Finalizes teardown before closing without sending: closes pending actions, discards or cancels unsent media journey analytics and restores any saved chat draft.", "command":"attachment"},
       {"name": "cardSurface","kind": "source","access": "app","summary": "Live artwork, layout and presentation from the hosted card renderer."},
-      {"name": "setCardLink","parameters": ["url"],"kind": "action","access": "app","summary": "Updates the encoded URL."},
       {"name": "refreshCardPicker","kind": "action","access": "app","summary": "Updates the emoji picker of the card after its tab or sheet changed."},
-      {"name": "exportCard","parameters": ["destination"],"kind": "action","access": "app","summary": "Shares, saves or copies the rendered image."},
+      {"name": "exportCard","parameters": ["destination","link","card"],"parameterTypes": ["string","string","record"],"kind": "action","access": "app","summary": "Shares, saves or copies the picture of the card on its backdrop. The link goes with a shared picture. The card has the ink, the code's shape and logo size and the placed name line or nil."},
       {"name": "panCard","parameters": ["dx","dy","ended"],"kind": "action","access": "app","summary": "Passes a drag sample to the hosted artwork."},
       {"name": "openStickerSet","parameters": ["packId"],"kind": "action","access": "app","summary": "Opens the sticker pack preview of this pack (in a chat only)."},
       {"name": "authorizationPrompt","kind": "source","access": "app","sensitive": "secrets","summary": "True while the native authorization prompt is presented over the operation."},

@@ -1,3 +1,4 @@
+import AppAnalytics
 @testable import ChatHistoryModel
 @testable import ChatInputPanel
 import ChatModeTypes
@@ -15,6 +16,7 @@ import LoomTelegramAPI
 @_spi(LoomBench) import LoomUI
 import NetworkPrimitives
 import SwiftSignalKit
+import TelegramApi
 import TelegramContext
 @_spi(Testing) @testable import TelegramCore
 import TelegramMedia
@@ -53,6 +55,7 @@ final class OpenChat {
     let window = UITestBootstrap.keyWindow(size: CGSize(width: 600, height: 800))
     let navigation: LoomNavigationHost
     private var page: LoomScreenController?
+    private var sections: LoomSections?
 
     init(_ base: MediaModeTestContext, isMain: Bool = false) {
         context = LoomMediaTestContext(account: base.account, accountManager: base.accountManager)
@@ -127,17 +130,43 @@ final class OpenChat {
         assertReachesAndSettles { page?.didSetReady == true && !history.isEmpty }
     }
 
-    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil, prepare: () -> Void = {}) {
+    func push(_ peer: EngineRawPeer, topic: Int64? = nil, mode: ChatMode = .history, animated: Bool = false, opening: ChatHistoryViewSignal? = nil, focus: ChatFocusTarget? = nil, profile: String? = nil, embedded: Bool = false, prepare: () -> Void = {}) {
         let location = topic.map { makeChatTestTopic(peer.id, $0) } ?? .peer(peer.id)
-        let native: [String: Any?] = ["location": location, "mode": mode, "focus": focus]
-        let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, native: native.compactMapValues { $0 }) as! LoomScreenController
+        var native: [String: Any?] = ["location": location, "mode": mode, "focus": focus]
+        if let profile {
+            native = ["peerId": peer.id, "interaction": ChatInteraction(chatLocation: location, context: context),
+                      "analytics": Analytics.shared.unresolvedContext(), "embedded": embedded]
+            if profile == "polls" { write { $0.closeHistoryRange(peerId: peer.id, threadId: nil, namespace: cloud, space: .tag(.polls), range: 1 ... (Int32.max - 1)) } }
+        }
+        let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: profile.map { ["profileTab": .string($0)] } ?? [:], native: native.compactMapValues { $0 }) as! LoomScreenController
         self.page = page
         chat.openingView = opening
         prepare()
-        navigation.push(page, animated)
+        if embedded {
+            let frame = navigation.view.bounds
+            page.isEmbeddedPage = true
+            page.loadViewIfNeeded(frame)
+            let sections = LoomSections(frame: frame, pages: [page.view])
+            self.sections = sections
+            page.viewWillAppear(false)
+            navigation.view.addSubview(sections.view)
+            page.viewDidAppear(false)
+        } else {
+            navigation.push(page, animated)
+        }
     }
 
-    func close() { navigation.back(animated: false, checkHandler: false); page = nil }
+    func close() {
+        if let sections, let page {
+            page.viewWillDisappear(false)
+            sections.view.removeFromSuperview()
+            page.viewDidDisappear(false)
+            self.sections = nil
+        } else {
+            navigation.back(animated: false, checkHandler: false)
+        }
+        page = nil
+    }
 
     var chat: ChatController<LoomMediaTestContext> { ChatController<LoomMediaTestContext>.binding(page)! }
     var presented: ChatController<LoomMediaTestContext>? { ChatController<LoomMediaTestContext>.binding(navigation.controller) }
@@ -386,10 +415,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.write { $0.getPeerReadStates(anna.id)?.first?.1.count }, 1)
 
         current = nil
-        LoomDocumentModal.presented.last?.close()
+        LoomModals.sheets.last?.close()
         _ = chat.reach(within: 1) { false }
         XCTAssertNotNil(left)
-        LoomDocumentModal.presented.last?.close()
+        LoomModals.sheets.last?.close()
         XCTAssertTrue(chat.reach { left == nil })
     }
 
@@ -440,7 +469,7 @@ extension ChatHistoryMediaModeTests {
         chat.context.openChat(.peer(boris.id))
         XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == boris.id && chat.presented?.page?.didSetReady == true && chat.presented?.typingHold == nil })
         XCTAssertFalse(chat.reach(within: 1) { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
-        LoomDocumentModal.presented.forEach { $0.close() }
+        LoomModals.sheets.forEach { $0.close() }
         XCTAssertTrue(chat.reach { chat.window.focusTarget === chat.presented?.genericView.inputView.textView.responder })
     }
 
@@ -498,7 +527,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(box), for: chat.window, style: .overlay.animated(false)))
         chat.close()
         XCTAssertTrue(chat.reach { left == nil })
-        LoomDocumentModal.presented.forEach { $0.close() }
+        LoomModals.sheets.forEach { $0.close() }
     }
 
     func testTheFieldForALongTextFollowsTheWindow() throws {
@@ -666,6 +695,300 @@ extension ChatHistoryMediaModeTests {
         chat.jump(to: 21, in: anna)
         chat.settle()
         XCTAssertTrue(chat.shown.contains(21), "\(chat.shown)")
+    }
+
+    func testSavedSearchScrollCursorAndPendingVote() throws {
+        let chat = try makeChat(), polls = OpenChat(chat.context), other = OpenChat(chat.context)
+        let channelId = channel(42, .broadcast(.init(flags: []))).id
+        let preferences = chatHistoryAdditionalData(.peer(anna.id), mode: .history, profile: true)
+        XCTAssertEqual(preferences.count, 2)
+        XCTAssertEqual(chatHistoryAdditionalData(.peer(channelId), mode: .history, profile: true), preferences + [.cacheEntry(cachedChannelAdminRanksEntryId(peerId: channelId))])
+        let me = makeChatTestUser(id: chat.context.peerId, accessHash: .personal(11), firstName: "Me")
+        let pollId = EngineMessage.Id(peerId: anna.id, namespace: cloud, id: 240)
+        let poll = makeChatTestPoll(kind: .poll(multipleAnswers: true), selected: [0], optionCount: 3, countries: ["DE", "XX1"])
+        let unvoted = makeChatTestPoll(kind: .poll(multipleAnswers: true), optionCount: 3, pollId: 2)
+        chat.seed([anna], (101 ... 340).map { message($0, in: me, thread: anna.id.toInt64(), media: $0 >= 339 ? [poll] : []) }
+            + (1 ... pollId.id).map { message($0, in: anna, tags: .polls, media: [$0 == pollId.id ? unvoted : poll]) })
+        chat.update([me])
+        applyMacEnglishStrings()
+        for tab in [chat, polls, other] {
+            tab.push(anna, profile: tab === chat ? "saved" : "polls", embedded: tab !== other) {
+                if tab === chat { tab.chat.prefersPlainLayout = true }
+            }
+            tab.assertReachesAndSettles { tab.chat.page?.didSetReady == true && tab.shown.first == (tab === chat ? 340 : pollId.id) }
+            XCTAssertEqual(tab.history.positionBridge.composerInset?.with { $0 }, 0)
+            XCTAssertEqual(tab.history.positionBridge.sectionGap, 20)
+        }
+        let controller = chat.chat, page = try XCTUnwrap(controller.page)
+        let active = Atomic<[NetworkEngineRequest]>(value: []), toastProvider = LoomToast.presentProvider, askProvider = LoomAsk.presentProvider
+        var toast = "", alert: String?
+        LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in
+            if case let .record(record) = spec { alert = record["text"]?.asString }
+        }
+        LoomToast.presentProvider = { request, _ in toast = request.text; return nil }
+        OfflineRequests.received = { request in _ = active.modify { $0 + [request] } }
+        OfflineRequests.cancelled = { request in _ = active.modify { $0.filter { $0 !== request } } }
+        defer {
+            (OfflineRequests.received, OfflineRequests.cancelled, LoomToast.presentProvider, LoomAsk.presentProvider) = (nil, nil, toastProvider, askProvider)
+            [polls, other].forEach { $0.window.close() }
+        }
+        func pending(_ data: Data) -> NetworkEngineRequest? { active.with { $0.first { $0.payload == data } } }
+        let peer = Api.InputPeer.inputPeerUser(.init(userId: 20, accessHash: 5)), info = NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)
+        let success = TelegramApi.Buffer()
+        Api.Updates.updates(.init(updates: [], users: [], chats: [], date: 1, seq: 0)).serialize(success, true)
+        func finish(_ bytes: Data, reply: Data? = nil) throws {
+            let request = try XCTUnwrap(chat.reach { pending(bytes) != nil } ? pending(bytes) : nil, "Missing offline request")
+            OfflineRequests.cancelled?(request)
+            request.completed(.success(.init(result: try XCTUnwrap(request.parse(reply ?? success.makeData())), info: info)))
+        }
+        func reply(_ query: String, _ range: ClosedRange<Int32>? = nil, offset: Int32 = 0, more: Bool = false, total: Int = 59, selected: UInt8? = nil) throws {
+            let payload = Api.functions.messages.search(flags: 4, peer: .inputPeerUser(.init(userId: 1, accessHash: 11)), q: query,
+                fromId: nil, savedPeerId: peer, savedReaction: nil, topMsgId: nil, filter: .inputMessagesFilterEmpty, minDate: 0, maxDate: Int32.max - 1,
+                offsetId: offset, addOffset: 0, limit: 100, maxId: Int32.max - 1, minId: 0, hash: 0).1.makeData()
+            let data = TelegramApi.Buffer(), found = range.map { $0.reversed().map { savedMessage($0, selected: selected) } } ?? []
+            Api.messages.Messages.messagesSlice(.init(flags: 0, count: Int32(found.count) + (more ? 1 : 0), nextRate: nil, offsetIdOffset: nil,
+                searchFlood: nil, messages: found, topics: [], chats: [], users: [.userEmpty(.init(id: 1)), .userEmpty(.init(id: 20))])).serialize(data, true)
+            try finish(payload, reply: data.makeData())
+            chat.assertReachesAndSettles { chat.ids.count == total && !chat.chat.profileResetScroll }
+        }
+        let interaction = polls.chat.chatInteraction
+        let remove = Api.functions.messages.deletePollAnswer(peer: peer, msgId: pollId.id, option: .init(data: Data([2]))).1.makeData()
+        let link = try XCTUnwrap(interaction.messageWait(Signal<Never, NoError>.never(), on: pollId)).start()
+        let picked = [Data([0]), Data([2])]
+        interaction.vote(pollId, picked, false)
+        interaction.vote(pollId, [], false)
+        XCTAssertNil(polls.chat.uiState.pollAnswers[pollId])
+        interaction.vote(pollId, picked, false)
+        XCTAssertEqual(polls.chat.uiState.pollAnswers[pollId]?.identifiers, picked)
+        link.dispose()
+        interaction.deletePollOption(pollId, Data([2]))
+        XCTAssertTrue(polls.reach { pending(remove) != nil })
+        interaction.vote(pollId, [Data([0])], true)
+        interaction.closePoll(pollId)
+        var added: Bool?
+        interaction.addPollOption(pollId, poll.options[0]) { added = $0 }
+        XCTAssertEqual(added, false)
+        XCTAssertEqual(polls.chat.uiState.pollAnswers[pollId]?.identifiers, picked)
+        XCTAssertEqual(polls.chat.profilePollRequests.count, 1)
+        let remaining = makeChatTestPoll(kind: .poll(multipleAnswers: true), countries: ["DE", "XX1"], pollId: 2)
+        chat.add([message(pollId.id, in: anna, tags: .polls, media: [remaining])], .Random)
+        try finish(remove)
+        polls.assertReachesAndSettles { (polls.chat.messageInCurrentHistoryView(pollId)?.anyMedia as? TelegramMediaPoll)?.options.count == 2 }
+        XCTAssertEqual(polls.chat.uiState.pollAnswers[pollId]?.identifiers, [Data([0])])
+        let retry = Api.functions.messages.sendVote(peer: peer, msgId: pollId.id, options: [.init(data: Data([0]))]).1.makeData()
+        interaction.vote(pollId, [Data([0])], true)
+        try finish(retry)
+        XCTAssertTrue(polls.reach { polls.chat.profilePollRequests.isEmpty })
+
+        let savedPeer = Api.InputPeer.inputPeerUser(.init(userId: 1, accessHash: 11))
+        for (tab, top, owner, inputPeer) in [(polls, pollId.id - 1, anna.id, peer), (chat, 340, me.id, savedPeer)] {
+            let ids = [top, top - 1].map { EngineMessage.Id(peerId: owner, namespace: cloud, id: $0) }
+            let list = tab.chat.genericView.loomHistoryList.list
+            let keys = try ids.map { id in try XCTUnwrap(list.order.first { list.drawnRowItem(for: $0)?.message?.id == id }) }
+            func spinning(_ index: Int) -> Bool {
+                guard case let .record(pending)? = list.loomView?.runtime.value(of: "pend") else { return false }
+                return pending[String(keys[index])] != nil
+            }
+            let retractions = ids.map { Api.functions.messages.sendVote(peer: inputPeer, msgId: $0.id, options: []).1.makeData() }
+            ids.forEach { tab.chat.chatInteraction.vote($0, [], true) }
+            XCTAssertTrue(tab.reach { spinning(0) && spinning(1) })
+            try finish(retractions[0])
+            tab.assertReachesAndSettles { !spinning(0) && spinning(1) }
+            try finish(retractions[1])
+            XCTAssertTrue(tab.reach { !spinning(1) && tab.chat.profilePollRequests.isEmpty })
+            XCTAssertFalse(tab.isWaiting(for: .poll(ids[0])))
+        }
+
+        let votes = [UInt8(0), 1].map { Api.functions.messages.sendVote(peer: peer, msgId: pollId.id, options: [.init(data: Data([$0]))]).1.makeData() }
+        interaction.vote(pollId, [Data([0])], true)
+        other.chat.chatInteraction.vote(pollId, [Data([1])], true)
+        XCTAssertTrue(chat.reach { votes.allSatisfy { pending($0) != nil } })
+
+        let original = other.ids
+        for tab in [chat, polls] {
+            func wheel(_ dy: CGFloat) { tab.history.surface?.surfaceView.scrollByUser(tab.scroll, by: dy) }
+            for _ in 0 ..< 2 {
+                wheel(100_000)
+                XCTAssertTrue(tab.reach { tab.shown.last == tab.ids.last })
+                let restored = try XCTUnwrap(tab.shown.first), restoredTop = tab.top(restored)
+                tab.assertReachesAndSettles { tab.shown.last != tab.ids.last }
+                XCTAssertEqual(tab.top(restored), restoredTop, accuracy: 0.5)
+            }
+            guard let older = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .upper) = older.content else { return XCTFail("Restoration paged toward newer rows") }
+            let anchor = try XCTUnwrap(tab.ids.first), target: CGFloat = 32
+            let expectedTop = tab.top(anchor) + target - tab.scroll.scrollOffset.y
+            wheel(target - tab.scroll.scrollOffset.y)
+            tab.assertReachesAndSettles {
+                guard let request = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .lower) = request.content else { return false }
+                return request.id != older.id
+            }
+            XCTAssertEqual(tab.shown.first, anchor)
+            XCTAssertEqual(tab.top(anchor), expectedTop, accuracy: 0.5)
+            wheel(-8)
+            tab.settle()
+            XCTAssertEqual(tab.shown.first, anchor)
+            XCTAssertEqual(tab.top(anchor), expectedTop - 8, accuracy: 0.5)
+        }
+        XCTAssertEqual(other.ids, original)
+        page.handle("savedEditSearch", [.bool(true), .string("A"), .bool(false)])
+        polls.close()
+        XCTAssertTrue(chat.reach { pending(votes[0]) == nil })
+        func reject(_ bytes: Data) throws {
+            try XCTUnwrap(pending(bytes)).completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: "POLL_MEMBER_RESTRICTED"), info: info)))
+        }
+        try reject(votes[1])
+        other.assertReachesAndSettles { alert == ChatUI.L.unscoped.unknownError && other.chat.profilePollRequests.isEmpty }
+        XCTAssertTrue(toast.isEmpty && other.chat.uiState.pollAnswers.isEmpty)
+        chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ in CachedUserData().withUpdatedWallpaper(.color(0x336699)) }) }
+        other.push(anna, profile: "saved")
+        XCTAssertTrue(other.reach { other.presented === other.chat && other.shown.first == 340 && other.chat.page?.presentationOverride?.wallpaper.wallpaper == .color(0x336699) })
+        XCTAssertNil(page.presentationOverride)
+        let savedId = EngineMessage.Id(peerId: me.id, namespace: cloud, id: 340)
+        let savedVote = Api.functions.messages.sendVote(peer: savedPeer, msgId: savedId.id, options: [.init(data: Data([1]))]).1.makeData()
+        other.chat.chatInteraction.vote(savedId, [Data([1])], true)
+        XCTAssertTrue(other.reach { pending(savedVote) != nil })
+        try reject(savedVote)
+        let region = try XCTUnwrap(appAppearance.locale.localizedString(forRegionCode: "DE"))
+        other.assertReachesAndSettles { toast.contains(region) && toast.contains("XX1") && other.chat.profilePollRequests.isEmpty }
+        XCTAssertTrue(other.chat.uiState.pollAnswers.isEmpty)
+        try reply("A", 2 ... 60, selected: 1)
+        let entries = try XCTUnwrap(controller.historyView).filteredEntries.map(\.entry)
+        guard case .Full? = entries.first(where: { $0.message?.id.id == 60 })?.itemType,
+              case .Short? = entries.first(where: { $0.message?.id.id == 59 })?.itemType else {
+            return XCTFail("Saved search keeps the author header on the newest message")
+        }
+        let list = controller.genericView.loomHistoryList.list, view = try XCTUnwrap(list.drawnRoot)
+        func textMidpoint(_ id: Int32, _ prefix: String) throws -> CGPoint {
+            let key = try XCTUnwrap(list.order.first { list.drawnRowItem(for: $0)?.message?.id.id == id })
+            let target = try XCTUnwrap(list.drawnTarget(key: key))
+            let text = try XCTUnwrap(target.selectables.first { $0.layout.value.string.hasPrefix(prefix) })
+            let rect = target.rootRect(text.frame)
+            return view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        }
+        let upper = try textMidpoint(59, "UpperHead"), lower = try textMidpoint(58, "LowerHead")
+        let middle = CGPoint(x: (upper.x + lower.x) / 2, y: (upper.y + lower.y) / 2)
+        for (start, end) in [(upper, lower), (lower, upper)] {
+            for (event, point) in [(PlatformEventKind.mouseDown, start), (.mouseDragged, middle), (.mouseDragged, end), (.mouseUp, end)] {
+                chat.window.mouse(event, at: point)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            }
+            let text = selectManager.selectedText
+            XCTAssertTrue(text.contains("UpperTail") && text.contains("LowerHead"), text)
+            XCTAssertFalse(text.contains("UpperHead") || text.contains("LowerTail"), text)
+            selectManager.removeAll()
+        }
+        let first = try XCTUnwrap(controller.profileResults.messages.first), id = first.id
+        let initial = try XCTUnwrap(first.media.first as? TelegramMediaPoll)
+        XCTAssertEqual(ChatPollVoteFeedback.selected(in: initial), [Data([1])])
+        chat.add([message(id.id, in: me, thread: anna.id.toInt64(), media: [initial])], .Random)
+        controller.chatInteraction.deletePollOption(id, Data([3]))
+        XCTAssertTrue(controller.profilePollRequests.isEmpty)
+        controller.chatInteraction.vote(id, [Data([1]), Data([3])], true)
+        XCTAssertTrue(controller.uiState.pollAnswers.isEmpty && controller.profilePollRequests.isEmpty)
+        let barrier = Api.functions.help.test().1.makeData()
+        func startRefresh(_ id: Int32) throws -> Data {
+            let response = TelegramApi.Buffer()
+            Api.Bool.boolTrue.serialize(response, true)
+            try finish(barrier, reply: response.makeData())
+            return Api.functions.messages.getMessages(id: [.inputMessageID(.init(id: id))]).1.makeData()
+        }
+        func refresh(_ id: Int32, optionCount: Int = 3) throws {
+            let fetch = try startRefresh(id), response = TelegramApi.Buffer()
+            Api.messages.Messages.messagesSlice(.init(flags: 0, count: 1, nextRate: nil, offsetIdOffset: nil, searchFlood: nil,
+                messages: [savedMessage(id, optionCount: optionCount)], topics: [], chats: [], users: [])).serialize(response, true)
+            try finish(fetch, reply: response.makeData())
+        }
+        let retract = Api.functions.messages.sendVote(peer: savedPeer, msgId: id.id, options: []).1.makeData()
+        controller.chatInteraction.vote(id, [], true)
+        try finish(retract)
+        try refresh(id.id)
+        func shownSelection() -> Set<Data>? {
+            (controller.messageInCurrentHistoryView(id)?.anyMedia as? TelegramMediaPoll).map(ChatPollVoteFeedback.selected(in:))
+        }
+        chat.assertReachesAndSettles { shownSelection() == [] && controller.profilePollRequests.isEmpty }
+        let options = [Data([2])]
+        let vote = Api.functions.messages.sendVote(peer: savedPeer, msgId: id.id, options: options.map { .init(data: $0) }).1.makeData()
+        controller.chatInteraction.vote(id, options, true)
+        guard case let .message(result) = savedMessage(id.id, selected: 2), case let .messageMediaPoll(ballot)? = result.media else { return XCTFail("Missing vote fixture") }
+        let update = TelegramApi.Buffer()
+        Api.Updates.updates(.init(updates: [.updateMessagePoll(.init(flags: 1, peer: nil, msgId: nil, topMsgId: nil, pollId: Int64(id.id), poll: ballot.poll, results: ballot.results))],
+            users: [], chats: [], date: 1, seq: 0)).serialize(update, true)
+        try finish(vote, reply: update.makeData())
+        chat.assertReachesAndSettles { pending(barrier) == nil && controller.profilePollRequests.isEmpty && shownSelection() == Set(options) }
+        chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: 400)
+        chat.assertReachesAndSettles { chat.scroll.scrollOffset.y > 0 }
+        page.handle("savedEditSearch", [.bool(true), .string("B"), .bool(false)])
+        let confirmed = makeChatTestPoll(kind: .quiz(multipleAnswers: true), selected: [0, 2], optionCount: 3, solution: .init(text: "Explanation", entities: []))
+        controller.confirmProfilePoll(confirmed, for: id)
+        chat.assertReachesAndSettles { chat.ids.isEmpty && controller.profileResults.isLoading }
+        controller.chatInteraction.vote(id, [], true)
+        controller.chatInteraction.closePoll(id)
+        XCTAssertTrue(controller.profilePollRequests.isEmpty)
+        XCTAssertEqual(controller.profileVotes[id], Set([Data([0]), Data([2])]))
+        try reply("B", 2 ... 60, more: true)
+        XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
+        XCTAssertTrue(controller.uiState.solutionRevealed.contains(id))
+        XCTAssertNil(controller.profileVotes[id])
+        chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: 100_000)
+        try reply("B", 1 ... 1, offset: 2, total: 60)
+        XCTAssertTrue((controller.profileResults.messages.first?.media.first as? TelegramMediaPoll) === confirmed)
+        for rawId in [Int32(340), 339] {
+            page.handle("savedEditSearch", [.bool(true), .string(""), .bool(false)])
+            chat.assertReachesAndSettles { chat.shown.first == 340 && !controller.profileResetScroll }
+            XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
+            let id = EngineMessage.Id(peerId: me.id, namespace: cloud, id: rawId), query = String(rawId)
+            func search() throws {
+                page.handle("savedEditSearch", [.bool(true), .string(query), .bool(false)])
+                try reply(query, rawId ... rawId, total: 1)
+                XCTAssertEqual((controller.messageInCurrentHistoryView(id)?.anyMedia as? TelegramMediaPoll)?.options.count, 3)
+            }
+            if rawId == 339 { try search() }
+            let delete = Api.functions.messages.deletePollAnswer(peer: savedPeer, msgId: rawId, option: .init(data: Data([2]))).1.makeData()
+            controller.chatInteraction.deletePollOption(id, Data([2]))
+            XCTAssertTrue(chat.reach { pending(delete) != nil })
+            if rawId == 340 { try search() }
+            try finish(delete)
+            try refresh(rawId, optionCount: 2)
+            chat.assertReachesAndSettles {
+                (controller.messageInCurrentHistoryView(id)?.anyMedia as? TelegramMediaPoll)?.options.count == 2 && controller.profilePollRequests.isEmpty
+            }
+        }
+        let editedId = EngineMessage.Id(peerId: me.id, namespace: cloud, id: 339), option = initial.options[2]
+        controller.chatInteraction.addPollOption(editedId, option) { added = $0 }
+        let answer = Api.PollAnswer.inputPollAnswer(.init(flags: 0, text: .textWithEntities(.init(text: option.text, entities: [])), media: nil))
+        try finish(Api.functions.messages.addPollAnswer(peer: savedPeer, msgId: editedId.id, answer: answer).1.makeData())
+        chat.assertReachesAndSettles { added == true && controller.profilePollRequests.isEmpty && pending(barrier) != nil }
+        let fetch = try startRefresh(editedId.id)
+        XCTAssertTrue(chat.reach { pending(fetch) != nil })
+        page.handle("savedEditSearch", [.bool(false), .string(""), .bool(false)])
+        XCTAssertTrue(chat.reach { pending(fetch) == nil })
+        chat.close()
+        chat.delete(me, [60] + Array(101 ... 340))
+        chat.write { $0.addHole(peerId: me.id, threadId: anna.id.toInt64(), namespace: cloud, space: .everywhere, range: 1 ... (Int32.max - 1)) }
+        chat.push(anna, profile: "saved", embedded: true)
+        let loadingPage = try XCTUnwrap(chat.chat.page), runtime = try XCTUnwrap(loadingPage.loomView).runtime
+        loadingPage.handle("savedEditSearch", [.bool(true), .string("Missing"), .bool(false)])
+        try reply("Missing", total: 0)
+        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(false) && chat.chat.loader?.machine.answer == nil }
+        XCTAssertEqual(runtime.value(of: "profileEmpty"), .bool(true))
+        loadingPage.handle("savedEditSearch", [.bool(false), .string(""), .bool(false)])
+        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(true) && chat.chat.loader?.machine.answer == nil }
+    }
+
+    private func savedMessage(_ id: Int32, selected: UInt8? = nil, optionCount: Int = 3) -> Api.Message {
+        let hasPoll = id == 60 || id >= 339
+        let poll = Api.Poll.poll(.init(id: Int64(id), flags: 12, question: .textWithEntities(.init(text: "Q", entities: [])),
+            answers: makeChatTestPoll(optionCount: optionCount).options.map(\.apiOption), closePeriod: nil, closeDate: nil, countriesIso2: nil, hash: 0))
+        let voters = selected.map { [Api.PollAnswerVoters.pollAnswerVoters(.init(flags: 1, option: .init(data: Data([$0])), voters: nil, recentVoters: nil))] }
+        let results = Api.PollResults.pollResults(.init(flags: voters == nil ? 0 : 2, results: voters, totalVoters: nil, recentVoters: nil, solution: nil, solutionEntities: nil, solutionMedia: nil))
+        let media = Api.MessageMedia.messageMediaPoll(.init(flags: 0, poll: poll, results: results, attachedMedia: nil))
+        let label = id == 59 ? "Upper" : "Lower"
+        return .message(.init(flags: (1 << 28) | (hasPoll ? 512 : 0), flags2: 0, id: id, fromId: nil, fromBoostsApplied: nil, fromRank: nil,
+            peerId: .peerUser(.init(userId: 1)), savedPeerId: .peerUser(.init(userId: 20)), fwdFrom: nil, viaBotId: nil, viaBusinessBotId: nil, guestchatViaFrom: nil,
+            replyTo: nil, date: 1_790_000_000 + id * 60, message: "\(label)Head ---------- \(label)Tail", transcriptionTimestamps: nil, media: hasPoll ? media : nil, replyMarkup: nil, entities: nil,
+            views: nil, forwards: nil, replies: nil, editDate: nil, postAuthor: nil, groupedId: nil, reactions: nil, restrictionReason: nil, ttlPeriod: nil,
+            quickReplyShortcutId: nil, effect: nil, factcheck: nil, reportDeliveryUntilDate: nil, paidMessageStars: nil, suggestedPost: nil, scheduleRepeatPeriod: nil,
+            summaryFromLanguage: nil, richMessage: nil))
     }
 
     func testOfflineSearchFindsStoredMessagesWithoutFinishingTheRequest() throws {

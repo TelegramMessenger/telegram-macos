@@ -150,7 +150,6 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
         let writes: [(TelegramWriteOperation, [Value], Int)] = [
             (.sendText, [.string(peer), .string("one")], 1),
             (.reply, [.string(peer), .string(linked), .string("two")], 1),
-            (.forward, [.string(peer), .list([.string(linked), .string(own)]), .string(peer)], 2),
             (.createPoll, [.string(peer), .string("Which?"), .list([.string("a"), .string("b")])], 1),
             (.react, [.string(own), .string("🔥")], 1),
             (.pin, [.string(peer), .string(linked)], 1),

@@ -20,7 +20,9 @@ const GESTURE_WINDOW_SECONDS: f64 = 10.0;
 
 const BLOCKED_OPEN_LINK_SCHEMES: [&str; 6] = ["javascript", "data", "file", "vbscript", "blob", "about"];
 const ALLOWED_INLINE_CHAT_TYPES: [&str; 4] = ["users", "bots", "groups", "channels"];
-const PHOTO_EXTENSIONS: [&str; 9] = [".jpg", ".jpeg", ".png", ".gif", ".tiff", ".tif", ".webp", ".heic", ".heif"];
+const PHOTO_EXTENSIONS: [&str; 13] = [
+    ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".tiff", ".tif", ".webp", ".heic", ".heif", ".avif", ".bmp",
+];
 const VIDEO_EXTENSIONS: [&str; 5] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
 
 fn longer_than(value: &str, limit: usize) -> bool {
