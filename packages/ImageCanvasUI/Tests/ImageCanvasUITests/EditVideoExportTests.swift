@@ -1,6 +1,5 @@
 import AVFoundation
 import LoomAppKit
-import PlatformTestSupport
 import SwiftSignalKit
 import TelegramMedia
 import XCTest

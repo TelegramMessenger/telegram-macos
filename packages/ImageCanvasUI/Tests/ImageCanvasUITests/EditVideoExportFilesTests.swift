@@ -1,7 +1,6 @@
 import Foundation
 import MediaDecodeXPC
 import PlatformServices
-import PlatformTestSupport
 import TelegramMediaImages
 import XCTest
 @testable import ImageCanvasUI

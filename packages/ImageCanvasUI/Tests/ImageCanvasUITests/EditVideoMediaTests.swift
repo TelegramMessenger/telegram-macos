@@ -1,7 +1,6 @@
 import LoomApp; import Foundation
 import LoomAppKit
 import PlatformServices
-import PlatformTestSupport
 import XCTest
 @testable import ImageCanvasUI
 
