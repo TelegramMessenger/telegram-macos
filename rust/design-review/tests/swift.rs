@@ -85,3 +85,20 @@ fn review_handles_all_refused_sources() {
     assert_eq!(review("Text(\"a b c\")", 0).len(), 0);
     assert_eq!(review("Text(\"a b c\")", 300).len(), 1);
 }
+
+#[test]
+fn off_scale_spacing_is_found_before_a_space_and_a_closing_bracket() {
+    use telegram_design_review::review;
+    for source in [
+        "VStack(spacing: 13 )",
+        "VStack(spacing: 13 , alignment: .leading)",
+        "VStack(spacing: 13\u{a0})",
+        "VStack(spacing: 13 ) { Text(\"é\u{301}\") }\nHStack(spacing: ２)",
+    ] {
+        let found = review(source, 60);
+        assert!(found.iter().any(|f| f.rule == "off-scale-spacing" && f.line == 1), "{source:?}: {found:?}");
+    }
+    for source in ["VStack(spacing: 12 )", "VStack(spacing: 13.5 )", "VStack(spacing: 13 + extra)", "VStack(spacing: 4 )"] {
+        assert!(review(source, 60).iter().all(|f| f.rule != "off-scale-spacing"), "{source:?}");
+    }
+}

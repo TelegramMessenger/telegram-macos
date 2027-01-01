@@ -181,7 +181,7 @@ fn spacing(text: &str) -> Option<usize> {
     for (index, marker) in text.match_indices("spacing: ") {
         let s = &text[index + marker.len()..];
         let n = s.bytes().take_while(u8::is_ascii_digit).count();
-        if matches!(s.as_bytes().get(n), None | Some(b',' | b')'))
+        if matches!(s[n..].trim_start_matches(space).as_bytes().first(), None | Some(b',' | b')'))
             && let Ok(v) = s[..n].parse::<usize>()
             && v <= i64::MAX as usize
             && v > 5
@@ -504,11 +504,12 @@ fn spacing_full(text: &str) -> Option<usize> {
                 break;
             }
         }
-        let whole = if pos == text.len() {
+        let after = text[pos..].trim_start_matches(space);
+        let whole = if after.is_empty() {
             true
         } else {
-            let end = telegram_characters::cluster_end(text, pos);
-            matches!(&text[pos..end], "," | ")")
+            let end = telegram_characters::cluster_end(after, 0);
+            matches!(&after[..end], "," | ")")
         };
         if whole
             && let Ok(v) = text[start..pos].parse::<usize>()
