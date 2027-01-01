@@ -29,7 +29,6 @@ struct ChatLoomVisualBubble {
         case single
         case album
         case map
-        case paid
     }
 
     struct Countdown {
