@@ -136,7 +136,6 @@
     "MediaPlayerCore": ["LoomAppKit", "MediaDecodeXPC", "SharedCore"],
     "MediaRecorder": ["AppAnalytics", "InputDataUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "ModelPreviewCore": ["LoomModelPayload", "LoomPayloadTransport"],
-    "ModelPreviewUI": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "SharedCore"],
     "NewsUI": ["ChatModeTypes", "HiddenChats", "InlineStickerLayer", "InputDataUI", "LocalAnimations", "LockdownDialogs", "LoomAppKit", "LoomCore", "LoomUI", "OnDeviceSpeech", "SharedCore", "TelegramContext", "TelegramMedia", "TelegramTheme", "TelegramUtils"],
     "OnDeviceSpeech": ["ApiCredentials", "SharedCore"],
     "PeerInfoUI": ["AppAnalytics", "ChatHistoryModel", "ChatModeTypes", "ChatPermissions", "FeatureNavigation", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView", "InputView", "LocalAnimations", "LockdownDialogs", "LockdownMode", "LoomAppKit", "LoomCore", "LoomTelegram", "LoomUI", "MetalEngine", "OnDeviceSpeech", "ProfileMusicAnalysis", "SharedCore", "TelegramContext", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "UniqueGiftBackground"],

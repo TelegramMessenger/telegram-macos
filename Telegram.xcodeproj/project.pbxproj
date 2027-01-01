@@ -576,7 +576,7 @@
 		19115889C246AB6B80025DCA /* LoomTelegram in Frameworks */ = {isa = PBXBuildFile; productRef = 99517399795A8EC2F53CA859 /* LoomTelegram */; };
 		544BD44DFEC4EAFF73F979B4 /* HiddenSpace in Frameworks */ = {isa = PBXBuildFile; productRef = D6C12C578E831DAFC5FD4858 /* HiddenSpace */; };
 		DA1B9D36B85E15C1FBF7D13D /* HiddenChats in Frameworks */ = {isa = PBXBuildFile; productRef = 99E6D79DBD50FF79E9B73D2B /* HiddenChats */; };
-		16F1100B607348D388FCDFD8 /* ModelPreviewUI in Frameworks */ = {isa = PBXBuildFile; productRef = 3C1C40DF9D334FE5B164BF65 /* ModelPreviewUI */; };
+		16F1100B607348D388FCDFD8 /* GalleryModels in Frameworks */ = {isa = PBXBuildFile; productRef = 3C1C40DF9D334FE5B164BF65 /* GalleryModels */; };
 		5105D43394A54BCB8773E53C /* QrStudioUI in Frameworks */ = {isa = PBXBuildFile; productRef = 019B2BAFB79C48F1A4A5666E /* QrStudioUI */; };
 		CDD79D2994CF4729A411C9B0 /* NewsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0CE0935947C44FDC8D1C5C6D /* NewsUI */; };
 		A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1A11A1A0000000000000003 /* AppAnalytics */; };
@@ -1714,7 +1714,6 @@
 		3E68F7E747CA2DE3EB258E2D /* HostedRows */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HostedRows; path = packages/HostedRows; sourceTree = "<group>"; };
 		A462C7AA534090FE1208632D /* Loom */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Loom; path = packages/Loom; sourceTree = "<group>"; };
 		63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HiddenChats; path = packages/HiddenChats; sourceTree = "<group>"; };
-		1D2758CA5D3E40D18EF56416 /* ModelPreviewUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ModelPreviewUI; path = packages/ModelPreviewUI; sourceTree = "<group>"; };
 		3735CDD1DC42418CBDF358F5 /* QrStudioUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = QrStudioUI; path = packages/QrStudioUI; sourceTree = "<group>"; };
 		F8E0981226904E24BA172FF8 /* NewsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NewsUI; path = packages/NewsUI; sourceTree = "<group>"; };
 		A1A11A1A0000000000000002 /* AppAnalytics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppAnalytics; path = packages/AppAnalytics; sourceTree = "<group>"; };
@@ -1929,7 +1928,7 @@
 				19115889C246AB6B80025DCA /* LoomTelegram in Frameworks */,
 				544BD44DFEC4EAFF73F979B4 /* HiddenSpace in Frameworks */,
 				DA1B9D36B85E15C1FBF7D13D /* HiddenChats in Frameworks */,
-				16F1100B607348D388FCDFD8 /* ModelPreviewUI in Frameworks */,
+				16F1100B607348D388FCDFD8 /* GalleryModels in Frameworks */,
 				C21D16A00100000000000001 /* OnDeviceSpeech in Frameworks */,
 				97EA0642AC77860F23DE73A8 /* LocalAgent in Frameworks */,
 				845F0CE362B49F971FD50B86 /* AIAssistantUI in Frameworks */,
@@ -2585,7 +2584,6 @@
 				3E68F7E747CA2DE3EB258E2D /* HostedRows */,
 				A462C7AA534090FE1208632D /* Loom */,
 				63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */,
-				1D2758CA5D3E40D18EF56416 /* ModelPreviewUI */,
 				C21D16A00100000000000003 /* OnDeviceSpeech */,
 				43165C1C9716E3F7453CD00B /* LocalAgent */,
 				5228676EF97EF9D093A0894B /* AIAssistantUI */,
@@ -3600,7 +3598,7 @@
 				99517399795A8EC2F53CA859 /* LoomTelegram */,
 				D6C12C578E831DAFC5FD4858 /* HiddenSpace */,
 				99E6D79DBD50FF79E9B73D2B /* HiddenChats */,
-				3C1C40DF9D334FE5B164BF65 /* ModelPreviewUI */,
+				3C1C40DF9D334FE5B164BF65 /* GalleryModels */,
 				C21D16A00100000000000002 /* OnDeviceSpeech */,
 				72E3134846D7B74BE912DE59 /* LocalAgent */,
 				337B8F898B89579A4DB315C4 /* AIAssistantUI */,
@@ -7422,9 +7420,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = HiddenChats;
 		};
-		3C1C40DF9D334FE5B164BF65 /* ModelPreviewUI */ = {
+		3C1C40DF9D334FE5B164BF65 /* GalleryModels */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = ModelPreviewUI;
+			productName = GalleryModels;
 		};
 		019B2BAFB79C48F1A4A5666E /* QrStudioUI */ = {
 			isa = XCSwiftPackageProductDependency;

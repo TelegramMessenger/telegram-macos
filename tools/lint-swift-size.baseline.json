@@ -136,8 +136,6 @@
   "packages/MediaPlayerCore:tests": 3769,
   "packages/MediaRecorder:sources": 2394,
   "packages/MediaRecorder:tests": 2496,
-  "packages/ModelPreviewUI:sources": 2045,
-  "packages/ModelPreviewUI:tests": 2826,
   "packages/NeuralActivityViews:sources": 913,
   "packages/NeuralActivityViews:tests": 817,
   "packages/NewsUI:sources": 13574,

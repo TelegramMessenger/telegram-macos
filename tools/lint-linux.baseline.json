@@ -1,5 +1,5 @@
 {
-  "total": 358,
+  "total": 356,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -143,7 +143,7 @@
     "FeatureNavigation": ["FeatureNavigation"],
     "FeatureScreensUI": ["AdminLogFacts", "AppRecovery", "CrashSignalMarker", "FeatureScreensUI", "NotificationRules", "NotificationsCore"],
     "FoundationUtils": ["FastBlur", "FoundationUtils"],
-    "GalleryUI": ["FilePreviewRules", "GalleryPlayer", "GalleryRecognition", "GalleryRecognitionModel", "GalleryRules", "GalleryUI"],
+    "GalleryUI": ["FilePreviewRules", "GalleryModels", "GalleryPlayer", "GalleryRecognition", "GalleryRecognitionModel", "GalleryRules", "GalleryUI"],
     "GroupCallScreenUI": ["GroupCallScreenUI"],
     "HLSPlayback": ["HLSPlayback"],
     "HTMLBubbles": ["HTMLBubblePolicy", "HTMLBubbles"],
@@ -179,7 +179,6 @@
     "MediaDecodeXPC": ["MediaDecodeSession", "MediaDecodeValidation", "MediaDecodeXPC"],
     "MediaPlayerCore": ["MediaPlayerAudio", "MediaPlayerCore"],
     "MediaRecorder": ["AppTooltips", "MediaRecorder", "VideoMessageRules", "VoiceRecording"],
-    "ModelPreviewUI": ["ModelPreviewPolicy", "ModelPreviewScene", "ModelPreviewUI"],
     "NeuralActivityViews": ["NeuralActivityMotion", "NeuralActivityViews"],
     "NewsUI": ["NewsRules", "NewsUI"],
     "OnDeviceSpeech": ["OnDeviceSpeech", "SpeechNative", "SpeechRoutingCore", "TranslationLanguages"],
