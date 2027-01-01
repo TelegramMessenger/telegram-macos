@@ -74,10 +74,7 @@ fn answers_recorded_from_swift() {
             .map(|(name, content)| (String::from_utf8(unhex(name)).expect("name"), unhex(content)))
             .collect();
         let result = read(&data, fields[0], limits(fields[1].parse().expect("limit")), &Files(files));
-        let recorded_for =
-            if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 }
-            else if cfg!(target_os = "windows") { 5 }
-            else { 4 };
+        let recorded_for = if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { fields.len() - 1 } else { 5 };
         let answer = match result {
             Ok(mut payload) => {
                 if fields[recorded_for] == HALF_CLEAR {
