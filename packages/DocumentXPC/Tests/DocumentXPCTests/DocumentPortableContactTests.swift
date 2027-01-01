@@ -27,7 +27,7 @@ final class DocumentPortableContactTests: XCTestCase {
             XCTAssertEqual(portable.emails.map(\.value), apple.emailAddresses.map { $0.value as String }, card)
             XCTAssertEqual(portable.emails.map(\.label), apple.emailAddresses.map(\.label), card)
             XCTAssertEqual(portable.urls.map(\.value), apple.urlAddresses.map { $0.value as String }, card)
-            XCTAssertEqual(portable.postalAddresses.map(\.value), apple.postalAddresses.map { DocumentContactSource.postalText(street: $0.value.street, city: $0.value.city, country: $0.value.country) }, card)
+            XCTAssertEqual(portable.postalAddresses.map(\.value), apple.postalAddresses.map { [$0.value.street, $0.value.city, $0.value.state, $0.value.postalCode, $0.value.country].filter { !$0.isEmpty }.joined(separator: "\n") }, card)
             XCTAssertEqual(portable.birthday?.year, apple.birthday?.year, card)
             XCTAssertEqual(portable.birthday?.month, apple.birthday?.month, card)
             XCTAssertEqual(portable.birthday?.day, apple.birthday?.day, card)

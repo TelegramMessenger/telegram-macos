@@ -511,6 +511,16 @@ def contact_source(text):
     return text.replace(split_url, 'if trimmed.first == ";" { return "" }')
 
 
+def address_source(text):
+    street = '[trim(parts, 0), trim(parts, 2), trim(parts, 1)]'
+    last = 'return DocumentContactSource.postalText(street: street, city: trim(parts, 3), country: trim(parts, 6))'
+    added = 'case "ADR":\n'
+    if any(text.count(rule) != 1 for rule in (street, last, added)):
+        raise SystemExit("Expected the original Swift address rules in DocumentVCardParser.swift")
+    text = text.replace(street, '[0, 2, 1, 3, 4, 5, 6].map { trim(parts, $0) }').replace(last, 'return street')
+    return text.replace(added, added + 'guard !addressValue(decoded).isEmpty else { continue }\n')
+
+
 def profile_source(text):
     hidden = 'value.hasPrefix("x-apple:") ? "" : value'
     if text.count(hidden) != 1:
@@ -530,7 +540,7 @@ def build_swift(out, revision):
                 if re.search(r"(?m)^[ \t]*(?:[@\w()]+[ \t]+)*import[ \t]+(?:\w+[ \t]+)?C?TelegramRust\b", text):
                     raise SystemExit(f"{revision}:{name} uses TelegramRust. Choose a revision before the Rust switch.")
                 if name == "DocumentVCardParser.swift":
-                    text = profile_source(contact_source(text))
+                    text = profile_source(address_source(contact_source(text)))
                 (target / name).write_text(text, encoding="utf-8")
         (folder / "Sources/Reference").mkdir()
         (folder / "Sources/Reference/main.swift").write_text(reference, encoding="utf-8")

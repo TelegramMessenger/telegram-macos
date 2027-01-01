@@ -179,11 +179,12 @@ impl<'a> Reading<'a> {
                 }
             }
             "ADR" => {
-                let [box_number, extension, street, city, _, _, country] = split_up(decoded());
-                let lines = [box_number, street, extension].into_iter().filter(|line| !line.is_empty());
-                let address = [lines.collect::<Vec<_>>().join("\n").into(), city, country].join("\n");
-                let label = self.label(property, labels::of_a_place);
-                self.push(FieldKind::Address, property.rank(), label, address.into());
+                let [box_number, extension, street, city, region, postcode, country] = split_up(decoded());
+                let lines: Vec<_> = [box_number, street, extension, city, region, postcode, country]
+                    .into_iter()
+                    .filter(|line| !line.is_empty())
+                    .collect();
+                self.push_filled(FieldKind::Address, property, lines.join("\n").into(), labels::of_a_place);
             }
             "X-SOCIALPROFILE" | "SOCIALPROFILE" => {
                 let (service, value) = labels::profile(value(), property);

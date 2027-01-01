@@ -6,6 +6,7 @@ const LABELS: Labels = Labels { image_with_text: "{alt}", image: "{host}" };
 const PAGE: Page = Page { text: "", count: 1, size: [1.0; 2], rendered_size: [1.0; 2], image_size: [1.0; 2] };
 const PARAGRAPH: Component = Component { identity: 1, kind: 0, value: 0, hint: None, columns: &[] };
 const QUOTE: Component = Component { identity: 2, kind: 6, ..PARAGRAPH };
+const HOME: &str = "_$!<Home>!$_";
 
 fn field(kind: FieldKind, value: &str, identifier: &str) -> Field<'static> {
     Field { kind, label: None, value: value.to_owned().into(), identifier: identifier.to_owned().into() }
@@ -126,6 +127,35 @@ fn empty_url_prefixes_do_not_displace_later_addresses() {
     assert_eq!(last.identifier, "url-15");
     let extra = card_with(&format!("URL:https://example.net/first\r\n{lines}URL:https://example.net/last\r\n"));
     assert!(read_card(extra.as_bytes()).is_none());
+}
+
+#[test]
+fn an_address_of_a_card_has_all_its_parts() {
+    for (line, label, address) in [
+        ("ADR;TYPE=HOME:;;1 Main St;Springfield;IL;62701;USA", HOME, "1 Main St\nSpringfield\nIL\n62701\nUSA"),
+        (
+            "ADR;TYPE=HOME:;;ул. Ленина\\, 5;Казань;Татарстан;420000;Россия",
+            HOME,
+            "ул. Ленина, 5\nКазань\nТатарстан\n420000\nРоссия",
+        ),
+        ("ADR:Box 7;Flat 2;1 Main St;London;;SW1;UK", "", "Box 7\n1 Main St\nFlat 2\nLondon\nSW1\nUK"),
+        ("ADR:;;1 Main St;;;;UK", "", "1 Main St\nUK"),
+        ("ADR:;;;;Татарстан;420000;", "", "Татарстан\n420000"),
+    ] {
+        let card = card_with(&format!("{line}\r\n"));
+        let contact = read_card(card.as_bytes()).unwrap();
+        let addresses: Vec<_> = contact.of_kind(FieldKind::Address).collect();
+        assert_eq!(addresses.len(), 1, "{line}");
+        assert_eq!((addresses[0].label.as_deref(), &*addresses[0].value), (Some(label), address), "{line}");
+    }
+}
+
+#[test]
+fn an_address_without_any_part_is_left_out() {
+    let card = card_with("ADR;TYPE=HOME:;;;;;;\r\nADR:\r\nADR;TYPE=WORK:;; ;;;;\r\nADR:;;1 Main St;;;;\r\n");
+    let contact = read_card(card.as_bytes()).unwrap();
+    let addresses: Vec<_> = contact.of_kind(FieldKind::Address).map(|field| field.value.as_ref()).collect();
+    assert_eq!(addresses, ["1 Main St"]);
 }
 
 #[test]
