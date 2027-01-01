@@ -826,36 +826,46 @@ test "the assistants' tab stands last, once, and brings All Chats with it" {
     set(hasFolders: true, foldersData: ["ready": true, "assistants": false, "folders": [["id": 1000000002, "title": "Old"]]])
     expect(folders() == [])
     set(foldersData: ["ready": true, "assistants": true, "folders": []])
-    expect(map(folders(), "id") == [0, 1000000002])
+    expect(count(folders()) == 2 && folders()[0].id == 0 && folders()[1].id == 1000000002)
     expect(folderTabs()[1] == l10n("ShareAITargets.AIAgents"))
     set(foldersData: ["ready": true, "assistants": true, "folders": [["id": 0], ["id": 1000000002, "title": "Old"], ["id": 1, "title": "Work"]]])
-    expect(map(folders(), "id") == [0, 1, 1000000002])
+    expect(count(folders()) == 3 && folders()[0].id == 0 && folders()[1].id == 1 && folders()[2].id == 1000000002)
 }
 
 test "assistants are ordered by their last use, then by number, between Saved Messages and the found chats" {
     set(items: ["ready": true, "scope": "", "communityChildren": [:], "assistants": [
         ["id": "ai:2", "kind": "ai", "aiId": 2, "title": "Alpha Bot", "date": 100], ["id": "ai:1", "kind": "ai", "aiId": 1, "title": "Beta Helper", "date": 100], ["id": "ai:3", "kind": "ai", "aiId": 3, "title": "alpha recent", "date": 200]
     ], "rows": [["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true], ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false]]])
-    expect(map(listRows(), "id") == ["peer:1", "ai:3", "ai:1", "ai:2", "peer:2"])
+    expect(count(listRows()) == 5 && listRows()[0].id == "peer:1" && listRows()[1].id == "ai:3" && listRows()[2].id == "ai:1" && listRows()[3].id == "ai:2" && listRows()[4].id == "peer:2")
 }
 
 test "chosen categories stand above the chats between their two titles, and an empty title has no line" {
-    let chats = [["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false], ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true]]
-    let category = ["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Groups", "isSelf": false, "selectable": true]
-    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": chats, "additions": [category], "topSeparator": "Types", "bottomSeparator": "Chats"])
-    expect(map(listRows(), "id") == ["sep:top", "peer:9", "sep:bottom", "peer:2", "peer:1"])
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false], ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true]], "additions": [["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Groups", "isSelf": false, "selectable": true]], "topSeparator": "Types", "bottomSeparator": "Chats"])
+    expect(count(listRows()) == 5 && listRows()[0].id == "sep:top" && listRows()[1].id == "peer:9" && listRows()[2].id == "sep:bottom" && listRows()[3].id == "peer:2" && listRows()[4].id == "peer:1")
     expect(listRows()[0].title == "Types" && listRows()[2].title == "Chats" && listRows()[2].kind == "separator")
-    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": chats, "additions": [category], "topSeparator": "", "bottomSeparator": ""])
-    expect(map(listRows(), "id") == ["peer:9", "peer:2", "peer:1"])
+    set(items: [...state("items"), "topSeparator": "", "bottomSeparator": ""])
+    expect(count(listRows()) == 3 && listRows()[0].id == "peer:9" && listRows()[1].id == "peer:2" && listRows()[2].id == "peer:1")
 }
 
-test "a chat that only Premium may write to asks for Premium instead of being chosen" {
-    set(items: ["ready": true, "scope": "", "communityChildren": [:], "premiumRequired": ["5": true], "rows": [
+test "a chat that only Premium may write to can neither be picked nor sent to, and the offer opens" {
+    set(tokens: [], pickedIds: [:], multipleSelection: true, mutableSelection: true, submitting: false, items: ["ready": true, "scope": "", "communityChildren": [:], "premiumRequired": ["5": true], "rows": [
         ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada", "tokenTitle": "Ada", "isSelf": false, "selectable": true], ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "Ben", "tokenTitle": "Ben", "isSelf": false, "selectable": true]
     ]])
     handle("pick", args: ["peer:5"])
     expectCall("share.premiumRequired", count: 1)
-    expect(count(tokens) == 0)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 2)
+    set(multipleSelection: false)
+    handle("open", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 3)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 4)
+    expectCall("share.selectRecipient", count: 0)
+    expect(count(tokens) == 0 && !submitting && !multipleSelection)
+    handle("open", args: ["peer:6"])
+    expectCall("share.selectRecipient", count: 1)
+    set(submitting: false, multipleSelection: true)
     handle("pick", args: ["peer:6"])
-    expect(map(tokens, "id") == ["6"])
+    expect(count(tokens) == 1 && tokens[0].id == "6")
+    expectCall("share.premiumRequired", count: 4)
 }
