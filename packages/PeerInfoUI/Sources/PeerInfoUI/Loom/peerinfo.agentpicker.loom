@@ -15,6 +15,8 @@ meta structuralAnimation = 0
 import "./peer.info.agent-icon.loom"
 import agents
 import ui
+import time
+import "telegram:refusals"
 
 state agentIcons = [:]
 state mode = "model"
@@ -110,14 +112,27 @@ on pick(id) {
     }
 }
 
+state saveRun = 0
+
 on primary() {
     if canSave(picker) {
         let choice = picker.draft
         let before = picker.configuration
         picker = [...picker, "saving": true, "saveError": nil]
         button = pickerButton(picker)
+        saveRun = saveRun + 1
+        let run = saveRun
+        let limit = after(saveReplyTimeout / 1000) {
+            if saveRun == run && picker.active && picker.saving {
+                picker = [...picker, "saving": false]
+                button = pickerButton(picker)
+                ui.info(refusal("timeout"))
+            }
+        }
         try {
             let confirmed = await agents.configure(providerId, choice.kind, choice.id)
+            limit.cancel()
+            if saveRun != run { return }
             if picker.active {
                 if confirmed.providerId != providerId {
                     emit("invalidate")
@@ -128,6 +143,8 @@ on primary() {
                 }
             }
         } catch err {
+            limit.cancel()
+            if saveRun != run { return }
             if picker.active {
                 let replaced = picker.draft != choice && (err == "invalidModel" || err == "invalidEffort")
                 picker = [...picker, "saving": false, "saveError": replaced ? nil : err]

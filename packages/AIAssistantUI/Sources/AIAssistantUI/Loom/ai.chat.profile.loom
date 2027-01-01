@@ -5,6 +5,8 @@ meta keepsHeaderEdgeVisible = true
 requires account, id
 
 import ui
+import time
+import "telegram:refusals"
 import aiProfile
 import "./ai.conversation.profile.header.loom"
 import "./ai.shared.loom"
@@ -22,6 +24,7 @@ func otherProjects() = map(filter(chat.projects, p => p != chat.project), p => [
 func pickedAgentName() = first(filterEq(chat.agents, "id", picked)).name != "" ? first(filterEq(chat.agents, "id", picked)).name : l10n("AIConversation.ProfileController.Agent")
 state picked = 0
 state changing = []
+state attempts = [:]
 
 func confirmDeleteChat() {
     ui.confirm("deleteChat", l10n("AIConversation.ProfileController.DeleteChat"), l10n("AIConversation.ProfileController.DeleteChatConfirm", chat.title), l10n("AIConversation.ProfileController.Delete"))
@@ -38,9 +41,21 @@ on project(choice) {
 on addAgent(agent) {
     if !contains(changing, agent) {
         changing = changing + [agent]
-        try { await aiProfile.addAgent(id, agent) }
-        catch error { if error != "cancelled" { ui.info(error) } }
-        changing = filter(changing, a => a != agent)
+        attempts[agent] = (attempts[agent] ?? 0) + 1
+        let own = attempts[agent]
+        let limit = after(saveReplyTimeout / 1000) {
+            if attempts[agent] == own && contains(changing, agent) {
+                changing = filter(changing, a => a != agent)
+                ui.info(refusal("timeout"))
+            }
+        }
+        var failure = nil
+        try { await aiProfile.addAgent(id, agent) } catch error { failure = error }
+        limit.cancel()
+        if attempts[agent] == own && contains(changing, agent) {
+            changing = filter(changing, a => a != agent)
+            if failure != nil && failure != "cancelled" { ui.info(failure) }
+        }
     }
 }
 on agentMenu(choice) {
@@ -53,9 +68,21 @@ on removeAgent() {
     let agent = picked
     if canRemove(agent) {
         changing = changing + [agent]
-        try { await aiProfile.removeAgent(id, agent) }
-        catch error { if error != "cancelled" { ui.info(error) } }
-        changing = filter(changing, a => a != agent)
+        attempts[agent] = (attempts[agent] ?? 0) + 1
+        let own = attempts[agent]
+        let limit = after(saveReplyTimeout / 1000) {
+            if attempts[agent] == own && contains(changing, agent) {
+                changing = filter(changing, a => a != agent)
+                ui.info(refusal("timeout"))
+            }
+        }
+        var failure = nil
+        try { await aiProfile.removeAgent(id, agent) } catch error { failure = error }
+        limit.cancel()
+        if attempts[agent] == own && contains(changing, agent) {
+            changing = filter(changing, a => a != agent)
+            if failure != nil && failure != "cancelled" { ui.info(failure) }
+        }
     }
 }
 

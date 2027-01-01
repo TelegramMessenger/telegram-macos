@@ -152,3 +152,7 @@ scenario "installLater" {
 scenario "packNoAnswer" {
     library("stickers.installSet", ["value": "a", "delayMs": 45000])
 }
+
+scenario "removeNoAnswer" {
+    library("stickers.remove", ["value": nil, "delayMs": 45000])
+}

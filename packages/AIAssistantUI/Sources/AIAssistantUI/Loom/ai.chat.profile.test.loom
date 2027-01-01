@@ -70,3 +70,25 @@ test "an agent that left the chat while its menu was open is not removed" {
     handle("removeAgent")
     expectCall("aiProfile.removeAgent", count: 0)
 }
+
+test "an agent that gets no answer when added can be picked again after 30 seconds" {
+    scenario("silent")
+    handle("addAgent", args: [5])
+    advance(29999)
+    expect(contains(changing, 5))
+    advance(1)
+    expect(!contains(changing, 5))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("addAgent", args: [5])
+    expectCall("aiProfile.addAgent", count: 2)
+}
+
+test "an agent whose removal gets no answer can be removed again after 30 seconds" {
+    scenario("silent")
+    menu("agent.3")
+    handle("agentMenu", args: ["remove"])
+    handle("removeAgent")
+    advance(30000)
+    expect(!contains(changing, 3))
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+}
