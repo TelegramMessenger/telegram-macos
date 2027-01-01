@@ -42,7 +42,7 @@ final class StoryStreamSession {
             "me": .string(LoomPeerAvatars.name(call?.state?.myPeerId ?? arguments.context.peerId)),
             "top": .list((call?.messages?.topStars ?? []).map { .string($0.peerId.map(LoomPeerAvatars.name) ?? "") })
         ])
-        guard screen.view.dispatch("prepareStream", [input]), case let .record(plan)? = screen.view.value(of: "streamPlan"),
+        guard screen.platformView.dispatch("prepareStream", [input]), case let .record(plan)? = screen.platformView.value(of: "streamPlan"),
               let messages = plan["rows"]?.asList, let pins = plan["fixed"]?.asList else { return false }
 
         var next: [String: StoryStreamRow] = [:]
@@ -72,12 +72,12 @@ final class StoryStreamSession {
         }
         fixedRows = pinned
         images.replace(peers: (rows.values.map(\.message) + pinned.values.map(\.message)).compactMap(\.author))
-        let size = screen.view.frame.size
+        let size = screen.platformView.frame.size
         _ = screen.handle("commitStream", [.record([
             "w": .double(size.width), "h": .double(size.height), "hidden": .bool(hidden), "animated": .bool(animated),
             "rows": .list(values), "fixed": .list(fixed), "star": .string(StoryStreamImages.starName(.white))
         ])])
-        screen.view.updateNow()
+        screen.platformView.updateNow()
         return plan["scroll"]?.isTruthy == true
     }
 

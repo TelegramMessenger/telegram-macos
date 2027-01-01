@@ -113,7 +113,7 @@ final class StoryListView {
             guard let view else { return resolve() }
             let windowPoint = view.superview?.convert(point, to: nil) ?? point
             var hit = resolve()
-            if hit == nil || hit === view, let surfaceHit = pages().lazy.compactMap({ $0.stageSurface?.view.hitTest($0.container.convert(windowPoint, from: nil)) }).first {
+            if hit == nil || hit === view, let surfaceHit = pages().lazy.compactMap({ $0.stageSurface?.platformView.hitTest($0.container.convert(windowPoint, from: nil)) }).first {
                 hit = surfaceHit
             }
             guard let found = hit, found !== view, pages().contains(where: { found.isDescendant(of: $0.container) }), passes(windowPoint) else { return hit }
@@ -129,15 +129,15 @@ final class StoryListView {
 
     private var surfaceFrame: CGRect { CGRect(origin: CGPoint(x: 0, y: -containerBox.minY), size: size) }
 
-    func overlaySurface() -> LoomView? {
-        if let view = stageSurface?.view { return view }
+    func overlaySurface() -> (any LoomPageView)? {
+        if let view = stageSurface?.platformView { return view }
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
               let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.style.image] }) else { return nil }
-        screen.view.passesThroughUnpainted = true
-        screen.view.layer?.masksToBounds = false
-        container.addSubview(screen.view)
+        screen.platformView.passesThroughUnpainted = true
+        screen.platformView.layer?.masksToBounds = false
+        container.addSubview(screen.platformView)
         stageSurface = screen
-        return screen.view
+        return screen.platformView
     }
 
     private var reactionOverlays: [String: LoomHostedControl] = [:]
@@ -149,7 +149,7 @@ final class StoryListView {
         let key = "reaction:\(reactionSerial)", overlay = LoomHostView()
         overlay.isEventLess = true
         reactionOverlays[key] = LoomHostedControl(overlay, opacity: true)
-        surface.handle("showReaction", [.string(key), .double(size.width), .double(size.height)])
+        stageSurface?.handle("showReaction", [.string(key), .double(size.width), .double(size.height)])
         surface.updateNow()
         return (overlay, { [weak self] in
             self?.stageSurface?.handle("hideReaction", [.string(key)])
@@ -237,7 +237,7 @@ final class StoryListView {
         guard chrome == nil, let view = StoryChromeView(context: context) else { return }
         view.onEvent = { [weak self] in self?.handleChromeEvent($0, $1) }
         view.magnifyTarget = current?.magnify
-        view.yieldsSurface = { [weak self] point in self?.streamMessages?.screen.view.hitTest(point) != nil }
+        view.yieldsSurface = { [weak self] point in self?.streamMessages?.screen.platformView.hitTest(point) != nil }
         view.view.onWindowChange = { [weak self] change in
             guard let self, case .attachment(.some) = change, self.morph == nil else { return }
             self.updateLayout()
@@ -371,7 +371,7 @@ final class StoryListView {
         let presentation = arguments?.interaction.presentation
         if let placement = stagePlacement(input: inputView?.kind, wide: presentation?.wideInput == true, recording: presentation?.inputRecording != nil) {
             containerBox = placement.container
-            stageSurface?.view.frame = surfaceFrame
+            stageSurface?.platformView.frame = surfaceFrame
             inputView?.stage = (containerBox.minX, size.width)
             if let inputView, inputView.window != nil, placement.input.height > 0 {
                 inputView.frame = placement.input.offsetBy(dx: containerBox.minX, dy: 0)
@@ -515,7 +515,7 @@ final class StoryListView {
            let inputView = StoryInputBar(kind: kind, frame: NSMakeRect(0, 0, aspectSize().width, 50)) {
             self.inputView = inputView
             inputView.onAttached = { [weak self] in self?.updateLayout() }
-            if let surface = stageSurface?.view { container.addSubview(inputView.view, positioned: .below, relativeTo: surface) } else { container.addSubview(inputView.view) }
+            if let surface = stageSurface?.platformView { container.addSubview(inputView.view, positioned: .below, relativeTo: surface) } else { container.addSubview(inputView.view) }
             inputView.installInputStateUpdate({ [weak self] state in
                 if state == .focus { self?.arguments?.inputFocus() } else { self?.arguments?.inputUnfocus() }
                 self?.updateLayout(animated: true)
@@ -605,8 +605,8 @@ final class StoryListView {
             let frame = NSMakeRect(0, height, interactiveMedias.bounds.width, height)
             guard let messages = StoryStreamMessages(frame: frame, arguments: arguments) else { return }
             streamMessages = messages
-            if let chrome { interactiveMedias.addSubview(messages.screen.view, positioned: .below, relativeTo: chrome.view) } else { interactiveMedias.addSubview(messages.screen.view) }
-            morph?.syncChrome([messages.screen.view])
+            if let chrome { interactiveMedias.addSubview(messages.screen.platformView, positioned: .below, relativeTo: chrome.view) } else { interactiveMedias.addSubview(messages.screen.platformView) }
+            morph?.syncChrome([messages.screen.platformView])
         }
         streamMessages?.update(state: state, hidden: presentation.lastHideMessageId != nil, arguments: arguments, animated: animated)
     }
@@ -626,7 +626,7 @@ final class StoryListView {
     private func playChromeArea(_ index: Int, rect: CGRect) {
         guard let arguments, let chrome, let reaction = chrome.areaReaction(index) else { return }
         arguments.actions?.like(reaction, arguments.interaction.presentation)
-        playStoryReaction(reaction, context: arguments.context, in: interactiveMedias, below: streamMessages?.screen.view ?? chrome.view, rect: rect) { [weak self] in self?.morph?.syncChrome(layers: [$0]) }
+        playStoryReaction(reaction, context: arguments.context, in: interactiveMedias, below: streamMessages?.screen.platformView ?? chrome.view, rect: rect) { [weak self] in self?.morph?.syncChrome(layers: [$0]) }
     }
 
     private func openChromeRepost() {
@@ -719,7 +719,7 @@ final class StoryListView {
     }
 }
 
-private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: LoomHostView, below anchor: LoomView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
+private func playStoryReaction(_ reaction: MessageReaction.Reaction, context: any AccountContextProtocol, in container: LoomHostView, below anchor: LoomPlatformView, rect areaRect: CGRect, joined: @escaping (LoomHostLayer) -> Void) {
     let size = NSMakeSize(areaRect.width * 3.0, areaRect.height * 3.0)
     var effectFileId: Int64?
     var effectFile: TelegramMediaFile?

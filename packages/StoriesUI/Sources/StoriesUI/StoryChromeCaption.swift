@@ -52,7 +52,7 @@ final class StoryCaptionLinkHover {
         request.set(nil)
     }
 
-    func move(target: String?, view: LoomView, interactions: TextViewInteractions, value: @escaping (String) -> Any?) {
+    func move(target: String?, view: any LoomPageView, interactions: TextViewInteractions, value: @escaping (String) -> Any?) {
         guard target != self.target else { return }
         stop()
         self.target = target
@@ -160,8 +160,6 @@ extension StoryChromeView {
         ]
         state.interactions = LinkHooks.globalLinkExecutor()
         captionArguments = arguments
-        view.nativeParagraphText = content.shaped
-        applyCaptionContentFilter()
         layoutCaption()
     }
 
@@ -171,7 +169,6 @@ extension StoryChromeView {
         state.value = nil
         state.fields = nil
         state.emojis = []
-        view.nativeParagraphText = nil
         captionHover.move(target: nil, view: view, interactions: state.interactions, value: { _ in nil })
         layoutCaption()
     }
@@ -199,12 +196,6 @@ extension StoryChromeView {
         handle("setCaption", [.record(fields), .double(bounds.width)])
     }
 
-    private func applyCaptionContentFilter() {
-        let view = self.view, filter = presentation.hostTextContentFilter
-        guard view.theme.hostTextContentFilter?.id != filter?.id else { return }
-        view.performPresentationUpdate { view.theme.hostTextContentFilter = filter }
-    }
-
     func handleCaptionEvent(_ name: String, _ arguments: [Value]) -> Bool {
         let state = captionState
         switch name {
@@ -228,7 +219,7 @@ extension StoryChromeView {
             return
         }
         if let event, event.kind == .mouseUp, let window = view.window,
-           let hit = view.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
+           let hit = (view as? LoomView)?.nativeParagraphLink(at: view.convert(event.locationInWindow, from: nil)), hit.target == target,
            hit.frame.width >= 1, hit.frame.height >= 1, let image = LoomModalMorph.controlImage(view, rect: hit.frame) {
             LoomModalMorphContext.register(image: image, screenRect: window.convertToScreen(view.convert(hit.frame, to: nil)))
         }
@@ -237,7 +228,7 @@ extension StoryChromeView {
 
     func copyCaption(_ text: String) -> Bool {
         let value = captionState.value
-        Self.copy(text, of: value, range: view.selectedTextRange.flatMap { value?.substring($0) == text ? $0 : nil })
+        Self.copy(text, of: value, range: view.selectedPageText.flatMap { value?.substring($0.range) == text ? $0.range : nil })
         return true
     }
 
@@ -252,6 +243,7 @@ extension StoryChromeView {
         let resolved = target.flatMap { interactions.resolveLink($0) }
         let title = target.map { interactions.localizeLinkCopy(interactions.makeLinkType(($0, request.linkText ?? ""))) }
         let translation = resolved == nil ? (view.window as? HandlerWindow).flatMap { interactions.translate?(request.text, $0) } : nil
+        guard view.value(of: "protected") != .bool(true) || resolved != nil else { return }
         let value = captionState.value
         let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
             if let resolved { Platform.current.pasteboard.copy(resolved) } else if let range = request.selectionRange { Self.copy(request.text, of: value, range: range) }
