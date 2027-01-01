@@ -896,6 +896,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         slots.updateCenter = { center.set("navigation", $0) }
         return slots
     }
+    static let formattedPages: Set<String> = ["poll.new", "poll.newtodo"]
     static let pagesOnLoomView: Set<String> = [
         "alerts.lockdown_confirm", "audio.playerbar", "call.peer", "calls.navigationbar",
         "channel.eventlog", "chat.dice.stake", "chat.media.preview",
@@ -907,7 +908,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "stars.auctionbid", "stars.gift.craft", "stars.gift.nft",
         "stars.gift_model_builder", "stars.marketplace", "stars.peer_gifts", "stars.reaction", "stars.select_gifts",
         "stories.viewer.chrome", "stories.viewers",
-        "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "poll.new", "poll.newtodo", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer",
+        "wallet.home", "wallet.send", "webapp.browser", "webapp.webpage", "calls.groupcall", "peer.info.page", "stars.marketplace.picker", "stars.onchain_offer",
         "chat.history.unsupported-warning", "chat.history.content-fallback", "chat.history.list.drawn", "chat.input.dictation.enhance",
         "chat.article.preview", "chat.article.slides", "chat.reactions.bar", "chat.html.bubble", "chat.html.passive-preview", "model.preview.bubble", "hosted.row",
         "hiddenchats.revealcover", "media.preview_effect", "peerinfo.backdrop", "gallery.recognition",
@@ -1390,7 +1391,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
 }
 extension LoomScreenSource {
     func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
-        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: !document.uses(.rich) && !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
+        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: (!document.uses(.rich) || LoomScreenController.formattedPages.contains(id ?? "")) && !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
         guard page.platformView != nil, page.view != nil || page.page != nil else { return nil }
         page.view?.hostedViewsFollowScroll = true
         return page
