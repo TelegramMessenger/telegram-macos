@@ -33,3 +33,20 @@ fn percentage_scales_keep_the_icon_in_view() {
         assert!(transformed(&style) == expected, "{scale}");
     }
 }
+
+#[test]
+fn lengths_with_units_move_an_icon() {
+    let expected = painted("x='28' y='24' width='18' height='6'");
+    for offset in
+        ["translate(16px,12px)", "translate(12pt,.125in)", "translateX(1pc) translateY(9pt)", "translate(1em,.75em)"]
+    {
+        let style = format!("transform:{offset} scale(1.5,1)");
+        assert!(transformed(&style) == expected, "{offset}");
+    }
+    let expected = painted("x='24' y='20' width='12' height='6'");
+    for style in
+        ["transform:translate(25%,12.5%)", "transform:translateX(25%) translateY(12.5%)", "translate:25% 12.5%"]
+    {
+        assert!(transformed(style) == expected, "{style}");
+    }
+}

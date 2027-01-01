@@ -133,11 +133,13 @@ impl Look {
             let place = declaration.value();
             if let Name::CssTranslate | Name::CssRotate | Name::CssScale = declaration.name {
                 let step = declaration.name as usize - Name::CssTranslate as usize;
-                replace(&mut moves[step], one_move(declaration.name, tree.text(place), self.font_size).map(Some));
+                replace(&mut moves[step], one_move(declaration.name, tree.text(place), self.font_size, view).map(Some));
             } else if declaration.name == Name::TextDecoration {
                 replace(&mut decoration, lines(tree.text(place)).map(Some));
             } else if declaration.name == Name::TransformOrigin {
                 replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view));
+            } else if declaration.name == Name::Transform {
+                self.own.matrix = Some(Matrix::parse(tree.text(place), self.font_size, view));
             } else {
                 self.take(tree, declaration.name, tree.text(place), place, diagonal);
             }
@@ -213,7 +215,6 @@ impl Look {
                 self.is_smooth = !(is(b"pixelated") || is(b"crisp-edges") || is(b"optimizespeed"));
             }
             Name::MaskType => own.is_alpha_mask = is(b"alpha"),
-            Name::Transform => own.matrix = Some(Matrix::parse(value)),
             Name::VectorEffect => own.keeps_stroke_width = is(b"non-scaling-stroke"),
             Name::StopColor => replace(&mut own.stop_color, paint()),
             Name::StopOpacity => replace(&mut own.stop_opacity, fraction(value)),
@@ -226,7 +227,7 @@ impl Look {
     }
 }
 
-fn one_move(name: Name, value: &[u8], font_size: f32) -> Option<Matrix> {
+fn one_move(name: Name, value: &[u8], font_size: f32, view: [f32; 2]) -> Option<Matrix> {
     let mut parts = words(prefix(value, LONGEST_ORIGIN));
     let (first, second, more) = (parts.next()?, parts.next(), parts.next());
     if first.eq_ignore_ascii_case(b"none") {
@@ -234,8 +235,8 @@ fn one_move(name: Name, value: &[u8], font_size: f32) -> Option<Matrix> {
     }
     match name {
         Name::CssTranslate if more.is_none() => {
-            let side = |word: &[u8]| length(word, font_size, 0.0).filter(|_| !word.ends_with(b"%"));
-            Some(Matrix::moved(side(first)?, second.map_or(Some(0.0), side)?))
+            let y = second.map_or(Some(0.0), |word| length(word, font_size, view[1]))?;
+            Some(Matrix::moved(length(first, font_size, view[0])?, y))
         }
         Name::CssRotate if second.is_none() => {
             let units: [(&[u8], f32); 4] = [(b"grad", 0.9), (b"turn", 360.0), (b"rad", 180.0 / PI), (b"deg", 1.0)];
