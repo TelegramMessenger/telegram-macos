@@ -63,6 +63,10 @@ Swift kept the place of a degree without the place of its root. So in `y=\sqrt[3
 
 Swift left out a pasted character outside ASCII, so `x−1` was drawn as `x1` and `a×b` as `ab`. The crate draws a character that a command names (`×`, `≤`, `→`, `∑`), the minus sign `−`, superscript and subscript digits and `¼½¾`. A pasted `·` is read as `\cdot` and `∂` as `\partial`. `compare.py` makes the same change in the old Swift. This changes 89 of the 42,531 entries in `tests/layout.hashes` and 79 of the 30,689 entries in `tests/reading.hashes`.
 
+## Other pasted characters
+
+Swift left out a character outside ASCII that no rule names, so `x⁻¹` was drawn as `x¹`, `x ∈ ℝ` lost its `ℝ` and Chinese words disappeared. The crate draws every single visible character as an ordinary one, and `compare.py` makes the same change in the old Swift. Spaces and invisible marks stay out. This changes 3,223 of the 42,595 entries in `tests/layout.hashes` and 3,145 of the 30,753 entries in `tests/reading.hashes`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

@@ -50,6 +50,16 @@ extension MTMathAtomFactory {
             return supportedLatexSymbols.keys.sorted().lazy.compactMap { atom(forLatexSymbol: $0) }.first { $0.nucleus == text }
         }
     }
+
+    static func atom(forVisible character: Character) -> MTMathAtom? {
+        guard character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first, scalar.value > 127,
+              !character.isWhitespace, scalar.properties.generalCategory != .control else { return nil }
+        switch scalar.value {
+        case 0xAD, 0x61C, 0x180E, 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x206F, 0xFE00...0xFE0F, 0xFEFF,
+             0xFFF9...0xFFFD, 0xE0000...0xE0FFF: return nil
+        default: return MTMathAtom(type: .ordinary, value: String(character))
+        }
+    }
 }
 """
 
@@ -640,7 +650,8 @@ def build_swift(out, revision):
         if path.endswith("/MTMathListBuilder.swift"):
             text = replaced(text, "isTextMark ? nil : MTMathAtomFactory.atom(forCharacter: char)",
                             "isTextMark ? nil : (spacesAllowed ? nil : MTMathAtomFactory.atom(forPasted: char))"
-                            " ?? MTMathAtomFactory.atom(forCharacter: char)")
+                            " ?? MTMathAtomFactory.atom(forCharacter: char)"
+                            " ?? (isTextMark || spacesAllowed ? nil : MTMathAtomFactory.atom(forVisible: char))")
             text = replaced(text, 'case "displaylines", "gather", "gather*", "equation", "equation*":',
                             'case "displaylines", "gather", "gather*", "gathered", "equation", "equation*":\n'
                             '            if env == "gathered" { table.cellStyle = .display }')
