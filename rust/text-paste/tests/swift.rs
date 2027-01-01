@@ -114,3 +114,15 @@ fn a_hash_in_a_file_name_keeps_the_encoded_link() {
     let fragment = Run { text: "example.org/Plan#1", link: Some("https://example.org/Pl%61n#1"), ..Run::default() };
     assert!(paste(&[fragment]).styles.is_empty());
 }
+
+#[test]
+fn strikethrough_stays_on_a_link_and_underline_does_not() {
+    let url = "https://example.org/old";
+    let pasted =
+        paste(&[Run { text: "old price", strikethrough: true, underline: true, link: Some(url), ..Run::default() }]);
+    assert_eq!(pasted.styles, [(0..9, Style::Strikethrough), (0..9, Style::Url(url))]);
+    let url = "https://example.org/";
+    let pasted =
+        paste(&[Run { text: "example.org", strikethrough: true, underline: true, link: Some(url), ..Run::default() }]);
+    assert_eq!(pasted.styles, [(0..11, Style::Strikethrough)]);
+}

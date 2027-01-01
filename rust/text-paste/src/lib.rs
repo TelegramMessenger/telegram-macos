@@ -86,13 +86,10 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
                 styles.push((range.clone(), Style::Italic));
             }
         }
-        if run.link.is_some() {
-            continue;
-        }
         if run.strikethrough {
             styles.push((range.clone(), Style::Strikethrough));
         }
-        if run.underline {
+        if run.underline && run.link.is_none() {
             styles.push((range, Style::Underline));
         }
     }
