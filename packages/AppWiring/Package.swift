@@ -11,7 +11,6 @@ let portableOnly = true
 
 let deps: [(String, String)] = [
     ("PeerInfoUI", "../PeerInfoUI"),
-    ("AvatarEditorUI", "../AvatarEditorUI"),
     ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("AuthUI", "../AuthUI"), ("BusinessUI", "../BusinessUI"), ("ChannelSettingsUI", "../ChannelSettingsUI"), ("ChatCore", "../ChatCore"),
     ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatInputPanel", "../ChatInputPanel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("ChatUI", "../ChatUI"),
     ("DataUsageUI", "../DataUsageUI"), ("FeatureScreensUI", "../FeatureScreensUI"), ("GalleryUI", "../GalleryUI"), ("HostedRows", "../HostedRows"), ("HTMLBubbles", "../HTMLBubbles"), ("ImageCanvasUI", "../ImageCanvasUI"), ("InputTextView", "../InputTextView"), ("InstantPageRendering", "../InstantPageRendering"),
@@ -24,7 +23,7 @@ let deps: [(String, String)] = [
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"),
 ]
 
-let testDependencies: [Target.Dependency] = ["AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "DataUsageUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "InstantPageUI", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaRecorder", "OnDeviceSpeech", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PollResultsUI", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["AppAnalytics", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "DataUsageUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "InstantPageUI", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaRecorder", "OnDeviceSpeech", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PollResultsUI", "PreviewSenderUI", "QrStudioUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",

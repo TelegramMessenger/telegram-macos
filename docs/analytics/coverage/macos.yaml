@@ -26,9 +26,9 @@ items:
   "class:AuthUI/Auth_TokenController": auth.qr
   "class:AuthUI/Auth_WordController": auth.word
   "class:AuthUI/TermsModalController": app.terms_of_service
-  "class:AvatarEditorUI/AvatarConstructorController": media_editor.avatar_constructor
-  "class:AvatarEditorUI/EditImageModalController": media_editor.image
-  "class:AvatarEditorUI/VideoAvatarModalController": media_editor.video_avatar
+  "class:ImageCanvasUI/AvatarConstructorController": media_editor.avatar_constructor
+  "class:ImageCanvasUI/EditImageModalController": media_editor.image
+  "class:ImageCanvasUI/VideoAvatarModalController": media_editor.video_avatar
   "class:FeatureScreensUI/CalendarController": {screens: [app.calendar], note: "not counted when hosted by chat.birthday_suggestion (ChatUI/Wrap)"}
   "class:FeatureScreensUI/CalendarMonthController": {ignore: embedded, note: "month page of app.calendar"}
   "class:FeatureScreensUI/CalendarNavigation": {ignore: container}

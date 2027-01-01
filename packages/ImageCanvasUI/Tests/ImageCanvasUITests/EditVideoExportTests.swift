@@ -39,6 +39,87 @@ final class EditVideoExportTests: XCTestCase {
         wait(for: [written], timeout: 20)
     }
 
+    private func writeNoise(seconds: Int, side: Int) throws -> URL {
+        let url = temporaryFolder().appendingPathComponent("noise.mov")
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 8_000_000]
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting())
+        writer.startSession(atSourceTime: .zero)
+        let noise = try XCTUnwrap(CIFilter(name: "CIRandomGenerator")?.outputImage), context = CIContext()
+        for index in 0 ..< seconds * 30 {
+            var pixels: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &pixels)
+            let buffer = try XCTUnwrap(pixels)
+            context.render(noise.transformed(by: CGAffineTransform(translationX: CGFloat(index * 613), y: CGFloat(index * 271))), to: buffer)
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.001) }
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: 30)))
+        }
+        input.markAsFinished()
+        let written = expectation(description: "written")
+        writer.finishWriting { written.fulfill() }
+        wait(for: [written], timeout: 60)
+        return url
+    }
+
+    private func bytes(_ url: URL) throws -> Int {
+        try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+    }
+
+    func testAFilmThatWouldBeLargerIsWrittenWithinTheLimit() throws {
+        let source = try writeNoise(seconds: 20, side: 256), limit: Int64 = 2 * 1024 * 1024
+        var spec = EditVideoRenderSpec(url: source, trimStart: 0, trimEnd: 20, isMuted: true, quality: .high)
+        XCTAssertGreaterThan(try bytes(try exportedAsset(spec, "without the limit").url), Int(limit))
+        spec.maximumBytes = limit
+        let asset = try exportedAsset(spec, "within the limit")
+        XCTAssertLessThanOrEqual(try bytes(asset.url), Int(limit))
+        XCTAssertEqual(asset.duration.seconds, 20, accuracy: 0.05)
+        XCTAssertTrue(asset.tracks(withMediaType: .audio).isEmpty)
+        XCTAssertEqual(try XCTUnwrap(asset.tracks(withMediaType: .video).first).nominalFrameRate, 30, accuracy: 0.5)
+    }
+
+    func testAFilmThatNeverFitsIsGivenUpAfterThreeTriesAndLeavesNoFile() throws {
+        var spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: true)
+        spec.maximumBytes = 100
+        let url = temporaryFolder().appendingPathComponent("movie.mp4"), done = expectation(description: "given up")
+        let tries = Atomic<(count: Int, last: Float)>(value: (0, 1))
+        let export = EditVideoExport.export(spec, to: url, progress: { value in
+            _ = tries.modify { ($0.count + (value < $0.last ? 1 : 0), value) }
+        }).start(next: { saved in
+            XCTAssertFalse(saved)
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 60)
+        export.dispose()
+        XCTAssertEqual(tries.with { $0.count }, 3)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testAFileThatGrowsCannotBeKeptWithinALimit() throws {
+        var spec = EditVideoRenderSpec(url: fixtures.appendingPathComponent("h264.mp4"), trimStart: 0.5, trimEnd: 2.5, isMuted: true)
+        spec.maximumBytes = 2 * 1024 * 1024
+        let url = temporaryFolder().appendingPathComponent("movie.mp4"), done = expectation(description: "refused")
+        let export = EditVideoExport.export(spec, to: url, growth: { _, _, _ in XCTFail("a refused export wrote a file") }).start(next: { saved in
+            XCTAssertFalse(saved)
+            done.fulfill()
+        })
+        wait(for: [done], timeout: 10)
+        export.dispose()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testATrimKeepsItsMilliseconds() throws {
+        let spec = EditVideoRenderSpec(url: try writeNoise(seconds: 2, side: 64), trimStart: 0.069, trimEnd: 0.955, isMuted: true)
+        let player = try XCTUnwrap(Platform.current.makeMediaPlayer())
+        player.load(.composition(try XCTUnwrap(EditVideoExport.trimmedComposition(spec))))
+        let asset = try XCTUnwrap((player.underlyingPlayer as? AVPlayer)?.currentItem?.asset)
+        XCTAssertEqual(asset.duration.seconds, 0.886, accuracy: 0.0001)
+    }
+
     func testMovingTheStartRebuildsTheEnhancePreview() throws {
         let movie = temporaryFolder().appendingPathComponent("movie.mov")
         try writePicture(to: movie)

@@ -106,7 +106,7 @@ final class SendWindowWiringTests: WiringTestCase {
         var frame: PlatformImage?
         func previewImage(path _: String, pathExtension _: String, maximumSize _: CGSize, seconds _: Double, openByteSource _: (() -> PlatformVideoByteSource?)?) -> PlatformImage? { nil }
         func makeFrameReader(path _: String, pathExtension _: String, targetFps _: Int, openByteSource _: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { self }
-        func makeFrameWriter(url: URL, size _: CGSize, fps _: Int) -> PlatformVideoFrameWriter? { FileManager.default.createFile(atPath: url.path, contents: Data([1])) ? self : nil }
+        func makeFrameWriter(url: URL, size _: CGSize, fps _: Int, bitRate _: Int?, keyFrameInterval _: Int?) -> PlatformVideoFrameWriter? { FileManager.default.createFile(atPath: url.path, contents: Data([1])) ? self : nil }
         func image(fromSampleBuffer _: AnyObject) -> PlatformImage? { nil }
         func image(at _: Int) -> PlatformImage? { frame }
         func append(_ image: PlatformImage, atFrame _: Int) -> Bool {

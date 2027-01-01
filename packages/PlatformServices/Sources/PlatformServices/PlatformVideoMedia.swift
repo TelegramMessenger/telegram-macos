@@ -54,13 +54,17 @@ public protocol PlatformVideoFrameWriter: AnyObject {
 public protocol PlatformVideoMedia: AnyObject {
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage?
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader?
-    func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter?
+    func makeFrameWriter(url: URL, size: CGSize, fps: Int, bitRate: Int?, keyFrameInterval: Int?) -> PlatformVideoFrameWriter?
     func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage?
 }
 
 public extension PlatformVideoMedia {
     func previewImage(path: String, pathExtension: String, maximumSize: CGSize, openByteSource: (() -> PlatformVideoByteSource?)? = nil) -> PlatformImage? {
         previewImage(path: path, pathExtension: pathExtension, maximumSize: maximumSize, seconds: 0, openByteSource: openByteSource)
+    }
+
+    func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
+        makeFrameWriter(url: url, size: size, fps: fps, bitRate: nil, keyFrameInterval: nil)
     }
 
     func makeFrameReader(path: String, pathExtension: String, targetFps: Int) -> PlatformVideoFrameReader? {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarVideoFrameSequenceTests: XCTestCase {
     func testRejectsInvalidRanges() {

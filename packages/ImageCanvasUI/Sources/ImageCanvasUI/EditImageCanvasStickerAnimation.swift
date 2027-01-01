@@ -255,9 +255,20 @@ final class EditImageCanvasStickerAnimator {
     deinit { timer?.invalidate() }
 }
 
-func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled: () -> Bool, prepare: (Range<Int>) -> [Frame], render: (Frame) -> LoomPixelImage?) -> URL? {
+func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, fps: Int = editImageCanvasAnimationFps, bitRate: Int? = nil, keyFrameInterval: Int? = nil, maximumBytes: Int64? = nil, isCancelled: () -> Bool, prepare: (Range<Int>) -> [Frame], render: (Frame) -> LoomPixelImage?) -> URL? {
+    var rate = bitRate.map { editImageCanvasBitRate($0, fitting: maximumBytes, seconds: Double(frameCount) / Double(max(1, fps))) }
+    for _ in 0 ..< 3 {
+        guard let url = editImageCanvasWriteFrames(size: size, frameCount: frameCount, fps: fps, bitRate: rate, keyFrameInterval: keyFrameInterval, isCancelled: isCancelled, prepare: prepare, render: render) else { return nil }
+        guard let current = rate, let lower = editImageCanvasLowerBitRate(current, of: url, fitting: maximumBytes) else { return url }
+        try? FileManager.default.removeItem(at: url)
+        rate = lower
+    }
+    return nil
+}
+
+private func editImageCanvasWriteFrames<Frame>(size: CGSize, frameCount: Int, fps: Int, bitRate: Int?, keyFrameInterval: Int?, isCancelled: () -> Bool, prepare: (Range<Int>) -> [Frame], render: (Frame) -> LoomPixelImage?) -> URL? {
     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "edited_\(UUID().uuidString).mp4")
-    guard frameCount > 0, let writer = Platform.current.videoMedia?.makeFrameWriter(url: url, size: size, fps: editImageCanvasAnimationFps) else { return nil }
+    guard frameCount > 0, let writer = Platform.current.videoMedia?.makeFrameWriter(url: url, size: size, fps: fps, bitRate: bitRate, keyFrameInterval: keyFrameInterval) else { return nil }
 
     let fail: () -> URL? = {
         writer.cancel()
@@ -266,13 +277,14 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
     }
 
     let batchSize = max(1, min(8, ProcessInfo.processInfo.activeProcessorCount))
-    for batchStart in stride(from: 0, to: frameCount, by: batchSize) {
+    var written = 0
+    while written < frameCount {
         if isCancelled() { return fail() }
-        let range = batchStart ..< min(frameCount, batchStart + batchSize)
+        let range = written ..< min(frameCount, written + batchSize)
         let frames = prepare(range)
-        var images: [LoomPixelImage?] = Array(repeating: nil, count: range.count)
+        var images: [LoomPixelImage?] = Array(repeating: nil, count: frames.count)
         let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: range.count) { offset in
+        DispatchQueue.concurrentPerform(iterations: frames.count) { offset in
             let image = autoreleasepool {
                 render(frames[offset])
             }
@@ -280,15 +292,18 @@ func editImageCanvasWriteVideo<Frame>(size: CGSize, frameCount: Int, isCancelled
             images[offset] = image
             lock.unlock()
         }
-        for (offset, index) in range.enumerated() {
+        for (offset, index) in range.prefix(frames.count).enumerated() {
             let appended: Bool = autoreleasepool {
                 guard let image = images[offset], let platformImage = Platform.current.image(image) else { return false }
                 return writer.append(platformImage, atFrame: index)
             }
             if !appended { return fail() }
         }
+        written += frames.count
+        if frames.count < range.count { break }
     }
-    guard writer.finish(frameCount: frameCount) else {
+    guard written > 0, writer.finish(frameCount: written) else {
+        writer.cancel()
         try? FileManager.default.removeItem(at: url)
         return nil
     }

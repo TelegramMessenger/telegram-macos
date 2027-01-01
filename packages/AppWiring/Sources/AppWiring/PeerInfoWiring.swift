@@ -1,5 +1,4 @@
 import AppAnalytics
-import AvatarEditorUI
 import CallsUI
 import ChatHistoryModel
 import ChatListUI

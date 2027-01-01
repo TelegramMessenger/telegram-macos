@@ -16,8 +16,6 @@
  "packages/AIAssistantUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/AppAnalytics:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/AppAnalytics:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/AvatarEditorUI:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
- "packages/AvatarEditorUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatCore:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatExportUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatInputPanel:sources": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions; Owner 2026-12-25: the total may rise for contributors' portable code until the app runs on Linux and Windows",

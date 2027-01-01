@@ -1,7 +1,7 @@
-import AvatarEditorUI
 import ChatUI
 import FeatureNavigation
 import FeatureScreensUI
+import ImageCanvasUI
 import PeerInfoUI
 import SettingsUI
 import TelegramContext

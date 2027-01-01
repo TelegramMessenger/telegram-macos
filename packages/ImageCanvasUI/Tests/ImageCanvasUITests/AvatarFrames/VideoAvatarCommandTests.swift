@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 private enum Argument: VideoAvatarArgument, ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral, ExpressibleByBooleanLiteral, ExpressibleByNilLiteral {
     case number(Double)

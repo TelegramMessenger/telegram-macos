@@ -19,14 +19,14 @@ public final class SteppedVideoFrameWriter: PlatformVideoFrameWriter {
     private var lastIndex = -1
     private var isOpen = true
 
-    public convenience init?(url: URL, size: CGSize, fps: Int, open: (_ width: Int, _ height: Int, _ bitRate: Int) -> PlatformVideoFrameFile?) {
-        self.init(url: url, size: size, fps: fps, pause: { Thread.sleep(forTimeInterval: 0.005) }, open: open)
+    public convenience init?(url: URL, size: CGSize, fps: Int, bitRate: Int? = nil, open: (_ width: Int, _ height: Int, _ bitRate: Int) -> PlatformVideoFrameFile?) {
+        self.init(url: url, size: size, fps: fps, bitRate: bitRate, pause: { Thread.sleep(forTimeInterval: 0.005) }, open: open)
     }
 
-    public convenience init?(url: URL, size: CGSize, fps: Int, openMovie: PlatformMovieOpener) {
-        self.init(url: url, size: size, fps: fps) { width, height, bitRate in
+    public convenience init?(url: URL, size: CGSize, fps: Int, bitRate: Int? = nil, keyFrameInterval: Int? = nil, openMovie: PlatformMovieOpener) {
+        self.init(url: url, size: size, fps: fps, bitRate: bitRate) { width, height, bitRate in
             let look = PlatformVideoFrame.Look()
-            guard let movie = openMovie(url, PlatformMovieFormat(width: width, height: height, look: look, videoKilobits: bitRate / 1000)) else { return nil }
+            guard let movie = openMovie(url, PlatformMovieFormat(width: width, height: height, look: look, videoKilobits: bitRate / 1000, keyFrameInterval: keyFrameInterval ?? 60)) else { return nil }
             return PlatformVideoFrameFile(prepare: { image, time in
                 let fitted = image.width == width && image.height == height ? image : image.resized(width: width, height: height)
                 return fitted.flatMap { PlatformVideoFrame($0, look: look) }.map { frame in { movie.append(frame, at: time) } }
@@ -34,9 +34,9 @@ public final class SteppedVideoFrameWriter: PlatformVideoFrameWriter {
         }
     }
 
-    init?(url: URL, size: CGSize, fps: Int, pause: @escaping () -> Void, open: (_ width: Int, _ height: Int, _ bitRate: Int) -> PlatformVideoFrameFile?) {
+    init?(url: URL, size: CGSize, fps: Int, bitRate: Int? = nil, pause: @escaping () -> Void, open: (_ width: Int, _ height: Int, _ bitRate: Int) -> PlatformVideoFrameFile?) {
         guard let width = Int(exactly: size.width.rounded(.down)), let height = Int(exactly: size.height.rounded(.down)), width > 0, height > 0,
-              fps > 0, let rate = Int32(exactly: fps), let file = open(width, height, max(2_000_000, width * height * 4)) else { return nil }
+              fps > 0, let rate = Int32(exactly: fps), let file = open(width, height, bitRate ?? max(2_000_000, width * height * 4)) else { return nil }
         (self.url, self.fps, self.file, self.pause) = (url, rate, file, pause)
     }
 

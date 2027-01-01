@@ -111,7 +111,7 @@ final class EditImageExportTests: XCTestCase {
 
         func previewImage(path: String, pathExtension: String, maximumSize: CGSize, seconds: Double, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformImage? { nil }
         func makeFrameReader(path: String, pathExtension: String, targetFps: Int, openByteSource: (() -> PlatformVideoByteSource?)?) -> PlatformVideoFrameReader? { nil }
-        func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
+        func makeFrameWriter(url: URL, size: CGSize, fps: Int, bitRate: Int?, keyFrameInterval: Int?) -> PlatformVideoFrameWriter? {
             SteppedVideoFrameWriter(url: url, size: size, fps: fps) { width, height, _ in open(url, width, height) }
         }
         func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? { nil }

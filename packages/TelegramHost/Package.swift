@@ -7,22 +7,22 @@ let androidLibrary = Context.environment["LOOM_ANDROID_HOST"]
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 let packages = ["ApiCredentials", "AppWiring", "AuthUI", "BoundedInflate", "CallsUI", "ChatCore", "ChatHistoryModel", "FeatureNavigation", "FoundationUtils", "HiddenChats", "InputDataUI", "InputTextView", "LocalAnimations", "LoomAppKit", "LoomCompilerXPC", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaDecodeXPC", "MediaRecorder", "PeerInfoUI", "SceneEffects", "SettingsUI", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramCoreBackend", "TelegramHelpers", "TelegramLinks", "TelegramMedia", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"]
 
-let shared = ["AvatarEditorUI", "ChatListUI", "ChatUI", "FeatureScreensUI", "WebAppUI"]
+let shared = ["ChatListUI", "ChatUI", "FeatureScreensUI", "ImageCanvasUI", "WebAppUI"]
 
 #if os(Linux)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI"]
+let screens = shared + ["ChannelSettingsUI", "InstantPageUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
 let link = ["-rpath=$ORIGIN", "-rpath=" + hostLibrary]
 let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC"), .product(name: "LinuxServices", package: "LinuxServices")]
 let securityKeys: [Target.Dependency] = [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI", "InstantPageUI"]
+let screens = shared + ["ChannelSettingsUI", "InstantPageUI"]
 let services: [Target.Dependency] = androidLibrary == nil ? [.product(name: "PlatformMac", package: "PlatformMac")] : []
 let link = ["-rpath", "@executable_path/../Frameworks", "-rpath", hostLibrary]
 let ownStart: [Target.Dependency] = []
 let securityKeys: [Target.Dependency] = []
 #elseif os(Windows)
-let screens = shared + ["ChannelSettingsUI", "ImageCanvasUI"]
+let screens = shared + ["ChannelSettingsUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 let manifest = Context.packageDirectory + "/Windows/Telegram.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]
@@ -67,7 +67,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
     .product(name: "ModelPreviewServer", package: "TelegramXPC"),
     .product(name: "TelegramApi", package: "TelegramEngine"),
-] + ["ApiCredentials", "AppAnalytics", "AvatarEditorUI", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "FeatureNavigation", "GalleryUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
+] + ["ApiCredentials", "AppAnalytics", "CallsUI", "ChatHistoryModel", "ChatInputPanel", "ChatListUI", "ChatModeTypes", "FeatureNavigation", "GalleryUI", "ImageCanvasUI", "InstantPageRendering", "LockdownMode", "LoomCompilerXPC", "LoomPlugins", "LoomTelegram", "MediaRecorder", "OnDeviceSpeech", "PreviewSenderUI", "SettingsUI", "TelegramCallsCore"].map { .product(name: $0, package: $0) }
 #endif
 
 let dependencies: [Package.Dependency] = [.package(name: "Loom", path: "../Loom"), .package(name: "LoomDesktop", path: "../Loom/Devkit/desktop"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramEngine", path: engine)]

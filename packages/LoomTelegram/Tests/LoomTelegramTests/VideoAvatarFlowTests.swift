@@ -228,7 +228,7 @@ final class VideoAvatarFlowTests: XCTestCase {
         var updateFilmstrip: ((Value) -> Void)?
 
         init(duration: Double = 10) throws {
-            let url = featureLoomFile("AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.video.loom")
+            let url = featureLoomFile("ImageCanvasUI/Sources/ImageCanvasUI/Loom/avatar.video.loom")
             let libraries = LoomTelegramLibraries.registry()
             document = try Document(data: compileFeatureLoom(url, libraries: libraries).encoded())
             libraries.implementAsync("ui.request") { [weak self] arguments, call in

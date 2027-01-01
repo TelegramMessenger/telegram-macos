@@ -6,8 +6,8 @@ extension MacMediaEditing {
         let asset = AVURLAsset(url: url)
         guard start.isFinite, end.isFinite, let video = asset.tracks(withMediaType: .video).first,
               asset.duration.isNumeric, asset.duration > .zero else { return nil }
-        let first = CMTime(seconds: max(0, start), preferredTimescale: 600)
-        let last = CMTimeMinimum(CMTime(seconds: end, preferredTimescale: 600), asset.duration)
+        let first = CMTime(seconds: max(0, start), preferredTimescale: 3000)
+        let last = CMTimeMinimum(CMTime(seconds: end, preferredTimescale: 3000), asset.duration)
         guard last > first else { return nil }
         let clip = CMTimeRange(start: first, end: last)
         let result = AVMutableComposition()
