@@ -119,3 +119,8 @@ func hintWithKey(text, key) {
 }
 
 export func searchHint(stored) = hintWithKey(l10n("ChatList.Search.Placeholder"), find(stored?.overrides ?? [], item => item.id == "quick_search")?.key)
+
+export func sortKey(text, language) {
+    let folded = searchable(text)
+    return contains(["sv", "da", "nb", "no", "nn", "fi"], first(split(language ?? "", "-"))) ? folded : plain(folded, accents(folded))
+}
