@@ -28,6 +28,7 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["Vue", "svelte", "xhtml"], "html", "<a b=\"c\">d</a>\n"),
         (&["apache"], "apacheconf", "ServerName a\n"),
         (&["f90"], "fortran", "program a\nend program a\n"),
+        (&["pycon", "ipython", "ipython3"], "python", "def a(b):\n    return 'c'\n"),
         (&["systemverilog"], "verilog", "module a;\nendmodule\n"),
         (&["delphi"], "pascal", "begin\nend.\n"),
         (&["cuda"], "cpp", "class A { int b = 1; };\n"),
