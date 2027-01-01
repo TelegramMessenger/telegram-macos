@@ -65,6 +65,22 @@ impl Typesetter<'_> {
         (node.ascent, node.descent, node.width) = (ascent, descent, width);
     }
 
+    pub(super) fn bar(&mut self, lengths: [i16; 3], scaled_size: u16) -> Id {
+        let em = if scaled_size == 0 { self.em } else { self.em * f64::from(scaled_size) / 1000.0 };
+        let [width, height, raise] = lengths.map(|length| f64::from(length) / 16.0 * (em / 18.0));
+        let is_drawn = width > 0.0 && height > 0.0;
+        let height = most(0.0, height);
+        let (ascent, descent) = (most(0.0, raise + height), most(0.0, -raise));
+        if !is_drawn {
+            let empty = self.nodes.empty_list();
+            let node = &mut self.nodes[empty];
+            (node.ascent, node.descent, node.width) = (ascent, descent, width);
+            return empty;
+        }
+        let middle_thickness = self.nodes.keep([raise + height / 2.0, height]);
+        self.nodes.add(Part::Bar { middle_thickness }, [ascent, descent, width])
+    }
+
     pub(super) fn brace(&mut self, list: List, is_above: bool, line: Line) -> Id {
         let size = self.style_size(line);
         let inner = self.line_or_empty(list, line);

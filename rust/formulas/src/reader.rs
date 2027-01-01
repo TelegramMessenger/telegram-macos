@@ -333,6 +333,10 @@ impl<'a> Reader<'a> {
     }
 
     fn read_length(&mut self) -> Option<i16> {
+        self.read_mu().map(|length| length.round() as i16)
+    }
+
+    fn read_mu(&mut self) -> Option<f64> {
         let rest = self.source[self.at..].trim_start_matches(' ');
         let number = rest.trim_start_matches(['-', '+', ' ']);
         let is_negative = rest[..rest.len() - number.len()].matches('-').count() % 2 == 1;
@@ -341,8 +345,8 @@ impl<'a> Reader<'a> {
         let unit = unit.trim_start_matches(' ');
         let (_, scale) = UNITS.iter().find(|(name, _)| unit.starts_with(name))?;
         self.at = self.source.len() - unit.len() + 2;
-        let length = (value * scale).round().min(LONGEST_SPACE);
-        Some(if is_negative { -length } else { length } as i16)
+        let length = (value * scale).min(LONGEST_SPACE);
+        Some(if is_negative { -length } else { length })
     }
 
     fn read_space(&mut self, name: &str, in_braces: bool) -> Fallible<Atom> {
@@ -357,6 +361,28 @@ impl<'a> Reader<'a> {
             self.expects(b'}', "Missing }")?;
         }
         Ok(Atom::new(Kind::Space, Content::Space(length)))
+    }
+
+    fn read_rule(&mut self) -> Fallible<Atom> {
+        let invalid = || error(ErrorCode::InvalidCommand, "Invalid length for \\rule");
+        let sixteenths = |length: f64| (length * 16.0).round() as i16;
+        self.skip_spaces();
+        let mut raise = 0;
+        if self.takes(b'[') {
+            raise = self.read_mu().map(sixteenths).ok_or_else(invalid)?;
+            self.skip_spaces();
+            self.expects(b']', "Missing ]")?;
+        }
+        let mut sides = [0; 2];
+        for side in &mut sides {
+            self.skip_spaces();
+            self.expects(b'{', "Missing {")?;
+            *side = self.read_mu().map(sixteenths).ok_or_else(invalid)?;
+            self.skip_spaces();
+            self.expects(b'}', "Missing }")?;
+        }
+        let [width, height] = sides;
+        Ok(Atom::new(Kind::Underline, Content::Rule { width, height, raise }))
     }
 
     fn read_label(&mut self) -> Fallible<()> {
@@ -940,6 +966,7 @@ impl<'a> Reader<'a> {
             }
             Command::Space(space) => Atom::new(Kind::Space, Content::Space(space.into())),
             Command::Length { in_braces } => self.read_space(name, in_braces)?,
+            Command::Rule => self.read_rule()?,
             Command::Style(style) => Atom::new(Kind::Style, Content::Style(style)),
             Command::Accent(mark) => {
                 let list = self.read()?;

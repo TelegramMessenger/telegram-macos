@@ -251,6 +251,7 @@ pub enum Content {
     Crossed { list: List, rises: bool, falls: bool },
     Middle(Delimiter),
     Space(i16),
+    Rule { width: i16, height: i16, raise: i16 },
     Style(LineStyle),
     Table(TableId),
 }

@@ -109,6 +109,7 @@ pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[Te
         Mode::Text => LineStyle::Text,
     };
     let line = Line { size, nominal: size, style, is_final: true };
+    typesetter.em = size;
     let root = typesetter.line(root, line);
     typesetter.formula.atoms = Vec::new();
     let drawing = root.and_then(|root| typesetter.draw(root));
@@ -123,6 +124,7 @@ struct Typesetter<'a> {
     formula: Formula,
     font: &'a Font,
     sizes: &'a [TextSize],
+    em: f64,
     nodes: Nodes,
     degrees: BTreeMap<usize, Option<Id>>,
     letters: Vec<Letter>,
@@ -143,6 +145,7 @@ impl<'a> Typesetter<'a> {
             letters: Vec::with_capacity(count),
             pieces: Vec::new(),
             foreign: Vec::new(),
+            em: 0.0,
             middles: Vec::new(),
         }
     }
