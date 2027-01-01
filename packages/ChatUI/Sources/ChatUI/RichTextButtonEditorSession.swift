@@ -31,7 +31,8 @@ final class RichTextButtonPreview: LoomSlotView {
     }
 
     private static let source = LoomScreenSource.bundled(id: "chat.rich_editor.inline_button.preview", bundle: .module)
-    private let loom: LoomView
+    private let page: LoomApplicationPage
+    private var loom: any LoomPageView { page.platformView }
     private let libraries: LoomLibraries
     private var spec: RichTextButtonPreview.Spec
     private var appearance = appAppearance
@@ -46,10 +47,11 @@ final class RichTextButtonPreview: LoomSlotView {
         self.libraries = libraries
         self.spec = spec
         let context = Self.context(theme: .light, libraries: libraries)
-        self.loom = LoomView(document: document, context: context, initialState: [
+        page = LoomApplicationPage(id: "chat.rich_editor.inline_button.preview", document: document, context: context, initialState: [
             "actionKind": .string(spec.actionKind), "style": .string(spec.style), "label": .string(spec.label)
-        ], trust: .app, rendersInitially: false, hostTextRegistry: measure.previewText)
-        super.init(loom)
+        ], frame: .zero, trust: .app, hostTextRegistry: measure.previewText)
+        super.init(page.platformView)
+        page.startSources()
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
     }
@@ -57,18 +59,16 @@ final class RichTextButtonPreview: LoomSlotView {
     override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if let next = Self.parse(slot.image), next != spec {
             spec = next
-            loom.set("actionKind", .string(next.actionKind))
-            loom.set("style", .string(next.style))
-            loom.set("label", .string(next.label))
+            page.set(["actionKind": .string(next.actionKind), "style": .string(next.style), "label": .string(next.label)])
         }
         let current = appAppearance
         if !appearance.isValueEqual(to: current) {
             appearance = current
             let generation = loom.value(of: "appearance")?.asInt ?? 0
             loom.set("appearance", .int(generation + 1))
-            loom.update(context: Self.context(theme: theme, libraries: libraries))
+            page.update(context: Self.context(theme: theme, libraries: libraries))
         } else if loom.theme.identity != theme.identity {
-            loom.theme = Self.context(theme: theme, libraries: libraries).theme
+            page.update(context: Self.context(theme: theme, libraries: libraries), themeOnly: true)
         }
         loom.updateNow()
     }

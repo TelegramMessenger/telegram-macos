@@ -54,8 +54,8 @@ final class ChatLoomHistoryList {
 
     private var emit: ((String, [Value]) -> Void)?
     var onEmit: ((String, [Value]) -> Void)? {
-        get { screen.map(\.onEvent) ?? (root as? LoomView).map(\.onEmit) ?? emit }
-        set { if let screen { screen.onEvent = newValue } else if let view = root as? LoomView { view.onEmit = newValue } else { emit = newValue } }
+        get { screen.map(\.onEvent) ?? emit }
+        set { if let screen { screen.onEvent = newValue } else { emit = newValue } }
     }
     var audio: ChatLoomDrawnAudioLive?
 

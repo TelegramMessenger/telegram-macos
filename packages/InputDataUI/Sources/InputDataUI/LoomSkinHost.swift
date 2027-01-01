@@ -82,7 +82,7 @@ public enum LoomSkinHost {
             LoomPlatformView.buttonPointer = newValue["buttonPointer"] == 1
             LoomPlatformView.buttonFeedback = newValue["buttonFeedback"] == 1
             LoomPlatformView.buttonHoverFallback = newValue["buttonHoverFallback"] != 0
-            LoomView.allowsPressScaling = newValue["buttonPressScale"] != 0
+            LoomPlatformView.allowsPressScaling = newValue["buttonPressScale"] != 0
         }
     }
     public static var windowMaterial: String?

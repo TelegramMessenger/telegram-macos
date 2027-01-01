@@ -304,7 +304,7 @@ public extension LoomPageView {
         let anchor = menuAnchor, glassAnchor = position["glassAnchor"]?.asString ?? anchor?.glassID
         let host = anchor?.view ?? options?.anchor ?? self
         let source = host as? any LoomPageView ?? host.parentHost as? any LoomPageView ?? self
-        let explicit = glassAnchor.flatMap { source.pageRect(id: $0) ?? (source as? LoomView)?.frame(ofElement: $0) }
+        let explicit = glassAnchor.flatMap { source.pageRect(id: $0) }
         guard !items.isEmpty, !menuIsShown || options?.allowsNestedPresentation == true,
               let presentation = event.map({ (event: $0, view: options?.anchor ?? self) }) ?? menuPresentation ?? explicit.flatMap({ source.centeredMenuEvent(in: $0) }).map({ (event: $0, view: source as PlatformHost) }),
               let document = LoomMenuDocument.document else { return nil }
@@ -315,7 +315,7 @@ public extension LoomPageView {
         let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
         let glass = Platform.current.glass.enabled && buttonFrame != nil
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = (self as? LoomView)?.images ?? owner?.images] document, context, state in
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows) { [images = self.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
         }
         var trigger = presentation.event
