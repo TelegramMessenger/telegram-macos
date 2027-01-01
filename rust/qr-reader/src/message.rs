@@ -25,9 +25,10 @@ impl QrMessage {
             24 => Some(Encoding::WindowsCp1256),
             25 => Some(Encoding::Utf16),
             26 => Some(Encoding::Utf8),
-            27 => Some(Encoding::Ascii),
+            0 | 2 | 5 | 6 | 8 | 10 | 12 | 13 | 15 | 16 | 18 | 27 | 170 => Some(Encoding::Ascii),
             28 => Some(Encoding::Named(Charset::Big5)),
             29 => Some(Encoding::Named(Charset::Gb18030)),
+            30 => Some(Encoding::Named(Charset::EucKr)),
             _ => None,
         }
     }
@@ -64,7 +65,11 @@ impl QrMessage {
                 }
                 8 => {
                     let count = bits.next(lengths[3])? as usize;
-                    bits.characters(count)
+                    bits.characters(count, 0xC0, [0x8140, 0xC140], 0x1F00)
+                }
+                13 if bits.next(4)? == 1 => {
+                    let count = bits.next(lengths[3])? as usize;
+                    bits.characters(count, 0x60, [0xA1A1, 0xA6A1], 0x0A00)
                 }
                 3 => bits.next(16).map(|_| Vec::new()),
                 5 => {
@@ -87,7 +92,11 @@ impl QrMessage {
             if mode == 2 && is_marked {
                 part = Self::separated(&part);
             }
-            let used = if mode == 8 { Some(Encoding::ShiftJis) } else { current_encoding };
+            let used = match mode {
+                8 => Some(Encoding::ShiftJis),
+                13 => Some(Encoding::Named(Charset::Gb18030)),
+                _ => current_encoding,
+            };
             if let Some(last) = runs.last_mut().filter(|r| r.0 == used) {
                 last.1.extend_from_slice(&part);
             } else {
@@ -225,15 +234,15 @@ impl<'a> QrBits<'a> {
         Some(result)
     }
 
-    fn characters(&mut self, count: usize) -> Option<Vec<u8>> {
+    fn characters(&mut self, count: usize, row: u32, starts: [u32; 2], limit: u32) -> Option<Vec<u8>> {
         if count.checked_mul(13)? > self.left() {
             return None;
         }
         let mut result = Vec::with_capacity(count * 2);
         for _ in 0..count {
             let value = self.next(13)?;
-            let joined = ((value / 0xC0) << 8) | (value % 0xC0);
-            let code = joined + if joined < 0x1F00 { 0x8140 } else { 0xC140 };
+            let joined = ((value / row) << 8) | (value % row);
+            let code = joined + starts[usize::from(joined >= limit)];
             result.push((code >> 8) as u8);
             result.push((code & 0xFF) as u8);
         }

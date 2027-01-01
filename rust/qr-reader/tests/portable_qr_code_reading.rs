@@ -462,7 +462,7 @@ fn reads_encodings_and_marks() {
         (&[Part::Bits(0x31234, 20), Part::Digits("12")], Some("12")),
         (&[Part::Bits(0x71A, 12), Part::Bytes(&[0xE9])], None),
         (&[Part::Bits(0x71B, 12), Part::Bytes(&[0xE9])], None),
-        (&[Part::Bits(0x71E, 12), Part::Bytes(&[0x41])], None),
+        (&[Part::Bits(0x71E, 12), Part::Bytes(&[0x41])], Some("A")),
         (&[Part::Bits(0x7E0, 12)], None),
         (&[Part::Bits(0b1_0000_0000_1111_1110_1000, 24)], None),
         (&[Part::Bits(0b10_0000_0001_0111_1110_1001, 24)], None),
@@ -517,6 +517,44 @@ fn reads_codes_that_name_their_character_set() {
         let data = Drawing::codewords(&Drawing::content(&parts, 5), 40);
         assert!(QrMessage::decode(&data, 5).is_none(), "{designator}");
     }
+}
+
+fn drawn(parts: &[Part<'_>]) -> Vec<String> {
+    let drawing = Drawing::new(parts, &QrVersion::new(3).unwrap(), 0, 3);
+    let mut painting = Painting::new(300, 300, 255.0);
+    painting.add(&drawing, &Pose::new([150.0, 150.0], 6.0, 0.0, 0.0, 1000.0, false), 0.0, 255.0, 0.0, 0.0);
+    texts(&painting, 0)
+}
+
+#[test]
+fn reads_codes_that_name_the_korean_character_set() {
+    let hello = [0xBE, 0xC8, 0xB3, 0xE7, 0xC7, 0xCF, 0xBC, 0xBC, 0xBF, 0xE4];
+    assert_eq!(drawn(&[Part::Bits(0x71E, 12), Part::Bytes(&hello)]), ["안녕하세요"]);
+    assert!(drawn(&[Part::Bits(0x71E, 12), Part::Bytes(&[0xBE])]).is_empty());
+}
+
+#[test]
+fn reads_links_in_codes_that_name_a_rare_character_set() {
+    let link = "https://t.me/telegram";
+    for designator in [0, 2, 5, 6, 8, 10, 12, 13, 15, 16, 18] {
+        let name = Part::Bits(0x700 | designator, 12);
+        assert_eq!(drawn(&[name, Part::Bytes(link.as_bytes())]), [link], "{designator}");
+        assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
+    }
+    assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);
+    for (name, length) in [(0x70E, 12), (0x71F, 12), (0x78383, 20)] {
+        assert!(drawn(&[Part::Bits(name, length), Part::Bytes(link.as_bytes())]).is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn reads_chinese_characters_in_their_own_mode() {
+    let hello = [Part::Bits(0xD103, 16), Part::Bits(0xB82, 13), Part::Bits(0x7A2, 13), Part::Bits(2, 13)];
+    assert_eq!(drawn(&hello), ["你好。"]);
+    let mixed = [Part::Bytes(b"QR "), Part::Bits(0xD101, 16), Part::Bits(0xB82, 13), Part::Digits("7")];
+    assert_eq!(drawn(&mixed), ["QR 你7"]);
+    assert!(drawn(&[Part::Bits(0xD201, 16), Part::Bits(0xB82, 13)]).is_empty());
+    assert!(drawn(&[Part::Bits(0xD101, 16), Part::Bits(0x65E, 13)]).is_empty());
 }
 
 #[test]
