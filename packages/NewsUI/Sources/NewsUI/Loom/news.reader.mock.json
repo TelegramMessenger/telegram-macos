@@ -2,6 +2,7 @@
   "width": 900,
   "height": 700,
   "scenarios": {
+    "silentJoin": {"libraries": {"newsList.join": {"value": "Design News", "delayMs": 45000}}},
     "pending": {
       "state": {
         "joiningPost": 74,
