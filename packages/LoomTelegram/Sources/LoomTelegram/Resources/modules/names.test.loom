@@ -151,3 +151,14 @@ test "Saved Messages is found by the start of its name, with spaces around it an
     expect(savedMessages("saved") && savedMessages("Saved Messages ") && savedMessages(" Saved Messages "))
     expect(!savedMessages("messages") && !savedMessages("   ") && !savedMessages("") && !savedMessages(nil))
 }
+
+test "Arabic-Indic, Persian and Devanagari digits are found by their Latin digits and back" {
+    expect(fits("غرفة ١٢", typed("12")))
+    expect(fits("اتاق ۱۲", typed("12")))
+    expect(fits("कमरा १२", typed("12")))
+    expect(fits("কক্ষ ১২", typed("12")))
+    expect(fits("Room 12", typed("۱۲")))
+    expect(fits("Room 12", typed("١٢")))
+    expect(fits("اتاق ۱۲", typed("١٢")))
+    expect(!fits("اتاق ۱۲", typed("13")))
+}
