@@ -268,6 +268,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         {
             tree.mark_task(is_checked, level);
         }
+        if element == Element::Div
+            && let Some(is_checked) = tasks::action_item(&self.bytes[start..end])
+        {
+            self.checkbox(is_checked, &tag)?;
+        }
         Ok(match element {
             Element::Pre => self.after_first_line_end(end),
             _ => end,
