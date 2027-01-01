@@ -64,42 +64,8 @@ package struct SystemProxyTarget: Sendable {
 }
 
 package enum IPAddressText {
-    package static let loopback6: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
-
     package static func bracketed(_ host: String) -> String {
         host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
-    }
-
-    package static func bytes(_ text: String) -> [UInt8]? {
-        guard !text.isEmpty else { return nil }
-        let utf8 = Array(text.utf8)
-        var out = [UInt8](repeating: 0, count: 17)
-        guard telegram_proxy_rules_check(0, utf8, utf8.count, &out, 17) == TELEGRAM_RUST_DONE, out[0] > 0 else { return nil }
-        return Array(out[1 ..< 1 + Int(out[0])])
-    }
-
-    package static func cidr(_ text: String) -> ([UInt8], Int)? {
-        guard !text.isEmpty else { return nil }
-        let utf8 = Array(text.utf8)
-        var out = [UInt8](repeating: 0, count: 18)
-        guard telegram_proxy_rules_check(1, utf8, utf8.count, &out, 18) == TELEGRAM_RUST_DONE, out[0] > 0 else { return nil }
-        return (Array(out[2 ..< 2 + Int(out[0])]), Int(out[1]))
-    }
-
-    package static func matches(_ address: [UInt8], network: [UInt8], prefix: Int) -> Bool {
-        guard address.count <= 255, network.count <= 255 else { return false }
-        var req: [UInt8] = [UInt8(address.count)]
-        req.append(contentsOf: address)
-        req.append(UInt8(network.count))
-        req.append(contentsOf: network)
-        let bits = UInt64(bitPattern: Int64(prefix))
-        for shift in stride(from: 0, to: 64, by: 8) { req.append(UInt8(truncatingIfNeeded: bits >> shift)) }
-        var out: [UInt8] = [0]
-        return telegram_proxy_rules_check(2, req, req.count, &out, 1) == TELEGRAM_RUST_DONE && out[0] == 1
-    }
-
-    package static func version6(_ text: String) -> [UInt8]? {
-        bytes(text).flatMap { $0.count == 16 ? $0 : nil }
     }
 }
 

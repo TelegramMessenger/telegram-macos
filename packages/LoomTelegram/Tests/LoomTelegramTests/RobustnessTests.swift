@@ -186,7 +186,6 @@ final class RobustnessTests: TelegramLoomTestCase {
             var source = ""
             for _ in 0..<(1 + rng.below(40)) { source += pieces[rng.below(pieces.count)] + " " }
             _ = try? (rng.below(4) == 0 ? LoomCompiler.compile(source, prelude: prelude) : LoomCompiler.compile(source))
-            _ = LoomFormatter.format(source)
             let cursor = rng.below(source.utf16.count + 1)
             if round % roundsPerCompletion == 0 { _ = LoomCompletion.complete(source, cursor: cursor, data: completions) }
         }

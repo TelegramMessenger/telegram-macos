@@ -110,7 +110,7 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
             }
             if spaced(c) {
                 let mut after = i;
-                while after < count && emoji(first(after)) {
+                while after < count && (emoji(first(after)) || closing(single(after))) {
                     after += 1;
                 }
                 if after == count || first(after).is_whitespace() {

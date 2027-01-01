@@ -61,7 +61,7 @@ final class AudioPlaybackSnapshotTests: XCTestCase {
         navigation.view.removeFromSuperview()
         XCTAssertTrue(!listens(players[1]) && window.isMovable)
         content.addSubview(navigation.view)
-        let bar = try XCTUnwrap((Mirror(reflecting: navigation.headerOwners[.audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.view)
+        let bar = try XCTUnwrap((Mirror(reflecting: navigation.headerOwners[.audio] as Any).descendant("some", "screen") as? LoomEmbeddedScreen)?.platformView)
         window.pointer = bar.convert(CGPoint(x: 300, y: 51), to: nil)
         bar.onHostPointerMove?(window.pointer)
         XCTAssertTrue(listens(players[1]) && !window.isMovable)

@@ -84,7 +84,7 @@ final class SettingsWiringTests: WiringTestCase {
             ("the row again", { page.screen.onPublish?("blockchain") }),
             ("Alice", { page.screen.onPublish?(.string(alice.id.toInt64().description)) }),
             ("the page begins to close", { page.screen.onPublish?("leave") }),
-            ("the page is closed", { page.close(animationType: .noneDelayed(duration: 0)) })
+            ("the page is closed", { page.close(animationType: .none) })
         ]
         for (index, (name, choose)) in choices.enumerated() {
             let shown = OpenedScreen.opened.count

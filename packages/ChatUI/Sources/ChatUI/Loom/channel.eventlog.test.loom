@@ -77,6 +77,21 @@ test "keyboard traversal uses the same actor, author and toggle URLs" {
     expectCall("scroll.to", args: ["history", "bottom", false], count: 2)
 }
 
+test "right to left the Left key goes on to the next link of an event" {
+    scenario("rtl")
+    set(data: ["complete": true, "more": false, "events": [
+        ["id": "43", "actorId": "10", "actor": ["id": "10", "rawId": 10, "user": ["firstName": "Maya", "lastName": "Chen"]], "date": 1796000000, "kind": "deleted", "author": ["id": "22", "rawId": 22, "user": ["firstName": "Noah", "lastName": "Silva"], "username": "noah"], "hasMessage": true],
+        ["id": "44", "actorId": "10", "actor": ["id": "10", "rawId": 10, "user": ["firstName": "Maya", "lastName": "Chen"]], "date": 1796000000, "kind": "deleted", "author": ["id": "33", "rawId": 33, "user": ["firstName": "Lena", "lastName": "Park"]], "hasMessage": true]
+    ]])
+    handle("change", args: ["data"])
+    key("up")
+    expect(state("focusedLink") == "peer:10")
+    key("left")
+    expect(state("focusedLink") == "peer:33")
+    key("right")
+    expect(state("focusedLink") == "peer:10")
+}
+
 test "older page merges with an open group and live events retain the original identifiers" {
     scenario("expanded")
     handle("earlier")

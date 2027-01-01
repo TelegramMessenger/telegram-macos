@@ -135,7 +135,7 @@ impl<const CHANNELS: usize> Stretch<CHANNELS> {
             self.grain.copy_from_slice(&sound[..hop]);
         }
         self.tail.copy_from_slice(&sound[chosen + hop..][..hop]);
-        self.search.remember(&self.tail);
+        self.search.remember(&self.tail, overlaps);
         self.start += grain.dropped;
         true
     }

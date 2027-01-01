@@ -242,14 +242,14 @@ component WebpageButtons(view, hasMain, hasSecondary) {
                     WebpageActionButton(btn: view.main, id: "main-button", isMain: true)
                 }.padding(10).frame(height: 130).fillWidth()
             }.fillWidth().id("buttons-block")
-        } else if position == "left" {
+        } else if position == (env.rtl ? "right" : "left") {
             MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
                 HStack(spacing: 10) {
                     WebpageActionButton(btn: view.secondary, id: "secondary-button", isMain: false).grow()
                     WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()
                 }.padding(10).frame(height: 70).fillWidth()
             }.fillWidth().id("buttons-block")
-        } else if position == "right" {
+        } else if position == (env.rtl ? "left" : "right") {
             MiniAppBottomBar(fill: view.bottomBarColor, border: view.bottomBarBorderColor) {
                 HStack(spacing: 10) {
                     WebpageActionButton(btn: view.main, id: "main-button", isMain: true).grow()

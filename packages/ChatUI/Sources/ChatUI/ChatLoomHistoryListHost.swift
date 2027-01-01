@@ -97,11 +97,11 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
 
     var surfaceContentTop: CGFloat? {
         guard let scroll = list.scrollElement else { return nil }
-        if list.order.count == model.count, abs(model.listHeight + scroll.contentInsetTop + scroll.contentInsetBottom - scroll.contentSize.height) > 0.5,
+        if list.order.count == model.count, abs(model.listHeight + list.insets.top + list.insets.bottom - scroll.contentSize.height) > 0.5,
            let row = surfaceView.scrollPosition(of: scroll), case let .int(key) = row.key, let item = list.item(for: key) {
             return row.offset + model.rectOf(item: item).maxY - model.listHeight
         }
-        return scroll.contentLead + scroll.contentInsetTop - surfaceView.restingScrollOffset(of: scroll)
+        return scroll.contentLead + list.insets.top - surfaceView.restingScrollOffset(of: scroll)
     }
 
     var surfaceDistance: CGFloat? {
@@ -230,7 +230,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
                 if sync {
                     self.list.set(newestFirst: items, animated: false, drawnWidth: self.drawnWidth, visibleRange: self.model.isLiveResizing ? self.model.visibleRows() : nil)
                 }
-                changed = self.list.setInsets(top: insets.top, bottom: insets.bottom) || changed
+                changed = self.list.setInsets(top: insets.top, bottom: insets.bottom, sectionGap: self.model.positionBridge.sectionGap) || changed
                 if changed { self.surfaceView.updateNow() }
             }
         }

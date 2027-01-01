@@ -5,6 +5,8 @@ const FINE: usize = 3;
 const NEAR: usize = 8;
 const LANES: usize = 28;
 const POINTS: usize = 96;
+const ENTER_LEFT: f32 = 1_000.0;
+const KEEP_LEFT: f32 = 64.0;
 
 type Block = [f32; LANES];
 
@@ -14,6 +16,7 @@ pub struct Search {
     stride: usize,
     common: usize,
     loud: bool,
+    left_only: bool,
     reference: Vec<f32>,
     width: usize,
     decks: Vec<f32>,
@@ -38,6 +41,7 @@ impl Search {
             stride,
             common: if stride.is_multiple_of(STEP) { STEP } else { 2 - stride % 2 },
             loud: false,
+            left_only: false,
             reference: vec![0.0; points],
             width,
             decks: vec![0.0; STEP * width],
@@ -51,10 +55,19 @@ impl Search {
         }
     }
 
-    pub fn remember<const CHANNELS: usize>(&mut self, tail: &[[i16; CHANNELS]]) {
-        gather(tail, self.stride, &mut self.reference);
+    pub fn remember<const CHANNELS: usize>(&mut self, tail: &[[i16; CHANNELS]], overlaps: bool) {
+        gather(tail, self.stride, &mut self.reference, false);
         if let (Some(point), Some(frame)) = (self.reference.last_mut(), tail.iter().step_by(self.stride).next_back()) {
             *point = mono(frame);
+        }
+        if CHANNELS == 2 {
+            let mid: f32 = self.reference.iter().map(|point| point * point).sum();
+            let left: f32 = tail.iter().step_by(self.stride).map(|frame| f32::from(frame[0]).powi(2)).sum();
+            let factor = if overlaps && self.left_only { KEEP_LEFT } else { ENTER_LEFT };
+            self.left_only = mid * factor < left;
+        }
+        if self.left_only {
+            gather(tail, self.stride, &mut self.reference, true);
         }
         let mut energy = 0.0;
         self.loud = self.reference.iter().any(|point| {
@@ -84,7 +97,7 @@ impl Search {
 
     fn coarse<const CHANNELS: usize>(&mut self, sound: &[[i16; CHANNELS]], back: usize, last: usize) -> usize {
         for (phase, deck) in self.decks.chunks_exact_mut(self.width).enumerate().step_by(self.common) {
-            gather(&sound[phase..last + self.shape.hop + STEP], STEP, deck);
+            gather(&sound[phase..last + self.shape.hop + STEP], STEP, deck, self.left_only);
         }
         let places = last / STEP + 1;
         for (block, dots) in self.dots[..places.next_multiple_of(LANES)].as_chunks_mut().0.iter_mut().enumerate() {
@@ -139,7 +152,7 @@ impl Search {
 
     fn fine<const CHANNELS: usize>(&mut self, sound: &[[i16; CHANNELS]], coarse: usize, last: usize) -> (f32, usize) {
         let from = coarse.saturating_sub(FINE);
-        gather(&sound[from..], 1, &mut self.near);
+        gather(&sound[from..], 1, &mut self.near, self.left_only);
         let (mut dots, mut energies) = ([0.0; NEAR], [0.0; NEAR]);
         for (point, row) in self.reference.iter().zip(self.near.windows(NEAR).step_by(self.stride)) {
             for ((dot, energy), sample) in dots.iter_mut().zip(&mut energies).zip(row) {
@@ -168,7 +181,13 @@ fn mono<const CHANNELS: usize>(frame: &[i16; CHANNELS]) -> f32 {
     frame.iter().map(|sample| i32::from(*sample)).sum::<i32>() as f32 * (1.0 / CHANNELS as f32)
 }
 
-fn gather<const CHANNELS: usize>(sound: &[[i16; CHANNELS]], step: usize, points: &mut [f32]) {
+fn gather<const CHANNELS: usize>(sound: &[[i16; CHANNELS]], step: usize, points: &mut [f32], left_only: bool) {
+    if left_only {
+        for (point, frame) in points.iter_mut().zip(sound.iter().step_by(step)) {
+            *point = f32::from(frame[0]);
+        }
+        return;
+    }
     match step {
         1 => points.iter_mut().zip(sound).for_each(|(point, frame)| *point = mono(frame)),
         STEP => {
@@ -176,6 +195,25 @@ fn gather<const CHANNELS: usize>(sound: &[[i16; CHANNELS]], step: usize, points:
         }
         _ => points.iter_mut().zip(sound.iter().step_by(step)).for_each(|(point, frame)| *point = mono(frame)),
     }
+}
+
+#[test]
+fn a_surround_passage_does_not_switch_back_and_forth_at_the_threshold() {
+    let mut search = Search::new(Shape { hop: 441, reach: 220 });
+    let mut left_only = |right, overlaps| {
+        search.remember(&[[10_000, right]; 441], overlaps);
+        search.left_only
+    };
+    assert!(!left_only(10_000, false));
+    assert!(!left_only(-9_000, true));
+    assert!(left_only(-9_999, true));
+    assert!(left_only(-9_000, true));
+    assert!(left_only(-9_500, true));
+    assert!(left_only(-9_000, true));
+    assert!(left_only(-7_900, true));
+    assert!(!left_only(-7_500, true));
+    assert!(left_only(-9_999, true));
+    assert!(!left_only(-9_000, false));
 }
 
 #[inline(always)]

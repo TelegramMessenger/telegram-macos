@@ -21,6 +21,7 @@
     "loading": {"height": 600, "state": {"chat": null}},
     "pending": {"height": 600, "state": {"pickedTimeout": 604800, "pendingTimeout": 604800, "button": {"loading": true}}},
     "clearFails": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}, "chats.clearHistory": {"error": "failed"}}},
+    "clearNoAnswer": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}, "chats.clearHistory": {"value": null, "delayMs": 45000}}},
     "clearDeclined": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}, "chats.clearHistory": {"error": "denied"}}},
     "saving": {"libraries": {"chats.setAutoremove": {"value": null, "delayMs": 500}}},
     "saveFails": {"height": 600, "libraries": {"chats.setAutoremove": {"error": "failed", "delayMs": 1}}}

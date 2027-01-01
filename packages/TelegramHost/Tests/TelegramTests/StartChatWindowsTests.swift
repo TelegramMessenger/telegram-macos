@@ -108,7 +108,7 @@ final class StartChatWindowsTests: XCTestCase {
         let boxes = try ["", "", "meta holdsInput = true\n"].map { LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile($0 + "Rect()").encoded()), environment: XCTUnwrap(StartContext.current).loomUI)) }
         boxes[1].screen.hasUnsavedInput = true
         for (box, window) in zip(boxes, [window] + windows) { XCTAssertTrue(LoomScreens.present(box, for: window, style: .overlay.animated(false))) }
-        let shown = { boxes.map { $0.modal.map { !$0.isClosing && !$0.rootView.view.isHidden } ?? false } }
+        let shown = { boxes.map { $0.modal.map { !$0.isClosing && $0.view?.isHidden == false } ?? false } }
         let covers = { windows.map { LoomModals.controllers(in: $0).filter { shared.lock.isLockScreen($0) }.count } }
         XCTAssertEqual(covers(), [0, 0])
         let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil); viewer.makeKeyAndOrderFront(nil)

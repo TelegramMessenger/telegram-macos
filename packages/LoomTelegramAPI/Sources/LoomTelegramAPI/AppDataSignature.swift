@@ -17,9 +17,9 @@ enum AppDataStep {
     case username(stripAt: Bool = false)
     case botUsername(lowercase: Bool = false)
     case inviteLink, languageCode, stickerKind, downloadKind, notificationCategory, notificationToggle, businessMessageKind
-    case businessRecipients, businessCategories, businessHours, coordinate, optionalCoordinate
-    case entities, reaction, toneId, optionalToneId, toneTarget, proxyServer, adminRights, truthy
-    case pollOptions, shareStyle, uuid, animatedEmojiKey
+    case businessRecipients, businessHours, optionalCoordinate
+    case entities, toneId, optionalToneId, toneTarget, proxyServer, adminRights, truthy
+    case shareStyle, uuid, animatedEmojiKey
     case shortcutEntries(String)
     indirect case nullable(AppDataStep)
     indirect case array(AppDataStep, max: Int? = nil, nonEmpty: Bool = false, unique: Bool = false)
@@ -104,12 +104,9 @@ enum AppDataStep {
             return .string(key)
         case .businessMessageKind: return LoomAppData.businessMessageKind(value).map(Value.string)
         case .businessRecipients: return LoomAppData.businessRecipients(value)
-        case .businessCategories: return LoomAppData.businessCategories(value).map { .list($0.map(Value.string)) }
         case .businessHours: return LoomAppData.businessHours(value)
-        case .coordinate: return LoomAppData.coordinate(value)
         case .optionalCoordinate: return LoomAppData.optionalCoordinate(value)
         case .entities: return LoomAppData.entities(value)
-        case .reaction: return LoomAppData.reaction(value)
         case .toneId: return LoomAppData.toneId(value) ? value : nil
         case .optionalToneId:
             guard case let .string(sound) = value, sound.isEmpty || LoomAppData.toneId(value) else { return nil }
@@ -122,7 +119,6 @@ enum AppDataStep {
             guard names.count == items.count, names.allSatisfy(LoomAppData.adminRightNames.contains) else { return nil }
             return .list(names.map(Value.string))
         case .truthy: return .bool(value.isTruthy)
-        case .pollOptions: return LoomAppData.pollOptions(value) != nil ? value : nil
         case .shareStyle: return LoomShareStyle(value) != nil ? value : nil
         case .uuid: return UUID(uuidString: value.text) != nil ? value : nil
         case .animatedEmojiKey:

@@ -81,6 +81,47 @@ fn segment(
     })
 }
 
+fn marker_intervals(dx: f64, dy: f64, weight: f64) -> usize {
+    let core = weight * 14.0 / 48.0;
+    if dx * dx + dy * dy <= core * core {
+        return 1;
+    }
+    let (sin, cos) = (-0.55_f64).sin_cos();
+    let along = dx * cos + dy * sin;
+    let across = dy * cos - dx * sin;
+    let scale = 48.0 / weight;
+    let x = along.abs() * scale;
+    let y = across.abs() * scale;
+    let brush_overlap = if along * across >= 0.0 {
+        [
+            (44., 0.),
+            (42., 8.),
+            (37., 12.),
+            (30., 14.),
+            (17., 15.),
+            (0., 14.4),
+        ]
+    } else {
+        [
+            (44., 0.),
+            (41., 8.),
+            (34., 12.),
+            (26., 13.),
+            (10., 14.),
+            (0., 14.4),
+        ]
+    };
+    let mut intervals = 1.0_f64;
+    for edge in brush_overlap.windows(2) {
+        let (x0, y0) = edge[0];
+        let (x1, y1) = edge[1];
+        let projection = x * (y1 - y0) + y * (x0 - x1);
+        let reach = x0 * y1 - x1 * y0;
+        intervals = intervals.max(projection / reach);
+    }
+    intervals.ceil() as usize
+}
+
 pub fn marker_stamps_each(points: &[Point], weight: f64, mut emit: impl FnMut(Point)) {
     let Some(&first) = points.first() else {
         return;
@@ -103,6 +144,30 @@ pub fn marker_stamps_each(points: &[Point], weight: f64, mut emit: impl FnMut(Po
         }
         return;
     }
+    let mut previous = first;
+    let mut join = |from: Point, to: Point| {
+        let dx = to[0] - from[0];
+        let dy = to[1] - from[1];
+        let minimum = marker_intervals(dx, dy, weight);
+        let mut penultimate = from;
+        if minimum > 1 {
+            let length = dx.hypot(dy);
+            let spacing = distance(previous, from);
+            let intervals = if spacing > 0.0 {
+                minimum.max((length / spacing) as usize)
+            } else {
+                minimum
+            };
+            let intervals = intervals.min((length / step) as usize).min(1023);
+            for i in 1..intervals {
+                let t = i as f64 / intervals as f64;
+                penultimate = [from[0] + dx * t, from[1] + dy * t];
+                emit(penultimate);
+            }
+        }
+        previous = penultimate;
+        emit(to);
+    };
     let mut last = first;
     if points.len() > 2 {
         let mut start = first;
@@ -125,7 +190,7 @@ pub fn marker_stamps_each(points: &[Point], weight: f64, mut emit: impl FnMut(Po
             }
             for &point in &samples[..steps] {
                 if spaced_fast(point, last, step, bounded, s2_lo, s2_hi) {
-                    emit(point);
+                    join(last, point);
                     last = point;
                 }
             }
@@ -135,7 +200,7 @@ pub fn marker_stamps_each(points: &[Point], weight: f64, mut emit: impl FnMut(Po
     if let Some(&tip) = points.last()
         && spaced_fast(tip, last, step, bounded, s2_lo, s2_hi)
     {
-        emit(tip);
+        join(last, tip);
     }
 }
 

@@ -77,7 +77,6 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": [], "optimized": PLATFORM != "windows"},
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
-    {"package": "QrStudioUI", "suite": "QrStudioModelTests", "submodules": ["packages/Loom"]},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},

@@ -7,7 +7,6 @@ import LoomUI
 final class LoomKeyRecordingTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
-    private final class Notice: LoomScreenModal { override var redirectMouseAfterClosing: Bool { true }; override var handleAllEvents: Bool { get { false } set {} } }
     override class func setUp() { UITestBootstrap.install() }
 
     func testKeysStayWithTheirWindowTheFieldWithTheCaretAndACoveringModal() throws {
@@ -26,7 +25,8 @@ final class LoomKeyRecordingTests: XCTestCase {
         XCTAssertTrue(LoomInterfaceActions.leavesRecorder(key(window), in: window, view: view))
         XCTAssertTrue(LoomInterfaceActions.leavesRecorder(UITestBootstrap.event(.mouseDown, in: window, at: CGPoint(x: -1, y: -1)), in: window, view: view))
         page.view.addSubview(band.view); band.focus(); XCTAssertEqual(tab(), 2)
-        XCTAssertTrue(LoomScreens.present(Notice(screens[2]), for: window, style: .overlay.animated(false))); XCTAssertEqual(tab(), 3)
+        let notice = LoomScreenModal(screens[2], isPassive: true); notice.handleAllEvents = false
+        XCTAssertTrue(LoomScreens.present(notice, for: window, style: .overlay.animated(false))); XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(screen), for: window, style: .overlay.animated(false)))
         XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomModals.recordsKey(key(window), for: try XCTUnwrap(screen.loomView)))

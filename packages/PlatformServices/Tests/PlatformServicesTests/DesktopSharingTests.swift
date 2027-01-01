@@ -89,21 +89,6 @@ final class DesktopSharingTests: XCTestCase {
         XCTAssertEqual(DesktopSharing.sanitize(items).last, .text("item 63"))
     }
 
-    func testAnchorRectIsNormalizedToNonNegativeFiniteValues() {
-        let rect = DesktopShareRect(CGRect(x: .nan, y: -.infinity, width: -10, height: .infinity))
-        XCTAssertEqual(rect, DesktopShareRect(x: 0, y: 0, width: 0, height: 0))
-
-        let normal = DesktopShareRect(CGRect(x: 1.5, y: 2.5, width: 30, height: 40))
-        XCTAssertEqual(normal, DesktopShareRect(x: 1.5, y: 2.5, width: 30, height: 40))
-    }
-
-    func testAnchorEdgeMapping() {
-        XCTAssertEqual(DesktopShareAnchorEdge(.minX), .left)
-        XCTAssertEqual(DesktopShareAnchorEdge(.minY), .top)
-        XCTAssertEqual(DesktopShareAnchorEdge(.maxX), .right)
-        XCTAssertEqual(DesktopShareAnchorEdge(.maxY), .bottom)
-    }
-
     func testShowPickerDropsAllInvalidItemsWithoutContactingTransport() {
         sharing.showPicker(
             items: [.text(""), .file(URL(string: "https://example.com/x")!)],
@@ -114,10 +99,9 @@ final class DesktopSharingTests: XCTestCase {
         )
         XCTAssertEqual(results, [false])
         XCTAssertTrue(transport.records.isEmpty)
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
     }
 
-    func testConcurrentRequestsAreIsolatedByToken() {
+    func testEachRequestAnswersOnlyItsOwnPicker() {
         var first: [Bool] = []
         var second: [Bool] = []
         let windows = [FakeWindow(), FakeWindow()]
@@ -125,58 +109,14 @@ final class DesktopSharingTests: XCTestCase {
         sharing.showPicker(items: [.text("two")], relativeTo: CGRect(x: 0, y: 0, width: 1, height: 1), in: windows[1], preferredEdge: .maxX) { second.append($0) }
 
         XCTAssertEqual(transport.records.count, 2)
-        XCTAssertNotEqual(transport.records[0].request.token, transport.records[1].request.token)
+        XCTAssertEqual(transport.records.map(\.request.items), [[.text("one")], [.text("two")]])
         XCTAssertTrue(transport.records[0].window === windows[0] && transport.records[1].window === windows[1])
-        XCTAssertEqual(transport.records[0].request.preferredEdge, .left)
-        XCTAssertEqual(transport.records[1].request.preferredEdge, .right)
-        XCTAssertEqual(sharing.pendingRequestCount, 2)
 
         transport.finish(1, shared: true)
         XCTAssertEqual(second, [true])
         XCTAssertTrue(first.isEmpty)
-        XCTAssertEqual(sharing.pendingRequestCount, 1)
 
         transport.finish(0, shared: false)
         XCTAssertEqual(first, [false])
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
-    }
-
-    func testCompletionFiresExactlyOnceEvenIfTransportCompletesTwice() {
-        sharing.showPicker(items: [.text("x")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { self.results.append($0) }
-        transport.finish(0, shared: true)
-        transport.finish(0, shared: false)
-        XCTAssertEqual(results, [true])
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
-    }
-
-    func testCancelCompletesWithFalseAndExactlyOnce() {
-        sharing.showPicker(items: [.text("x")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { self.results.append($0) }
-        let token = transport.records[0].request.token
-        sharing.cancel(token: token)
-        transport.finish(0, shared: true)
-        XCTAssertEqual(results, [false])
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
-    }
-
-    func testCancelAllCompletesEveryPendingRequestWithFalse() {
-        sharing.showPicker(items: [.text("a")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { self.results.append($0) }
-        sharing.showPicker(items: [.text("b")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { self.results.append($0) }
-        sharing.cancelAll()
-        XCTAssertEqual(results, [false, false])
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
-    }
-
-    func testReleasingProviderCompletesOutstandingPickerOnce() {
-        var sharing: DesktopSharing? = DesktopSharing(transport: transport)
-        sharing?.showPicker(items: [.text("message")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY) { self.results.append($0) }
-        sharing = nil
-        XCTAssertEqual(results, [false])
-        transport.finish(0, shared: true)
-        XCTAssertEqual(results, [false])
-    }
-
-    func testNilCompletionDoesNotTrackPendingState() {
-        sharing.showPicker(items: [.text("x")], relativeTo: .zero, in: FakeWindow(), preferredEdge: .minY, completion: nil)
-        XCTAssertEqual(sharing.pendingRequestCount, 0)
     }
 }

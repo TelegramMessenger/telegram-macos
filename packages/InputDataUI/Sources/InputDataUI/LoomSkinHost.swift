@@ -153,7 +153,7 @@ public enum LoomSkinHost {
         return presentations[id] == nil ? (id, pushes) : ownPresentation(for: id)
     }
     private static func dismissBoxes(in window: HandlerWindow) {
-        for case let box as LoomSkinBox in LoomModals.controllers(in: window) { box.modal?.dismiss() }
+        for case let box as LoomSkinBox in LoomModals.controllers(in: window) { box.modal?.close() }
     }
     public static func routePush(_ controller: LoomScreenHost, in window: HandlerWindow) -> Bool {
         guard case let .record(pushes)? = presentations[pushPresentationKey], boxKinds.contains(pushes["kind"]?.asString ?? "") else { return false }
@@ -176,8 +176,8 @@ public enum LoomSkinHost {
                 let pages = box.stack
                 let id = (pages.first as? LoomScreenController)?.screenId ?? box.screenId
                 box.removeAll()
-                box.modal?.rootView.set(["immediateDismiss": .bool(true)])
-                box.modal?.dismiss(.noMorph)
+                box.modal?.set(["immediateDismiss": .bool(true)])
+                box.modal?.close(animationType: .noMorph)
                 return pages.isEmpty ? nil : (id, pages)
             }
             for (rootId, pages) in extracted {
@@ -245,13 +245,13 @@ public enum LoomSkinHost {
             dismissBoxes(in: window); main.push(pushed); return true
         }
         let animate = animated ?? (motionDuration != 0 && !Platform.current.accessibility.reduceMotion)
-        let animation: ModalAnimationType = presentation["animation"]?.asString == "fade" ? .alpha : .bottomToCenter
+        let style: LoomModalStyle = presentation["animation"]?.asString == "fade" ? .fade : .sheet
         if stack.count > 1 {
             for page in stack.dropFirst() { page._frameRect = bounds; navigation.stackInsert(page, at: navigation.stack.count) }
             navigation.to(index: navigation.stack.count - 1)
         }
         if animated == false { navigation.controller.readyOnce() }
-        LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate), replacesSameClass: !isBox)
+        LoomScreens.present(navigation, for: window, style: style.animated(animate), replacesSameClass: !isBox)
         return true
     }
     public static func installChrome(_ resolver: LoomScreenResolver, _ watcher: LoomOverrideWatcher) -> [LoomOverrideWatcher.Subscription] {

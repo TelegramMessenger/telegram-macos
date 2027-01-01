@@ -189,7 +189,7 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             }
             kind = .table(rows: rows)
         case .formula, .mediaImage, .mediaVideo, .mediaMap, .mediaPlaceholder,
-             .divider, .listMarker, .blockQuoteBar, .blockQuoteDecoration, .shape, .pullQuoteMark, .anchor,
+             .divider, .listMarker, .blockQuoteDecoration, .shape, .pullQuoteMark, .anchor,
              .buttonRow, .unsupported:
             cursor += itemWidthCost(item)
             kind = .nonText

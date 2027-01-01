@@ -17,8 +17,8 @@ extension ChatLoomHistoryList {
         guard let view = loomView else { return }
         var fields: [String: Value] = [:]
         for id in messageWaits.keys {
-            guard let (key, item) = drawnMessageRow(id), let row = realizedRowRect(key: key) else { continue }
-            fields["\(key)"] = Self.messageWaitValue(item, row: row)
+            guard let (key, item) = drawnMessageRow(id), let width = drawnWidth?.points else { continue }
+            fields["\(key)"] = Self.messageWaitValue(item, row: CGRect(x: 0, y: 0, width: width, height: Self.height(item)))
         }
         view.set("pend", .record(LoomRecord(fields)))
     }

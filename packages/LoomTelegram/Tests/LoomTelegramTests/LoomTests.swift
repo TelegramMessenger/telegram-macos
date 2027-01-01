@@ -415,18 +415,13 @@ final class EditorCompilerTests: TelegramLoomTestCase {
         XCTAssertEqual(try LoomCompiler.compile(src, prelude: LoomPrelude.telegram).encoded(), doc.encoded())
     }
 
-    func testFormatter() {
-        let messy = "Screen {\nCard {\n  Text(\"a\")\n.padding(4)\n      HStack(spacing: 2) {\nText(\"}\")\n}\n}\n\n\n}\n"
-        let expected = "Screen {\n    Card {\n        Text(\"a\")\n            .padding(4)\n        HStack(spacing: 2) {\n            Text(\"}\")\n        }\n    }\n\n}\n"
-        XCTAssertEqual(LoomFormatter.format(messy), expected)
-        XCTAssertEqual(LoomFormatter.format(expected), expected)
-    }
-
-    func testSignature() {
+    func testSignature() throws {
         let data = LoomCompletionData(prelude: LoomPrelude.telegram)
         let src = "SwitchRow(title: \"a\", "
-        XCTAssertEqual(LoomCompletion.signature(src, cursor: (src as NSString).length, data: data), "SwitchRow(title: on: id: enabled: controlled: pending:)")
-        XCTAssertNil(LoomCompletion.signature("Text(\"a\") ", cursor: 10, data: data))
+        let help = try XCTUnwrap(LoomCompletion.signatureHelp(src, cursor: src.utf16.count, data: data))
+        XCTAssertEqual(help.name, "SwitchRow")
+        XCTAssertEqual(help.parameters.map(\.name), ["title", "on", "id", "enabled", "controlled", "pending"])
+        XCTAssertNil(LoomCompletion.signatureHelp("Text(\"a\") ", cursor: 10, data: data))
     }
 }
 

@@ -163,7 +163,7 @@ enum StudioCapabilities {
             }
             out += "\n"
         }
-        out += "## Confirmed writes\n\nUse await from a user-triggered foreground action with the matching granted permission. Every proposal requires the user's approval in Telegram's app-owned write sheet. The app currently declines forwarding because it cannot verify the exact preview.\n\n"
+        out += "## Confirmed writes\n\nUse await from a user-triggered foreground action with the matching granted permission. Every proposal requires the user's approval in Telegram's app-owned write sheet.\n\n"
         for operation in TelegramWriteOperation.allCases {
             out += "- `\(operation.rawValue)` — \(operation.title) (\(writePermissions(operation))).\n"
         }

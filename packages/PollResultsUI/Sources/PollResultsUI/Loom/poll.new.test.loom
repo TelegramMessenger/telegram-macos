@@ -1048,3 +1048,34 @@ test "a paste while an added answer is the only one is left to the field" {
     expect(options[0].text == "")
     expectCall("ui.pass", count: 1)
 }
+
+test "switching from a quiz to multiple choice keeps open answers after reordering" {
+    scenario("tall")
+    type("question", "Which days?")
+    type("opt_1", "Monday")
+    type("opt_2", "Tuesday")
+    tap("allowAddingOptions")
+    tap("quiz")
+    tap("quiz.opt_1")
+    move("inputRow.opt_1", to: 1)
+    expect(pollDraft().options[1].selected)
+    tap("multipleChoice")
+    expect(pollDraft().mode == "multiple" && !pollDraft().isAnonymous)
+    expect(pollDraft().options[1].text == "Monday" && !pollDraft().options[1].selected)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", args: [pollDraft()], count: 1)
+    expect(pollDraft().allowAddingOptions)
+}
+
+test "switching from a quiz to multiple choice respects anonymity and the original choice" {
+    scenario("tall")
+    tap("quiz")
+    tap("multipleChoice")
+    expect(!pollDraft().allowAddingOptions && !pollDraft().isAnonymous)
+    tap("allowAddingOptions")
+    tap("quiz")
+    tap("showWhoVoted")
+    tap("multipleChoice")
+    expect(pollDraft().mode == "multiple" && pollDraft().isAnonymous && !pollDraft().allowAddingOptions)
+}

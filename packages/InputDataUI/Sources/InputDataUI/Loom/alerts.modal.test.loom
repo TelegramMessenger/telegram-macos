@@ -275,7 +275,8 @@ test "a table draws the rows of the record and gives each its own height" {
     expect(element("row.1").frame.height == element("row.0").frame.height)
     expect(element("row.1").frame.y == element("row.0").frame.y + element("row.0").frame.height)
     expect(tableColumn(data.table, 300) == 180 && tableColumn(data.table, 900) > 180)
-    expect(element("table").exists)
+    expect(element("table").exists && element("table").frame.height == 2 * element("row.0").frame.height)
+    expect(element("primary").frame.y >= element("table").frame.y + element("table").frame.height)
     set(ask: ["text": "Pay?", "table": []])
     expect(!element("table").exists)
 }

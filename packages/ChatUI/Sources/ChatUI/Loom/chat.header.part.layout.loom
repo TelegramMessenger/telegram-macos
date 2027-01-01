@@ -192,9 +192,11 @@ func headerTitleText(kind, f) {
         kind == "self" ? l10n("Peer.SavedMessages") : nil
 }
 
+func smallFirst(text) = lower(substring(text, 0, 1)) + substring(text, 1)
+
 func headerStatusText(kind, f) {
     let replies = f.replies ?? 0
-    return f.connection != "" ? lower(l10n("Chat.ConnectingStatus." + f.connection)) :
+    return f.connection != "" ? smallFirst(l10n("Chat.ConnectingStatus." + f.connection)) :
         kind == "monoforum" ? (f.chats > 0 ? headerCounted("Chat.Title.Chats", f.chats) : headerCounted("Chat.Title.Topic", replies)) :
         kind == "link" ? (f.name != "" ? f.status : "") :
         kind == "custom" ? f.status :

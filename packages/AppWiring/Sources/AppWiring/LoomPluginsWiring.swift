@@ -546,7 +546,7 @@ public final class PluginMount: LoomScreenLibrary {
         screen.trailingBarFactory = { [weak page] screen in
             guard let badge = page?.badge else { return nil }
             badge.frame.size.height = screen.barHeight
-            return LoomDocumentModalView.HostedControl(view: badge)
+            return LoomHostedControl(badge)
         }
         page.onDismiss = { [weak self] in self?.ended() }
         page.onBack = { [weak screen] in
@@ -563,7 +563,7 @@ public final class PluginMount: LoomScreenLibrary {
     private func content(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == "plugin:content" else { return nil }
         if let widgets, let item {
-            if let view = widgetView { return LoomDocumentModalView.HostedControl(view: view) }
+            if let view = widgetView { return LoomHostedControl(view) }
             guard let session = try? widgets.runtime.open(item, context: .widget(nil, size: item.widgetSize ?? .medium)) else { return nil }
             guard let view = session.makeView(theme: widgets.themeProvider(), frame: element.frame) else { session.cancel(); return nil }
             (self.session, widgetView) = (session, view)
@@ -571,14 +571,14 @@ public final class PluginMount: LoomScreenLibrary {
                 if let widgets { view?.theme = LoomPluginRuntime.sandboxedTheme(widgets.themeProvider()) }
             }))
             session.onCancel = { [weak self] in self?.ended() }
-            return LoomDocumentModalView.HostedControl(view: view)
+            return LoomHostedControl(view)
         }
         if page == nil, let item, let context, case let .record(insets) = element.playback {
             page = TelegramLoomPlugins.existing(context)?.interface.makeTabPage(item, size: element.frame.size, leadingInset: insets["leading"]?.asDouble ?? 0)
             page?.onDismiss = { [weak self] in self?.ended() }
             if page == nil { ended() }
         }
-        return page.map { LoomDocumentModalView.HostedControl(view: $0.view) }
+        return page.map { LoomHostedControl($0.view) }
     }
 
     private func ended() {

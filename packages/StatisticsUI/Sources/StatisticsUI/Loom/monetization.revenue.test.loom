@@ -155,3 +155,18 @@ test "Stars are withdrawn in the same window as on the page of a balance" {
     expectCall("ui.open", args: ["monetization.withdraw", ["peerId": "-1001000000", "openingBalance": 12345], "modal", "withdrawalChosen"], count: 1)
     expect(minimumText(1000) == "You cannot withdraw less than 1,000 Stars.")
 }
+
+test "a withdrawal check that gets no answer gives the button back after 30 seconds" {
+    scenario("withdrawNoAnswer")
+    handle("withdrawalChosen", args: [1500])
+    expect(checking)
+    expectCall("monetization.checkWithdrawal", count: 1)
+    advance(29999)
+    expect(checking)
+    advance(1)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("monetization.authorizeWithdrawal", count: 0)
+    handle("withdrawalChosen", args: [1500])
+    expectCall("monetization.checkWithdrawal", count: 2)
+}

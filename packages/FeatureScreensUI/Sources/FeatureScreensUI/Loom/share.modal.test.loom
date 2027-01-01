@@ -821,3 +821,25 @@ test "A price in reais keeps its thousands and its centavos in the note of a col
     scenario("collectibleReais")
     expect(contains(element("share_collectible").text, "(~R$ 1.234,56)."))
 }
+
+test "right to left a later folder and an opened forum slide in from the left" {
+    scenario("rtl")
+    set(hasFolders: true, foldersData: ["ready": true, "folders": [["id": 0, "title": "All Chats"], ["id": 4, "title": "Work"]]], folderId: 0)
+    expect(element("tab.folders.1").frame.x < element("tab.folders.0").frame.x)
+    tap("tab.folders.1")
+    expect(folderId == 4 && paneTransition() == "slideLeftFade/0.3/spring|slideRightFade/0.3/spring")
+    tap("tab.folders.0")
+    expect(folderId == 0 && paneTransition() == "slideRightFade/0.3/spring|slideLeftFade/0.3/spring")
+    handle("pushDest", args: ["forum", "200", "Lab Forum", false])
+    expect(paneTransition() == "slideLeftFade/0.3/spring|slideRightFade/0.3/spring")
+    handle("popDest")
+    expect(paneTransition() == "slideRightFade/0.3/spring|slideLeftFade/0.3/spring")
+}
+
+test "left to right a later folder slides in from the right" {
+    set(hasFolders: true, foldersData: ["ready": true, "folders": [["id": 0, "title": "All Chats"], ["id": 4, "title": "Work"]]], folderId: 0)
+    tap("tab.folders.1")
+    expect(paneTransition() == "slideRightFade/0.3/spring|slideLeftFade/0.3/spring")
+    tap("tab.folders.0")
+    expect(paneTransition() == "slideLeftFade/0.3/spring|slideRightFade/0.3/spring")
+}

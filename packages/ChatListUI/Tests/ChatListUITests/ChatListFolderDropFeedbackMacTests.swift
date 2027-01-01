@@ -30,7 +30,7 @@ final class FolderStripDropTests: ChatListTestCase {
         defer { context.chats.close() }
         _ = try context.chats.value(context.engine.account.postbox.transaction { $0.updatePeerChatListInclusion(friend, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: 1)) })
         _ = try context.chats.value(context.engine.peers.updateChatListFiltersInteractively { _ in tabs })
-        strip.set(item: ChatListRevealItem(context: context, tabs: tabs, selected: .allChats, counters: ChatListFilterBadges(total: 0, filters: []), storyReveal: nil))
+        strip.set(item: ChatListRevealItem(context: context, tabs: tabs, selected: .allChats, counters: ChatListFilterBadges(filters: []), storyReveal: nil))
         let screen = try XCTUnwrap(strip.screen), view = try XCTUnwrap(screen.platformView), window = TestWindow.make(CGSize(width: 320, height: 40))
         screen.view.frame = CGRect(x: 0, y: 0, width: 320, height: 40)
         window.show(screen.view)

@@ -104,6 +104,18 @@ fn type_three_can_draw_and_reenter_its_own_font() {
 }
 
 #[test]
+fn hidden_text_of_a_painted_font_is_not_drawn() {
+    let objects = "5 0 obj<</Subtype/Type3/Encoding<</Differences[65/A]>>/FontMatrix[1 0 0 1 0 0]\
+        /CharProcs<</A 6 0 R>>/FirstChar 65/Widths[1]>>endobj\n\
+        6 0 obj<</Length 12>>stream\n0 0 1 2 re f\nendstream endobj\n";
+    let commands = "BT 1 0 0 rg /F 1 Tf 3 Tr (AA)Tj 0 Tr (A)Tj ET";
+    let data = page(commands, "/Resources<</Font<</F 5 0 R>>>>", "", objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [WHITE, WHITE, RED, WHITE].concat().repeat(2));
+    assert_eq!(doc.text(0).unwrap(), "AAA");
+}
+
+#[test]
 fn appearance_uses_the_selected_state_and_ignores_hidden_notes() {
     let body = "0 0 1 rg 0 0 1 1 re f";
     let appearance = format!("5 0 obj<</BBox[0 0 1 1]/Length {}>>stream\n{body}\nendstream\nendobj", body.len());

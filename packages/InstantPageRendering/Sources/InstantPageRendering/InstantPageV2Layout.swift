@@ -68,7 +68,6 @@ public enum InstantPageV2LaidOutItem {
     case codeBlock(InstantPageV2CodeBlockItem)
     case divider(InstantPageV2DividerItem)
     case listMarker(InstantPageV2ListMarkerItem)
-    case blockQuoteBar(InstantPageV2BarItem)
     case blockQuoteDecoration(InstantPageV2BlockQuoteDecorationItem)
     case shape(InstantPageV2ShapeItem)
     case pullQuoteMark(InstantPageV2PullQuoteMarkItem)
@@ -94,7 +93,6 @@ public enum InstantPageV2LaidOutItem {
         case let .codeBlock(item):              return item.frame
         case let .divider(item):                return item.frame
         case let .listMarker(item):             return item.frame
-        case let .blockQuoteBar(item):          return item.frame
         case let .blockQuoteDecoration(item):   return item.frame
         case let .shape(item):                  return item.frame
         case let .pullQuoteMark(item):          return item.frame
@@ -117,7 +115,6 @@ public enum InstantPageV2LaidOutItem {
         case var .codeBlock(item):              item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .codeBlock(item)
         case var .divider(item):                item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .divider(item)
         case var .listMarker(item):             item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .listMarker(item)
-        case var .blockQuoteBar(item):          item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .blockQuoteBar(item)
         case var .blockQuoteDecoration(item):   item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .blockQuoteDecoration(item)
         case var .shape(item):                  item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .shape(item)
         case var .pullQuoteMark(item):          item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .pullQuoteMark(item)
@@ -200,15 +197,8 @@ public struct InstantPageV2ListMarkerItem {
     public let color: PlatformColor
 }
 
-public struct InstantPageV2BarItem {
-    public var frame: CGRect
-    public let color: PlatformColor
-    public let cornerRadius: CGFloat
-}
-
 public enum InstantPageV2ShapeKind {
     case roundedRect(cornerRadius: CGFloat)
-    case line(thickness: CGFloat)
 }
 
 public struct InstantPageV2ShapeItem {
@@ -1938,7 +1928,7 @@ private func layoutTableV2(
         heights.append(subLayout.map { Double(ceil($0.contentSize.height) + cellInsets.top + cellInsets.bottom) } ?? .nan)
     }
 
-    guard let laid = placed.layout(columnWidths: finalColumnWidths, heights: heights, borderWidth: borderWidth, mode: .richMessage) else {
+    guard let laid = placed.layout(columnWidths: finalColumnWidths, heights: heights, borderWidth: borderWidth) else {
         return []
     }
     let totalHeight = laid.height

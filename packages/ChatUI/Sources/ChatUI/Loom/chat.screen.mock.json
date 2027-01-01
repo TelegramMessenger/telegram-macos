@@ -15,6 +15,32 @@
     }
   },
   "scenarios": {
+    "german": {"strings": {"Chat.ConnectingStatus.waitingNetwork": "Warte auf Netzwerk", "Chat.ConnectingStatus.connectingToProxy": "Verbinde mit Proxy"}},
+    "profile-polls-loading": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "polls"}
+    },
+    "profile-polls-empty": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "polls", "profileLoading": false, "profileEmpty": true}
+    },
+    "profile-saved-loading": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "saved"}
+    },
+    "profile-saved-empty": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "saved", "profileLoading": false, "profileEmpty": true}
+    },
+    "profile-saved-no-results": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "saved", "profileLoading": false, "profileEmpty": true,
+        "search": {"active": true, "query": "Meeting", "responder": false}}
+    },
+    "profile-saved-standalone": {
+      "width": 420, "height": 600,
+      "state": {"profileTab": "saved", "profileEmbedded": false, "profileBubbled": true, "profileLoading": false, "profileEmpty": true}
+    },
     "toast": {
       "state": {
         "area": {

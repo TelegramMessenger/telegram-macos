@@ -16,6 +16,7 @@
   },
   "scenarios": {
     "narrow": {"width": 330},
+    "withdrawNoAnswer": {"libraries": {"monetization.checkWithdrawal": {"value": null, "delayMs": 45000}}},
     "wide": {"width": 600},
     "bot": {
       "state": {

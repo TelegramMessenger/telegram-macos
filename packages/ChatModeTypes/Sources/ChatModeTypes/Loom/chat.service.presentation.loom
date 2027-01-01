@@ -10,7 +10,13 @@ let author = "[{{0}}](author)"
 
 func said(text, values) = text == nil ? nil : markdown.filled(text, values, ["bold": ["bold": true], "link": [:]])
 
+func named(f, tokens) = f.plain ? f : mergeRecord(f, tokens)
+
+func sentence(f, text, values) = f.plain && text != nil ? replace(text, "**", "") : said(text, values)
+
 func people(names) = join(map(names, (_, i) => "[{{\(i + 1)}}](\(i))"), ", ")
+
+func members(f) = f.plain ? join(f.names, ", ") : people(f.names)
 
 func durationLabel(seconds) = countdown.setting(seconds)
 
@@ -42,13 +48,15 @@ func themeText(f) =
     : f.emoji == "" ? l10n("Chat.Service.DisabledTheme", f.author) : l10n("Chat.Service.UpdateTheme", f.author, f.emoji)
 
 on groupCreated(f) {
-    output = said(f.channel ? l10n("ChatService.ChannelCreated") : l10n("Chat.Service.Group.Created1", author, "{{1}}"), [f.author, f.title])
+    let n = named(f, ["author": author, "title": "{{1}}"])
+    output = sentence(f, f.channel ? l10n("ChatService.ChannelCreated") : l10n("Chat.Service.Group.Created1", n.author, n.title), [f.author, f.title])
 }
 
-on photo(f) { output = said(photoText([...f, "author": author]), [f.author]) }
+on photo(f) { output = sentence(f, photoText(named(f, ["author": author])), [f.author]) }
 
 on title(f) {
-    output = said(f.channel ? l10n("Chat.Service.Channel.UpdatedTitle", "{{1}}") : l10n("Chat.Service.Group.UpdatedTitle1", author, "{{1}}"), [f.author, f.title])
+    let n = named(f, ["author": author, "title": "{{1}}"])
+    output = sentence(f, f.channel ? l10n("Chat.Service.Channel.UpdatedTitle", n.title) : l10n("Chat.Service.Group.UpdatedTitle1", n.author, n.title), [f.author, f.title])
 }
 
 on customText(f) { output = contains(f.text, "post_suggest") }
@@ -76,7 +84,8 @@ on proximity(f) {
 
 on giftTheme(f) {
     let title = "\(f.title) #\(f.number)"
-    output = said(f.incoming ? l10n("Chat.Theme.OtherSet", author, "{{1}}") : l10n("Chat.Theme.SelfSet", "{{1}}"), [f.author, title])
+    let n = named([...f, "title": title], ["author": author, "title": "{{1}}"])
+    output = sentence(f, f.incoming ? l10n("Chat.Theme.OtherSet", n.author, n.title) : l10n("Chat.Theme.SelfSet", n.title), [f.author, title])
 }
 
 func giftSender(f) = f.sender != nil ? l10n("Chat.Service.StarGift.From", f.sender)
@@ -121,20 +130,22 @@ on uniqueGiftCard(f) {
 }
 
 on theme(f) {
-    output = said(themeText([...f, "author": author, "emoji": f.emoji == "" ? "" : "[{{1}}](emoji)"]), [f.author, f.emoji])
+    output = sentence(f, themeText(named(f, ["author": author, "emoji": f.emoji == "" ? "" : "[{{1}}](emoji)"])), [f.author, f.emoji])
 }
 
 on suggestedPhoto(f) {
-    output = said(f.hasImage
-        ? f.byAccount ? l10n("Chat.Service.SuggestPhoto.Info.You", "{{1}}") : l10n("Chat.Service.SuggestPhoto.Info", author)
-        : f.byAccount ? l10n("Chat.Service.YouSuggestedPhoto") : l10n("Chat.Service.SuggestedPhoto", author), [f.author, f.peer])
+    let n = named(f, ["author": author, "peer": "{{1}}"])
+    output = sentence(f, f.hasImage
+        ? f.byAccount ? l10n("Chat.Service.SuggestPhoto.Info.You", n.peer) : l10n("Chat.Service.SuggestPhoto.Info", n.author)
+        : f.byAccount ? l10n("Chat.Service.YouSuggestedPhoto") : l10n("Chat.Service.SuggestedPhoto", n.author), [f.author, f.peer])
 }
 
 on suggestedBirthday(f) {
-    output = said(f.byAccount ? l10n("Chat.Service.Birthday.SuggestedToOther", "{{1}}") : l10n("Chat.Service.Birthday.SuggestedToYou", author), [f.author, f.peer])
+    let n = named(f, ["author": author, "peer": "{{1}}"])
+    output = sentence(f, f.byAccount ? l10n("Chat.Service.Birthday.SuggestedToOther", n.peer) : l10n("Chat.Service.Birthday.SuggestedToYou", n.author), [f.author, f.peer])
 }
 
-on wallpaper(f) { output = said(wallpaperText([...f, "author": author, "peer": "{{1}}"]), [f.author, f.peer]) }
+on wallpaper(f) { output = sentence(f, wallpaperText(named(f, ["author": author, "peer": "{{1}}"])), [f.author, f.peer]) }
 
 func copyRequestExpiry(f) = f.expired || f.timestamp + f.period < f.now ? l10n("ChatService.CopyProtection.RequestExpired") : nil
 
@@ -151,11 +162,12 @@ on copyProtection(f) {
     let name = f.byAccount ? l10n("Chat.Service.You") : f.author
     let pending = f.expired != nil
     let expiry = pending ? copyRequestExpiry(f) : nil
+    let who = f.plain ? name : author
     let text = pending
-        ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", author) : l10n("ChatService.CopyProtection.WouldLikeEnable", author)
-        : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", author) : l10n("ChatService.CopyProtection.SharingEnabled", author)
+        ? f.disabled ? l10n("ChatService.CopyProtection.WouldLikeDisable", who) : l10n("ChatService.CopyProtection.WouldLikeEnable", who)
+        : f.disabled ? l10n("ChatService.CopyProtection.SharingDisabled", who) : l10n("ChatService.CopyProtection.SharingEnabled", who)
     let canAnswer = pending && f.privateChat && f.incoming && !f.byAccount
-    output = expiry != nil ? ["text": said(expiry, [])] : ["text": said(text, [name]), "details": pending ? said(sharingRequestDetails(f, author), [name]) : nil,
+    output = expiry != nil ? ["text": sentence(f, expiry, [])] : f.plain ? ["text": sentence(f, text, [])] : ["text": said(text, [name]), "details": pending ? said(sharingRequestDetails(f, author), [name]) : nil,
         "request": canAnswer ? f.disabled : nil, "accept": canAnswer ? f.disabled : nil, "reject": canAnswer ? f.previous : nil]
 }
 
@@ -188,16 +200,18 @@ on inviteToCall(f) {
 }
 
 on memberChange(f) {
-    let text = f.own ? f.adding ? l10n("Chat.Service.Group.AddedSelf", author) : l10n("Chat.Service.Group.RemovedSelf", author)
-        : f.adding ? l10n("Chat.Service.Group.AddedMembers1", author, people(f.names)) : l10n("Chat.Service.Group.RemovedMembers1", author, people(f.names))
-    output = said(text, [f.author] + f.names)
+    let n = named(f, ["author": author])
+    let text = f.own ? f.adding ? l10n("Chat.Service.Group.AddedSelf", n.author) : l10n("Chat.Service.Group.RemovedSelf", n.author)
+        : f.adding ? l10n("Chat.Service.Group.AddedMembers1", n.author, members(f)) : l10n("Chat.Service.Group.RemovedMembers1", n.author, members(f))
+    output = sentence(f, text, [f.author] + f.names)
 }
 
 on memberNotice(f) {
-    output = said(f.kind == "joinedByLink" ? l10n("Chat.Service.Group.JoinedByLink", author)
-        : f.kind == "joinedTelegram" ? l10n("Chat.Service.PeerJoinedTelegram", author)
+    let n = named(f, ["author": author])
+    output = sentence(f, f.kind == "joinedByLink" ? l10n("Chat.Service.Group.JoinedByLink", n.author)
+        : f.kind == "joinedTelegram" ? l10n("Chat.Service.PeerJoinedTelegram", n.author)
         : f.byAccount ? f.channel ? l10n("ChatService.JoinedChannelByRequest") : l10n("ChatService.JoinedGroupByRequest")
-        : f.channel ? l10n("ChatService.UserJoinedChannelByRequest", author) : l10n("ChatService.UserJoinedGroupByRequest", author), [f.author])
+        : f.channel ? l10n("ChatService.UserJoinedChannelByRequest", n.author) : l10n("ChatService.UserJoinedGroupByRequest", n.author), [f.author])
 }
 
 on joinedChannel { output = said(l10n("ChatService.JoinedChannel"), []) }
@@ -213,12 +227,13 @@ on communityChanged(f) {
 }
 
 on joinedViaCommunity(f) {
-    output = said(f.byAccount ? l10n("TextUtils.JoinedViaCommunityYou") : l10n("TextUtils.JoinedViaCommunity", author), [f.author])
+    output = sentence(f, f.byAccount ? l10n("TextUtils.JoinedViaCommunityYou") : l10n("TextUtils.JoinedViaCommunity", named(f, ["author": author]).author), [f.author])
 }
 
 on creatorChanged(f) {
-    output = said(f.pending ? l10n("Notification.GroupCreatorChangePending", author, people(f.names))
-        : l10n("Notification.GroupCreatorChangeApplied", author, people(f.names)), [f.author] + f.names)
+    let n = named(f, ["author": author])
+    output = sentence(f, f.pending ? l10n("Notification.GroupCreatorChangePending", n.author, members(f))
+        : l10n("Notification.GroupCreatorChangeApplied", n.author, members(f)), [f.author] + f.names)
 }
 
 on botNotice(f) {
@@ -344,26 +359,27 @@ on pollOption(f) {
 
 func starGiftPrice(stars) = l10nPlural("Star.List.Item.Count", stars)
 
-func ownStarGiftText(f, price, upgrade) =
+func ownStarGiftText(f, n, price, upgrade) =
     f.own ? l10n("Notification.StarsGift.Self.Bought", price)
     : !f.chat ? upgrade != nil ? l10n("Chat.StarsGift.UpgradeSent", upgrade) : l10n("Chat.StarsGift.SentYou", price)
     : upgrade == nil || f.recipient == nil ? l10n("Chat.Service.StarGift.SentYou", price)
-    : f.sender == nil ? l10n("Notification.StarsGift.UpgradeGeneric", upgrade, "{{1}}")
-    : f.senderIsAccount ? l10n("Notification.StarsGift.UpgradeToSelf", upgrade, "{{1}}")
-    : l10n("Notification.StarsGift.UpgradeFromOther", upgrade, "{{1}}", "{{2}}")
+    : f.sender == nil ? l10n("Notification.StarsGift.UpgradeGeneric", upgrade, n.recipient)
+    : f.senderIsAccount ? l10n("Notification.StarsGift.UpgradeToSelf", upgrade, n.recipient)
+    : l10n("Notification.StarsGift.UpgradeFromOther", upgrade, n.recipient, n.sender)
 
-func otherStarGiftText(f, price, upgrade) =
+func otherStarGiftText(f, n, price, upgrade) =
     f.auction ? l10n("Notification.StarsGift.Self.AuctionBought", starGiftPrice(f.price))
-    : upgrade != nil ? !f.chat ? l10n("Chat.StarsGift.UpgradeSentBy", author, upgrade)
-        : f.sender != nil && !f.senderIsAccount ? l10n("Chat.StarsGift.Upgrade.Other", author, upgrade, "{{2}}")
-        : l10n("Chat.StarsGift.Upgrade.Self", author, upgrade)
-    : f.sender != nil && f.channel != nil ? l10n("Chat.Service.StarGift.ChannelSelt", f.senderIsAuthor ? "[{{3}}](author)" : "{{3}}", "{{4}}", price)
-    : l10n("Chat.Service.StarGift.Sent", author, price)
+    : upgrade != nil ? !f.chat ? l10n("Chat.StarsGift.UpgradeSentBy", n.author, upgrade)
+        : f.sender != nil && !f.senderIsAccount ? l10n("Chat.StarsGift.Upgrade.Other", n.author, upgrade, n.sender)
+        : l10n("Chat.StarsGift.Upgrade.Self", n.author, upgrade)
+    : f.sender != nil && f.channel != nil ? l10n("Chat.Service.StarGift.ChannelSelt", f.senderIsAuthor && !f.plain ? "[{{3}}](author)" : n.senderTitle, n.channel, price)
+    : l10n("Chat.Service.StarGift.Sent", n.author, price)
 
 on starGift(f) {
     let price = starGiftPrice(f.price + (f.separate ? 0 : f.upgradeStars ?? 0))
     let upgrade = f.prepaid && f.upgradeStars != nil ? starGiftPrice(f.upgradeStars) : nil
-    output = said(f.byAccount ? ownStarGiftText(f, price, upgrade) : otherStarGiftText(f, price, upgrade), [f.author, f.recipient, f.sender, f.senderTitle, f.channel])
+    let n = named(f, ["author": author, "recipient": "{{1}}", "sender": "{{2}}", "senderTitle": "{{3}}", "channel": "{{4}}"])
+    output = sentence(f, f.byAccount ? ownStarGiftText(f, n, price, upgrade) : otherStarGiftText(f, n, price, upgrade), [f.author, f.recipient, f.sender, f.senderTitle, f.channel])
 }
 
 func uniqueGiftText(f, name) =
@@ -378,14 +394,14 @@ func uniqueGiftText(f, name) =
     : f.transferred ? f.byAccount ? l10n("Notification.StarsGift.TransferYou") : l10n("Notification.StarsGift.Transfer", name)
     : ""
 
-on uniqueGift(f) { output = said(uniqueGiftText(f, f.named ? author : "{{0}}"), [f.name, f.gift, f.price]) }
+on uniqueGift(f) { output = sentence(f, uniqueGiftText(f, f.plain ? f.name : f.named ? author : "{{0}}"), [f.name, f.gift, f.price]) }
 
-func giftOfferText(f) =
-    f.expired ? f.byAccount ? l10n("Chat.Service.Offer.ExpiredYou", "{{0}}", "{{1}}", "{{2}}") : l10n("Chat.Service.Offer.ExpiredOther", "{{0}}", "{{1}}", "{{2}}")
-    : f.declined ? f.byAccount ? l10n("Chat.Service.Offer.RejectedYou", "{{0}}", "{{1}}", "{{2}}") : l10n("Chat.Service.Offer.RejectedOther", "{{0}}", "{{1}}", "{{2}}")
-    : f.byAccount ? l10n("Chat.Service.Offer.SentOffer", "{{2}}", "{{0}}", "{{1}}") : l10n("Chat.Service.Offer.ReceivedOffer", "{{0}}", "{{2}}", "{{1}}")
+func giftOfferText(f, n) =
+    f.expired ? f.byAccount ? l10n("Chat.Service.Offer.ExpiredYou", n.peer, n.gift, n.price) : l10n("Chat.Service.Offer.ExpiredOther", n.peer, n.gift, n.price)
+    : f.declined ? f.byAccount ? l10n("Chat.Service.Offer.RejectedYou", n.peer, n.gift, n.price) : l10n("Chat.Service.Offer.RejectedOther", n.peer, n.gift, n.price)
+    : f.byAccount ? l10n("Chat.Service.Offer.SentOffer", n.price, n.peer, n.gift) : l10n("Chat.Service.Offer.ReceivedOffer", n.peer, n.price, n.gift)
 
-on giftOffer(f) { output = said(giftOfferText(f), [f.peer, f.gift, f.price]) }
+on giftOffer(f) { output = sentence(f, giftOfferText(f, named(f, ["peer": "{{0}}", "gift": "{{1}}", "price": "{{2}}"])), [f.peer, f.gift, f.price]) }
 
 on onchainOffer(f) {
     output = said(f.accepted ? l10n("Chat.ServiceItem.OfferAccepted", "{{0}}", "{{1}}") : l10n("Chat.ServiceItem.OnChainGiftOffer", "{{0}}"), [f.price, f.gift])
@@ -459,7 +475,7 @@ func mixedGiveawayResults(f) {
 }
 
 on giveawayResults(f) {
-    output = said(f.winners == 0 ? f.stars ? groupedPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
+    output = sentence(f, f.winners == 0 ? f.stars ? groupedPlural("ChatService.GiveawayResultsNoWinners.Stars", f.unclaimed)
         : groupedPlural("ChatService.GiveawayResultsNoWinners", f.unclaimed)
         : f.unclaimed > 0 ? mixedGiveawayResults(f)
         : f.stars ? groupedPlural("ChatService.GiveawayResults.Stars", f.winners)
@@ -480,10 +496,13 @@ on paidMessage(f) {
         : l10n("Notification.PaidMessagePriceChanged", author, countLabel), [f.author, f.peer])
 }
 
-on suggestedPostSuccess(f) { output = said(l10n("Chat.Service.SuggestPost.Success.Received", "{{0}}", "{{1}}"), [f.channel, f.amount]) }
+on suggestedPostSuccess(f) {
+    let n = named(f, ["channel": "{{0}}", "amount": "{{1}}"])
+    output = sentence(f, l10n("Chat.Service.SuggestPost.Success.Received", n.channel, n.amount), [f.channel, f.amount])
+}
 
 on suggestedPostRefund(f) {
-    output = said(!f.userInitiated ? l10n("Chat.Service.SuggestPost.Refunded.Deleted")
+    output = sentence(f, !f.userInitiated ? l10n("Chat.Service.SuggestPost.Refunded.Deleted")
         : f.monoforum && f.canManageLinked ? l10n("Chat.Service.SuggestPost.Refunded.Other")
         : l10n("Chat.Service.SuggestPost.Refunded.User"), [])
 }

@@ -90,7 +90,7 @@ func clearedText(b) = l10n("StorageUsage.ClearedText", sizeText(b))
 func tabTitle(id) = id == "media" ? l10n("StorageUsage.Segment.Media") : id == "files" ? l10n("StorageUsage.Segment.Files") : id == "music" ? l10n("StorageUsage.Segment.Music") : id == "voice" ? l10n("StorageUsage.Segment.Voice") : l10n("StorageUsage.Segment.Chats")
 func hasTabs() = count(data.tabs ?? []) > 0
 func shownTab(tabs) = contains(tabs, tab) ? tab : count(tabs) > 0 ? tabs[0] : ""
-func pageMotion(step) = step > 0 ? "slideRight/0.35/spring|slideLeft/0.35/spring" : "slideLeft/0.35/spring|slideRight/0.35/spring"
+func pageMotion(step) = (step > 0) != env.rtl ? "slideRight/0.35/spring|slideLeft/0.35/spring" : "slideLeft/0.35/spring|slideRight/0.35/spring"
 
 on change(name) {
     if name == "data" {

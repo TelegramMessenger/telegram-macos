@@ -370,12 +370,14 @@ func openAccount(at root: String) throws -> MediaModeTestContext {
 
 enum OfflineRequests {
     static var received: ((NetworkEngineRequest) -> Void)?
+    static var cancelled: ((NetworkEngineRequest) -> Void)?
 }
 
 private final class ReportingServer: OfflineServer {
     override func add(_ request: NetworkEngineRequest) -> Disposable {
         OfflineRequests.received?(request)
-        return super.add(request)
+        guard let cancelled = OfflineRequests.cancelled else { return super.add(request) }
+        return ActionDisposable { cancelled(request) }
     }
 }
 

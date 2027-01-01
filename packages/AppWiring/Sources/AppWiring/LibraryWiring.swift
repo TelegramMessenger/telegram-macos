@@ -388,7 +388,7 @@ public enum AppLibrary {
         }
         libraries.implementAction("navigate.back") { _, call in
             guard let screen = call.ownerScreen else { return }
-            if let modal = screen.modal, screen.popFromStack == nil { modal.close() } else { screen.leave() }
+            if screen.hostModal == nil, screen.popFromStack == nil, let modal = screen.pageHost?.modal { modal.close() } else { screen.leave() }
         }
         libraries.implementAsync("ui.checkSecret") { args, call in
             guard let screen = call.ownerScreen else { return call.fail("unsupported") }

@@ -1,7 +1,6 @@
 public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
     case sendText = "telegram.write.sendText"
     case reply = "telegram.write.reply"
-    case forward = "telegram.write.forward"
     case react = "telegram.write.react"
     case markRead = "telegram.write.markRead"
     case saveDraft = "telegram.write.saveDraft"
@@ -33,7 +32,7 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var permission: TelegramReadPermission {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead: return .init(rawValue: "messages.write")
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead: return .init(rawValue: "messages.write")
         case .addToFolder, .mute, .unmute, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic: return .init(rawValue: "chats.write")
         case .addContact: return .init(rawValue: "contacts.write")
         }
@@ -41,7 +40,7 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var acceptedPermissions: Set<TelegramReadPermission> {
         switch self {
-        case .sendText, .reply, .forward, .react, .pin, .unpin, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .unpinAllMessages: return [.init(rawValue: "messages.write")]
+        case .sendText, .reply, .react, .pin, .unpin, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .unpinAllMessages: return [.init(rawValue: "messages.write")]
         case .markRead, .markTopicRead: return [.init(rawValue: "messages.write"), .init(rawValue: "messages.markRead")]
         case .saveDraft: return [.init(rawValue: "messages.write"), .init(rawValue: "drafts.write")]
         case .addToFolder, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic: return [.init(rawValue: "chats.write")]
@@ -54,7 +53,6 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
         switch self {
         case .sendText: return [.init("peerId", .peerId), .init("text", .writeText), .init("replyToMessageId", .messageId, omittable: true, nullable: true), .init("threadId", .int64, omittable: true, nullable: true), .init("silent", .bool, omittable: true)]
         case .reply: return [.init("peerId", .peerId), .init("replyToMessageId", .messageId), .init("text", .writeText), .init("threadId", .int64, omittable: true, nullable: true), .init("silent", .bool, omittable: true)]
-        case .forward: return [.init("fromPeerId", .peerId), .init("messageIds", .nonemptyMessageIds), .init("toPeerId", .peerId), .init("hideAuthor", .bool, omittable: true), .init("silent", .bool, omittable: true)]
         case .react: return [.init("messageId", .messageId), .init("reaction", .reactionKey), .init("remove", .bool, omittable: true)]
         case .markRead: return [.init("peerId", .peerId), .init("maxMessageId", .messageId, omittable: true, nullable: true)]
         case .saveDraft: return [.init("peerId", .peerId), .init("text", .draftText), .init("replyToMessageId", .messageId, omittable: true, nullable: true), .init("threadId", .int64, omittable: true, nullable: true)]
@@ -79,28 +77,28 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var isUndoable: Bool {
         switch self {
-        case .sendText, .reply, .forward, .react, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .editMessage, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return true
+        case .sendText, .reply, .react, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .editMessage, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return true
         case .markRead, .undo, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead: return false
         }
     }
 
     public var isDestructive: Bool {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .editMessage, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return false
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .editMessage, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return false
         case .unpin, .undo, .deleteMessages, .closePoll, .unpinAllMessages: return true
         }
     }
 
     public var isGenerated: Bool {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo: return false
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo: return false
         case .editMessage, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return true
         }
     }
 
     public var adminRight: TelegramWriteAdminRight? {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .addContact: return nil
+        case .sendText, .reply, .react, .markRead, .saveDraft, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .addContact: return nil
         case .pin, .unpin, .unpinAllMessages: return .pinMessages
         case .setChatTitle, .setChatDescription: return .changeInfo
         case .createTopic, .closeTopic, .reopenTopic: return .manageTopics
@@ -110,7 +108,6 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
     public var targetParameter: Int? {
         switch self {
         case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .mute, .unmute, .scheduleMessage, .createPoll, .editMessage, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return 0
-        case .forward: return 2
         case .addToFolder, .removeFromFolder: return 1
         case .undo: return nil
         }
@@ -118,7 +115,7 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var ownMessagesParameter: Int? {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return nil
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .setChatTitle, .setChatDescription, .createTopic, .closeTopic, .reopenTopic, .addContact: return nil
         case .editMessage, .closePoll: return 0
         case .deleteMessages: return 1
         }
@@ -126,14 +123,14 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var exactTextParameter: Int? {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .closeTopic, .reopenTopic, .addContact: return nil
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .deleteMessages, .closePoll, .unpinAllMessages, .markTopicRead, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .removeFromFolder, .closeTopic, .reopenTopic, .addContact: return nil
         case .editMessage, .setChatTitle, .setChatDescription, .createTopic: return 1
         }
     }
 
     public var previewSentence: String? {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .setChatTitle, .setChatDescription, .createTopic: return nil
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .setChatTitle, .setChatDescription, .createTopic: return nil
         case .deleteMessages: return "Delete {messageIds} for everyone in {chat}"
         case .closePoll: return "Stop the poll {messageId} in {chat}"
         case .unpinAllMessages: return "Unpin all messages in {chat}"
@@ -152,7 +149,7 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
 
     public var previewFields: [TelegramWritePreviewSlot] {
         switch self {
-        case .sendText, .reply, .forward, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .setChatTitle, .setChatDescription, .createTopic: return []
+        case .sendText, .reply, .react, .markRead, .saveDraft, .pin, .unpin, .addToFolder, .mute, .unmute, .scheduleMessage, .createPoll, .undo, .editMessage, .deleteMessages, .closePoll, .archiveChat, .unarchiveChat, .pinChat, .unpinChat, .markChatUnread, .setChatTitle, .setChatDescription, .createTopic: return []
         case .unpinAllMessages, .markTopicRead, .closeTopic, .reopenTopic: return [.init(label: "Topic", parameter: 1)]
         case .removeFromFolder: return [.init(label: "Folder ID", parameter: 0)]
         case .addContact: return [.init(label: "First name", parameter: 1), .init(label: "Last name", parameter: 2), .init(label: "Phone number", value: "Not shared")]
@@ -167,7 +164,6 @@ public enum TelegramWriteOperation: String, CaseIterable, Equatable, Hashable {
         switch self {
         case .sendText: return ("Send Message", "Async confirmed write. Send text message with exact preview. Permission messages.write.", "let r = await telegram.write.sendText(\"peer:2:42\", \"Shipped v3!\")")
         case .reply: return ("Send Reply", "Async confirmed write. Reply to a message with exact preview. Permission messages.write.", "let r = await telegram.write.reply(\"peer:2:42\", \"message:2:42:0:7\", \"Looks great!\")")
-        case .forward: return ("Forward Messages", "Async confirmed write. Forward messages to another chat. Permission messages.write.", "let r = await telegram.write.forward(\"peer:2:42\", [\"message:2:42:0:7\"], \"peer:0:9\")")
         case .react: return ("React to Message", "Async confirmed write. Add or remove a reaction on a message. Permission messages.write.", "let r = await telegram.write.react(\"message:2:42:0:7\", \"🔥\")")
         case .markRead: return ("Mark Chat as Read", "Async confirmed write. Mark messages as read in a chat. Permission messages.write.", "let r = await telegram.write.markRead(\"peer:2:42\", \"message:2:42:0:7\")")
         case .saveDraft: return ("Save Draft", "Async confirmed write. Save or clear a chat input draft. Permission messages.write.", "let r = await telegram.write.saveDraft(\"peer:2:42\", \"Working on notes…\")")

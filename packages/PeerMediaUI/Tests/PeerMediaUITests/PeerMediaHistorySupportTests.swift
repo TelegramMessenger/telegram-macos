@@ -79,7 +79,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
     func testOlderAndNewerAnchorPagingAndDuplicateLocationGuard() {
         let earlier = index(5)
         let anchor = index(20)
-        let initial = PeerMediaHistorySupport.latestLocation
+        let initial = ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper)
 
         XCTAssertNil(nextLocation(.older, from: initial) { anchor })
         let expected = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
@@ -90,52 +90,6 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         XCTAssertEqual(newerWithLater, expected)
 
         XCTAssertNil(nextLocation(.older, from: initial, earlier: earlier) { nil })
-    }
-
-    func testSelectedPollOptionsReturnsOnlySelectedIdentifiers() {
-        let optA = Data([1])
-        let optB = Data([2])
-        let optC = Data([3])
-
-        func makePoll(id: Int64, text: String, multipleAnswers: Bool,
-                      answers: [(text: String, identifier: Data, selected: Bool, count: Int32)],
-                      totalVoters: Int32?) -> TelegramMediaPoll {
-            TelegramMediaPoll(
-                pollId: EngineMedia.Id(namespace: 0, id: id),
-                publicity: .anonymous,
-                kind: .poll(multipleAnswers: multipleAnswers),
-                text: text,
-                textEntities: [],
-                options: answers.map { answer in
-                    TelegramMediaPollOption(text: answer.text, entities: [], opaqueIdentifier: answer.identifier, date: nil, addedBy: nil)
-                },
-                correctAnswers: nil,
-                results: TelegramMediaPollResults(
-                    voters: answers.isEmpty ? nil : answers.map { answer in
-                        TelegramMediaPollOptionVoters(selected: answer.selected, opaqueIdentifier: answer.identifier, count: answer.count, isCorrect: false)
-                    },
-                    totalVoters: totalVoters,
-                    recentVoters: [],
-                    solution: nil,
-                    hasUnseenVotes: nil,
-                    canViewStats: false
-                ),
-                isClosed: false,
-                deadlineTimeout: nil,
-                deadlineDate: nil,
-                pollHash: 0
-            )
-        }
-
-        let poll = makePoll(id: 7, text: "Question", multipleAnswers: true, answers: [
-            ("A", optA, true, 1),
-            ("B", optB, false, 2),
-            ("C", optC, true, 3),
-        ], totalVoters: 6)
-        XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: poll), Set([optA, optC]))
-
-        let emptyPoll = makePoll(id: 8, text: "Empty", multipleAnswers: false, answers: [], totalVoters: nil)
-        XCTAssertEqual(PeerMediaHistorySupport.selectedPollOptions(in: emptyPoll), Set())
     }
 
     func testPhotosLibraryNewerAtTopSnapsToUpperBoundLocation() {

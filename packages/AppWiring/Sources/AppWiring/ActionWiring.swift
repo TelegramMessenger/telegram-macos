@@ -24,7 +24,7 @@ import NewsUI
 import PeerInfoUI
 import PlatformServices
 import PreviewSenderUI
-import QrStudioUI
+import SettingsUI
 import SceneEffects
 import StoriesUI
 import SwiftSignalKit
@@ -80,7 +80,6 @@ public enum AppHooks {
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
-        connectPeerMedia()
         connectPeerPicker()
         connectSharing()
         installPages()

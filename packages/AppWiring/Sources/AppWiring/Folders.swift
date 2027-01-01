@@ -19,6 +19,7 @@ public extension LeftSidebar {
             environment: context,
             filterData: filterData |> distinctUntilChanged(isEqual: { $0.tabs == $1.tabs && $0.filter.id == $1.filter.id }) |> map { SidebarState(tabs: $0.tabs, selectedFilterId: $0.filter == .allChats ? -1 : $0.filter.id) },
             badges: chatListFilterItems(engine: context.engine, accountManager: context.sharedContext.accountManager),
+            isOtherUnread: accountBadgeCount(context.account, sharedContext: context.sharedContext, otherAccounts: true) |> map { $0 > 0 } |> distinctUntilChanged,
             frame: frame
         )
     }

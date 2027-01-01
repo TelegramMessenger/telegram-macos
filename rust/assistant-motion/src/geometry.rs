@@ -17,6 +17,14 @@ impl Rect {
         self.y + self.height
     }
 
+    pub(crate) fn mid_x(&self) -> f64 {
+        self.x + self.width / 2.0
+    }
+
+    pub(crate) fn mid_y(&self) -> f64 {
+        self.y + self.height / 2.0
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.width <= 0.0 || self.height <= 0.0
     }
@@ -30,13 +38,15 @@ impl Rect {
             (true, true) => Self::ZERO,
             (true, false) => other,
             (false, true) => *self,
-            (false, false) => {
-                let (x, y) = (smaller(self.x, other.x), smaller(self.y, other.y));
-                let right = larger(self.max_x(), other.max_x());
-                let bottom = larger(self.max_y(), other.max_y());
-                Self::new(x, y, right - x, bottom - y)
-            }
+            (false, false) => self.around(other),
         }
+    }
+
+    pub(crate) fn around(&self, other: Self) -> Self {
+        let (x, y) = (smaller(self.x, other.x), smaller(self.y, other.y));
+        let right = larger(self.max_x(), other.max_x());
+        let bottom = larger(self.max_y(), other.max_y());
+        Self::new(x, y, right - x, bottom - y)
     }
 
     pub(crate) fn normalized(&self) -> Self {

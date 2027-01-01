@@ -1520,7 +1520,7 @@ The host text painter constructs a separate arrow for folded block quotes.
 
 The decorative background has a separate radial gradient painter used at two scales.
 
-**Files** [`packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift`](../packages/QrStudioUI/Sources/QrStudioUI/QrStudioBackgroundContent.swift), [`packages/QrStudioUI/Sources/QrStudioUI/QrStudioGiftPatternView.swift`](../packages/QrStudioUI/Sources/QrStudioUI/QrStudioGiftPatternView.swift), [`packages/QrStudioUI/Sources/QrStudioUI/QrStudioExportRenderer.swift`](../packages/QrStudioUI/Sources/QrStudioUI/QrStudioExportRenderer.swift), [`packages/QrStudioUI/Sources/QrStudioUI/Loom/qr.studio.loom`](../packages/QrStudioUI/Sources/QrStudioUI/Loom/qr.studio.loom)
+**Files** [`packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioBackgroundContent.swift`](../packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioBackgroundContent.swift), [`packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioGiftPatternView.swift`](../packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioGiftPatternView.swift), [`packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioExportRenderer.swift`](../packages/SettingsUI/Sources/SettingsUI/QrStudio/QrStudioExportRenderer.swift), [`packages/SettingsUI/Sources/SettingsUI/Loom/qr.studio.loom`](../packages/SettingsUI/Sources/SettingsUI/Loom/qr.studio.loom)
 
 **Acceptance criteria**
 
@@ -3595,7 +3595,7 @@ Includes the regression cases from [#716](https://github.com/TelegramMessenger/t
 
 **Source files and line counts**
 
-- Under `packages/QrStudioUI/Sources/` — `QrStudioUI/QrStudioController.swift` (906), `QrStudioUI/QrStudioBackgroundContent.swift` (110), `QrStudioUI/QrStudioBackgroundStage.swift` (97), `QrStudioUI/QrStudioGiftPatternView.swift` (249), `QrStudioUI/QrStudioMeshBackgroundView.swift` (173), `QrStudioUI/QrStudioEmojiPatternView.swift` (202), `QrStudioUI/QrStudioThemeBackgroundView.swift` (238), `QrStudioUI/QrStudioNoGiftsLayer.swift` (48), `QrStudioUI/QrStudioUsernameLabel.swift` (101), `QrStudioUI/QrStudioPillEffects.swift` (215), `QrStudioUI/QrStudioCardExport.swift` (79), `QrStudioUI/QrStudioExportLayout.swift` (28), `QrStudioUI/QrStudioExportMotion.swift` (27), `QrStudioUI/QrStudioExportRenderer.swift` (106), `QrStudioUI/QrStudioExportStickers.swift` (133), `QrStudioUI/QrStudioLook.swift` (150), `QrStudioUI/QrStudioMotion.swift` (305), `QrStudioUI/Loom/qr.studio.loom` (1,120), `QrStudioUI/Loom/qr.motion.loom` (96), `QrStudioUI/Loom/qr.ash.loom` (55), `QrStudioUI/Loom/qr.noise.loom` (5), `QrStudioUI/Loom/qr.sweep.loom` (9)
+- Counted in the former QR Studio package, now in `packages/SettingsUI/Sources/SettingsUI/` — `QrStudio/QrStudioController.swift` (906), `QrStudio/QrStudioBackgroundContent.swift` (110), `QrStudio/QrStudioBackgroundStage.swift` (97), `QrStudio/QrStudioGiftPatternView.swift` (249), `QrStudio/QrStudioMeshBackgroundView.swift` (173), `QrStudio/QrStudioEmojiPatternView.swift` (202), `QrStudio/QrStudioThemeBackgroundView.swift` (238), `QrStudio/QrStudioNoGiftsLayer.swift` (48), `QrStudio/QrStudioUsernameLabel.swift` (101), `QrStudio/QrStudioPillEffects.swift` (215), `QrStudio/QrStudioCardExport.swift` (79), `QrStudio/QrStudioExportLayout.swift` (28), `QrStudio/QrStudioExportMotion.swift` (27), `QrStudio/QrStudioExportRenderer.swift` (106), `QrStudio/QrStudioExportStickers.swift` (133), `QrStudio/QrStudioLook.swift` (150), `QrStudio/QrStudioMotion.swift` (305), `Loom/qr.studio.loom` (1,120), `Loom/qr.motion.loom` (96), `Loom/qr.ash.loom` (55), `Loom/qr.noise.loom` (5), `Loom/qr.sweep.loom` (9)
 
 **Independently mergeable PRs**
 
@@ -3609,7 +3609,7 @@ Includes the regression cases from [#716](https://github.com/TelegramMessenger/t
 - [ ] Render a gift, no gifts, a theme, a mesh and a long username at square and landscape sizes. Compare the preview and exported frame at fixed times, including transition endpoints. Verify the code still scans and a cancelled export releases its assets.
 - [ ] Compare center, edge and corner samples at preview and export scales for square and wide frames. Confirm the foreground stays pixel aligned. Reduce `cg-drawing` in `QrStudioBackgroundContent.swift` from 5 to at most 4 in `python3 -B tools/lint-native-ui --all`. Add no drawing hits elsewhere.
 - [ ] For the listed Swift paths, reduce `tools/lint-native-ui.baseline.json` hits from **14 to ≤7** and live `python3 -B tools/lint-native-ui` hits from **14 to ≤7**. Remove real dependencies and lower their ceilings. Add no allowlist entries.
-- [ ] Reduce the listed Swift total below **3,167** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. Census values were `packages/QrStudioUI:sources` 4,353. Report before and after counts.
+- [ ] Reduce the listed Swift total below **3,167** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. The census counted 4,353 in the former QR Studio package. Report before and after counts.
 - [ ] Keep `python3 -B tools/lint-libraries` at **0 matching libraries and 0 banned uses in scope**. The Swift inventory has 4 literal or shaped record construction sites. Replace the presentation records for this feature with typed facts. The only repository match is in TelegramShare, outside this task.
 
 <a id="task-203"></a>
@@ -4012,7 +4012,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | ChatExportUI | 3,819 | 7 | 0 | 0 | 4 | 3 | 2 | 2 | 1 | 1 | 1 |
 | InstantPageUI | 3,520 | 11 | 0 | 0 | 32 | 22 | 0 | 3 | 5 | 5 | 6 |
 | SceneEffects | 3,123 | 13 | 0 | 0 | 5 | 1 | 0 | 1 | 4 | 4 | 4 |
-| QrStudioUI | 3,082 | 16 | 0 | 0 | 4 | 2 | 0 | 1 | 11 | 17 | 17 |
 | PreviewSenderUI | 3,044 | 2 | 0 | 0 | 1 | 0 | 0 | 1 | 1 | 1 | 2 |
 | WidgetRenderXPC | 2,933 | 5 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | GroupCallScreenUI | 2,650 | 13 | 0 | 0 | 22 | 5 | 2 | 4 | 0 | 0 | 0 |
