@@ -150,5 +150,5 @@ public func showWalletPeerBalance(context: any AccountContextProtocol, walletCon
         onDeinit?()
         presentation.end()
     }
-    LoomScreens.present(controller, for: context.window, style: .init(.none, animated: false), source: .region { nil })
+    LoomScreens.present(controller, for: context.window, style: .sheet.animated(false), source: .region { nil })
 }
