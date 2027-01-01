@@ -1,7 +1,7 @@
 import Foundation
 import InputDataUI
 import LoomCompilerXPC
-import LoomCore
+import LoomApp
 import LoomTelegram
 import LoomTelegramAPI
 import LoomUI

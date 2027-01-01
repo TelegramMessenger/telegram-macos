@@ -5,7 +5,7 @@ import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
 import PlatformServices
-import LoomApp; import LoomCore
+import LoomApp
 import SettingsState
 import LoomTelegramAPI
 import LoomTelegram

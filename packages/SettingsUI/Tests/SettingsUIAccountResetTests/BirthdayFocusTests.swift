@@ -2,7 +2,6 @@ import InputDataUI
 import InputTextView
 import LoomApp
 import LoomTelegram
-import LoomUI
 import XCTest
 @testable import SettingsUI
 

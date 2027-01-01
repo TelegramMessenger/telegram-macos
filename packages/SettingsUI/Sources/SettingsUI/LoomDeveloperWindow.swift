@@ -1,6 +1,6 @@
 import Foundation
 import PlatformServices
-import LoomUI
+import LoomNavigation
 import TelegramContext
 import InputDataUI
 import AssistantStudio
