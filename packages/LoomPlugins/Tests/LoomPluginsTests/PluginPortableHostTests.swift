@@ -127,7 +127,7 @@ final class PluginPortableHostTests: XCTestCase {
 
     #if canImport(AppKit)
     func testPanelsDockPinCollapseAndClose() throws {
-        var docked: LoomView?
+        var docked: (any LoomPageView)?
         let h = try harness { content, _ in docked = content; return true }
         let panel = try item(h, .floatingPanel)
         let id = try h.interface.panels.open(panel, session: h.runtime.open(panel, context: .floatingPanel(nil)))
@@ -135,19 +135,19 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertEqual(window.kind, .panel)
         XCTAssertTrue(window.owner === h.parent && window.isVisible && !window.isKeyWindow && !window.isFloating)
         XCTAssertEqual(window.maximumContentSize, CGSize(width: 1000, height: 880))
-        let root = try XCTUnwrap(window.content as? LoomView)
+        let root = try XCTUnwrap(window.content as? any LoomPageView)
 
-        root.onEmit?("pin", [])
+        root.emitPluginTest("pin")
         XCTAssertTrue(window.isFloating && window.owner == nil)
-        root.onEmit?("pin", [])
+        root.emitPluginTest("pin")
         XCTAssertTrue(!window.isFloating && window.owner === h.parent)
 
         let open = window.frame
-        root.onEmit?("collapse", [])
+        root.emitPluginTest("collapse")
         XCTAssertEqual(window.frame.height, 70)
         XCTAssertEqual(window.frame.maxY, open.maxY)
         XCTAssertEqual(window.minimumContentSize.height, 50)
-        root.onEmit?("collapse", [])
+        root.emitPluginTest("collapse")
         XCTAssertEqual(window.frame, open)
 
         XCTAssertTrue(h.interface.panels.setDocked(id, true))
@@ -169,15 +169,15 @@ final class PluginPortableHostTests: XCTestCase {
     func testAPanelKeepsItsUpperEdgeWhereWindowsCountFromTheTop() throws {
         PluginMemoryWindow.top = 1000
         defer { PluginMemoryWindow.top = nil }
-        var root: LoomView?
+        var root: (any LoomPageView)?
         let h = try harness { content, _ in root = content ?? root; return true }, panel = try item(h, .floatingPanel), session = try h.runtime.open(panel, context: .floatingPanel(nil))
         XCTAssertTrue(try h.interface.panels.setDocked(h.interface.panels.open(panel, session: session, docked: true), false))
-        let window = try XCTUnwrap(h.windows.all.first), open = window.frame, emit = try XCTUnwrap(root?.onEmit)
+        let window = try XCTUnwrap(h.windows.all.first), open = window.frame, page = try XCTUnwrap(root)
         XCTAssertEqual(open.minY, h.parent.frame.minY)
-        emit("collapse", [])
+        page.emitPluginTest("collapse")
         XCTAssertEqual([window.frame.minY, window.frame.height], [open.minY, 70])
         window.setFrame(window.frame.offsetBy(dx: 0, dy: 50))
-        emit("collapse", [])
+        page.emitPluginTest("collapse")
         XCTAssertEqual(window.frame, open.offsetBy(dx: 0, dy: 50))
         for (action, size) in [("resizeWindow", [300.0, 300]), ("maximizeWindow", []), ("restoreWindow", [])] { h.interface.panels.windowAction(for: session, action: action, arguments: size.map { .double($0) }) }
         XCTAssertEqual(window.frame, CGRect(x: open.minX, y: open.minY + 50, width: 300, height: 300))
@@ -238,7 +238,7 @@ final class PluginPortableHostTests: XCTestCase {
 
     #if canImport(AppKit)
     private func overlay(_ h: Harness, _ compositor: PluginTestCompositor) throws -> (LoomView, LoomPluginOverlayView) {
-        let container = LoomPluginInterface.overlay(theme: .light)
+        let container = LoomPluginInterface.view("plugin.overlay", theme: .light, state: [:])
         container.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         h.interface.overlays.configure = {
             $0.windowVisible = { _ in true }

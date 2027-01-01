@@ -231,7 +231,7 @@ final class PluginOverlayTests: PluginOverlayTestCase {
             frame.wantsLayer = true
             var container = plain
             if isFlipped {
-                container = LoomPluginInterface.overlay(theme: .light)
+                container = LoomPluginInterface.view("plugin.overlay", theme: .light, state: [:])
                 container.frame = plain.frame
                 window.contentView?.addSubview(container)
             }

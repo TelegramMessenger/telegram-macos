@@ -3,26 +3,28 @@ import LoomCore
 import LoomUI
 import PlatformServices
 
-extension LoomView {
+extension LoomPlatformView {
     var platformHost: PlatformHost? { self as? PlatformHost }
     var platformWindow: PlatformWindow? { platformHost?.hostWindow ?? window as? PlatformWindow }
 }
 
 extension LoomPluginInterface {
-    static func overlay(theme: LoomTheme) -> LoomView {
-        let overlay = view("plugin.overlay", theme: theme, state: [:], size: .zero)
-        overlay.backgroundToken = "clear"
-        overlay.acceptsFocus = false
-        overlay.passesThroughUnpainted = true
+    static func overlay(theme: LoomTheme) -> LoomApplicationPage {
+        let overlay = page("plugin.overlay", theme: theme, state: [:], size: .zero)
+        overlay.platformView.backgroundToken = "clear"
+        overlay.platformView.acceptsFocus = false
+        overlay.platformView.passesThroughUnpainted = true
         return overlay
     }
 }
 
 public final class LoomPluginSurfaceView {
     static let sampleInterval: TimeInterval = 3
-    let root: LoomView
+    private let page: LoomApplicationPage
+    var root: any LoomPageView { page.platformView }
     let content = LoomLayerSlot(flipped: false, interactive: true).view
-    private(set) lazy var composerHost = LoomPluginInterface.overlay(theme: pluginView.theme)
+    private lazy var composerPage = LoomPluginInterface.overlay(theme: pluginView.theme)
+    var composerHost: any LoomPageView { composerPage.platformView }
     public let pluginView: LoomView
     let session: LoomPluginSession
     var onBack: (() -> Void)?
@@ -49,6 +51,7 @@ public final class LoomPluginSurfaceView {
         composerHost.addSubview(composer.embeddedView)
         composer.onVisibilityChange = { [weak self] in
             guard let self, !self.laying else { return }
+            self.root.set("strip", .bool(self.composer?.isShown == true))
             self.root.needsLayout = true
             self.root.layoutSubtreeIfNeeded()
         }
@@ -63,18 +66,18 @@ public final class LoomPluginSurfaceView {
         root.needsLayout = true
     }
 
-    init(session: LoomPluginSession, pluginView: LoomView, root: LoomView) {
+    init(session: LoomPluginSession, pluginView: LoomView, page: LoomApplicationPage) {
         self.session = session
         self.pluginView = pluginView
-        self.root = root
+        self.page = page
+        let root = self.root
         content.addSubview(pluginView)
         root.addSubview(content)
-        root.onEmit = { [weak session] action, _ in
+        page.onEvent = { [weak session] action, _ in
             if action == "close" { session?.cancel() }
         }
         root.claimsHitBeforeSubviews = { [weak root] point in
-            guard let root, let chrome = root.element(id: "surfaceChrome") else { return false }
-            return root.rect(of: chrome).contains(point)
+            root?.pageRect(id: "surfaceChrome")?.contains(point) == true
         }
         root.onHostLayout = { [weak self] in self?.layout() }
         root.onFrameSizeChange = { [weak root] _, _ in root?.needsLayout = true }
@@ -204,7 +207,7 @@ public final class LoomPluginSurfaceView {
     func retheme(_ context: LoomUIContext) {
         let theme = context.theme
         pluginView.update(theme: session.uiContext(theme: theme))
-        root.update(theme: context)
+        page.update(context: context, themeOnly: true)
         composer?.retheme(theme)
         floatingChrome?.retheme(theme)
     }
@@ -219,7 +222,7 @@ public final class LoomPluginSurfaceView {
         return pluginView.handleTaking("key", [.string(name), LoomModifierFlags(rawValue: event.modifiers.rawValue).names])
     }
 
-    private static func hasFocus(_ view: LoomView) -> Bool { view.platformHost.map { $0.hostWindow?.hasFocus(in: $0) == true } ?? false }
+    private static func hasFocus(_ view: any LoomPageView) -> Bool { view.platformHost.map { $0.hostWindow?.hasFocus(in: $0) == true } ?? false }
 
     public func takeTyping() -> Bool {
         guard let window = root.window else { return false }
@@ -235,14 +238,15 @@ public final class LoomPluginPage {
 
     public let title: String
     public let surface: LoomPluginSurfaceView
-    public var view: LoomView { surface.root }
-    public let badge: LoomView?
+    public var view: any LoomPageView { surface.root }
+    public var badge: (any LoomPageView)? { badgePage?.platformView }
+    let badgePage: LoomApplicationPage?
     public let keepsInNavigation: Bool
     public var onDismiss: (() -> Void)?
     public var onBack: (() -> Void)?
 
-    init(title: String, surface: LoomPluginSurfaceView, badge: LoomView? = nil, keepsInNavigation: Bool = false) {
-        self.title = title; self.surface = surface; self.badge = badge; self.keepsInNavigation = keepsInNavigation
+    init(title: String, surface: LoomPluginSurfaceView, badge: LoomApplicationPage? = nil, keepsInNavigation: Bool = false) {
+        self.title = title; self.surface = surface; badgePage = badge; self.keepsInNavigation = keepsInNavigation
         surface.onBack = { [weak self] in self?.onBack?() }
     }
 
@@ -253,7 +257,7 @@ public final class LoomPluginPage {
 
     func retheme(_ context: LoomUIContext) {
         surface.retheme(context)
-        badge?.update(theme: context)
+        badgePage?.update(context: context, themeOnly: true)
     }
 
     func finish() {

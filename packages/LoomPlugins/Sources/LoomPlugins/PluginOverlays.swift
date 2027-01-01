@@ -41,7 +41,10 @@ public final class LoomPluginOverlayView {
     private lazy var windowWatch = PlatformWindowWatch([.occlusion, .minimization]) { [weak self] _ in self?.updateActivity() }
 
     init(theme: LoomTheme) {
-        host = LoomPluginInterface.overlay(theme: theme)
+        host = LoomPluginInterface.view("plugin.overlay", theme: theme, state: [:], size: .zero)
+        host.backgroundToken = "clear"
+        host.acceptsFocus = false
+        host.passesThroughUnpainted = true
         host.adoptLayer(true)
         host.hostHitTest = { [weak self] point, _ in
             guard let self, let (view, local) = self.target(at: point) else { return nil }
@@ -64,7 +67,7 @@ public final class LoomPluginOverlayView {
         self.container = container
         container.attachSlot(slot, below: nil)
         if let containerFrame { NotificationCenter.default.removeObserver(containerFrame) }
-        containerFrame = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: container, queue: nil) { [weak self] _ in
+        containerFrame = NotificationCenter.default.addObserver(forName: LoomPlatformView.frameDidChangeNotification, object: container, queue: nil) { [weak self] _ in
             guard let self, let container = self.container, self.host.frame != container.bounds else { return }
             self.host.frame = container.bounds
         }

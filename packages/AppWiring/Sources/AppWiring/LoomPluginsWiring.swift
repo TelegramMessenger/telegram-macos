@@ -214,7 +214,7 @@ public enum TelegramLoomPlugins {
             return chatMenus(peer).map(service.menuGroup)
         } : nil
         ChatPluginHooks.header = points.contains(.chatHeader) ? { context, peerId, peer in
-            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer)).map { LoomViewSlot($0) }
+            existing(context)?.interface.header(for: pluginPeer(peerId), kind: pluginChatKind(peer)).map { LoomViewSlot($0.platformView, owner: $0) }
         } : nil
         ChatPluginHooks.hasSidePanel = points.contains(.sidePanel) ? { context, peer in
             existing(context)?.runtime.contributions(.sidePanel(pluginPeer(peer))).isEmpty == false

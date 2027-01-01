@@ -32,15 +32,15 @@ final class PluginHeaderTests: XCTestCase {
 
         let chrome = try XCTUnwrap(page.surface.floatingChrome)
         let back = try XCTUnwrap(chrome.buttons["back"])
-        XCTAssertEqual(page.view.subviews, [page.surface.content, chrome.host])
-        for control in [back, chrome.badge] {
+        XCTAssertEqual(page.view.subviews, [page.surface.content, chrome.host as LoomPlatformView])
+        for control in [back.platformView, chrome.badge] as [LoomPlatformView] {
             let center = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: page.view.superview)
             let hit = try XCTUnwrap(page.view.hitTest(center))
             XCTAssertTrue(hit === control || hit.isDescendant(of: control))
         }
         var backs = 0
         page.onBack = { backs += 1 }
-        try tapComposer(back, "button")
+        try pressPluginTestButton(back)
         XCTAssertEqual(backs, 1)
         XCTAssertEqual(page.surface.pluginView.runtime.value(of: "taps")?.asInt, 0)
         XCTAssertEqual(runtime.composerFrames(in: window).count, 2)
@@ -50,11 +50,11 @@ final class PluginHeaderTests: XCTestCase {
         page.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(chrome.insets.collapsed)
         chrome.badge.updateNow()
-        XCTAssertNil(chrome.badge.element(id: "badge-text"))
-        XCTAssertNotNil(chrome.badge.element(id: "badge-icon"))
+        XCTAssertNil(chrome.badge.pageRect(id: "badge-text"))
+        XCTAssertNotNil(chrome.badge.pageRect(id: "badge-icon"))
 
         interface.present(try XCTUnwrap(runtime.contributions(.modal).first), context: .modal(nil))
-        try tapComposer(try XCTUnwrap(interface.modal?.surface.floatingChrome?.buttons["close"]), "button")
+        try pressPluginTestButton(XCTUnwrap(interface.modal?.surface.floatingChrome?.buttons["close"]))
         XCTAssertNil(interface.modal)
     }
 

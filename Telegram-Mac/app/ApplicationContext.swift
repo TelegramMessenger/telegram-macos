@@ -62,7 +62,7 @@ final class UnauthorizedApplicationContext {
 
 final class AuthorizedApplicationContext: NSObject {
 
-    var rootView: LoomView { return split.view }
+    var rootView: any LoomPageView { return split.view }
 
     let context: AccountContext
     private let window:Window
@@ -181,7 +181,7 @@ final class AuthorizedApplicationContext: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
     }
 
-    func setLoomPluginDock(_ content: LoomView?, peer: LoomPluginPeer?) -> Bool {
+    func setLoomPluginDock(_ content: (any LoomPageView)?, peer: LoomPluginPeer?) -> Bool {
         if let content {
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller), panes.hasSelectedChat,
                   peer == nil || peer == TelegramLoomPlugins.pluginPeer(chat.chatInteraction.peerId) else { return false }

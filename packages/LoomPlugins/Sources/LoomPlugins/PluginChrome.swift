@@ -42,11 +42,13 @@ public final class LoomPluginFloatingChrome {
     public static let gap: CGFloat = 8
     static let collapseWidth: CGFloat = 420
 
-    let host: LoomView
-    public let badge: LoomView
+    let page: LoomApplicationPage
+    var host: any LoomPageView { page.platformView }
+    private let badgePage: LoomApplicationPage
+    public var badge: any LoomPageView { badgePage.platformView }
     public private(set) var leading: [LoomPluginChromeControl] = []
     public private(set) var trailing: [LoomPluginChromeControl] = []
-    public private(set) var buttons: [String: LoomView] = [:]
+    public private(set) var buttons: [String: LoomApplicationPage] = [:]
     var onAction: ((String) -> Void)?
     public private(set) var insets = LoomPluginChromeInsets.none
     private let nameWidth: CGFloat
@@ -59,38 +61,38 @@ public final class LoomPluginFloatingChrome {
          localize: @escaping (String) -> String, images: LoomImageSource?) {
         self.theme = theme
         self.localize = localize
-        host = LoomPluginInterface.overlay(theme: theme)
-        badge = LoomPluginInterface.view("plugin.floatingBadge", theme: theme, state: [
+        page = LoomPluginInterface.overlay(theme: theme)
+        badgePage = LoomPluginInterface.page("plugin.floatingBadge", theme: theme, state: [
             "name": .string(name), "icon": .string(icon)
         ], size: CGSize(width: 120, height: Self.control), localize: localize, images: images)
         nameWidth = min(180, ceil(LoomTextMetrics.width(name, font: .init(size: 12, weight: "semibold"))))
         badge.backgroundToken = "clear"
-        badge.onEmit = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }
+        badgePage.onEvent = { [weak self] action, _ in if action == "details" { self?.onAction?("details") } }
         host.addSubview(badge)
         setControls(leading: leading, trailing: trailing)
     }
 
     func setUpdate(_ version: Value) {
-        badge.publish("update", version)
+        badgePage.set(["update": version])
         badge.updateNow()
     }
 
     func setControls(leading: [LoomPluginChromeControl], trailing: [LoomPluginChromeControl]) {
         let wanted = leading + trailing
-        for (id, view) in buttons where !wanted.contains(where: { $0.id == id }) { view.removeFromSuperview(); buttons[id] = nil }
+        for (id, button) in buttons where !wanted.contains(where: { $0.id == id }) { button.platformView.removeFromSuperview(); buttons[id] = nil }
         for control in wanted {
-            let view = buttons[control.id] ?? {
-                let button = LoomPluginInterface.view("plugin.floatingButton", theme: theme, state: [:],
+            let button = buttons[control.id] ?? {
+                let button = LoomPluginInterface.page("plugin.floatingButton", theme: theme, state: [:],
                                                       size: CGSize(width: Self.control, height: Self.control), localize: localize, natives: true)
-                button.backgroundToken = "clear"
+                button.platformView.backgroundToken = "clear"
                 let id = control.id
-                button.onEmit = { [weak self] action, _ in if action == "tap" { self?.onAction?(id) } }
-                host.addSubview(button)
+                button.onEvent = { [weak self] action, _ in if action == "tap" { self?.onAction?(id) } }
+                host.addSubview(button.platformView)
                 buttons[id] = button
                 return button
             }()
-            view.publish(["symbol": .string(control.symbol), "label": .string(control.label)])
-            view.updateNow()
+            button.set(["symbol": .string(control.symbol), "label": .string(control.label)])
+            button.platformView.updateNow()
         }
         self.leading = leading; self.trailing = trailing
         if lastWidth > 0 { layout(width: lastWidth, leadingObstruction: lastObstruction) }
@@ -98,10 +100,9 @@ public final class LoomPluginFloatingChrome {
 
     func retheme(_ theme: LoomTheme) {
         self.theme = theme
-        host.update(theme: LoomUIContext(theme: theme, localize: localize))
-        badge.update(theme: LoomUIContext(theme: theme, localize: localize))
+        for page in [page, badgePage] { page.update(context: LoomUIContext(theme: theme, localize: localize), themeOnly: true) }
         let context = LoomUIContext.withNatives(theme: theme, localize: localize)
-        for view in buttons.values { view.update(theme: context) }
+        for button in buttons.values { button.update(context: context, themeOnly: true) }
     }
 
     @discardableResult
@@ -111,7 +112,7 @@ public final class LoomPluginFloatingChrome {
         let top = (Self.band - Self.control) / 2
         var x = max(Self.margin, leadingObstruction > 0 ? leadingObstruction + Self.gap : 0)
         for control in leading {
-            buttons[control.id]?.frame = CGRect(x: x, y: top, width: Self.control, height: Self.control)
+            buttons[control.id]?.platformView.frame = CGRect(x: x, y: top, width: Self.control, height: Self.control)
             x += Self.control + Self.gap
         }
         let leadingInset = leading.isEmpty ? (leadingObstruction > 0 ? x : 0) : x
@@ -120,21 +121,22 @@ public final class LoomPluginFloatingChrome {
         let collapsed = width < Self.collapseWidth || full + controlsWidth > width * 0.45
         let badgeWidth = collapsed ? Self.control : full
         var right = width - Self.margin - badgeWidth
-        badge.publish("collapsed", .bool(collapsed))
+        badgePage.set(["collapsed": .bool(collapsed)])
         badge.frame = CGRect(x: max(leadingInset, right), y: top, width: badgeWidth, height: Self.control)
         for control in trailing.reversed() {
             right -= Self.gap + Self.control
-            buttons[control.id]?.frame = CGRect(x: max(leadingInset, right), y: top, width: Self.control, height: Self.control)
+            buttons[control.id]?.platformView.frame = CGRect(x: max(leadingInset, right), y: top, width: Self.control, height: Self.control)
         }
         badge.updateNow()
-        for view in buttons.values { view.updateNow() }
+        for button in buttons.values { button.platformView.updateNow() }
         insets = LoomPluginChromeInsets(top: Self.band, leading: leadingInset, trailing: max(0, width - right + Self.gap), bottom: 0,
                                         collapsed: collapsed)
         return insets
     }
 
     var controlFrames: [CGRect] {
-        ([badge] + Array(buttons.values)).compactMap { view in
+        ([badgePage] + Array(buttons.values)).compactMap { page in
+            let view: any LoomPageView = page.platformView
             guard !view.isHiddenOrHasHiddenAncestor, view.window != nil else { return nil }
             return view.convert(view.bounds, to: nil)
         }

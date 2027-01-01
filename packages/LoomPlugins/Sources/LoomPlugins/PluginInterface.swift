@@ -54,7 +54,7 @@ public final class LoomPluginInterface {
     private(set) var modal: LoomPluginModal?
     private(set) var pages: [LoomPluginPage] = []
     private var managerWindow: PlatformAuxiliaryWindow?
-    private var managerView: LoomView?
+    private var managerPage: LoomApplicationPage?
     private(set) var interaction: LoomPluginModalPresentation?
     private var cancelInteraction: (() -> Void)?
     private var writeProposalId: UUID?
@@ -251,14 +251,14 @@ public final class LoomPluginInterface {
         }
         guard let window = panels.makeWindow(.window, CGRect(x: 0, y: 0, width: 660, height: 580), localize("Plugins.Title")) else { return }
         window.minimumContentSize = CGSize(width: 530, height: 360)
-        let view = Self.view("plugin.settings", theme: theme(), state: settingsState().merging(["showHeading": .bool(true)]) { _, value in value },
+        let page = Self.page("plugin.settings", theme: theme(), state: settingsState().merging(["showHeading": .bool(true)]) { _, value in value },
                              localize: localize, images: settingsImages, media: settingsMedia)
-        view.autoresizingMask = [.width, .height]
-        view.onEmit = { [weak self] action, args in self?.handleSettingsAction(action, args: args) }
-        window.content = view.platformHost
+        page.platformView.autoresizingMask = [.width, .height]
+        page.onEvent = { [weak self] action, args in self?.handleSettingsAction(action, args: args) }
+        window.content = page.platformView.platformHost
         window.setFrame(LoomPluginModal.centered(window.frame.size, in: parent.frame))
         managerWindow = window
-        managerView = view
+        managerPage = page
         reload()
         window.show(makingKey: true)
     }
@@ -288,10 +288,8 @@ public final class LoomPluginInterface {
         for page in pages {
             let update = waitingUpdate(page.surface.session.id)
             page.surface.floatingChrome?.setUpdate(update)
-            if let badge = page.badge {
-                badge.publish("update", update)
-                badge.updateNow()
-            }
+            page.badgePage?.set(["update": update])
+            page.badge?.updateNow()
         }
     }
 
@@ -299,15 +297,15 @@ public final class LoomPluginInterface {
         runtime.registry.icon(record.manifest.id, digest: record.digest) == nil ? "" : "plugin-icon:" + record.manifest.id + ":" + record.digest
     }
 
-    private func pageBadge(_ record: LoomPluginRecord) -> LoomView {
+    private func pageBadge(_ record: LoomPluginRecord) -> LoomApplicationPage {
         let id = record.manifest.id
-        let badge = Self.view("plugin.pageBadge", theme: theme(), state: [
+        let badge = Self.page("plugin.pageBadge", theme: theme(), state: [
             "name": .string(record.manifest.name),
             "icon": .string(iconName(record)),
             "modified": .bool(record.origin != nil),
             "update": waitingUpdate(id)
         ], size: LoomPluginPage.badgeSize, localize: localize, images: settingsImages)
-        badge.onEmit = { [weak self] action, _ in
+        badge.onEvent = { [weak self] action, _ in
             guard action == "details", let self, self.runtime.available, self.runtime.registry.record(id) != nil else { return }
             self.showDetails?(id)
         }
@@ -319,24 +317,24 @@ public final class LoomPluginInterface {
                               leading: [LoomPluginChromeControl]) -> LoomPluginSurfaceView? {
         let ownsHeader = record.manifest.extensions.first(where: { $0.id == item.entryID })?.drawsOwnHeader == true
         let hasChrome = !item.point.opensAsPage && !ownsHeader
-        let root = Self.view("plugin.surface", theme: theme(), state: [
+        let page = Self.page("plugin.surface", theme: theme(), state: [
             "surfaceHeight": .double(size.height), "hasChrome": .bool(hasChrome), "name": .string(record.manifest.name),
             "modified": .bool(record.origin != nil), "icon": .string(iconName(record)), "title": .string(item.title),
             "isModal": .bool(item.point == .modal), "inset": .double(Double(chromeInset))
         ], size: size, localize: localize, images: settingsImages)
-        root.updateNow()
-        guard let content = root.element(id: "surfaceContent"),
-              let view = session.makeView(theme: theme(), locale: locale(), frame: CGRect(origin: .zero, size: root.rect(of: content).size)) else {
+        page.platformView.updateNow()
+        guard let content = page.platformView.pageRect(id: "surfaceContent"),
+              let view = session.makeView(theme: theme(), locale: locale(), frame: CGRect(origin: .zero, size: content.size)) else {
             session.cancel()
             return nil
         }
-        let surface = LoomPluginSurfaceView(session: session, pluginView: view, root: root)
+        let surface = LoomPluginSurfaceView(session: session, pluginView: view, page: page)
         if ownsHeader { attachFloatingChrome(to: surface, record: record, leading: leading) }
         return surface
     }
 
     private func trackPage(_ item: LoomPluginContribution, surface: LoomPluginSurfaceView, record: LoomPluginRecord,
-                           badge: LoomView? = nil, keepsInNavigation: Bool = false) -> LoomPluginPage {
+                           badge: LoomApplicationPage? = nil, keepsInNavigation: Bool = false) -> LoomPluginPage {
         attachComposer(to: surface, record: record)
         surface.root.autoresizingMask = [.width, .height]
         let page = LoomPluginPage(title: item.title, surface: surface, badge: badge, keepsInNavigation: keepsInNavigation)
@@ -485,19 +483,19 @@ public final class LoomPluginInterface {
             .filter { $0.context.point == .chatInputAccessory }
     }
 
-    public func header(for peer: LoomPluginPeer, kind: LoomPluginChatKind?) -> LoomView? {
+    public func header(for peer: LoomPluginPeer, kind: LoomPluginChatKind?) -> LoomApplicationPage? {
         let buttons = Array(runtime.chatHeaderContributions(peer, kind: kind).prefix(2))
         guard !buttons.isEmpty else { return nil }
         let ids = buttons.map { $0.pluginID + ":" + $0.entryID }
         let records = zip(ids, buttons).map { Value.record(["id": .string($0.0), "title": .string($0.1.title)]) }
         let width = buttons.reduce(CGFloat(10)) { $0 + min(105, max(49, CGFloat($1.title.count * 7 + 16))) }
-        let view = Self.view("plugin.header", theme: theme(), state: ["buttons": .list(records)], size: CGSize(width: width, height: 36))
-        view.backgroundToken = "clear"
-        view.onEmit = { [weak self] _, args in
+        let page = Self.page("plugin.header", theme: theme(), state: ["buttons": .list(records)], size: CGSize(width: width, height: 36))
+        page.platformView.backgroundToken = "clear"
+        page.onEvent = { [weak self] _, args in
             guard let id = args.first?.asString, let index = ids.firstIndex(of: id) else { return }
             self?.present(buttons[index], context: .chatHeader(peer))
         }
-        return view
+        return page
     }
 
     public func badge(for peer: LoomPluginPeer) -> LoomView? {
@@ -528,7 +526,7 @@ public final class LoomPluginInterface {
 
     public func updateTheme() {
         let context = LoomUIContext(theme: theme(), localize: localize)
-        managerView?.update(theme: context)
+        managerPage?.update(context: context, themeOnly: true)
         panels.updateTheme()
         overlays.updateTheme()
         modal?.surface.retheme(context)
@@ -858,9 +856,9 @@ public final class LoomPluginInterface {
     }
 
     private func reload() {
-        guard managerView != nil || settingsChanged != nil else { return }
+        guard managerPage != nil || settingsChanged != nil else { return }
         let state = settingsState()
-        managerView?.publish(state)
+        managerPage?.set(state)
         settingsChanged?(state)
     }
 
@@ -1337,19 +1335,29 @@ public final class LoomPluginInterface {
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
                      size: CGSize = CGSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
                      images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> LoomView {
+        LoomView(document: document(id), context: context(theme, localize, natives), initialState: state,
+                 frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
+    }
+
+    static func page(_ id: String, theme: LoomTheme, state: [String: Value],
+                     size: CGSize = CGSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
+                     images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> LoomApplicationPage {
+        let page = LoomApplicationPage(id: id, document: document(id), context: context(theme, localize, natives), initialState: state,
+                                       frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
+        page.startSources()
+        return page
+    }
+
+    private static func context(_ theme: LoomTheme, _ localize: @escaping (String) -> String, _ natives: Bool) -> LoomUIContext {
+        natives ? .withNatives(theme: theme, localize: localize) : LoomUIContext(theme: theme, localize: localize)
+    }
+
+    private static func document(_ id: String) -> Document {
         let folder = documentBundle.url(forResource: "Loom", withExtension: nil)!
         let url = folder.appendingPathComponent(id + ".loomb")
-        let doc: Document
-        if let data = try? Data(contentsOf: url), let compiled = try? Document(data: data, limits: .bundled) {
-            doc = compiled
-        } else {
-            let source = try! String(contentsOf: folder.appendingPathComponent(id + ".loom"), encoding: .utf8)
-            doc = try! LoomCompiler.compile(source, trust: .app)
-        }
-        var context = LoomUIContext(theme: theme, localize: localize)
-        if natives { LoomSandboxNatives.installed.apply(to: &context) }
-        return LoomView(document: doc, context: context, initialState: state,
-                        frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
+        if let data = try? Data(contentsOf: url), let compiled = try? Document(data: data, limits: .bundled) { return compiled }
+        let source = try! String(contentsOf: folder.appendingPathComponent(id + ".loom"), encoding: .utf8)
+        return try! LoomCompiler.compile(source, trust: .app)
     }
 
     private static func readArchive(_ url: URL) throws -> Data {

@@ -58,6 +58,10 @@ extension LoomPluginRuntime {
     func open(_ context: LoomPluginContext) throws -> LoomPluginSession { try open(XCTUnwrap(contributions(context).first), context: context) }
 }
 
+extension LoomPageView {
+    func emitPluginTest(_ name: String) { runtime.delegate?.loomRuntime(runtime, emitted: name, args: []) }
+}
+
 final class PluginTestImages: LoomPluginHostImageProvider {
     private(set) var requests: [(key: String, update: (LoomPixelImage?) -> Void, completion: () -> Void)] = []
     func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest? {
@@ -90,7 +94,13 @@ func pluginTestWindow(_ frame: CGRect, style: NSWindow.StyleMask = .titled) -> N
     return window
 }
 
-func showPluginTestContent(_ view: LoomView, in window: NSWindow) { window.contentView = view }
+func showPluginTestContent(_ view: any LoomPageView, in window: NSWindow) { window.contentView = view }
+
+func pressPluginTestButton(_ page: LoomApplicationPage) throws {
+    page.platformView.updateNow()
+    let button = try XCTUnwrap(page.platformView.accessibilityChildren()?.first as? NSAccessibilityElement)
+    XCTAssertTrue(button.accessibilityPerformPress())
+}
 #else
 final class PluginTestWindow: LoomPlatformWindow, PlatformWindow {
     let contentHost: PlatformHost? = nil
@@ -154,7 +164,9 @@ func pluginTestWindow(_ frame: CGRect) -> PluginTestWindow {
     return window
 }
 
-func showPluginTestContent(_ view: LoomView, in window: PluginTestWindow) { window.root.addSubview(view) }
+func showPluginTestContent(_ view: any LoomPageView, in window: PluginTestWindow) { window.root.addSubview(view) }
+
+func pressPluginTestButton(_ page: LoomApplicationPage) throws { XCTAssertTrue(page.view.automationTap(try XCTUnwrap(page.view.element(id: "button")))) }
 
 extension LoomView {
     func automationTap(_ element: Element) -> Bool {

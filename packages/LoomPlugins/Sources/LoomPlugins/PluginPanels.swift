@@ -32,7 +32,7 @@ public struct LoomPluginPanelPlacement: Codable, Equatable {
 }
 
 public final class LoomPluginPanels {
-    public typealias Dock = (_ content: LoomView?, _ peer: LoomPluginPeer?) -> Bool
+    public typealias Dock = (_ content: (any LoomPageView)?, _ peer: LoomPluginPeer?) -> Bool
 
     var makeWindow = Platform.current.application.makeAuxiliaryWindow
     private weak var parent: PlatformWindow?
@@ -446,7 +446,8 @@ private final class LoomPluginPanel {
 }
 
 private final class PluginPanelBody {
-    let root: LoomView
+    private let page: LoomApplicationPage
+    var root: any LoomPageView { page.platformView }
     var onDrag: ((PlatformInputEvent) -> Void)?
     private let view: LoomView
     private weak var session: LoomPluginSession?
@@ -460,22 +461,22 @@ private final class PluginPanelBody {
         self.view = view
         self.session = session
         self.localize = localize
-        root = LoomPluginInterface.view("plugin.panel", theme: theme, state: [
+        page = LoomPluginInterface.page("plugin.panel", theme: theme, state: [
             "title": .string(title), "author": .string(author), "ownsHeader": .bool(ownsHeader)
         ], size: .zero, localize: localize)
-        root.backgroundToken = "clear"
-        root.acceptsFocus = false
+        page.platformView.backgroundToken = "clear"
+        page.platformView.acceptsFocus = false
         floating = ownsHeader ? LoomPluginFloatingChrome(name: author, icon: "", theme: theme, leading: [], trailing: [],
                                                          localize: localize, images: nil) : nil
         root.addSubview(view)
         root.onHostLayout = { [weak self] in self?.layout() }
-        root.onEmit = { [weak self] action, _ in self?.onAction?(action) }
+        page.onEvent = { [weak self] action, _ in self?.onAction?(action) }
         if let floating {
             let overlay = floating.host
-            overlay.publish("draggable", .bool(true))
+            floating.page.set(["draggable": .bool(true)])
             overlay.claimsUnhandledHit = { [weak overlay, weak view] point in
-                guard let overlay, let view, let band = overlay.element(id: "panelBand"), overlay.rect(of: band).contains(point) else { return false }
-                if let strip = overlay.element(id: "panelStrip"), overlay.rect(of: strip).contains(point) { return true }
+                guard let overlay, let view, overlay.pageRect(id: "panelBand")?.contains(point) == true else { return false }
+                if overlay.pageRect(id: "panelStrip")?.contains(point) == true { return true }
                 return !view.hasControl(at: view.convert(point, from: overlay))
             }
             overlay.onHostScrollWheel = { [weak view] event in
@@ -491,7 +492,7 @@ private final class PluginPanelBody {
         dragHost.onHostPrimaryPointer = { [weak self] event, point in
             guard let self, let event = event as? PlatformInputEvent ?? Platform.current.input.currentEvent, event.kind == .mouseDown else { return false }
             if self.floating == nil {
-                guard let title = self.root.element(id: "titleDrag"), self.root.rect(of: title).contains(point) else { return false }
+                guard self.root.pageRect(id: "titleDrag")?.contains(point) == true else { return false }
             }
             self.onDrag?(event)
             return true
@@ -500,12 +501,12 @@ private final class PluginPanelBody {
 
     func retheme(_ theme: LoomTheme, context: LoomUIContext) {
         view.update(theme: context)
-        root.update(theme: LoomUIContext(theme: theme, localize: localize))
+        page.update(context: LoomUIContext(theme: theme, localize: localize), themeOnly: true)
         floating?.retheme(theme)
     }
 
     func update(pinned: Bool, collapsed: Bool, docked: Bool) {
-        root.publish(["pinned": .bool(pinned), "collapsed": .bool(collapsed), "docked": .bool(docked)])
+        page.set(["pinned": .bool(pinned), "collapsed": .bool(collapsed), "docked": .bool(docked)])
         if let floating {
             var controls: [LoomPluginChromeControl] = docked ? [] : [
                 .init(id: "pin", symbol: pinned ? "pin.fill" : "pin", label: localize(pinned ? "Plugins.Panel.Unpin" : "Plugins.Panel.Pin")),
@@ -523,9 +524,9 @@ private final class PluginPanelBody {
         isLayingOut = true
         defer { isLayingOut = false }
         root.updateNow()
-        let content = root.element(id: "panelContent")
+        let content = root.pageRect(id: "panelContent")
         view.isHidden = content == nil
-        if let content { view.frame = root.rect(of: content) }
+        if let content { view.frame = content }
         if let floating {
             floating.host.frame = root.bounds
             floating.host.updateNow()

@@ -31,8 +31,8 @@ final class PluginChatHeaderScopeTests: PluginArchiveTestCase {
         try registry.install(registry.prepare(package), consent: [])
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-header-", theme: .dark).interface
-        let view = try XCTUnwrap(interface.header(for: user, kind: .users) as? LoomView)
-        XCTAssertEqual(view.backgroundToken, "clear")
+        let header = try XCTUnwrap(interface.header(for: user, kind: .users))
+        XCTAssertEqual(header.platformView.backgroundToken, "clear")
     }
 
     func testTheManifestAcceptsKindsAndChatIdsOnlyOnChatHeaderEntries() throws {

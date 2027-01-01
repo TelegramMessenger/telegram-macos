@@ -60,7 +60,7 @@ final class PluginMemoryWindow: PlatformAuxiliaryWindow, LoomHostWindow {
 
     func show(makingKey: Bool) {
         (isVisible, isKeyWindow) = (true, isKeyWindow || makingKey)
-        (content as? LoomView)?.layoutSubtreeIfNeeded()
+        (content as? any LoomPageView)?.layoutSubtreeIfNeeded()
     }
 
     func hide() { (isVisible, isKeyWindow) = (false, false) }
