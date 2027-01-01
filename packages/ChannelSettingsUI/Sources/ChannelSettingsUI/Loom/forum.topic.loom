@@ -41,6 +41,7 @@ state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
 state saving = false
+state createRun = 0
 state submitted = nil
 state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
@@ -233,12 +234,34 @@ on done() {
             setSaving(true)
             try {
                 let isNew = purpose == "create"
-                let title = typedName.title(submitted.name)
+                let sent = submitted
+                let title = typedName.title(sent.name)
                 if isNew {
-                    threadId = await peers.createForumTopic(peer, title, submitted.icon, icon.kind == "letter" ? icon.color : nil)
+                    createRun = createRun + 1
+                    let run = createRun
+                    let color = icon.color
+                    let limit = after(saveReplyTimeout / 1000) {
+                        if createRun == run && saving {
+                            createRun = createRun + 1
+                            setSaving(false)
+                            if visible { ui.info(refusal("timeout")) }
+                        }
+                    }
+                    var made = nil
+                    var failure = nil
+                    try { made = await peers.createForumTopic(peer, title, sent.icon, icon.kind == "letter" ? color : nil) } catch err { failure = err }
+                    limit.cancel()
+                    if createRun != run {
+                        if failure != nil || saving || purpose != "create" { return }
+                    } else if failure != nil {
+                        setSaving(false)
+                        if visible && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+                        return
+                    }
+                    threadId = made
                     purpose = "edit"
                     titleKey = "ForumTopic.Title.Edit"
-                    originalColor = icon.color
+                    originalColor = color
                 } else {
                     let reply = await race(peers.editForumTopic(peer, threadId, nameEdited() ? title : nil, iconEdited() ? submitted.icon : nil, hiddenEdited() ? submitted.hidden : nil), time.sleep(saveReplyTimeout))
                     let outcome = saveReplyOutcome(reply)
@@ -248,9 +271,9 @@ on done() {
                         return
                     }
                 }
-                originalName = submitted.name
-                originalIcon = submitted.icon
-                originalHidden = submitted.hidden
+                originalName = sent.name
+                originalIcon = sent.icon
+                originalHidden = sent.hidden
                 setSaving(false)
                 if visible && !edited() {
                     if isNew { navigate.openTopic(peer, threadId) }
