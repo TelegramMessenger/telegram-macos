@@ -334,7 +334,6 @@ impl<'a> Compact<'a> {
         let mut held = [0.0; 32];
         let mut stack = Vec::with_capacity(16);
         let mut hints = 0;
-        let mut has_width = false;
         while *room > 0 && stack.len() <= 256 {
             *room -= 1;
             let Some(&byte) = code.get(at) else {
@@ -356,15 +355,13 @@ impl<'a> Compact<'a> {
                     continue;
                 }
                 1 | 3 | 18 | 19 | 20 | 23 => {
-                    has_width = true;
                     hints += stack.len() / 2;
                     if matches!(byte, 19 | 20) {
                         at += hints.div_ceil(8);
                     }
                 }
                 4 | 21 | 22 => {
-                    let skip = usize::from(!has_width && stack.len() > if byte == 21 { 2 } else { 1 });
-                    has_width = true;
+                    let skip = stack.len().saturating_sub(if byte == 21 { 2 } else { 1 });
                     let value = |i| stack.get(skip + i).copied().unwrap_or(0.0);
                     let step = match byte {
                         4 => [0.0, value(0)],
@@ -583,6 +580,21 @@ mod tests {
         assert!(budget.hold(MOST_HELD - 431).is_none());
         drop(face);
         assert!(budget.hold(MOST_HELD).is_some());
+    }
+
+    #[test]
+    fn every_move_may_repeat_the_width() {
+        let outline = |code: &[u8]| {
+            let mut budget = Budget::new(PAGE_WORK, &|| false);
+            let bytes = font(code);
+            Compact::new(Bytes::new(&bytes), &mut budget).unwrap().outline(1, &mut budget)
+        };
+        let plain = outline(&[140, 141, 21, 142, 6, 143, 144, 21, 142, 6, 145, 4, 142, 6, 146, 22, 142, 6, 14]);
+        let repeated = outline(&[
+            199, 140, 141, 21, 142, 6, 199, 143, 144, 21, 142, 6, 199, 145, 4, 142, 6, 199, 146, 22, 142, 6, 14,
+        ]);
+        assert_eq!(repeated, plain);
+        assert_eq!(repeated.len(), 4);
     }
 
     #[test]
