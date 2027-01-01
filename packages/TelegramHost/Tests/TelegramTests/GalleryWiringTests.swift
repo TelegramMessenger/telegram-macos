@@ -427,7 +427,7 @@ final class GalleryWiringTests: OfflineWindowTests {
     func testAShownCaptionGetsThePressWhereTheEmptyBarLiesOverItAndTheThumbnailsOfTheBarKeepTheirs() throws {
         try withScreens { screens, context in
             let window = try open(Self.photo(1), context, "A caption that is wider than the two thumbnails which stand under its lower edge", with: [Self.photo(2)], on: screens), pager = try XCTUnwrap(viewer).pager
-            let bar = try XCTUnwrap(pager.controlsDocument), panel = try XCTUnwrap(pager.captionPanel), caption = panel.view, box = caption.convert(panel.layoutFrame, to: nil)
+            let bar = try XCTUnwrap(pager.controlsDocument?.loomView), panel = try XCTUnwrap(pager.captionPanel), caption = panel.view, box = caption.convert(panel.layoutFrame, to: nil)
             let thumbnail = box.intersection(bar.convert(bar.rect(of: try XCTUnwrap(bar.element(id: "1"))), to: nil)), point = CGPoint(x: box.minX + 12, y: thumbnail.midY), center = CGPoint(x: thumbnail.midX, y: thumbnail.midY), beside = CGPoint(x: 20, y: point.y)
             for (place, shown) in [(point, 1.0), (beside, 0)] {
                 send([.mouseMoved], to: window, at: point)
