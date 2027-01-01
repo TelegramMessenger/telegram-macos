@@ -140,3 +140,18 @@ test "the Mini App's hex colours become components in the document" {
     expect(headerView(webPage(["title": "A", "headerColor": "#fafafa"]), [[0, 0, 0, 1], [0, 0, 0, 1]]).headerTextColor == "#000000")
     expect(actionButton(webButton(["text": "Go", "isVisible": true, "backgroundColor": "#2481cc", "textColor": "#ffffff", "isLoading": false, "isShining": false])).pressColor == "#1f6ead")
 }
+
+test "the secondary button of a Mini App stands on the side it asks for" {
+    set(view: ["standalone": true, "main": ["text": "Pay", "isVisible": true], "secondary": ["text": "Later", "isVisible": true, "position": "left"]])
+    expect(element("secondary-button").frame.x < element("main-button").frame.x)
+    set(view: ["standalone": true, "main": ["text": "Pay", "isVisible": true], "secondary": ["text": "Later", "isVisible": true, "position": "right"]])
+    expect(element("secondary-button").frame.x > element("main-button").frame.x)
+}
+
+test "right to left the secondary button of a Mini App stands on the side it asks for" {
+    scenario("rtl")
+    set(view: ["standalone": true, "main": ["text": "Pay", "isVisible": true], "secondary": ["text": "Later", "isVisible": true, "position": "left"]])
+    expect(element("secondary-button").frame.x < element("main-button").frame.x)
+    set(view: ["standalone": true, "main": ["text": "Pay", "isVisible": true], "secondary": ["text": "Later", "isVisible": true, "position": "right"]])
+    expect(element("secondary-button").frame.x > element("main-button").frame.x)
+}
