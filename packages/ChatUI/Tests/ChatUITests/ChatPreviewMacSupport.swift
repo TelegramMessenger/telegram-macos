@@ -33,7 +33,7 @@ final class PreviewBodyHarness {
     func close() { window.contentView = nil; window.close() }
     func show(_ text: TelegramTextLayout, copies: Bool = true) {
         self.text = text
-        chrome.wear(dark: false, selection: text.selectText.cgColor)
+        chrome.wear(dark: false, selection: text.selectText)
         chrome.body.update(text, prepared: ChatPreviewBody.prepare(text, copies: copies && text.mayItems), copies: copies && text.mayItems)
         chrome.body.place(CGRect(origin: CGPoint(x: 10, y: 10), size: text.layoutSize))
         view.updateNow()

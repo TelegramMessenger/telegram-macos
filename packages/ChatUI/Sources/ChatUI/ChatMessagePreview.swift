@@ -414,7 +414,7 @@ private final class ChatPreviewRowContent {
         }
         let copies = text.mayItems && item.message?.isCopyProtected(cachedData: item.chatInteraction.presentation.cachedData) != true
         let prepared = ChatPreviewBody.prepare(text, copies: copies, zeroWidthHost: ordinary ? item.body?.host : nil)
-        chrome.wear(dark: item.presentation.colors.isDark, selection: text.selectText.cgColor)
+        chrome.wear(dark: item.presentation.colors.isDark, selection: text.selectText)
         chrome.body.update(text, prepared: prepared, copies: copies && !item.chatInteraction.disableSelectAbility)
         shell = prepared.layout == nil ? shell ?? ChatPreviewShell() : nil
         shell?.update(text, links: prepared.links)

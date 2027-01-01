@@ -21,7 +21,7 @@ final class ChatPreviewChromeSurface {
     private var parts: [String: any LoomPageView] = [:]
     private let app: LoomUIContext?
     private let libraries = LoomLibraries()
-    private var look: (isDark: Bool, selection: CGColor?) = (false, nil)
+    private var look: (isDark: Bool, selection: PlatformColor?) = (false, nil)
     private var stamp: ChatPreviewStamp?
     private var stampImages: [String: LoomPixelImage] = [:]
     private var stampRevision = 0
@@ -50,12 +50,12 @@ final class ChatPreviewChromeSurface {
             return backdrop.images[name] ?? stampImages[name]
         }
         context.libraries = libraries
-        if let selection = look.selection { context.theme.colors["selection"] = selection }
+        if let selection = look.selection { context.theme.colors["selection"] = selection.cgColor }
         (context.textMenu, context.copyText, context.copyAttributedText) = (app?.textMenu, app?.copyText, app?.copyAttributedText)
         return context
     }
 
-    func wear(dark: Bool, selection: CGColor) {
+    func wear(dark: Bool, selection: PlatformColor) {
         guard dark != look.isDark || selection != look.selection else { return }
         look = (dark, selection)
         page.update(context: context(), themeOnly: true)
