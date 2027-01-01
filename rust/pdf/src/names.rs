@@ -108,6 +108,34 @@ impl GlyphNames {
         self.names.get(&ch).copied()
     }
 
+    /// The text of a glyph name by the Adobe Glyph List rules: the part after the first dot is dropped and the
+    /// rest is split at underscores, each piece being a listed name, `uniXXXX...` (any number of four-digit
+    /// groups) or `uXXXX` to `uXXXXXX`. Pieces that name nothing are left out.
+    pub fn text(&self, name: &str) -> Option<String> {
+        let base = name.split_once('.').filter(|(head, _)| !head.is_empty()).map_or(name, |(head, _)| head);
+        let text: String = base.split('_').filter_map(|part| self.piece(part)).collect();
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn piece(&self, part: &str) -> Option<String> {
+        if let Some(&ch) = self.scalars.get(part) {
+            return Some(ch.to_string());
+        }
+        if let Some(hex) = part.strip_prefix("uni")
+            && hex.len() > 4
+            && hex.len() % 4 == 0
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Some(
+                hex.as_bytes()
+                    .chunks(4)
+                    .filter_map(|group| char::from_u32(u32::from_str_radix(std::str::from_utf8(group).ok()?, 16).ok()?))
+                    .collect(),
+            );
+        }
+        self.scalar(part).map(String::from)
+    }
+
     pub fn scalar(&self, name: &str) -> Option<char> {
         let base = name.split_once('.').filter(|(head, _)| !head.is_empty()).map_or(name, |(head, _)| head);
         if let Some(&ch) = self.scalars.get(base) {
