@@ -27,6 +27,12 @@ pub fn needs_shaping(text: &str) -> bool {
     !text.is_ascii() && text.chars().any(is_shaped)
 }
 
+/// Every non-ASCII opening bracket (general category Ps) that the list above does not name: none may end a line.
+const OPENING_BRACKETS: &str = "\u{f3a}\u{f3c}\u{169b}\u{201a}\u{201e}\u{2045}\u{207d}\u{208d}\u{2308}\u{230a}\u{2768}\u{276a}\u{276c}\u{276e}\u{2770}\u{2772}\u{2774}\u{27c5}\u{27e6}\u{27e8}\u{27ea}\u{27ec}\u{27ee}\u{2983}\u{2985}\u{2987}\u{2989}\u{298b}\u{298d}\u{298f}\u{2991}\u{2993}\u{2995}\u{2997}\u{29d8}\u{29da}\u{29fc}\u{2e22}\u{2e24}\u{2e26}\u{2e28}\u{2e42}\u{2e55}\u{2e57}\u{2e59}\u{2e5b}\u{fd3f}\u{fe17}\u{fe35}\u{fe37}\u{fe39}\u{fe3b}\u{fe3d}\u{fe3f}\u{fe41}\u{fe43}\u{fe47}\u{fe59}\u{fe5b}\u{fe5d}\u{2329}";
+/// Every non-ASCII closing bracket (Pe) that the list above does not name, and the small and vertical forms of the
+/// comma, full stop, colon and exclamation marks: none may start a line.
+const CLOSING_BRACKETS: &str = "\u{f3b}\u{f3d}\u{169c}\u{2046}\u{207e}\u{208e}\u{2309}\u{230b}\u{2769}\u{276b}\u{276d}\u{276f}\u{2771}\u{2773}\u{2775}\u{27c6}\u{27e7}\u{27e9}\u{27eb}\u{27ed}\u{27ef}\u{2984}\u{2986}\u{2988}\u{298a}\u{298c}\u{298e}\u{2990}\u{2992}\u{2994}\u{2996}\u{2998}\u{29d9}\u{29db}\u{29fd}\u{2e23}\u{2e25}\u{2e27}\u{2e29}\u{2e56}\u{2e58}\u{2e5a}\u{2e5c}\u{fd3e}\u{fe18}\u{fe36}\u{fe38}\u{fe3a}\u{fe3c}\u{fe3e}\u{fe40}\u{fe42}\u{fe44}\u{fe48}\u{fe5a}\u{fe5c}\u{fe5e}\u{232a}\u{fe50}\u{fe51}\u{fe52}\u{fe54}\u{fe55}\u{fe56}\u{fe57}\u{fe10}\u{fe11}\u{fe12}\u{fe13}\u{fe14}\u{fe15}\u{fe16}";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
     #[default]
@@ -231,6 +237,8 @@ impl<'t, 'a> Fonts<'t, 'a> {
             | '\u{F900}'..='\u{FAFF}'
             | '\u{FF00}'..='\u{FF60}'
             | '\u{20000}'..='\u{3FFFF}' => Kind::Ideograph,
+            _ if OPENING_BRACKETS.contains(first) => Kind::Opening,
+            _ if CLOSING_BRACKETS.contains(first) => Kind::Closing,
             _ if first.is_whitespace() => Kind::Space,
             _ if cluster == "-" => Kind::Hyphen,
             _ => Kind::Plain,

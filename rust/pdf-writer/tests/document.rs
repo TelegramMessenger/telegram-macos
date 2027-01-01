@@ -213,3 +213,22 @@ fn ellipses_and_small_kana_do_not_start_a_line() {
         assert_eq!(lines, expected, "{source}");
     }
 }
+
+#[test]
+fn small_and_vertical_brackets_and_marks_wrap_like_the_wide_ones() {
+    let font = [TestFont::new("一二﹚︶﹐︒﹙")];
+    for (source, expected) in [
+        ("一一一一﹚", ["000100010001", "00010002"]),
+        ("一一一一︶", ["000100010001", "00010002"]),
+        ("一一一一﹐", ["000100010001", "00010002"]),
+        ("一一一一︒", ["000100010001", "00010002"]),
+        ("一一一﹙二", ["000100010001", "00020003"]),
+    ] {
+        let mut document = Case::new(source, &font);
+        document.layout.width = 2.0 * LAYOUT.margin + 28.0;
+        let file = text_of(&document);
+        let lines: Vec<_> =
+            file.lines().filter_map(|line| Some(line.split_once(" Tm <")?.1.split_once("> Tj")?.0)).collect();
+        assert_eq!(lines, expected, "{source}");
+    }
+}
