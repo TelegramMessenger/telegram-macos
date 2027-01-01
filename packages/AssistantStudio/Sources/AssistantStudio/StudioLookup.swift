@@ -215,9 +215,7 @@ enum StudioLookup {
     }
 
     static func readUse(_ source: TelegramReadSource) -> String {
-        let leaf = source.rawValue.split(separator: ".").last.map(String.init) ?? "data"
-        let example = source.exampleSnippet
-        return contextual(example.replacingOccurrences(of: "state data = ", with: "state \(leaf) = "))
+        contextual(source.exampleSnippet)
     }
 
     static func buildEntries() -> [Entry] {
