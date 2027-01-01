@@ -46,6 +46,7 @@ struct ChatLoomDrawnCard {
         case giftRibbon(text: String, colors: [PlatformColor], glass: Bool)
         case text(ChatDrawnSelectableText, CGPoint)
         case media(String, CGRect, file: TelegramMediaFile? = nil)
+        case activity(CGRect, PlatformColor, String, Double, Double?)
         case shimmer(CGRect, background: PlatformColor, radius: CGFloat)
         case radial(CGRect, progress: Double, background: PlatformColor, foreground: PlatformColor)
         case glass(CGRect, tint: PlatformColor, radius: CGFloat, chrome: Bool = false)
@@ -293,6 +294,9 @@ extension ChatLoomDrawnCard {
                 case let .text(layout, origin):
                     guard let index = hostIDs[ObjectIdentifier(layout)], index < spans.count else { return nil }
                     return layer("text", CGRect(origin: origin, size: .zero), source: spans[index])
+                case let .activity(rect, color, mark, start, finish):
+                    return layer("activity", rect, color: .string(ChatLoomTextBubble.color(color)), source: .string(mark),
+                                 secondary: finish.map(Value.double) ?? .null, progress: start)
                 case let .media(token, rect, file):
                     if let file {
                         return layer("media", EmojiFrames.fitRect(for: file, in: rect), source: .string(owner.images.stickerSource(EmojiFrameEntry(file: file)) ?? ""))

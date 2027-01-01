@@ -5,7 +5,6 @@ import SwiftSignalKit
 
 enum ChatLoomDrawnActivityMotion {
     enum Part: Hashable {
-        case spinner
         case blackHole
         case bang
     }
