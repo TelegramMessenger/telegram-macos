@@ -205,6 +205,21 @@ test "the language list waits only while both catalogs are empty" {
     expect(listLoadDelay() == 20)
 }
 
+test "Escape abandons the highlighted language even when no letters were typed" {
+    set(packs: packSections(data), searchResponding: true)
+    focus("search")
+    handle("key", args: ["down"])
+    expect(mark.id == "custom")
+    handle("key", args: ["escape"])
+    expectCall("ui.unfocus", count: 1)
+    focus("search")
+    handle("key", args: ["return"])
+    expectCall("language.apply", count: 0)
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expectCall("language.apply", args: ["custom"], count: 1)
+}
+
 test "editing a language search clears its keyboard choice" {
     set(packs: ["saved": [], "official": [
         ["code": "de", "title": "German", "localized": "Deutsch"],
