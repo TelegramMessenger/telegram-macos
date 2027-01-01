@@ -180,6 +180,17 @@ fn vietnamese_letters_named_by_acrobat_are_read() {
 }
 
 #[test]
+fn cyrillic_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/Acyrillic/Zhecyrillic/IAcyrillic/softsigncyrillic/iocyrillic/yicyrillic/gheupturncyrillic/Schwacyrillic]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=199).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{410}\u{416}\u{42f}\u{44c}\u{451}\u{457}\u{491}\u{4d8}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();
