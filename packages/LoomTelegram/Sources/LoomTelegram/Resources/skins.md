@@ -169,6 +169,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatTopicRowHeight, chatTopicIcon, chatTopicTextLeading | 40–84, 16–48, 28–100 | With chatRowHeight set, a forum topic row in the chat list is chatTopicRowHeight tall with its topic icon chatTopicIcon wide at the top and the text from chatTopicTextLeading (icon + 19 by default); the name sits at (height − 40) / 2 and the preview 22 below it. Without chatTopicRowHeight a topic row takes the chat row layout |
 | chatArchiveBarHeight | 24–60 | Height of the collapsed archive bar at the top of the chat list; with it the bar spans the full row and `ArchiveSummary` gets the archive's unread count. Without it the bar is 35 tall with a 5 pt inset |
 | searchSectionHeight | 16–40 | Height of the section bars between chat list search results (Recent, Chats, Global search, Messages), 20 by default |
+| searchTabsHeight | 28–44 | Height of the row of search tabs (Chats, Topics, Apps, …); the bar under the selected tab begins 3 above its end, 30 by default |
 | searchRowHeight, searchPhoto | 40–72, 28–56 | Height of a chat or contact row in the chat list search and its userpic size, 50 and 36 by default |
 | searchMessageHeight | 40–90 | Height of a message result in the chat list search, 70 by default; a skin whose `SearchMessageLayout` picks the dialog layout lays it out with the chatRow tokens |
 | searchTopPeersHeight, searchTopPeerPhoto | 60–100, 32–56 | Height of the frequent contacts strip on the search start page and its userpic size, 84 and 45 by default |

@@ -282,6 +282,17 @@ test "overlay attaches before its first frame and suppresses interrupted complet
     expectEvent("entered", count: 0)
 }
 
+test "a skin sets the height of the tabs and the results start under it" {
+    handle("enter", args: [["searchTabsHeight": 33]])
+    expect(tabsHeight == 33 && resultsTop == 33)
+    handle("receiveIcons", args: [["1"]])
+    expect(resultsTop == 33)
+    handle("configureTabs", args: [["hasForumPeer": true, "isForumLike": true, "selected": "-4"]])
+    expect(resultsTop == 73)
+    handle("enter")
+    expect(tabsHeight == 30 && resultsTop == 70)
+}
+
 test "Tab wraps in both directions without going through the hidden hashtag pages" {
     handle("configureTabs", args: [["selected": "-4"]])
     handle("moveTab", args: [true, ["-4", "-2", "2", "-7", "-6", "-5"], 0])
