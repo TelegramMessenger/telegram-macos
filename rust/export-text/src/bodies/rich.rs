@@ -317,7 +317,16 @@ impl Reader<'_> {
                 if height > 1 {
                     occupied.insert(previous, (column, y + height.min(65_534) as u32));
                 }
-                row.push_str(&cell.text.replace('\n', " "));
+                let mut chars = cell.text.chars().peekable();
+                while let Some(c) = chars.next() {
+                    if c == '\r' {
+                        chars.next_if_eq(&'\n');
+                    }
+                    row.push(match c {
+                        '\t' | '\r' | '\n' => ' ',
+                        _ => c,
+                    });
+                }
             }
             line(&mut body.text, &row);
             body.html.push_str("</tr>\n");
