@@ -12,8 +12,6 @@ final class ChatHistoryPinSources: LoomRoutedImages {
 
     init(fallback: LoomImageSource?) { self.fallback = fallback }
 
-    static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix(ChatLoomAvatarVideo.prefix) || ChatLoomDrawnService.topicEmojiKey(element.image) != nil || ChatEmptyPeerItem.claims(element) }
-
     override func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? { fallback?.inlineMedia(id, size: size, tint: tint) }
 
     override func route(_ name: String) -> (source: LoomImageSource, name: String)? {

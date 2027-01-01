@@ -18,16 +18,12 @@ public struct ChatComposerScene {
 public final class ChatComposerSceneSources: LoomRoutedImages {
     private static let prefix = "composer|"
     var images: [LoomImageSource] = []
-    var layers: [LoomHostedLayerFactory] = []
     var field: LoomNativeControl?
     let scene: LoomImageSource
 
     public init(scene: LoomImageSource) { self.scene = scene }
 
-    public static func claims(_ element: any LoomMediaSlot) -> Bool { element.image.hasPrefix("effect:") }
-
     public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { element.image == "composer:field" ? field : nil }
-    public func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { layers.lazy.compactMap { element.hostedLayer(using: $0) }.first }
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
         let routed = name.hasPrefix(Self.prefix), local = routed ? String(name.dropFirst(Self.prefix.count)) : name

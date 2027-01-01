@@ -588,10 +588,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var sounds: LoomAudioAssetSource? { didSet { application?.platformView?.sounds = sounds } }
     public var mediaMeasure: LoomNativeControlMeasure? { didSet { application?.platformView?.mediaMeasure = mediaMeasure } }
     public var layers: LoomHostedLayerFactory? {
-        didSet {
-            application?.platformView?.hostedLayers = viewLayers
-            loomView?.hostedLayerFilter = viewLayerFilter
-        }
+        didSet { application?.platformView?.hostedLayers = viewLayers }
     }
     public struct DefaultLayers {
         public let claims: (any LoomMediaSlot) -> Bool
@@ -611,7 +608,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             return defaults.make(element, self)
         }
     }
-    private var viewLayerFilter: LoomHostedLayerFilter? { layers == nil ? Self.defaultLayers?.claims : nil }
     private var viewMedia: LoomNativeControlFactory? {
         guard let media, let claims = Self.defaultLayers?.claims else { return media }
         return { element, changed in claims(element) ? nil : media(element, changed) }
@@ -938,7 +934,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         mount.sounds = sounds
         if let view = loomView {
             view.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
-            view.hostedLayerFilter = viewLayerFilter
             view.assistantContextProvider = self
             _ = statePublisher.swap(view.statePublisher)
         }
