@@ -523,7 +523,7 @@ public enum StoryViewerLoomLibrary {
 
         private var statePublish: ((Value) -> Void)?
         private var viewportSize: NSSize
-        private var tooltipFiles: [String: TelegramMediaFile] = [:]
+        private var tooltipFrames: [String: EmojiFrameRegistration] = [:]
         private var pendingDelete: EngineStoryId?
         private var deleteRevision = 0
         private var reactionsControl: StoryViewerReactionsControl?
@@ -680,19 +680,6 @@ public enum StoryViewerLoomLibrary {
                 }
             }
 
-            screen.layers = { [weak self] element in
-                guard let self, let (file, tinted) = self.tooltipArtwork(element.style.image) else { return nil }
-                let account = self.context.account
-                return StoryViewerArtwork { size, view in
-                    let mediaLayer = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: .toEnd(from: 0), getColors: { _ in
-                        tinted ? [.init(keyPath: "", cgColor: LoomTheme.rgb(0xffffff))] : []
-                    }, ignorePreview: true)
-                    mediaLayer.isPlayable = true
-                    mediaLayer.superview = view
-                    return mediaLayer
-                }
-            }
-
             screen.environment = InputDataUIHooks.loomEnvironment(darkAppearance)
             (screen.images, screen.presentation) = (imagePipeline, darkAppearance)
             screen.state["width"] = .int(Int(viewportSize.width))
@@ -709,14 +696,6 @@ public enum StoryViewerLoomLibrary {
         }
 
         func close() { cleanup() }
-
-        private func tooltipArtwork(_ name: String) -> (TelegramMediaFile, Bool)? {
-            if let file = tooltipFiles[name] { return (file, false) }
-            let parts = name.split(separator: ":").map(String.init)
-            guard parts.count >= 4, parts[0] == "storyViewer", parts[1] == "tooltipAnimation",
-                  !parts[3].isEmpty, parts[3].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) else { return nil }
-            return (storiesBundleStickerFile(parts[3]), parts.count > 4 && parts[4] == "tint")
-        }
 
         private func startIfNeeded() {
             guard !started else { return }
@@ -1095,7 +1074,7 @@ public enum StoryViewerLoomLibrary {
             balanceDisposable.dispose()
             paidReplyDisposable.dispose()
             storyMutation.dispose()
-            tooltipFiles.removeAll()
+            tooltipFrames.removeAll()
             liveCallStateDisposable.dispose()
             contextQuery.cancel()
             chatSession.endEmbeddedSession()
@@ -1297,11 +1276,20 @@ public enum StoryViewerLoomLibrary {
                 fields = ["kind": .string("custom"), "argument": .string(text), "animation": .string(animation)]
             }
 
-            if let reactionFile {
-                let icon = "storyViewer:tooltipIcon:\(reactionFile.fileId.id)"
-                tooltipFiles[icon] = reactionFile
-                fields["icon"] = .string(icon)
+            var bundles = ["menu_success", "menu_clear_history", "menu_save_as", "menu_eye_slash", "menu_add_to_favorites", "menu_create_group"]
+            if let name = fields["animation"]?.asString, !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_") }) {
+                bundles.append(name)
             }
+            for name in bundles where tooltipFrames[name] == nil {
+                tooltipFrames[name] = EmojiFrames.register(file: storiesBundleStickerFile(name), context: context, explicitColor: name == "menu_success" ? nil : .white)
+            }
+            fields["frames"] = .record(LoomRecord(tooltipFrames.mapValues { .string($0.key) }))
+            if let file = reactionFile {
+                let name = String(file.fileId.id)
+                tooltipFrames[name] = tooltipFrames[name] ?? EmojiFrames.register(file: file, context: context)
+                fields["icon"] = tooltipFrames[name].map { .string($0.key) }
+            }
+            fields["still"] = .bool(context.isLite(.emoji) || Platform.current.accessibility.reduceMotion)
             fields["entryId"] = .string(String(entryId.toInt64()))
             send("showTooltip", [.record(LoomRecord(fields))])
         }

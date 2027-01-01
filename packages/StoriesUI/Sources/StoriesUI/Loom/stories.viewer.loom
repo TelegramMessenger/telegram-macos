@@ -763,8 +763,8 @@ func tooltipAnimation(tooltip) = tooltip.kind == "custom" && (tooltip.animation 
 
 func tooltipIcon(tooltip) {
     let animation = tooltipAnimation(tooltip)
-    return (tooltip.icon ?? "") != "" ? tooltip.icon
-        : "storyViewer:tooltipAnimation:" + str(tooltip.revision) + ":" + animation + (animation != "menu_success" ? ":tint" : "")
+    let key = tooltip.icon ?? tooltip.frames[animation]
+    return key == nil ? "" : "frames:" + key + ":" + (tooltip.still ? "still" : "once:from=0:end=last") + ":rate=30" + (tooltip.icon == nil && animation != "menu_success" ? ":tint" : "")
 }
 
 func tooltipHasButton(tooltip) = tooltip.kind == "media" || tooltip.kind == "reaction" || tooltip.kind == "message"
@@ -786,7 +786,7 @@ component ViewerTooltip(layer) {
                         .onTap { dismissTooltip(false) }
                 }
                 HStack(spacing: 10) {
-                    Media(tooltipIcon(tooltip)).frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
+                    TintedMedia(name: tooltipIcon(tooltip), ink: "white").frame(width: 24, height: 24).accessibilityRole("none").id("tooltipIcon" + suffix)
                     Label(tooltipText(tooltip)).markdown().disabled(leaving).id("tooltipText" + suffix)
                         .accessibilityRole(leaving ? "none" : "")
                         .onLink { if !leaving { ui.publish(["openTooltipLink", url]) } }
