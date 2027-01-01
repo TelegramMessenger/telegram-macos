@@ -45,3 +45,24 @@ test "removing the last exception leaves edit mode" {
     handle("open", args: ["2"])
     expectCall("navigate.peer", args: ["2"])
 }
+
+test "Escape ends editing and the next Escape leaves the page" {
+    set(data: ["ready": true, "items": [["id": "1", "title": "Ava"]]])
+    handle("appear")
+    handle("barButton", args: ["edit"])
+    expect(editing)
+    handle("key", args: ["escape"])
+    expect(!editing && bar[0].title == "Navigation.Edit")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Return is left to the page while editing" {
+    set(data: ["ready": true, "items": [["id": "1", "title": "Ava"]]])
+    handle("appear")
+    handle("barButton", args: ["edit"])
+    handle("key", args: ["return"])
+    expect(editing)
+    expectCall("ui.pass", count: 1)
+}
