@@ -57,12 +57,12 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
             } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
                 active = Some(i..i);
             }
-        } else if (surrogate(unit) || delimiter(unit, punctuation) || chapter_mark(unit))
+        } else if (surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) || chapter_mark(unit))
             && let Some(range) = active.take()
         {
             let candidate = &text[range.clone()];
-            let quoted = range.start > 0 && quote(text[range.start - 1]);
-            if (quoted || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
+            let marked = range.start > 0 && (quote(text[range.start - 1]) || symbol(text[range.start - 1]));
+            if (marked || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
                 continue;
             }
             let Some(seconds) = parse_timecode(candidate) else { continue };
@@ -137,12 +137,17 @@ fn valid_before_timecode(unit: u16) -> bool {
             | 0xff5b
             | 0xff62
     ) || quote(unit)
+        || symbol(unit)
         || surrogate(unit)
         || space(unit)
 }
 
 fn quote(unit: u16) -> bool {
     matches!(unit, 34 | 39 | 0xab | 0xbb | 0x2018..=0x201f | 0x2039 | 0x203a)
+}
+
+fn symbol(unit: u16) -> bool {
+    matches!(unit, 0x20e3 | 0x2190..=0x21ff | 0x2300..=0x23ff | 0x25a0..=0x27bf | 0x2b00..=0x2bff | 0xfe0f)
 }
 
 fn surrogate(unit: u16) -> bool {
