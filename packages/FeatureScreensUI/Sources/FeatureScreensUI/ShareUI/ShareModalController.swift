@@ -56,7 +56,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private(set) var analyticsForwardJourney: AnalyticsForwardPickerJourney?
     private var scheduleRepeatPeriod: Int32?
     private var pickerClosed = false, success = false, deliveryResult: SharePickerResult?
-    var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [0: .allChats], communityChildPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
+    var topicIcons: [String: TopicIcon] = [:], filtersById: [Int32: ChatListFilter] = [:], communityChildPeerIds: [EnginePeer.Id: Set<EnginePeer.Id>] = [:]
     private let pendingAction = MetaDisposable(), copyLinkDisposable = MetaDisposable()
     private weak var mentionAnchor: LoomPresentationHost?
     private var mentionCallback: ((String, Value) -> Void)?
@@ -190,13 +190,6 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private static func peerIds(_ values: [Value]) -> [EnginePeer.Id] { values.compactMap { Int64($0.text).map(EnginePeer.Id.init) } }
     private func outgoingMessageCount(comment: ChatTextInputState) -> Int { (share as? ShareDeliveryObject)?.outgoingMessageCount(comment: comment) ?? (share.messagesCount + commentCount(comment)) }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }
-
-    func display(_ peer: EngineRawPeer, monoforumTitle: String? = nil, presence: PeerStatusStringResult? = nil, autoDeletion: Int32? = nil) -> (title: String, tokenTitle: String, status: String, statusActive: Bool, isForum: Bool, countsTowardLimit: Bool) {
-        let title = peer.isMonoForum ? (monoforumTitle ?? peer.displayTitle) : peer.displayTitle
-        let active = share.showsPresence && presence?.status.isEmpty == false && presence?.statusColor == activeTheme.colors.accent
-        let isForum = peerIsChannelForum(peer) || (peer.groupAccess.canManageDirect && peer.isMonoForum)
-        return (title, peer.compactDisplayTitle, share.statusString(peer, presence: presence, autoDeletion: autoDeletion) ?? "", active, isForum, peer.id.namespace._internalGetInt32Value() != ChatListFilterPeerCategories.Namespace)
-    }
 
     func strangers(_ remote: [EngineRenderedPeer], query: String) -> [EngineRenderedPeer] {
         let hidden = HiddenChatsContext.context(for: context.account).current
