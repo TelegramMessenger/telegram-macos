@@ -598,10 +598,10 @@ component InfoTextValue(r, data) {
     }
 }
 
-component InfoRowButton(image, width, height, scale) {
+component InfoRowButton(image, width, height, scale, inset = 0) {
     IconButtonFrame(image: image) {
         Picture(name: image).frame(width: width, height: height)
-    }.spacing(0).frame(width: width, height: height).pressScale(scale).pressOpacity(1)
+    }.spacing(0).justify(.center).frame(width: width + inset * 2, height: height + inset * 2).pressScale(scale).pressOpacity(1)
 }
 
 component InfoTextRow(r, data) {
@@ -651,8 +651,9 @@ component InfoTextRow(r, data) {
                 }
             }
             if r.qr {
-                InfoRowButton(image: icon(data, "qr"), width: 24, height: 24, scale: 0.95)
-                    .margin(leading: qrX, top: r.qrY ?? round((r.height - 24) / 2)).id("qr:" + r.id)
+                let qrSkip = stackedField(r) ? 5 : 0
+                InfoRowButton(image: icon(data, "qr"), width: 24, height: 24, scale: 0.95, inset: qrSkip)
+                    .margin(leading: qrX - qrSkip, top: (r.qrY ?? round((r.height - 24) / 2)) - qrSkip).id("qr:" + r.id)
                     .accessibility(l10n("VoiceOver.Common.QRCode"))
                     .onTap { emit("rowPress", r.index, "qr", profileRowCardKey(r, data)) }
             }

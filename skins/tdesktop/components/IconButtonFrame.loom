@@ -1,4 +1,5 @@
 component IconButtonFrame(image, enabled = true, selected = false) {
+    let qr = image == "theme:Icon_WalletQR:accent" || image == "theme:Icon_WalletQR:white"
     let flat = startsWith(image, "peerRows:qr.") || startsWith(image, "peerRows:copy.")
     let previous = image == "icon.calendarBack" || image == "icon.calendarBackDisabled"
     let next = image == "icon.calendarNext" || image == "icon.calendarNextDisabled"
@@ -9,5 +10,5 @@ component IconButtonFrame(image, enabled = true, selected = false) {
         } else {
             slot content() { Image(image) }
         }
-    }.hoverColor(flat ? "#00000000" : nil).ripple(flat ? "#00000000" : previous || next ? "highlight" : nil)
+    }.hoverColor(flat ? "#00000000" : nil).cornerRadius(qr ? 17 : 0).ripple(flat ? "#00000000" : previous || next ? "highlight" : qr ? "track" : nil)
 }
