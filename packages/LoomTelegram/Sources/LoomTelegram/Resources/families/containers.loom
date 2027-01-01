@@ -643,9 +643,6 @@ component QrStudioParticle(spark, ink, size) {
         Circle().fill(ink).frame(width: size, height: size)
     }
 }
-component SplitPaneDivider() {
-    Spacer().frame(width: 0, height: 0).accessibility(role: "none")
-}
 component HostedPane(source, insets = nil) {
     Media(source).playback(insets).fillWidth().fillHeight().id("hosted-pane")
 }

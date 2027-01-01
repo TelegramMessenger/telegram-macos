@@ -2140,6 +2140,16 @@ component Footer(text, selectable = false, bold = true, tight = false) {
     Text(text).font(.caption).color(.listGray).markdown(bold ? true : "links").onLink { emit("link", url) }.selectable(selectable).padding(leading: headerInset, top: tight ? 5 : 9, bottom: tight ? 0 : 2, trailing: infoInset)
 }
 component RowSeparator(inset = 0) { Divider().padding(leading: rowInset + inset, trailing: rowInset) }
+component AvatarBackground(colors, side, radius = 0, pattern = "") {
+    ZStack {
+        if pattern == "" {
+            Rect().gradient(colors: colors, start: [0.5, 1], end: [0.5, 0])
+                .frame(width: side, height: side).cornerRadius(radius).accessibility(role: "none")
+        } else {
+            Image(pattern).frame(width: side, height: side).cornerRadius(radius).clip().accessibility(role: "none")
+        }
+    }.frame(width: side, height: side)
+}
 component RowIcon(name, tile = "") {
     if tile == "" || tile == "remove" {
         Image(name).mask("thumb").padding(top: 2, trailing: 10)
@@ -2530,6 +2540,9 @@ component NavigationBarActionSpace(actions) {
         }
         HStack { Spacer() }.frame(maxWidth: 12)
     }.accessibility(role: "none")
+}
+component SplitPaneDivider() {
+    Spacer().frame(width: 0, height: 0).accessibility(role: "none")
 }
 component NavigationBarContent(bar, width, height, leading = 0) {
     let actions = filter(bar.actions ?? [], a => a.hidden != true)
@@ -3026,6 +3039,9 @@ component ModalChromeBox(corner, bordered = false, shadowed = true, filled = tru
 }
 component ModalChromeClip(width, height, corner) {
     ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).cornerRadius(corner, curve: "continuous").clip().id("modal.clip")
+}
+component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
+    Icon(name: icon).frame(width: width, height: height)
 }
 component ModalChromeHeader(header, height, titleOpacity) {
     ZStack(alignment: .topLeading) {

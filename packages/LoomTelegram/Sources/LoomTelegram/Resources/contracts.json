@@ -3562,7 +3562,7 @@
       "sample": "title: \"Unlock with Touch ID\", icon: \"icon.passcodeTouchId\""
     },
     "SplitPaneDivider": {
-      "family": "containers", "version": 1, "protected": false,
+      "family": "navigation", "version": 1, "protected": false,
       "summary": "A vertical boundary between the chat list and conversation in a split window.",
       "parameters": [],
       "events": {}, "ids": [], "roles": ["none"], "sizes": {},
@@ -7858,7 +7858,7 @@
       "sample": "icon: \"icon.chatInputSendGift\", hover: \"\", width: 30, height: 30"
     },
     "HeaderGlyph": {
-      "family": "chat", "version": 1, "protected": false,
+      "family": "navigation", "version": 1, "protected": false,
       "summary": "Header action and back glyphs.",
       "parameters": ["icon", "width", "height", "id = \"\"", "close = false", "variant = \"action\""],
       "allowedValues": {"variant": ["action", "back"], "id": ["call", "forum", "panel", "search", "menu", "done", "infoActive", "groupCall", "infoPanel", "pinnedList", "pinnedClose", "searchOlder", "searchNewer", "searchFrom", "searchCalendar"]},
@@ -10120,7 +10120,7 @@
       "sample": "image: \"menu_smile\", title: \"Emoji\", selected: true, playback: [\"row\": \"e\", \"play\": 1]"
     },
     "AvatarBackground": {
-      "family": "media", "version": 1, "protected": false,
+      "family": "primitive", "version": 1, "protected": false,
       "summary": "Solid, bottom-to-top gradient or pattern background, clipped to a radius, shared by avatar swatches, the large preview and the exported still.",
       "parameters": ["colors", "side", "radius = 0", "pattern = \"\""],
       "events": {}, "ids": [], "roles": [], "sizes": {},
