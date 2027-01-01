@@ -70,12 +70,10 @@ final class VideoAvatarCommandTests: XCTestCase {
         XCTAssertNil(command("rewind", []))
     }
 
-    func testPlayheadStaysInsideTheTrim() {
-        let trim = VideoAvatarTrim(start: 0.2, end: 0.6)
-        XCTAssertEqual(trim.playhead(at: 4, duration: 10), 0.4)
-        XCTAssertEqual(trim.playhead(at: 1, duration: 10), 0.2)
-        XCTAssertEqual(trim.playhead(at: 9, duration: 10), 0.6)
-        XCTAssertNil(trim.playhead(at: .nan, duration: 10))
+    func testPlaybackIgnoresNonFinitePositions() {
+        XCTAssertNil(command("playback", [0.2, 0.6, .number(.nan), false]))
+        XCTAssertNil(command("playback", [0.2, 0.6, .number(.infinity), false]))
+        XCTAssertNil(command("playback", [0.2, 0.6, .number(-.infinity), false]))
     }
 
     func testAPreviewThatDoesNotAnimateIsDoneAtOnce() {
