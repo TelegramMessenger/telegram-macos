@@ -566,7 +566,7 @@ fn usda_dictionaries_and_ply_properties_nobody_needs_are_skipped() {
     assert_eq!(ply.meshes.iter().map(|mesh| mesh.indices.len()).collect::<Vec<_>>(), [3]);
 }
 
-const FIXTURES: &str = "../../packages/ModelPreviewUI/Tests/ModelPreviewCoreTests/Fixtures/";
+const FIXTURES: &str = "../../packages/TelegramXPC/Tests/ModelPreviewCoreTests/Fixtures/";
 
 fn fixture(name: &str) -> Payload {
     let data = std::fs::read(format!("{}/{FIXTURES}{name}", env!("CARGO_MANIFEST_DIR"))).expect("fixture");

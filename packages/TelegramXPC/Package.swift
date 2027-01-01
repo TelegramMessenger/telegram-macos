@@ -27,6 +27,8 @@ let package = Package(
         .library(name: "LottieRenderCore", targets: ["LottieRenderCore"]),
         .library(name: "LottieRenderXPC", targets: ["LottieRenderXPC"]),
         .library(name: "LottieRenderServer", targets: ["LottieRenderServer"]),
+        .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
+        .library(name: "ModelPreviewServer", targets: ["ModelPreviewServer"]),
         .library(name: "TLottie", targets: ["TLottie"]),
         .library(name: "WidgetEngineXPC", targets: ["WidgetEngineXPC"]),
         .library(name: "WidgetEngineServer", targets: ["WidgetEngineServer"]),
@@ -165,6 +167,41 @@ let package = Package(
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
             path: "Tests/CodeHighlightXPCTests"),
+
+        .target(name: "ModelPreviewCore", dependencies: [
+            .product(name: "ContentDigest", package: "BoundedInflate"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ]),
+        .target(name: "ModelPreviewServer", dependencies: [
+            "ModelPreviewCore",
+            .product(name: "IsolatedXPC", package: "PlatformMac"),
+            .product(name: "LoomGLTF", package: "Loom"),
+            .product(name: "PlatformRasterMac", package: "PlatformMac"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
+        ]),
+        .testTarget(name: "ModelPreviewClientTests", dependencies: [
+            "ModelPreviewCore", "ModelPreviewServer", .product(name: "PlatformServices", package: "PlatformServices"),
+        ]),
+        .testTarget(name: "ModelPreviewCoreTests", dependencies: [
+            "ModelPreviewCore", "ModelPreviewServer",
+            .product(name: "BoundedInflate", package: "BoundedInflate"),
+            .product(name: "Loom3D", package: "Loom"),
+            .product(name: "LoomGLTF", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ], exclude: ["Fixtures"]),
+        .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
+            "ModelPreviewCore", "ModelPreviewServer",
+            .product(name: "LoomGLTF", package: "Loom"),
+            .product(name: "PlatformServices", package: "PlatformServices"),
+        ]),
+        .testTarget(name: "ModelPreviewReadersTests", dependencies: [
+            "ModelPreviewServer",
+            .product(name: "BoundedInflate", package: "BoundedInflate"),
+            .product(name: "LoomGLTF", package: "Loom"),
+            .product(name: "LoomModelPayload", package: "Loom"),
+        ], exclude: ["Fixtures"]),
 
         .target(
             name: "TLottie",
@@ -321,6 +358,14 @@ let portableOnly = true
 #endif
 
 #if os(Linux) || os(Windows)
+package.products.append(.executable(name: "ModelPreviewService", targets: ["ModelPreviewService"]))
+package.targets.append(.executableTarget(name: "ModelPreviewService", dependencies: [
+    "ModelPreviewCore", "ModelPreviewServer",
+    .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "PlatformServices", package: "PlatformServices"),
+]))
+for target in package.targets where target.name == "ModelPreviewMessagesTests" {
+    target.dependencies += [.product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]
+}
 let hasLottieService = true
 let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
 let hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
@@ -348,7 +393,7 @@ if hasLottieService {
 }
 
 if portableOnly {
-    var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "TLottie",
+    var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "ModelPreviewCoreTests", "TLottie",
                    "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + (hasLottieService ? [] : ["LottieRenderPortable", "TLottieNative"])
     var macPackages: [String?] = ["PlatformMac", "twidget"]
     if !hasWidgetClient {
@@ -362,6 +407,9 @@ if portableOnly {
     package.products.removeAll { macOnly.contains($0.name) || $0.name.hasSuffix("ServiceRunner") }
     package.products += ["AudioDecodeService", "CodeHighlightService"].map { .executable(name: $0, targets: [$0 + "Runner"]) }
     package.targets.removeAll { macOnly.contains($0.name) }
+    for target in package.targets where target.name == "ModelPreviewServer" {
+        target.exclude = ["ModelPreviewImportService.swift"]
+    }
     for target in package.targets where target.name == "WidgetEngineXPCTests" {
         target.exclude = ["CallbackAdmissionTests.swift", "WidgetEngineServiceRig.swift", "WidgetEngineXPCTests.swift"]
     }

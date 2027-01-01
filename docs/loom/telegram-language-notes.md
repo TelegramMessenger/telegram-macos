@@ -210,7 +210,7 @@ When a library stops reading a string and the document passes it as an argument 
 
 ## 3D scenes (Loom3D)
 
-- In Telegram, untrusted 3D model files (glTF, USDZ, OBJ from plugins or messages) are parsed only inside the sandboxed `ModelPreviewService` XPC (packages/ModelPreviewUI, `ModelPreviewRemote`); the app hands the validated payload to Loom3D (`Loom3D.registerModel(name:payload:)` / `registerModelPayload(name:data:)`).
+- In Telegram, untrusted 3D model files (glTF, USDZ, OBJ from plugins or messages) are parsed only inside the sandboxed `ModelPreviewService` XPC (packages/TelegramXPC, `ModelPreviewRemote`); the app hands the validated payload to Loom3D (`Loom3D.registerModel(name:payload:)` / `registerModelPayload(name:data:)`).
 
 ## Audio (LoomAudio)
 

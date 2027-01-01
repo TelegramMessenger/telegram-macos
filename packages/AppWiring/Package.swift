@@ -30,13 +30,13 @@ let package = Package(
     name: "AppWiring",
     platforms: [.macOS(.v10_13)],
     products: [.library(name: "AppWiring", targets: ["AppWiring"])],
-    dependencies: (portableOnly ? [.package(name: "BoundedInflate", path: "../BoundedInflate")] : []) + [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "LoomApps", path: "../LoomApps"), .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend")] + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: (portableOnly ? [.package(name: "BoundedInflate", path: "../BoundedInflate")] : []) + [.package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "LoomApps", path: "../LoomApps"), .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "Loom", path: "../Loom"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"), .package(name: "TelegramXPC", path: "../TelegramXPC")] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppWiring", dependencies: [
             .product(name: "WindowChrome", package: "LoomAppKit"),
             .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineStickers", package: "InlineStickerLayer"), .product(name: "InputView", package: "InputView"),
             .product(name: "LockdownDialogs", package: "LockdownMode"), .product(name: "LockdownMode", package: "LockdownMode"), .product(name: "Loom3D", package: "Loom"), .product(name: "LoomAppsBridge", package: "LoomApps"), .product(name: "LoomAppsCore", package: "LoomApps"), .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTools", package: "Loom"), .product(name: "LoomUI", package: "Loom"),
-            .product(name: "LoomUpdates", package: "LoomStore"), .product(name: "ModelPreviewCore", package: "ModelPreviewUI"),
+            .product(name: "LoomUpdates", package: "LoomStore"), .product(name: "ModelPreviewCore", package: "TelegramXPC"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"), .product(name: "TranslationLanguages", package: "OnDeviceSpeech"),
         ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) }),
     ] + (portableOnly ? [

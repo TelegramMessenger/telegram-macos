@@ -345,7 +345,7 @@ for seed in range(args.compositions):
         package = usd_gen.make_usdz(composed, resources, random.Random(seed))
         sources.append(package)
         light.add(package)
-for fixture in sorted((repo / "packages/ModelPreviewUI/Tests/ModelPreviewReadersTests/Fixtures").glob("*.usdc")):
+for fixture in sorted((repo / "packages/TelegramXPC/Tests/ModelPreviewReadersTests/Fixtures").glob("*.usdc")):
     sources.append(fixture.read_bytes())
 
 cases = []
@@ -365,7 +365,7 @@ def add(mode, limit, data, source=None, files=None):
 
 
 modes = args.modes.split(",")
-fixtures = repo / "packages/ModelPreviewUI/Tests"
+fixtures = repo / "packages/TelegramXPC/Tests"
 zips = [path.read_bytes() for path in sorted(fixtures.glob("*/Fixtures/*.usdz"))]
 if "payload" in modes:
     for composed, resources in compositions:
