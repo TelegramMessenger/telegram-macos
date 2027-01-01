@@ -6,18 +6,27 @@ component RowTile(name, fill = "accent", variant = "icon") {
     } else if variant == "plated" {
         let mapped = [
             "theme:Icon_Passkey_Settings": "td_admin_permissions",
-            "theme:Icon_PrivacySettings_Email": "td_row_email"
+            "theme:Icon_PrivacySettings_Email": "td_row_email",
+            "theme:Icon_Colored_Private": "td_menu_profile",
+            "theme:Icon_Colored_Group": "td_profile_row_common_groups",
+            "theme:Icon_Colored_Channel": "td_profile_row_channel",
+            "theme:Icon_DataUsage_Messages": "td_row_chat",
+            "theme:Icon_DataUsage_Photos": "td_profile_row_media_photo",
+            "theme:Icon_DataUsage_Videos": "td_profile_row_media_video",
+            "theme:Icon_DataUsage_Audio": "td_profile_row_media_audio",
+            "theme:Icon_DataUsage_Files": "td_profile_row_media_file"
         ]
         let glyph = mapped[name]
         ZStack {
             if glyph != nil {
-                Image(glyph).tint("rowText").frame(width: 24, height: 24).accessibility(role: "none")
+                let side = startsWith(glyph, "td_menu_") || startsWith(glyph, "td_profile_row_") ? 32 : 24
+                Image(glyph).tint("rowText").frame(width: side, height: side).accessibility(role: "none")
             } else {
                 Image(name).tint("rowText").frame(width: 24, height: 24)
             }
-        }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
+        }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 14)
     } else {
-        let glyph = name == "icon.storageUsage.stories" ? "td_profile_row_media_stories" : ""
+        let glyph = name == "theme:StorageStories" ? "td_profile_row_media_stories" : ""
         ZStack(alignment: .leading) {
             ZStack {
                 if glyph != "" {

@@ -87,20 +87,7 @@ private func showLowDiskWarning<Context: AccountContextProtocol>(_ kind: String,
 }
 
 public enum StorageUsageLoomImages {
-    private static let loomIds: [(StorageUsageCategory, String)] = [
-        (.photos, "photos"), (.videos, "videos"), (.files, "files"), (.music, "music"),
-        (.other, "other"), (.stickers, "stickers"), (.avatars, "avatars"), (.misc, "misc"), (.stories, "stories"),
-    ]
-    public static func named() -> [String: () -> LoomPixelImage?] {
-        var images: [String: () -> LoomPixelImage?] = [:]
-        for (category, id) in loomIds {
-            images["icon.storageUsage.particle." + id] = { StorageUsageResources.particle(for: category) }
-            images["icon.storageUsage.check." + id] = { generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) }
-        }
-        images["icon.storageUsage.privateChats"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredPrivate).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.groups"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredGroup).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.channels"] = { TelegramLoomImages.flipped(generateSettingsIcon(themeImage(.iconColoredChannel).precomposed(flipVertical: true))) }
-        images["icon.storageUsage.stories"] = { StorageUsageResources.storiesIcon }
-        return StorageUsageResources.cached(images)
-    }
+    public static let checks: [String: TelegramLoomImages.Spec] = Dictionary(uniqueKeysWithValues: StorageUsageCategory.allCases.map { category in
+        ("icon.storageUsage.check.\(category)", .made { _ in generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) })
+    })
 }

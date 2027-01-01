@@ -5976,7 +5976,7 @@
       "parameters": ["name", "fill = \"accent\"", "variant = \"icon\""],
       "allowedValues": {"variant": ["icon", "symbol", "plated"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "name: \"icon.storageUsage.stories\""
+      "sample": "name: \"theme:StorageStories\""
     },
     "PasswordStrengthSegment": {
       "family": "settings", "version": 1, "protected": false,

@@ -4,9 +4,9 @@ test "the share of a category takes the decimal mark of the region" {
 
 test "each network category uses the particle of its storage category" {
     set(chartParticles: true)
-    expect(pieItem(["id": "messages", "count": 1, "size": "1 B"], 1).particle == "icon.storageUsage.particle.other")
-    expect(pieItem(["id": "audio", "count": 1, "size": "1 B"], 1).particle == "icon.storageUsage.particle.music")
-    expect(pieItem(["id": "photos", "count": 1, "size": "1 B"], 1).particle == "icon.storageUsage.particle.photos")
+    expect(pieItem(["id": "messages", "count": 1, "size": "1 B"], 1).particle == "theme:Icon_Svg_Particle_Other")
+    expect(pieItem(["id": "audio", "count": 1, "size": "1 B"], 1).particle == "theme:Icon_Svg_Particle_Music")
+    expect(pieItem(["id": "photos", "count": 1, "size": "1 B"], 1).particle == "theme:Icon_Svg_Particle_Photos")
 }
 
 test "the start of the statistics is written in the language of the app with the clock of the system" {

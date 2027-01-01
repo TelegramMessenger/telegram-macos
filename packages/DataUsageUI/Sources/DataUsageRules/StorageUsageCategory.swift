@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 
-public enum StorageUsageCategory: Int32 {
+public enum StorageUsageCategory: Int32, CaseIterable {
     case photos
     case videos
     case files

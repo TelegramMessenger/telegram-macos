@@ -51,7 +51,8 @@ func lowered(cs, m, minus) = map(cs, c => raised(c, m) > 0 ? raised(c, m) - minu
 func spread(cs, m) = lowered(cs, m, floor(sum(map(cs, c => raised(c, m) - c)) / count(cs)))
 func optimized(cs) = spread(cs, floor(sum(cs) * 0.01))
 func badge(k, size, used) = [["text": size > 0 && size / used < 0.0001 ? "<" + amounts.percent(0.0001, 2) : amounts.percent(size / used, 2), "weight": "medium"], ["text": "  "], ["text": title(k)], ["text": "  "], ["text": sizeText(size), "weight": "bold", "color": tint(k)]]
-func pieItems(keys, sizes, used, rows) = map(optimized(sizes + [used != 0 ? 0 : (data.total == 0 ? 1000 : data.total)]), (n, i) => i < count(keys) ? ["id": keys[i], "count": n, "color": tint(keys[i]), "badge": used > 0 && contains(rows, keys[i]) ? badge(keys[i], sizes[i], used) : nil, "particle": "icon.storageUsage.particle." + keys[i]] : ["id": "empty", "count": n, "color": "listGray@0.2", "badge": nil, "particle": nil])
+func particle(id) = id == "stickers" ? "theme:StorageParticleStickers" : id == "avatars" ? "theme:StorageParticleAvatars" : "theme:Icon_Svg_Particle_" + (id == "photos" ? "Photos" : id == "videos" ? "Videos" : id == "files" ? "Files" : id == "music" ? "Music" : "Other")
+func pieItems(keys, sizes, used, rows) = map(optimized(sizes + [used != 0 ? 0 : (data.total == 0 ? 1000 : data.total)]), (n, i) => i < count(keys) ? ["id": keys[i], "count": n, "color": tint(keys[i]), "badge": used > 0 && contains(rows, keys[i]) ? badge(keys[i], sizes[i], used) : nil, "particle": particle(keys[i])] : ["id": "empty", "count": n, "color": "listGray@0.2", "badge": nil, "particle": nil])
 func pieText(used) = data.peer != "" ? "" : used != 0 ? sizeText(used) : l10n("StorageUsage.SelectedMedia.Empty")
 
 func usage() = data.peer != "" ? (data.allTotal > 0 ? data.total / data.allTotal * 100 : nil) : (data.device > 0 && data.total >= 0 ? min(1, data.total / data.device) * 100 : nil)
@@ -261,7 +262,7 @@ component CategoryRow(k, sub, chevron, revealed, size, total, on) {
                 RowValue(text: sizeText(size)).lineLimit(1).padding(leading: 14, trailing: chevron ? 20 : 0)
             }
         }.padding(h: rowInset).frame(height: height).fillWidth()
-        if chevron { Icon(name: revealed ? "icon.networkUsage.chevronUp" : "icon.networkUsage.chevronDown").padding(trailing: rowInset) }
+        if chevron { Icon(name: revealed ? "icon.general_chevron_up" : "icon.general_chevron_down").padding(trailing: rowInset) }
     }.frame(height: height).fillWidth()
     }.frame(height: height).fillWidth().onTap { if chevron { emit("toggleOther") } else { emit("toggleCategory", k) } }
         .accessibility(title(k), role: "checkBox", value: on).accessibilityAction(chevron ? (revealed ? l10n("VoiceOver.Common.Collapse") : l10n("VoiceOver.Common.Expand")) : "") { emit("toggleOther") }
@@ -292,9 +293,9 @@ component KeepRow(id, title, value, exceptions) {
     PressRow(kind: .rounded) {
     HStack(spacing: 0) {
         if id == "stories" {
-            RowTile(variant: .icon, name: "icon.storageUsage.stories", fill: "#5E5CE6").margin(top: 2, trailing: 10)
+            RowTile(variant: .icon, name: "theme:StorageStories", fill: "#5E5CE6").margin(top: 2, trailing: 10)
         } else {
-            RowIcon(name: "icon.storageUsage." + id)
+            RowTile(variant: .plated, name: "theme:Icon_Colored_" + (id == "privateChats" ? "Private" : id == "groups" ? "Group" : "Channel"))
         }
         if exceptions > 0 {
             VStack(spacing: 3, alignment: .leading) {
@@ -360,7 +361,7 @@ ZStack(alignment: .bottom) {
                     } else if cache == "cleared" {
                         ZStack {
                             Surface(role: .success, shape: .capsule) {}.frame(width: 95, height: 95).transition(.bounce)
-                            Icon(name: "icon.networkUsage.clearedCheck").frame(width: 100, height: 100).transition(.bounce)
+                            Icon(name: "theme:Icon_StorageCleared_Check:green").frame(width: 100, height: 100).transition(.bounce)
                         }.frame(height: 100).fillWidth().accessibility(l10n("StorageUsage.Cleared")).id("cleared")
                         if data.peer == "" {
                             GlobalUsageHeader(header: l10n("StorageUsage.Cleared"), text: l10n("StorageUsage.Cleared.Info"), progress: 0, width: width)

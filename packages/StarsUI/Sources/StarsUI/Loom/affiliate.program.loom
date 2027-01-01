@@ -52,7 +52,7 @@ Surface(role: .card) {
                             }.frame(width: 40, height: 80).justify(.center)
                             ZStack(alignment: .bottomTrailing) {
                                 Avatar(image: preview.peer.avatar, size: 80).contentMode("fill").accessibility(role: "none")
-                                Icon(name: "icon.affiliateBadge", size: 35)
+                                Surface(role: .card, shape: .capsule) { Icon(name: "theme:Icon_Affiliate_Badge") }.frame(width: 35, height: 35)
                             }.frame(width: 80, height: 80)
                         }.frame(width: 200, height: 80)
                         Label(text: l10n("AffiliateProgram.JoinTitle"), role: .heading).lineLimit(1).textAlign(.center).padding(h: 40, top: 20, bottom: 2).fillWidth()

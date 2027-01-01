@@ -109,7 +109,7 @@ final class StorageUsageScreenRecordTests: XCTestCase {
         XCTAssertEqual(ring.style.width, 95)
         XCTAssertEqual(ring.style.height, 95)
         XCTAssertEqual(ring.style.borderWidth, 5)
-        XCTAssertEqual(children.last?.style.image, "icon.networkUsage.clearedCheck")
+        XCTAssertEqual(children.last?.style.image, "theme:Icon_StorageCleared_Check:green")
         XCTAssertEqual(children.last?.style.width, 100)
     }
 

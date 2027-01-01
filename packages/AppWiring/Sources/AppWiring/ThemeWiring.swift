@@ -48,7 +48,7 @@ public enum AppTheme {
     }
 
     private static let imageSpecs: [String: TelegramLoomImages.Spec] = {
-        var table: [String: TelegramLoomImages.Spec] = [:]
+        var table = StorageUsageLoomImages.checks
         let symbols: [(String, String, CGFloat, LoomFontWeight, KeyPath<ColorPalette, PlatformColor>)] = [
             ("shortcutLibraryPinned", "checkmark.circle.fill", 15, .regular, \.accent), ("shortcutLibraryMore", "ellipsis", 14, .semibold, \.grayIcon),
             ("automationSchedule", "clock.fill", 15, .bold, \.underSelectedColor), ("automationWatch", "bell.fill", 15, .bold, \.underSelectedColor),
@@ -74,9 +74,6 @@ public enum AppTheme {
         case "icon.passcodeTouchId": return LoomImage(icons[.passcodeTouchId], size: CGSize(width: 16, height: 16)).precomposed()
         case "icon.starReactionCount": return themeImage(.iconPeerPremium).precomposed(.white, zoom: 0.875)
         case "icon.videoPlayerScrubber": return generateShapeImage(CGSize(width: 8, height: 8), fill: .circle(.white))
-        case "icon.affiliateBadge":
-            let image = themeImage(.iconAffiliateBadge).precomposed()
-            return generateShapeImage(CGSize(width: 35, height: 35), fill: .roundedRect(colors.background, radius: 17.5), icon: image, placement: .focused(image.systemSize))
         case "icon.createPhoneCall": return TelegramLoomImages.flipped(themeImage(.iconCreatePhoneCall).precomposed(colors.accent, flipVertical: true))
         case "icon.peerPremium": return generatePremium(false, color: colors.accent, small: true)
         case "icon.peerPremiumActive": return generatePremium(false, color: colors.listSelectionText, small: true)
@@ -89,7 +86,7 @@ public enum AppTheme {
 
     public static func images(specs: [String: TelegramLoomImages.Spec] = [:], custom: @escaping (String, TelegramPresentationTheme) -> LoomPixelImage? = { _, _ in nil }) -> TelegramLoomImages.Host {
         TelegramLoomImages.Host(specs: imageSpecs.merging(specs) { $1 }, fallbacks: {
-            [ChatListRowItem.namedImages(icons: $1), NetworkUsageLoomImages.named($0), StorageUsageLoomImages.named()]
+            [ChatListRowItem.namedImages(icons: $1)]
         }, custom: { image($0, presentation: $1) ?? custom($0, $1) }, symbol: { symbolImage($0, colors: $1) })
     }
 
