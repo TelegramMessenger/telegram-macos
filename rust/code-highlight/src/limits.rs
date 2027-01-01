@@ -47,6 +47,7 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "vue" | "svelte" | "xhtml" => "html",
         "apache" => "apacheconf",
         "f90" => "fortran",
+        "pycon" | "ipython" | "ipython3" => "python",
         "systemverilog" => "verilog",
         "delphi" => "pascal",
         "mdx" => "markdown",
