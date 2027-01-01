@@ -2,6 +2,23 @@ use std::fmt::Write;
 use telegram_design_review::{Severity, findings};
 
 #[test]
+fn spacing_tokens_match_whole_values() {
+    use telegram_design_review::review;
+    let source = ".margin(leading: 34.5, top: 25)\n.padding(h: 140)\n.margin(h: 200)\n.padding(h: 20 + extra)";
+    assert_eq!(review(source, 60), []);
+    for (source, token) in [
+        (".margin(leading: 34, top: 25)", "headerInset"),
+        (".padding(h: 140).padding(h: 14)", "rowInset"),
+        (".margin(h: 20 )", "pageInset"),
+        (".padding(h: 20,", "pageInset"),
+    ] {
+        let found = review(source, 60);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].fix.contains(token));
+    }
+}
+
+#[test]
 fn matches_swift() {
     for case in include_str!("swift.txt").split("\n===\n") {
         let (source, expected) = case.split_once("\n---\n").unwrap();

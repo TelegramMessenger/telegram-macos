@@ -154,11 +154,17 @@ fn bounce(text: &str) -> Option<bool> {
 }
 
 fn token(text: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    if text.contains("padding(h: 20") || text.contains("margin(h: 20") {
+    let has_argument = |prefix: &str| {
+        text.match_indices(prefix).any(|(index, _)| {
+            let rest = text[index + prefix.len()..].trim_start_matches(space);
+            matches!(rest.as_bytes().first(), None | Some(b',' | b')'))
+        })
+    };
+    if has_argument("padding(h: 20") || has_argument("margin(h: 20") {
         Some(("h: 20", "pageInset", "the page and card side inset"))
-    } else if text.contains("padding(h: 14") {
+    } else if has_argument("padding(h: 14") {
         Some(("h: 14", "rowInset", "padding inside a row"))
-    } else if text.contains("leading: 34") {
+    } else if has_argument("leading: 34") {
         Some(("leading: 34", "headerInset", "where header and footer text starts"))
     } else if text.contains("Spacer().frame(height: 20)") {
         Some(("Spacer().frame(height: 20)", "SectionGap()", "the gap between sections"))
