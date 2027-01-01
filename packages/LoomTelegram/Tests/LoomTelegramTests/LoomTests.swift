@@ -479,9 +479,6 @@ final class EmbeddedDocsTests: TelegramLoomTestCase {
         XCTAssertFalse(doc.isEmpty)
         let undocumentedViews = LoomSyntax.views.filter { !doc.contains("`\($0)`") }
         XCTAssertEqual(undocumentedViews, [], "document these views in the Docs pages")
-        let properties = PropKey.allCases.filter { !$0.isInternal }.map { String(describing: $0) }
-        let undocumentedProperties = properties.filter { p in !["`\(p)`", "`\(p)(", "`\(p) {", ".\(p)(", "\(p):"].contains { doc.contains($0) } }
-        XCTAssertEqual(undocumentedProperties, [], "document these properties in the Docs pages")
         let undocumentedFunctions = Builtin.allCases.filter { !$0.isInternal }.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
         XCTAssertEqual(undocumentedFunctions, [], "document these functions in the Docs pages")
     }

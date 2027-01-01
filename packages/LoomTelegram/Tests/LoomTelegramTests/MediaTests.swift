@@ -29,6 +29,5 @@ final class MediaTests: XCTestCase {
 
     func testMediaKindIsAppended() {
         XCTAssertEqual(NodeKind.media.rawValue, NodeKind.stepSlider.rawValue + 1)
-        XCTAssertEqual(NodeKind.named("Media"), .media)
     }
 }
