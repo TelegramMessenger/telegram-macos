@@ -8,7 +8,7 @@ final class MatrixRain {
     init?(symbols: LoomPixelImage, noise: LoomPixelImage) {
         guard let letters = LoomBitmap.packedRows(symbols), let waves = LoomBitmap.packedRows(noise) else { return nil }
         var input: [UInt8] = []
-        for side in [symbols.width, symbols.height, noise.width, noise.height] { input.append(word: UInt32(side)) }
+        for side in [symbols.width, symbols.height, noise.width, noise.height] { input.append(littleEndian: UInt32(side)) }
         input += letters + waves
         guard let id = telegram_rain_open(0, input, input.count).object else { return nil }
         self.id = id
@@ -28,11 +28,5 @@ extension LoomPixelImage {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         guard draw(&pixels, width * height * 4) == TELEGRAM_RUST_DONE else { return nil }
         return LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels)
-    }
-}
-
-extension [UInt8] {
-    mutating func append(word: UInt32) {
-        for shift in stride(from: 0, to: 32, by: 8) { append(UInt8(truncatingIfNeeded: word >> shift)) }
     }
 }

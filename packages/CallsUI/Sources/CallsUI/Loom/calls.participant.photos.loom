@@ -16,20 +16,20 @@ state dotDuration = 0.2
 func photos() = gallery.count
 func dotStart(index) = max(0, min(index - 3, photos() - 7))
 
-func select(index, effect) {
+func select(index, forward) {
     if index >= 0 && index < photos() && index != page {
         dotDuration = min(0.35, 0.2 + max(0, abs(dotStart(index) - dotStart(page)) - 1) * 0.03)
-        transition = effect
+        transition = forward != env.rtl ? "pushFromRight" : "pushFromLeft"
         page = index
     }
 }
 
 func previous() {
-    select(page - 1, "pushFromLeft")
+    select(page - 1, false)
 }
 
 func next() {
-    select((page + 1) % photos(), "pushFromRight")
+    select((page + 1) % photos(), true)
 }
 
 on photosLoaded(videos) {
@@ -40,7 +40,7 @@ on photosLoaded(videos) {
 }
 
 on page(id, index) {
-    select(index, index > page ? "pushFromRight" : "pushFromLeft")
+    select(index, index > page)
 }
 
 component ParticipantPhotoDots() {
@@ -89,5 +89,5 @@ CallClip(shape: "photo") { ZStack(alignment: .topLeading) {
     .accessibility(photos() > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, photos()) : l10n("VoiceOver.Common.PhotoOf", name), role: "groupWithChildren")
     .accessibilityAction(photos() > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) {
         let index = (page + (action == 0 ? photos() - 1 : 1)) % photos()
-        select(index, index > page ? "pushFromRight" : "pushFromLeft")
+        select(index, index > page)
     }

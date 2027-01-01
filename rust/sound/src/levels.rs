@@ -19,10 +19,12 @@ impl<const SIZE: usize> Loudest<SIZE> {
     }
 }
 
+const PEAK_SAMPLES: usize = 100;
+
 #[derive(Clone, Debug, Default)]
 pub struct Levels {
     peaks: Vec<i16>,
-    peak: Loudest<100>,
+    peak: Loudest<PEAK_SAMPLES>,
     level: Loudest<1200>,
 }
 
@@ -42,8 +44,9 @@ impl Levels {
 
     pub fn trim(&mut self, start: f64, end: f64) {
         let count = self.peaks.len();
-        let roundoff = 2.0 * f64::EPSILON * count as f64;
-        let place = |part: f64| count.min((count as f64 * 1f64.min(part).max(0.0) + roundoff) as usize);
+        let length = count as f64 + self.peak.count as f64 / PEAK_SAMPLES as f64;
+        let roundoff = 2.0 * f64::EPSILON * length;
+        let place = |part: f64| count.min((length * 1f64.min(part).max(0.0) + roundoff) as usize);
         let (lower, upper) = (place(start), place(end));
         self.peaks.truncate(upper);
         self.peaks.drain(..lower.min(upper));
@@ -84,4 +87,32 @@ pub fn waveform(peaks: &[i16], buckets: usize) -> Option<Waveform> {
     let ceiling = ((sum as f64 * 1.8 / count as f64) as i64).clamp(2500, i64::from(i16::MAX)) as i16;
     samples.iter_mut().for_each(|sample| *sample = ceiling.min(*sample));
     Some(Waveform { samples, peak: i32::from(ceiling) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_measures_the_cut_against_the_entire_recording() {
+        let mut sound = vec![0; 126 * 960];
+        sound[50_300..50_400].fill(4000);
+        let mut levels = Levels::default();
+        for packet in sound.chunks_exact(960) {
+            levels.add(packet, |_| {});
+        }
+        assert_eq!(levels.peak_count(), 60);
+        let cut = 1.05 / 2.52;
+        let mut earlier = levels.clone();
+        earlier.trim(0.0, 50_399.0 / sound.len() as f64);
+        assert_eq!(earlier.peaks().len(), 503);
+        let mut after = levels.clone();
+        after.trim(cut, 1.0);
+        for buckets in [100, 400] {
+            assert_eq!(waveform(after.peaks(), buckets), None);
+        }
+        levels.trim(0.0, cut);
+        assert_eq!(levels.peaks().len(), 504);
+        assert_eq!(levels.peaks().last(), Some(&4000));
+    }
 }

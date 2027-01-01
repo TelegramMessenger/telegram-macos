@@ -181,7 +181,13 @@ impl Beats {
         let lag = tempo::lag(&onsets, self.rate);
         let fitted = lag.map(|lag| tempo::comb(&onsets, lag));
         self.onsets = Some((from, onsets));
-        let Some((period, phase)) = fitted else { return };
+        let Some((period, phase)) = fitted else {
+            if self.energy.decibels[start..].iter().all(|&level| level <= -60.0) {
+                self.grid = None;
+                self.other_tempo = None;
+            }
+            return;
+        };
         let is_new = self.grid.is_none();
         let mut grid = self.moved(period / self.rate, from + phase / self.rate, from.max(now - LEAD));
         let mut sums = [0.0f32; 4];

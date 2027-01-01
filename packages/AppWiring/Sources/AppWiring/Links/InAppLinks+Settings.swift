@@ -1,7 +1,6 @@
 import CallsUI
 import Foundation
 import InputDataUI
-import QrStudioUI
 import SettingsUI
 import StarsUI
 import SwiftSignalKit

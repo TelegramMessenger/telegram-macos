@@ -93,6 +93,25 @@ test "Return picks the found person and goes on only from an empty field" {
     expectCall("ui.request", args: [["proceed", ["11", "12"]]], count: 1)
 }
 
+test "Return advances with the chosen members after the highlighted contact leaves the list" {
+    set(initData: ["ready": true, "selected": [], "limit": 100], list: ["ready": true, "items": [
+        ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Ann", "enabled": true],
+        ["id": "peer:12", "kind": "peer", "peerId": "12", "shortTitle": "Bob", "enabled": true]
+    ]])
+    handle("change", args: ["initData"])
+    handle("pick", args: ["11"])
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    handle("change", args: ["list"])
+    expect(highlighted == "12")
+    set(list: ["ready": true, "items": [
+        ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Ann", "enabled": true]
+    ]])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    expectCall("ui.request", args: [["proceed", ["11"]]], count: 1)
+}
+
 test "two quick Next presses open one group form and Back allows another" {
     set(initData: ["ready": true, "selected": [], "limit": 100])
     handle("change", args: ["initData"])

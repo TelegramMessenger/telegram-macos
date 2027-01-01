@@ -33,7 +33,7 @@ pub struct Own {
     pub mask: Option<Reference>,
     pub filter: Option<Span>,
     pub matrix: Option<Matrix>,
-    pub origin: [f32; 2],
+    pub origin: Option<[f32; 2]>,
     pub keeps_stroke_width: bool,
 }
 
@@ -55,7 +55,7 @@ impl Own {
         mask: None,
         filter: None,
         matrix: None,
-        origin: [0.0; 2],
+        origin: None,
         keeps_stroke_width: false,
     };
 }
@@ -137,7 +137,7 @@ impl Look {
             } else if declaration.name == Name::TextDecoration {
                 replace(&mut decoration, lines(tree.text(place)).map(Some));
             } else if declaration.name == Name::TransformOrigin {
-                replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view));
+                replace(&mut self.own.origin, origin(tree.text(place), self.font_size, view).map(Some));
             } else if declaration.name == Name::Transform {
                 self.own.matrix = Some(Matrix::parse(tree.text(place), self.font_size, view));
             } else {

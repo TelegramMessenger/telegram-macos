@@ -6,6 +6,7 @@ use std::ops::Range;
 
 pub mod outgoing;
 
+const CR: u16 = 13;
 const LF: u16 = 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,10 +93,21 @@ impl Spans {
         let mut cursor = range.start;
         let mut gap = |end: usize, block: Option<(usize, usize)>| {
             let mut rest = cursor..end;
-            let starts_line = cursor == range.start || (!rest.is_empty() && text[cursor] == LF);
-            if cursor != range.start && starts_line {
-                rest.start += 1;
+            if cursor != range.start
+                && block.is_none()
+                && text[rest.clone()] == [CR]
+                && text.get(end) == Some(&LF)
+            {
+                return;
             }
+            if cursor != range.start {
+                rest.start += match &text[rest.clone()] {
+                    [CR, LF, ..] => 2,
+                    [LF, ..] => 1,
+                    _ => 0,
+                };
+            }
+            let starts_line = cursor == range.start || rest.start != cursor;
             let ends_line = block.is_some() && !rest.is_empty() && text[end - 1] == LF;
             if ends_line {
                 rest.end -= 1;

@@ -1006,6 +1006,17 @@ test "the subject's presence, kind and members name the default status" {
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4, "subject": ["kind": "channel", "title": "Forum", "broadcast": false, "members": 10]]) == ["title": "Topic", "status": "4 Messages", "plain": false, "ink": "secondary"])
 }
 
+test "a German connection status keeps the capital letter of its noun" {
+    scenario("german")
+    expect(headerTitlePlan(["mode": "history", "connection": "waitingNetwork", "subject": ["kind": "user", "title": "Alice"]]).status == "warte auf Netzwerk")
+    expect(headerTitlePlan(["mode": "history", "connection": "connectingToProxy", "subject": ["kind": "group", "title": "Team"]]).status == "verbinde mit Proxy")
+}
+
+test "the connection status under a name starts with a small letter" {
+    expect(headerTitlePlan(["mode": "history", "connection": "waitingNetwork", "subject": ["kind": "user", "title": "Alice"]]).status == "waiting for network")
+    expect(headerTitlePlan(["mode": "history", "connection": "updating", "subject": ["kind": "user", "title": "Alice"]]).status == "updating")
+}
+
 test "connection changes replace the group status in its own line" {
     set(width: 380, doc: ["on": true, "height": 62, "pill": ["shown": true, "x": 12, "y": 12, "w": 258, "h": 40]],
         title: ["title": "Group", "baseX": 44, "avatar": 32, "layoutScale": 2, "lock": "", "statusColor": "secondary", "status": "42 members"])
@@ -4676,4 +4687,61 @@ test "a partial opening batch has not reached the newest message" {
     expect(!scroller.hidden && !scroller.fadesIn)
     handle("scroll", args: [50, nil, false, false, true])
     expect(scroller.hidden && scroller.duration == 0.2)
+}
+
+test "a profile poll uses only the full history and waits before declaring an empty tab" {
+    set(profileTab: "polls")
+    handle("initialScreen", args: [420, 540, 62, false, [:]])
+    expectEvent("screenResult", args: [["bottom": 0, "history": [0, 0, 420, 540], "sectionGap": 20]])
+    handle("open", args: [420, 540, nil])
+    handle("slots", args: [["history": [["id": "rows", "kind": "fill"]], "input": [["id": "panel"]], "header": [], "overlay": []]])
+    expect(!element("screen.header").exists && !element("screen.wallpaper").exists && !element("screen.composer").exists)
+    expect(!element("panel").exists && !element("dropzone").exists && element("polls_loading").exists)
+    handle("profileHistory", args: ["", false, true])
+    expect(!element("polls_loading").exists && element("polls_empty").exists)
+    handle("profileHistory", args: ["", false, false])
+    expect(!element("polls_empty").exists)
+    expect(element("rows").frame.width == 700 && element("rows").frame.height == 700)
+}
+
+test "saved search hides stale history and restores it when the profile search closes" {
+    set(profileTab: "saved")
+    expectCall("account.stars", args: [nil], count: 1)
+    handle("open", args: [540, 780, nil])
+    handle("profileHistory", args: ["", false, true])
+    expect(element("saved_empty").text == "No Saved Messages" && !element("saved_loading").exists)
+    handle("savedToggleSearch")
+    expect(search.active && search.query == "")
+    expectEvent("profileQuery", count: 0)
+    handle("savedEditSearch", args: [true, "oak", true])
+    handle("savedEditSearch", args: [true, "oak", true])
+    expectEvent("profileQuery", args: ["oak"], count: 1)
+    expect(search.responder && element("saved_loading").exists && !element("saved_empty").exists)
+    handle("profileHistory", args: ["old", false, true])
+    expect(element("saved_loading").exists)
+    handle("profileHistory", args: ["oak", false, true])
+    expect(element("saved_empty").text == "No Results" && !element("saved_loading").exists)
+    handle("savedToggleSearch")
+    expectEvent("profileQuery", args: [""], count: 1)
+    expect(!search.active && !search.responder && search.query == "")
+    handle("profileHistory", args: ["", false, false])
+    expect(!element("saved_empty").exists && !element("saved_loading").exists)
+}
+
+test "polls shows wallpaper only in standalone bubble mode" {
+    set(profileTab: "polls", profileEmbedded: true, profileBubbled: true)
+    expect(!element("screen.wallpaper").exists)
+    set(profileEmbedded: false)
+    expect(element("screen.wallpaper").exists)
+    set(profileBubbled: false)
+    expect(!element("screen.wallpaper").exists)
+}
+
+test "saved shows wallpaper only in standalone bubble mode" {
+    set(profileTab: "saved", profileEmbedded: true, profileBubbled: true)
+    expect(!element("screen.wallpaper").exists)
+    set(profileEmbedded: false)
+    expect(element("screen.wallpaper").exists)
+    set(profileBubbled: false)
+    expect(!element("screen.wallpaper").exists)
 }

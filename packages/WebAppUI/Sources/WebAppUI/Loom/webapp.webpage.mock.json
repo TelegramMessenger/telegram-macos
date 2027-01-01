@@ -9,6 +9,7 @@
     }
   },
   "scenarios": {
+    "rtl": {"direction": "rtl"},
     "back": {
       "state": {
         "view": {

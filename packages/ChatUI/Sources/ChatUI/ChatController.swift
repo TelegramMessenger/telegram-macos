@@ -4,6 +4,7 @@ import ImageDecodeXPC
 import HostedRows
 import Foundation
 import ColorPalette
+import FeatureNavigation
 import TelegramCore
 import SwiftSignalKit
 import LoomApp; import LoomCore
@@ -127,6 +128,14 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let presentationDisposable = DisposableSet()
     let tasks = DisposableDict<ChatTask>()
 
+    var profileAppearance: Signal<Appearance, NoError>?
+    var profileResults = SearchMessagesResultState("", [])
+    var profileCursor: SearchMessagesState?
+    var profileResetScroll = false
+    var profilePollRequests: [EngineMessage.Id: MetaDisposable] = [:]
+    var profilePollRefreshes: DisposableDict<EngineMessage.Id>?
+    var profileVotes: [EngineMessage.Id: Set<Data>] = [:]
+    var profilePollEdits: [EngineMessage.Id: TelegramMediaPoll] = [:]
     let searchState: ValuePromise<SearchMessagesResultState> = ValuePromise(SearchMessagesResultState("", []), ignoreRepeated: true)
 
     let newestVisibleMessage = ValuePromise<EngineMessage.Id?>(nil, ignoreRepeated: true)
@@ -233,7 +242,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let isHeaderChanged = state.headerVersion != uiState.headerVersion
         uiState = state
         loader?.show(state)
-        if isHeaderChanged { headerChanged() }
+        if isHeaderChanged {
+            if chatInteraction.isProfileTab {
+                chatInteraction.update { $0.updatingHeader { $0.mainPeer = state.header.peer?.peers[chatLocation.peerId] } }
+            } else { headerChanged() }
+        }
     }
 
     var localVoiceTranscriptionRequests: [EngineMessage.Id: MetaDisposable] = [:]
@@ -344,12 +357,42 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
-        if case .peer = chatLocation, mode == .history, focusTarget == nil, chatInteraction.presentation.initialAction == nil,
+        if !chatInteraction.isProfileTab, case .peer = chatLocation, mode == .history, focusTarget == nil, chatInteraction.presentation.initialAction == nil,
            openingView == nil, canReadOpeningHistory(chatLocation) { _ = startOpeningHistory(chatLocation) }
-        Platform.current.glass.beginRecording()
+        if !chatInteraction.isProfileTab { Platform.current.glass.beginRecording() }
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
         chatView = surface
         page.view.assistantContextProvider = nil
+        surface.history.delegate = self
+        selectTextController = ChatSelectText(source: surface.loomHistoryList)
+        chatInteraction.messageProgress = { [weak self] id in
+            self?.genericView.loomHistoryList.list.messageProgress(id)
+        }
+
+        let plainLayout = prefersPlainLayout
+        let loader = ChatHistoryLoader(context: context, interaction: chatInteraction, holder: chatLocationContextHolder, queue: queue, size: page.atomicSize,
+                                       plainLayout: plainLayout, openingView: chatInteraction.hiddenChatsFloor == nil ? openingView : nil, host: self)
+        loader.openingRead = openingRead
+        if let profileAppearance {
+            page.embeddedScrollView = surface.loomHistoryList.surfaceView
+            self.loader = loader
+            loader.follow(search: searchState.get())
+            follow(\.header.peer, context.engine.peers.peerView(id: chatLocation.peerId) |> map(Optional.init))
+            show(profileAppearance) { chat, appearance in
+                chat.page?.set("profileBubbled", .bool(appearance.presentation.bubbled))
+                chat.mutateState {
+                    $0.appearance = appearance
+                    $0.presentation = appearance.presentation
+                    $0.followsEverySource = true
+                }
+            }
+            installPollsActions()
+            installMessageActionsActions()
+            installScrollHandling()
+            page.readyOnce()
+            showLatestProfileHistory()
+            return
+        }
         configureChatView()
 
         let context = self.context
@@ -357,7 +400,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let mode = self.mode
 
         let customChatContents = chatInteraction.mode.customChatContents
-        let plainLayout = prefersPlainLayout
         let plainContent = plainLayout || customChatContents?.kind.isAIAssistant == true
         chatInteraction.hidesCustomHeaderActions = plainLayout
         chatInteraction.assistantLayout = customChatContents?.kind.isAIAssistant == true
@@ -410,8 +452,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
 
-        genericView.history.delegate = self
-
         switch chatLocation {
         case let .peer(peerId):
             self.peerView.set(context.account.viewTracker.peerView(peerId, updateData: true))
@@ -432,8 +472,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
 
-        selectTextController = ChatSelectText(source: genericView.loomHistoryList)
-
         let lockdownAccount = context.peerId
         presentationDisposable.add(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)).start(next: { list in
             LockdownContentPolicy.update(account: lockdownAccount, contacts: Set(list.peers.map(\.id)))
@@ -442,9 +480,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in self?.mutateState { $0.lockdownGeneration = LockdownContentPolicy.generation } }
         }
 
-        let loader = ChatHistoryLoader(context: context, interaction: chatInteraction, holder: chatLocationContextHolder, queue: queue, size: page.atomicSize,
-                                       plainLayout: plainLayout, openingView: chatInteraction.hiddenChatsFloor == nil ? openingView : nil, host: self)
-        loader.openingRead = openingRead
         openingView = nil
         self.loader = loader
         page.hostedTransitionLock = { [weak self] moving in
@@ -584,6 +619,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?) {
+        if chatInteraction.isProfileTab, let insets = page?.pageInsets {
+            genericView.history.contentInsets = .init(top: insets.top, left: 0, bottom: insets.bottom, right: 0)
+            return
+        }
         guard previous != frame || genericView.currentHeaderInset != inset else { return }
         genericView.currentHeaderInset = inset
         genericView.updateLayout(curve?.motion ?? .null)
@@ -595,6 +634,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     public func windowKeyChanged(_ active: Bool) {
+        guard !chatInteraction.isProfileTab else { return }
         if !active { chatInteraction.voiceTranscription?.stopForNavigation() }
         updateInteractiveReading()
         if active, !chatInteraction.hasUnsavedDraft { readDraft() } else { chatInteraction.saveState(scrollState: immediateScrollState()) }
@@ -608,6 +648,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     public func saveBeforeLeaving(until deadline: DispatchTime) {
+        guard !chatInteraction.isProfileTab else { return }
         chatInteraction.invalidateDeferredSendActions()
         let unsent = forwardsAfterText?.swap(nil)
         nextTransaction.swap(nil)?()
@@ -703,7 +744,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     var didCleanup: Bool = false
 
     public func readyToDetach() {
-        cancelAlwaysUseAIRequest()
+        if !chatInteraction.isProfileTab { cancelAlwaysUseAIRequest() }
         chatInteraction.voiceTranscription?.stopForNavigation()
         chatInteraction.invalidateDeferredSendActions()
     }
@@ -873,7 +914,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if !takesFocus, LoomModals.has(in: context.window) { run(.composerFocus, (chatCoveringModalSignal(context) |> filter { !$0 } |> take(1)).start(next: { [weak self] _ in if let self, !LoomModals.has(in: context.window) { self.endOpening(nil, acts: false) } })) }
     }
 
-    public func firstResponder() -> LoomFocusTarget? { mode == .preview ? genericView.view : genericView.responder }
+    public func firstResponder() -> LoomFocusTarget? { chatInteraction.isProfileTab ? nil : mode == .preview ? genericView.view : genericView.responder }
 
     private func prepareChat() {
         focusBeforeOpening = context.window.focusTarget
@@ -925,6 +966,43 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     public var opensLinksInRoot = false
 
     static func opener(_ context: Context, _ args: LoomScreenArguments) -> ((LoomScreenController) -> Void)? {
+        if let tab = args.state["profileTab"]?.asString, !tab.isEmpty {
+            guard tab == "polls" || tab == "saved", let id = args.peer(), let profile: ChatInteraction = args.native("interaction"),
+                  let origin: AnalyticsContext = args.native("analytics") else { return nil }
+            let saved = tab == "saved"
+            let location: ChatLocation = saved ? .makeSaved(context.peerId, peerId: id) : .peer(id)
+            let mode: ChatMode = saved ? .thread(mode: .saved(origin: .init(peerId: id, namespace: 0, id: 0))) : .history
+            let colors: Signal<ProfileColors?, NoError> = args.native("colors") ?? .single(nil)
+            let embedded: Bool = args.native("embedded") ?? false
+            return { page in
+                let chat = ChatController(page: page, context: context, chatLocation: location, mode: mode, focusTarget: nil,
+                                          initialAction: nil, chatLocationContextHolder: nil, profile: profile)
+                page.analyticsScreen = saved ? .peerInfoMediaSaved : .peerInfoMediaPolls
+                chat.chatInteraction.inheritedAnalyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: id, inherited: origin)
+                page.set("profileEmbedded", .bool(embedded))
+                var appearance = appearanceSignal
+                if saved {
+                    chat.presentationDisposable.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: id).startStrict())
+                    let wallpaper = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Wallpaper(id: id)) |> distinctUntilChanged
+                    appearance = combineLatest(appearanceSignal, wallpaper, accountChatThemes(for: context)) |> deliverOnMainQueue |> map { [weak page] app, wallpaper, themes in
+                        var theme = app.presentation.withUpdatedEmoticonThemes(themes)
+                        if let wallpaper { theme = theme.withUpdatedWallpaper(.init(wallpaper: .init(wallpaper), associated: nil)) }
+                        if !embedded { page?.presentationOverride = wallpaper == nil ? nil : theme }
+                        return Appearance(language: app.language, presentation: theme)
+                    }
+                }
+                chat.profileAppearance = combineLatest(appearance, colors) |> map { app, colors in
+                    guard embedded else { return app }
+                    var theme = app.presentation
+                    if !theme.bubbled { theme = theme.withUpdatedChatMode(true) }
+                    if let colors {
+                        theme = theme.withUpdatedColors(theme.colors.withMediaBubbleColors(fill: colors.backgroundColor, text: colors.textColor, accent: colors.accentColor))
+                    }
+                    return Appearance(language: app.language, presentation: theme)
+                }
+                page.pageSession = chat
+            }
+        }
         let peer = args.state["peerId"]?.asInt.map { ChatLocation.peer(EnginePeer.Id(Int64($0))) }
         guard let location: ChatLocation = peer ?? args.native("location") else { return nil }
         let contents: (any ChatCustomContentsProtocol)? = args.native("contents")
@@ -937,13 +1015,13 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
     }
 
-    private init(page: LoomScreenController, context: Context, chatLocation: ChatLocation, mode: ChatMode, focusTarget: ChatFocusTarget?, initialAction: ChatInitialAction?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>?, additional: Bool = false) {
+    private init(page: LoomScreenController, context: Context, chatLocation: ChatLocation, mode: ChatMode, focusTarget: ChatFocusTarget?, initialAction: ChatInitialAction?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>?, additional: Bool = false, profile: ChatInteraction? = nil) {
         self.page = page
         self.context = context
         self.focusTarget = focusTarget
         self.chatLocationContextHolder = chatLocationContextHolder ?? Atomic<ChatLocationContextHolder?>(value: nil)
         self.mode = mode; self.isAdditionalChat = additional
-        self.chatInteraction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode)
+        self.chatInteraction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: profile != nil && mode.isSavedMode, isProfileTab: profile != nil)
         if chatLocation.peerId != context.peerId {
             self.chatInteraction.hiddenChatsFloor = HiddenChatsContext.context(for: context.account).historyFloor(for: chatLocation.peerId, now: context.timestamp)
         }
@@ -953,6 +1031,27 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         var takeTableItem: ((EngineMessage.Id) -> (any ChatHistoryMessageRow)?)? = nil
 
         self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext, takeHistoryItem: { takeTableItem?($0) })
+        if let profile {
+            chatInteraction.openInfoWithAnalytics = profile.openInfoWithAnalytics
+            chatInteraction.openInfo = profile.openInfo
+            chatInteraction.deleteMessages = profile.deleteMessages
+            chatInteraction.forwardMessages = profile.forwardMessages
+            chatInteraction.inlineAudioPlayer = profile.inlineAudioPlayer
+            chatInteraction.focusMessageId = { [weak chatInteraction] _, target, _ in
+                context.openChat(.peer(target.messageId.peerId), in: context.bindings.rootNavigation(), mode: .history, focus: target, action: nil, holder: nil, additional: true, analyticsContext: chatInteraction?.inheritedAnalyticsContext)
+            }
+            page.barHeight = 0
+            page.onEvent = { [weak self] event, args in
+                guard let self else { return }
+                if event == "profileQuery", let query = args.first?.asString { searchProfile(query) }
+                if event == "visible", args.first?.isTruthy == true, let window {
+                    selectTextController?.initializeHandlers(for: window, chatInteraction: chatInteraction)
+                } else if event == "suspend", let window {
+                    selectTextController?.removeHandlers(for: window)
+                }
+            }
+            return
+        }
         if mode == .scheduled { page.set("removeOnExit", .bool(true)) }
         page.hostedAgentScreen = { [weak self] in self?.chatAgentScreen }
         page.hostedHeaderOffset = { [weak self] overflow, curve in
@@ -1160,12 +1259,19 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         let history = genericView.history, wasEmpty = history.isEmpty, previousWindow = history.positionWindow
         genericView.chatTheme = processedView.theme
-        updateBackgroundColor(processedView.theme.controllerBackgroundMode)
-        if !appliedInitialHistory { openPresentation(initialData) }
-
-        historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
-        if let original = processedView.originalView {
-            history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
+        if !chatInteraction.isProfileTab {
+            updateBackgroundColor(processedView.theme.controllerBackgroundMode)
+            if !appliedInitialHistory { openPresentation(initialData) }
+            historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
+        }
+        if chatInteraction.isProfileTab, !step.applied.frame.inputs.search.query.isEmpty {
+            history.positionWindow = ChatHistoryPositionWindow(containsOldest: true, containsNewest: profileCursor == nil)
+        } else if let original = processedView.originalView {
+            if chatInteraction.isProfileTab {
+                history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.laterId == nil, containsNewest: original.earlierId == nil)
+            } else {
+                history.positionWindow = ChatHistoryPositionWindow(containsOldest: original.earlierId == nil, containsNewest: original.laterId == nil)
+            }
         }
 
         let passive: Bool = switch transition.state {
@@ -1176,14 +1282,14 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             && history.documentOffset == .zero && transition.inserted.allSatisfy(\.1.ignoreAtInitialization)
         if case .none = transition.state { dissolveRemovedRows(transition.deleted, keeping: processedView) }
 
-        updateFloatingAvatars(processedView.theme)
+        if !chatInteraction.isProfileTab { updateFloatingAvatars(processedView.theme) }
 
         nextTransaction.swap(nil)?()
 
         if #available(macOS 10.15, *), case let .peer(states)? = processedView.originalView?.fixedReadStates {
             chatInteraction.walletTransferAnimation?.updateOpenReadStates { states[$0.id.peerId]?.isIncomingMessageIndexRead($0) ?? true }
         }
-        let reactionLandings = ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
+        let reactionLandings = chatInteraction.isPeerSavedMessages ? nil : ChatDrawnReactionLanding.candidates(updated: transition.updated + transition.inserted, previous: { self.genericView.history.item(stableId: $0) })
         if let openingPosition {
             genericView.mergeOpeningHistory(transition, position: openingPosition, appearAnimated: appearAnimated)
         } else if !passive || !transition.isEmpty || transition.isPartOfTransition || wasEmpty || step.applied.frame.change.scroll != nil
@@ -1191,14 +1297,22 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                     || historyView?.locationInput.tag != processedView.locationInput.tag || historyView?.theme !== processedView.theme {
             history.merge(with: transition, appearAnimated: appearAnimated)
         }
-        self.glowAgentLandingAfterUpdate()
-        reactionLanding.note(reactionLandings)
+        if let reactionLandings {
+            glowAgentLandingAfterUpdate()
+            reactionLanding.note(reactionLandings)
+        }
 
         let retiredHistoryView = self.historyView
         self.historyView = processedView
         let sameView = retiredHistoryView === processedView
         if let retiredHistoryView, !sameView {
             chatRetiredHistoryQueue.async { withExtendedLifetime(retiredHistoryView) {} }
+        }
+        if chatInteraction.isProfileTab {
+            genericView.updateCopyProtection(step.applied.frame.inputs.peer?.isCopyProtected == true)
+            updateProfileHistory(step)
+            if !isLoading { appliedInitialHistory = true }
+            return
         }
         self.genericView.history.notifyScrollHandlers()
         if case .remainder? = openingPosition, sameView, wasEmpty == genericView.history.isEmpty, !mode.isThreadMode { return }

@@ -6,7 +6,7 @@ import TelegramUtils
 extension ServiceTextContext {
     func chatText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         var text: String = ""
-        let facts: [String: Value] = ["author": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "channel": .bool(peer.isChannel)]
+        let facts: [String: Value] = ["author": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "channel": .bool(peer.isChannel), "plain": true]
         switch action {
         case .channelMigratedFromGroup, .groupMigratedToChannel:
             text = L.chat.serviceGroupMigratedToSupergroup
@@ -51,7 +51,7 @@ extension ServiceTextContext {
             case let .gift(gift, _):
                 guard let gift = gift.unique else { break }
                 text = ChatServicePresentation.text("giftTheme", ["author": .string(authorName), "incoming": .bool(authorId != accountPeerId),
-                                                                  "title": .string(gift.title), "number": .int(Int(gift.number))]) ?? ""
+                                                                  "title": .string(gift.title), "number": .int(Int(gift.number)), "plain": true]) ?? ""
             }
         case .suggestedProfilePhoto:
             text = ChatServicePresentation.text("suggestedPhoto", facts) ?? ""
@@ -63,7 +63,7 @@ extension ServiceTextContext {
         case .suggestedBirthday:
             text = ChatServicePresentation.text("suggestedBirthday", facts.merging(["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")]) { $1 }) ?? ""
         case .copyProtectionToggle, .copyProtectionRequest:
-            text = ChatServicePresentation.plain(ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context)?["text"]) ?? ""
+            text = ChatServicePresentation.plain(ChatServicePresentation.sharing(action, in: message, by: authorName, byAccount: authorId == accountPeerId, context: context, plain: true)?["text"]) ?? ""
         default:
             break
         }

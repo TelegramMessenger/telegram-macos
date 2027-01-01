@@ -32,10 +32,10 @@ public enum BoundedZip {
         let memberLimit = maxMemberBytes ?? maxArchiveBytes
         var input: [UInt8] = []
         input.reserveCapacity(32 + bytes.count)
-        append(UInt64(max(0, maxArchiveBytes)), to: &input)
-        append(UInt64(max(0, maxEntries)), to: &input)
-        append(UInt64(max(0, maxNameBytes)), to: &input)
-        append(UInt64(max(0, memberLimit)), to: &input)
+        input.append(littleEndian: UInt64(max(0, maxArchiveBytes)))
+        input.append(littleEndian: UInt64(max(0, maxEntries)))
+        input.append(littleEndian: UInt64(max(0, maxNameBytes)))
+        input.append(littleEndian: UInt64(max(0, memberLimit)))
         input.append(contentsOf: bytes)
         let flags: UInt64 = (allowsDeflate ? 1 : 0) | (allowsEmpty ? 2 : 0)
         guard let raw = telegram_zip_directory(flags, input, input.count).bytes, !raw.isEmpty else { throw Failure.malformed }
@@ -89,12 +89,12 @@ public enum BoundedZip {
         guard headerCount >= 30 else { throw Failure.malformed }
         var input: [UInt8] = []
         input.reserveCapacity(18 + name.count + headerCount)
-        append(method, to: &input)
-        append(flags, to: &input)
-        append(compressed, to: &input)
-        append(uncompressed, to: &input)
-        append(localOffset, to: &input)
-        append(nameLength, to: &input)
+        input.append(littleEndian: method)
+        input.append(littleEndian: flags)
+        input.append(littleEndian: compressed)
+        input.append(littleEndian: uncompressed)
+        input.append(littleEndian: localOffset)
+        input.append(littleEndian: nameLength)
         input.append(contentsOf: name)
         input.append(contentsOf: bytes[local ..< local + headerCount])
         var out: [UInt8] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -115,21 +115,17 @@ public enum BoundedZip {
     public static func store(_ entries: [(name: String, data: Data)], limit: Int = Int(UInt32.max)) throws -> Data {
         guard limit >= 22, let entryCount = UInt32(exactly: entries.count) else { throw Failure.sizeLimit }
         var input: [UInt8] = []
-        append(entryCount, to: &input)
+        input.append(littleEndian: entryCount)
         for (name, file) in entries {
             let nameBytes = Array(name.utf8)
             guard let nameLen = UInt32(exactly: nameBytes.count), let dataLen = UInt32(exactly: file.count) else { throw Failure.sizeLimit }
-            append(nameLen, to: &input)
+            input.append(littleEndian: nameLen)
             input.append(contentsOf: nameBytes)
-            append(dataLen, to: &input)
+            input.append(littleEndian: dataLen)
             input.append(contentsOf: file)
         }
         guard let raw = telegram_zip_store(UInt64(limit), input, input.count).bytes else { throw Failure.sizeLimit }
         return Data(raw)
-    }
-
-    private static func append<Value: FixedWidthInteger>(_ value: Value, to target: inout [UInt8]) {
-        for shift in stride(from: 0, to: Value.bitWidth, by: 8) { target.append(UInt8(truncatingIfNeeded: value >> shift)) }
     }
 
     private static func readU16(_ bytes: [UInt8], _ at: Int) -> UInt16 {

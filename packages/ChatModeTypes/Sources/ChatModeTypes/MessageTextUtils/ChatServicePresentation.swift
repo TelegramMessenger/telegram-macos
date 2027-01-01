@@ -36,8 +36,8 @@ public enum ChatServicePresentation {
         })
     }
 
-    public static func members(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, names: ([EnginePeer.Id]) -> [String]) -> Value? {
-        let common: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "channel": .bool(message.peers[message.id.peerId]?.isChannel == true)]
+    public static func members(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, plain: Bool = false, names: ([EnginePeer.Id]) -> [String]) -> Value? {
+        let common: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "channel": .bool(message.peers[message.id.peerId]?.isChannel == true), "plain": .bool(plain)]
         func say(_ handler: String, _ facts: [String: Value]) -> Value? { resolve(handler, common.merging(facts) { $1 }) }
         func list(_ ids: [EnginePeer.Id]) -> Value { .list(names(ids).map(Value.string)) }
         func change(_ ids: [EnginePeer.Id], adding: Bool) -> Value? {
@@ -60,19 +60,19 @@ public enum ChatServicePresentation {
     }
 
     public static func starGift(_ message: EngineMessage, authorName: String, accountPeerId: EnginePeer.Id, price: Int64, upgradeStars: Int64?, prepaid: Bool, upgradeSeparate: Bool,
-                                auctionAcquired: Bool, senderId: EnginePeer.Id?, peerId: EnginePeer.Id?, chat: Bool, recipient: EnginePeer? = nil) -> Value? {
+                                auctionAcquired: Bool, senderId: EnginePeer.Id?, peerId: EnginePeer.Id?, chat: Bool, recipient: EnginePeer? = nil, plain: Bool = false) -> Value? {
         let sender = senderId.flatMap { message.peers[$0] }
         func name(_ title: String?) -> Value { title.map(Value.string) ?? .null }
         return resolve("starGift", [
-            "author": .string(authorName), "byAccount": .bool(message.author?.id == accountPeerId), "own": .bool(message.id.peerId == accountPeerId), "chat": .bool(chat),
+            "author": .string(authorName), "byAccount": .bool(message.author?.id == accountPeerId), "own": .bool(message.id.peerId == accountPeerId), "chat": .bool(chat), "plain": .bool(plain),
             "price": .int(Int(price)), "upgradeStars": upgradeStars.map { .int(Int($0)) } ?? .null, "prepaid": .bool(prepaid), "separate": .bool(upgradeSeparate), "auction": .bool(auctionAcquired),
             "sender": name(sender?.compactDisplayTitle), "senderTitle": name(sender?.displayTitle), "senderIsAccount": .bool(senderId == accountPeerId), "senderIsAuthor": .bool(senderId == message.author?.id),
             "recipient": name(recipient?._asPeer().compactDisplayTitle), "channel": name(peerId.flatMap { message.peers[$0] }?.displayTitle)
         ])
     }
 
-    public static func giftOffer(_ action: TelegramMediaActionType, in message: EngineRawMessage, byAccount: Bool) -> Value? {
-        var facts: [String: Value] = ["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? ""), "byAccount": .bool(byAccount)]
+    public static func giftOffer(_ action: TelegramMediaActionType, in message: EngineRawMessage, byAccount: Bool, plain: Bool = false) -> Value? {
+        var facts: [String: Value] = ["peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? ""), "byAccount": .bool(byAccount), "plain": .bool(plain)]
         let offer: (gift: StarGift, amount: CurrencyAmount)
         switch action {
         case let .starGiftPurchaseOffer(gift, amount, _, _, _): offer = (gift, amount)
@@ -85,15 +85,15 @@ public enum ChatServicePresentation {
         return resolve("giftOffer", facts.merging(["gift": .string("\(gift.title) #\(gift.number)"), "price": .string(offer.amount.fullyFormatted)]) { $1 })
     }
 
-    public static func suggestedPost(_ action: TelegramMediaActionType, in message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> Value? {
+    public static func suggestedPost(_ action: TelegramMediaActionType, in message: EngineRawMessage, accountPeerId: EnginePeer.Id, plain: Bool = false) -> Value? {
         let peer = message.peers[message.id.peerId] as? TelegramChannel
         let linked = peer?.linkedMonoforumId.flatMap { message.peers[$0] as? TelegramChannel }
         let canManage = Value.bool(linked?.hasPermission(.manageDirect) == true)
         switch action {
         case let .suggestedPostSuccess(amount):
-            return resolve("suggestedPostSuccess", ["channel": .string(peer?.title ?? ""), "amount": .string(amount.fullyFormatted)])
+            return resolve("suggestedPostSuccess", ["channel": .string(peer?.title ?? ""), "amount": .string(amount.fullyFormatted), "plain": .bool(plain)])
         case let .suggestedPostRefund(info):
-            return resolve("suggestedPostRefund", ["userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(peer?.isMonoForum == true), "canManageLinked": canManage])
+            return resolve("suggestedPostRefund", ["userInitiated": .bool(info.isUserInitiated), "monoforum": .bool(peer?.isMonoForum == true), "canManageLinked": canManage, "plain": .bool(plain)])
         case let .suggestedPostApprovalStatus(status):
             var facts: [String: Value] = ["peer": .string((linked ?? peer)?.title ?? ""), "canManage": canManage, "incoming": .bool(message.effectivelyIncoming(accountPeerId))]
             switch status {
@@ -113,8 +113,8 @@ public enum ChatServicePresentation {
         }
     }
 
-    public static func sharing(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, context: (any AccountContextProtocol)?) -> LoomRecord? {
-        var facts: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount)]
+    public static func sharing(_ action: TelegramMediaActionType, in message: EngineRawMessage, by author: String, byAccount: Bool, context: (any AccountContextProtocol)?, plain: Bool = false) -> LoomRecord? {
+        var facts: [String: Value] = ["author": .string(author), "byAccount": .bool(byAccount), "plain": .bool(plain)]
         if case let .copyProtectionRequest(expired, previous, disabled) = action {
             facts["privateChat"] = .bool(message.id.peerId.namespace == Namespaces.Peer.CloudUser)
             facts["incoming"] = .bool(message.flags.contains(.Incoming))

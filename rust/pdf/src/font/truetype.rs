@@ -192,7 +192,7 @@ impl<'a> TrueType<'a> {
     pub(super) fn new(file: Bytes<'a>, budget: &mut Budget<'_>) -> Option<Self> {
         let face = Directory::embedded(&file)?;
         let units = face.word(b"head", 18).unwrap_or(1000).max(16) as f64;
-        let long = face.word(b"head", 50) == Some(1);
+        let long = face.word(b"head", 50).is_some_and(|format| format != 0);
         let shapes = face.table(b"loca").zip(face.table(b"glyf")).map(|(locations, glyf)| {
             let count = face.word(b"maxp", 4).unwrap_or(locations.len() / if long { 4 } else { 2 });
             Shapes { locations, glyf, long, count, units }
@@ -482,6 +482,25 @@ mod tests {
             let scaled = system.outline('A', 0.2).expect("letter");
             assert_eq!(scaled.points()[6], [0.2 / f64::from(0.333f32), 0.5]);
             assert_eq!(scaled.points()[1][0], f64::from(outline.points()[1][0] as f32) * scaled.points()[6][0]);
+        }
+    }
+
+    #[test]
+    fn any_format_but_zero_means_long_locations() {
+        let glyf = words(&[1, 0, 0, 0, 0, 3, 0, 257, 257, 0, 1000, 0, (-1000i16) as u16, 0, 0, 500, 0]);
+        for format in [1u16, 256] {
+            let mut head = vec![0; 54];
+            head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+            head[50..52].copy_from_slice(&format.to_be_bytes());
+            let data = sfnt(&[
+                (b"head", head),
+                (b"maxp", words(&[1, 0, 2])),
+                (b"loca", words(&[0, 0, 0, 0, 0, glyf.len() as u16])),
+                (b"glyf", glyf.clone()),
+            ]);
+            let mut budget = Budget::new(PAGE_WORK, &|| false);
+            let font = TrueType::new(Bytes::new(&data), &mut budget).expect("embedded");
+            assert_eq!(font.outline(1, &mut budget).points().len(), 13, "{format}");
         }
     }
 

@@ -127,3 +127,30 @@ test "picking an account in the menu asks for its login request and marks it" {
         ["title": "Bob", "image": "peer:2:letters:6.5", "checked": true, "id": "b"]
     ]], count: 1)
 }
+
+test "a login that gets no answer says that it failed after 30 seconds" {
+    scenario("slowAnswer")
+    tap("login")
+    expectCall("loginWidget.accept", count: 1)
+    advance(29999)
+    expect(state("request") != nil)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(state("request") == nil)
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+    expectCall("ui.alert", args: ["Please try logging in to example.com again."], count: 1)
+}
+
+test "an account whose request gets no answer gives the page back after 30 seconds" {
+    scenario("slowAnswer")
+    handle("accountPicked", args: ["2"])
+    expectCall("loginWidget.refresh", args: ["2"], count: 1)
+    expect(state("request") != nil)
+    advance(29999)
+    expect(state("request") != nil)
+    advance(1)
+    expect(state("request") == nil)
+    expect(state("accountId") == "1")
+    tap("login")
+    expectCall("loginWidget.accept", count: 1)
+}

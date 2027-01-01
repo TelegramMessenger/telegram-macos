@@ -25,32 +25,6 @@ struct WindowsUserIdentifier: Equatable {
 }
 
 #if os(Windows)
-public final class WindowsFolderLock {
-    private let handle: HANDLE
-
-    private init(_ handle: HANDLE) { self.handle = handle }
-
-    deinit { CloseHandle(handle) }
-
-    public static func hold(_ path: String) throws -> WindowsFolderLock? {
-        let access = DWORD(GENERIC_WRITE) | GENERIC_READ, sharing = DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        guard let name = WindowsInstance.wide(path), let handle = CreateFileW(name, access, sharing, nil, DWORD(OPEN_ALWAYS), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil),
-              handle != INVALID_HANDLE_VALUE else { throw CocoaError(.fileWriteUnknown) }
-        var info = BY_HANDLE_FILE_INFORMATION(), range = OVERLAPPED()
-        guard GetFileInformationByHandle(handle, &info), info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0 else {
-            CloseHandle(handle)
-            throw CocoaError(.fileWriteUnknown)
-        }
-        guard LockFileEx(handle, DWORD(LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY), 0, 1, 0, &range) else {
-            let error = GetLastError()
-            CloseHandle(handle)
-            guard error == DWORD(ERROR_LOCK_VIOLATION) || error == DWORD(ERROR_IO_PENDING) else { throw CocoaError(.fileWriteUnknown) }
-            return nil
-        }
-        return WindowsFolderLock(handle)
-    }
-}
-
 public final class WindowsLinkReceiver {
     private static let clients = 8
 
