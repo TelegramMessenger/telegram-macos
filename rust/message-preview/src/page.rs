@@ -222,6 +222,9 @@ fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
         && let View::Text(s) = only.view()
     {
         let trimmed = s.trim_matches(space);
+        if trimmed.chars().all(blank) {
+            return Preview::default();
+        }
         return Preview { text: trimmed.to_owned(), emoji: Vec::new() };
     }
     let mut out = Output::default();
@@ -336,7 +339,7 @@ fn run_preview<N: Node>(blocks: &[N], conceal: bool, record: bool) -> Preview {
         let block = &out.text[start.bytes..];
         let head = block.trim_start_matches(space);
         let kept = head.trim_end_matches(space);
-        if kept.is_empty() {
+        if kept.chars().all(blank) {
             out.truncate(before);
             emoji.truncate(first);
             continue;
