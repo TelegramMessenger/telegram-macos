@@ -807,7 +807,7 @@ extension ChatHistoryMediaModeTests {
             let list = tab.chat.genericView.loomHistoryList.list
             let keys = try ids.map { id in try XCTUnwrap(list.order.first { list.drawnRowItem(for: $0)?.message?.id == id }) }
             func spinning(_ index: Int) -> Bool {
-                guard case let .record(pending)? = list.loomView?.runtime.value(of: "pend") else { return false }
+                guard case let .record(pending)? = list.root.value(of: "pend") else { return false }
                 return pending[String(keys[index])] != nil
             }
             let retractions = ids.map { Api.functions.messages.sendVote(peer: inputPeer, msgId: $0.id, options: []).1.makeData() }
@@ -987,13 +987,13 @@ extension ChatHistoryMediaModeTests {
         chat.delete(me, [60] + Array(101 ... 340))
         chat.write { $0.addHole(peerId: me.id, threadId: anna.id.toInt64(), namespace: cloud, space: .everywhere, range: 1 ... (Int32.max - 1)) }
         chat.push(anna, profile: "saved", embedded: true)
-        let loadingPage = try XCTUnwrap(chat.chat.page), runtime = try XCTUnwrap(loadingPage.loomView).runtime
+        let loadingPage = try XCTUnwrap(chat.chat.page), loadingView = try XCTUnwrap(loadingPage.platformView)
         loadingPage.handle("savedEditSearch", [.bool(true), .string("Missing"), .bool(false)])
         try reply("Missing", total: 0)
-        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(false) && chat.chat.loader?.machine.answer == nil }
-        XCTAssertEqual(runtime.value(of: "profileEmpty"), .bool(true))
+        chat.assertReachesAndSettles { loadingView.value(of: "profileLoading") == .bool(false) && chat.chat.loader?.machine.answer == nil }
+        XCTAssertEqual(loadingView.value(of: "profileEmpty"), .bool(true))
         loadingPage.handle("savedEditSearch", [.bool(false), .string(""), .bool(false)])
-        chat.assertReachesAndSettles { runtime.value(of: "profileLoading") == .bool(true) && chat.chat.loader?.machine.answer == nil }
+        chat.assertReachesAndSettles { loadingView.value(of: "profileLoading") == .bool(true) && chat.chat.loader?.machine.answer == nil }
     }
 
     private func savedMessage(_ id: Int32, selected: UInt8? = nil, optionCount: Int = 3) -> Api.Message {

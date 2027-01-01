@@ -59,11 +59,9 @@ enum UITestBootstrap {
 
     static func keyWindow(size: CGSize) -> TestWindow {
         #if canImport(AppKit)
-        final class KeyWindow: Window {
-            override var isKeyWindow: Bool { true }
-        }
-        let window = KeyWindow(contentRect: CGRect(origin: CGPoint(x: 40, y: 40), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = PointerWindow(contentRect: CGRect(origin: CGPoint(x: 40, y: 40), size: size), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.hostsMenu = true
         #else
         let window = PortableWindow(size: size)
         window.makeKeyAndOrderFront(nil)
