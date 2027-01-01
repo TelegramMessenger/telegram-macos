@@ -907,7 +907,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         "webapp.browser", "webapp.webpage", "calls.groupcall", "peer.info.page",
         "chat.history.content-fallback", "chat.history.list.drawn",
         "hiddenchats.revealcover", "gallery.recognition",
-        "gallery.image.progress", "chat.reactions.bar", "media.preview_effect", "scene.reaction.effect", "stars.gift_model_builder", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages", "scene.premium.particles", "scene.premium.star",
+        "gallery.image.progress", "chat.reactions.bar", "media.preview_effect", "scene.reaction.effect", "stars.gift_model_builder", "gallery.morph", "stories.viewer.recording", "stories.viewer.stage", "stories.stream.messages",
         "auth.code", "auth.email", "auth.password", "auth.word", "settings.network_usage", "input.text",
         "ai.style.edit", "chat.rich_editor.ai_compose", "stars.gift.add_message", "stars.gift.preview", "stars.gift_offer", "stories.privacy", "wallet.transaction",
     ]
