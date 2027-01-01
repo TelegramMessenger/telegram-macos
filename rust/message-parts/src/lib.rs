@@ -61,13 +61,21 @@ fn cut(text: &str, units: &[u16], start: usize, limit: usize, clusters: &mut Clu
         return units.len();
     }
     let rest = &units[start..start + limit];
-    if let Some(i) = rest.windows(2).rposition(|pair| pair == [10, 10]) {
+    let fewest = (units.len() - start - 1) % limit + 1;
+    let least = fewest.min(limit / 2 + 1);
+    if let Some(i) = rest
+        .windows(2)
+        .rposition(|pair| pair == [10, 10])
+        .filter(|i| i + 2 >= least)
+    {
         return start + i + 2;
     }
+    let late = |i: &usize| i + 1 >= least;
     if let Some(i) = rest
         .iter()
         .rposition(|&u| newline(u))
-        .or_else(|| rest.iter().rposition(|&u| space(u)))
+        .filter(late)
+        .or_else(|| rest.iter().rposition(|&u| space(u)).filter(late))
     {
         return start + i + 1;
     }
