@@ -72,7 +72,7 @@ public enum TelegramReadLibrary {
             for source in TelegramReadSource.allCases where kind == .source || source.supportsAsync {
                 functions.append(makeFunction(
                     source.rawValue, parameters: source.parameters, kind: kind,
-                    returnType: source.returnTypeName, permission: source.permission.rawValue,
+                    returnType: source.resultType, permission: source.permission.rawValue,
                     example: kind == .source ? source.exampleSnippet : source.asyncExampleSnippet,
                     summary: source.summary
                 ))
@@ -350,13 +350,6 @@ public enum TelegramReadLibrary {
 }
 
 extension TelegramReadSource {
-    public var returnTypeName: String? {
-        let parts = summary.components(separatedBy: ". ")
-        guard parts.count >= 2 else { return nil }
-        let candidate = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-        return candidate.isEmpty ? nil : candidate
-    }
-
     public var exampleSnippet: String {
         let short = rawValue.split(separator: ".").last.map(String.init) ?? "value"
         let required = parameters.dropLast(parameters.reversed().prefix(while: \.omittable).count)

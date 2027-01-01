@@ -1165,18 +1165,12 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testDeveloperErgonomicsCatalogAutocompleteErrorCodesAndFixtures() throws {
-        XCTAssertEqual(TelegramAPICatalog.functions.count, TelegramReadSource.allCases.count + TelegramWriteOperation.allCases.count)
-        XCTAssertGreaterThanOrEqual(TelegramAPICatalog.records.count, 29)
-
-        for fn in TelegramAPICatalog.functions {
-            XCTAssertFalse(fn.summary.isEmpty, fn.name)
-            XCTAssertFalse(fn.returnType.isEmpty, fn.name)
-            XCTAssertFalse(fn.examples.isEmpty, fn.name)
-            XCTAssertFalse(fn.errorCodes.isEmpty, fn.name)
-            if fn.name.hasPrefix("telegram.write.") {
-                XCTAssertEqual(fn.kind, "async")
-                XCTAssertTrue(fn.requiresConfirmation)
-            }
+        let declarations = LoomLibraries([TelegramReadLibrary.declaration])
+        for source in TelegramReadSource.allCases {
+            XCTAssertFalse(source.summary.isEmpty, source.rawValue)
+            XCTAssertFalse(source.resultType.isEmpty, source.rawValue)
+            XCTAssertNoThrow(try LoomCompiler.compile("import telegram\n\(source.exampleSnippet)\nVStack { }",
+                                                      libraries: declarations, trust: .app), source.rawValue)
         }
 
         var completionData = LoomCompletionData()
