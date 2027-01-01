@@ -63,7 +63,7 @@ enum ChatLoomDrawnNewsPreview {
             guard chrome.element(ChatLoomDrawnGeneratedImages.element("wpPlay", icon, media.focus(icon.backingSize).offsetBy(dx: media.minX, dy: media.minY))) else { return nil }
         }
         let extras = chrome.extras
-        guard extras.marks.isEmpty, extras.boxes.isEmpty, extras.media.isEmpty, extras.shimmer == nil else { return nil }
+        guard extras.marks.isEmpty, extras.boxes.isEmpty, extras.shimmer == nil else { return nil }
         for element in extras.rich {
             guard drawnKinds.contains(element.custom ?? element.kind.rawValue), element.material == nil, element.animation == 0 else { return nil }
         }

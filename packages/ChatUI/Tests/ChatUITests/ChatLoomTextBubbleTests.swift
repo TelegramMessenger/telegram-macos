@@ -350,7 +350,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(gated.registration(for: 1) == nil && gated.familyRejects == 1)
         var reactions = bubble(text("Reactions"), mask: mask); reactions.families = .reactions
         scope.begin(g2, key: 2, revision: 1, palette: palette, candidate: .bubble(reactions))
-        XCTAssertTrue(scope.registration(for: 2) == nil && !scope.accepts(reactions))
+        XCTAssertNil(scope.registration(for: 2))
         scope.rowItem = { _ in nil }
         scope.begin(g3, key: 3, revision: 1, palette: palette, candidate: .bubble(reactions))
         guard case let .record(rRec) = scope.registration(for: 3)?.value else { return XCTFail("Missing reactions row") }

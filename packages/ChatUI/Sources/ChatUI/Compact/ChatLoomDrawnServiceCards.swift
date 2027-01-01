@@ -27,18 +27,14 @@ struct ChatLoomDrawnCard {
         case suggestPostHeader
         case setTheme
         case offer
-        case birthday
         case community
         case copyProtection
-        case call
         case activity
         case assistantWidget
-        case emptyPeer
     }
 
     enum Layer {
         case fill(CGRect, PlatformColor, radius: CGFloat)
-        case path(String, CGRect, fill: PlatformColor)
         case blur(CGRect, tint: PlatformColor, radius: CGFloat, opacity: CGFloat, mask: LoomPixelImage?)
         case storyRing(CGRect, seen: PlatformColor?)
         case picture(LoomPixelImage, CGRect, flipped: Bool, caps: PlatformEdgeInsets? = nil)
@@ -49,7 +45,6 @@ struct ChatLoomDrawnCard {
         case activity(CGRect, PlatformColor, String, Double, Double?)
         case shimmer(CGRect, background: PlatformColor, radius: CGFloat)
         case radial(CGRect, progress: Double, background: PlatformColor, foreground: PlatformColor)
-        case glass(CGRect, tint: PlatformColor, radius: CGFloat, chrome: Bool = false)
         case hover(CGRect, color: PlatformColor, radius: CGFloat, tooltip: String?)
         case tap(CGRect, String)
         indirect case animated(Layer, Value)
@@ -82,7 +77,6 @@ struct ChatLoomDrawnCard {
     var regions: [(name: String, frame: CGRect)] = []
     var families: ChatLoomBubbleFamilies
     var textRoles: [ObjectIdentifier: (role: ChatLoomDrawnText.Role, selectable: Bool)] = [:]
-    var chrome: ChatLoomDrawnRowChrome?
     var hostEmoji: Set<ObjectIdentifier> = []
     private var hitFrames: [ObjectIdentifier: CGRect] = [:]
 
@@ -136,15 +130,7 @@ struct ChatLoomDrawnCard {
 
     var drawnTexts: [ChatLoomDrawnText] {
         let own = interactiveTexts
-        let chromeTexts = chrome?.texts ?? []
-        var result = own.filter { $0.role != .time }
-        result += chromeTexts.filter { $0.role != .time }
-        if let date = chromeTexts.last(where: { $0.role == .time }) {
-            result.append(date)
-        } else {
-            result += own.filter { $0.role == .time }
-        }
-        return result
+        return own.filter { $0.role != .time } + own.filter { $0.role == .time }
     }
 
     var interactiveTexts: [ChatLoomDrawnText] {
@@ -272,8 +258,6 @@ extension ChatLoomDrawnCard {
                 switch item {
                 case let .fill(rect, color, radius):
                     return layer("fill", rect, color: .string(ChatLoomTextBubble.color(color)), radius: radius)
-                case let .path(path, rect, fill):
-                    return layer("path", rect, color: .string(ChatLoomTextBubble.color(fill)), source: .string(path))
                 case let .blur(rect, tint, radius, opacity, mask):
                     if let mask {
                         guard let name = owner.images.artwork(mask) else { return nil }
@@ -307,8 +291,6 @@ extension ChatLoomDrawnCard {
                 case let .radial(rect, progress, background, foreground):
                     return layer("radial", rect, color: .string(ChatLoomTextBubble.color(background)),
                                  secondary: .string(ChatLoomTextBubble.color(foreground)), progress: progress)
-                case let .glass(rect, tint, radius, chrome):
-                    return layer(chrome ? "glassChrome" : "glass", rect, color: .string(ChatLoomTextBubble.color(tint)), radius: radius)
                 case let .hover(rect, color, radius, tooltip):
                     return layer("hover", rect, color: .string(ChatLoomTextBubble.color(color)), radius: radius, tip: tooltip.map { .string($0) } ?? .string(""))
                 case let .tap(rect, region):
@@ -338,8 +320,7 @@ extension ChatLoomDrawnCard {
                     ChatLoomDrawnRecord.number(group.frame.width), ChatLoomDrawnRecord.number(group.frame.minX), ChatLoomDrawnRecord.number(group.frame.minY)
                 ])))
             }
-            guard let attachedChrome = ChatLoomDrawnRowChrome.admitAttachment(chrome, key: key, prefix: prefix, palette: palette,
-                                                                             images: owner.images, body: admitted, links: &links) else { return .unsupported }
+            let attachedChrome = ChatLoomDrawnRowChrome.emptyAdmission
             let value = Value.record(LoomRecord(shape: Self.rowShape, values: [.bool(true), attachedChrome.value, .list(groupValues), .string(kind.rawValue)]))
             var registeredRegions: [(region: ChatLoomTextBubble.Region, frame: CGRect)] = regions.filter { $0.name == "reactions" }.map { (region: .reactions, frame: $0.frame) }
             let spoilers = spoilerRuns

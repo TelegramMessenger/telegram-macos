@@ -200,7 +200,6 @@ struct ChatLoomDrawnChrome {
     var families: ChatLoomBubbleFamilies
     var extras = ChatLoomTextBubble.Extras()
     var heads: [ChatLoomDrawnTextSource] = []
-    var captions: [ChatLoomDrawnTextSource] = []
     var others: [ChatLoomDrawnTextSource] = []
     var rowChrome: ChatLoomDrawnRowChrome?
 
@@ -265,7 +264,7 @@ struct ChatLoomDrawnChrome {
         if let bodyRole {
             texts.append(ChatLoomDrawnTextSource(frame: CGRect(origin: body.origin, size: body.drawingSize), layout: body.layout, role: bodyRole, selectable: bodySelectable))
         }
-        texts += captions + others
+        texts += others
         texts += (rowChrome?.texts ?? []).filter { $0.role != .time }
         if let time {
             texts.append(ChatLoomDrawnText(frame: stamp, layout: time.layout, role: .time, selectable: false))

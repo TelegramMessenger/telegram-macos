@@ -326,7 +326,7 @@ struct ChatLoomDrawnRowChrome {
                 ix: origin.x, iy: origin.y, iw: icon.width, ih: icon.height, r: button.radius
             ))
         }
-        let markValues = marks.map { ChatLoomDrawnRecord.mark(next(), frame: $0.frame, flipY: $0.flipY ? true : nil) }
+        let markValues = marks.map { ChatLoomDrawnRecord.mark(next(), frame: $0.frame) }
         let underValues = under.map { ChatLoomDrawnRecord.mark(next(), frame: $0.frame) }
         let boxValues: [Value] = boxes.map { box in
             ChatLoomDrawnRecord.box(frame: box.frame, color: box.color, radius: box.radius, bar: box.bar)
@@ -412,7 +412,7 @@ struct ChatLoomDrawnRowChrome {
         return result
     }
 
-    private static let emptyAdmission = Admitted(value: .null, registrations: [], cost: 0, links: [:])
+    static let emptyAdmission = Admitted(value: .null, registrations: [], cost: 0, links: [:])
 
     func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages,
                remainingEntries: Int = .max, remainingCost: Int = .max) -> Admitted? {

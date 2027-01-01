@@ -33,7 +33,6 @@ enum ChatLoomDrawnRecord {
     private struct Fill: Encodable { let c: String }
     private struct Mark: Encodable {
         let n: String
-        let flipY: Bool?
     }
 
     private struct Media: Encodable { let s: String }
@@ -121,8 +120,8 @@ enum ChatLoomDrawnRecord {
                                         fill: fill, fm: fillMode, mask: mask, slice: backdrop.slice))
     }
 
-    static func mark(_ name: String, frame: CGRect, flipY: Bool? = nil) -> Value {
-        placed(frame, Mark(n: name, flipY: flipY))
+    static func mark(_ name: String, frame: CGRect) -> Value {
+        placed(frame, Mark(n: name))
     }
 
     static func media(_ source: String, frame: CGRect) -> Value {

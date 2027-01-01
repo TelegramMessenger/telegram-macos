@@ -645,10 +645,9 @@ struct ChatLoomTextBubble {
     struct Check: Equatable {
         let image: LoomPixelImage
         let frame: CGRect
-        var flipY: Bool = false
 
         static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.image === rhs.image && lhs.frame == rhs.frame && lhs.flipY == rhs.flipY
+            lhs.image === rhs.image && lhs.frame == rhs.frame
         }
     }
 
@@ -714,7 +713,6 @@ struct ChatLoomTextBubble {
         var texts: [ChatLoomDrawnText] = []
         var rich: [ChatLoomDrawnElement] = []
         var anchors: [(id: String, frame: CGRect)] = []
-        var media: [(source: String, frame: CGRect)] = []
         var shimmer: Check?
         var appUpdate: Value?
 
@@ -1032,15 +1030,12 @@ struct ChatLoomTextBubble {
                 return partValue(part.text, flags: Self.withEmojis(flags, emojis), spans: spans[partStart + index])
             }
             let (markValues, boxValues) = extras.decorationValues(names: names, markStart: markStart)
-            let placedValues: [Value] = extras.media.map { placed in
-                ChatLoomDrawnRecord.media(placed.source, frame: placed.frame)
-            }
             let timeOrigin = time?.origin ?? .zero, leadOrigin = extras.lead?.origin ?? .zero
             var facts = Facts(assetScale: assetScale, fm: fillMode, slice: slice,
                               fill: isList ? nil : names[0], mask: isList ? nil : backdrop.maskName ?? names[1],
                               state: stateIndex.map { names[$0] }, read: readIndex.map { names[$0] },
                               direct: shape == .direct, list: isList, out: backdrop.outgoing,
-                              boxes: boxValues, marks: markValues, media: placedValues, parts: partValues,
+                              boxes: boxValues, marks: markValues, media: [], parts: partValues,
                               chrome: attachedChrome.value, text: spans[0], tf: bodyFlags, time: time == nil ? .list([]) : spans[1],
                               lead: extras.lead?.values(spans: spans[leadIndex ..< partStart], names: names[leadStart ..< markStart]),
                               tx: body.origin.x, ty: body.origin.y, dx: timeOrigin.x, dy: timeOrigin.y, ex: leadOrigin.x, ey: leadOrigin.y,
@@ -1229,10 +1224,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
             return lease.decision.value
         }
         return replacing[request]?.decision.value ?? .null
-    }
-
-    func accepts(_ bubble: ChatLoomTextBubble) -> Bool {
-        families.isSuperset(of: bubble.families) && (!bubble.families.contains(.reactions) || rowItem != nil)
     }
 
     private func admits(_ used: ChatLoomBubbleFamilies, key: Int) -> Bool {
