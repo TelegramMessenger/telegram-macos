@@ -127,7 +127,7 @@
  "packages/TelegramCallsCore:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/ChatCore:sources": "Community fix #1169 searches the original hashtag from translated messages",
  "packages/FeatureScreensUI:sources": "Community fix #1168 removes notifications for messages read on another device; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total",
- "packages/PeerInfoUI:sources": "Community fixes #1170 and #1172 in profile editing and photo suggestions; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total",
+ "packages/PeerInfoUI:sources": "Community fixes #1170 and #1172 in profile editing and photo suggestions; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total; #6776: the invite link pages move here from InviteLinksUI, which is removed, and the total falls in the same change",
  "packages/PollResultsUI:tests": "Owner 2026-12-21: community cross-platform tasks may add portable code and tests; prefer deletions",
  "packages/PollResultsUI:sources": "Community fix #1177 keeps poll formatting in place when leading spaces are trimmed",
  "packages/AIAssistantUI:sources": "Community fix #1195 keeps assistant place chats separate for each account; portable core round 4 (owner 2026-12-21): Loom's portable host types replace AppKit imports, a few lines here, fewer in total",
