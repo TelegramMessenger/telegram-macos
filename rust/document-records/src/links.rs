@@ -176,6 +176,11 @@ fn unescaped(text: &str) -> Option<Cow<'_, str>> {
     String::from_utf8(bytes).ok().map(Cow::Owned)
 }
 
+pub(crate) fn percent_decoded(text: &str) -> Cow<'_, str> {
+    let is_escaped = are_escaped(text.as_bytes(), |byte| byte != b'%');
+    Some(text).filter(|_| is_escaped).and_then(unescaped).unwrap_or(text.into())
+}
+
 pub fn host(link: &str) -> Option<Cow<'_, str>> {
     Url::read(link)?.host
 }

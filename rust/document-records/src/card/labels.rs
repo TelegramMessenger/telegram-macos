@@ -1,5 +1,5 @@
 use crate::card::property::Property;
-use crate::links::host;
+use crate::links::{host, percent_decoded};
 use crate::signs::{each, lower, split_once, starts_with};
 use std::borrow::Cow;
 
@@ -65,7 +65,8 @@ pub(crate) fn profile<'a>(value: Cow<'a, str>, property: &Property<'a>) -> (Cow<
         }),
         _ => service.into(),
     };
-    (service, if is_hidden { "".into() } else { value })
+    let value = if is_hidden { each(value, |value| percent_decoded(&value[HIDDEN_LINK.len()..])) } else { value };
+    (service, value)
 }
 
 fn known_service(service: &str) -> Cow<'_, str> {

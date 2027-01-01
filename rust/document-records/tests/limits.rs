@@ -129,6 +129,26 @@ fn empty_url_prefixes_do_not_displace_later_addresses() {
 }
 
 #[test]
+fn a_profile_of_an_iphone_card_keeps_its_user_name() {
+    for (line, service, user) in [
+        ("X-SOCIALPROFILE;type=Instagram;x-user=anna.example:x-apple:anna.example", "Instagram", "anna.example"),
+        ("item1.X-SOCIALPROFILE;type=telegram:x-apple:anna_example", "telegram", "anna_example"),
+        ("X-SOCIALPROFILE;type=twitter;x-user=Anna Example:x-apple:Anna%20Example", "Twitter", "Anna Example"),
+        ("X-SOCIALPROFILE;type=VK:x-apple:%D0%90%D0%BD%D0%BD%D0%B0", "VK", "Анна"),
+        ("X-SOCIALPROFILE;type=VK:x-apple:100%FF", "VK", "100%FF"),
+        ("X-SOCIALPROFILE;type=VK:x-apple:%41%zz", "VK", "%41%zz"),
+        ("X-SOCIALPROFILE;type=VK:https://vk.com/anna%20b", "VK", "https://vk.com/anna%20b"),
+        ("X-SOCIALPROFILE:x-apple:anna", "", "anna"),
+    ] {
+        let card = card_with(&format!("{line}\r\n"));
+        let contact = read_card(card.as_bytes()).unwrap();
+        let profiles: Vec<_> = contact.of_kind(FieldKind::Profile).collect();
+        assert_eq!(profiles.len(), 1, "{line}");
+        assert_eq!((profiles[0].label.as_deref(), &*profiles[0].value), (Some(service), user), "{line}");
+    }
+}
+
+#[test]
 fn hebrew_vcard_organization_uses_its_declared_charset() {
     for charset in ["WINDOWS-1255", "cp1255"] {
         let card = card_with(&format!("ORG;CHARSET={charset};ENCODING=QUOTED-PRINTABLE:=F9=EC=E5=ED\r\n"));
