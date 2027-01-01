@@ -39,7 +39,7 @@ public final class ThemeIconStore<Image> {
         case proxyEnable, proxyEnabled, proxyState, proxyDeleteListItem, proxyInfoListItem, proxyConnectedListItem
         case proxyAddProxy, proxyNextWaitingListItem, chatOverlayVoiceRecording, chatOverlayVideoRecording, chatOverlaySendRecording, chatOverlayLockArrowRecording
         case locationPin, locationMapPin, locationMapLocate, locationMapLocated, playerMusicPlaceholder, chatMusicPlaceholder
-        case searchSaved, chatSwiping_delete, galleryPrev, galleryNext
+        case searchSaved, chatSwiping_delete
         case galleryMore, galleryShare, galleryFastSave, galleryRotate, galleryZoomIn, galleryZoomOut
         case videoPlayerPlay, videoPlayerPause, videoPlayerEnterFullScreen, videoPlayerExitFullScreen, videoPlayerPIPIn, videoPlayerPIPOut
         case videoPlayerRewind15Forward, videoPlayerRewind15Backward, videoPlayerVolume, videoPlayerVolumeOff, videoPlayerClose, streamingVideoDownload
@@ -68,22 +68,20 @@ public final class ThemeIconStore<Image> {
         case chat_pinned_message_bubble_outgoing, chat_pinned_message_overlay_bubble, profile_voice_chat
         case fast_copy_link
         case profile_removed
-        case destruct_clear_history, playlist_next, playlist_prev, playlist_next_locked, playlist_prev_locked
-        case playlist_order_normal, playlist_order_reversed, playlist_order_random, playlist_repeat_none, playlist_repeat_circle, playlist_repeat_one
+        case destruct_clear_history
+        case playlist_order_normal, playlist_order_reversed, playlist_order_random
         case empty_chat_system, empty_chat_dark, empty_chat_light, empty_chat_system_active, empty_chat_dark_active, empty_chat_light_active
         case empty_chat_stickers_none, empty_chat_stickers_mysets, empty_chat_stickers_allsets, empty_chat_stickers_none_active, empty_chat_stickers_mysets_active, empty_chat_stickers_allsets_active
         case widget_peers_favorite, widget_peers_recent, widget_peers_both, widget_peers_favorite_active, widget_peers_recent_active, widget_peers_both_active
         case reactions_badge, reactions_badge_active, reactions_badge_archive, reactions_badge_archive_active, reactions_show_more, chat_reactions_badge
         case gallery_pip_close, gallery_pip_muted, gallery_pip_unmuted, gallery_pip_out, gallery_pip_pause
-        case gallery_pip_play, notification_sound_add, premium_lock, premium_lock_gray
+        case gallery_pip_play, notification_sound_add, premium_lock_gray
         case premium_boarding_feature_next, account_add_account, account_set_status, account_change_status
         case chatlist_forum_closed_topic, chatlist_forum_closed_topic_active, chatlist_arrow, chatlist_arrow_active, contact_set_photo
         case general_delete, storage_music_play, storage_music_pause, storage_media_play, general_chevron_up
-        case general_chevron_down, account_settings_set_password, select_peer_create_channel, select_peer_create_group, msg_emoji_activities, msg_emoji_angry
-        case msg_emoji_bath, msg_emoji_busy, msg_emoji_dislike, msg_emoji_food, msg_emoji_haha, msg_emoji_heart
-        case msg_emoji_hi2, msg_emoji_home, msg_emoji_like, msg_emoji_neutral, msg_emoji_omg, msg_emoji_party
-        case msg_emoji_sad, msg_emoji_sleep, msg_emoji_tongue, msg_emoji_vacation, msg_emoji_what, msg_emoji_work
-        case msg_emoji_premium, installed_stickers_archive, installed_stickers_custom_emoji, installed_stickers_dynamic_order, installed_stickers_loop, installed_stickers_reactions
+        case general_chevron_down, account_settings_set_password
+        case msg_emoji_dislike
+        case installed_stickers_archive, installed_stickers_custom_emoji, installed_stickers_dynamic_order, installed_stickers_loop, installed_stickers_reactions
         case installed_stickers_suggest, installed_stickers_trending, folder_invite_link, folder_invite_link_revoked, folders_sidebar_edit, story_view_read
         case story_chatlist_reply, story_chatlist_reply_active, message_quote_accent, message_quote_bubble_incoming, message_quote_bubble_outgoing, channel_stats_likes
         case channel_stats_shares, channel_feature_background, channel_feature_background_photo, channel_feature_cover_color, channel_feature_cover_icon, channel_feature_link_color
@@ -96,8 +94,8 @@ public final class ThemeIconStore<Image> {
         case chat_header_dismiss, chat_header_pinned_list, chat_header_translate, chat_header_translate_actions, chat_header_bot_settings, chat_header_story_close
         case chat_input_attach, chat_input_star, chat_search_next, chat_search_prev, chat_search_calendar, chat_search_cancel
         case chat_search_from, chat_search_premium_lock, chat_search_chevron, chat_search_next_disabled, chat_search_prev_disabled, chat_action_gigagroup_info
-        case chat_action_monoforum, chat_action_gift, chat_input_record_voice, chat_input_record_video, livePhotoBadge, galleryLivePhotoPlay
-        case galleryLivePhotoPlaying, chat_unsupported_papercut
+        case chat_action_monoforum, chat_action_gift, chat_input_record_voice, chat_input_record_video, livePhotoBadge
+        case chat_unsupported_papercut
     }
 
     private let lock = NSLock()
