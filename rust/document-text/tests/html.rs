@@ -669,3 +669,40 @@ fn inline_and_hidden_neighbours_stay_on_their_line() {
         assert_eq!(String::from_utf8(html.text).unwrap(), text, "{input}");
     }
 }
+
+#[test]
+fn word_clipboard_keeps_bullets_numbers_and_levels_of_list_paragraphs() {
+    let data = "<html><body><!--StartFragment-->\
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol;mso-fareast-font-family:Symbol;mso-bidi-font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>Apples<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpMiddle style='margin-left:72.0pt;text-indent:-18.0pt;mso-list:l0 level2 lfo1'><!--[if !supportLists]--><span style='font-family:\"Courier New\"'><span style='mso-list:Ignore'>o<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->Green <b>pears</b><o:p></o:p></p>\
+<p class=MsoListParagraphCxSpLast style='margin-left:108.0pt;mso-list:l0 level3 lfo1'><!--[if !supportLists]--><span style='font-family:Wingdings'><span style='mso-list:Ignore'>§<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp; </span></span></span><!--[endif]-->Square<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18.0pt;mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span><span style='mso-list:Ignore'>1.<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->One<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpLast style='text-indent:-18.0pt;mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span><span style='mso-list:Ignore'>2.<span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->Two<o:p></o:p></p>\
+<!--EndFragment--></body></html>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "• Apples\n  ◦ Green pears\n    ▪ Square\n1. One\n2. Two\n".as_bytes());
+    }
+}
+
+#[test]
+fn word_clipboard_turns_wingdings_bullets_into_symbols_and_keeps_long_labels_as_text() {
+    let data = "<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Wingdings'><span style='mso-list:Ignore'>Ø</span></span><![endif]>Arrow</p>\
+<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><![if !supportLists]><span><span style='mso-list:Ignore'>(a)<span>&nbsp;&nbsp;</span></span></span><![endif]>Clause</p>\
+<p class=MsoNormal><span style='mso-list:Ignore'>This sentence is not a list label at all</span> tail</p>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "➢ Arrow\n(a) Clause\nThis sentence is not a list label at all tail\n".as_bytes());
+    }
+}
+
+#[test]
+fn word_tab_spans_become_tab_characters() {
+    let data = "<p class=MsoNormal><span lang=RU>Привет</span><span style='mso-tab-count:1'>            </span>Tab\
+<span style='mso-tab-count:2'>&nbsp;</span>two</p>\
+<p class=MsoNormal>a<span style='mso-tab-count:1'>b</span>c</p>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "Привет\tTab\t\ttwo\nabc\n".as_bytes());
+    }
+}
