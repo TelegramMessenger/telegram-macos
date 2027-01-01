@@ -1,14 +1,29 @@
 use crate::scan::is_blank;
 
 const ENCODINGS: [&str; 4] = ["utf-8", "utf8", "us-ascii", "ascii"];
+const NAMESPACES: [&str; 2] = ["http://ns.adobe.com/", "http://www.w3.org/"];
 const ASCII_COMPATIBLE_LEGACY_ENCODINGS: [&str; 2] = ["windows-1252", "iso-8859-1"];
 
 pub fn is_acceptable(data: &[u8], allows_doctype: bool) -> bool {
     str::from_utf8(data).is_ok_and(|text| {
         !text.contains('\0')
-            && !text.contains("<!ENTITY")
+            && text.split("<!ENTITY").skip(1).all(|entity| allows_doctype && is_a_namespace(entity))
             && (allows_doctype || !text.contains("<!DOCTYPE"))
             && has_known_encoding(text).unwrap_or(false)
+    })
+}
+
+fn is_a_namespace(entity: &str) -> bool {
+    let Some((declaration, _)) = entity.split_once('>') else {
+        return false;
+    };
+    let mut words = declaration.split_ascii_whitespace();
+    let (Some(_), Some(value), None) = (words.next(), words.next(), words.next()) else {
+        return false;
+    };
+    let address = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'));
+    address.is_some_and(|address| {
+        NAMESPACES.iter().any(|start| address.starts_with(start)) && !address.contains(['"', '&', '%', '<'])
     })
 }
 

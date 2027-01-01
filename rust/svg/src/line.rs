@@ -53,6 +53,10 @@ impl Lines {
         }
     }
 
+    pub fn holds_one_point(&self) -> bool {
+        self.points.len() == self.start + 2
+    }
+
     fn last(&self) -> Option<(f32, f32)> {
         match self.points[self.start..] {
             [.., x, y] => Some((x, y)),
