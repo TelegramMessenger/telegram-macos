@@ -21,6 +21,7 @@ import stickers
 import chats
 import navigate
 import ui
+import "telegram:refusals"
 import previewSize from "./sticker-preview-size.loom"
 import packRules from "./stickers.pack.rules.loom"
 import picker from "./entertainment.panel.shared.loom"
@@ -48,6 +49,7 @@ state premium = nil
 state premiumPack = ""
 state sending = false
 state deleting = false
+state deleteLimit = nil
 state lastSticker = nil
 state busy = ""
 state selectedPack = nil
@@ -248,11 +250,20 @@ on deletePackConfirmed() {
     if !deleting && pack != nil && ownPack(pack) {
         deleting = true
         button = buttonFor()
+        deleteLimit.cancel()
+        deleteLimit = after(saveReplyTimeout / 1000) {
+            if deleting {
+                deleting = false
+                button = buttonFor()
+                ui.alert(refusal("timeout"))
+            }
+        }
         stickers.deletePack("deletedPack", pack.id)
     }
 }
 
 on deletedPack(ok) {
+    deleteLimit.cancel()
     deleting = false
     button = buttonFor()
     if ok { ui.done() } else { ui.alert(l10n("UnknownError")) }
@@ -326,6 +337,14 @@ on stickerAction(action) {
             emit("askDeletePack", selectedFile.id)
         } else {
             deleting = true
+            deleteLimit.cancel()
+            deleteLimit = after(saveReplyTimeout / 1000) {
+                if deleting {
+                    deleting = false
+                    revision += 1
+                    ui.alert(refusal("timeout"))
+                }
+            }
             stickers.deleteFile("deletedFile", pack.id, selectedFile.id)
             packs[0].files = filter(pack.files, file => file.id != selectedFile.id)
         }
@@ -333,6 +352,7 @@ on stickerAction(action) {
 }
 
 on deletedFile(ok) {
+    deleteLimit.cancel()
     deleting = false
     if !ok {
         revision += 1
