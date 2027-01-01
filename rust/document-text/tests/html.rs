@@ -460,6 +460,23 @@ fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
 }
 
 #[test]
+fn a_hidden_emoji_picture_is_not_pasted() {
+    for (attributes, text) in [
+        ("style='display:none'", "AB\n"),
+        ("hidden", "AB\n"),
+        ("hidden style='display:inline'", "A\u{1f600}B\n"),
+        ("hidden='until-found'", "A\u{1f600}B\n"),
+        ("style='display:block'", "A\u{1f600}B\n"),
+    ] {
+        let source = format!("<p>A<img alt='\u{1f600}' {attributes}>B</p>");
+        for is_sanitized in [false, true] {
+            let html = html::read(source.as_bytes(), is_sanitized, |_| false).unwrap();
+            assert_eq!(String::from_utf8(html.text).unwrap(), text, "{attributes}");
+        }
+    }
+}
+
+#[test]
 fn initial_resets_only_the_named_font_property() {
     let source = concat!(
         "<strong><em>A<span style='font-weight:initial'>😀</span>",

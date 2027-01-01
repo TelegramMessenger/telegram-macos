@@ -754,6 +754,10 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"ulth" => self.state.style.underline = if on { 2 } else { 0 },
             b"ulhwave" => self.state.style.underline = if on { 2 } else { 0 },
             b"ulthd" => self.state.style.underline = if on { 0x102 } else { 0 },
+            b"ulldash" => self.state.style.underline = if on { 0x201 } else { 0 },
+            b"ulthdash" | b"ulthldash" => self.state.style.underline = if on { 0x202 } else { 0 },
+            b"ulthdashd" => self.state.style.underline = if on { 0x302 } else { 0 },
+            b"ulthdashdd" => self.state.style.underline = if on { 0x402 } else { 0 },
             b"ululdbwave" => self.state.style.underline = if on { 9 } else { 0 },
             b"ulwave" => self.state.style.underline = if on { 1 } else { 0 },
             b"ulnone" => self.state.style.underline = 0,
@@ -785,22 +789,23 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
+        let joined = family.replace(' ', "");
         font.fixed |= [
-            "andale mono",
+            "andalemono",
             "cascadia",
             "consolas",
             "courier",
-            "dejavu sans mono",
-            "jetbrains mono",
-            "liberation mono",
-            "lucida console",
+            "dejavusansmono",
+            "jetbrainsmono",
+            "liberationmono",
+            "lucidaconsole",
             "menlo",
             "monaco",
-            "sf mono",
+            "ptmono",
             "sfmono",
         ]
         .iter()
-        .any(|prefix| family.starts_with(prefix));
+        .any(|prefix| joined.starts_with(prefix));
         if let Some((_, suffix)) = family.rsplit_once('-') {
             font.bold = suffix.contains("bold");
             font.italic = suffix.contains("italic") || suffix.contains("oblique");

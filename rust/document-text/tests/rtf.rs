@@ -412,10 +412,36 @@ fn only_a_narrow_font_of_one_width_makes_code() {
         (r"\fmodern Any", true),
         (r"\fmodern\fcharset128\fprq1 Consolas", true),
         (r"\fnil\fcharset0\fprq2 Courier New", true),
+        (r"\fnil\fcharset0 AndaleMono", true),
+        (r"\fnil\fcharset204 PTMono-Regular", true),
+        (r"\fnil\fcharset0 JetBrainsMono-Regular", true),
+        (r"\fnil\fcharset0 DejaVuSansMono-Bold", true),
+        (r"\fnil\fcharset0 SF Mono", true),
+        (r"\fnil\fcharset0 PTSans-Regular", false),
+        (r"\fnil\fcharset0 DejaVuSans", false),
     ] {
         let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
         for sanitized in [false, true] {
             assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().runs[0].monospaced, is_code, "{font}");
+        }
+    }
+}
+
+#[test]
+fn thick_and_long_dashed_underlines_are_kept() {
+    for (word, style) in [
+        ("ulldash", 0x201),
+        ("ulthdash", 0x202),
+        ("ulthldash", 0x202),
+        ("ulthdashd", 0x302),
+        ("ulthdashdd", 0x402),
+    ] {
+        let data = document(&format!(r"\{word} A\{word}0 B"));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| false).unwrap();
+            assert_eq!(text.text, "AB");
+            assert_eq!(text.runs[0].underline, Some(style), "{word}");
+            assert_eq!(text.runs[1].underline.unwrap_or(0), 0, "{word}");
         }
     }
 }
