@@ -60,6 +60,7 @@ pub struct Painter {
     pub blend: Blend,
     pub samples: usize,
     pub channels: usize,
+    pub alpha_channel: usize,
     pub levels: usize,
     pub is_managed: bool,
 }
@@ -210,20 +211,20 @@ impl Painter {
             self.paint_colors(values, output, scale);
             self.blend
         };
-        let channels = self.channels;
+        let alpha_channel = self.alpha_channel;
         match blend {
             Blend::Opaque => {}
             Blend::Unassociated => each(values, samples, output, |values, pixel| {
-                let alpha = scale(values[channels]);
+                let alpha = scale(values[alpha_channel]);
                 let [blue, green, red, _] = *pixel;
                 *pixel = [product(blue, alpha), product(green, alpha), product(red, alpha), alpha];
             }),
             Blend::Associated => each(values, samples, output, |values, pixel| {
-                let alpha = scale(values[channels]);
+                let alpha = scale(values[alpha_channel]);
                 *pixel = pixel.map(|value| value.min(alpha));
             }),
             Blend::OverWhite => each(values, samples, output, |values, pixel| {
-                let alpha = scale(values[channels]);
+                let alpha = scale(values[alpha_channel]);
                 let [blue, green, red, _] = pixel.map(|value| value.saturating_sub(255 - alpha));
                 *pixel = [blue, green, red, alpha];
             }),
@@ -235,7 +236,7 @@ impl Painter {
         lifted.clear();
         lifted.extend_from_slice(values);
         for pixel in lifted.chunks_exact_mut(self.samples) {
-            let alpha = pixel[self.channels].index();
+            let alpha = pixel[self.alpha_channel].index();
             for value in &mut pixel[..self.channels] {
                 let lifted = (value.index() * top + alpha / 2).checked_div(alpha).unwrap_or(0);
                 *value = S::at(lifted.min(top));

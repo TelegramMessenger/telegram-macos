@@ -110,6 +110,7 @@ pub struct TiffPicture<'a> {
     directory: Directory,
     model: Model,
     blend: Blend,
+    alpha_channel: usize,
     kind: Kind,
     bits: usize,
     samples: usize,
@@ -199,7 +200,11 @@ impl<'a> TiffPicture<'a> {
                 _ => return None,
             }
         }
-        let blend = match extra.first() {
+        let alpha_offset = match extra.first() {
+            Some(0) => extra.iter().position(|&kind| matches!(kind, 1 | 2)).unwrap_or(0),
+            _ => 0,
+        };
+        let blend = match extra.get(alpha_offset) {
             None | Some(0) if samples - model.channels() == 1 => Blend::Unassociated,
             None | Some(0) => Blend::Opaque,
             Some(1) => Blend::Associated,
@@ -235,6 +240,7 @@ impl<'a> TiffPicture<'a> {
             orientation,
             page_count: pages.len(),
             has_alpha: blend != Blend::Opaque,
+            alpha_channel: model.channels() + alpha_offset,
             file,
             model,
             blend,
@@ -509,7 +515,8 @@ impl<'a> TiffPicture<'a> {
             Model::IccLab => Colors::Lab(Lab::new(levels, LabEncoding::Icc)),
         };
         let samples = if self.is_planar && self.ycbcr.is_none() { self.planes() } else { self.samples };
-        Some(Painter { colors, blend: self.blend, samples, channels, levels, is_managed })
+        let alpha_channel = if self.is_planar { channels } else { self.alpha_channel };
+        Some(Painter { colors, blend: self.blend, samples, channels, alpha_channel, levels, is_managed })
     }
 }
 
@@ -610,7 +617,9 @@ impl<'a> Worker<'a> {
                 }
                 None => (picture.row_bytes() * picture.cell.height, picture.row_bytes() * row),
             };
-            let range = picture.packed((plane * bands + band) * columns + column, size);
+            let is_alpha = picture.has_alpha && plane == picture.model.channels();
+            let source = if is_alpha { picture.alpha_channel } else { plane };
+            let range = picture.packed((source * bands + band) * columns + column, size);
             if let Some(Cell::Lzw(reader)) = self.cells.get_mut(plane) {
                 let bytes = &self.source[range];
                 reader.open(bytes, codes(bytes));
