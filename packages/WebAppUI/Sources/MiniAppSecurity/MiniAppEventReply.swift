@@ -16,11 +16,11 @@ package enum MiniAppEventReply {
         var r = miniAppCall(35) { w in w.u64(UInt64(hexParams.count)); for (k, v) in hexParams { w.str(k); w.str(v) } }
         return r?.event() ?? ("theme_changed", "{\"theme_params\":{}}")
     }
-    package static func safeAreaChanged(top: Double, bottom: Double = 0, left: Double = 0, right: Double = 0) -> MiniAppAnswer.Event {
-        var r = miniAppCall(36) { $0.bool(false); $0.f64(top); $0.f64(bottom); $0.f64(left); $0.f64(right) }; return r?.event() ?? ("safe_area_changed", "{}")
+    package static func safeAreaChanged(top: Double) -> MiniAppAnswer.Event {
+        var r = miniAppCall(36) { $0.bool(false); $0.f64(top); $0.f64(0); $0.f64(0); $0.f64(0) }; return r?.event() ?? ("safe_area_changed", "{}")
     }
-    package static func contentSafeAreaChanged(top: Double = 0, bottom: Double = 0, left: Double = 0, right: Double = 0) -> MiniAppAnswer.Event {
-        var r = miniAppCall(36) { $0.bool(true); $0.f64(top); $0.f64(bottom); $0.f64(left); $0.f64(right) }; return r?.event() ?? ("content_safe_area_changed", "{}")
+    package static func contentSafeAreaChanged(top: Double = 0) -> MiniAppAnswer.Event {
+        var r = miniAppCall(36) { $0.bool(true); $0.f64(top); $0.f64(0); $0.f64(0); $0.f64(0) }; return r?.event() ?? ("content_safe_area_changed", "{}")
     }
     package static func fullscreenChanged(_ isFullscreen: Bool) -> MiniAppAnswer.Event { simple(0) { $0.bool(isFullscreen) } }
     package static func popupClosed(buttonId: String?) -> MiniAppAnswer.Event { simple(1) { $0.optStr(buttonId) } }
@@ -46,7 +46,7 @@ package enum MiniAppEventReply {
     package static func customMethodInvoked(requestId: String, resultJSON: String) -> MiniAppAnswer.Event {
         var r = miniAppCall(38) { $0.str(requestId); $0.str(resultJSON) }; return r?.event() ?? ("custom_method_invoked", "{}")
     }
-    package static func customMethodFailed(requestId: String, error: String = "UNKNOWN_ERROR") -> MiniAppAnswer.Event { simple(12) { $0.str(requestId); $0.str(error) } }
+    package static func customMethodFailed(requestId: String) -> MiniAppAnswer.Event { simple(12) { $0.str(requestId); $0.str("UNKNOWN_ERROR") } }
     package static func invoiceClosed(slug: String, status: String) -> MiniAppAnswer.Event { simple(13) { $0.str(slug); $0.str(status) } }
     package static func requestedChat(requestId: String, sent: Bool) -> MiniAppAnswer.Event { simple(14) { $0.str(requestId); $0.bool(sent) } }
     package static func preparedMessageFailed(error: MiniAppAnswer.ShareFailure) -> MiniAppAnswer.Event { simple(15) { $0.str(error.rawValue) } }
