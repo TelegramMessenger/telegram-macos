@@ -31,6 +31,22 @@ fn one_drag_event_draws_both_wings_of_a_long_arrow() {
 }
 
 #[test]
+fn one_drag_event_leaves_a_continuous_marker_line() {
+    let points = [[400., 400.], [520., 460.]];
+    for weight in [8., 32.] {
+        let stamps = marker_stamps(&points, weight);
+        assert_eq!(stamps.first(), Some(&points[0]));
+        assert_eq!(stamps.last(), Some(&points[1]));
+        for pair in stamps.windows(2) {
+            let dx = pair[1][0] - pair[0][0];
+            let dy = pair[1][1] - pair[0][1];
+            assert!(dx.hypot(dy) <= weight, "gap between {pair:?}");
+            assert!((dx - 2. * dy).abs() < 1e-10);
+        }
+    }
+}
+
+#[test]
 fn marker_includes_the_spacing_boundary() {
     let pair = [[0.0, 0.0], [3.0, 4.0]];
     assert_eq!(marker_stamps(&pair, 80.0), pair);

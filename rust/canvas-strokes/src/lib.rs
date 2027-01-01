@@ -91,6 +91,18 @@ pub fn marker_stamps_each(points: &[Point], weight: f64, mut emit: impl FnMut(Po
     let s2_lo = s2 * (1.0 - 1e-12);
     let s2_hi = s2 * (1.0 + 1e-12);
     emit(first);
+    if let &[_, tip] = points {
+        let length = distance(first, tip);
+        if length >= step {
+            let intervals = ((length / step) as usize).min(1023);
+            for i in 1..intervals {
+                let t = i as f64 / intervals as f64;
+                emit([first[0] + (tip[0] - first[0]) * t, first[1] + (tip[1] - first[1]) * t]);
+            }
+            emit(tip);
+        }
+        return;
+    }
     let mut last = first;
     if points.len() > 2 {
         let mut start = first;
