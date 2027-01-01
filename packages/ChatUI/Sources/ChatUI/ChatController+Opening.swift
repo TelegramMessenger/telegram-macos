@@ -2,6 +2,7 @@ import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import class LoomCore.LoomTypingHold
 import LockdownDialogs
@@ -85,6 +86,9 @@ extension ChatController {
         context.window.makeKeyAndOrderFront(nil)
         let visit = NewsRecommendationVisit(attribution: chat.news.recommendation, translation: chat.news.translation)
         var hold: LoomTypingHold? = holdTyping()
+        let read = Atomic(value: false), replaces = binding(navigation?.controller)?.chatLocation != location
+        let opening = replaces && chat.mode == .history && location.threadId == nil && chat.focus == nil && chat.action == nil && !HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(location.peerId)
+            ? readOpeningHistory(location, .peer(peerId: location.peerId, threadId: nil), mode: .history, read: read, in: context) : nil
         let present = { [weak navigation] (view: EngineRawPeerView) in
             let delivery = analyticsContext?.beginPresentation()
             defer { delivery?.end() }
@@ -103,6 +107,7 @@ extension ChatController {
             }
             guard let controller = binding(page) else { return chat.cancelled() }
             if chat.mode == .history, case .peer = location { controller.mutateState { $0.header.peer = view } }
+            if controller.canReadOpeningHistory(location), let opening { (controller.openingView, controller.openingRead) = (opening |> deliverOn(controller.queue), read) }
             controller.newsRecommendationVisit = visit
             controller.typingHold = hold ?? holdTyping()
             hold = nil

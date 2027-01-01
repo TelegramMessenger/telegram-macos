@@ -8,12 +8,16 @@ import TelegramContext
 extension ChatController {
     func startOpeningHistory(_ location: ChatLocation) -> EngineChatLocationInput {
         let input = context.chatLocationInput(for: location, contextHolder: chatLocationContextHolder)
+        openingView = Self.readOpeningHistory(location, input, mode: mode, read: openingRead, in: context) |> deliverOn(queue)
+        return input
+    }
+
+    static func readOpeningHistory(_ location: ChatLocation, _ input: EngineChatLocationInput, mode: ChatMode, read: Atomic<Bool>, in context: Context) -> ChatHistoryViewSignal {
         let history = Promise<ChatHistoryViewResult>()
         history.set(context.account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(
-            input, count: Self.initialHistoryCount, tag: nil, orderStatistics: [], additionalData: chatHistoryAdditionalData(location, mode: mode)
-        ) |> deliverOn(queue))
-        openingView = history.get()
-        return input
+            input, count: initialHistoryCount, tag: nil, orderStatistics: [], additionalData: chatHistoryAdditionalData(location, mode: mode)
+        ) |> beforeNext { _ in _ = read.swap(true) })
+        return history.get()
     }
 
     public func preloadOpeningComments() -> Signal<Bool, NoError>? {

@@ -66,6 +66,7 @@ final class ChatHistoryLoader {
     private var request: Disposable?
     private var preload: Disposable?
     private var openingView: ChatHistoryViewSignal?
+    var openingRead: Atomic<Bool>?
     private let customAnswers: ((ChatHistoryLocationInput) -> Signal<ChatHistoryAnswer, NoError>)?
     private var landing: Subscriber<Void, NoError>?
     private var isProjecting = false
@@ -229,7 +230,10 @@ final class ChatHistoryLoader {
         )
         openingView = nil
         let serial = Atomic(value: 0)
-        return combineLatest(queue: queue, updates |> map { (serial.modify { $0 + 1 }, $0) }, main, cache.animatedEmojiPackGeneration)
+        return combineLatest(queue: queue, updates |> map { [openingRead] update in
+            if case .HistoryView = update { _ = openingRead?.swap(true) }
+            return (serial.modify { $0 + 1 }, update)
+        }, main, cache.animatedEmojiPackGeneration)
         |> mapToQueue { update, main, _ in
             var answer = ChatHistoryAnswer(input: input, serial: update.0, mainMessages: main)
             switch update.1 {

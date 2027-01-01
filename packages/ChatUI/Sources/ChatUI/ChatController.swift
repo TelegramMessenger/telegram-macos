@@ -96,6 +96,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let queue: Queue = .init(name: "messagesViewQueue", qos: .userInitiated)
     private(set) var loader: ChatHistoryLoader?
     var openingView: ChatHistoryViewSignal?
+    var openingRead = Atomic(value: false)
     var openingTransition = false
     var remainingHistory: (() -> Void)?
 
@@ -398,26 +399,15 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         }
 
         genericView.history.emptyChecker = { [weak self] items in
-
-            let hasContent = items.contains(where: { item in
+            self?.genericView.historyLoading != true && !items.contains { item in
                 if item is ChatCompactAssistantWidgetItem { return true }
-                if let item = item as? ChatHistoryMessageRow, let message = item.message {
-                    if let action = message.extendedMedia as? TelegramMediaAction {
-                        switch action.action {
-                        case .groupCreated:
-                            return coreMessageMainPeer(message)?.groupAccess.isCreator == false
-                        case .groupMigratedToChannel, .channelMigratedFromGroup:
-                            return false
-                        default:
-                            return true
-                        }
-                    }
-                    return true
+                guard let message = (item as? ChatHistoryMessageRow)?.message else { return false }
+                return switch (message.extendedMedia as? TelegramMediaAction)?.action {
+                case .groupCreated?: coreMessageMainPeer(message)?.groupAccess.isCreator == false
+                case .groupMigratedToChannel?, .channelMigratedFromGroup?: false
+                default: true
                 }
-                return false
-            })
-
-            return !hasContent && self?.genericView.historyLoading != true
+            }
         }
 
         genericView.history.delegate = self
@@ -448,18 +438,13 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         presentationDisposable.add(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: false)).start(next: { list in
             LockdownContentPolicy.update(account: lockdownAccount, contacts: Set(list.peers.map(\.id)))
         }))
-        let refreshLockdown: (Notification) -> Void = { [weak self] _ in
-            self?.mutateState { state in
-                state.lockdownGeneration = LockdownContentPolicy.generation
-            }
+        lockdownObservers = [LockdownContentPolicy.lockdownChanged, LockdownContentPolicy.trustChanged].map {
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in self?.mutateState { $0.lockdownGeneration = LockdownContentPolicy.generation } }
         }
-        lockdownObservers = [
-            NotificationCenter.default.addObserver(forName: LockdownContentPolicy.lockdownChanged, object: nil, queue: .main, using: refreshLockdown),
-            NotificationCenter.default.addObserver(forName: LockdownContentPolicy.trustChanged, object: nil, queue: .main, using: refreshLockdown),
-        ]
 
         let loader = ChatHistoryLoader(context: context, interaction: chatInteraction, holder: chatLocationContextHolder, queue: queue, size: page.atomicSize,
                                        plainLayout: plainLayout, openingView: chatInteraction.hiddenChatsFloor == nil ? openingView : nil, host: self)
+        loader.openingRead = openingRead
         openingView = nil
         self.loader = loader
         page.hostedTransitionLock = { [weak self] moving in
@@ -594,7 +579,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                     self.genericView.inputView.updateInterface(with: self.chatInteraction)
                 }
                 ChatHistoryTrace.mark("Loom chat header and composer ready")
-            } |> map { _ in true })
+            } |> mapToSignal { [openingRead, ready = page.ready] _ in openingRead.with { $0 } ? ready.get() |> filter { $0 } : .single(true) })
         }
     }
 

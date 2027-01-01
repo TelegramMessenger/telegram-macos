@@ -338,6 +338,29 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testTheFirstShownFrameOfAClickedChatHasItsRows() throws {
+        ChatLoomScreens.register()
+        let news: EngineRawPeer = channel(30, .broadcast(TelegramChannelBroadcastInfo(flags: [])))
+        for pushes in [false, true] {
+            let chat = try makeChat(), peers = [anna, news, boris, anna]
+            chat.seed([anna, boris, news], peers.dropLast().flatMap { peer in (1 ... 60).map { message($0, in: peer) } })
+            func frame() throws -> [String] {
+                let shown = try XCTUnwrap(chat.presented), history = shown.chatHistory, view = shown.genericView
+                let rows = history.visibleItems().map { "\($0.0.stableId) \($0.1) \($0.0.height) \(history.surface?.surfaceIsRealized($0.0) == true)" }
+                return rows + [view.inputView.frame, history.view.frame, view.bubblesView.frame].map { "\($0)" }
+            }
+            for peer in peers {
+                pushes ? chat.context.pushChat(peer.id) : chat.context.openChat(.peer(peer.id))
+                XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == peer.id })
+                let first = try frame(), ready = chat.presented?.appliedInitialHistory
+                XCTAssertTrue(chat.reach { chat.presented?.page?.didSetReady == true && !chat.navigation.isLocked })
+                chat.reach(within: 0.3) { false }
+                XCTAssertEqual(ready, true, "\(peer.id) \(pushes)")
+                XCTAssertEqual(first, try frame(), "\(peer.id) \(pushes)")
+            }
+        }
+    }
+
     func testABoxStillSendsToItsChatAfterTheChatWasLeft() throws {
         let chat = try openAnna([message(1, in: anna)]), show = ChatUIHooks.showPreviewSender
         defer { ChatUIHooks.showPreviewSender = show }
