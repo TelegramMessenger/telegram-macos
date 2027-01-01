@@ -49,7 +49,9 @@ fn inline_code_inside_brackets() {
 
 #[test]
 fn bracket_delimiters_only_apply_to_inline_code() {
-    for input in ["call(syntax`literal`)", "Run (**this**)", "Run [__this__]", "Run (||this||)", "输入「**ls**」", "）`ls`（"] {
+    for input in
+        ["call(syntax`literal`)", "Run (**this**)", "Run [__this__]", "Run (||this||)", "输入「**ls**」", "）`ls`（"]
+    {
         let text: Vec<_> = input.encode_utf16().collect();
         assert!(scan(&text).next().is_none(), "{input:?}");
     }
@@ -82,7 +84,8 @@ fn inline_code_inside_quotes() {
 
 #[test]
 fn punctuation_after_inline_code() {
-    for suffix in ["。", "，然后", "？", "！", "：查看文件", "；然后", "、然后", "؟", "،", "؛", "…", ".", ", then"] {
+    for suffix in ["。", "，然后", "？", "！", "：查看文件", "；然后", "、然后", "؟", "،", "؛", "…", ".", ", then"]
+    {
         let input = format!("`ls`{suffix}");
         let text: Vec<_> = input.encode_utf16().collect();
         let actual: Vec<_> = scan(&text).map(|m| (m.kind, m.full, m.body)).collect();
@@ -163,9 +166,28 @@ fn typing_inside_a_wider_fence_is_in_code() {
 fn inline_code_between_direction_controls() {
     for (left, right) in [("\u{200e}", "\u{200e}"), ("\u{200f}", "\u{200f}"), ("\u{2066}", "\u{2069}")] {
         let text: Vec<u16> = format!("اكتب {left}`ls`{right} الآن").encode_utf16().collect();
-        let found: Vec<_> = telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
+        let found: Vec<_> =
+            telegram_draft_marks::scan(&text).map(|m| String::from_utf16_lossy(&text[m.body])).collect();
         assert_eq!(found, ["ls"], "{left:?}");
     }
     let joined: Vec<u16> = "a\u{200e}`ls` `ls`\u{200e}b".encode_utf16().collect();
     assert!(telegram_draft_marks::scan(&joined).next().is_none());
+}
+
+#[test]
+fn typing_inside_any_unfinished_wide_fence_is_in_code() {
+    let inside = |text: &str| telegram_draft_marks::ends_in_code(text.encode_utf16().collect());
+    for text in [
+        "````c++\n```\ncurl --",
+        "Example: ````md\n```\ncurl --",
+        "`````md\n````sh\ncurl --",
+        "`````md\n````\ncurl --",
+        "````md\n```\ncurl --`",
+        "````x\n````\n`````\n````\ncurl --",
+    ] {
+        assert!(inside(text), "{text:?}");
+    }
+    for text in ["`````md\n````\n`````\ncurl --", "Example: ````md\n```\n````\ncurl --", "curl --"] {
+        assert!(!inside(text), "{text:?}");
+    }
 }

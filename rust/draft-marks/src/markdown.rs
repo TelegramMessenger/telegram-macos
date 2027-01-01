@@ -89,30 +89,28 @@ pub fn scan(text: &[u16]) -> impl Iterator<Item = Match> + '_ {
     scanner(if text.len() <= LIMIT { text } else { &[] })
 }
 
-fn wide_fence(text: &[u16]) -> Vec<u16> {
-    let mut end = text.len();
-    while end > 0 {
-        let run = text[..end].iter().rev().take_while(|&&u| u == TICK).count();
-        if run >= 4 {
-            let language = text[end..].iter().position(|&u| u == 10).map(|stop| &text[end..end + stop]);
-            let opens = language.is_some_and(|word| word.iter().all(|&u| u8::try_from(u).is_ok_and(|b| b.is_ascii_alphanumeric())));
-            if opens && (end == run || text[end - run - 1] == 10) {
-                return [&[10][..], &text[end - run..end]].concat();
-            }
-            break;
+fn wide_fences(text: &[u16]) -> Vec<Vec<u16>> {
+    let language = |&u: &u16| u8::try_from(u).is_ok_and(|b| b.is_ascii_alphanumeric() || b"+#-._".contains(&b));
+    let mut widths = Vec::new();
+    let mut width = 0;
+    for (i, &u) in text.iter().enumerate() {
+        width = if u == TICK { width + 1 } else { 0 };
+        if width >= 4 && text[i + 1..].iter().find(|&u| !language(u)) == Some(&10) {
+            widths.push(width);
         }
-        end -= run.max(1);
     }
-    Vec::new()
+    widths.sort_unstable();
+    widths.dedup();
+    widths.into_iter().map(|width| [vec![10], vec![TICK; width]].concat()).collect()
 }
 
 pub fn ends_in_code(mut text: Vec<u16>) -> bool {
     let len = text.len();
     let Some(last) = len.checked_sub(1) else { return false };
-    let wide = wide_fence(&text);
-    for closing in [&[TICK][..], &[10, TICK, TICK, TICK], &wide] {
+    let wide = wide_fences(&text);
+    for closing in [vec![TICK], vec![10, TICK, TICK, TICK]].into_iter().chain(wide) {
         text.truncate(len);
-        text.extend_from_slice(closing);
+        text.extend(closing);
         if scanner(&text).any(|m| matches!(m.kind, Kind::Code | Kind::Pre) && m.body.contains(&last)) {
             return true;
         }
@@ -176,10 +174,7 @@ impl Scanner<'_> {
             let leading = i == cursor
                 || space(text[i - 1])
                 || (unit == TICK
-                    && text[cursor..i]
-                        .iter()
-                        .rfind(|&&u| !direction(u))
-                        .is_none_or(|&u| space(u) || before_code(u)));
+                    && text[cursor..i].iter().rfind(|&&u| !direction(u)).is_none_or(|&u| space(u) || before_code(u)));
             if unit == TICK
                 && (i == cursor || text[i - 1] != TICK)
                 && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
