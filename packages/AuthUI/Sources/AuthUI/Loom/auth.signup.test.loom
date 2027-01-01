@@ -83,3 +83,26 @@ test "a refused sign-up gives the keyboard back to the name that was refused" {
     handle("change", args: ["data"])
     expectCall("ui.focus", args: ["last"], count: 1)
 }
+
+test "sign-up keeps the submitted photo until an error allows corrections" {
+    set(first: "Ann", last: "Lee", photo: "/tmp/a.jpg", photoPreview: "a")
+    tap("next")
+    expectCall("auth.submitSignup", args: ["Ann", "Lee", "/tmp/a.jpg"], count: 1)
+    set(data: ["ready": true, "locked": true, "error": nil])
+    tap("photo")
+    expectCall("ui.menu", count: 0)
+    handle("photoAction", args: ["select"])
+    expectCall("auth.pickSignupPhoto", count: 0)
+    handle("photoAction", args: ["remove"])
+    expectCall("auth.removeSignupPhoto", count: 0)
+    expect(photo == "/tmp/a.jpg")
+    expect(photoPreview == "a")
+    set(data: ["ready": true, "locked": false, "error": "invalidFirstName"])
+    tap("photo")
+    expectCall("ui.menu", count: 1)
+    handle("photoAction", args: ["remove"])
+    expectCall("auth.removeSignupPhoto", count: 1)
+    expect(photo == "")
+    tap("next")
+    expectCall("auth.submitSignup", args: ["Ann", "Lee", ""], count: 1)
+}
