@@ -176,8 +176,6 @@ extension InstantPageV2Layout {
                     fields = ["kind": "check", "checked": .bool(checked), "fill": colors.background.articleColor,
                               "ink": colors.foreground.articleColor, "border": colors.border.articleColor]
                 }
-            case let .blockQuoteBar(b):
-                fields = ["kind": "bar", "ink": b.color.articleColor, "radius": .double(b.cornerRadius)]
             case let .blockQuoteDecoration(b):
                 fields = ["kind": "quote", "ink": b.color.articleColor, "bar": .double(b.barWidth), "rtl": .bool(b.rtl),
                           "icon": .bool(b.drawsIcon), "radius": .double(b.backgroundCornerRadius), "index": b.disclosure.map { .int($0.index) } ?? .null,
@@ -185,7 +183,6 @@ extension InstantPageV2Layout {
             case let .shape(b):
                 switch b.kind {
                 case let .roundedRect(radius): fields = ["kind": "rect", "ink": b.color.articleColor, "radius": .double(radius)]
-                case .line: fields = ["kind": "line", "ink": b.color.articleColor]
                 }
             case let .pullQuoteMark(b):
                 fields = ["kind": "mark", "ink": b.color.articleColor, "open": .bool(b.kind == .open)]
