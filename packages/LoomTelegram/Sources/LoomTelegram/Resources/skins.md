@@ -473,11 +473,11 @@ The top-level `slots` map binds chatList.leading or settings to an id in `screen
 
 | Function | Capability |
 | --- | --- |
-| skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`) and app version |
-| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet or settings |
+| skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`), the number of unread chats in the other accounts (`unread`) and app version |
+| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet, settings, the About window (`about`), or the `site` or `changelog` of Telegram Desktop |
 | skin.switchAccount(id) | Switch to an account in the current account list |
 | skin.night() | Toggle the app appearance |
-| skin.status() | Present the native picker at the element with id status |
+| skin.status() | Present the native picker at the element with id status; without Premium, the Premium page |
 | skin.show(id) | Show another screen from the same package |
 
 Use `Image("skin.avatar")` and `Media("skin.status")` for the current account. Actions require direct user input. The picker owns the status selection. Wallet navigation only opens the home screen. The host grants no message sending, account modification, money transfers, arbitrary navigation, network, filesystem or persistent store access. Skins cannot collect text input. Sign-in, passcode, proxy, recovery, payment, wallet, privacy and other sensitive or locked screens keep their original behavior, and their appearance changes only through the protected components of an official skin. These locks prevent disguising consent, collecting secrets or hiding a transaction. Pairing controls and the skin selector remain outside the design. Press ⌘⌥⇧R to restore Built-in even if a design hides navigation to Appearance.

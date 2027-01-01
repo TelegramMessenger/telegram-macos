@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import InlineStickerLayer
 import InputDataUI
@@ -52,7 +53,13 @@ final class SkinDrawer {
         LoomAppData.installDrawer(libraries, observe: { [weak self, weak context] update in
             guard let context else { return {} }
             let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
-            let disposable = (combineLatest(peer, context.sharedContext.activeAccountsWithInfo, appearanceSignal) |> deliverOnMainQueue).start(next: { [weak self, weak context] current, accounts, appearance in
+            let currentId = context.account.id
+            let unread = context.sharedContext.activeAccountsWithInfo |> mapToSignal { [weak context] accounts -> Signal<Int32, NoError> in
+                guard let context else { return .single(0) }
+                return combineLatest(accounts.accounts.filter { $0.account.id != currentId }.map { AppActions.perform(.featureAccountUnreadCount, context, $0.account) ?? .single(0) })
+                    |> map { $0.reduce(0, +) }
+            } |> distinctUntilChanged
+            let disposable = (combineLatest(peer, context.sharedContext.activeAccountsWithInfo, appearanceSignal, unread) |> deliverOnMainQueue).start(next: { [weak self, weak context] current, accounts, appearance, unread in
                 guard let self, let context else { return }
                 let themeID = ObjectIdentifier(appearance.presentation)
                 if self.appliedTheme != themeID {
@@ -73,7 +80,7 @@ final class SkinDrawer {
                     return ["avatar": .string(avatar), "id": .string(String(id)), "name": .string(info.peer.displayTitle)]
                 }
                 update(["canAdd": .bool(picker.canAdd), "accounts": .list(choices), "current": .string(String(context.account.id.int64)),
-                        "name": .string(self.peer?.displayTitle ?? ""), "username": .string(self.peer?.username ?? ""),
+                        "unread": .int(Int(unread)), "name": .string(self.peer?.displayTitle ?? ""), "username": .string(self.peer?.username ?? ""),
                         "hasPhoto": .bool(self.peer?.photo.isEmpty == false),
                         "premium": .bool(self.peer?.isPremium == true), "status": .bool(self.peer?.emojiStatus != nil),
                         "night": .bool(appearance.presentation.colors.isDark), "news": .bool(TelegramSkins.hasNews?(context) == true),
@@ -110,7 +117,11 @@ final class SkinDrawer {
             drawer?.dismiss()
             if info.account.id != context.account.id { context.sharedContext.switchToAccount(id: info.account.id, action: nil) }
         case "status":
-            guard peer?.isPremium == true, let anchor = drawer?.content.popoverAnchor(id: "status") else { return }
+            guard peer?.isPremium == true else {
+                drawer?.dismiss()
+                return context.showPremium(.emoji_status)
+            }
+            guard let anchor = drawer?.content.popoverAnchor(id: "status") else { return }
             LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": "status"])
         case "open":
             if value == "saved" || value.hasPrefix("news") { drawer?.dismiss() } else { Queue.mainQueue().after(1) { [weak drawer] in drawer?.dismiss() } }
@@ -129,6 +140,7 @@ final class SkinDrawer {
                         else { SettingsNotices.show("toast", ["walletUnavailable"], context: context) }
                     })
                 }
+            case "about": LoomScreens.present("settings.about", context: context)
             case "site", "changelog": LinkHooks.openExternalLink("https://desktop.telegram.org" + (value == "site" ? "" : "/changelog"), false)
             default: TelegramSkins.navigate?(context, value)
             }
