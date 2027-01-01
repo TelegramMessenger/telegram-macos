@@ -88,7 +88,7 @@ final class DocumentMarkdownReaderTests: XCTestCase {
     }
 
     func testAnUnknownNameStaysAsWrittenAndDeepListsKeepCounting() throws {
-        XCTAssertEqual(DocumentMarkdownReader.read("&HilbertSpace; &amp &;")?.text, "&HilbertSpace; &amp &;")
+        XCTAssertEqual(DocumentMarkdownReader.read("&HilbertSpaces; &amp &;")?.text, "&HilbertSpaces; &amp &;")
         let nested = (0 ..< 12).map { String(repeating: "  ", count: $0) + "- a\n" }.joined() + "- b\n- c"
         XCTAssertEqual(try XCTUnwrap(DocumentMarkdownReader.read(nested)).runs.compactMap { $0.components.dropLast().last?.value }.suffix(3), [1, 2, 3])
     }
