@@ -198,7 +198,7 @@ public final class ChatInteraction {
     }
 
     private func open(_ url: String, confirm: Bool = false) {
-        inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, command: sendPlainText, applyProxy: applyProxy, confirm: confirm), nil)
+        inAppLink.execute(inApp(for: url as NSString, context: context, openInfo: openInfo, hashtag: modalSearch, applyProxy: applyProxy, confirm: confirm), nil)
     }
 
     public func processMessageLink(_ link: Any, messageId: EngineMessage.Id) {
