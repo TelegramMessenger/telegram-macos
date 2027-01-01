@@ -10,6 +10,10 @@ scenario "default" {
     library("selectColor.confirmBuy", ["value": true])
 }
 
+scenario "noAnswer" {
+    library("selectColor.apply", ["value": nil, "delayMs": 45000])
+}
+
 scenario "lateApply" {
     library("selectColor.apply", ["sequence": [["delayMs": 300, "error": "failed"], ["value": nil]]])
 }
