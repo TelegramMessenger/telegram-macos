@@ -97,17 +97,17 @@ extension LoomLibraries {
                              submit: @escaping (String, @escaping ([Value]) -> Void) -> Void) -> LoomLibraries {
         let bindings = LoomLibraries([LoomTelegramLibraries.app])
         bindings.bindAction("app.submitSecret") { (event: String, call: LoomCall) in
-            guard let text = (call.origin as? LoomView)?.secretField(field).text, !text.isEmpty else {
+            guard let text = call.secret(field), !text.isEmpty else {
                 return call.send(event, empty)
             }
             submit(text) { call.send(event, $0) }
         }
-        bindings.bindAction("app.clearSecret") { call in (call.origin as? LoomView)?.secretField(field).clear() }
+        bindings.bindAction("app.clearSecret") { call in call.secretField(field)?.clear() }
         bindings.bindAction("app.cancelSecret") { _ in cancel?() }
         if let biometrics {
             let activation = PromptActivation()
             bindings.bindAction("app.whenActive") { (event: String, call: LoomCall) in
-                activation.wait(call.origin as? LoomView) { call.send(event, []) }
+                activation.wait(call.origin as? PlatformHost) { call.send(event, []) }
             }
             bindings.bindAction("app.authenticateBiometrics") { (event: String, call: LoomCall) in
                 biometrics { call.send(event, $0) }
@@ -150,7 +150,7 @@ private final class PromptActivation {
         tokens.removeAll()
     }
 
-    func wait(_ view: LoomView?, _ fire: @escaping () -> Void) {
+    func wait(_ view: PlatformHost?, _ fire: @escaping () -> Void) {
         stop()
         let request = generation
         let check: (Int) -> Void = { [weak self, weak view] turns in
@@ -162,7 +162,7 @@ private final class PromptActivation {
         DispatchQueue.main.async { check(30) }
     }
 
-    private func check(_ view: LoomView?, request: Int, turns: Int, fire: @escaping () -> Void) {
+    private func check(_ view: PlatformHost?, request: Int, turns: Int, fire: @escaping () -> Void) {
         guard let view, request == generation else { return }
         if let window = view.hostWindow {
             guard window.isKeyWindow, Platform.current.application.isActive else { return }
@@ -180,13 +180,13 @@ extension LoomLibraries {
     static func secretTexts(_ texts: [String], prefix: String, verify: ((LoomScreenController) -> Void)? = nil) -> LoomLibraries {
         let bindings = LoomLibraries([LoomTelegramLibraries.app])
         bindings.bindSource("app.secretTexts") { (hidden: String, emit: LoomEmit) in
-            let view = emit.call.origin as? LoomView
+            let view = emit.call.origin as? any LoomSecretFieldHost
             let activity = Platform.current.application.keepDisplayAwake(reason: "Secret verification")
             let token = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didHide), object: nil, queue: .main) { _ in
                 emit.call.send(hidden, [])
             }
             for (index, text) in texts.enumerated() { view?.setSecretText(text, for: prefix + String(index)) }
-            emit(texts.count)
+            emit(view == nil ? 0 : texts.count)
             return { [weak view] in
                 NotificationCenter.default.removeObserver(token)
                 activity?.cancel()
@@ -194,7 +194,7 @@ extension LoomLibraries {
             }
         }
         bindings.bindAction("app.verifySecretTexts") { call in
-            if let screen = call.walletScreen { verify?(screen) }
+            if let screen = call.ownerScreen { verify?(screen) }
         }
         return bindings
     }

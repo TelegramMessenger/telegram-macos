@@ -74,7 +74,7 @@ public final class WalletKeyAccess: LoomBoundLibrary {
     }
 
     func attach(_ call: LoomCall) {
-        if screen == nil { screen = call.walletScreen }
+        if screen == nil { screen = call.ownerScreen }
     }
 
     var window: PlatformWindow {

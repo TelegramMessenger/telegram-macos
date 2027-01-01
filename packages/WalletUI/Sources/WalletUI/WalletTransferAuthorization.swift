@@ -253,7 +253,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     }
 
     func attach(_ call: LoomCall) {
-        if screen == nil { screen = call.walletScreen }
+        if screen == nil { screen = call.ownerScreen }
     }
 
     private func closeModal() {

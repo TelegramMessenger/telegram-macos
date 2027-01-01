@@ -44,7 +44,7 @@ public final class WalletPhraseInput: LoomBoundLibrary {
     private let stateValue: Atomic<WalletImportState>
     private let publisher = WalletLoomPublisher()
     private var pasteboardObserver: NSObjectProtocol?
-    private weak var loomView: LoomView?
+    private weak var host: (any LoomSecretFieldHost)?
     private lazy var submitProgress = LoomSpinnerBinding { [weak self] active in
         self?.updateState { $0.isPending = active }
     }
@@ -107,10 +107,10 @@ public final class WalletPhraseInput: LoomBoundLibrary {
     }
 
     func bind(_ call: LoomCall) {
-        guard let view = call.origin as? LoomView, loomView !== view else {
+        guard let view = call.origin as? any LoomSecretFieldHost, host !== view else {
             return
         }
-        loomView = view
+        host = view
         for index in 0 ..< Self.wordFieldCapacity {
             view.secretField(Self.wordFieldName(index)).onAttach = { [weak self] in
                 self?.fillAttachedField(index)
@@ -123,15 +123,11 @@ public final class WalletPhraseInput: LoomBoundLibrary {
         guard words.indices.contains(index), !words[index].isEmpty else {
             return
         }
-        loomView?.secretField(Self.wordFieldName(index)).set(words[index])
-    }
-
-    private func fieldText(_ index: Int) -> String {
-        return loomView?.secretField(Self.wordFieldName(index)).text ?? ""
+        host?.secretField(Self.wordFieldName(index)).set(words[index])
     }
 
     private func syncFields() {
-        guard let view = loomView else {
+        guard let view = host else {
             return
         }
         let words = stateValue.with { $0.words }
@@ -145,7 +141,7 @@ public final class WalletPhraseInput: LoomBoundLibrary {
     }
 
     private func syncSuggestionTexts() {
-        guard let view = loomView else {
+        guard let view = host else {
             return
         }
         let words = stateValue.with { $0.suggestions?.words ?? [] }
@@ -301,7 +297,7 @@ public final class WalletPhraseInput: LoomBoundLibrary {
     }
 
     func editWord(at index: Int, call: LoomCall) {
-        let lowered = fieldText(index).lowercased()
+        guard let lowered = call.secret(Self.wordFieldName(index))?.lowercased() else { return }
         let snapshot = stateValue.with { $0 }
         guard snapshot.words.indices.contains(index) else {
             return
@@ -426,7 +422,7 @@ public final class WalletPhraseInput: LoomBoundLibrary {
 
     func submit(call: LoomCall) {
         let state = stateValue.with { $0 }
-        let targetWindow = walletUIWindow(context, call.walletScreen)
+        let targetWindow = walletUIWindow(context, call.ownerScreen)
         if !isVerification {
             guard walletCanSubmitImport(state, walletState: walletContext.stateValue, isMnemonicWord: walletContext.isMnemonicWord) else { return }
         }

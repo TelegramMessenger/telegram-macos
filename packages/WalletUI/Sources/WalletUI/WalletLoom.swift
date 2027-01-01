@@ -1,5 +1,5 @@
 import TelegramCore
-import Foundation; import PlatformServices
+import Foundation
 import TelegramContext
 import InputDataUI
 import LoomApp
@@ -13,12 +13,6 @@ func walletLoomEnvironment(_ base: LoomUIEnvironment) -> LoomUIEnvironment {
         context.theme.colors["accent"] = walletClassicAccent.cgColor
         if #available(macOS 10.15, *) { WalletCardAssets.install(in: &context.theme) }
         return context
-    }
-}
-
-extension LoomCall {
-    var walletScreen: LoomScreenController? {
-        (origin as? PlatformHost).flatMap { LoomScreenController.owner(of: $0) }
     }
 }
 

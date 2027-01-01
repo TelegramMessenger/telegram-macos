@@ -162,7 +162,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func attach(_ call: LoomCall) {
-        if screen == nil { screen = call.walletScreen }
+        if screen == nil { screen = call.ownerScreen }
         if let view = call.origin as? any LoomPageView {
             gramTip.attach(view)
             flights.home = view
