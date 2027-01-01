@@ -1095,16 +1095,15 @@ impl<'a> Reader<'a> {
                 let base = self.read_mod();
                 self.stack(base, Kind::BinaryOperator.operator_spacing())
             }
-            Command::ParenthesizedMod => {
-                let mut list = self.read_mod();
-                self.append(&mut list, Atom::new(Kind::Space, Content::Space(6)));
+            Command::ParenthesizedMod | Command::Parenthesized => {
+                let mut list = Draft::EMPTY;
+                if command == Command::ParenthesizedMod {
+                    list = self.read_mod();
+                    self.append(&mut list, Atom::new(Kind::Space, Content::Space(6)));
+                }
                 let argument = self.read_list(Until::One)?;
                 self.link(&mut list, argument);
-                inner(list.first, Delimiter::new('('), Delimiter::new(')'))
-            }
-            Command::Parenthesized => {
-                let argument = self.read_list(Until::One)?;
-                inner(argument.first, Delimiter::new('('), Delimiter::new(')'))
+                Atom { is_modulus: true, ..inner(list.first, Delimiter::new('('), Delimiter::new(')')) }
             }
             Command::Not => self.read_not()?,
             _ => return Err(error(ErrorCode::InvalidCommand, format!("Invalid command \\{name}"))),

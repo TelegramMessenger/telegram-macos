@@ -469,3 +469,18 @@ fn a_definition_has_no_relation_space_between_colon_and_equals() {
     assert_same(r"a\coloncolon b", r"a\dblcolon b");
     assert!(drawn(r"f:\,=g").width > drawn("f:=g").width);
 }
+
+#[test]
+fn the_modulus_is_set_apart_in_display_and_inline_math() {
+    let font = font();
+    for (mode, space) in [(Mode::Display, r"\quad"), (Mode::Text, r"\mkern8mu")] {
+        let draw = |source: &str| render(source, &font, 20.0, mode, &[]).unwrap().drawing.unwrap();
+        for (command, inside) in [(r"\pmod{n}", r"\operatorname{mod}\mkern6mu n"), (r"\pod{n}", "n")] {
+            let actual = draw(&format!(r"a\equiv b{command}"));
+            let expected = draw(&format!(r"a\equiv b{space}\left({inside}\right)"));
+            assert_eq!(actual.width, expected.width, "{command} in {mode:?}");
+            assert_eq!(actual.text_places, expected.text_places);
+        }
+    }
+    assert_same(r"\textstyle a\pod n", r"\textstyle a\mkern8mu\left(n\right)");
+}

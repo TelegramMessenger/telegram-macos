@@ -152,6 +152,10 @@ impl Typesetter<'_> {
         {
             return self.place_letters(span, row);
         }
+        if atom.is_modulus {
+            let space = if row.line.style == LineStyle::Display { 18.0 } else { 8.0 };
+            row.x += space * (row.line.size / 18.0);
+        }
         let before = row.chain.last;
         let width = self.place_base(index, row);
         row.has_content |= width.is_some();

@@ -881,7 +881,7 @@ def compare(swift, rust, part, path, is_same_unicode):
     expected, found = numbers(expected, len(cases)), numbers(found, len(cases))
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     def changed(case):
-        return added.search(case) or (part == "layout-" and re.search(rb":\s*=|=\s*:", case))
+        return added.search(case) or (part == "layout-" and re.search(rb":\s*=|=\s*:|\\pmod(?![A-Za-z])", case))
 
     newer = [case for case in different if changed(case)]
     different = [case for case in different if not changed(case)]
