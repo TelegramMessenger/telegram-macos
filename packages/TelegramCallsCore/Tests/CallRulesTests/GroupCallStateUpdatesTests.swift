@@ -115,11 +115,11 @@ final class GroupCallStateUpdatesTests: XCTestCase {
     }
 
     func testTheAdminsOfAGroupAreItsCreatorAndAdmins() {
-        let members = CachedGroupParticipants(participants: [
+        let members: [EngineLegacyGroupParticipant] = [
             .creator(id: me, rank: nil), .member(id: chat, invitedBy: me, invitedAt: 1, rank: nil), .admin(id: admin, invitedBy: me, invitedAt: 1, rank: nil),
-        ], version: 1)
-        XCTAssertEqual(groupAdminIds(CachedGroupData().withUpdatedParticipants(members)), [me, admin])
-        XCTAssertEqual(groupAdminIds(CachedGroupData()), [])
-        XCTAssertEqual(groupAdminIds(nil), [])
+        ]
+        XCTAssertEqual(groupAdminIds(.known(members)), [me, admin])
+        XCTAssertEqual(groupAdminIds(.known([])), [])
+        XCTAssertEqual(groupAdminIds(.unknown), [])
     }
 }

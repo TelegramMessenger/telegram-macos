@@ -112,10 +112,6 @@ package extension [GroupCallParticipantsContext.Participant] {
     }
 }
 
-package func groupAdminIds(_ cachedData: EngineCachedPeerData?) -> [EnginePeer.Id] {
-    groupAdminIds((cachedData as? CachedGroupData)?.participants.map { .known($0.participants.map(EngineLegacyGroupParticipant.init)) } ?? .unknown)
-}
-
 package func groupAdminIds(_ participants: EnginePeerCachedInfoItem<[EngineLegacyGroupParticipant]>) -> [EnginePeer.Id] {
     guard case let .known(participants) = participants else { return [] }
     return participants.compactMap { if case .member = $0 { nil } else { $0.peerId } }

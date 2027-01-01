@@ -242,11 +242,6 @@ public final class BroadcastPlaybackController {
         return edgeMs + Int64(((self.environment.now - self.edgeHostTime) * 1000.0 + 1e-3).rounded(.down))
     }
 
-    // The level last chosen for an endpoint's video (`"unified"` for a stream).
-    public func quality(endpointId: String) -> BroadcastQuality? {
-        return self.lastChosen[endpointId]
-    }
-
     public func setNetworkClass(_ networkClass: HLSNetworkClass) {
         if networkClass == self.networkClass {
             return
