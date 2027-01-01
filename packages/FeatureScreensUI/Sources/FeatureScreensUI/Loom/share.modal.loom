@@ -150,7 +150,7 @@ func highlightedRow() = highlighted == "" ? nil : first(keyboardRows(), r => r.i
 func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
 func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
-func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
+func paneTransition() = (paneMotion == "back") != env.rtl ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
 func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
 func picksChanged() = alwaysEnableDone && !submitting && !inDestination() && defaultsApplied
