@@ -1,3 +1,16 @@
+test "the chat list gets a line of text with the names in it" {
+    handle("title", args: [["plain": true, "channel": false, "author": "Ada", "title": "{{0}} [a](b)"]])
+    expect(state("output") == "Ada changed the group name to \"{{0}} [a](b)\"")
+    handle("photo", args: [["plain": true, "channel": false, "author": "Ada", "hasImage": true, "hasVideo": false]])
+    expect(state("output") == "Ada updated group photo")
+    handle("groupCreated", args: [["plain": true, "channel": false, "author": "Ada", "title": "Peers"]])
+    expect(state("output") == "Ada created the group \"Peers\"")
+    handle("memberChange", args: [["plain": true, "adding": true, "author": "{{1}}", "names": ["Bea", "Cy"]]])
+    expect(state("output") == "{{1}} invited Bea, Cy")
+    handle("giftTheme", args: [["plain": true, "title": "Moon", "number": 25, "incoming": true, "author": "Ada"]])
+    expect(state("output") == "Ada set Moon #25 as a new theme for this chat.")
+}
+
 test "a name with marks and places in it stays as it is written" {
     handle("title", args: [["channel": false, "author": "**[a](b)**", "title": "{{0}} ** {{1}}"]])
     expect(state("output") == [["text": "**[a](b)**", "link": "author"], ["text": " changed the group name to \"{{0}} ** {{1}}\""]])
