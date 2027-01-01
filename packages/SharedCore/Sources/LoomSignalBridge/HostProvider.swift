@@ -18,7 +18,7 @@ public protocol HostProvider: AnyObject {
     var flipsScreenY: Bool { get }
     func controlClickHandled()
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
-    func passRightClick(_ event: PlatformInputEvent, after view: LoomView)
+    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
     func layOut(_ host: LoomPlatformView)
@@ -30,8 +30,8 @@ public protocol HostProvider: AnyObject {
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
     func windowImage(of window: PlatformWindow) -> LoomPixelImage?
-    func dropAppearAnimations(_ view: LoomView)
-    func dropStaleMoves(_ view: LoomView)
+    func dropAppearAnimations(_ view: any LoomPageView)
+    func dropStaleMoves(_ view: any LoomPageView)
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?)
     func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView)
@@ -39,7 +39,7 @@ public protocol HostProvider: AnyObject {
     func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
     func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
-    func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface
@@ -47,7 +47,7 @@ public protocol HostProvider: AnyObject {
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject?
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
-    func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
+    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
     func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter?
@@ -119,37 +119,6 @@ public extension HostProvider {
     func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void {
         let token = NotificationCenter.default.observe(LoomHostView.frameDidChangeNotification, of: host, changed)
         return { NotificationCenter.default.removeObserver(token) }
-    }
-
-    func mountFilling(_ layer: LoomHostLayer, in slot: LoomHostLayer) -> SimpleLayer {
-        let container = SimpleLayer()
-        guard let mounted = layer.drawn, let place = slot.drawn else { return container }
-        container.frame = place.bounds
-        place.addSublayer(container)
-        container.addSublayer(mounted)
-        let end = container.bounds, size = mounted.bounds.size
-        mounted.position = CGPoint(x: end.minX + end.width * mounted.anchorPoint.x, y: end.minY + end.height * mounted.anchorPoint.y)
-        if size.width > 0, size.height > 0 { mounted.setAffineTransform(.init(scaleX: end.width / size.width, y: end.height / size.height)) }
-        return container
-    }
-
-    func frameOnScreen(_ layer: LoomHostLayer, in host: LoomHost) -> CGRect? {
-        guard let view = host as? PlatformHost, let window = view.hostWindow else { return nil }
-        #if os(macOS) && !LOOM_PORTABLE
-        guard let shown = layer.appKitLayer, let root = host.appKitView?.layer else { return nil }
-        return window.convertToScreen(view.rect(LoomLayerSnapshot.frame(of: shown, relativeTo: root), toHost: nil))
-        #else
-        guard var top = layer as? SimpleLayer else { return nil }
-        var frame = top.shownFrame
-        while let parent = top.superlayer {
-            let shown = parent.shownFrame, scale = parent.shownScale
-            frame = CGRect(x: shown.minX + (frame.minX - parent.bounds.minX) * scale.width, y: shown.minY + (frame.minY - parent.bounds.minY) * scale.height,
-                           width: frame.width * scale.width, height: frame.height * scale.height)
-            top = parent
-        }
-        guard let owner = top.hostView, owner.hostWindow === window else { return nil }
-        return window.convertToScreen(owner.rect(frame, toHost: nil))
-        #endif
     }
 }
 

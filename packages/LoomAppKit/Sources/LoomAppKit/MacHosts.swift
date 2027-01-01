@@ -103,7 +103,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
     func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
-    func passRightClick(_ event: PlatformInputEvent, after view: LoomView) { (event as? NSEvent).map { view.nextResponder?.rightMouseDown(with: $0) } }
+    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView) { (event as? NSEvent).map { view.nextResponder?.rightMouseDown(with: $0) } }
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {
         if let event = event as? NSEvent, let input = target as? NSTextView, input.accessibilitySubrole() == .searchField { input.keyDown(with: event) }
     }
@@ -139,7 +139,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { HoverTooltip(rects, in: view, text: text) }
-    func trackHover(_ view: LoomView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
+    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         let session = DragSession { _, _ in ended() }
@@ -175,14 +175,14 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         ]
     }
 
-    func setAccessibility(_ view: LoomView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
         view.setAccessibilityRole(role.map(NSAccessibility.Role.init))
         view.setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))
     }
 
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
-    func dropAppearAnimations(_ view: LoomView) { view.dropAppearAnimations() }
-    func dropStaleMoves(_ view: LoomView) { view.layer?.dropStaleMoves() }
+    func dropAppearAnimations(_ view: any LoomPageView) { view.dropAppearAnimations() }
+    func dropStaleMoves(_ view: any LoomPageView) { view.layer?.dropStaleMoves() }
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { LoomTexturePainter(vertex: vertex, fragment: fragment, images: images) }
     func spriteProgram(_ name: String) -> SpriteProgram? { LoomHostedSpritePipeline(name: name) }
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface {

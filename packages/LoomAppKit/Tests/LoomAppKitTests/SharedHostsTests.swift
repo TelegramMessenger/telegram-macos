@@ -86,36 +86,4 @@ final class SharedHostsTests: XCTestCase {
         XCTAssertEqual(mount.tint(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1), amount: 2), SIMD4(1, 0, 0, 1))
         XCTAssertEqual(mount.tint(PlatformColor(red: 1, green: 0, blue: 0, alpha: 1), amount: 0), .zero)
     }
-
-    func testMountingScalesTheLayerToFillTheSlot() {
-        let slot = CALayer(), sticker = CALayer()
-        slot.frame = CGRect(x: 30, y: 40, width: 100, height: 80)
-        sticker.frame = CGRect(x: 7, y: 9, width: 50, height: 50)
-        let container = Hosts.current.mountFilling(sticker, in: slot)
-        XCTAssertTrue(container.superlayer === slot && sticker.superlayer === container)
-        XCTAssertEqual(container.frame, CGRect(x: 0, y: 0, width: 100, height: 80))
-        XCTAssertEqual(sticker.position, CGPoint(x: 50, y: 40))
-        XCTAssertTrue(CATransform3DEqualToTransform(sticker.transform, CATransform3DMakeScale(2, 1.6, 1)))
-        XCTAssertEqual(sticker.convert(sticker.bounds, to: slot), slot.bounds)
-    }
-
-    func testMountingHonoursTheAnchorPoint() {
-        let slot = CALayer(), sticker = CALayer()
-        slot.bounds = CGRect(x: 0, y: 0, width: 60, height: 60)
-        sticker.bounds = CGRect(x: 0, y: 0, width: 20, height: 30)
-        sticker.anchorPoint = CGPoint(x: 0, y: 1)
-        _ = Hosts.current.mountFilling(sticker, in: slot)
-        XCTAssertEqual(sticker.position, CGPoint(x: 0, y: 60))
-        XCTAssertEqual(sticker.convert(sticker.bounds, to: slot), slot.bounds)
-    }
-
-    func testTheScreenFrameAddsTheWindowOrigin() throws {
-        let window = makeWindow(), view = View(frame: CGRect(x: 0, y: 0, width: 200, height: 160)), layer = CALayer()
-        defer { window.close() }
-        layer.frame = CGRect(x: 10, y: 20, width: 30, height: 40)
-        try XCTUnwrap(view.layer).addSublayer(layer)
-        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: view))
-        window.contentView = view
-        XCTAssertEqual(Hosts.current.frameOnScreen(layer, in: view), CGRect(x: 110, y: 250, width: 30, height: 40))
-    }
 }

@@ -240,7 +240,7 @@ public extension Window {
     }
 
     private static let loomBridgeInstalled: Void = {
-        LoomView.windowBridge = .routed; CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
+        CGContext.applyContentFilter = { ContentFilter.current.apply(toNative: $0) }
         ContainerLayout.onInstallTokens = { Window.applyLayoutTokens($0) }
         WindowChrome.install()
         ControllerSignals.install()

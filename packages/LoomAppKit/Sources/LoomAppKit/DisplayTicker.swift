@@ -2,7 +2,7 @@ import AppKit
 import LoomCore
 import LoomUI
 
-public extension LoomView {
+public extension LoomPlatformView {
     func dropAppearAnimations() {
         layer?.dropAppearAnimations()
         var pending = subviews

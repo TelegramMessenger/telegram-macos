@@ -30,12 +30,12 @@ public final class HoverTooltip: NSObject {
 }
 
 public final class HoverTracker: NSObject {
-    private weak var view: LoomView?
+    private weak var view: (any LoomPageView)?
     private let moved: ((CGPoint?) -> Void)?
     private let exited: () -> Void
     private var area: NSTrackingArea?
 
-    public init(_ view: LoomView, moved: ((CGPoint?) -> Void)? = nil, exited: @escaping () -> Void = {}) {
+    public init(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)? = nil, exited: @escaping () -> Void = {}) {
         (self.view, self.moved, self.exited) = (view, moved, exited)
         super.init()
         let area = NSTrackingArea(rect: .zero, options: moved == nil ? [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow]

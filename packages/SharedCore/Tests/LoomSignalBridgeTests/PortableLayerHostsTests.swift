@@ -19,44 +19,6 @@ final class PortableLayerHostsTests: XCTestCase {
         LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: (0 ..< width * height * 4).map { UInt8($0 % 4 == 3 ? 255 : $0 & 127) })!
     }
 
-    func testAMountedLayerFillsItsSlot() throws {
-        let slot = SimpleLayer(frame: CGRect(x: 7, y: 9, width: 60, height: 30)), layer = SimpleLayer(frame: CGRect(x: 3, y: 4, width: 20, height: 20))
-        layer.anchorPoint = CGPoint(x: 0, y: 1)
-        let old = SimpleLayer()
-        old.addSublayer(layer)
-        let container = Hosts.current.mountFilling(layer, in: slot)
-        XCTAssertTrue(container.superlayer === slot && layer.superlayer === container)
-        XCTAssertEqual(container.frame, CGRect(x: 0, y: 0, width: 60, height: 30))
-        XCTAssertEqual(layer.bounds.size, CGSize(width: 20, height: 20))
-        XCTAssertEqual(layer.shownFrame, CGRect(x: 0, y: 0, width: 60, height: 30))
-
-        let empty = SimpleLayer()
-        XCTAssertTrue(Hosts.current.mountFilling(empty, in: slot).superlayer === slot)
-        XCTAssertTrue(empty.affineTransform.isIdentity)
-    }
-
-    func testAFrameOnTheScreenFollowsEveryLayerAbove() throws {
-        let window = makeWindow(), host = LoomHostView(frame: CGRect(x: 10, y: 5, width: 150, height: 90))
-        window.root.addSubview(host)
-        let top = SimpleLayer(frame: CGRect(x: 0, y: 0, width: 100, height: 50)), middle = SimpleLayer(frame: CGRect(x: 20, y: 10, width: 40, height: 20)), layer = SimpleLayer(frame: CGRect(x: 4, y: 6, width: 10, height: 8))
-        top.addSublayer(middle)
-        middle.addSublayer(layer)
-        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: host))
-        let view = LoomLayerView(top)
-        view.frame.origin = CGPoint(x: 3, y: 2)
-        host.addSubview(view)
-        XCTAssertEqual(Hosts.current.frameOnScreen(layer, in: host), CGRect(x: 30 + 10 + 3 + 20 + 4, y: 40 + 5 + 2 + 10 + 6, width: 10, height: 8))
-        middle.anchorPoint = .zero
-        middle.frame = CGRect(x: 20, y: 10, width: 40, height: 20)
-        middle.setAffineTransform(LoomTransform(a: 2, b: 0, c: 0, d: 0.5, tx: 0, ty: 0))
-        XCTAssertEqual(Hosts.current.frameOnScreen(layer, in: host), CGRect(x: 30 + 10 + 3 + 20 + 8, y: 40 + 5 + 2 + 10 + 3, width: 20, height: 4))
-        let other = LoomHostView(frame: CGRect(x: 0, y: 0, width: 9, height: 9))
-        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
-        let second = makeWindow()
-        second.root.addSubview(other)
-        XCTAssertNil(Hosts.current.frameOnScreen(layer, in: other))
-    }
-
     private final class ForeignLayer: LoomHostLayer {
         var frame = CGRect.zero
         var bounds = CGRect.zero
