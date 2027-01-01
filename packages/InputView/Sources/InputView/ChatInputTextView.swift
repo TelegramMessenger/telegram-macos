@@ -1794,6 +1794,13 @@ public final class InputTextView: BaseTextView, NSLayoutManagerDelegate, NSTextS
         return true
     }
 
+    public override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        if pboard.types?.contains(.fileURL) == true, let delegate = customDelegate {
+            return delegate.inputViewProcessPastepoard(pboard)
+        }
+        return super.readSelection(from: pboard, type: type)
+    }
+
     public override func readSelection(from pboard: NSPasteboard) -> Bool {
         if processExternalRichText(pboard) { return true }
         guard let delegate = self.customDelegate else {

@@ -5,6 +5,7 @@ import AppKit
 private final class StateEchoingInputHost: ChatInputTextViewDelegate {
     weak var input: ChatInputTextView?
     var textUpdates = 0
+    var importPasteboard: ((NSPasteboard) -> Bool)?
 
     func chatInputTextViewDidUpdateText() {
         textUpdates += 1
@@ -22,7 +23,9 @@ private final class StateEchoingInputHost: ChatInputTextViewDelegate {
     func inputViewIsEnabled(_ event: NSEvent) -> Bool { true }
     func inputViewProcessEnter(_ theEvent: NSEvent) -> Bool { false }
     func inputViewMaybeClosed() -> Bool { false }
-    func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool { false }
+    func inputViewProcessPastepoard(_ pboard: NSPasteboard) -> Bool {
+        importPasteboard?(pboard) ?? false
+    }
     func inputViewCopyAttributedString(_ attributedString: NSAttributedString) -> Bool { false }
     func inputViewRevealSpoilers() {}
     func inputViewResponderDidUpdate() {}
@@ -42,6 +45,61 @@ final class InputReentrantEditTests: XCTestCase {
         host?.input = input
         input.delegate = host
         return (input, window)
+    }
+
+    func testDroppedFileUsesAttachmentHandlerWithoutEditingDraft() throws {
+        let draft = "Two examples, shown here"
+        let host = StateEchoingInputHost()
+        let (input, window) = makeInput(draft, host: host)
+        defer { window.orderOut(nil) }
+        let editor = input.textView
+        let insertion = NSRange(location: 12, length: 0)
+        editor.setSelectedRange(insertion)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let file = URL(fileURLWithPath: "/tmp/1.png")
+        XCTAssertTrue(board.writeObjects([file as NSURL]))
+        let type = try XCTUnwrap(editor.preferredPasteboardType(from: board.types ?? [], restrictedToTypesFrom: nil))
+        var imports = 0
+        host.importPasteboard = { pasteboard in
+            imports += 1
+            XCTAssertEqual(pasteboard.string(forType: .fileURL), file.absoluteString)
+            return true
+        }
+
+        XCTAssertTrue(editor.readSelection(from: board, type: type))
+        XCTAssertEqual(imports, 1)
+        XCTAssertEqual(editor.string, draft)
+        XCTAssertEqual(editor.selectedRange(), insertion)
+    }
+
+    func testRejectedFileDropDoesNotInsertItsPath() {
+        let host = StateEchoingInputHost()
+        let (input, window) = makeInput("draft", host: host)
+        defer { window.orderOut(nil) }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.writeObjects([URL(fileURLWithPath: "/tmp/1.png") as NSURL]))
+        host.importPasteboard = { _ in false }
+
+        XCTAssertFalse(input.textView.readSelection(from: board, type: .fileURL))
+        XCTAssertEqual(input.textView.string, "draft")
+    }
+
+    func testDroppedPathAsPlainTextStaysText() {
+        let host = StateEchoingInputHost()
+        let (input, window) = makeInput("draft", host: host)
+        defer { window.orderOut(nil) }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.setString("/tmp/1.png", forType: .string))
+        host.importPasteboard = { _ in
+            XCTFail("A path string is not a file drop")
+            return false
+        }
+
+        XCTAssertTrue(input.textView.readSelection(from: board, type: .string))
+        XCTAssertEqual(input.textView.string, "draft/tmp/1.png")
     }
 
     private func replaceWhileAPredictionIsAccepted(host: StateEchoingInputHost?) -> (ChatInputTextView, Int) {
