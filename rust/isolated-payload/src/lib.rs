@@ -98,3 +98,59 @@ impl Writer {
         Some(())
     }
 }
+
+pub struct Row<'a> {
+    message: &'a [u8],
+    pub words: Vec<u8>,
+}
+
+impl<'a> Row<'a> {
+    pub fn new(message: &'a [u8]) -> Self {
+        Self { message, words: Vec::new() }
+    }
+
+    pub fn word(&mut self, value: u32) {
+        self.words.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub fn long(&mut self, value: u64) {
+        self.words.extend_from_slice(&value.to_le_bytes());
+    }
+
+    pub fn flag(&mut self, value: bool) {
+        self.word(u32::from(value));
+    }
+
+    pub fn integer(&mut self, value: i64) {
+        self.long(value.cast_unsigned());
+    }
+
+    pub fn double(&mut self, value: f64) {
+        self.long(value.to_bits());
+    }
+
+    pub fn bytes(&mut self, part: &[u8]) {
+        let start = (part.as_ptr() as usize).wrapping_sub(self.message.as_ptr() as usize);
+        debug_assert!(part.is_empty() || self.message.get(start..start + part.len()) == Some(part));
+        self.word(start as u32);
+        self.word(part.len() as u32);
+    }
+
+    pub fn text(&mut self, text: &str) {
+        self.bytes(text.as_bytes());
+    }
+
+    pub fn optional<T>(&mut self, value: Option<T>, put: impl FnOnce(&mut Self, T)) {
+        self.flag(value.is_some());
+        if let Some(value) = value {
+            put(self, value);
+        }
+    }
+
+    pub fn list<T>(&mut self, items: &[T], mut put: impl FnMut(&mut Self, &T)) {
+        self.word(items.len() as u32);
+        for item in items {
+            put(self, item);
+        }
+    }
+}
