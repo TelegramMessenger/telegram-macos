@@ -135,8 +135,8 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"hr" => (Hr, BLOCK | VOID, plain),
         b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" => (Other, BLOCK | HEADING, plain),
         b"article" | b"aside" | b"blockquote" | b"center" | b"details" | b"dialog" | b"dl" | b"fieldset"
-        | b"figcaption" | b"figure" | b"footer" | b"form" | b"header" | b"main" | b"nav" | b"section"
-        | b"summary" => (Other, BLOCK, plain),
+        | b"figcaption" | b"figure" | b"footer" | b"form" | b"header" | b"legend" | b"main" | b"nav"
+        | b"section" | b"summary" => (Other, BLOCK, plain),
         b"dir" | b"menu" => (Other, BLOCK | CONTAINER, plain),
         b"ol" => (Ol, BLOCK | CONTAINER, plain),
         b"ul" => (Ul, BLOCK | CONTAINER, plain),
