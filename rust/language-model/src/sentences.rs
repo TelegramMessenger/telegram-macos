@@ -44,7 +44,7 @@ fn spaced(c: char) -> bool {
     period(c) || exclaims(c) || c == '…'
 }
 fn mark(c: char) -> bool {
-    spaced(c) || (!c.is_ascii() && "。！？؟۔।॥։።፧။។៕།".contains(c))
+    spaced(c) || (!c.is_ascii() && "。｡！？؟۔।॥։።፧။។៕།".contains(c))
 }
 fn closing(c: char) -> bool {
     "\"')]}»”’」』）“‘«›‹》〉】〕〗〙］｝｣﹂﹄".contains(c)
@@ -94,6 +94,12 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
         if !line(c) {
             if !mark(c) {
                 continue;
+            }
+            if c == '｡' && at > 0 && i < count && !first(i).is_whitespace() {
+                let before = first(at - 1);
+                if !matches!(Script::of(before), Some(Script::Han | Script::Kana)) && !('ｦ'..='ﾟ').contains(&before) {
+                    continue;
+                }
             }
             while i < count {
                 let next = single(i);
