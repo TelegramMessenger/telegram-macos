@@ -35,8 +35,8 @@ final class GroupCallCompactionTests: XCTestCase {
         _ = Self.setupOnce
     }
 
-    private func makeUser(_ id: Int64, _ first: String) -> EnginePeer {
-        .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+    private func makeUser(_ id: Int64, _ first: String, phone: String? = nil) -> EnginePeer {
+        .user(TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), accessHash: nil, firstName: first, lastName: nil, username: nil, phone: phone, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
     }
 
     private func makeParticipant(_ peer: EnginePeer, muteState: GroupCallParticipantsContext.Participant.MuteState? = nil, volume: Int32? = nil, raiseHand: Bool = false, video: GroupCallParticipantsContext.Participant.VideoDescription? = nil, presentation: GroupCallParticipantsContext.Participant.VideoDescription? = nil, about: String? = nil, joinTimestamp: Int32 = 10) -> GroupCallParticipantsContext.Participant {
@@ -59,7 +59,7 @@ final class GroupCallCompactionTests: XCTestCase {
     }
 
     func testFactsDescribeTheCallWithoutArrangingIt() throws {
-        let me = makeUser(1, "Me"), ada = makeUser(2, "Ada"), ben = makeUser(3, "Ben"), carl = makeUser(4, "Carl")
+        let me = makeUser(1, "Me", phone: "+10000000000"), ada = makeUser(2, "Ada", phone: "+10000000001"), ben = makeUser(3, "Ben"), carl = makeUser(4, "Carl", phone: "+10000000002")
         let camera = GroupCallParticipantsContext.Participant.VideoDescription(endpointId: "v1", ssrcGroups: [], audioSsrc: nil, isPaused: true)
         let screen = GroupCallParticipantsContext.Participant.VideoDescription(endpointId: "s1", ssrcGroups: [], audioSsrc: 7, isPaused: false)
         let facts = makeFacts(
@@ -72,8 +72,15 @@ final class GroupCallCompactionTests: XCTestCase {
         XCTAssertEqual(call["scheduleTimestamp"], .int(2000))
         XCTAssertEqual(call["mutePermission"], .bool(false))
         XCTAssertEqual(call["networkState"], .string("connected"))
-        XCTAssertEqual(record(try XCTUnwrap(call["account"]))["about"], .string("Own bio"))
+        let common: Set<String> = ["peerId", "title", "compactTitle", "avatar", "nameMarks", "isChannel"]
+        let account = record(try XCTUnwrap(call["account"]))
+        XCTAssertEqual(account["about"], .string("Own bio"))
+        XCTAssertEqual(Set(account.keys), common.union(["about"]))
+        XCTAssertEqual(Set(record(try XCTUnwrap(call["peer"])).keys), ["peerId", "title", "avatar", "isCreator", "isChannel"])
+        XCTAssertEqual(call["messagesEnabled"], .null)
         let participants = (call["participants"]?.asList ?? []).map(record)
+        XCTAssertEqual(Set(participants[1].keys), common.union(["about", "joined", "joinedVideo", "muted", "canUnmute", "mutedByYou", "raisedHand", "speaking", "isAdmin", "volume", "audioSource", "presentationAudioSource", "camera", "cameraPaused", "screen", "screenPaused"]))
+        XCTAssertEqual(Set(record(try XCTUnwrap(call["invited"]?.asList?.first)).keys), common.union(["invite"]))
         XCTAssertEqual(participants.map { $0["peerId"] }, [.string("3"), .string("2")])
         XCTAssertEqual(participants[0]["muted"], .bool(true))
         XCTAssertEqual(participants[0]["canUnmute"], .bool(false))
@@ -184,6 +191,9 @@ final class GroupCallCompactionTests: XCTestCase {
         XCTAssertEqual(rec["mutedByDefault"], .bool(true))
         XCTAssertEqual(rec["mode"], .string("none"))
         XCTAssertEqual(rec["permission"], .bool(true))
+        XCTAssertEqual(rec["messagesEnabled"], .null)
+        XCTAssertEqual(rec["peers"], .list([]))
+        XCTAssertEqual(Set(record(rec["account"] ?? .null).keys), ["id", "title", "avatar", "kind", "subscribers"])
     }
 
     func testShortcutIsNamedOnTheMainThread() {

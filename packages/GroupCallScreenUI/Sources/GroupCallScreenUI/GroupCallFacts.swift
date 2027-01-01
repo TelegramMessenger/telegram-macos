@@ -1,5 +1,6 @@
 import InputDataUI
 import LoomApp
+import LoomTelegramAPI
 import Strings
 import TelegramCallsCore
 import TelegramCore
@@ -78,70 +79,40 @@ struct GroupCallFacts {
     func peer(_ id: EnginePeer.Id) -> EnginePeer? { peers.first { $0.id == id } }
 
     var record: LoomRecord {
-        var facts: [String: Value] = [
-            "title": Self.text(state.title),
-            "participantCount": summary.map { .int($0.participantCount) } ?? .null,
-            "isCreator": .bool(summary?.info?.isCreator == true),
-            "videoAllowed": .bool(summary?.info?.isVideoEnabled == true),
-            "isRecording": .bool(state.recordingStartTimestamp != nil),
-            "isStream": .bool(state.isStream),
-            "isConference": .bool(state.isConference),
-            "scheduleTimestamp": state.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
-            "subscribedToScheduled": .bool(state.subscribedToScheduled),
-            "networkState": .string(state.networkState == .connected ? "connected" : "connecting"),
-            "windowIsFullscreen": .bool(windowIsFullscreen),
-            "encryptionKeyEmoji": .list(encryptionKeyEmoji.map(Value.string)),
-        ]
-        facts["isMuted"] = .bool(isMuted)
-        facts["mutePermission"] = state.muteState.map { .bool($0.canUnmute) } ?? .null
-        facts["raisedHand"] = .bool(state.raisedHand)
-        facts["canManageCall"] = .bool(state.canManageCall)
-        facts["hasVideo"] = .bool(state.sources.video != nil)
-        facts["hasScreencast"] = .bool(state.sources.screencast != nil)
-        facts["screencastDevice"] = Self.text(state.sources.screencast)
-        facts["sharingFailed"] = .bool(state.sources.failed)
-        facts["presentationEndpoint"] = Self.text(state.presentationEndpointId)
-        facts["messagesEnabled"] = state.messagesEnabled.map { .bool($0.isEnabled) } ?? .null
-        facts["peer"] = chatPeer.map(Self.chatRecord) ?? .null
-        facts["account"] = .record(Self.peerRecord(account.peer, ["about": .string(account.about ?? "")]))
-        facts["participants"] = .list(participants.map { .record(participantRecord($0.peer, $0.value)) })
-        facts["invited"] = .list(invited.map { .record(Self.peerRecord($0.peer, ["invite": .string(Self.invite($0.state))])) })
-        facts["activeVideos"] = .list(activeVideos.map {
-            .record(["endpoint": .string($0.endpointId), "mode": .string($0.mode.rawValue), "order": .int($0.order), "mirrored": .bool($0.isMirrored), "native": .bool($0.isNative)])
-        })
-        return LoomRecord(facts)
+        let own = account.peer, raw = own._asPeer()
+        return LoomAppData.groupCallFacts(title: state.title, participantCount: summary?.participantCount, isCreator: summary?.info?.isCreator == true,
+            videoAllowed: summary?.info?.isVideoEnabled == true, isRecording: state.recordingStartTimestamp != nil, isStream: state.isStream,
+            isConference: state.isConference, scheduleTimestamp: state.scheduleTimestamp, subscribedToScheduled: state.subscribedToScheduled,
+            networkState: state.networkState == .connected ? "connected" : "connecting", windowIsFullscreen: windowIsFullscreen, encryptionKeyEmoji: encryptionKeyEmoji,
+            isMuted: isMuted, mutePermission: state.muteState?.canUnmute, raisedHand: state.raisedHand, canManageCall: state.canManageCall,
+            hasVideo: state.sources.video != nil, hasScreencast: state.sources.screencast != nil, screencastDevice: state.sources.screencast,
+            sharingFailed: state.sources.failed, presentationEndpoint: state.presentationEndpointId, messagesEnabled: state.messagesEnabled?.isEnabled,
+            peer: chatPeer.map(Self.chatRecord) ?? .null,
+            account: LoomAppData.groupCallAccount(peerId: Self.id(own.id), title: raw.displayTitle, compactTitle: raw.compactDisplayTitle, avatar: LoomPeerAvatars.name(own.id),
+                nameMarks: LoomPeerRecord.marks(raw, includeLiteMode: true), isChannel: own.isBroadcast, about: account.about ?? ""),
+            participants: participants.map { participantRecord($0.peer, $0.value) }, invited: invited.map { Self.invitedRecord($0.peer, $0.state) },
+            activeVideos: activeVideos.map { LoomAppData.groupCallVideo(endpoint: $0.endpointId, mode: $0.mode.rawValue, order: $0.order, mirrored: $0.isMirrored, native: $0.isNative) })
     }
 
-    private func participantRecord(_ peer: EnginePeer, _ value: GroupCallParticipantsContext.Participant) -> LoomRecord {
-        var facts: [String: Value] = [
-            "about": .string(value.about ?? ""),
-            "joined": .int(Int(value.joinTimestamp)),
-            "joinedVideo": .bool(value.joinedVideo),
-            "muted": .bool(value.muteState != nil),
-            "canUnmute": .bool(value.muteState?.canUnmute != false),
-            "mutedByYou": .bool(value.muteState?.mutedByYou == true),
-            "raisedHand": .bool(value.hasRaiseHand),
-            "speaking": .bool(members?.speakingParticipants.contains(peer.id) == true),
-            "isAdmin": .bool(state.adminIds.contains(peer.id)),
-        ]
-        facts["volume"] = value.volume.map { .int(Int($0)) } ?? .null
-        facts["audioSource"] = value.ssrc.map { .int(Int($0)) } ?? .null
-        facts["presentationAudioSource"] = value.presentationDescription?.audioSsrc.map { .int(Int($0)) } ?? .null
-        facts["camera"] = Self.text(value.videoEndpointId)
-        facts["cameraPaused"] = .bool(value.videoDescription?.isPaused == true)
-        facts["screen"] = Self.text(value.presentationEndpointId)
-        facts["screenPaused"] = .bool(value.presentationDescription?.isPaused == true)
-        return Self.peerRecord(peer, facts)
+    private func participantRecord(_ peer: EnginePeer, _ value: GroupCallParticipantsContext.Participant) -> Value {
+        let raw = peer._asPeer()
+        return LoomAppData.groupCallParticipant(peerId: Self.id(peer.id), title: raw.displayTitle, compactTitle: raw.compactDisplayTitle,
+            avatar: LoomPeerAvatars.name(peer.id), nameMarks: LoomPeerRecord.marks(raw, includeLiteMode: true), isChannel: peer.isBroadcast,
+            about: value.about ?? "", joined: value.joinTimestamp, joinedVideo: value.joinedVideo, muted: value.muteState != nil,
+            canUnmute: value.muteState?.canUnmute != false, mutedByYou: value.muteState?.mutedByYou == true, raisedHand: value.hasRaiseHand,
+            speaking: members?.speakingParticipants.contains(peer.id) == true, isAdmin: state.adminIds.contains(peer.id), volume: value.volume,
+            audioSource: value.ssrc.map { Int($0) }, presentationAudioSource: value.presentationDescription?.audioSsrc.map { Int($0) },
+            camera: value.videoEndpointId, cameraPaused: value.videoDescription?.isPaused == true, screen: value.presentationEndpointId, screenPaused: value.presentationDescription?.isPaused == true)
+    }
+
+    private static func invitedRecord(_ peer: EnginePeer, _ state: PresentationGroupCallInvitedPeer.State?) -> Value {
+        let raw = peer._asPeer()
+        return LoomAppData.groupCallInvited(peerId: id(peer.id), title: raw.displayTitle, compactTitle: raw.compactDisplayTitle,
+            avatar: LoomPeerAvatars.name(peer.id), nameMarks: LoomPeerRecord.marks(raw, includeLiteMode: true), isChannel: peer.isBroadcast, invite: invite(state))
     }
 
     private static func chatRecord(_ peer: EnginePeer) -> Value {
-        .record([
-            "peerId": id(peer.id),
-            "title": .string(peer._asPeer().displayTitle),
-            "avatar": .string(LoomPeerAvatars.name(peer.id)),
-            "isCreator": .bool(peer.ownsCall),
-            "isChannel": .bool(peer.isBroadcast),
-        ])
+        LoomAppData.groupCallChat(peerId: id(peer.id), title: peer._asPeer().displayTitle, avatar: LoomPeerAvatars.name(peer.id), isCreator: peer.ownsCall, isChannel: peer.isBroadcast)
     }
 
     private static func invite(_ state: PresentationGroupCallInvitedPeer.State?) -> String {
@@ -155,31 +126,12 @@ struct GroupCallFacts {
 
     static func messageRecord(_ message: GroupCallMessagesContext.Message) -> Value {
         let author = message.author
-        return .record([
-            "id": .string("\(message.stableId)"),
-            "authorId": author.map { id($0.id) } ?? .string(""),
-            "authorName": .string(author?._asPeer().compactDisplayTitle ?? ""),
-            "avatar": .string(author.map { LoomPeerAvatars.name($0.id) } ?? ""),
-            "outgoing": .bool(!message.isIncoming),
-            "text": .string(message.text),
-            "entityCount": .int(message.entities.count),
-            "entities": LoomInputRichText.displayRecords(message.entities),
-        ])
+        return LoomAppData.groupCallMessage(id: "\(message.stableId)", authorId: author.map { id($0.id) } ?? "", authorName: author?._asPeer().compactDisplayTitle ?? "",
+            avatar: author.map { LoomPeerAvatars.name($0.id) } ?? "", outgoing: !message.isIncoming, text: message.text,
+            entityCount: message.entities.count, entities: LoomInputRichText.displayRecords(message.entities))
     }
 
-    private static func id(_ id: EnginePeer.Id) -> Value { .string("\(id.toInt64())") }
-    private static func text(_ value: String?) -> Value { value.map(Value.string) ?? .null }
-
-    private static func peerRecord(_ peer: EnginePeer, _ extra: [String: Value]) -> LoomRecord {
-        var facts = extra
-        facts["peerId"] = id(peer.id)
-        facts["title"] = .string(peer._asPeer().displayTitle)
-        facts["compactTitle"] = .string(peer._asPeer().compactDisplayTitle)
-        facts["avatar"] = .string(LoomPeerAvatars.name(peer.id))
-        facts["nameMarks"] = .record(LoomPeerRecord.marks(peer._asPeer(), includeLiteMode: true))
-        facts["isChannel"] = .bool(peer.isBroadcast)
-        return LoomRecord(facts)
-    }
+    private static func id(_ id: EnginePeer.Id) -> String { "\(id.toInt64())" }
 }
 
 private extension EnginePeer {
