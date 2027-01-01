@@ -8,10 +8,15 @@ fn chunk(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
     out
 }
 
-fn webp(orientations: &[u16]) -> Vec<u8> {
+fn webp_body() -> Vec<u8> {
     let mut body = b"WEBP".to_vec();
     body.extend(chunk(b"VP8X", &[0x08, 0, 0, 0, 63, 0, 0, 47, 0, 0]));
     body.extend(chunk(b"VP8 ", &[0, 0, 0, 0x9d, 0x01, 0x2a, 64, 0, 48, 0]));
+    body
+}
+
+fn webp(orientations: &[u16]) -> Vec<u8> {
+    let mut body = webp_body();
     for orientation in orientations {
         let mut exif = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
         exif.extend(orientation.to_be_bytes());
@@ -19,6 +24,17 @@ fn webp(orientations: &[u16]) -> Vec<u8> {
         body.extend(chunk(b"EXIF", &exif));
     }
     chunk(b"RIFF", &body)
+}
+
+#[test]
+fn webp_orientation_with_exif_prefix() {
+    let mut body = webp_body();
+    let exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0";
+    body.extend(chunk(b"EXIF", exif));
+    let data = chunk(b"RIFF", &body);
+    let header = FileHeader::parse(&data).unwrap();
+    assert_eq!(header.orientation, 6);
+    assert_eq!(&data[header.exif_blocks()[0]..], exif);
 }
 
 #[test]
