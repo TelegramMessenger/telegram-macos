@@ -15,6 +15,19 @@ test "picked countries are returned in tap order" {
     ]])
 }
 
+test "filling the last slot by mouse clears a disabled keyboard highlight" {
+    set(limit: 2)
+    tap("AE")
+    type("search", "al")
+    key("down")
+    expect(mark.id == "AL")
+    tap("DZ")
+    expect(element("AL").disabled && selected[1].id == "DZ")
+    expect(mark == nil)
+    key("return")
+    expect(count(selected) == 1 && selected[0].id == "AE")
+}
+
 test "at the limit other countries are disabled and a second tap removes one" {
     scenario("limit")
     expect(element("AF").disabled)

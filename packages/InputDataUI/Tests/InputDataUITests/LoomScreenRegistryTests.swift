@@ -227,7 +227,7 @@ final class LoomScreenRegistryTests: XCTestCase {
         let window = UITestBootstrap.window(420, 300, titled: true, key: true)
         addTeardownBlock { window.close() }
         let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }, opens: { id, _ in id == "test.registry.taken" }))
         let environment = LoomUIEnvironment { var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries; return context }
         return (window, libraries, environment)
     }
@@ -287,6 +287,6 @@ final class LoomScreenRegistryTests: XCTestCase {
                 #endif
             }
         }
-        expect("none") { list.handle("open", [.string("test.registry.missing")]) }
+        for id in ["test.registry.missing", "test.registry.taken"] { expect("none") { list.handle("open", [.string(id)]) } }
     }
 }

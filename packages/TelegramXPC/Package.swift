@@ -152,7 +152,7 @@ let package = Package(
         .testTarget(name: "CodeHighlightFailurePolicyTests", dependencies: ["CodeHighlightXPC"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
-            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
+            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore", .product(name: "TelegramRust", package: "TelegramRust")],
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows], configuration: .debug))]),
         .testTarget(
             name: "CodeHighlightXPCTests",

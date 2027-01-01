@@ -32,8 +32,8 @@ public final class MediaDecodeVideoMedia: PlatformVideoMedia {
                                        })
     }
 
-    public func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
-        SteppedVideoFrameWriter(url: url, size: size, fps: fps) { [encoders] in PortableMovieWriter($0, $1, encoders) }
+    public func makeFrameWriter(url: URL, size: CGSize, fps: Int, bitRate: Int?, keyFrameInterval: Int?) -> PlatformVideoFrameWriter? {
+        SteppedVideoFrameWriter(url: url, size: size, fps: fps, bitRate: bitRate, keyFrameInterval: keyFrameInterval) { [encoders] in PortableMovieWriter($0, $1, encoders) }
     }
 
     public func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? {

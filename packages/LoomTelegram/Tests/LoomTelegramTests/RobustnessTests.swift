@@ -131,9 +131,9 @@ final class RobustnessTests: TelegramLoomTestCase {
         for _ in 0..<20_000 {
             var source = ""
             for _ in 0..<(1 + rng.below(60)) { source += pieces[rng.below(pieces.count)] }
-            if let (v, _) = try? LoomSVG.compile(source, limits: .untrusted) {
+            if let (v, _) = try? LoomSVG.compile(source, limits: .app) {
                 compiled += 1
-                XCTAssertEqual(try LoomVector.decode(v.encoded(), limits: .untrusted), v)
+                XCTAssertEqual(try LoomVector.decode(v.encoded(), limits: .app), v)
             }
         }
         XCTAssertGreaterThan(compiled, 0)

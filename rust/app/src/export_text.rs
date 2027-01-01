@@ -433,6 +433,7 @@ pub fn json_step(handle: u64, mut input: &[u8]) -> LoomBridgeAnswer {
                 }
                 json.finish();
             }
+            9 => json.packed_message(input)?,
             _ => return None,
         }
         let out = json.bytes().to_vec();

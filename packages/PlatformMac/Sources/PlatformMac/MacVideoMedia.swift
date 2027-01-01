@@ -82,13 +82,15 @@ private final class MacVideoFrames {
     }
 }
 
-private func openFrameFile(_ url: URL, width: Int, height: Int, bitRate: Int) -> PlatformVideoFrameFile? {
+private func openFrameFile(_ url: URL, width: Int, height: Int, bitRate: Int, keyFrameInterval: Int?) -> PlatformVideoFrameFile? {
     guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return nil }
+    var compression: [String: Any] = [AVVideoAverageBitRateKey: bitRate]
+    compression[AVVideoMaxKeyFrameIntervalKey] = keyFrameInterval
     let settings: [String: Any] = [
         AVVideoCodecKey: AVVideoCodecType.h264,
         AVVideoWidthKey: width,
         AVVideoHeightKey: height,
-        AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate]
+        AVVideoCompressionPropertiesKey: compression
     ]
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
     input.expectsMediaDataInRealTime = false
@@ -143,8 +145,8 @@ final class MacVideoMedia: PlatformVideoMedia {
                                        next: { frames.next() })
     }
 
-    func makeFrameWriter(url: URL, size: CGSize, fps: Int) -> PlatformVideoFrameWriter? {
-        SteppedVideoFrameWriter(url: url, size: size, fps: fps) { openFrameFile(url, width: $0, height: $1, bitRate: $2) }
+    func makeFrameWriter(url: URL, size: CGSize, fps: Int, bitRate: Int?, keyFrameInterval: Int?) -> PlatformVideoFrameWriter? {
+        SteppedVideoFrameWriter(url: url, size: size, fps: fps, bitRate: bitRate) { openFrameFile(url, width: $0, height: $1, bitRate: $2, keyFrameInterval: keyFrameInterval) }
     }
 
     func image(fromSampleBuffer sampleBuffer: AnyObject) -> PlatformImage? {

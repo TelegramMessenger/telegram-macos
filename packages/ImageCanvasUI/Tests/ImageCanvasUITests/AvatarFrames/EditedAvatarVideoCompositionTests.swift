@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class EditedAvatarVideoCompositionTests: XCTestCase {
     func testRotatedVideoNormalizesOriginAndCropsSquare() throws {

@@ -71,9 +71,8 @@ impl<'a> Batch<'a> {
                 words(text).for_each(|word| add_word(word, word));
             } else {
                 let lowercase = lower(text);
-                let keys = normalized(&lowercase);
-                for (key, word) in words(&keys).zip(words(&lowercase)) {
-                    add_word(key, word);
+                for word in words(&lowercase) {
+                    add_word(&normalized(word), word);
                 }
             }
 

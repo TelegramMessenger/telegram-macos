@@ -9,6 +9,8 @@
       {"id": "bots", "supported": ["allow", "ask", "never"], "rule": "never", "defaultRule": "ask"},
       {"id": "webEmbeds", "supported": ["allow", "never"], "rule": "allow", "defaultRule": "allow"}
     ]}, "privacy": {"voiceCallsEveryone": false, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false}}},
+    "noAnswer": {"state": {"lockdown": {"enabled": true, "rules": []}, "privacy": {"voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true}},
+      "libraries": {"lockdown.setContactsOnly": {"value": null, "delayMs": 45000}}},
     "empty": {"state": {"lockdown": {"enabled": true, "rules": []}, "privacy": {"voiceCallsEveryone": true, "groupInvitationsEveryone": false, "nonContactChatsEverybody": false}}},
     "contacts-pending": {"state": {"lockdown": {"enabled": true, "rules": []}, "privacy": {"voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true}, "shownContactsOnly": true, "busy": true}}
   }

@@ -262,12 +262,10 @@ final class GlassGroupTests: WindowTestCase {
         let comp = try makeView("""
         ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("blending") }.glassGroup(spacing: 5).id("group"); ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("pooled") }.glassGroup() }
         """)
-        comp.renderer.composer = LoomTransformComposer(host: comp, transformers: [], hitters: [])
         comp.renderer.pluginsMoveGlass = true
         comp.forceUpdate()
         XCTAssertNil(try glass(comp, "blending").group)
         XCTAssertNotNil(try glass(comp, "pooled").group)
-        comp.renderer.composer = nil
         comp.renderer.pluginsMoveGlass = false
         comp.forceUpdate()
         try assertOrder(["blending"], in: comp)
@@ -468,7 +466,8 @@ final class GlassGroupTests: WindowTestCase {
         XCTAssertNil(try glass(zView, "member").group)
 
         let dis = try makeView("state interactive = true\nZStack { ZStack { ZStack {}.frame(width: 20, height: 20).glass(radius: 10).offsetX(15).id(\"child\") }.frame(width: 60, height: 40).glass(radius: 16, interactive: interactive).onTap { }.id(\"parent\") }.frame(width: 200, height: 100).glassGroup(spacing: 5).id(\"group\")")
-        let dChild = try glass(dis, "child"), dUnpressed = dis.renderer.snap(try layer(dis, "child").convert(try layer(dis, "child").bounds, to: try layer(dis, "group")))
+        let dChild = try glass(dis, "child"), childLayer = try layer(dis, "child")
+        let dUnpressed = loomSnapPixels(childLayer.convert(childLayer.bounds, to: try layer(dis, "group")), scale: dis.renderer.scale)
         let dpt = try center(dis, "parent")
         dis.mouseDown(with: glassEvent(dis, .leftMouseDown, dpt))
         dis.runtime.set("interactive", .bool(false)); dis.updateNow()

@@ -500,7 +500,7 @@ videoEditorThumbnailTimes uses CMTime to spread samples across a clip and avoid 
 
 AvatarVideoFrameSequence selects input frames and output timestamps for a trimmed video. Tests should be able to exercise that schedule without an AV writer.
 
-**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/FrameSequence/AvatarVideoExport.swift)
+**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoExport.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarFrames/AvatarVideoExport.swift)
 
 **Acceptance criteria**
 
@@ -1478,7 +1478,7 @@ The agent avatar image draws emoji through its own Core Text sizing and fallback
 
 The avatar preview and the composite image path use separate background drawing rules.
 
-**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarPatternLoomImages.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarPatternLoomImages.swift), [`packages/AvatarEditorUI/Sources/AvatarEditorUI/MediaObjectToAvatar.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/MediaObjectToAvatar.swift), [`packages/AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.constructor.loom`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/Loom/avatar.constructor.loom)
+**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarPatternLoomImages.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarPatternLoomImages.swift), [`packages/ImageCanvasUI/Sources/ImageCanvasUI/MediaObjectToAvatar.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/MediaObjectToAvatar.swift), [`packages/ImageCanvasUI/Sources/ImageCanvasUI/Loom/avatar.constructor.loom`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/Loom/avatar.constructor.loom)
 
 **Acceptance criteria**
 
@@ -1746,12 +1746,12 @@ The folder swipe bridge imports AppKit for a native phase enum.
 
 These declarations import Cocoa even though the preview dimensions and action signatures can be expressed through Foundation and their current modules.
 
-**Files** [`packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarEditorAppActions.swift`](../packages/AvatarEditorUI/Sources/AvatarEditorUI/AvatarEditorAppActions.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift), [`packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift`](../packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift)
+**Files** [`packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarEditorAppActions.swift`](../packages/ImageCanvasUI/Sources/ImageCanvasUI/AvatarEditorAppActions.swift), [`packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift`](../packages/ChatInputPanel/Sources/ChatInputPanel/ChatInputUIHooks.swift), [`packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift`](../packages/ChatUI/Sources/ChatUI/ChatUIHooks.swift)
 
 **Acceptance criteria**
 
 - [ ] Remove the three direct Cocoa imports. Use Foundation for portable scalars where needed. Keep action signatures, hook installation and feature behavior unchanged. Add no re-export or native alias.
-- [ ] Typecheck AvatarEditorUI, ChatInputPanel and ChatUI and run their existing action tests. Include the before and after import listing.
+- [ ] Typecheck ImageCanvasUI, ChatInputPanel and ChatUI and run their existing action tests. Include the before and after import listing.
 - [ ] Reduce `appkit-import` across the three named files from 3 to 0 in `python3 -B tools/lint-native-ui --all`. No new imports elsewhere.
 
 <a id="task-101"></a>
@@ -3624,7 +3624,7 @@ Includes the regression cases from [#713](https://github.com/TelegramMessenger/t
 
 **Source files and line counts**
 
-- Under `packages/AvatarEditorUI/Sources/` — `AvatarEditorUI/AvatarConstructorController.swift` (188), `AvatarEditorUI/AvatarImageRendering.swift` (54), `AvatarEditorUI/AvatarPatternLoomImages.swift` (148), `AvatarEditorUI/MediaObjectToAvatar.swift` (502), `AvatarEditorUI/VideoAvatarLoomController.swift` (283), `AvatarEditorUI/AvatarMediaPreparation.swift` (94), `AvatarEditorUI/AvatarVideoImagePreparation.swift` (21), `AvatarEditorUI/Loom/avatar.constructor.loom` (399), `AvatarEditorUI/Loom/avatar.video.loom` (351)
+- Under `packages/ImageCanvasUI/Sources/` — `ImageCanvasUI/AvatarConstructorController.swift` (188), `ImageCanvasUI/AvatarImageRendering.swift` (54), `ImageCanvasUI/AvatarPatternLoomImages.swift` (148), `ImageCanvasUI/MediaObjectToAvatar.swift` (502), `ImageCanvasUI/VideoAvatarLoomController.swift` (283), `ImageCanvasUI/AvatarMediaPreparation.swift` (94), `ImageCanvasUI/AvatarVideoImagePreparation.swift` (21), `ImageCanvasUI/Loom/avatar.constructor.loom` (399), `ImageCanvasUI/Loom/avatar.video.loom` (351)
 
 **Independently mergeable PRs**
 
@@ -3637,7 +3637,7 @@ Includes the regression cases from [#713](https://github.com/TelegramMessenger/t
 - [ ] Compare a still, sticker and video cover after drag, zoom, replacement and reset. Check that cancellation publishes nothing, replacement ignores late images and confirming once produces one correctly cropped result.
 - [ ] Compare the current solid and multicolor options, reversed stops and a zoomed foreground at two sizes. Check gradient direction in the exported still. Reduce `cg-drawing` in `AvatarPatternLoomImages.swift` from 1 to 0 in `python3 -B tools/lint-native-ui --all`. Add no drawing hits elsewhere.
 - [ ] For the listed Swift paths, reduce `tools/lint-native-ui.baseline.json` hits from **6 to ≤2** and live `python3 -B tools/lint-native-ui` hits from **6 to ≤2**. Remove real dependencies and lower their ceilings. Add no allowlist entries.
-- [ ] Reduce the listed Swift total below **1,290** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. Census values were `packages/AvatarEditorUI:sources` 1,817. Report before and after counts.
+- [ ] Reduce the listed Swift total below **1,290** and lower each source unit in `python3 -B tools/lint-swift-size --json` from its PR base. Census values were `packages/ImageCanvasUI:sources` 1,817. Report before and after counts.
 - [ ] Keep `python3 -B tools/lint-libraries` at **0 matching libraries and 0 banned uses in scope**. The Swift inventory has 5 literal or shaped record construction sites. Replace the presentation records for this feature with typed facts. The only repository match is in TelegramShare, outside this task.
 
 <a id="task-204"></a>
@@ -4025,7 +4025,7 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | TelegramCallsCore | 1,388 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 3 | 3 | 3 |
 | CallsUI | 1,253 | 10 | 0 | 0 | 8 | 1 | 1 | 4 | 2 | 2 | 2 |
 | HTMLBubbles | 1,236 | 7 | 0 | 0 | 2 | 0 | 0 | 3 | 8 | 8 | 8 |
-| AvatarEditorUI | 1,142 | 5 | 0 | 0 | 5 | 2 | 1 | 2 | 5 | 8 | 8 |
+| ImageCanvasUI (avatar) | 1,142 | 5 | 0 | 0 | 5 | 2 | 1 | 2 | 5 | 8 | 8 |
 | AuthUI | 1,107 | 8 | 0 | 0 | 3 | 2 | 0 | 1 | 3 | 3 | 3 |
 | PrivateCallScreen | 1,002 | 5 | 0 | 0 | 6 | 0 | 0 | 0 | 3 | 3 | 4 |
 | TelegramMedia | 920 | 4 | 0 | 0 | 0 | 3 | 0 | 0 | 8 | 12 | 22 |

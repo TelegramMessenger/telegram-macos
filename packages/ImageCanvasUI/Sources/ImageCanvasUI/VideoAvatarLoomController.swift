@@ -43,7 +43,7 @@ struct VideoAvatarApproval {
 }
 
 private final class VideoAvatarSession: LoomScreenLibrary {
-    let images = VideoAvatarLoomImages()
+    private var images = VideoAvatarImages<LoomPixelImage>()
     weak var screen: LoomScreenController?
     private let video: EditedAvatarVideo
     private let confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?
@@ -72,7 +72,10 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         screen.layers = { [video] element in
             element.style.image == "videoAvatar:player" ? video.playerLayer() : nil
         }
-        screen.images = images
+        screen.images = LoomChainedImageSource(.matching(VideoAvatarImages<LoomPixelImage>.handles)) { [weak self] name, _, _, _, update in
+            if let found = self?.images.image(named: name) { update(found.image, found.animated) }
+            return nil
+        }
     }
 
     func attach(_ screen: LoomScreenController) { self.screen = screen }
@@ -116,7 +119,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         let request = requests.beginThumbnails(for: crop)
         thumbnailDisposable.set((frames |> delay(0.2, queue: .concurrentDefaultQueue()) |> deliverOnMainQueue).start(next: { [weak self] frames, _ in
             guard let self, self.requests.isLatest(request, .thumbnails) else { return }
-            self.images.store.thumbnails = frames
+            self.images.thumbnails = frames
             self.screen?.set("filmstrip", .record(["revision": .int(self.requests.nextRevision()), "count": .int(frames.count)]))
         }))
     }
@@ -125,8 +128,8 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         let request = requests.begin(.preview)
         previewDisposable.set(nil)
         guard let frame else {
-            images.store.cover = nil
-            images.store.coverSmall = nil
+            images.cover = nil
+            images.coverSmall = nil
             return
         }
         guard let covers = video.preview(at: frame, in: trim, crop: crop, small: small) else {
@@ -137,8 +140,8 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         previewDisposable.set((firstCover |> deliverOnMainQueue).start(next: { [weak self] high, low in
             guard let self, self.requests.isLatest(request, .preview) else { return }
             if let high, let low {
-                self.images.store.cover = high
-                self.images.store.coverSmall = low
+                self.images.cover = high
+                self.images.coverSmall = low
             }
             VideoAvatarPreviewReply.received(images: high != nil && low != nil, animated: animated).forEach(reply)
         }))
@@ -162,16 +165,5 @@ private final class VideoAvatarSession: LoomScreenLibrary {
 
     func complete(_ value: Value) {
         approval.complete(value.asInt)
-    }
-}
-
-private final class VideoAvatarLoomImages: LoomImageSource {
-    var store = VideoAvatarImages<LoomPixelImage>()
-
-    func handles(_ name: String) -> Bool { VideoAvatarImages<LoomPixelImage>.handles(name) }
-
-    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        if let found = store.image(named: name) { update(found.image, found.animated) }
-        return nil
     }
 }

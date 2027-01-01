@@ -1,8 +1,11 @@
 import AVFoundation
+import FeatureNavigation
+import LoomApp
+import SwiftSignalKit
 import PlatformServices
 import LoomAppKit
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarVideoExportTests: XCTestCase {
     func testFractionalMillisecondTrimAgreesWithCoreMedia() throws {
@@ -68,35 +71,60 @@ final class AvatarVideoExportTests: XCTestCase {
             try? FileManager.default.removeItem(at: url)
             try? FileManager.default.removeItem(at: destination)
         }
-        let platform = Platform.current
-        let session = try XCTUnwrap(platform.makeVideoEditSession(url: url))
-        let composition = try XCTUnwrap(session.composition(size: session.naturalSize, transform: session.transform))
-        let request = try XCTUnwrap(PlatformVideoFileExportRequest(asset: session.nativeAsset, composition: composition, output: destination, start: 0, end: session.duration, maximumBytes: 2 * 1024 * 1024))
-        let exporter = try XCTUnwrap(platform.makeVideoFileExport(request))
+        var spec = EditVideoRenderSpec(url: url, trimStart: 0, trimEnd: 0.2, isMuted: true)
+        spec.maximumBytes = avatarVideoMaximumBytes
         let completed = expectation(description: "trimmed MP4")
-        exporter.start { success in
+        let export = EditVideoExport.export(spec, to: destination).start(next: { success in
             XCTAssertTrue(success)
             completed.fulfill()
-        }
+        })
         wait(for: [completed], timeout: 20)
+        export.dispose()
         let output = AVURLAsset(url: destination)
         XCTAssertFalse(output.tracks(withMediaType: .video).isEmpty)
         XCTAssertTrue(output.tracks(withMediaType: .audio).isEmpty)
         XCTAssertEqual(output.duration.seconds, 0.2, accuracy: 0.034)
     }
 
-    func testCancelledWriterDoesNotRequestFrames() throws {
-        let export = try AvatarVideoExport(codec: AVVideoCodecType.h264.rawValue)
-        let completed = expectation(description: "cancelled")
-        completed.assertForOverFulfill = true
-        export.start(queue: DispatchQueue(label: "avatar-cancel-test"), isCancelled: { true }, next: {
+    func testTheAvatarFilmIsSilentAndCutToItsMilliseconds() throws {
+        let fixture = URL(fileURLWithPath: #filePath).appendingPathComponent("../../../../../tools/tests/video-playback/fixtures/h264.mp4").standardizedFileURL
+        XCTAssertFalse(AVURLAsset(url: fixture).tracks(withMediaType: .audio).isEmpty)
+        let video = try XCTUnwrap(EditedAvatarVideo(path: fixture.path))
+        let size = video.renderSize, side = min(size.width, size.height)
+        let crop = try XCTUnwrap(VideoAvatarCrop(record(["x": 0, "y": 0, "side": side]), size: record(["width": size.width, "height": size.height])))
+        let states = try XCTUnwrap(video.export(crop: crop, trim: VideoAvatarTrim(start: 0.1, end: 0.9), frame: nil))
+        let completed = expectation(description: "avatar MP4")
+        var written: String?
+        let export = states.start(next: { state in
+            if case let .complete(_, path, _) = state { written = path }
+        }, completed: { completed.fulfill() })
+        wait(for: [completed], timeout: 60)
+        export.dispose()
+        let url = URL(fileURLWithPath: try XCTUnwrap(written))
+        defer { try? FileManager.default.removeItem(at: url) }
+        let output = AVURLAsset(url: url)
+        XCTAssertTrue(output.tracks(withMediaType: .audio).isEmpty)
+        XCTAssertEqual(output.duration.seconds, 2.4, accuracy: 0.034)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(url.resourceValues(forKeys: [.fileSizeKey]).fileSize), Int(avatarVideoMaximumBytes))
+    }
+
+    func testAnEditedAvatarFilmIsCappedAndNeverEnlarged() {
+        var spec = EditVideoRenderSpec(url: URL(fileURLWithPath: "/film.mp4"), trimStart: 0, trimEnd: 1, isMuted: true, quality: .medium)
+        spec.maximumSide = editedAvatarMaximumSide
+        for (side, written) in [(1080, 480), (640, 480), (480, 480), (320, 320), (200, 192)] as [(CGFloat, CGFloat)] {
+            spec.crop = CGRect(x: 0, y: 0, width: side / 1920, height: side / 1080)
+            XCTAssertEqual(EditVideoRenderer.outputSize(display: CGSize(width: 1920, height: 1080), spec: spec), CGSize(width: written, height: written), "\(side)")
+        }
+    }
+
+    private func record(_ fields: [String: CGFloat]) -> Value { .record(fields.mapValues { .double(Double($0)) }) }
+
+    func testCancelledWriterDoesNotRequestFrames() {
+        let url = editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: 6, isCancelled: { true }, prepare: { range -> [Int] in
             XCTFail("Cancelled writer requested a frame")
-            return .failed
-        }, completed: { path in
-            XCTAssertNil(path)
-            completed.fulfill()
-        })
-        wait(for: [completed], timeout: 5)
+            return Array(range)
+        }, render: { _ in nil })
+        XCTAssertNil(url)
     }
 
     func testWriterCompletesOnceWithSequenceDuration() throws {
@@ -150,21 +178,11 @@ final class AvatarVideoExportTests: XCTestCase {
 
     private func writeVideo() throws -> URL {
         var sequence = try XCTUnwrap(AvatarVideoFrameSequence(startFrame: 3, endFrame: 15, fps: 60))
-        let export = try AvatarVideoExport(codec: AVVideoCodecType.h264.rawValue)
-        let completed = expectation(description: "completed")
-        completed.assertForOverFulfill = true
-        var path: String?
-        export.start(queue: DispatchQueue(label: "avatar-export-test"), isCancelled: { false }, next: {
-            guard let sample = sequence.next() else { return .finished(sequence.duration) }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 640, 640, kCVPixelFormatType_32BGRA, nil, &buffer)
-            return buffer.flatMap { PlatformImage(videoFrame: $0) }.map { .frame($0, sample.time) } ?? .failed
-        }, completed: {
-            path = $0
-            completed.fulfill()
-        })
-        wait(for: [completed], timeout: 20)
-        export.cancel()
-        return URL(fileURLWithPath: try XCTUnwrap(path))
+        var drawing = LoomPictureDrawing(size: CGSize(width: 640, height: 640), space: canvasSRGB, isOpaque: true)
+        drawing.fill(drawing.bounds, .black)
+        let picture = try XCTUnwrap(drawing.image())
+        return try XCTUnwrap(editImageCanvasWriteVideo(size: CGSize(width: 640, height: 640), frameCount: 6, fps: 30, isCancelled: { false }, prepare: { range in
+            range.compactMap { _ in sequence.next() }
+        }, render: { _ in picture }))
     }
 }

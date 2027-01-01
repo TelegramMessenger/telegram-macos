@@ -178,6 +178,25 @@ fn checks_pixel_limit_palette_bounds_and_tie_order() {
 }
 
 #[test]
+fn reads_rgb555_icons_with_packed_and_padded_masks() {
+    let mut bitmap = dib32(16, 16, &[0, 0x7c].repeat(256), &[0; 46]);
+    bitmap[14..16].copy_from_slice(&16u16.to_le_bytes());
+    bitmap[20..24].copy_from_slice(&512u32.to_le_bytes());
+    let icon = pack_ico(&[(16, 16, 16, &bitmap)]);
+    assert_eq!(frame_count(&icon), Some(1));
+    assert_eq!(decode(&icon, None, 256, None, stored).unwrap().rgba, [255, 0, 0, 255].repeat(256));
+
+    let pixels = [0x1f, 0, 0xe0, 3, 0, 0xfc, 0, 0, 0, 0x7c, 0xe0, 3, 0x1f, 0, 0, 0];
+    let mut bitmap = dib32(3, 2, &pixels, &[0x40, 0, 0, 0, 0x80, 0, 0, 0]);
+    bitmap[14..16].copy_from_slice(&16u16.to_le_bytes());
+    let icon = pack_ico(&[(3, 2, 16, &bitmap)]);
+    let picture = decode(&icon, None, 6, Some(0), stored).unwrap();
+    let clear = [0; 4];
+    let blue = [0, 0, 255, 255];
+    assert_eq!(picture.rgba, [clear, [0, 255, 0, 255], blue, blue, clear, [255, 0, 0, 255]].concat());
+}
+
+#[test]
 fn reads_mask_rows_packed_to_bytes() {
     for side in [16usize, 20, 24, 40, 48] {
         let mut expected = [30, 20, 10, 255].repeat(side * side);

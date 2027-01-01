@@ -1,7 +1,7 @@
 import CoreVideo
 import LoomAppKit
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarBackgroundTests: XCTestCase {
     private func assertPixels(_ image: CGImage, _ expected: [(x: Int, y: Int, color: Int)], line: UInt = #line) throws {

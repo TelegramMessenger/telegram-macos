@@ -117,6 +117,40 @@ final class PaletteJSONFormatTests: XCTestCase {
         }
     }
 
+    func testADamagedAnswerIsRefused() throws {
+        var answer: [UInt8] = [0], numbers: [(place: Int, size: Int)] = []
+        func add(_ number: UInt8, of size: Int = 1, _ rest: [UInt8] = []) {
+            numbers.append((answer.count, size))
+            answer += [number, 0, 0, 0] + rest
+        }
+        let color = [UInt8](repeating: 0, count: 32)
+        add(4, Array("Name".utf8) + [1, 1, 3])
+        add(3, Array("url".utf8))
+        add(1, Array("c".utf8))
+        add(1, of: 33, color + [1])
+        add(2, of: 32, color + color)
+        add(1, of: 36)
+        add(4, Array("text".utf8) + color)
+        add(1, of: 32, color)
+        let whole = try PaletteFile(answer: answer)
+        XCTAssertEqual([whole.name, whole.copyright] + whole.entries.map(\.name), ["Name", "c", "text"])
+        XCTAssertEqual([whole.accentList.count, whole.accentList[0].messages?.count, whole.outgoing.count], [1, 2, 1])
+        for length in answer.indices { XCTAssertThrowsError(try PaletteFile(answer: Array(answer.prefix(length))), "\(length)") }
+        for (place, size) in numbers {
+            let rest = answer.dropFirst(place + 4)
+            for number in [UInt32(rest.count / size + 1), .max] {
+                let damaged = answer.prefix(place) + (0 ..< 4).map { UInt8(truncatingIfNeeded: number >> ($0 * 8)) } + rest
+                XCTAssertThrowsError(try PaletteFile(answer: Array(damaged)), "\(number) at \(place)")
+            }
+        }
+    }
+
+    func testAFileThatEndsEarlyIsRefused() throws {
+        let text = ##"{"name": "Short", "accentList": ["#112233", {"accent": "#445566", "messages": ["#778899"]}], "colors": {"text": "#123456"}}"##
+        XCTAssertEqual(try file(text).accentList.count, 2)
+        for length in 0 ..< text.count { XCTAssertThrowsError(try file(String(text.prefix(length))), "\(length)") }
+    }
+
     func testStringsUnderstandJSONEscapes() throws {
         let skin = try file(##"{"name": "Caf\u00e9 \"Noir\" \\ \/ \ud83c\udf19", "copyright": "line\nnext\ttab"}"##)
         XCTAssertEqual(skin.name, "Café \"Noir\" \\ / 🌙")

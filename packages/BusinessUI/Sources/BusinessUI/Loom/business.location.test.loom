@@ -38,6 +38,22 @@ test "a live location update keeps a typed address even when the field was clear
     expect(address == "" && changed)
 }
 
+test "a matching address from another device ends the draft and lets later updates through" {
+    set(loc: ["enabled": true, "address": "Oxford", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    set(address: "London")
+    handle("input", args: ["address", "London"])
+    expect(changed)
+    set(loc: ["enabled": true, "address": "London", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    expect(!changed)
+    handle("done")
+    expectCall("business.setLocation", count: 0)
+    set(loc: ["enabled": true, "address": "Cambridge", "lat": nil, "lon": nil])
+    handle("change", args: ["loc"])
+    expect(address == "Cambridge" && !changed)
+}
+
 test "a reverted pin no longer hides a new business location" {
     set(loc: ["enabled": true, "address": "Cupertino", "lat": 37.33, "lon": -122.03])
     handle("change", args: ["loc"])

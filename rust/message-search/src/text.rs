@@ -1,4 +1,4 @@
-use crate::letters::{Needle, lowered};
+use crate::letters::{Needle, lowered, words};
 use std::borrow::Cow;
 use telegram_characters::{canonical, cluster_end, combining_class};
 
@@ -88,6 +88,7 @@ pub(crate) fn long_enough(word: &str, stand_alone: bool) -> bool {
 pub(crate) struct Body<'a> {
     pub text: Cow<'a, str>,
     pub stand_alone: bool,
+    original: Option<String>,
 }
 
 pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
@@ -105,12 +106,22 @@ impl<'a> Body<'a> {
     pub fn new(text: &'a str, buffer: &'a mut String, has_sigma: bool) -> Self {
         let key = if has_sigma { lowered::<true>(text, buffer) } else { lowered::<false>(text, buffer) };
         match key {
-            Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone },
+            Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone, original: None },
             None => {
-                let text = lower(text);
-                Self { text: ranking_key(&text).into_owned().into(), stand_alone: false }
+                let original = lower(text);
+                let (text, original) = match ranking_key(&original) {
+                    Cow::Borrowed(_) => (original, None),
+                    Cow::Owned(key) => (key, Some(original)),
+                };
+                Self { text: text.into(), stand_alone: false, original }
             }
         }
+    }
+
+    pub fn word_keys(&self) -> impl Iterator<Item = Cow<'_, str>> {
+        words(self.original.as_deref().unwrap_or(&self.text)).map(|word| {
+            if self.original.is_some() { ranking_key(word) } else { Cow::Borrowed(word) }
+        })
     }
 
     pub fn position(&self, needle: &Needle) -> Option<usize> {

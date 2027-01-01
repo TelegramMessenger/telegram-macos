@@ -70,7 +70,6 @@
     "AudioDecodeServer": ["LoomAudioPayload", "LoomPayloadTransport"],
     "AudioDecodeXPC": ["LoomAudioPayload", "LoomPayloadTransport"],
     "AuthUI": ["InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
-    "AvatarEditorUI": ["InputDataUI", "LoomCore", "LoomTelegram", "LoomUI", "LottiePlayer", "SharedCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"],
     "BusinessUI": ["AppAnalytics", "ChatModeTypes", "InputDataUI", "InputView", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"],
     "CallVideoLayer": ["InputDataUI", "LoomCore", "LoomUI", "MetalEngine", "SharedCore", "TgVoipWebrtc", "YuvConversion"],
     "CallsUI": ["AppAnalytics", "CallVideoLayer", "InputDataUI", "LoomAppKit", "LoomCore", "LoomUI", "LottiePlayer", "MediaPlayerCore", "OnDeviceSpeech", "PrivateCallScreen", "SharedCore", "TelegramCallsCore", "TelegramContext", "TelegramMediaImages", "TelegramTheme", "TelegramUtils", "TgVoipWebrtc"],

@@ -24,10 +24,13 @@ public struct PaletteFile {
 
     public init(json data: Data) throws {
         let input = [UInt8](data)
-        guard let raw = telegram_palette_file_read(0, input, input.count).bytes, !raw.isEmpty else {
-            throw Error.invalid("json")
-        }
-        var reader = PaletteReader(bytes: raw, offset: 1)
+        try self.init(answer: telegram_palette_file_read(0, input, input.count).bytes ?? [])
+    }
+
+    init(answer raw: [UInt8]) throws {
+        guard !raw.isEmpty else { throw Error.invalid("json") }
+        var reader = TelegramRustReader(raw)
+        reader.offset = 1
         if raw[0] == 1 {
             throw Error.invalid(reader.string() ?? "json")
         }
@@ -53,7 +56,7 @@ public struct PaletteFile {
             throw Error.invalid("wallpaper")
         }
         guard let copyright = reader.string(),
-              let accentCount = reader.u32().map(Int.init) else {
+              let accentCount = reader.items(of: 33) else {
             throw Error.invalid("json")
         }
         var accents: [PaletteAccentColor] = []
@@ -62,7 +65,7 @@ public struct PaletteFile {
             guard let accent = reader.color(), let hasMessages = reader.u8() else { throw Error.invalid("accentList") }
             var messages: [PlatformColor]?
             if hasMessages != 0 {
-                guard let count = reader.u32().map(Int.init) else { throw Error.invalid("accentList") }
+                guard let count = reader.items(of: 32) else { throw Error.invalid("accentList") }
                 var list: [PlatformColor] = []
                 list.reserveCapacity(count)
                 for _ in 0 ..< count {
@@ -73,14 +76,14 @@ public struct PaletteFile {
             }
             accents.append(PaletteAccentColor(accent, messages))
         }
-        guard let entryCount = reader.u32().map(Int.init) else { throw Error.invalid("json") }
+        guard let entryCount = reader.items(of: 36) else { throw Error.invalid("json") }
         var entries: [(name: String, color: PlatformColor)] = []
         entries.reserveCapacity(entryCount)
         for _ in 0 ..< entryCount {
             guard let key = reader.string(), let value = reader.color() else { throw Error.invalid("json") }
             entries.append((key, value))
         }
-        guard let outgoingCount = reader.u32().map(Int.init) else { throw Error.invalid("json") }
+        guard let outgoingCount = reader.items(of: 32) else { throw Error.invalid("json") }
         var outgoing: [PlatformColor] = []
         outgoing.reserveCapacity(outgoingCount)
         for _ in 0 ..< outgoingCount {
@@ -111,14 +114,14 @@ public struct PaletteFile {
     public static func patched(_ base: ColorPalette, hexColors: [String: String], accentList: [PaletteAccentColor]? = nil) -> ColorPalette {
         guard !hexColors.isEmpty else { return base }
         var input: [UInt8] = []
-        PaletteReader.pushU32(&input, UInt32(hexColors.count))
+        input.append(littleEndian: UInt32(hexColors.count))
         for (key, value) in hexColors {
-            PaletteReader.pushStr(&input, key)
-            PaletteReader.pushStr(&input, value)
+            input.append(counted: key.utf8)
+            input.append(counted: value.utf8)
         }
         guard let raw = telegram_palette_file_patched(0, input, input.count).bytes else { return base }
-        var reader = PaletteReader(bytes: raw)
-        guard let count = reader.u32().map(Int.init), count > 0 else { return base }
+        var reader = TelegramRustReader(raw)
+        guard let count = reader.items(of: 36), count > 0 else { return base }
         var parsed: [String: PlatformColor] = [:]
         parsed.reserveCapacity(count)
         for _ in 0 ..< count {
@@ -135,7 +138,7 @@ public struct PaletteFile {
         let input = Array(text.utf8)
         var out = [UInt8](repeating: 0, count: 32)
         guard telegram_palette_file_color(0, input, input.count, &out, 32) == TELEGRAM_RUST_DONE else { return nil }
-        var reader = PaletteReader(bytes: out)
+        var reader = TelegramRustReader(out)
         return reader.color()
     }
 
@@ -183,51 +186,7 @@ public struct PaletteFile {
     }()
 }
 
-private struct PaletteReader {
-    let bytes: [UInt8]
-    var offset: Int = 0
-
-    static func pushU32(_ out: inout [UInt8], _ value: UInt32) {
-        out.append(UInt8(truncatingIfNeeded: value))
-        out.append(UInt8(truncatingIfNeeded: value >> 8))
-        out.append(UInt8(truncatingIfNeeded: value >> 16))
-        out.append(UInt8(truncatingIfNeeded: value >> 24))
-    }
-
-    static func pushStr(_ out: inout [UInt8], _ text: String) {
-        let utf8 = Array(text.utf8)
-        pushU32(&out, UInt32(utf8.count))
-        out.append(contentsOf: utf8)
-    }
-
-    mutating func u8() -> UInt8? {
-        guard offset < bytes.count else { return nil }
-        defer { offset += 1 }
-        return bytes[offset]
-    }
-
-    mutating func u32() -> UInt32? {
-        guard offset + 4 <= bytes.count else { return nil }
-        let v = UInt32(bytes[offset])
-            | (UInt32(bytes[offset + 1]) << 8)
-            | (UInt32(bytes[offset + 2]) << 16)
-            | (UInt32(bytes[offset + 3]) << 24)
-        offset += 4
-        return v
-    }
-
-    mutating func f64() -> Double? {
-        guard let lo = u32(), let hi = u32() else { return nil }
-        return Double(bitPattern: UInt64(lo) | (UInt64(hi) << 32))
-    }
-
-    mutating func string() -> String? {
-        guard let count = u32().map(Int.init), offset + count <= bytes.count else { return nil }
-        let start = offset
-        offset += count
-        return String(decoding: bytes[start ..< offset], as: UTF8.self)
-    }
-
+private extension TelegramRustReader {
     mutating func color() -> PlatformColor? {
         guard let r = f64(), let g = f64(), let b = f64(), let a = f64() else { return nil }
         return PlatformColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a))

@@ -136,7 +136,7 @@ fn answer(kind: u8, target: Size, bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn recorded_answers_of_swift() {
+fn recorded_answers_of_swift_except_case_164_where_the_old_netpbm_reader_was_wrong() {
     let mut rest = RECORDED;
     let mut different = Vec::new();
     let mut count = 0;
@@ -151,7 +151,15 @@ fn recorded_answers_of_swift() {
             bytes.extend(part.repeat(repeats));
             rest = tail;
         }
-        if hash(&answer(kind, Size { width, height }, &bytes)) != wanted {
+        if count == 164 {
+            assert_eq!((kind, width, height), (b'N', 1, 1));
+            assert_eq!(bytes, b"P6 1 1 255#\n000");
+            assert_eq!(wanted, hash(&[1]));
+            let picture = NetpbmPicture::new(&bytes).unwrap();
+            assert_eq!((picture.width, picture.height), (width, height));
+            let pixels = picture.premultiplied_bgra(Size { width, height }, &|| false, &previous_swift_resize).unwrap();
+            assert_eq!(pixels, [48, 48, 48, 255]);
+        } else if hash(&answer(kind, Size { width, height }, &bytes)) != wanted {
             different.push(count);
         }
         count += 1;
@@ -293,6 +301,26 @@ fn packed_radiance_bands_keep_row_order_and_reject_bad_packets() {
     bytes.truncate(last);
     bytes.extend([0, 0, 0, 130].repeat(size.width));
     assert_eq!(draw(&bytes).unwrap(), output);
+}
+
+#[test]
+fn binary_netpbm_comments_end_at_the_raster_separator() {
+    let size = Size { width: 1, height: 1 };
+    for (bytes, expected) in [
+        (&b"P4\n1 1#mask\n\x80"[..], [0, 0, 0, 255]),
+        (&b"P5\n1 1\n255#gray\r#"[..], [35, 35, 35, 255]),
+        (&b"P6\n1 1\n255#pixel\n\n #"[..], [35, 32, 10, 255]),
+        (&b"P5\n1 1\n255\n#"[..], [35, 35, 35, 255]),
+    ] {
+        let picture = NetpbmPicture::new(bytes).unwrap();
+        let pixels = picture.premultiplied_bgra(size, &|| false, &previous_swift_resize).unwrap();
+        assert_eq!(pixels, expected);
+    }
+    let mut overlong = b"P6 1 1 255#".to_vec();
+    overlong.resize(65536, b'a');
+    overlong.extend_from_slice(b"\n000");
+    assert!(NetpbmPicture::new(&overlong).is_none());
+    assert!(NetpbmPicture::new(b"P6 1 1 255#\n00").is_none());
 }
 
 #[test]

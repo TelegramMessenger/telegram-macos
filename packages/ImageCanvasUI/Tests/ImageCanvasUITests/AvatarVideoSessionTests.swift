@@ -2,7 +2,7 @@ import Foundation
 import PlatformServices
 import SwiftSignalKit
 import XCTest
-@testable import AvatarEditorUI
+@testable import ImageCanvasUI
 
 final class AvatarVideoSessionTests: XCTestCase {
     private let platform = Platform.current

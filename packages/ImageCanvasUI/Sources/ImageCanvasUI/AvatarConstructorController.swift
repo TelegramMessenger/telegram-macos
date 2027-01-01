@@ -22,7 +22,7 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     private let video: (Signal<VideoAvatarState, NoError>) -> Void
     private var pickers: [String: LoomScreenHost] = [:]
     private var pickerChanged: [String: (Value) -> Void] = [:]
-    let images: AvatarPatternLoomImages
+    private var patterns: [String: Wallpaper] = [:]
     private var previewFrames: [String: EmojiFrameRegistration] = [:]
     private var premiumSticker: EmojiFrameRegistration?
     private var premiumEffect: FrameSourceRegistration?
@@ -31,7 +31,6 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
 
     init(context: any AccountContextProtocol, photo: @escaping (Signal<LoomPixelImage, NoError>) -> Void, video: @escaping (Signal<VideoAvatarState, NoError>) -> Void) {
         (self.context, self.photo, self.video) = (context, photo, video)
-        self.images = AvatarPatternLoomImages(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
     deinit {
@@ -55,7 +54,11 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
             }
             call.reply(.null)
         }
-        (screen.media, screen.images) = (media, images)
+        screen.media = media
+        screen.images = LoomChainedImageSource(.prefix(avatarPatternPrefix), fallback: (context as? LoomUIContextProviding)?.loomImages) { [weak self] name, size, scale, _, update in
+            guard let self else { return nil }
+            return loadAvatarPattern(name, patterns: self.patterns, account: self.context.account, size: size, scale: scale, update: update)
+        }
         screen.state["stillEmoji"] = .bool(context.isLite(.emoji))
         screen.state["stillStickers"] = .bool(context.isLite(.stickers))
         screen.state["stillInterface"] = .bool(context.isLite(.animations))
@@ -64,10 +67,10 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
         let wallpapers = screen.hostObject("avatar.wallpapers") { ValuePromise<[TelegramWallpaper]>(ignoreRepeated: true) }
-        wallpapersDisposable.set((wallpapers.get() |> deliverOnMainQueue).start(next: { [images] wallpapers in
+        wallpapersDisposable.set((wallpapers.get() |> deliverOnMainQueue).start(next: { [weak self] wallpapers in
             for raw in wallpapers {
                 guard case let .file(file) = raw, file.isPattern, !file.settings.colors.isEmpty else { continue }
-                images.patterns["p\(file.file.fileId.id)-\(file.slug)"] = Wallpaper(raw)
+                self?.patterns["p\(file.file.fileId.id)-\(file.slug)"] = Wallpaper(raw)
             }
         }))
     }
@@ -133,7 +136,7 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     func set(_ still: LoomRecord) {
         let number = { (key: String) in CGFloat(still[key]?.asDouble ?? 0) }
         let background: MediaObjectToAvatar.Background
-        if let wallpaper = images.patterns[still["pattern"]?.text ?? ""] {
+        if let wallpaper = patterns[still["pattern"]?.text ?? ""] {
             background = .pattern(wallpaper, avatarPatternPalette(dark: still["dark"]?.isTruthy == true))
         } else {
             background = .colors(still["colors"]?.asList?.compactMap(\.asInt) ?? [])
