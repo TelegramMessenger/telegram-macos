@@ -31,6 +31,7 @@ mod plain_pictures;
 mod qr;
 mod code_highlight;
 mod helper_rules;
+mod preview_ranges;
 mod sound;
 mod portable_sound_queue;
 mod voice_pcm;

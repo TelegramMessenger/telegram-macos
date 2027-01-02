@@ -1,4 +1,4 @@
-use crate::{model_rules as model, models, widget_priority, widget_recovery};
+use crate::{model_rules as model, models, preview_ranges as preview, widget_priority, widget_recovery};
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
@@ -40,6 +40,8 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [59, event @ ..] => bytes(|| widget_recovery::step(id, event)),
         [60] => keep(|_| 0, || Some(Mutex::new(widget_priority::Priority::default()))),
         [61, event @ ..] => bytes(|| widget_priority::step(id, event)),
+        [73, edits @ ..] => bytes(|| preview::edit(edits)),
+        [74, cuts @ ..] => bytes(|| preview::delete(cuts)),
         _ => bytes(|| None),
     }
 }
