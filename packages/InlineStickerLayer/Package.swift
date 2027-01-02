@@ -69,8 +69,7 @@ let package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/InlineStickerLayerTests",
-            exclude: portableOnly ? ["PeerInfoSpawnEmojiPatternMacTests.swift"] : []),
+            path: "Tests/InlineStickerLayerTests"),
     ]
 )
 

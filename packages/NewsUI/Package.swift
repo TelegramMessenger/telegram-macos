@@ -35,7 +35,6 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramTheme", "../TelegramTheme"),
     ("LocalAnimations", "../LocalAnimations"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("ChatCore", "../ChatCore"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatMessageContent", "../ChatMessageContent"),

@@ -4,7 +4,6 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import InlineStickerLayer
 import LocalAnimations
 import LoomApp
 import LoomTelegramAPI
@@ -135,7 +134,7 @@ public final class LeftSidebar {
         images.inlineEmoji = { [weak context] id, size, tint in
             guard let context else { return nil }
             let still = id.hasSuffix(":still")
-            return LoomAnimatedEmoji.make(still ? String(id.dropLast(":still".count)) : id, size: size, tint: tint, context: context, animated: !still)
+            return Int64(still ? String(id.dropLast(":still".count)) : id).flatMap { LoomFrameEmoji($0, size: size, ink: PlatformColor(tint), context: context, still: still) }
         }
         return images
     }

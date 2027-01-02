@@ -8,7 +8,6 @@ import CurrencyFormat
 import HostedRows
 import ImageDecodeXPC
 import InAppSettings
-import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomApp; import LoomCore
@@ -259,7 +258,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
     private var geometry: LoomRecord = [:], plan: LoomRecord = [:]
     private var block: CGRect { frame(geometry["block"]) }
     private lazy var structureRuntime = try? PeerInfoStructure.makeRuntime()
-    private var topicIcon: (sticker: InlineStickerItemLayer, source: String)?, topicIconSerial = 0
+    private var topicIcon: (artwork: LoomHostedArtwork, fileId: Int64?, source: String)?, topicIconSerial = 0
 
     init(page: PeerInfoLoomPage) {
         self.page = page
@@ -310,7 +309,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
     }
 
     func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
-        if let topicIcon, element.image == topicIcon.source { return LoomAnimatedEmoji(topicIcon.sticker, respectsLiteMode: false) }
+        if let topicIcon, element.image == topicIcon.source { return topicIcon.artwork }
         if element.image == Self.patternSource, emojiSpawn != nil { return patternSlot }
         return nil
     }
@@ -330,7 +329,11 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
             let expanded = args.first?.isTruthy == true, settle = args.dropFirst().first?.asDouble ?? 0
             DispatchQueue.main.async { [weak self] in self?.setAvatarExpanded(expanded, settle: settle) }
         case "headerAvatarTopic":
-            if let file = topicIcon?.sticker.file, let ref = file.emojiReference ?? file.stickerReference { item.context.showStickerPacks([.emoji(ref)]) }
+            if let id = topicIcon?.fileId {
+                _ = (EmojiFrames.file(id: id, context: item.context) |> take(1) |> deliverOnMainQueue).start(next: { [weak item] file in
+                    if let ref = file?.emojiReference ?? file?.stickerReference { item?.context.showStickerPacks([.emoji(ref)]) }
+                })
+            }
         case "headerPill":
             if args.first?.asString == "peerHeader:pill:music" { item.openProfileMusic() }
             else if args.first?.asString == "peerHeader:pill:balance" { item.openWalletBalance(morphSource: { [weak item] in item?.scrollHost?.screen?.platformView?.interactionView(id: "peerHeader:pill:balance") }) }
@@ -492,12 +495,19 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
     private func updateTopicIcon(_ item: PeerInfoProfileHeader<Context>) {
         guard let threadData = item.threadData, item.isTopic else { topicIcon = nil; return }
         let info = threadData.info
-        if let topicIcon, topicIcon.sticker.file?.fileId.id == info.icon { return }
-        let size = NSMakeSize(item.flags.dimension("photo"), item.flags.dimension("photo"))
-        let sticker: InlineStickerItemLayer = info.icon.map { .init(account: item.context.account, inlinePacksContext: .shared(for: item.context.engine), emoji: .init(fileId: $0, file: nil, emoji: ""), size: size, playPolicy: .loop) }
-            ?? .init(account: item.context.account, file: TopicIcon.file(title: info.title, iconColor: info.iconColor, isGeneral: item.threadId == 1), size: size, playPolicy: .loop)
+        if let topicIcon, info.icon != nil, topicIcon.fileId == info.icon { return }
+        let side = item.flags.dimension("photo"), size = NSMakeSize(side, side)
+        let artwork: LoomHostedArtwork = info.icon.flatMap { LoomFrameEmoji($0, size: size, ink: theme.colors.accent, context: item.context, respectsLiteMode: false) } ?? {
+            let layer = SimpleLayer(), general = item.threadId == 1, scale = System.backingScale
+            layer.bounds = CGRect(origin: .zero, size: size)
+            layer.contentsScale = scale
+            layer.contentsGravity = general ? .center : .resizeAspect
+            layer.contents = general ? TelegramVectorIcons.named("Icon_Topic_General")?.precomposed(theme.chatList.badgeMutedBackgroundColor.cgColor, scale: scale)
+                : TelegramThemeInk.topicIcon.image(state: ["title": .string(String(info.title.prefix(1))), "color": .int(Int(UInt32(bitPattern: info.iconColor))), "side": .double(side)], theme: .light, scale: scale)
+            return LoomHostedArtwork(layer)
+        }()
         topicIconSerial += 1
-        topicIcon = (sticker, "peerHeader:topicIcon:\(topicIconSerial)")
+        topicIcon = (artwork, info.icon, "peerHeader:topicIcon:\(topicIconSerial)")
     }
 
     func setOpenProgress(_ signal: Signal<Never, NoError>) {

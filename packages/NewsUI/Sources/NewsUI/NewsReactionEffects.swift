@@ -1,7 +1,6 @@
 import Foundation
 import LoomApp
 import PlatformServices
-import InlineStickerLayer
 import InputDataUI
 import LocalAnimations
 import SceneEffects
@@ -9,6 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
+import TelegramTheme
 import TelegramUtils
 
 enum NewsReactionEffects {
@@ -17,36 +17,37 @@ enum NewsReactionEffects {
         guard let window = landing.window as? HandlerWindow,
               let flight = NewsReactionGeometry.flight(from: landing.from, to: landing.icon, reduced: NewsMorphMotion.reducesMotion,
                                                         sameWindow: window === context.hostWindow, convert: { window.convertFromScreen(context.hostWindow.convertToScreen($0)) }),
-              let layer = flightLayer(context: context, reaction: landing.reaction, side: landing.icon.width) else {
-            land(context: context, landing: landing, flew: false)
+              let emoji = flightEmoji(context: context, reaction: landing.reaction, side: landing.icon.width) else {
+            land(context: context, landing: landing, flight: nil)
             return
         }
         landing.conceal(true)
-        _ = window.fly(layer, from: flight.start, to: flight.end) { _ in
-            land(context: context, landing: landing, flew: true)
+        emoji.setPlayable(true)
+        _ = window.fly(emoji.nativeContent, from: flight.start, to: flight.end) { _ in
+            land(context: context, landing: landing, flight: emoji)
         }
     }
 
-    private static func flightLayer(context: any AccountContextProtocol, reaction: MessageReaction.Reaction, side: CGFloat) -> InlineStickerItemLayer? {
+    private static func flightEmoji(context: any AccountContextProtocol, reaction: MessageReaction.Reaction, side: CGFloat) -> LoomFrameEmoji? {
         switch reaction {
         case .builtin:
             guard let available = context.reactions.available?.reactions.first(where: { $0.value == reaction }) else { return nil }
             let file = (available.centerAnimation ?? available.selectAnimation)._parse()
-            return InlineStickerItemLayer(account: context.account, file: file, size: CGSize(width: side * 2, height: side * 2), playPolicy: .framesCount(1))
+            return LoomFrameEmoji(file.fileId.id, file: file, size: CGSize(width: side * 2, height: side * 2), ink: theme.colors.accent, context: context, still: true)
         case let .custom(fileId):
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: EmojiFrames.files(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: CGSize(width: side + 3, height: side + 3))
+            return LoomFrameEmoji(fileId, size: CGSize(width: side + 3, height: side + 3), ink: theme.colors.accent, context: context, still: true)
         case .stars:
             return nil
         }
     }
 
-    private static func land(context: any AccountContextProtocol, landing: NewsReactionLanding, flew: Bool) {
+    private static func land(context: any AccountContextProtocol, landing: NewsReactionLanding, flight: LoomFrameEmoji?) {
         landing.landed()
         guard !NewsMorphMotion.reducesMotion, let content = landing.window.contentHost else {
             landing.conceal(false)
             return
         }
-        if flew {
+        if flight != nil {
             Platform.current.haptics.perform(.levelChange, performanceTime: .default)
         }
         playCenter(context: context, landing: landing, content: content)

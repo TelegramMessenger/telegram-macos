@@ -5,7 +5,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
 #else
 let portableOnly = true
 #endif
-let macOnlyTests = ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerMediaLoomRulesWindowTests.swift"]
+let macOnlyTests = ["PeerInfoAvatarUploadWindowTests.swift", "PeerInfoHostedLayerTests.swift", "PeerInfoSpawnEmojiPatternMacTests.swift", "PeerMediaLoomRulesWindowTests.swift"]
 let full = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
@@ -13,7 +13,6 @@ let deps: [(String, String)] = [
     ("HostedRows", "../HostedRows"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramContext", "../TelegramContext"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
     ("TelegramHelpers", "../TelegramHelpers"),
     ("TelegramUtils", "../TelegramUtils"),
     ("TelegramLinks", "../TelegramLinks"),
@@ -37,6 +36,7 @@ let deps: [(String, String)] = [
 
 let engineDependencies: [Package.Dependency] = [
     .package(name: "LoomAppKit", path: "../LoomAppKit"),
+    .package(name: "InlineStickerLayer", path: "../InlineStickerLayer"),
     .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "InputView", path: "../InputView"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
 ] + deps.map { .package(name: $0.0, path: $0.1) }
 let macDependencies: [Package.Dependency] = [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")]
@@ -63,6 +63,7 @@ let screens: [Target] = [
             .product(name: "LoomTelegram", package: "LoomTelegram"),
             .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "InlineText", package: "InlineStickerLayer"),
         ] + bridge + shared,
         path: "Sources/PeerInfoUI",
         exclude: ["Loom"],
@@ -76,7 +77,6 @@ let screens: [Target] = [
             "PeerInfoRules",
             "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
-            .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
             .product(name: "HostedRows", package: "HostedRows"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),

@@ -413,7 +413,6 @@ public final class InlineStickerItemLayer : SimpleLayer {
         }
     }
 
-    public var noDelayBeforeplay = false
 
     private var contextToken: (Int, MultiTargetContextCache.Key)?
     private var releasedAfterFinish: Bool = false
@@ -436,7 +435,7 @@ public final class InlineStickerItemLayer : SimpleLayer {
             weak let layer: InlineStickerItemLayer? = self
             let key: MultiTargetContextCache.Key = .init(key: animation.key, unique: unique)
 
-            delayDisposable.set((Signal<NoValue, NoError>.complete() |> delay(MultiTargetContextCache.find(key) != nil || force || noDelayBeforeplay ? 0 : 0.1, queue: .mainQueue())).start(completed: { [weak self] in
+            delayDisposable.set((Signal<NoValue, NoError>.complete() |> delay(MultiTargetContextCache.find(key) != nil || force ? 0 : 0.1, queue: .mainQueue())).start(completed: { [weak self] in
                 guard let self else {
                     return
                 }
