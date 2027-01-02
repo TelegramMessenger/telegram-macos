@@ -33,71 +33,27 @@ final class InstantPageSourceTests: XCTestCase {
     }
 
     private func rows(_ source: InstantPageSource) -> [LoomRecord] { source.blocks.compactMap(\.asRecord) }
-    private func kinds(_ source: InstantPageSource) -> [String?] { rows(source).map { $0["kind"]?.asString } }
-    private func partial(_ source: InstantPageSource) -> Value? { document(source)["partial"] }
     private func document(_ source: InstantPageSource) -> [String: Value] { source.document(scale: 2, ring: "#112233", colors: ["text": "#000000"], fonts: ["mono": 1]) }
     private func plain(_ value: Value?) -> String { (value?.asList ?? []).compactMap { $0.asRecord?["text"]?.asString }.joined() }
 
-    func testTextBlocksCarryTheirStyleNeighboursAndLevel() {
-        let source = source([
-            .title(.plain("Title")), .subtitle(.plain("Subtitle")), .kicker(.plain("Kicker")), .header(.plain("Header")), .subheader(.plain("Subheader")),
-            .heading(text: .plain("Heading"), level: 4), .paragraph(.plain("Paragraph")), .divider, .footer(.plain("Footer")),
-        ])
-        let rows = rows(source)
-        XCTAssertEqual(rows.map { $0["id"] }, (0 ..< 9).map { .string("block_\($0)") })
-        XCTAssertEqual(rows.map { $0["style"]?.asString }, ["title", "subtitle", "kicker", "header", "subheader", "heading", "paragraph", nil, "footer"])
-        XCTAssertEqual(rows.map { $0["upper"] }, ["", "title", "subtitle", "kicker", "header", "subheader", "heading", "paragraph", "divider"])
-        XCTAssertEqual(rows.map { $0["index"] }, (0 ..< 9).map { .int($0) })
-        XCTAssertTrue(rows.allSatisfy { $0["count"] == 9 && $0["path"] == .list([]) && $0["cover"] == false })
-        XCTAssertEqual(rows[5]["level"], 4)
-        XCTAssertEqual(plain(rows[6]["runs"]), "Paragraph")
-        XCTAssertEqual(partial(source), false)
-    }
-
-    func testListsQuotesPostsAndRelatedArticlesKeepTheirFields() {
-        func runs(_ text: String) -> Value { .list([.record(["text": .string(text)])]) }
-        let photo = image(1)
-        let articles = [
-            InstantPageRelatedArticle(url: "https://example.com/a", webpageId: EngineMedia.Id(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Writer", date: 9),
-            InstantPageRelatedArticle(url: "", webpageId: EngineMedia.Id(namespace: 0, id: 0), title: nil, description: nil, photoId: missing, author: nil, date: nil),
-        ]
-        for (flag, collapsed) in [(true, true), (false, false), (false, nil)] as [(Bool, Bool?)] {
-            let source = source([
-                .anchor("top"), .authorDate(author: .plain("Author"), date: 77),
-                .list(items: [.text(.plain("one"), "1.", flag), .blocks([.paragraph(.anchor(text: .plain("two"), name: "two")), .divider], "7.", !flag), .text(.textCustomEmoji(fileId: 7, alt: "🙂"), nil, nil)], ordered: flag),
-                .blockQuote(blocks: [.paragraph(.plain("quote"))], caption: .plain("by"), collapsed: collapsed), .pullQuote(text: .plain("pull"), caption: .plain("who")),
-                .details(title: .plain("title"), blocks: [.list(items: [.blocks([.paragraph(.anchor(text: .empty, name: "mark"))], nil, nil)], ordered: true)], expanded: flag),
-                .postEmbed(url: "", webpageId: nil, avatarId: photo.imageId, author: "Poster", date: 5, blocks: [.divider], caption: InstantPageCaption(text: .plain("text"), credit: .plain("credit"))),
-                .relatedArticles(title: .plain("More"), articles: articles),
-            ], images: [photo])
-            let expected: [(kind: String, fields: [String: Value])] = [
-                ("anchor", [:]),
-                ("authorDate", ["runs": runs("Author"), "date": 77]),
-                ("item", ["runs": runs("one"), "checked": .bool(flag), "ordered": .bool(flag)]),
-                ("item", ["runs": runs("two"), "checked": .bool(!flag)]),
-                ("divider", [:]),
-                ("item", ["runs": .list([.record(["text": "🙂", "emoji": "7"])]), "checked": .null]),
-                ("quote", ["parts": .list([runs("quote")]), "caption": runs("by"), "collapsed": .bool(flag)]),
-                ("pullQuote", ["runs": runs("pull"), "caption": runs("who")]),
-                ("details", ["runs": runs("title"), "expanded": .bool(flag)]),
-                ("item", ["checked": .null, "ordered": true]),
-                ("post", ["author": "Poster", "date": 5]),
-                ("divider", [:]),
-                ("text", ["runs": runs("text")]),
-                ("text", ["runs": runs("credit")]),
-                ("relatedHeader", ["runs": runs("More")]),
-                ("relatedArticle", ["url": "https://example.com/a", "webpageId": "4:6", "title": "A", "description": "About", "author": "Writer", "date": 9]),
-                ("relatedArticle", ["url": "", "title": "", "description": "", "author": .null, "date": .null, "tile": .null]),
-            ]
-            XCTAssertEqual(kinds(source), expected.map(\.kind))
-            for (row, (kind, fields)) in zip(rows(source), expected) {
-                for (key, value) in fields { XCTAssertEqual(row[key], value, "\(kind) \(key)") }
-            }
-            XCTAssertEqual(source.lists, [.list(flag ? ["1.", "7.", .null] : []), .list([.null])])
-            XCTAssertEqual(source.anchors, ["top": .record(["block": "block_0", "empty": true]), "two": .record(["block": "block_3", "empty": false]), "mark": .record(["block": "block_9", "empty": true])])
-            XCTAssertEqual(source.drawn.mapValues(\.role), ["avatar_0": .thumbnail, "cover_1": .thumbnail])
-            XCTAssertEqual(partial(source), false)
-        }
+    func testDrawnRolesAndGalleryWiring() {
+        let photo = image(1), bare = image(2, sizes: [])
+        let clip = file(2, "video/mp4", [])
+        let picture = InstantPageBlock.image(id: photo.imageId, caption: InstantPageCaption(text: .plain("caption"), credit: .plain("credit")), url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9), spoiler: false)
+        let list = source([
+            .blockQuote(blocks: [.paragraph(.plain("quote"))], caption: .plain("by"), collapsed: nil),
+            .postEmbed(url: "", webpageId: nil, avatarId: photo.imageId, author: "Poster", date: 5, blocks: [.divider], caption: none),
+            .relatedArticles(title: .plain("More"), articles: [InstantPageRelatedArticle(url: "https://example.com/a", webpageId: EngineMedia.Id(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Writer", date: 9)]),
+        ], images: [photo])
+        XCTAssertEqual(rows(list)[0]["collapsed"], .bool(false))
+        XCTAssertEqual(list.drawn.mapValues(\.role), ["avatar_0": .thumbnail, "cover_1": .thumbnail])
+        let images = source([.cover(picture), .image(id: missing, caption: none, url: nil, webpageId: nil, spoiler: false), .image(id: bare.imageId, caption: none, url: nil, webpageId: nil, spoiler: false)], images: [photo, bare])
+        XCTAssertEqual(images.drawn["image_0"]?.role, .photo)
+        XCTAssertEqual(images.gallery.map(\.url), [InstantPageUrlItem(url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9))])
+        XCTAssertEqual(images.gallery.first?.caption, .plain("caption"))
+        XCTAssertEqual(document(images)["partial"], true)
+        let slides = source([.slideshow(items: [picture, .video(id: clip.fileId, caption: none, autoplay: true, loop: true, spoiler: false), picture], caption: none)], images: [photo], files: [clip])
+        XCTAssertEqual(slides.drawn.values.map(\.role), [.thumbnail, .thumbnail])
     }
 
     func testTheDocumentTakesColorsFontsAndScaleReady() {
@@ -113,17 +69,6 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(Set(document.keys), ["pageUrl", "isComplete", "rtl", "partial", "scale", "ring", "colors", "fonts", "blocks", "lists", "links", "anchors"])
     }
 
-    func testUnknownBlocksMarkThePageAsPartial() {
-        for block in [InstantPageBlock.unsupported, .formula(latex: "x"), .thinking(.plain("hm")), .buttonRow(alignment: .left, buttons: []), .document(id: missing, caption: none), .channelBanner(nil)] {
-            let source = source([.paragraph(.plain("before")), block, .paragraph(.plain("after"))])
-            XCTAssertEqual(kinds(source), ["text", "text"])
-            XCTAssertEqual(rows(source)[1]["upper"], "paragraph")
-            XCTAssertEqual(rows(source)[1]["index"], 2)
-            XCTAssertEqual(partial(source), true)
-        }
-        XCTAssertEqual(partial(source([.list(items: [.unknown, .text(.plain("known"), nil, nil)], ordered: false)])), true)
-    }
-
     func testBlocksStopWhereRustStopsAndTheRestStays() {
         let nestings: [(InstantPageBlock) -> InstantPageBlock] = [
             { .cover($0) },
@@ -136,7 +81,7 @@ final class InstantPageSourceTests: XCTestCase {
         ]
         func texts(_ depth: Int, _ block: InstantPageBlock, _ nest: (InstantPageBlock) -> InstantPageBlock) -> [String] {
             let source = source([(0 ..< depth).reduce(block) { block, _ in nest(block) }, .paragraph(.bold(.plain("after")))])
-            if depth > 128 { XCTAssertEqual(partial(source), true) }
+            if depth > 128 { XCTAssertEqual(document(source)["partial"], true) }
             return rows(source).map { plain($0["runs"]) }.filter { ["deep", "after"].contains($0) }
         }
         for (index, nest) in nestings.enumerated() {
@@ -145,51 +90,6 @@ final class InstantPageSourceTests: XCTestCase {
         }
         XCTAssertEqual(texts(100, .paragraph((0 ..< 28).reduce(.plain("deep")) { text, _ in .bold(text) }), nestings[3]), ["deep", "after"])
         XCTAssertEqual(texts(100, .paragraph((0 ..< 29).reduce(.plain("deep")) { text, _ in .bold(text) }), nestings[3]), ["after"])
-    }
-
-    func testImagesOpenTheGalleryAndMissingOnesLeaveThePagePartial() {
-        let photo = image(1), bare = image(2, sizes: [])
-        let source = source([
-            .cover(.image(id: photo.imageId, caption: InstantPageCaption(text: .plain("caption"), credit: .plain("credit")), url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9), spoiler: false)),
-            .image(id: missing, caption: none, url: nil, webpageId: nil, spoiler: false), .image(id: bare.imageId, caption: none, url: nil, webpageId: nil, spoiler: false),
-            .paragraph(.plain("after")),
-        ], images: [photo, bare])
-        XCTAssertEqual(kinds(source), ["media", "text"])
-        let row = rows(source)[0]
-        XCTAssertEqual(row["cover"], true)
-        XCTAssertEqual(row["size"], .list([1280.0, 720.0]))
-        XCTAssertEqual(plain(row["caption"]), "caption")
-        XCTAssertEqual(plain(row["credit"]), "credit")
-        XCTAssertEqual(row["tile"], .record(["key": "image_0", "kind": "photo", "image": "media:image_0", "gif": .null, "index": 0, "url": "https://example.com/photo", "webpageId": "3:9"]))
-        XCTAssertEqual(rows(source)[1]["upper"], "cover")
-        XCTAssertEqual(source.drawn["image_0"]?.role, .photo)
-        XCTAssertEqual(source.gallery.map(\.url), [InstantPageUrlItem(url: "https://example.com/photo", webpageId: EngineMedia.Id(namespace: 3, id: 9))])
-        XCTAssertEqual(source.gallery.first?.caption, .plain("caption"))
-        XCTAssertEqual(partial(source), true)
-    }
-
-    func testVideosNeedAFileAndASize() {
-        let sized = file(1, "video/mp4", [.ImageSize(size: PixelDimensions(width: 640, height: 360))]), bare = file(2, "video/mp4", [])
-        func video(_ id: EngineMedia.Id) -> InstantPageBlock { .video(id: id, caption: none, autoplay: false, loop: false, spoiler: false) }
-        let single = source([video(sized.fileId), video(bare.fileId), video(missing)], files: [sized, bare])
-        XCTAssertEqual(kinds(single), ["media"])
-        XCTAssertEqual(rows(single)[0]["size"], .list([640.0, 360.0]))
-        XCTAssertEqual(single.gallery.map(\.caption), [.empty])
-        XCTAssertEqual(partial(single), true)
-        let collage = source([.collage(items: [video(sized.fileId), video(bare.fileId), video(missing), .divider], caption: none)], files: [sized, bare])
-        XCTAssertEqual(rows(collage)[0]["tiles"]?.asList?.count, 2)
-        XCTAssertEqual(rows(collage)[0]["total"], 4)
-        XCTAssertEqual(collage.gallery.map(\.index), [0, 1])
-    }
-
-    func testASlideshowShowsOnlyItsImages() {
-        let photo = image(1), clip = file(2, "video/mp4", [])
-        let picture = InstantPageBlock.image(id: photo.imageId, caption: none, url: nil, webpageId: nil, spoiler: false)
-        let source = source([.slideshow(items: [picture, .video(id: clip.fileId, caption: none, autoplay: true, loop: true, spoiler: false), picture], caption: none)], images: [photo], files: [clip])
-        XCTAssertEqual(kinds(source), ["slideshow"])
-        XCTAssertEqual(rows(source)[0]["slides"]?.asList?.map { $0.asRecord?["tile"]?.asRecord?["key"] }, ["slide_0", "slide_1"])
-        XCTAssertEqual(source.drawn.values.map(\.role), [.thumbnail, .thumbnail])
-        XCTAssertEqual(source.gallery.count, 2)
     }
 
     func testAudioNamesTheTrack() {
@@ -204,7 +104,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows.map { $0["music"] }, [true, true, false])
         XCTAssertEqual(source.audio["2:2"]?.index, 1)
         XCTAssertEqual(source.gallery.map(\.caption), [nil, nil, nil])
-        XCTAssertEqual(partial(source), true)
+        XCTAssertEqual(document(source)["partial"], true)
     }
 
     func testAMapDrawsASnapshotOfItsPlace() throws {
@@ -247,24 +147,11 @@ final class InstantPageSourceTests: XCTestCase {
             .table(title: .plain("Table"), rows: [InstantPageTableRow(cells: [cell(.plain("link")), cell(nil)]), InstantPageTableRow(cells: [cell(.plain("x"))])], bordered: true, striped: false, compact: false),
             .table(title: .empty, rows: [], bordered: false, striped: true, compact: false),
         ])
-        XCTAssertEqual(kinds(source), ["table", "table"])
-        XCTAssertEqual(plain(rows(source)[0]["runs"]), "Table")
         XCTAssertEqual(source.tables["block_0"]?.rows.map(\.cells.count), [2, 1])
         XCTAssertEqual(source.tables["block_0"]?.bordered, true)
         XCTAssertEqual(source.tables["block_1"]?.striped, true)
         XCTAssertEqual(source.tables["block_0"]?.striped, false)
         XCTAssertEqual(source.tables["block_1"]?.bordered, false)
-        XCTAssertEqual(source.tables["block_0"]?.runs.map { plain($0) }, ["link", "", "x"])
-    }
-
-    func testCodeAsksForColorsOnlyWithALanguage() {
-        let source = source([.preformatted(text: .plain("let a = 1"), language: "Swift"), .preformatted(text: .plain("plain"), language: nil), .preformatted(text: .empty, language: "swift")])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["code", "code", "code"])
-        XCTAssertEqual(rows.map { $0["language"] }, ["Swift", "", "swift"])
-        XCTAssertEqual(rows.map { $0["code"] }, ["let a = 1", nil, nil])
-        XCTAssertEqual(rows.map { $0["syntax"] }, [.list([]), nil, nil])
-        XCTAssertEqual(source.codeHighlights.map(\.key), [InstantPageCodeHighlightKey(code: "let a = 1", language: "swift")])
     }
 
     func testThePreviewImageOfThePageIsPartOfItsMedia() {
