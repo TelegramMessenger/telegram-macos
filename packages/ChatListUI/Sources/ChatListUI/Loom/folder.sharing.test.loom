@@ -107,6 +107,21 @@ test "copying or deleting a missing invite link and cancelled creation do nothin
     expectCall("ui.publish", count: 0)
 }
 
+test "removing a shared folder confirms the chats that will be left" {
+    set(folder: ["mode": "remove", "name": "Work", "localFilterId": 3, "hasSharedLinks": true, "peers": [["id": "1", "title": "Design", "joined": false], ["id": "2", "title": "Team", "joined": false]]])
+    handle("appear")
+    handle("primary")
+    expectCall("ui.confirm", args: ["removeConfirmed", "Delete Folder?", "Are you sure you want to delete this folder? This will also deactivate all the invite links created to share this folder.\n\nWork\n2 CHATS TO LEAVE\nDesign\nTeam", "Remove Folder and Chats", true])
+    handle("pick", args: ["2"])
+    handle("removeConfirmed")
+    expectCall("folders.leave", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    handle("removeConfirmed")
+    handle("removeConfirmed")
+    expectCall("folders.leave", args: [["1"]], count: 1)
+}
+
 test "a second press does not leave the folder again" {
     set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
     handle("refreshButtons")
