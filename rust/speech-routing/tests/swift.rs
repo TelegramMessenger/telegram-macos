@@ -1,6 +1,8 @@
 mod support;
 
-use telegram_speech_routing::{CaptionSelection, Routing, Verdict, language_code, speech_only};
+use telegram_speech_routing::{
+    CaptionSelection, Routing, Verdict, allows_download, language_code, should_refresh, speech_only,
+};
 
 #[test]
 fn the_answers_of_swift_are_repeated() {
@@ -80,4 +82,31 @@ fn a_change_of_the_caption_language_needs_supported_evidence() {
         let route = selection.route(verdict, Some("no"), &initial, &routing, true);
         assert_eq!(route.as_ref().map(|route| &route.languages[0][..]), language, "{code} for {speech_seconds} s");
     }
+}
+
+#[test]
+fn an_explicit_download_needs_only_a_connection() {
+    assert!(!allows_download(false, false, true, false, true));
+    assert!(allows_download(true, false, false, true, true));
+}
+
+#[test]
+fn a_download_on_its_own_needs_the_permission_and_an_update_wifi_too() {
+    for (wifi, enabled) in [(false, false), (false, true), (true, false), (true, true)] {
+        assert_eq!(allows_download(true, wifi, enabled, false, false), enabled);
+        assert_eq!(allows_download(true, wifi, enabled, true, false), wifi && enabled);
+    }
+}
+
+#[test]
+fn the_list_is_asked_for_again_when_it_is_old_or_wanted() {
+    assert!(!should_refresh(Some(59.0), None, f64::INFINITY, false, true, true));
+    assert!(should_refresh(Some(60.0), Some(0.0), 0.0, true, false, true));
+    for (is_available, interval) in [(false, 3_600.0), (true, 86_400.0)] {
+        assert!(!should_refresh(None, None, interval - 1.0, is_available, false, false));
+        assert!(should_refresh(None, None, interval, is_available, false, false));
+        assert!(!should_refresh(None, Some(interval - 1.0), f64::INFINITY, is_available, true, false));
+        assert!(should_refresh(None, Some(interval), 0.0, is_available, false, false));
+    }
+    assert!(should_refresh(None, None, 0.0, true, true, false));
 }
