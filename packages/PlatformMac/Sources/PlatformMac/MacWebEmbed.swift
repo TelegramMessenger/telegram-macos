@@ -28,7 +28,7 @@ struct InstantPageWebEmbed {
             "var TelegramWebviewProxy = new TelegramWebviewProxyProto();"
         let policy = WebEmbedPolicy(embed)
         let configuration = WKWebViewConfiguration.sharingAppLifetimeProcessPool()
-        embed.restrict(configuration)
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false; embed.restrict(configuration)
         let userController = WKUserContentController()
         userController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         userController.add(policy, name: "performAction")
