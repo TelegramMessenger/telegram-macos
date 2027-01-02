@@ -1,0 +1,475 @@
+all	Afrikaans=Translate.Language.Afrikaans=af;Albanian=Translate.Language.Albanian=sq;Amharic=Translate.Language.Amharic=am;Arabic=Translate.Language.Arabic=ar;Armenian=Translate.Language.Armenian=hy;Azerbaijani=Translate.Language.Azerbaijani=az;Basque=Translate.Language.Basque=eu;Belarusian=Translate.Language.Belarusian=be;Bengali=Translate.Language.Bengali=bn;Bosnian=Translate.Language.Bosnian=bs;Bulgarian=Translate.Language.Bulgarian=bg;Catalan=Translate.Language.Catalan=ca;Cebuano=Translate.Language.Cebuano=ceb;Chinese (Simplified)=Translate.Language.Chinese_Simplified=zh-CN-,zh;Chinese (Traditional)=Translate.Language.Chinese_Traditional=zh-TW;Corsican=Translate.Language.Corsican=co;Croatian=Translate.Language.Croatian=hr;Czech=Translate.Language.Czech=cs;Danish=Translate.Language.Danish=da;Dutch=Translate.Language.Dutch=nl;English=Translate.Language.English=en;Esperanto=Translate.Language.Esperanto=eo;Estonian=Translate.Language.Estonian=et;Finnish=Translate.Language.Finnish=fi;French=Translate.Language.French=fr;Frisian=Translate.Language.Frisian=fy;Galician=Translate.Language.Galician=gl;Georgian=Translate.Language.Georgian=ka;German=Translate.Language.German=de;Greek=Translate.Language.Greek=el;Gujarati=Translate.Language.Gujarati=gu;Haitian Creole=Translate.Language.Haitian_Creole=ht;Hausa=Translate.Language.Hausa=ha;Hawaiian=Translate.Language.Hawaiian=haw;Hebrew=Translate.Language.Hebrew=he,iw-;Hindi=Translate.Language.Hindi=hi;Hmong=Translate.Language.Hmong=hmn;Hungarian=Translate.Language.Hungarian=hu;Icelandic=Translate.Language.Icelandic=is;Igbo=Translate.Language.Igbo=ig;Indonesian=Translate.Language.Indonesian=id;Irish=Translate.Language.Irish=ga;Italian=Translate.Language.Italian=it;Japanese=Translate.Language.Japanese=ja;Javanese=Translate.Language.Javanese=jv;Kannada=Translate.Language.Kannada=kn;Kazakh=Translate.Language.Kazakh=kk;Khmer=Translate.Language.Khmer=km;Kinyarwanda=Translate.Language.Kinyarwanda=rw;Korean=Translate.Language.Korean=ko;Kurdish=Translate.Language.Kurdish=ku;Kyrgyz=Translate.Language.Kyrgyz=ky;Lao=Translate.Language.Lao=lo;Latvian=Translate.Language.Latvian=lv;Lithuanian=Translate.Language.Lithuanian=lt;Luxembourgish=Translate.Language.Luxembourgish=lb;Macedonian=Translate.Language.Macedonian=mk;Malagasy=Translate.Language.Malagasy=mg;Malay=Translate.Language.Malay=ms;Malayalam=Translate.Language.Malayalam=ml;Maltese=Translate.Language.Maltese=mt;Maori=Translate.Language.Maori=mi;Marathi=Translate.Language.Marathi=mr;Mongolian=Translate.Language.Mongolian=mn;Myanmar (Burmese)=Translate.Language.Myanmar_Burmese=my;Nepali=Translate.Language.Nepali=ne;Norwegian=Translate.Language.Norwegian=no;Nyanja (Chichewa)=Translate.Language.Nyanja_Chichewa=ny;Odia (Oriya)=Translate.Language.Odia_Oriya=or;Pashto=Translate.Language.Pashto=ps;Persian=Translate.Language.Persian=fa;Polish=Translate.Language.Polish=pl;Portuguese (Portugal, Brazil)=Translate.Language.Portuguese_Portugal_Brazil=pt;Punjabi=Translate.Language.Punjabi=pa;Romanian=Translate.Language.Romanian=ro;Russian=Translate.Language.Russian=ru;Samoan=Translate.Language.Samoan=sm;Scots Gaelic=Translate.Language.Scots_Gaelic=gd;Serbian=Translate.Language.Serbian=sr;Sesotho=Translate.Language.Sesotho=st;Shona=Translate.Language.Shona=sn;Sindhi=Translate.Language.Sindhi=sd;Sinhala (Sinhalese)=Translate.Language.Sinhala_Sinhalese=si;Slovak=Translate.Language.Slovak=sk;Slovenian=Translate.Language.Slovenian=sl;Somali=Translate.Language.Somali=so;Spanish=Translate.Language.Spanish=es;Sundanese=Translate.Language.Sundanese=su;Swahili=Translate.Language.Swahili=sw;Swedish=Translate.Language.Swedish=sv;Tagalog (Filipino)=Translate.Language.Tagalog_Filipino=tl,fil-;Tajik=Translate.Language.Tajik=tg;Tamil=Translate.Language.Tamil=ta;Tatar=Translate.Language.Tatar=tt;Telugu=Translate.Language.Telugu=te;Thai=Translate.Language.Thai=th;Turkish=Translate.Language.Turkish=tr;Turkmen=Translate.Language.Turkmen=tk;Ukrainian=Translate.Language.Ukrainian=uk;Urdu=Translate.Language.Urdu=ur;Uyghur=Translate.Language.Uyghur=ug;Uzbek=Translate.Language.Uzbek=uz;Vietnamese=Translate.Language.Vietnamese=vi;Welsh=Translate.Language.Welsh=cy;Xhosa=Translate.Language.Xhosa=xh;Yiddish=Translate.Language.Yiddish=yi;Yoruba=Translate.Language.Yoruba=yo;Zulu=Translate.Language.Zulu=zu
+guess|zh-hk=3fe0000000000000;he-IL=3fe0000000000000	zh-hk
+code|cy	cy|Welsh
+same|rw|	false
+translated|[null,null,""]	|
+translated|[[["\u043f\u0440\u0438\u0432\u0435\u0442 \u0434\u0435\u043b\u0430 20 \u4f60\u597d","fine.",null,null,0],["it's","\t\u200b\u0435",null,null,1]],null,"en"]	привет дела 20 你好it's|en
+translated|[[["","1 think world ar] hello \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35",null,null,0],[true]],null,"en"]	|en
+locales|en-IE;wuu-CN;ca-ES;ru-RU;ja-JP;en-AE;en-AU;id-ID;zh-HK;en-CA;es-ES;uk-UA;pl-PL;fr-CA;th-TH;en-US;de-AT;en-NZ;pt-BR;hu-HU;cs-CZ;he-IL;en-SG;pt-PT;yue-CN;fil-PH;ar-SA;ms-MY;fr-FR;et-EE;en-PH;fr-CH;it-CH;de-CH;hi-Latn;fr-BE;nl-BE;kk-KZ;ko-KR;fa-IR|en_IE;pl-PL;es_AR|en-NZ;nl|en-CA|sr-Latn	~|en-NZ;nl-BE;pl-PL;es-ES
+guess|uz=3fe0000000000000;de=3fe0000000000000;bs=3fe0000000000000	uz
+ask|明天|en|zh	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E6%98%8E%E5%A4%A9
+translated|[[["\u0939\u093f\u0928\u094d\u0926\u0940 \u0e04\u0e23\u0e31\u0e1a","\u00f1\u0308",null,null,1],["world 20 \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35","",nuxl,null,8]],null,"en"]	~
+locales|nl-BE;en-IE;en-CA;es-CO;en-GB;pl-PL;es-CL;th-TH;hu-HU;zh-HK;en-AE;en-US;fi-FI;sk-SK;es-419;en-AU;de-CH;en-SG;fa-IR;ro-RO|рус;yue-CN;cs-CZ|tl;no;en_SA|{}|iw_IL	~|en-US
+translated|[[["नमस{94d}त{947} fine.","{200b}{200d}{a0}   {200b}」界b界",null,null,8],["は안一","，,Zカ，  世ー",null,null,3]],null,5]	नमस{94d}त{947} fine.は안一|~
+ask|안ह{93f}न{94d}द{940}т：{94d}|auto|he	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=he&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EC%95%88%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%D1%82%EF%BC%9A%E0%A5%8D
+guess|rw=3fe0000000000000;xx=3fea71c06780497d;zh-Hans-HK=3fd3d7cd5da7d362	rw
+guess|	~
+locales||kk;nb|en-SA|fr-CH|no	~|
+code|cy	cy|Welsh
+code|zh-hans	zh|Chinese (Simplified)
+guess|hy=3fe0000000000000	hy
+code|tl	tl|Tagalog (Filipino)
+ask|fine. привет fine. café ασ 世界。|zh-CN|tk	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=tk&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=fine.%20%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20fine.%20caf%C3%A9%20%CE%B1%CF%83%20%E4%B8%96%E7%95%8C%E3%80%82
+ask|A{30a}М  !{301}|en|tg	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tg&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=A%CC%8A%D0%9C%20%20!%CC%81
+locales|en_AU;en_SA;es_US;fil_PH;nb_NO;ms_MY;de_CH;es_CL;cs_CZ;fa_IR;ca_ES;tr_TR;en_IE;sv_SE;vi_VN;ja_JP;es_419;fr_FR;zh_TW;zh_HK;fi_FI;pt_PT;nl_BE;de_DE;pt_BR;hu_HU;fr_BE;hi_IN;en_PH;wuu_CN;en_SG;da_DK;es_CO;fr_CH;fr_CA;el_GR;nl_NL;en_AE;it_IT;pl_PL;en_US;id_ID;sk_SK;th_TH;en_IN;ko_KR;uk_UA;hi_Latn;kk_KZ;ro_RO;en_CA;en_NZ;yue_CN;en_GB;zh_CN;es_ES;he_IL;es_MX;ar_SA;en_ZA;hr_HR;it_CH;et_EE;de_AT;en_ID;ru_RU||pt-PT|es_419|iw	he_IL|pt_PT;es_419
+locales||en-US@rg{3d}gbzzzz;hi_IN;zh-Hant-TW|zh-Hant-HK|{}|{}	~|
+code|zh--tw	zh-TW|Chinese (Traditional)
+code|sm	sm|Samoan
+same|рус|vi;mk	false
+locales|en-CA;en-IE;uk-UA;zh-TW;da-DK;th-TH;wuu-CN;es-MX;fil-PH;ro-RO;pl-PL;fi-FI;de-CH;fr-CA;es-US;es-CL;en-US;de-DE;nb-NO;nl-BE;hi-Latn;vi-VN;es-ES;it-IT;kk-KZ;pt-PT;ar-SA;hi-IN;he-IL;cs-CZ;en-AU;es-419;fr-BE;tr-TR;nl-NL;sv-SE;en-PH;ca-ES;en-NZ;hr-HR|id-ID;es-CO||nb-NO|su	~|nb-NO;es-ES
+code|en--US	en|English
+guess|ko=3fd2cee4cfbc8e54	ko
+code|haw	haw|Hawaiian
+code|-	|~
+code|lv	lv|Latvian
+same|wuu|bs	false
+locales|en-ID;es-ES;ko-KR||ja-JP|es-419|{}	~|es-ES
+ask|и )🇷🇺  |en|lv	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=lv&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%D0%B8%20)%F0%9F%87%B7%F0%9F%87%BA%20%20
+translated|[[["null"], ["  Р 々'  \n1", "I ह{93f}न{94d}द{940} 1 дела", null, null, 6], ["null"]], null]	  Р 々'  {a}1|~
+same|uz|st;und;zh-Hant-TW	false
+ask|안{301}｡|auto|so	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=so&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EC%95%88%CC%81%EF%BD%A1
+same|pt-br|nl	false
+code|lt	lt|Lithuanian
+guess|	~
+ask|녕好々안ﾊ|auto|ar	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ar&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EB%85%95%E5%A5%BD%E3%80%85%EC%95%88%EF%BE%8A
+locales|en-AE;ko-KR;es-ES;ms-MY;en-SG;pl-PL;id-ID;sk-SK;tr-TR;he-IL;ar-SA;zh-CN;zh-HK;en-SA;zh-TW;sv-SE;en-NZ;nl-BE;th-TH;ro-RO;en-IN;hu-HU;en-ID;fr-CH;fi-FI;nb-NO;en-ZA;es-CO;en-IE;pt-PT;fr-BE;en-US;hr-HR;ja-JP;en-CA;en-PH;cs-CZ;hi-Latn;hi-IN;ru-RU||en-US@rg{3d}gbzzzz|ro-RO|{}	~|en-US;ro-RO
+translated|[[],null,""]	|
+translated|[]	~
+translated|[[["\u0939\u093f\u0928\u094d\u0926\u0940 \u0939\u093f\u0928\u094d\u0926\u0940", "Hello,", null, null, 5], [3], ["istanbul \u043f\u0440\u0438\u0432\u0435\u0442 cafe\u0301 it's \u4e16\u754c\u3002", "\u200c\u89c1\uff1f\uff0c\uff1f\u200b]\u00e9a", null, null, 7], ["\uff1a\ud840\udc00 Y\r \u30bf\uc548", " \u20e3{7b}\u0440\uff09", null, null, 8]]]	ह{93f}न{94d}द{940} ह{93f}न{94d}द{940}istanbul привет cafe{301} it's 世界。：𠀀 Y{d} タ안|~
+translated|[[["cafe{301}", "ας ह{93f}न{94d}द{940} café think world café 1", null, null, 1], [null, "x"], ["ok hello 明天 世界。", "ZcＡ{7b}", null, null, 7]], null]	cafe{301}ok hello 明天 世界。|~
+translated|["x",null,null]	|~
+guess|xx-YY=3fd27cf4234a5cb8;ar=3fcabca81cf48ba0;zxx=3fe0000000000000	ar
+code|id	id|Indonesian
+ask|it's world ह{93f}न{94d}द{940}|zh-CN|tg	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=tg&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=it's%20world%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80
+code|zh-Hant-TW	zh-TW|Chinese (Traditional)
+code|bn	bn|Bengali
+translated|[[null,[3],["you you I 1 istanbul \u0434\u0435\u043b\u0430"],["\ub155","\u4f60\u597d",null,null,6]],null,null]	you you I 1 istanbul дела녕|~
+translated|[[[], ["OK! think İstanbul I ασ cafe{301}", "OK! hello,, null, null, 4], ["c天", "are Straße привет ασ", null, null, 4], [" 一ह{93f}न{94d}द{940}«“\r/カ", "İstanbul fine. I", null, null, 8]], null]	~
+code|EN	EN|~
+code|sd	sd|Sindhi
+same|fil-PH|-;th	false
+same|en_US|zh-Hant;zh--tw	false
+same|tk|pt-br;en--US;sl	false
+same|lo|	false
+guess|lt=3fe0000000000000	lt
+translated|[[[["x"]], [["x"]], {7b}"a": 1{7d}], null, null, null, {7b}"a": [1.5, -2000.0]{7d}]	|~
+guess|ja=3fc54c170503bb88;hant-zh=3fe0000000000000;zh-TW=3fd0c4b03ba1b6f0;-=3fe0000000000000	zh-TW
+code|hant-zh	hant|~
+translated|[[["fine. \u0391\u03a3 \u0130stanbul \u0928\u092e\u0938\u094d\u0924\u0947 caf\u00e9","\u0928\u092e\u0938\u094d\u0924\u0947",null,null,8],["\u200b\u0418","\u0130stanbul ok hello \u043a\u0430\u043a I think are",null,null,2]]]	fine. ΑΣ İstanbul नमस{94d}त{947} café{200b}И|~
+code|zu	zu|Zulu
+locales|es_US;en_ZA;nl_BE;pl_PL;ro_RO;fr_CA;pt_BR;es_ES;de_AT;it_IT;fr_BE;en_GB;en_AU;hu_HU;it_CH;fil_PH;fi_FI;fr_FR;he_IL;id_ID;es_CO;th_TH;hi_Latn;uk_UA;el_GR;de_DE;en_IE;ar_SA;yue_CN;en_ID;en_NZ;en_PH;fa_IR;es_419;zh_HK;nl_NL;sk_SK;wuu_CN;fr_CH;ms_MY;en_AE;en_IN;ru_RU;kk_KZ;zh_CN;sv_SE;en_US;ko_KR;es_CL;da_DK;ja_JP;de_CH;tr_TR;hr_HR;et_EE;pt_PT;en_SA;es_MX;nb_NO;ca_ES;en_SG;en_CA;zh_TW;vi_VN;hi_IN;cs_CZ|eo|fil_PH;-en|{}|no-NO	~|fil_PH;en_US
+ask|"п   녕ー。|auto|te	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=te&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%22%D0%BF%20%20%20%EB%85%95%E3%83%BC%E3%80%82
+locales|zh-Hant-TW||fr-BE;-en|{}|fr-FR	~|
+locales|yue-CN;el-GR;zh-CN;ar-SA;es-US;da-DK;ja-JP;ro-RO;nb-NO;en-AU;vi-VN;fr-FR;es-419;en-IN;zh-HK;hr-HR;en-AE;kk-KZ;ca-ES;fa-IR;sv-SE;hu-HU;en-PH;en-SG;nl-NL;es-CL;en-NZ;nl-BE;es-ES;sk-SK;hi-IN;it-IT;et-EE;tr-TR;fr-BE;he-IL;en-US;en-IE;wuu-CN;de-AT;it-CH;ms-MY;en-ZA;cs-CZ;en-GB;hi-Latn;fr-CH;en-SA;fil-PH;pl-PL;es-CO;en-ID;en-CA;zh-TW;pt-BR;th-TH;de-CH;fr-CA;es-MX;fi-FI;ru-RU;pt-PT;uk-UA;de-DE;id-ID;ko-KR||sr-Latn-RS;en;fr-BE|ms|en-NZ	en-NZ|en-US;fr-BE;ms-MY
+ask|녕；|auto|km	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=km&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EB%85%95%EF%BC%9B
+locales|en-GB;de-DE;es-MX|en-SA;fi-FI;iw|en-NZ|{}|fi-FI	~|en-GB
+locales|pl-PL;de-DE;ar-SA;yue-CN;fr-CA;ro-RO;en-IE;it-IT;hi-IN;da-DK;es-419;fa-IR;ru-RU;en-SA;ms-MY;fr-FR;nl-BE;sk-SK;kk-KZ;en-CA;fr-CH;zh-HK;id-ID;en-AU;vi-VN;wuu-CN;it-CH;fi-FI;es-CO;nl-NL;pt-BR;zh-TW;ca-ES;es-US;es-CL;en-NZ;fil-PH;fr-BE;es-MX;pt-PT;zh-CN;en-PH;es-ES;hu-HU;de-CH;el-GR;en-AE;tr-TR;de-AT;he-IL;cs-CZ;en-IN;th-TH;hi-Latn;en-ZA;sv-SE;en-GB;uk-UA;nb-NO;en-US;ja-JP;en-ID;hr-HR;en-SG;ko-KR;et-EE|fr_BE;es-CO|en-SA;sr|{}|zh-HK	zh-HK|en-SA;fr-BE;es-CO
+ask|你好 OK! hello как คร{e31}บ|en|yi	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=yi&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E4%BD%A0%E5%A5%BD%20OK!%20hello%20%D0%BA%D0%B0%D0%BA%20%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A
+translated|[3]	|~
+translated|[[["   / 녕т 〰{fe0f}…", "Hello,", null, null, 0], ["ok 1 ΑΣ istanbul café"], null], null, "ru", null, {7b}"a": [1.5, -2000.0]{7d}]	   / 녕т 〰{fe0f}…ok 1 ΑΣ istanbul café|ru
+code|hy	hy|Armenian
+guess|el=3fe0000000000000;gl=3fe0000000000000;ms=3fe0000000000000;mn=3feae63e16a4f372	mn
+same|zh-mo|	false
+same|zh-hans|ur;vi;ar	false
+ask|{}|zh-CN|zh	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=zh&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+same|zh-|zh-CN-x	true
+guess|	~
+guess|zh-CN-x=3fe0000000000000;mr=3fe0000000000000	zh-CN-x
+ask|一{94d}ñ…и界ё世|en|hy	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hy&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E4%B8%80%E0%A5%8D%C3%B1%E2%80%A6%D0%B8%E7%95%8C%D1%91%E4%B8%96
+code|iw	iw|Hebrew
+ask|녕Y:{308}ñ|en|sq	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sq&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EB%85%95Y:%CC%88%C3%B1
+guess|eo=3fe0000000000000;zh-mo=3fe0000000000000	eo
+ask|Straße think 20|auto|my	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=my&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=Stra%C3%9Fe%20think%2020
+translated|[,], null, "ru"]	~
+same|zh-CN-x|Zh-hANT;sr;tl;fil-PH	false
+locales|tr_TR;zh_CN;it_IT||it-IT;ro-RO;fr-CA|en-US@rg{3d}gbzzzz|{}	~|it_IT
+locales|es-ES;id-ID;hu-HU;en-AU;cs-CZ;en-GB;uk-UA;nb-NO;ko-KR;it-IT;de-AT;fr-CA;es-CL;fi-FI;en-AE;th-TH;yue-CN;sk-SK;en-IE;es-MX;en-SA;ca-ES;hi-Latn;wuu-CN;es-US;fa-IR;fr-FR;ro-RO;fr-BE;vi-VN;nl-NL;en-ID;zh-TW;et-EE;el-GR;es-CO;en-NZ;es-419;hr-HR;pt-BR;fr-CH;en-ZA;nl-BE;ja-JP;de-DE;da-DK;en-IN;zh-HK;de-CH;ar-SA;sv-SE;pt-PT;zh-CN;en-SG;en-PH;kk-KZ;fil-PH;he-IL;ru-RU;hi-IN;ms-MY;it-CH;en-US;tr-TR;pl-PL;en-CA;EN-us|fr-CA;ro-RO;sv-SE|pt-BR;sr-Latn-RS|sq|{}	~|pt-BR;fr-CA;ro-RO;sv-SE
+same|fi|	false
+translated|[[["дела 世界。 ह{93f}न{94d}द{940} hello fine.","世界。 世界。 İstanbul 明天 1 you",null,null,2],null,["ασ","คร{e31}บ Hello, think you 20 İstanbul",null,null,8],["  éは'{a0}ñカ{a0}","ท{e35}{e48}はYтР",null,null,5]],null,"en",null,{7b}"a":[1.5,-2000.0]{7d}]	дела 世界。 ह{93f}न{94d}द{940} hello fine.ασ  éは'{a0}ñカ{a0}|en
+same|zh-hant|ZH-tw;en-	true
+same|pa|yue-HK	false
+same|iw-IL|mt	false
+translated|[[null],null,"ru",null,{7b}"a":[1.5,-2000.0]{7d}]	|ru
+ask|how Straße fine. 20 Straße|zh-CN|fil	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=fil&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=how%20Stra%C3%9Fe%20fine.%2020%20Stra%C3%9Fe
+same|xx|en-;yue;fil-PH	false
+ask|タ明#ﾊ{94d}|en|ta	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ta&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E3%82%BF%E6%98%8E%23%EF%BE%8A%E0%A5%8D
+translated|[[[["x"]],[],[true],["你好 İstanbul it's 20 नमस{94d}त{947} 1","it's 世界。 ok",null,null,3]],null,"ru",null,{7b}"a":[1.5,-2000.0]{7d}]	你好 İstanbul it's 20 नमस{94d}त{947} 1|ru
+ask|привет 你好|zh-CN|kk	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=kk&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%E4%BD%A0%E5%A5%BD
+guess|no=3fe3580f767923a9;zh-hk=3fe0000000000000	no
+ask|(?！Åе天|en|am	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=am&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=(?%EF%BC%81%C3%85%D0%B5%E5%A4%A9
+guess|no-NO=3fe0000000000000;en--US=3feba5aeeeb18295;am=3fb32e2a0b2d26d0	en--US
+guess|zh-Hans-HK=3fd43ceb6e3cb298;it=3fda77ef8406ae7c;ne=3fe74b409a402752	ne
+translated|[3,null,""]	|
+code|fil-PH	fil|Tagalog (Filipino)
+same|hant-zh|	false
+locales|zh-CN||km;xx-YY|{}|de-AT	~|
+ask|{}|zh-CN|et	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=et&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+guess|uz=3fe0000000000000;mi=3feb23570f8c7088	mi
+code|ca	ca|Catalan
+ask|istanbul|zh-CN|sm	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=sm&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=istanbul
+locales|et-EE;de-DE;ja-JP;hu-HU;de-CH;vi-VN;cs-CZ;en-IN;nl-BE;fi-FI;ro-RO;it-IT;fa-IR;nb-NO;en-AE;kk-KZ;es-ES;pt-PT;es-MX;fr-BE;yue-CN;nl-NL;zh-HK;fr-CA;es-CL;ko-KR;hi-Latn;tr-TR;en-SG;pl-PL;en-GB;zh-TW;wuu-CN;da-DK;en-SA;th-TH;sv-SE;sk-SK;hi-IN;it-CH|en-;en_CA|sk-SK;en--US|{}|tl	~|sk-SK;en-AE
+guess|fil-PH=3fe0000000000000;it=3fe23f8d231abf60	it
+guess|jv=3fe262f7e8c81f38;sk=3fe0000000000000	jv
+ask| {7b}世녕「녕见녕 |zh-CN|ne	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=ne&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%20%7B%E4%B8%96%EB%85%95%E3%80%8C%EB%85%95%E8%A7%81%EB%85%95%20
+locales|zh-CN;es-CL;sv-SE;en-IN;en-SA;pt-BR;fr-BE;de-DE;en-SG;pl-PL;it-IT;fil-PH;cs-CZ;es-419;th-TH;id-ID;hr-HR;el-GR;pt-PT;fi-FI;uk-UA;nb-NO;de-CH;ca-ES;en-GB;fr-FR;es-MX;yue-CN;fr-CA;en-AU;wuu-CN;ja-JP;zh-TW;tr-TR;hi-IN;nl-BE;en-IE;en-AE;en-PH;he-IL|||fi_FI|{}	~|fi-FI
+same|xx|he;id	false
+locales|nl-NL;wuu-CN;th-TH;en-NZ;pt-PT;ko-KR;en-GB;en-AE;hr-HR;de-AT;vi-VN;zh-HK;it-CH;en-ID;yue-CN;ms-MY;hu-HU;es-CO;id-ID;es-419|hu-HU;de-AT|hi-Latn;mt;it-IT|{}|nb	~|it-CH;hu-HU;de-AT
+same|st|En-us;eo;xx	false
+code|ar	ar|Arabic
+translated|[[],null,""]	|
+locales|it-IT;ms-MY;ko-KR;en-SA;en-US;es-MX;pl-PL;fr-FR;nl-BE;hr-HR;tr-TR;id-ID;zh-TW;fr-BE;en-ID;es-CL;yue-CN;ar-SA;de-DE;pt-PT;ru-RU;pt-BR;ja-JP;it-CH;ro-RO;en-IN;vi-VN;da-DK;de-CH;es-ES;kk-KZ;en-CA;zh-HK;et-EE;sv-SE;es-US;ca-ES;th-TH;fr-CA;es-419||en_AU;ko_KR|ar|{}	~|en-US;ko-KR;ar-SA
+ask|世（녕，안(.好「|auto|ha	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ha&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E4%B8%96%EF%BC%88%EB%85%95%EF%BC%8C%EC%95%88(.%E5%A5%BD%E3%80%8C
+guess|	~
+ask|{fe0f}は|auto|gd	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=gd&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EF%B8%8F%E3%81%AF
+guess|	~
+code|ht	ht|Haitian Creole
+code|Zh-hANT	zh-TW|Chinese (Traditional)
+code|hi	hi|Hindi
+same|ZH-CN|ur	false
+locales|fr_BE;kk_KZ;fi_FI;it_IT;yue_CN;pt_PT;en_US;es_US||bg;en_PH|{}|{}	~|en_US
+ask|ーY「{3000}）@안Z٣|zh-CN|ht	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=ht&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E3%83%BCY%E3%80%8C%E3%80%80%EF%BC%89@%EC%95%88Z%D9%A3
+ask|OK! it's|en|tk	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=tk&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=OK!%20it's
+guess|no-NO=3fe0000000000000;xx-YY=3fe0000000000000;zh-mo=3fe0000000000000	no-NO
+ask|]|en|ht	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ht&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%5D
+ask|{}|en|hi	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hi&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+translated|[{7b}{7d}, null, ""]	|
+translated|[{7b}{7d},null,"ru"]	|ru
+code|ko	ko|Korean
+same|En-us|en-GB;ko;-en	false
+translated|[[["world cafe{301} คร{e31}บ how cafe{301}", "ασ как fine.", null, null, 0]], null, null]	world cafe{301} คร{e31}บ how cafe{301}|~
+ask|{a}明 안éー|zh-CN|mr	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=mr&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%0A%E6%98%8E%20%EC%95%88%C3%A9%E3%83%BC
+locales||ms-MY;ZH-tw||fa-IR|fil-PH	~|
+ask| {3000}ー|auto|ky	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ky&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%20%E3%80%80%E3%83%BC
+translated|[]	~
+same|рус|fi	false
+same|hi|kn;ru;bg	false
+code|en-GB	en|English
+guess|zh-hant=3fe0000000000000;nn=3fe0000000000000;st=3fe0000000000000;sl=3fe2800525a4c96e	sl
+ask|녕{a0}..°,|en|hmn	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hmn&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EB%85%95%C2%A0..%C2%B0,
+locales|es-ES;es-CL;zh-HK;yue-CN;zh-TW;en-SG;pl-PL;ar-SA;vi-VN;ru-RU;ja-JP;wuu-CN;pt-BR;uk-UA;hi-IN;en-CA;en-AE;ko-KR;hu-HU;it-CH;th-TH;ca-ES;de-CH;da-DK;de-AT;en-AU;it-IT;sv-SE;sk-SK;fr-CH;et-EE;en-NZ;es-MX;en-PH;es-CO;zh-CN;hr-HR;hi-Latn;nl-NL;fr-BE|en-AE||pl|es-MX	es-MX|pl-PL;en-AE
+same|mi|pt-br;iw;el;fil	false
+same|sd|é-tw;ZH-tw;hant-zh;iw	false
+code|my	my|Myanmar (Burmese)
+code|zh	zh|Chinese (Simplified)
+same|ZH-CN|pt-BR;zh-;yue;zh-mo	false
+same|zh-mo|iw-IL;en--US	false
+translated|[{7b}{7d}, null, "en"]	|en
+code|lt	lt|Lithuanian
+locales|cs_CZ;fi_FI;es_US;en_NZ;zh_HK;pt_PT;en_ZA;en_SG;en_AU;hi_IN;tr_TR;vi_VN;hr_HR;hu_HU;en_US;fil_PH;ru_RU;en_ID;de_AT;en_IN;fr_BE;pl_PL;en_AE;es_ES;uk_UA;es_419;he_IL;th_TH;es_CO;id_ID;fr_FR;en_IE;hi_Latn;en_SA;en_GB;ar_SA;de_CH;ja_JP;et_EE;fr_CH;fr_CA;ko_KR;sk_SK;nl_BE;pt_BR;de_DE;en_CA;it_CH;fa_IR;zh_TW;nb_NO;zh_CN;sv_SE;ms_MY;en_PH;nl_NL;da_DK;kk_KZ;es_MX;ca_ES;wuu_CN;el_GR;es_CL;ro_RO;it_IT;yue_CN|iw;ms_MY;fa-IR|iw-IL;en-IE;no-NO|ru|{}	~|en_IE;ru_RU;ms_MY;fa_IR
+translated|[null]	|~
+same|is|nl;lt	false
+ask|1 дела привет ας|zh-CN|iw	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=iw&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=1%20%D0%B4%D0%B5%D0%BB%D0%B0%20%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%CE%B1%CF%82
+code|zh-mo	zh-TW|Chinese (Traditional)
+locales|es-419;nb-NO;id-ID;yue-CN;ko-KR;fr-CH;en-ID;ar-SA;fr-FR;tr-TR;nl-BE;nl-NL;vi-VN;sk-SK;cs-CZ;en-SA;en-GB;en-US;ro-RO;es-US;fil-PH;es-ES;fr-BE;sv-SE;da-DK;en-CA;kk-KZ;fa-IR;pt-PT;hr-HR;es-CL;pl-PL;pt-BR;es-CO;zh-CN;th-TH;en-ZA;ca-ES;uk-UA;it-IT;zh-Hant-TW|tl|wuu-CN;en-ID;-en|{}|{}	~|en-ID
+code|th	th|Thai
+translated|[	~
+locales|nl-NL;th-TH;it-CH|es-419|en-SG|{}|{}	~|
+same|bs|	false
+translated|[]	~
+guess|haw=3fe670e9f578c137;zh-CN=3fe0000000000000;iw-IL=3fe0000000000000	haw
+locales|ar-SA;sk-SK;en-ID;th-TH;hi-Latn;es-CO;hr-HR;vi-VN;ro-RO;fr-CH;kk-KZ;sv-SE;fi-FI;en-AE;fil-PH;fr-FR;hi-IN;fr-CA;es-US;es-MX;es-419;de-DE;fr-BE;en-IE;nl-BE;tr-TR;he-IL;en-IN;pt-BR;it-IT;es-CL;ca-ES;da-DK;ru-RU;el-GR;en-AU;en-US;et-EE;es-ES;en-GB|ru-RU;ko-KR|en-GB|{}|{}	~|en-GB;ru-RU
+locales|el-GR;en-IN;ro-RO;de-AT;nl-NL;en-SG;ja-JP;hi-Latn||en-CA|en-RU|zh-hk	~|en-IN
+guess|	~
+code|or	or|Odia (Oriya)
+guess|	~
+code|yue-HK	yue|~
+ask|/は«（、a|auto|nl	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=nl&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=/%E3%81%AF%C2%AB%EF%BC%88%E3%80%81a
+same|En-us|ru	false
+guess|ZH-CN=3fea8c5a4f311674;si=3fe0000000000000;st=3fe0000000000000	si
+ask|ΑΣ it's world|zh-CN|ml	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=ml&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%CE%91%CE%A3%20it's%20world
+code|pt-br	pt|Portuguese (Portugal, Brazil)
+guess|ky=3fe0000000000000	ky
+locales|ms-MY||el-GR;hy;mt|sm|pl	~|
+ask|1 are नमस{94d}त{947} fine.|en|zh	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=1%20are%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20fine.
+translated|[3,null,"",null,{7b}"a":[1.5,-2000.0]{7d}]	|
+code|ta	ta|Tamil
+same|ne|he-IL	false
+translated|{7b}{7d}	~
+guess|	~
+ask|ας नमस{94d}त{947} fine. 20 สว{e31}สด{e35} ασ|auto|mi	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=mi&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%CE%B1%CF%82%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20fine.%2020%20%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20%CE%B1%CF%83
+same|EN|{}	false
+code|En-us	En|~
+same|{}|zh-CN;sv	false
+ask|how are fine. 1 OK! 明天|auto|zh-TW	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-TW&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=how%20are%20fine.%201%20OK!%20%E6%98%8E%E5%A4%A9
+guess|lv=3fe0000000000000;si=3fe0000000000000	lv
+locales||zh-CN;en-US@rg{3d}gbzzzz|sk-SK;he-IL|fi|{}	~|
+same|wuu|nb-NO;-en;Zh-hANT	false
+code|et	et|Estonian
+guess|th=3fe0000000000000	th
+guess|fi=3fe0000000000000;kn=3fe0000000000000;zh-Hans-HK=3fe0000000000000	fi
+ask|fine. how नमस{94d}त{947}|en|fr	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fr&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=fine.%20how%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87
+locales|en-SG;en-IE;en-CA||ru|{}|{}	~|
+guess|-=3fe0000000000000;nb-NO=3fe0000000000000;cs=3f912252b1b38220	cs
+translated|[]	~
+ask|ΑΣ İstanbul you|auto|he	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=he&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%CE%91%CE%A3%20%C4%B0stanbul%20you
+same|he-IL|zh-hans;te	false
+ask|ह{93f}न{94d}द{940} ΑΣ OK! are|auto|fr	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fr&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20%CE%91%CE%A3%20OK!%20are
+ask|안  {7d}и、 ‘「|auto|cs	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=cs&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EC%95%88%20%20%7D%D0%B8%E3%80%81%20%E2%80%98%E3%80%8C
+translated|[null, null]	|~
+same|en_US|zh-Hant;sw;sq;kn	false
+locales|en_SG;en_ID;de_DE;id_ID;es_CL;en_SA;sv_SE;pt_BR|nl-BE;uz||nn|hi-Latn	~|
+ask|привет 20 fine. 20 как I|auto|eo	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=eo&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2020%20fine.%2020%20%D0%BA%D0%B0%D0%BA%20I
+locales|fil-PH|sq|en-RU;ZH-tw;he|ca-ES|{}	~|
+code|vi	vi|Vietnamese
+locales|nl-BE;sk-SK;en-PH;en-ID;el-GR;da-DK;es-ES;fr-BE|||{}|{}	~|
+translated|[{7b}{7d}, null, ""]	|
+same|he-IL|	false
+translated|[[["\u0438\u3099\ud83c\uddf7\ud83c\uddfa\uff1a\u4f60\u5929", "\u4e16\u89c1\u4e16\uc58\ufe0f \u00a0\ub155", null, null, 3], "text"], null, ""]	~
+ask|world 明天 ok OK!|zh-CN|haw	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=haw&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=world%20%E6%98%8E%E5%A4%A9%20ok%20OK!
+guess|	~
+same|und|zxx;he;ro;-	false
+translated|[null]	|~
+locales||de-KZ;zh_Hant;ru|nb|en--US|-en	~|
+guess|en-=3fe0000000000000;sq=3fe4b1bed8cab09f;zh--tw=3fe0000000000000;zxx=3fc0014f61a27698	sq
+code|zh-hant	zh-TW|Chinese (Traditional)
+ask|{}|en|ku	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ku&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+guess|rw=3feeaeeb55ba8ae5;bn=3fcc74c60d5679e4;ta=3fe1282035e716b8;ar=3fa3e14ba3fe3c60	rw
+ask|café ok İstanbul OK! world สว{e31}สด{e35} Straße|en|mi	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=mi&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=caf%C3%A9%20ok%20%C4%B0stanbul%20OK!%20world%20%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20Stra%C3%9Fe
+same|zh-Hans|{};ku;be;mt	false
+code|zh-Hant-TW	zh-TW|Chinese (Traditional)
+guess|pt-br=3faeab18db977880;ht=3fcb7f579dcdf444;nl=3fe1506fec32973e	nl
+guess|or=3fe0000000000000;ig=3fe0000000000000	or
+ask|как İstanbul नमस{94d}त{947} ας 20 İstanbul Hello,|zh-CN|is	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=is&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%D0%BA%D0%B0%D0%BA%20%C4%B0stanbul%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20%CE%B1%CF%82%2020%20%C4%B0stanbul%20Hello,
+translated|[[["\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35 \u0434\u0435\u043b\u0430 hello \u0130stanbul you", "are 20 world I \u660e\u5929 \u660e\u5929 1", null, null, 0], ["\uc548\u043f{7d}\ub155'\u20e3\u4e00  \u0663", "\u0391\u03a3 are OK! \u0130stanbul \u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35 \u0434\u0435\u043b\u0430", null, null, 7]], null, "zh-CN"]	สว{e31}สด{e35} дела hello İstanbul you안п}녕'{20e3}一  ٣|zh-CN
+code|cs	cs|Czech
+translated|["x"]	|~
+translated|[[["\u0928\u092e\u0938\u094d\u0924\u0947 \u4e16\u754c\u3002", "\uff08[?    \u0663", null, null, 5]], null, "ru"]	नमस{94d}त{947} 世界。|ru
+ask|cafe{301} ασ дела ह{93f}न{94d}द{940} cafe{301} привет ह{93f}न{94d}द{940}|zh-CN|de	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=de&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=cafe%CC%81%20%CE%B1%CF%83%20%D0%B4%D0%B5%D0%BB%D0%B0%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20cafe%CC%81%20%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80
+same|zh-CN|	false
+code|ur	ur|Urdu
+translated|[[[3]],null,"en"]	|en
+guess|yue=3fe0000000000000;fil-PH=3fe0000000000000;nn=3fe0000000000000	~
+guess|ku=3fd028ecb8e008ce;ZH-tw=3fe0000000000000	ku
+translated|[[]x	~
+guess|sr=3fe4cea0e2252c2b;af=3fef54e29869c287;en=3fdacd5461045e3c;pt=3fe0000000000000	af
+ask|คร{e31}บ 20|en|fy	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=fy&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A%2020
+locales|id_ID;de_AT;sv_SE;en_NZ;es_CO;es_CL;ca_ES;ko_KR|tr-TR;el-GR|zh-Hant-HK|es|uz	~|es_CL
+translated|[[[["x"]], ["", "{7b}{3b}b", null, null, 4], {7b}"a": 1{7d}, [" ", "ñßё녕ｰ", null, null, 2]], null, "ru"]	 |ru
+ask|{200b}：{200b}{301}ท{e35}{e48}{3000}ह{93f}न{94d}द{940} タ|en|mt	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=mt&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E2%80%8B%EF%BC%9A%E2%80%8B%CC%81%E0%B8%97%E0%B8%B5%E0%B9%88%E3%80%80%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20%E3%82%BF
+same|hant-zh|zh--tw;yue-HK;nb;yi	false
+locales|el_GR;kk_KZ;zh_CN;it_IT;hi_IN;ro_RO;hu_HU;cs_CZ;ko_KR;en_IE;en_GB;it_CH;en_ID;en_AU;en_AE;hr_HR;pt_PT;en_SG;zh_HK;en_CA|wuu-CN|ru|{}|{}	~|
+same|en-GB|	false
+guess|gu=3fe0000000000000;pl=3fec910159d2805c;xx-YY=3fe0000000000000	pl
+translated|[[["Ａрc ", "you ας I 1 नमस{94d}त{947}", null, null, 0], [], [" 界\r\nＡ!녕   ", "", null, null, 6]], null]	Ａрc  界{d}{a}Ａ!녕   |~
+guess|xx=3fe0000000000000;de=3fec4f352ec83596	de
+translated|["x", null, "", null, {7b}"a": [1.5, -2000.0]{7d}]	|
+guess|	~
+guess|el=3fe0000000000000;zxx=3fcf6bcc3009a7dc;zh-Hant-TW=3fe0000000000000;zh-tw=3fd73a59a770522c	el
+same|he|fi;zh-Hant;hant-zh;ug	false
+translated|{7b}"0":[]{7d}	~
+translated|[[["ह{93f}न{94d}द{940} I", "", null, null, 3], ["Hello, Straße", "好{7d}안", null, null, 2], {7b}"a": 1{7d}, ["{200c}И ー", " е", null, null, 1]], null, "en"]	ह{93f}न{94d}द{940} IHello, Straße{200c}И ー|en
+translated|3	~
+translated|["x",null,5,null,{7b}"a":[1.5,-2000.0]{7d}]	|~
+ask|:@" {fe0f}٣М|zh-CN|xh	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=xh&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=:@%22%20%EF%B8%8F%D9%A3%D0%9C
+locales|cs_CZ;es_MX;en_ID;fil_PH;fr_FR;yue_CN;ro_RO;th_TH|fr-CA|de-DE;si|{}|{}	~|fr_FR
+guess|	~
+locales|hr-HR;en-NZ;da-DK;en-AE;fr-BE;et-EE;cs-CZ;en-IN||xx;iw|{}|de_AT	~|
+code|sv	sv|Swedish
+locales|hu-HU;en-US;fr-CA;es-CO;fi-FI;el-GR;en-IE;fil-PH;hi-IN;es-MX;pt-BR;fr-CH;en-IN;ja-JP;nb-NO;he-IL;wuu-CN;it-IT;ro-RO;de-CH;en-SG;de-AT;nl-BE;ru-RU;ca-ES;zh-HK;ko-KR;uk-UA;en-AU;es-US;en-ZA;fr-FR;en-NZ;es-CL;hi-Latn;en-CA;vi-VN;zh-TW;nl-NL;ms-MY|en;en-PH;no|de-CH;sk-SK;gl|{}|id-ID	~|de-CH;en-US
+code|zh-hant-raw	zh-TW|Chinese (Traditional)
+same|tl|or	false
+locales|zh_TW;ro_RO;kk_KZ;vi_VN;th_TH;es_MX;es_ES;hr_HR;zh_HK;en_AU;de_DE;pt_BR;ru_RU;en_SG;en_AE;en_IN;en_PH;yue_CN;id_ID;en_US;es_CL;pl_PL;zh_CN;de_CH;de_AT;it_CH;es_US;fr_FR;sv_SE;fr_CH;en_GB;ja_JP;cs_CZ;en_NZ;fil_PH;tr_TR;hi_Latn;fa_IR;hi_IN;en_ZA;es_CO;wuu_CN;el_GR;hu_HU;uk_UA;he_IL;da_DK;es_419;it_IT;fi_FI;pt_PT;en_CA;fr_BE;et_EE;fr_CA;en_SA;en_IE;en_ID;sk_SK;nb_NO;ar_SA;nl_BE;ca_ES;nl_NL;ms_MY;ko_KR|||{}|es_419	es_419|
+guess|	~
+guess|	~
+locales|ro-RO|ZH-CN;ku;en_GB|é-tw;zh-Hant-HK;es-ES|{}|{}	~|
+code|hant-zh	hant|~
+locales|sk_SK;yue_CN;fr_FR|sd;ja-JP|рус|{}|{}	~|
+translated|[[null, ["fine. ασ ΑΣ", "OK! you ΑΣ 明天 cafe{301} 1", null, null, 8]], null, null]	fine. ασ ΑΣ|~
+locales|hr-HR;sv-SE;th-TH;el-GR;id-ID;en-IE;en-ZA;fil-PH;de-DE;en-US;ja-JP;pl-PL;ru-RU;fr-CA;en-SA;zh-CN;es-419;en-IN;uk-UA;es-US|iw;or;cs-CZ|tr|de-KZ|{}	~|de-DE
+translated|["x", null, "x]	~
+same|wuu|sr-Latn;yo;yue	false
+ask|Hello, are you İstanbul how how café|auto|ky	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ky&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=Hello,%20are%20you%20%C4%B0stanbul%20how%20how%20caf%C3%A9
+same|fil-PH|th	false
+locales||en;fr-BE;zh|und|{}|en-AE	~|
+locales|nl-NL;fr-CA;es-419|zh-hk;hu-HU;ig|ru-US;es_ES|fil-PH|no-NO	~|es-419
+locales|ar_SA;es_CO;en_CA;en_AU;pt_PT;es_MX;ms_MY;fi_FI|zxx;zh_CN_x|en-GB|zh-Hant-HK|fr-BE	~|en_AU
+locales|ar_SA;fr_CA;vi_VN;sv_SE;wuu_CN;fil_PH;ro_RO;fr_BE|zh-Hans-HK;xx||rw|{}	~|
+same|zh-Hant-TW|zxx	false
+guess|iw-IL=3fe0000000000000;lo=3fe0000000000000;ur=3fe0000000000000	lo
+translated|[[null, ["[bb\uc548\u660e\u094dZ\uc548", "\u043a\u0430\u043a 1 hello", null, null, 7], ["\u201d\uc548   \ub155\u30fc\u3099\ufe0f", "{3b}\r\n\u0e17\u0e35\u0e48", null, null, 5], [null, "x"]], null, ""]	[bb안明{94d}Z안”안   녕ー{3099}{fe0f}|
+translated|[3, null, null, null, {7b}"a": [1.5, -2000.0]{7d}]	|~
+code|zh-TW	zh-TW|Chinese (Traditional)
+translated|[null, null, ""]	|
+locales|fi-FI;fil-PH;it-IT;en-AE;ko-KR;fa-IR;zh-TW;wuu-CN;es-MX;es-US;en-PH;en-IN;es-ES;sk-SK;uk-UA;ro-RO;en-AU;cs-CZ;ca-ES;pt-PT;en-NZ;ar-SA;th-TH;en-SA;kk-KZ;hu-HU;es-419;fr-CH;id-ID;en-GB;pl-PL;en-IE;zh-HK;nl-NL;et-EE;pt-BR;de-CH;vi-VN;da-DK;ja-JP;nl-BE;hr-HR;sv-SE;fr-FR;en-US;en-ID;yue-CN;es-CO;ms-MY;fr-BE;zh-CN;en-ZA;el-GR;tr-TR;en-SG;nb-NO;de-DE;es-CL;hi-Latn;it-CH;en-CA;hi-IN;he-IL;de-AT;fr-CA;ru-RU|it-IT;he;es-US|fa|xx|xx-YY	~|fa-IR;it-IT;he-IL;es-US
+translated|["x", null, null]	|~
+code|zh-hans	zh|Chinese (Simplified)
+translated|[[[" ", "नमस{94d}त{947} สว{e31}สด{e35} ΑΣ İstanbul istanbul ας ασ", null, null, 1], ["20 明天 think дела", "OK! it's", null, null, 0], ["1 how", "{3b}{301}）Y[é{3000}タ", null, null, 2], ["ΑΣ Hello,", "カ{20e3} 界（カタ", null, null, 1]], null, "", null, {7b}"a": [1.5, -2000.0]{7d}]	 20 明天 think дела1 howΑΣ Hello,|
+locales|en-SG||nb;co|{}|ru_US	~|
+guess|ZH=3fe0000000000000;ceb=3f02ec5b77a18000;en--US=3fea2fe6c0e7caa3;ru=3fe0000000000000	en--US
+ask|ας 20 你好 fine. Straße дела|zh-CN|de	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=de&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%CE%B1%CF%82%2020%20%E4%BD%A0%E5%A5%BD%20fine.%20Stra%C3%9Fe%20%D0%B4%D0%B5%D0%BB%D0%B0
+translated|[[["null"],["I","\uc548\u200c\ub155",null,null,0],["\u0391\u03a3 \u0434\u0435\u043b\u0430 OK! 20 \u0928\u092e\u0938\u094d\u0924\u0947","it's I \u043a\u0430\u043a \u4e16\u754c\u3002 \u03b1\u03c2 Hello, \u0391\u03a3",null,null,7],{7b}"a":1{7d}],null]	IΑΣ дела OK! 20 नमस{94d}त{947}|~
+locales|en-AU;id-ID;vi-VN|az;uk-UA;ZH-CN|no-NO;uk-UA|{}|{}	~|
+guess|zh-CN=3fe0000000000000	zh-CN
+translated|["x", null, 5]	|~
+code|ZH-CN	ZH|~
+guess|	~
+ask|:你.٣ёﾊY»녕|zh-CN|hi	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=hi&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=:%E4%BD%A0.%D9%A3%D1%91%EF%BE%8AY%C2%BB%EB%85%95
+translated|[{7b}{7d},null,"en",null,{7b}"a":[1.5,-2000.0]{7d}]	|en
+locales|el-GR;es-CL;es-ES;hr-HR;en-SG;pt-BR;th-TH;ja-JP;de-AT;en-US;zh-TW;en-IE;en-CA;es-MX;en-SA;zh-CN;es-CO;fr-FR;sk-SK;en-AU;fr-CA;ca-ES;en-NZ;es-US;hi-IN;en-AE;he-IL;wuu-CN;ar-SA;uk-UA;hi-Latn;pl-PL;vi-VN;kk-KZ;it-CH;pt-PT;ru-RU;fr-CH;es-419;de-DE||da-DK|{}|fa	~|
+translated|[{7b}{7d},null]	|~
+translated|[3,null,"zh-CN",null,{7b}"a":"1.5,-2000.0]{7d}]	~
+ask|ह{93f}न{94d}द{940}|en|mn	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=mn&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80
+ask|ας|auto|ny	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ny&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%CE%B1%CF%82
+locales|es-US;ms-MY;de-AT;kk-KZ;zh-HK;it-IT;el-GR;tr-TR|zh_Hans_CN;ru;hy|pt-PT;nl-NL;es-AR|{}|{}	~|es-US;zh-HK
+ask|İstanbul привет नमस{94d}त{947} ασ 20 cafe{301}|en|ig	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ig&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%C4%B0stanbul%20%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20%CE%B1%CF%83%2020%20cafe%CC%81
+ask|(.Y안你{3b}」|en|am	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=am&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=(.Y%EC%95%88%E4%BD%A0%3B%E3%80%8D
+guess|en_US=3fe0000000000000;zh-mo=3fe0000000000000	zh-mo
+locales|en_CA;da_DK;de_DE;ru_RU;en_GB;en_IE;wuu_CN;th_TH|||no-NO|{}	~|
+translated|[[["\u200d\u00df\u0308\u3030\ufe0f\u3005Y \u300d\u5929", "\u4f60\u597d hello caf\u00e9 20", null, null, 5], [true], ["null"], ["istanbul \u03b1\u03c2 cafe\u0301", "", null, null, 2]], null, 5, null, {7b}"a": [1.5, -2000.0]{7d}]	{200d}ß{308}〰{fe0f}々Y 」天istanbul ας cafe{301}|~
+code|fi	fi|Finnish
+locales|da_DK;pt_BR;fr_CH;vi_VN;hu_HU;zh_HK;zh_TW;th_TH;ko_KR;en_AE;fa_IR;es_MX;id_ID;uk_UA;hr_HR;en_IN;en_US;de_CH;it_CH;kk_KZ|tl;en_US|de-KZ;en-|{}|{}	~|de_CH;en_US
+same|ml|de;tt	false
+ask|녕   カ…{d}{a}{20e3}|zh-CN|ig	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=ig&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%EB%85%95%20%20%20%E3%82%AB%E2%80%A6%0D%0A%E2%83%A3
+ask|world 世界。 你好 คร{e31}บ|en|rw	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=rw&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=world%20%E4%B8%96%E7%95%8C%E3%80%82%20%E4%BD%A0%E5%A5%BD%20%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A
+guess|hi=3fe0000000000000	hi
+code|wuu	wuu|~
+translated|["x",null,null]	|~
+code|tk	tk|Turkmen
+translated|[[null],null]	|~
+same|hant-zh|hy	false
+ask|{}|auto|sv	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=sv&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+ask|  {94d}|en|da	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=da&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%20%20%E0%A5%8D
+locales|fil-PH;zh-HK;nl-BE;en-SA;en-IE;hr-HR;da-DK;es-US;fr-FR;ca-ES;en-ID;ko-KR;id-ID;tr-TR;es-ES;vi-VN;en-AU;el-GR;ru-RU;zh-TW;et-EE;ms-MY;en-ZA;en-AE;de-CH;en-IN;en-CA;uk-UA;en-PH;es-MX;es-419;ja-JP;yue-CN;nl-NL;fi-FI;hi-IN;ro-RO;fr-CA;fr-CH;it-CH;en-NZ;hu-HU;fr-BE;wuu-CN;th-TH;en-GB;de-AT;it-IT;cs-CZ;kk-KZ;he-IL;es-CL;pl-PL;ar-SA;hi-Latn;sv-SE;nb-NO;sk-SK;en-US;pt-BR;es-CO;fa-IR;zh-CN;en-SG;pt-PT;de-DE|hr;en-PH|hi-IN;é_tw|sw|{}	~|hi-IN;hr-HR;en-PH
+ask|Y{94d}cカ안{20e3}/|auto|ta	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ta&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=Y%E0%A5%8Dc%E3%82%AB%EC%95%88%E2%83%A3/
+translated|["x", null, "en"]	|en
+ask|{}|zh-CN|ht	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=ht&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+locales|en-SA;ca-ES;ru-RU;en-NZ;en-GB;kk-KZ;cs-CZ;sv-SE;ja-JP;es-CL;nb-NO;fil-PH;fr-CH;it-CH;en-ID;zh-CN;ar-SA;es-CO;hr-HR;nl-BE;ms-MY;id-ID;ko-KR;es-ES;hu-HU;hi-Latn;en-IE;es-419;he-IL;en-AE;es-MX;fr-BE;th-TH;es-US;wuu-CN;pt-BR;en-SG;fa-IR;el-GR;it-IT|sw;en-CA|de-KZ|{}|{}	~|en-AE
+same|en-GB|ZH-tw;fy;nb-	false
+guess|yue-HK=3fe0000000000000;nb=3fdc4561bfefe04c;iw-IL=3fcf6b19d5077930;zh-Hant=3fae617a138438a0	nb
+ask|👩{200d}💻녕   {d}{a}{7b}    ｡Y|en|uz	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=uz&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%F0%9F%91%A9%E2%80%8D%F0%9F%92%BB%EB%85%95%20%20%20%0D%0A%7B%20%20%20%20%EF%BD%A1Y
+guess|fa=3fe0000000000000;xx-YY=3fd1cd2be7a0f1aa	fa
+ask|ह{93f}न{94d}द{940} привет ας ας|zh-CN|sw	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=sw&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20%D0%BF%D1%80%D0%B8%D0%B2%D0%B5%D1%82%20%CE%B1%CF%82%20%CE%B1%CF%82
+code|tt	tt|Tatar
+translated|[null, null, "", null, {7b}"a": [1.5, -2000.0]{7d}]	|
+locales|fr-CH;de-DE;sk-SK;fil-PH;tr-TR;en-SG;en-SA;es-ES;ar-SA;en-ID;en-IN;nb-NO;en-US;zh-HK;hi-Latn;kk-KZ;en-AE;el-GR;es-419;fa-IR|ca-ES|nb-NO;en-IE|{}|{}	~|nb-NO;en-US
+ask|it's नमस{94d}त{947} 1 it's|en|hmn	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hmn&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=it's%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%201%20it's
+code|ig	ig|Igbo
+ask|नमस{94d}त{947} I|auto|no	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=no&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20I
+locales|en-AU;zh-TW;sk-SK;fr-CH;ro-RO;zh-HK;ms-MY;it-IT;kk-KZ;es-CL;it-CH;cs-CZ;tr-TR;fi-FI;el-GR;vi-VN;ar-SA;yue-CN;wuu-CN;es-US;et-EE;en-GB;en-IE;hi-Latn;sv-SE;pt-PT;uk-UA;es-MX;de-CH;fr-FR;de-AT;nb-NO;he-IL;hu-HU;de-DE;da-DK;fr-CA;nl-BE;en-SG;hr-HR|xx-YY;zh-hans;@rg|uk-UA|{}|{}	~|uk-UA;zh-HK
+code|zh-Hant	zh-TW|Chinese (Traditional)
+code|pa	pa|Punjabi
+guess|	~
+locales|nl_NL|en_US;es_419|en-US@rg{3d}gbzzzz|nn|{}	~|
+locales|fa-IR;es-US;wuu-CN|no_NO|en-US;km;gu|{}|en-	~|
+same|en_US|zh-mo;Zh-hANT;xx;sv	false
+code|en	en|English
+ask|istanbul cafe{301} hello Straße|zh-CN|mt	https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=mt&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=istanbul%20cafe%CC%81%20hello%20Stra%C3%9Fe
+translated|["x", null, ""]	|
+same|st|tl;ar;zh-CN-x	false
+ask|{}|auto|ga	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ga&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+same|zh-mo|	false
+ask|สว{e31}สด{e35} สว{e31}สด{e35} คร{e31}บ|auto|sr	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=sr&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20%E0%B8%AA%E0%B8%A7%E0%B8%B1%E0%B8%AA%E0%B8%94%E0%B8%B5%20%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A
+ask|{}|en|th	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=th&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=
+translated|[[],null,null]	|~
+translated|[{7b}{7d}, null, "zh-CN"]	|zh-CN
+translated|[]	~
+code|sl	sl|Slovenian
+code|pl	pl|Polish
+guess|mi=3febfeb0cd8767ee;zh-Hant-TW=3fe0000000000000	mi
+guess|	~
+code|bs	bs|Bosnian
+locales|fil_PH;nb_NO;ru_RU;fi_FI;es_CO;hu_HU;en_PH;wuu_CN|en-IN;zh-Hant-HK|es-MX;ms-MY;ru-US|he|{}	~|es_CO;ru_RU;en_PH
+ask|İstanbul ΑΣ you ας İstanbul|auto|hy	https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=hy&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%C4%B0stanbul%20%CE%91%CE%A3%20you%20%CE%B1%CF%82%20%C4%B0stanbul
+code|zh-hant	zh-TW|Chinese (Traditional)
+code|ms	ms|Malay
+same|yi|ha;mi;hu;bn	false
+guess|	~
+locales|id-ID;en-IE;es-MX;fa-IR;ca-ES;nl-BE;fi-FI;cs-CZ;hr-HR;ja-JP;en-SG;fr-CH;sv-SE;de-AT;it-IT;es-ES;de-CH;en-US;fil-PH;de-DE;ko-KR;th-TH;ru-RU;kk-KZ;pt-PT;nl-NL;zh-HK;hi-Latn;en-AE;hi-IN;es-CL;yue-CN;en-CA;vi-VN;en-ID;hu-HU;ar-SA;en-SA;wuu-CN;ro-RO;en-ZA;sk-SK;en-NZ;he-IL;es-419;pt-BR;uk-UA;zh-CN;et-EE;ms-MY;es-CO;en-GB;tr-TR;en-IN;fr-CA;fr-FR;en-PH;es-US;en-AU;da-DK;el-GR;it-CH;nb-NO;pl-PL;fr-BE;zh-TW|da-DK;zh--tw||en-|{}	~|en-US;da-DK;zh-TW
+guess|fil-PH=3fe0000000000000	~
+locales|zh_HK;pt_PT;en_SA;en_IN;en_SG;uk_UA;en_ID;ru_RU||or|{}|{}	~|
+locales|sv_SE;de_CH;ca_ES;fa_IR;ko_KR;vi_VN;en_AU;cs_CZ|xx-YY;fr-FR|kn|en_|es-US	~|en_AU
+translated|[]	~
+translated|["x",null,5]	|~
+same|En-us|fil-PH	false
+guess|yue=3fe0000000000000	~
+translated|[3, null, ",h-CN"]	|,h-CN
+ask|hello 你好 it's OK! नमस{94d}त{947} world it's|en|ml	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ml&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=hello%20%E4%BD%A0%E5%A5%BD%20it's%20OK!%20%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20world%20it's
+translated|[[], null, "zh-CN"]	|zh-CN
+translated|[[],null]	|~
+translated|[3,null]	|~
+guess|zh-CN-x=3fe0000000000000;ht=3fe0000000000000;ug=3feb029382330f4c;yue-HK=3fe0000000000000	ug
+code|zh-Hans	zh|Chinese (Simplified)
+guess|zh-hans=3fe0000000000000	zh-hans
+guess|zh-tw=3fc4f25cc515f814;ZH-CN=3fda3d8f66a5e372;tg=3fdfb73117f42484;pt-br=3fe0000000000000	pt-br
+guess|yue-HK=3fe0000000000000;ZH-tw=3fd88981c7e20e4e;az=3fd0a414d1de5bd0;nb-NO=3fe9ee56cc545520	az
+code|tg	tg|Tajik
+code|hant-zh	hant|~
+code|-en	|~
+same|nn-NO|nn	false
+code|cy	cy|Welsh
+code|sl	sl|Slovenian
+guess|ZH-CN=3fee92623dfd05b5	~
+guess|lv=3fe81f92a259eacc;kn=3fe0000000000000	lv
+same|bs|mn;hant-zh	false
+same|uz|nn;te;cy	false
+ask|{20e3}|en|af	https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=af&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=%E2%83%A3
+locales|nb-NO;zh-TW;sv-SE;wuu-CN;nl-BE;de-AT;en-IE;pt-PT;cs-CZ;fil-PH;vi-VN;hu-HU;es-ES;es-MX;pl-PL;yue-CN;en-PH;hi-IN;nl-NL;es-US;ro-RO;ko-KR;es-419;tr-TR;en-GB;de-CH;es-CO;en-ZA;es-CL;hr-HR;en-ID;en-US;en-SG;fr-BE;kk-KZ;ar-SA;ru-RU;en-NZ;en-SA;ca-ES;it-IT;da-DK;en-AU;en-IN;fi-FI;fa-IR;en-CA;he-IL;de-DE;sk-SK;pt-BR;fr-CA;uk-UA;ms-MY;fr-FR;zh-CN;th-TH;id-ID;zh-HK;en-AE;ja-JP;el-GR;et-EE;it-CH;hi-Latn;fr-CH||iw-IL;en_AU;de-KZ|sw|{}	~|en-AU;de-DE
+translated|[[],null, 5]	|~
+translated|["x",null,5]	|~
+translated|[3, null, "zh-CN"]	|zh-CN
+translated|[[["：はXп[好々?ー", "见", null, null, 7]]]	：はXп[好々?ー|~
+guess|pa=3fde81d00d5b6870	pa
+menu|en-IN;tr-TR;uk-UA;zh-HK;de-AT;en-SG;es-US;en-ZA;fil-PH;it-IT;fr-CA;pt-BR;el-GR;vi-VN;ja-JP;wuu-CN;id-ID;kk-KZ;sk-SK;en-ID|yi;xx-YY;jv	Chinese (Simplified)=zh-HK=🇭🇰;English=en-ID=🇮🇩;French=fr-CA=🇨🇦;German=de-AT=🇦🇹;Greek=el-GR=🇬🇷;Indonesian=id-ID=🇮🇩;Italian=it-IT=🇮🇹;Japanese=ja-JP=🇯🇵;Kazakh=kk-KZ=🇰🇿;Portuguese (Portugal, Brazil)=pt-BR=🇧🇷;Slovak=sk-SK=🇸🇰;Spanish=es-US=🇺🇸;Tagalog (Filipino)=fil-PH=🇵🇭;Turkish=tr-TR=🇹🇷;Ukrainian=uk-UA=🇺🇦;Vietnamese=vi-VN=🇻🇳
+menu|tr-TR;es-US;it-IT;fr-CA;zh-TW;es-CL;es-ES;el-GR|en-;no-NO	Chinese (Simplified)=zh-TW=🇹🇼;French=fr-CA=🇨🇦;Greek=el-GR=🇬🇷;Italian=it-IT=🇮🇹;Spanish=es-ES=🇪🇸;Turkish=tr-TR=🇹🇷
+menu|da-DK;en-AE;es-CL;tr-TR;en-CA;pt-PT;fr-CA;yue-CN|рус	Danish=da-DK=🇩🇰;English=en-AE=🇦🇪;French=fr-CA=🇨🇦;Portuguese (Portugal, Brazil)=pt-PT=🇵🇹;Spanish=es-CL=🇨🇱;Turkish=tr-TR=🇹🇷
+menu|pt-PT;en-ID;de-CH;pl-PL;zh-CN;et-EE;en-AE;es-MX;fr-FR;fr-CH;hu-HU;en-NZ;ko-KR;nl-NL;es-ES;zh-HK;nl-BE;nb-NO;en-IE;it-CH;ro-RO;cs-CZ;da-DK;vi-VN;hi-Latn;en-CA;it-IT;tr-TR;th-TH;wuu-CN;sv-SE;kk-KZ;ca-ES;en-US;en-AU;en-SG;hi-IN;ms-MY;id-ID;he-IL|xx	Catalan=ca-ES=🇪🇸;Chinese (Simplified)=zh-CN=🇨🇳;Czech=cs-CZ=🇨🇿;Danish=da-DK=🇩🇰;Dutch=nl-NL=🇳🇱;English=en-US=🇺🇸;Estonian=et-EE=🇪🇪;French=fr-FR=🇫🇷;German=de-CH=🇨🇭;Hebrew=he-IL=🇮🇱;Hindi=hi-IN=🇮🇳;Hungarian=hu-HU=🇭🇺;Indonesian=id-ID=🇮🇩;Italian=it-IT=🇮🇹;Kazakh=kk-KZ=🇰🇿;Korean=ko-KR=🇰🇷;Malay=ms-MY=🇲🇾;Norwegian=nb-NO=🇳🇴;Polish=pl-PL=🇵🇱;Portuguese (Portugal, Brazil)=pt-PT=🇵🇹;Romanian=ro-RO=🇷🇴;Spanish=es-ES=🇪🇸;Swedish=sv-SE=🇸🇪;Thai=th-TH=🇹🇭;Turkish=tr-TR=🇹🇷;Vietnamese=vi-VN=🇻🇳
+menu|it-CH;es-US;et-EE;zh-CN;en-CA;en-IE;ja-JP;sk-SK;es-CO;it-IT;de-CH;fi-FI;ca-ES;hi-IN;hr-HR;vi-VN;ru-RU;uk-UA;en-AU;fr-CH|	Catalan=ca-ES=🇪🇸;Chinese (Simplified)=zh-CN=🇨🇳;Croatian=hr-HR=🇭🇷;English=en-AU=🇦🇺;Estonian=et-EE=🇪🇪;Finnish=fi-FI=🇫🇮;French=fr-CH=🇨🇭;German=de-CH=🇨🇭;Hindi=hi-IN=🇮🇳;Italian=it-IT=🇮🇹;Japanese=ja-JP=🇯🇵;Russian=ru-RU=🇷🇺;Slovak=sk-SK=🇸🇰;Spanish=es-CO=🇨🇴;Ukrainian=uk-UA=🇺🇦;Vietnamese=vi-VN=🇻🇳
+menu|ms-MY|de-KZ;ca	Malay=ms-MY=🇲🇾
+menu||ZH-CN	
+menu|hi_Latn;es_419;it_IT|	Hindi=hi_Latn=;Italian=it_IT=🇮🇹;Spanish=es_419=
+menu|id_ID;ru_RU;ms_MY;el_GR;zh_TW;ar_SA;it_CH;th_TH;fr_BE;en_SA;en_IN;sk_SK;kk_KZ;en_CA;es_MX;es_419;yue_CN;en_SG;wuu_CN;fr_CA;zh_CN;it_IT;zh_HK;hi_IN;fi_FI;en_US;ko_KR;de_AT;es_US;en_AE;pl_PL;es_CL;hr_HR;nl_NL;en_GB;hi_Latn;en_IE;cs_CZ;de_DE;en_ID|zh-Hant-HK;kk_KZ	Arabic=ar_SA=🇸🇦;Chinese (Simplified)=zh_CN=🇨🇳;Chinese (Traditional)=zh_TW=🇹🇼;Croatian=hr_HR=🇭🇷;Czech=cs_CZ=🇨🇿;Dutch=nl_NL=🇳🇱;English=en_US=🇺🇸;Finnish=fi_FI=🇫🇮;French=fr_BE=🇧🇪;German=de_DE=🇩🇪;Greek=el_GR=🇬🇷;Hindi=hi_IN=🇮🇳;Indonesian=id_ID=🇮🇩;Italian=it_IT=🇮🇹;Kazakh=kk_KZ=🇰🇿;Korean=ko_KR=🇰🇷;Malay=ms_MY=🇲🇾;Polish=pl_PL=🇵🇱;Russian=ru_RU=🇷🇺;Slovak=sk_SK=🇸🇰;Spanish=es_419=;Thai=th_TH=🇹🇭
+menu|fa_IR|de-DE	Persian=fa_IR=🇮🇷
+menu|pt_PT;zh_HK;es_US;ru_RU;tr_TR;hu_HU;de_AT;es_419;fil_PH;en_IN;hr_HR;sv_SE;fr_CH;pt_BR;ro_RO;th_TH;zh_CN;de_CH;he_IL;fa_IR;ar_SA;nb_NO;fr_FR;yue_CN;it_IT;de_DE;el_GR;en_ID;wuu_CN;fr_CA;kk_KZ;et_EE;fr_BE;ko_KR;en_NZ;en_GB;hi_Latn;pl_PL;en_IE;zh_TW|	Arabic=ar_SA=🇸🇦;Chinese (Simplified)=zh_CN=🇨🇳;Chinese (Traditional)=zh_TW=🇹🇼;Croatian=hr_HR=🇭🇷;English=en_GB=🇬🇧;Estonian=et_EE=🇪🇪;French=fr_FR=🇫🇷;German=de_DE=🇩🇪;Greek=el_GR=🇬🇷;Hebrew=he_IL=🇮🇱;Hindi=hi_Latn=;Hungarian=hu_HU=🇭🇺;Italian=it_IT=🇮🇹;Kazakh=kk_KZ=🇰🇿;Korean=ko_KR=🇰🇷;Norwegian=nb_NO=🇳🇴;Persian=fa_IR=🇮🇷;Polish=pl_PL=🇵🇱;Portuguese (Portugal, Brazil)=pt_BR=🇧🇷;Romanian=ro_RO=🇷🇴;Russian=ru_RU=🇷🇺;Spanish=es_419=;Swedish=sv_SE=🇸🇪;Tagalog (Filipino)=fil_PH=🇵🇭;Thai=th_TH=🇹🇭;Turkish=tr_TR=🇹🇷
+menu|de-AT;fr-FR;es-MX|th-TH;pt-BR	French=fr-FR=🇫🇷;German=de-AT=🇦🇹;Spanish=es-MX=🇲🇽
+menu|fr-CA;zh-CN;en-GB;fa-IR;en-IE;fi-FI;pt-BR;ro-RO;fr-CH;en-SG;en-AU;ms-MY;en-ZA;th-TH;en-US;ja-JP;fil-PH;he-IL;fr-FR;uk-UA;ru-RU;it-CH;id-ID;it-IT;fr-BE;es-CL;es-MX;cs-CZ;nl-BE;es-CO;hi-Latn;en-NZ;es-419;da-DK;wuu-CN;vi-VN;yue-CN;tr-TR;et-EE;en-PH|en--US	Chinese (Simplified)=zh-CN=🇨🇳;Czech=cs-CZ=🇨🇿;Danish=da-DK=🇩🇰;Dutch=nl-BE=🇧🇪;English=en-US=🇺🇸;Estonian=et-EE=🇪🇪;Finnish=fi-FI=🇫🇮;French=fr-FR=🇫🇷;Hebrew=he-IL=🇮🇱;Hindi=hi-Latn=;Indonesian=id-ID=🇮🇩;Italian=it-IT=🇮🇹;Japanese=ja-JP=🇯🇵;Malay=ms-MY=🇲🇾;Persian=fa-IR=🇮🇷;Portuguese (Portugal, Brazil)=pt-BR=🇧🇷;Romanian=ro-RO=🇷🇴;Russian=ru-RU=🇷🇺;Spanish=es-419=;Tagalog (Filipino)=fil-PH=🇵🇭;Thai=th-TH=🇹🇭;Turkish=tr-TR=🇹🇷;Ukrainian=uk-UA=🇺🇦;Vietnamese=vi-VN=🇻🇳
+menu|he-IL;zh-TW;wuu-CN|@rg	Chinese (Simplified)=zh-TW=🇹🇼;Hebrew=he-IL=🇮🇱
+menu|pl-PL;ca-ES;he-IL;fr-FR;yue-CN;en-IN;ru-RU;fi-FI;sk-SK;fa-IR;et-EE;hi-Latn;id-ID;wuu-CN;hu-HU;it-IT;vi-VN;zh-HK;fil-PH;zh-CN;en-IE;en-PH;uk-UA;es-419;th-TH;ar-SA;sv-SE;es-CL;tr-TR;en-CA;zh-TW;en-NZ;ms-MY;el-GR;es-CO;en-SA;ja-JP;cs-CZ;da-DK;pt-PT|ro_RO	Arabic=ar-SA=🇸🇦;Catalan=ca-ES=🇪🇸;Chinese (Simplified)=zh-CN=🇨🇳;Chinese (Traditional)=zh-TW=🇹🇼;Czech=cs-CZ=🇨🇿;Danish=da-DK=🇩🇰;English=en-CA=🇨🇦;Estonian=et-EE=🇪🇪;Finnish=fi-FI=🇫🇮;French=fr-FR=🇫🇷;Greek=el-GR=🇬🇷;Hebrew=he-IL=🇮🇱;Hindi=hi-Latn=;Hungarian=hu-HU=🇭🇺;Indonesian=id-ID=🇮🇩;Italian=it-IT=🇮🇹;Japanese=ja-JP=🇯🇵;Malay=ms-MY=🇲🇾;Persian=fa-IR=🇮🇷;Polish=pl-PL=🇵🇱;Portuguese (Portugal, Brazil)=pt-PT=🇵🇹;Russian=ru-RU=🇷🇺;Slovak=sk-SK=🇸🇰;Spanish=es-419=;Swedish=sv-SE=🇸🇪;Tagalog (Filipino)=fil-PH=🇵🇭;Thai=th-TH=🇹🇭;Turkish=tr-TR=🇹🇷;Ukrainian=uk-UA=🇺🇦;Vietnamese=vi-VN=🇻🇳
+menu|ms-MY;de-CH;nb-NO;pt-BR;fil-PH;hu-HU;sk-SK;ro-RO;et-EE;ko-KR;en-IN;en-SG;en-ID;it-CH;en-NZ;zh-HK;hi-IN;ar-SA;hr-HR;es-CL|	Arabic=ar-SA=🇸🇦;Chinese (Simplified)=zh-HK=🇭🇰;Croatian=hr-HR=🇭🇷;English=en-ID=🇮🇩;Estonian=et-EE=🇪🇪;German=de-CH=🇨🇭;Hindi=hi-IN=🇮🇳;Hungarian=hu-HU=🇭🇺;Italian=it-CH=🇨🇭;Korean=ko-KR=🇰🇷;Malay=ms-MY=🇲🇾;Norwegian=nb-NO=🇳🇴;Portuguese (Portugal, Brazil)=pt-BR=🇧🇷;Romanian=ro-RO=🇷🇴;Slovak=sk-SK=🇸🇰;Spanish=es-CL=🇨🇱;Tagalog (Filipino)=fil-PH=🇵🇭
+menu|en-AU;de-DE;it-CH|sk-SK	English=en-AU=🇦🇺;German=de-DE=🇩🇪;Italian=it-CH=🇨🇭
+menu|sv-SE;de-CH;ru-RU;ro-RO;en-CA;de-AT;fr-CH;zh-CN|	Chinese (Simplified)=zh-CN=🇨🇳;English=en-CA=🇨🇦;French=fr-CH=🇨🇭;German=de-AT=🇦🇹;Romanian=ro-RO=🇷🇴;Russian=ru-RU=🇷🇺;Swedish=sv-SE=🇸🇪
+menu|pt_PT|iw-IL;sk-SK	Portuguese (Portugal, Brazil)=pt_PT=🇵🇹
+menu|sk_SK;es_MX;hi_Latn;ja_JP;ko_KR;fr_BE;ar_SA;en_SG;hr_HR;es_CO;vi_VN;en_CA;hu_HU;en_AU;zh_HK;th_TH;pl_PL;ro_RO;ru_RU;el_GR|	Arabic=ar_SA=🇸🇦;Chinese (Simplified)=zh_HK=🇭🇰;Croatian=hr_HR=🇭🇷;English=en_AU=🇦🇺;French=fr_BE=🇧🇪;Greek=el_GR=🇬🇷;Hindi=hi_Latn=;Hungarian=hu_HU=🇭🇺;Japanese=ja_JP=🇯🇵;Korean=ko_KR=🇰🇷;Polish=pl_PL=🇵🇱;Romanian=ro_RO=🇷🇴;Russian=ru_RU=🇷🇺;Slovak=sk_SK=🇸🇰;Spanish=es_CO=🇨🇴;Thai=th_TH=🇹🇭;Vietnamese=vi_VN=🇻🇳
+menu|es_ES;en_PH;ko_KR;kk_KZ;nl_NL;es_419;fi_FI;vi_VN;sk_SK;es_CO;fr_CH;de_CH;zh_TW;en_ZA;fr_CA;tr_TR;en_IE;en_ID;de_AT;en_IN|lo	Chinese (Simplified)=zh_TW=🇹🇼;Dutch=nl_NL=🇳🇱;English=en_ID=🇮🇩;Finnish=fi_FI=🇫🇮;French=fr_CA=🇨🇦;German=de_AT=🇦🇹;Kazakh=kk_KZ=🇰🇿;Korean=ko_KR=🇰🇷;Slovak=sk_SK=🇸🇰;Spanish=es_ES=🇪🇸;Turkish=tr_TR=🇹🇷;Vietnamese=vi_VN=🇻🇳
+menu|es-ES;fr-FR;de-CH;en-ZA;ja-JP;vi-VN;ar-SA;zh-HK;en-IN;es-US;ro-RO;zh-TW;fa-IR;tr-TR;hi-IN;nl-BE;en-SG;fr-BE;ru-RU;en-IE;de-AT;en-US;en-GB;ko-KR;es-CL;pt-PT;en-PH;ca-ES;ms-MY;zh-CN;yue-CN;th-TH;wuu-CN;en-NZ;pt-BR;en-AU;fr-CH;fil-PH;et-EE;hr-HR|th-TH;it-IT;pl-PL	Arabic=ar-SA=🇸🇦;Catalan=ca-ES=🇪🇸;Chinese (Simplified)=zh-CN=🇨🇳;Chinese (Traditional)=zh-TW=🇹🇼;Croatian=hr-HR=🇭🇷;Dutch=nl-BE=🇧🇪;English=en-US=🇺🇸;Estonian=et-EE=🇪🇪;French=fr-FR=🇫🇷;German=de-AT=🇦🇹;Hindi=hi-IN=🇮🇳;Japanese=ja-JP=🇯🇵;Korean=ko-KR=🇰🇷;Malay=ms-MY=🇲🇾;Persian=fa-IR=🇮🇷;Portuguese (Portugal, Brazil)=pt-BR=🇧🇷;Romanian=ro-RO=🇷🇴;Russian=ru-RU=🇷🇺;Spanish=es-ES=🇪🇸;Tagalog (Filipino)=fil-PH=🇵🇭;Thai=th-TH=🇹🇭;Turkish=tr-TR=🇹🇷;Vietnamese=vi-VN=🇻🇳
+menu|en-PH;en-ID;en-SG;fr-BE;fr-FR;hu-HU;de-AT;en-CA;de-DE;en-AU;pt-BR;de-CH;hr-HR;tr-TR;cs-CZ;ar-SA;fi-FI;en-NZ;it-CH;es-US;fil-PH;zh-CN;ms-MY;en-ZA;es-419;nl-NL;kk-KZ;id-ID;ru-RU;es-MX;en-US;it-IT;uk-UA;zh-HK;sv-SE;ja-JP;fr-CA;da-DK;et-EE;el-GR;he-IL;es-ES;zh-TW;pl-PL;pt-PT;th-TH;yue-CN;es-CO;en-SA;nl-BE;ro-RO;fa-IR;ko-KR;es-CL;en-IN;ca-ES;wuu-CN;fr-CH;hi-Latn;hi-IN;en-IE;nb-NO;vi-VN;en-AE;en-GB;sk-SK|pt;no-NO	Arabic=ar-SA=🇸🇦;Catalan=ca-ES=🇪🇸;Chinese (Simplified)=zh-CN=🇨🇳;Chinese (Traditional)=zh-TW=🇹🇼;Croatian=hr-HR=🇭🇷;Czech=cs-CZ=🇨🇿;Danish=da-DK=🇩🇰;Dutch=nl-NL=🇳🇱;English=en-US=🇺🇸;Estonian=et-EE=🇪🇪;Finnish=fi-FI=🇫🇮;French=fr-FR=🇫🇷;German=de-DE=🇩🇪;Greek=el-GR=🇬🇷;Hebrew=he-IL=🇮🇱;Hindi=hi-IN=🇮🇳;Hungarian=hu-HU=🇭🇺;Indonesian=id-ID=🇮🇩;Italian=it-IT=🇮🇹;Japanese=ja-JP=🇯🇵;Kazakh=kk-KZ=🇰🇿;Korean=ko-KR=🇰🇷;Malay=ms-MY=🇲🇾;Norwegian=nb-NO=🇳🇴;Persian=fa-IR=🇮🇷;Polish=pl-PL=🇵🇱;Portuguese (Portugal, Brazil)=pt-BR=🇧🇷;Romanian=ro-RO=🇷🇴;Russian=ru-RU=🇷🇺;Slovak=sk-SK=🇸🇰;Spanish=es-ES=🇪🇸;Swedish=sv-SE=🇸🇪;Tagalog (Filipino)=fil-PH=🇵🇭;Thai=th-TH=🇹🇭;Turkish=tr-TR=🇹🇷;Ukrainian=uk-UA=🇺🇦;Vietnamese=vi-VN=🇻🇳
+menu|cs_CZ|	Czech=cs_CZ=🇨🇿
+locales|en-AA;en-US;en-ZZ|en|||en	en-US|en-US
+locales|es-AA;es-ES;es-ZZ|es|||es	es-ES|es-ES
+locales|pt-AA;pt-BR;pt-ZZ|pt|||pt	pt-BR|pt-BR
+locales|zh-AA;zh-CN;zh-ZZ|zh|||zh	zh-CN|zh-CN
+locales|ar-AA;ar-SA;ar-ZZ|ar|||ar	ar-SA|ar-SA
+locales|uk-AA;uk-UA;uk-ZZ|uk|||uk	uk-UA|uk-UA
+locales|ja-AA;ja-JP;ja-ZZ|ja|||ja	ja-JP|ja-JP
+locales|ko-AA;ko-KR;ko-ZZ|ko|||ko	ko-KR|ko-KR
+locales|sv-AA;sv-SE;sv-ZZ|sv|||sv	sv-SE|sv-SE
+locales|da-AA;da-DK;da-ZZ|da|||da	da-DK|da-DK
+locales|he-AA;he-IL;he-ZZ|he|||he	he-IL|he-IL
+locales|el-AA;el-GR;el-ZZ|el|||el	el-GR|el-GR
+locales|cs-AA;cs-CZ;cs-ZZ|cs|||cs	cs-CZ|cs-CZ
+locales|hi-AA;hi-IN;hi-ZZ|hi|||hi	hi-IN|hi-IN
+locales|vi-AA;vi-VN;vi-ZZ|vi|||vi	vi-VN|vi-VN
+locales|ms-AA;ms-MY;ms-ZZ|ms|||ms	ms-MY|ms-MY
+locales|ca-AA;ca-ES;ca-ZZ|ca|||ca	ca-ES|ca-ES
+locales|nb-AA;nb-NO;nb-ZZ|nb|||nb	nb-NO|nb-NO
+locales|yue-AA;yue-CN;yue-ZZ|yue|||yue	yue-CN|yue-CN
+locales|wuu-AA;wuu-CN;wuu-ZZ|wuu|||wuu	wuu-CN|wuu-CN
+locales|fa-AA;fa-IR;fa-ZZ|fa|||fa	fa-IR|fa-IR
+locales|kk-AA;kk-KZ;kk-ZZ|kk|||kk	kk-KZ|kk-KZ
+locales|et-AA;et-EE;et-ZZ|et|||et	et-EE|et-EE
+menu|en-GB-US|	English=en-GB-US=🇺🇸
+menu|en-1a|	English=en-1a=
+menu|en-a|	English=en-a=
+menu|fr-FRA|	French=fr-FRA=
+locales|no-AA;nb-NO|||xx|no	no-AA|
+locales|fil-AA;fil-PH|||xx|tl	fil-AA|
+locales|he-AA;he-IL|||xx|iw	he-IL|

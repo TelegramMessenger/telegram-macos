@@ -1308,6 +1308,7 @@ version = "0.1.0"
 dependencies = [
  "telegram-caption-wire",
  "telegram-characters",
+ "telegram-screen-updates",
 ]
 
 [[package]]

@@ -2,6 +2,7 @@ import Foundation
 import OnDeviceSpeech
 import SwiftSignalKit
 import TelegramCore
+import TelegramRust
 
 @available(macOS 10.15, *)
 final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
@@ -31,7 +32,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
     private var currentLanguage: String?
     private var committed: [SpeechWord] = []
     private var partial: [SpeechWord] = []
-    private var schedule = ChatDictationLanguageSchedule()
+    private let schedule = telegram_speech_routing_open(3, [], 0).object ?? 0
     private var confirmedLanguage: String?
     private var captureEnded = false, repumpScheduled = false
     private var flushing = false, finished = false
@@ -49,7 +50,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
             self?.queue.async { [weak self] in
                 guard let self, !self.finished, !self.cancelled.with({ $0 }) else { return }
                 self.pcm.append(contentsOf: samples)
-                if self.autoDetect { self.schedule.observe(self.pcm) }
+                if self.autoDetect { self.tellSchedule(0, hearing: samples) }
             }
         }
         queue.async { [weak self] in
@@ -86,7 +87,21 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
         queue.async { [weak self] in self?.teardown() }
     }
 
-    deinit { teardown() }
+    deinit {
+        teardown()
+        _ = loom_bridge_free(schedule)
+    }
+
+    @discardableResult
+    private func tellSchedule(_ event: UInt8, _ counts: Int..., hearing samples: [Float] = []) -> Int? {
+        var input: [UInt8] = []
+        input.append(littleEndian: schedule)
+        input.append(event)
+        for count in counts { input.append(littleEndian: UInt64(count)) }
+        input += Data(bytes: samples, count: samples.count * 4)
+        var answer = TelegramRustReader(telegram_speech_routing_codes(19, input, input.count).bytes ?? [])
+        return answer.u64().map(Int.init)
+    }
 
     private func findStartingRoute() {
         starting = Task.detached(priority: .userInitiated) { [weak self, models, account, peerId] in
@@ -168,7 +183,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
 
     private func inspectLanguage() {
         guard autoDetect, languageTask == nil, let route = loadedRoute ?? requestedRoute,
-              let minimum = schedule.inspectionMinimum(totalSamples: pcm.count) else { return }
+              let minimum = tellSchedule(1, pcm.count) else { return }
         let snapshot = pcm
         languageTask = Task.detached(priority: .userInitiated) { [weak self, models] in
             let speech = SpeechLanguageVerdict.speechOnly(snapshot)
@@ -178,7 +193,7 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
             self?.queue.async { [weak self] in
                 guard let self, !self.captureEnded, !self.finished, !self.cancelled.with({ $0 }) else { return }
                 self.languageTask = nil
-                self.schedule.inspected(speechSamples: speech.count, observedSamples: snapshot.count)
+                self.tellSchedule(2, speech.count, snapshot.count)
                 let current = self.loadedRoute ?? self.requestedRoute ?? route
                 if let language = verdict?.language(previous: self.confirmedLanguage),
                    let selected = self.models.route(for: language, current: current) {
@@ -275,59 +290,5 @@ final class ChatOnDeviceDictation: ChatDictationEngine, @unchecked Sendable {
         (starting, loadTask, languageTask) = (nil, nil, nil)
         session = nil
         pcm.removeAll()
-    }
-}
-
-struct ChatDictationLanguageSchedule {
-    private static let checkpoints = [16_000, 32_000, 80_000, 160_000]
-    private static let frameSize = 480, pauseFrames = 10
-    private var nextCheckpoint = 0
-    private var nextInspectionSample = checkpoints[0]
-    private var frameCount = 0
-    private var energies = [Int](repeating: 0, count: 81)
-    private var lastVoiceFrame: Int?
-    private var pendingPause = false
-
-    mutating func observe(_ pcm: [Float]) {
-        let completeFrames = pcm.count / Self.frameSize
-        while frameCount < completeFrames {
-            let start = frameCount * Self.frameSize
-            var squared: Float = 0
-            for sample in pcm[start ..< start + Self.frameSize] { squared += sample * sample }
-            let energy = 10 * log10(squared / Float(Self.frameSize) + 1e-12)
-            let bin = Int(min(80, max(0, floor(energy) + 80)))
-            energies[bin] += 1
-            let percentile = frameCount / 10
-            var cumulative = 0
-            let noise = energies.indices.first { index in
-                cumulative += energies[index]
-                return cumulative > percentile
-            } ?? 80
-            if energy > Float(max(-55, noise - 80 + 12)) {
-                lastVoiceFrame = frameCount
-            } else if let lastVoiceFrame, frameCount - lastVoiceFrame >= Self.pauseFrames {
-                pendingPause = true
-                self.lastVoiceFrame = nil
-            }
-            frameCount += 1
-        }
-    }
-
-    mutating func inspectionMinimum(totalSamples: Int) -> Int? {
-        if pendingPause {
-            pendingPause = false
-            return 8_000
-        }
-        guard nextCheckpoint < Self.checkpoints.count, lastVoiceFrame != nil, totalSamples >= nextInspectionSample else { return nil }
-        return Self.checkpoints[nextCheckpoint]
-    }
-
-    mutating func inspected(speechSamples: Int, observedSamples: Int) {
-        while nextCheckpoint < Self.checkpoints.count, speechSamples >= Self.checkpoints[nextCheckpoint] {
-            nextCheckpoint += 1
-        }
-        if nextCheckpoint < Self.checkpoints.count {
-            nextInspectionSample = observedSamples + max(Self.frameSize, Self.checkpoints[nextCheckpoint] - speechSamples)
-        }
     }
 }

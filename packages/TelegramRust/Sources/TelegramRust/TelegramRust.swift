@@ -20,6 +20,11 @@ public extension [UInt8] {
         append(littleEndian: UInt32(bytes.count))
         append(contentsOf: bytes)
     }
+
+    mutating func append(strings: [String]) {
+        append(littleEndian: UInt32(strings.count))
+        for string in strings { append(counted: string.utf8) }
+    }
 }
 
 public struct TelegramRustReader {
@@ -53,4 +58,5 @@ public struct TelegramRustReader {
     }
 
     @inlinable public mutating func string() -> String? { slice().map { String(decoding: $0, as: UTF8.self) } }
+    public mutating func strings() -> [String] { (0 ..< (items(of: 4) ?? 0)).compactMap { _ in string() } }
 }

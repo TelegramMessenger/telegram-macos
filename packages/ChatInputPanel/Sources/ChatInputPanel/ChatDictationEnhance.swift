@@ -284,10 +284,9 @@ final class ChatDictationEnhancer {
             end(animated: true)
             return
         }
-        let selection = ChatInputDictationText.selection(input.selectionRange, afterReplacing: range, length: replaced.range.length)
         let before = (input.inputText as NSString).substring(with: range)
         let after = (replaced.text.string as NSString).substring(with: replaced.range)
-        let changes = ChatInputDictationText.changedCharacters(from: before, to: after).map { NSRange(location: $0.location + replaced.range.location, length: $0.length) }
+        let (selection, changes) = ChatInputDictationText.changes(from: before, to: after, at: range.location, selection: input.selectionRange)
         expected = replaced.text.string
         effect?.settleShimmer(range: replaced.range, text: replaced.text.string)
         var updated = replaced.text

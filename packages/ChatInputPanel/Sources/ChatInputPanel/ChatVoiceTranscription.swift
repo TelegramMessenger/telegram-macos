@@ -516,26 +516,19 @@ public final class ChatVoiceTranscription: ChatVoiceDictation {
         }
         guard Self.hasSystemSpeech else { return ["recorded": true] }
         typealias Factory = ChatDictationEngineFactory
-        let supported = Factory.supportedIdentifiers
-        let preferences = Factory.automaticPreferences(chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages)
-        let preferred = ChatInputDictationText.automaticLocales(preferred: preferences, supported: supported, limit: .max)
-        let automatic = Factory.automaticIdentifiers(candidates: Array(preferred.prefix(4)), requiresOnDevice: chatInteraction?.isSecretChat == true)
         let selection = ChatInputDictationLanguage.selected
-        let system = Factory.systemPreferences
-        var known = Set<String>()
+        let (selected, preferred) = Factory.locales(selection: selection, chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages)
+        let automatic = Factory.automaticIdentifiers(candidates: Array(preferred.prefix(4)), requiresOnDevice: chatInteraction?.isSecretChat == true)
         var options: [(title: String, record: Value)] = []
-        for language in Translate.codes {
-            guard let code = language.code.first,
-                  let id = ChatInputDictationText.resolveLanguage(language.code, preferred: system, supported: supported),
-                  known.insert(id).inserted else { continue }
-            let localized = _NSLocalizedString(language.localizationKey)
+        for (place, id, flag) in Factory.menu() {
+            let language = Translate.codes[place], localized = _NSLocalizedString(language.localizationKey)
             let title = localized == language.localizationKey ? language.language : localized
-            options.append((title, ["id": .string(id), "code": .string(code), "title": .string(title),
-                                    "flag": ChatInputDictationText.flag(for: id).map(Value.string) ?? .null, "rank": .int(options.count)]))
+            options.append((title, ["id": .string(id), "code": .string(language.code[0]), "title": .string(title),
+                                    "flag": flag.isEmpty ? .null : .string(flag), "rank": .int(options.count)]))
         }
         options.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return ["recorded": true, "punctuation": Platform.current.speech.punctuates ? .bool(ChatDictationPunctuation.automatic) : .null, "manual": .bool(selection != nil),
-                "selected": selection.flatMap(Factory.resolveSelection).map(Value.string) ?? .null, "options": .list(options.map(\.record)),
+                "selected": selected.map(Value.string) ?? .null, "options": .list(options.map(\.record)),
                 "preferred": .list(preferred.map(Value.string)), "automatic": .list(automatic.map(Value.string))]
     }
 

@@ -65,11 +65,4 @@ final class ChatAudioFileTranscriptionTests: XCTestCase {
         XCTAssertEqual(frames.with { $0 }, 2 * 48000)
         source.stop()
     }
-
-    @available(macOS 10.15, *)
-    func testServerLanguageSuggestionsKeepTheirProbabilityOrder() {
-        let preferences = ChatDictationEngineFactory.automaticPreferences(chatLanguage: "fr", suggestedLanguages: ["ru-RU", "en-US", "uz-UZ"])
-        XCTAssertEqual(Array(preferences.prefix(3)), ["ru-RU", "en-US", "uz-UZ"])
-        XCTAssertTrue(preferences.contains("fr"))
-    }
 }
