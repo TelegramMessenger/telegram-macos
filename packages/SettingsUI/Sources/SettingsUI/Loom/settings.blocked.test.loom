@@ -85,6 +85,18 @@ test "Block user picks a person who is not blocked yet and asks before blocking"
     expectCall("blockedPeers.block", args: ["7"], count: 1)
 }
 
+test "a second pick during the question does not ask or block again" {
+    scenario("slowAsk")
+    handle("picked", args: ["7", ["title": "Ann"]])
+    handle("picked", args: ["7", ["title": "Ann"]])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("blockedPeers.block", args: ["7"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("blockedPeers.block", count: 1)
+}
+
 test "a chosen person is blocked after the question with their name" {
     handle("picked", args: ["7", ["user": ["firstName": "Ann", "lastName": "Lee"]]])
     advance(1)

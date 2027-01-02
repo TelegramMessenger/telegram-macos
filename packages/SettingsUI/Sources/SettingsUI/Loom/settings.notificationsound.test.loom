@@ -86,6 +86,18 @@ test "removing a saved tone asks once and waits" {
     expectCall("notifications.removeTone", count: 0)
 }
 
+test "a second Remove of the same tone during the question does not ask again" {
+    scenario("slowConfirmed")
+    handle("remove", args: ["cloud.7"])
+    handle("remove", args: ["cloud.7"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("notifications.removeTone", args: ["cloud.7"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("notifications.removeTone", count: 1)
+}
+
 test "a saved tone is removed after a yes" {
     scenario("confirmed")
     handle("remove", args: ["cloud.7"])

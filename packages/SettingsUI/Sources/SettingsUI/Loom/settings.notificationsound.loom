@@ -16,6 +16,7 @@ state sounds = ["ready": false, "tone": "default", "maxSavedCount": 0, "cloud": 
 state pendingUpload = ""
 state removed = []
 state busy = ""
+state asking = false
 state categoryTone = false
 
 func selectedTone() = categoryTone && sounds.defaultCloud != nil && sounds.tone == sounds.defaultCloud ? "default" : tones.selectedId(sounds.tone, sounds.toneLegacy)
@@ -57,13 +58,19 @@ on change(name) {
 }
 on menu(id) { if busy == "" && any(availableTones(), c => c.id == id) { ui.menu("remove", tones.removeMenu(id)) } }
 on remove(id) {
-    if busy == "" && !contains(removed, id) && (await ui.ask(tones.removal())).ok && busy == "" && any(availableTones(), c => c.id == id) {
-        busy = id
-        var reply = nil
-        try { reply = await race(notifications.removeTone(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
-        if reply == nil && any(sounds.cloud, c => c.id == id) { removed = removed + [id] }
-        if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
-        busy = ""
+    if busy == "" && !asking && !contains(removed, id) {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(tones.removal()) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && busy == "" && any(availableTones(), c => c.id == id) {
+            busy = id
+            var reply = nil
+            try { reply = await race(notifications.removeTone(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+            if reply == nil && any(sounds.cloud, c => c.id == id) { removed = removed + [id] }
+            if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
+            busy = ""
+        }
     }
 }
 
