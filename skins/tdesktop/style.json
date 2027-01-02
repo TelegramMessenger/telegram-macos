@@ -145,6 +145,7 @@
     "chatThemePreviewWidth": 80,
     "chatThemePreviewHeight": 108,
     "themePreviewHeight": 92,
+    "callWindowLayout": 1,
     "similarChannelsLayout": 1,
     "selectionCheckBottom": 5,
     "selectionCheckOffset": 30,

@@ -118,8 +118,10 @@ func callActionAllowed(id, call) =
 func actionEnabled(id) = data.callStateKnown && !data.callStatus.canBeRemoved && callActionAllowed(id, data.callStatus)
 func cameraTurnsOn(d) = d.outgoingVideoPaused || d.isScreenCapture || d.videoOff
 func actionHasActiveImage(id) = contains(["mute", "screencast", "video"], id)
-func actionTitleWidth(title) = text.measure(title, ["size": 12, "design": "rounded"], 100, 1)[0]
-func callTitleHeight() = text.measure(peerTitle(data.peer), ["size": 26, "weight": "medium"], 300, 1)[1]
+func desktopCall() = callWindowLayout == 1
+func actionTitleWidth(title) = text.measure(title, desktopCall() ? ["size": 11] : ["size": 12, "design": "rounded"], 100, 1)[0]
+func callTitleHeight() = text.measure(peerTitle(data.peer), desktopCall() ? ["size": 21, "weight": "semibold"] : ["size": 26, "weight": "medium"], 300, 1)[1]
+func callStatusSize(value, timer) = desktopCall() ? measuredSize(text.measure(value, ["size": 14])) : roundedTextSize(value, timer ? 13 : 15)
 func keyClusterIsEmoji(cluster) = contains(cluster.font ?? "", "Emoji")
 func spacedKeyClusters(clusters) = join(map(range(count(clusters)), i =>
     (i > 0 && keyClusterIsEmoji(clusters[i]) && keyClusterIsEmoji(clusters[i - 1]) ? " " : "") + clusters[i].text), "")
@@ -136,18 +138,20 @@ func callClock() = ["speed": 0.5, "boost": chromeMove > 0 ? 0.5 : 0, "boostDurat
     "key": callStateIndex(data.callStatus, data.isConference), "name": "call"]
 func blobSize() = 170
 func blobCanvas() = [-0.1 * data.width / blobSize(), -0.1 * data.height / blobSize(), 1.2 * data.width / blobSize(), 1.2 * data.height / blobSize()]
-func avatarSize() = 120
+func avatarSize() = desktopCall() ? 160 : 120
+func actionSize() = desktopCall() ? 44 : 50
+func bodyTop() = 21 + max(0, floor((data.height - 392) / 2))
 func settingsSize() = 30
 func microphoneSize() = 24
 func inviteSize() = 24
-func avatarTop() = max(46, floor(data.height / 3 * data.backingScale) / data.backingScale - 78)
+func avatarTop() = desktopCall() ? bodyTop() + 21 : max(46, floor(data.height / 3 * data.backingScale) / data.backingScale - 78)
 func avatarVisible() = !largeVideo()
 func stackedHeader() = largeVideo() && data.width < 640
-func statusTop() = avatarVisible() ? avatarTop() + avatarSize() + 32 : stackedHeader() ? 44 : 10
-func actionStep() = min(86, max(50, (data.width - 80) / max(1, count(callActionList(data)) - 1)))
-func actionsWidth() = 50 + max(0, count(callActionList(data)) - 1) * actionStep()
+func statusTop() = avatarVisible() ? avatarTop() + avatarSize() + (desktopCall() ? 40 : 32) : stackedHeader() ? 44 : 10
+func actionStep() = desktopCall() ? 68 : min(86, max(50, (data.width - 80) / max(1, count(callActionList(data)) - 1)))
+func actionsWidth() = actionSize() + max(0, count(callActionList(data)) - 1) * actionStep()
 func actionsX() = floor((data.width - actionsWidth()) / 2 * data.backingScale) / data.backingScale
-func actionsY() = data.height - (data.height < 500 ? 86 : 110)
+func actionsY() = data.height - (desktopCall() ? 75 : data.height < 500 ? 86 : 110)
 func stateMove(animated) = !reduced && animated == true ? 0.2 : 0
 func chromeDuration() = settled && !reduced ? chromeMove : 0
 func chromeSpring() = settled && !reduced ? ["mass": 3, "stiffness": 1000, "damping": 500, "springDuration": 0.5, "duration": chromeDuration()] : ["duration": 0]
@@ -207,12 +211,12 @@ func keyInfoSpans(message) {
     let parts = split(message, "**")
     return reduce(parts, [], (runs, part, i) => appendKeySpan(runs, part, i % 2 == 1 && i < count(parts) - 1))
 }
-func keyWidth() = keyRevealed() ? 200 : 100
-func keyHeight() = keyRevealed() ? 50 : 25
+func keyWidth() = keyRevealed() ? 200 : desktopCall() ? 112 : 100
+func keyHeight() = keyRevealed() ? 50 : desktopCall() ? 29 : 25
 func keyX() = largeVideo() && !stackedHeader() && !keyRevealed()
     ? data.width - keyWidth() - 10 - settingsSize() - (inviteVisible() ? inviteSize() + 6 : 0)
     : round((data.width - keyWidth()) / 2)
-func keyY() = keyRevealed() ? round((data.height - 50) / 2) - 30 : 10
+func keyY() = keyRevealed() ? round((data.height - 50) / 2) - 30 : desktopCall() ? 8 : 10
 
 func cornerX(corner, width) = corner == "topLeft" || corner == "bottomLeft" ? 10 : data.width - width - 10
 func previewBottom() = actionsY() - 10 - sum(microTooltips(data), t => microTooltipSize(t).height + 20)
@@ -250,7 +254,7 @@ func smallPreview() {
     ]
 }
 func actionTransition(slot) {
-    let inward = round((data.width - 50) / 2) - slot
+    let inward = round((data.width - actionSize()) / 2) - slot
     return reduced ? "none" : chromeDuration() > 0
         ? "softGrow@0.01/0.2/spring+x\(env.rtl ? -inward : inward)|shrink@0.01/0.2/easeOut"
         : "|shrink@0.01/0.2/easeOut"
@@ -459,7 +463,7 @@ component RevealedSecretKey() {
 component CallAvatar() {
     CallPortrait(image: peerAvatar(), index: sceneIndex(), metal: data.metal, animating: animating && !reduced,
                  level: reduced ? 0 : level, canvas: blobCanvas(), clock: callClock(), fade: callColorFade())
-    .margin(leading: round((data.width - 200) / 2), top: avatarTop() - 40)
+    .margin(leading: round((data.width - 200) / 2), top: avatarTop() - round((200 - avatarSize()) / 2))
     .transition(avatarTransition())
     .animation(chromeSpring())
     .id("callAvatarGroup")
@@ -520,16 +524,16 @@ CallWallpaper(index: sceneIndex(), width: data.width, height: data.height, metal
         VStack(spacing: 0) {
             let timer = callShowsTimer(data.callStatus)
             let statusText = callStatusText(data.callStatus, data.isConference)
-            let statusSize = roundedTextSize(timer ? timers.clock(elapsed) : statusText, timer ? 13 : 15)
+            let statusSize = callStatusSize(timer ? timers.clock(elapsed) : statusText, timer)
             CallIdentityLabel(text: peerTitle(data.peer), role: .name)
                 .frame(width: 300, height: callTitleHeight()).id("callTitle")
             if timer {
                 HStack(spacing: 4, alignment: .center) {
-                    CallSignalBars(reception: data.callStatus.reception ?? 4)
+                    if !desktopCall() { CallSignalBars(reception: data.callStatus.reception ?? 4) }
                     CallIdentityLabel(text: timers.clock(elapsed), role: .timer)
                         .frame(height: statusSize.height).id("callDuration")
                 }.frame(height: 20).pixelCenter("round").alignSelf(.leading)
-                    .margin(leading: round((300 - 24 - 4 - statusSize.width) / 2), top: 5).transition(chromeTransition()).id("callTimer")
+                    .margin(leading: round((300 - (desktopCall() ? 0 : 28) - statusSize.width) / 2), top: 5).transition(chromeTransition()).id("callTimer")
             } else {
                 for status in statusText == "" ? [] : [statusText] key status {
                     CallIdentityLabel(text: status, role: .status)
@@ -622,6 +626,11 @@ CallWallpaper(index: sceneIndex(), width: data.width, height: data.height, metal
                 .disabled(chromeHidden())
                 .accessibility(secretKeyText(), role: "button")
                 .onTap { if !chromeHidden() { toggleKey() } }.id("secretKey")
+            if desktopCall() && !keyRevealed() && callConnected(data.callStatus) {
+                CallSignalBars(reception: data.callStatus.reception ?? 4)
+                    .margin(leading: keyX() + keyWidth() + 2, top: keyY())
+                    .opacity(chromeOpacity()).animation(chromeSpring())
+            }
         }
     }
     .frame(width: data.width, height: data.height)

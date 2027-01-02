@@ -1,0 +1,9 @@
+component CallWallpaper(index, width, height, metal, animating, clock, fade) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: width, height: height).background("#1B1F23").accessibility(role: "none").id("callBackground")
+        if metal {
+            Rect().frame(width: width, height: height).background("#1B1F23").accessibility(role: "none").id("callMeshGradient")
+        }
+        content
+    }.frame(width: width, height: height).background("#1B1F23")
+}

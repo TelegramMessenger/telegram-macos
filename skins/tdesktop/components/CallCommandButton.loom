@@ -1,0 +1,36 @@
+component CallCommandButton(kind, active, title, titleWidth, pulse, since, scales, times, duration, fade) {
+    let phone = contains(["accept", "redial", "end"], kind)
+    let bright = kind == "mute" ? active : !phone && !active
+    let fill = kind == "end" ? "#D75A5A|#CC4646" : phone ? "#66C95B|#488FC9" : bright ? "#FFFFFFE5" : "#FFFFFF1F"
+    let ink = bright ? "#222222" : "#FFFFFF"
+    Button {
+        ZStack(alignment: .topLeading) {
+            if pulse {
+                Circle().frame(width: 44, height: 44).color("#50EB4126|#3F95EB26")
+                    .keyframes(scale: scales, times: times, duration: duration, repeat: true, autoreverse: true, curve: "linear", since: since)
+                    .transition("|fade").animation(duration: fade, curve: "easeOut").id("attract_\(kind)")
+            }
+            ZStack(alignment: .center) {
+                Circle().frame(width: 44, height: 44).background(fill).animation(duration: fade, curve: "easeOut").id("actionBackdrop_\(kind)")
+                if phone {
+                    Image("profile_phone").tint("#FFFFFF").frame(width: 24, height: 24).rotation(kind == "end" ? 135 : 0).id("image_\(kind)")
+                } else {
+                    if kind == "screencast" {
+                        Svg("""<svg viewBox="0 0 60 60" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M13 10H47Q55 10 55 18V42Q55 50 47 50H13Q5 50 5 42V18Q5 10 13 10Z M13 13H47Q52 13 52 18V42Q52 47 47 47H13Q8 47 8 42V18Q8 13 13 13Z M28.5 26.62L25 30.12A1.5 1.5 0 0 1 22.88 28L28.94 21.94Q30 20.88 31.06 21.94L37.12 28A1.5 1.5 0 0 1 35 30.12L31.5 26.62V37A1.5 1.5 0 0 1 28.5 37Z"/></svg>""").color(ink).frame(width: 30, height: 30).id("image_\(kind)")
+                    } else if kind == "video" && bright {
+                        Svg("""<svg viewBox="0 0 60 60" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M14 14H32Q40 14 40 22V38Q40 46 32 46H14Q6 46 6 38V22Q6 14 14 14Z M42 28Q42 26 43.5 24.8L51 18Q52 17 53 17Q56 17 56 20V40Q56 43 53 43Q52 43 51 42L43.5 35.2Q42 34 42 32Z"/><path d="M12 10L52 50" fill="none" stroke="#ffffff" stroke-width="8"/><path d="M10 10L50 50" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>""").color(ink).frame(width: 30, height: 30).id("image_\(kind)")
+                    } else if kind == "video" {
+                        Svg("""<svg viewBox="0 0 60 60" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M14 14H32Q40 14 40 22V38Q40 46 32 46H14Q6 46 6 38V22Q6 14 14 14Z M42 28Q42 26 43.5 24.8L51 18Q52 17 53 17Q56 17 56 20V40Q56 43 53 43Q52 43 51 42L43.5 35.2Q42 34 42 32Z"/></svg>""").color(ink).frame(width: 30, height: 30).id("image_\(kind)")
+                    } else if active {
+                        Svg("""<svg viewBox="0 0 60 60" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M11.94 14.06A1.5 1.5 0 0 1 14.06 11.94L21.5 19.38V17A8.5 8.5 0 0 1 38.5 17V30Q38.5 33.1 36.7 34.6L41 38.9Q43.5 35.6 43.5 30A1.5 1.5 0 0 1 46.5 30Q46.5 36.7 43.1 41L48.06 45.94A1.5 1.5 0 0 1 45.94 48.06Z M21.5 28.1L31.9 38.5Q21.5 39.4 21.5 30Z M13.5 30A1.5 1.5 0 0 1 16.5 30A13.5 13.5 0 0 0 35.3 42.42L37.55 44.67Q34.7 46.2 31.5 46.43V52A1.5 1.5 0 0 1 28.5 52V46.43A16.5 16.5 0 0 1 13.5 30Z"/></svg>""").color(ink).frame(width: 30, height: 30).id("image_\(kind)")
+                    } else {
+                        Svg("""<svg viewBox="0 0 60 60" width="30" height="30"><path fill="currentColor" fill-rule="evenodd" d="M21.5 17A8.5 8.5 0 0 1 38.5 17V30A8.5 8.5 0 0 1 21.5 30Z M13.5 30A1.5 1.5 0 0 1 16.5 30A13.5 13.5 0 0 0 43.5 30A1.5 1.5 0 0 1 46.5 30A16.5 16.5 0 0 1 31.5 46.43V52A1.5 1.5 0 0 1 28.5 52V46.43A16.5 16.5 0 0 1 13.5 30Z"/></svg>""").color(ink).frame(width: 30, height: 30).id("image_\(kind)")
+                    }
+                }
+            }.frame(width: 44, height: 44).id("actionMask_\(kind)")
+            Text(title).font(size: 11).color("#FFFFFF").lineLimit(1)
+                .frame(width: titleWidth).margin(leading: round((44 - titleWidth) / 2), top: 50)
+                .accessibility(role: "none").id("actionTitle_\(kind)")
+        }.frame(width: 44, height: 70)
+    }.frame(width: 44, height: 70).pressScale(1).pressOpacity(0.85)
+}

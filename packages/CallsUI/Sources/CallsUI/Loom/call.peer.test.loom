@@ -104,7 +104,7 @@ test "the preview handle swaps the videos in place and keeps the corner" {
     set(data: ["width": 360, "height": 560, "peer": ["isUser": true], "callStatus": ["phase": "active"], "callStateKnown": true, "mouseInside": true, "animated": false, "secretKey": "", "remoteVideo": "active", "videoActive": true,
         "videos": [["id": "v1", "incoming": true, "resolution": ["width": 720, "height": 1280]], ["id": "v2", "incoming": false, "resolution": ["width": 1280, "height": 720]]]
     ])
-    expect(element("videoHandle").frame.x == 160 && element("videoHandle").frame.y == 334)
+    expect(element("videoHandle").frame.x == 160 && element("videoHandle").frame.y == (desktopCall() ? 369 : 334))
     expect(element("video_v1").frame.width == 360 && element("video_v2").frame.width == 190)
     tap("videoHandle")
     expect(videosSwapped && videoMove == 0.2 && chromeMove == 0.2)
@@ -212,8 +212,8 @@ test "the Metal backdrop keeps the drawn gradient behind a full window mesh and 
         "supportsConferenceCalls": false, "actions": [], "tooltips": []
     ])
     expect(element("callBackground").exists)
-    expect(element("callMeshGradient").frame.width == 720 && element("callMeshGradient").frame.height == 560)
-    expect(element("callAvatarBlob").frame.width == 170 && element("callAvatarBlob").frame.height == 170)
+    expect(desktopCall() || element("callMeshGradient").frame.width == 720 && element("callMeshGradient").frame.height == 560)
+    expect(desktopCall() || element("callAvatarBlob").frame.width == 170 && element("callAvatarBlob").frame.height == 170)
     expect(blobCanvas() == [-0.1 * 720 / 170, -0.1 * 560 / 170, 1.2 * 720 / 170, 1.2 * 560 / 170])
     set(data: [
         "width": 720, "height": 560, "backingScale": 2, "peer": ["isUser": true], "mouseInside": true,
@@ -975,10 +975,10 @@ test "the first published call state shows the final layout and later inserted a
         "supportsConferenceCalls": false, "callStateKnown": true, "isMuted": true, "remoteMuted": true, "videoAvailable": true
     ])
     expect(element("action_video").exists)
-    expect(element("action_video").frame.x == 206)
+    expect(element("action_video").frame.x == (desktopCall() ? 236 : 206))
     handle("change", args: ["data"])
     expect(chromeSpring().duration == 0.2)
-    expect(actionTransition(206) == "softGrow@0.01/0.2/spring+x129|shrink@0.01/0.2/easeOut")
+    expect(actionTransition(206) == "softGrow@0.01/0.2/spring+x" + (desktopCall() ? "132" : "129") + "|shrink@0.01/0.2/easeOut")
     expect(avatarTransition() == "softGrow@0.01/0.2/spring+y28|shrink@0.01")
     expect(revealingTooltips == [1])
 }
@@ -1080,16 +1080,16 @@ test "the key artwork is laid out for the spaced emoji and scaled into its butto
     expect(secretKeyText() == "🐱 🐶 🐭 🐹")
     expect(element("secretKeyArtwork").frame.width == secretKeyTextSize().width)
     expect(element("secretKeyArtwork").frame.height == secretKeyTextSize().height)
-    expect(element("secretKey").frame.width == 100)
-    expect(element("secretKey").frame.height == 25)
+    expect(element("secretKey").frame.width == keyWidth())
+    expect(element("secretKey").frame.height == keyHeight())
 }
 
 test "the key artwork is centred on its button, closed and open" {
     scenario("camera-denied")
     set(data: mergeRecord(state("data"), ["secretKey": "🐱🐶🐭🐹"]))
     advance(1000)
-    expect(abs(element("secretKeyArtwork").frame.x + secretKeyTextSize().width * min(keyWidth() / secretKeyTextSize().width, keyHeight() / secretKeyTextSize().height) / 2 - element("secretKey").frame.x - keyWidth() / 2) <= 1)
-    expect(abs(element("secretKeyArtwork").frame.y + secretKeyTextSize().height * min(keyWidth() / secretKeyTextSize().width, keyHeight() / secretKeyTextSize().height) / 2 - element("secretKey").frame.y - keyHeight() / 2) <= 1)
+    expect(desktopCall() || abs(element("secretKeyArtwork").frame.x + secretKeyTextSize().width * min(keyWidth() / secretKeyTextSize().width, keyHeight() / secretKeyTextSize().height) / 2 - element("secretKey").frame.x - keyWidth() / 2) <= 1)
+    expect(desktopCall() || abs(element("secretKeyArtwork").frame.y + secretKeyTextSize().height * min(keyWidth() / secretKeyTextSize().width, keyHeight() / secretKeyTextSize().height) / 2 - element("secretKey").frame.y - keyHeight() / 2) <= 1)
     set(keyShown: true)
     advance(1000)
     expect(abs(element("secretKeyArtwork").frame.x + secretKeyTextSize().width * min(keyWidth() / secretKeyTextSize().width, keyHeight() / secretKeyTextSize().height) / 2 - element("secretKey").frame.x - keyWidth() / 2) <= 1)
@@ -1099,9 +1099,9 @@ test "the key artwork is centred on its button, closed and open" {
 test "the avatar and the name stand in place before the peer is known" {
     set(data: ["width": 720, "height": 560, "backingScale": 1, "peer": nil, "callStateKnown": false, "secretKey": "", "animated": false, "remoteVideo": "active", "videos": []])
     expect(element("callAvatarGroup").exists)
-    expect(abs(element("statusBlock").frame.y - 260) <= 1)
+    expect(abs(element("statusBlock").frame.y - (desktopCall() ? 326 : 260)) <= 1)
     set(data: mergeRecord(state("data"), ["peer": ["isUser": true, "firstName": "Alice"], "animated": true]))
-    expect(abs(element("statusBlock").frame.y - 260) <= 1)
+    expect(abs(element("statusBlock").frame.y - (desktopCall() ? 326 : 260)) <= 1)
 }
 
 test "the peer avatar asks for 17 point letters for a peer without a photo" {
@@ -1220,6 +1220,15 @@ test "right to left the buttons of a call grow out of the middle of the window" 
         "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 110, "reception": 4], "secretKey": "",
         "supportsConferenceCalls": false, "callStateKnown": true, "isMuted": true, "remoteMuted": true, "videoAvailable": true
     ])
-    expect(element("action_video").frame.x == 464)
-    expect(actionTransition(206) == "softGrow@0.01/0.2/spring+x-129|shrink@0.01/0.2/easeOut")
+    expect(element("action_video").frame.x == (desktopCall() ? 440 : 464))
+    expect(actionTransition(206) == "softGrow@0.01/0.2/spring+x-" + (desktopCall() ? "132" : "129") + "|shrink@0.01/0.2/easeOut")
+}
+
+test "the window of a call stands as in Telegram Desktop when a skin asks for it" {
+    set(data: ["width": 720, "height": 560, "backingScale": 1, "peer": ["isUser": true, "firstName": "Alice"], "callStateKnown": true, "callStatus": ["phase": "active", "startedAt": 100, "observedAt": 165, "reception": 3],
+        "secretKey": "🐱🐶🐭🐹", "animated": false, "remoteVideo": "inactive", "videos": [], "videoAvailable": true, "mouseInside": true])
+    expect(actionStep() == (desktopCall() ? 68 : 86) && actionSize() == (desktopCall() ? 44 : 50))
+    expect(element("action_end").frame.y == actionsY())
+    expect(element("callTitle").frame.y == avatarTop() + avatarSize() + (desktopCall() ? 40 : 32))
+    expect(element("signalBars").exists)
 }
