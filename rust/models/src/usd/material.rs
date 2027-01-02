@@ -13,10 +13,29 @@ enum Input {
     Texture(u32, Sym),
 }
 
-pub fn unbound(double_sided: bool, assembly: &mut Assembly) -> Result<i32, Error> {
-    assembly.material(if double_sided { "\0\0" } else { "\0" }, |_| {
+pub fn display_color(stage: &Stage, node: u32) -> [f32; 4] {
+    let single = |name: &str, width: usize| {
+        let values = stage.value_named(node, name)?.number_values()?;
+        let repeats = values.len() >= width
+            && values.len().is_multiple_of(width)
+            && (width..values.len()).all(|at| values.get_f32(at) == values.get_f32(at - width));
+        repeats.then(|| std::array::from_fn::<f32, 3, _>(|at| clamped(values.get_f32(at % width), 1.0)))
+    };
+    let [red, green, blue] = single("primvars:displayColor", 3).unwrap_or([1.0; 3]);
+    let [opacity, ..] = single("primvars:displayOpacity", 1).unwrap_or([1.0; 3]);
+    [red, green, blue, opacity]
+}
+
+pub fn unbound(color: [f32; 4], double_sided: bool, assembly: &mut Assembly) -> Result<i32, Error> {
+    let tinted = color != [1.0; 4] && assembly.material_count() < assembly.limits().max_materials / 2;
+    let color = if tinted { color } else { [1.0; 4] };
+    let mut key = String::from(if double_sided { "\0\0" } else { "\0" });
+    if tinted {
+        key.extend(color.map(|value| format!(" {}", value.to_bits())));
+    }
+    assembly.material(&key, |_| {
         Ok(Material {
-            color: [1.0; 4],
+            color,
             metalness: 0.0,
             roughness: 0.484_529_2,
             texture: -1,
@@ -26,12 +45,18 @@ pub fn unbound(double_sided: bool, assembly: &mut Assembly) -> Result<i32, Error
     })
 }
 
-pub fn material(stage: &mut Stage, path: &str, double_sided: bool, assembly: &mut Assembly) -> Result<i32, Error> {
-    let Some(node) = stage.node_at(path) else { return unbound(double_sided, assembly) };
+pub fn material(
+    stage: &mut Stage,
+    path: &str,
+    color: [f32; 4],
+    double_sided: bool,
+    assembly: &mut Assembly,
+) -> Result<i32, Error> {
+    let Some(node) = stage.node_at(path) else { return unbound(color, double_sided, assembly) };
     if stage.text(stage.nodes[node as usize].type_name) != "Material" {
-        return unbound(double_sided, assembly);
+        return unbound(color, double_sided, assembly);
     }
-    let Some(surface) = surface(stage, node) else { return unbound(double_sided, assembly) };
+    let Some(surface) = surface(stage, node) else { return unbound(color, double_sided, assembly) };
     let key = if double_sided { format!("{path}\0") } else { path.to_string() };
     assembly.material(&key, |assembly| {
         let mut result = Material {
