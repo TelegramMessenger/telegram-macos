@@ -38,6 +38,7 @@ let package = Package(
                 "ImageBoxBlur",
                 "VideoThumbnailTiming",
                 .product(name: "SharedCore", package: "SharedCore"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"),

@@ -46,7 +46,7 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
         let decoder = TestImageDecodeXPC(installShared: true); defer { decoder.invalidate() }
         let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
-        let source = try XCTUnwrap(context.makeImage())
+        var source = try XCTUnwrap(context.makeImage())
         func shown(_ orientation: Int, _ size: CGSize, secret: Bool = false) throws -> (LoomPixelImage, (CGFloat, CGFloat) -> [Int]) {
             let file = NSMutableData(), writer = try XCTUnwrap(CGImageDestinationCreateWithData(file, "public.png" as CFString, 1, nil))
             CGImageDestinationAddImage(writer, source, [kCGImagePropertyOrientation: orientation] as CFDictionary)
@@ -61,6 +61,11 @@ final class LocalFilePhotoAndThumbnailTests: XCTestCase {
         XCTAssertEqual([flat.width, flat.height], [80, 40])
         XCTAssertGreaterThan(color(20, 20)[0], 200); XCTAssertLessThan(color(20, 20)[1], 60)
         for x in [44, 60] { XCTAssertEqual(color(CGFloat(x), 20), [255, 255, 255, 255]) }
+        let stripes = try XCTUnwrap(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for x in 0 ..< 400 { stripes.setFillColor(CGColor(red: CGFloat(x % 2), green: 0, blue: 0, alpha: 1)); stripes.fill(CGRect(x: x, y: 0, width: 1, height: 200)) }
+        source = try XCTUnwrap(stripes.makeImage())
+        let hidden = try shown(1, CGSize(width: 80, height: 40), secret: true).1
+        for x in 10 ..< 30 { XCTAssertLessThan(abs(hidden(CGFloat(x), 20)[0] - hidden(CGFloat(x + 1), 20)[0]), 24) }
         for secret in [false, true] {
             let turned = try shown(6, CGSize(width: 40, height: 80), secret: secret).1
             XCTAssertLessThan(turned(20, 10)[1], 100, "\(secret)")
