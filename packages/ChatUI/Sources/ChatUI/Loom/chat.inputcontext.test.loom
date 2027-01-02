@@ -215,8 +215,8 @@ test "Search suggestions fit below the search bar and use the same viewport" {
         ["id": "second", "kind": "message", "height": 42, "title": "Second match", "detail": "Plain"]
     ], "searchMessages", -1, false])
     handle("place", args: [[80, 20, 424, 180], [92, 104, 300, 30], nil, 12, false, nil])
-    expect(stage == [92, 20, 400, 180])
-    expect(element("suggestions-surface").frame.height == 56 && element("suggestions-surface").frame.y == 124)
+    expect(stage == (desktopPopup() ? [80, 20, 424, 180] : [92, 20, 400, 180]))
+    expect(element("suggestions-surface").frame.height == (desktopPopup() ? 66 : 56) && element("suggestions-surface").frame.y == (desktopPopup() ? 114 : 124))
     expect(element("suggestions-surface").frame == element("suggestions-scroll").frame)
     expect(rows[0].detail == "Line one line two" && rows[0].selectedDetail == "Line one\nline two" && rows[1].detail == "Plain")
     handle("navKey", args: ["down"])
@@ -1076,9 +1076,9 @@ test "Row heights come from the row kind and the sticker and media cells" {
         ["id": "st", "kind": "stickerRow", "cells": [["id": "st:0", "width": 80, "height": 79.5], ["id": "st:1", "width": 80, "height": 60]]],
         ["id": "md", "kind": "mediaRow", "cells": [["id": "md:0", "width": 90, "height": 140], ["id": "md:1", "width": 90, "height": 99.2]]]
     ], "mentions", -1, false])
-    expect(rows[0].height == (desktopPopup() ? 40 : 42) && rows[1].height == 40 && rows[2].height == 44 && rows[3].height == 44)
+    expect(rows[0].height == (desktopPopup() ? 40 : 42) && rows[1].height == 40 && rows[2].height == 44 && rows[3].height == (desktopPopup() ? 62 : 44))
     expect(rows[4].height == (desktopPopup() ? 40 : 42) && rows[5].height == (desktopPopup() ? 76 : 60) && rows[6].height == 80 && rows[7].height == 100)
-    expect(paginationHeights == (desktopPopup() ? [40, 40, 44, 44, 40, 76, 80, 100] : [42, 40, 44, 44, 42, 60, 80, 100]))
+    expect(paginationHeights == (desktopPopup() ? [40, 40, 44, 62, 40, 76, 80, 100] : [42, 40, 44, 44, 42, 60, 80, 100]))
     expect(rowHeight(["kind": "mediaRow", "cells": [["height": 200]]]) == 120)
     expect(rowHeight(["kind": "restricted"]) == 40 && rowHeight(["kind": "webView"]) == 40)
     expect(rowHeight(["kind": "mediaRow", "cells": []]) == 120)
@@ -1089,7 +1089,7 @@ test "Row heights come from the row kind and the sticker and media cells" {
 test "Suggestions share peer avatars with larger initials for commands and message results" {
     expect(suggestionMetrics(["kind": "peer", "avatar": "peer:42"]).avatar == "peer:42")
     expect(suggestionMetrics(["kind": "command", "avatar": "peer:42"]).avatar == "peer:42:letters:14")
-    expect(suggestionMetrics(["kind": "message", "avatar": "peer:42"]).avatar == "peer:42:letters:14")
+    expect(suggestionMetrics(["kind": "message", "avatar": "peer:42"]).avatar == (desktopPopup() ? "peer:42:letters:18" : "peer:42:letters:14"))
     expect(suggestionMetrics(["kind": "message", "avatar": "theme:bot"]).avatar == "theme:bot")
 }
 
@@ -1286,4 +1286,13 @@ test "sender suggestions do not take the selected message index" {
     handle("navKey", args: ["return"])
     expectCall("ui.chooseSuggestion", args: ["anna", false, ""], count: 0)
     expectCall("ui.chooseSuggestion", args: ["a", false, ""], count: 1)
+}
+
+test "The matches of a search in the chat hang under the header, flat and wide in a desktop layout" {
+    handle("place", args: [[0, 0, 680, 800], [52, 12, 618, 42], nil, 12, false, "popup"])
+    expect(popupStage() == (desktopPopup() ? [0, 0, 680, 800] : [12, 0, 656, 800]))
+    expect(popupTop() == (desktopPopup() ? 54 : 64) && popupCorner() == (desktopPopup() ? 0 : 20))
+    expect(rowHeight(["kind": "message"]) == (desktopPopup() ? 62 : 44))
+    handle("place", args: [[0, 0, 680, 800], [52, 12, 618, 42], nil, 12, true, "popup"])
+    expect(popupStage()[0] == 12 && popupCorner() == 20)
 }

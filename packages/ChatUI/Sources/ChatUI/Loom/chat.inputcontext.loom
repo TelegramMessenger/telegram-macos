@@ -58,8 +58,10 @@ let popupBleed = 24
 func desktopPopup() = suggestionsLayout == 1
 func widePopup() = desktopPopup() && placing.inset == nil && placing.height == nil && placing.above
 func wideRows() = widePopup() && kind != "emoji"
-func popupGap() = widePopup() ? 3 : 10
-func popupCorner() = wideRows() ? 0 : popupRadius
+func underHeader() = desktopPopup() && placing.inset != nil && !placing.above
+func popupGap() = widePopup() ? 3 : underHeader() ? 0 : 10
+func popupCorner() = wideRows() || underHeader() ? 0 : popupRadius
+func popupInset() = underHeader() ? 0 : placing.inset
 func popupSeconds() = desktopPopup() ? 0.2 : 0.4
 func popupLimit() = kind == "emoji" ? (desktopPopup() ? 56 : 120) : wideRows() && kind != "inline" ? 180 : nil
 func popupLeading() = popupSide() + (widePopup() && kind == "emoji" ? field[0] - region[0] : 0)
@@ -67,7 +69,7 @@ func popupWidth() = region == nil ? nil : widePopup() && kind == "emoji" ? min(f
 func popupClips() = region != nil && placing.above
 func popupSide() = popupClips() ? popupBleed : 0
 func popupStage() = placing.inset == nil ? [widePopup() ? region[0] : field[0], region[1], widePopup() ? region[2] : field[2], placing.above ? max(0, fieldTop()) : region[3]]
-    : [region[0] + placing.inset, region[1], max(0, region[2] - 2 * placing.inset), region[3]]
+    : [region[0] + popupInset(), region[1], max(0, region[2] - 2 * popupInset()), region[3]]
 func fieldTop() = field[1] - region[1]
 func fieldBottom() = fieldTop() + field[3]
 func besideField() = max(0, (placing.above ? fieldTop() : region[3] - fieldBottom()) - popupGap())
@@ -164,7 +166,8 @@ func mediaTileHeight(row) = reduce(row.cells, 120, (low, cell) => min(low, cell.
 func rowHeight(row) = ceil(row.kind == "stickerRow" ? (count(row.cells) > 0 ? row.cells[0].height : 40)
     : row.kind == "mediaRow" ? mediaTileHeight(row)
     : row.kind == "shortcut" || row.kind == "peer" ? (desktopPopup() ? 40 : 42)
-    : row.kind == "quickHashtag" || row.kind == "message" ? 44
+    : row.kind == "message" ? (desktopPopup() ? 62 : 44)
+    : row.kind == "quickHashtag" ? 44
     : row.kind == "inlineResult" ? (!desktopPopup() ? 60 : row.audio ? 56 : 76) : row.kind == "emoji" && desktopPopup() ? 56 : 40)
 
 func arrangeWidgetRows(items, width) = map(items, row => row.kind == "widget" ? widgetLayout(row, width, true) : row)
@@ -201,7 +204,7 @@ func visibleSuggestions(items, query) = query == "hashtags" ? filter(items, row 
 
 func suggestionMetrics(row) {
     let sized = [...row, "height": rowHeight(row)]
-    return (row.kind == "message" || row.kind == "command") && startsWith(row.avatar ?? "", "peer:") ? [...sized, "avatar": row.avatar + ":letters:14"] : sized
+    return (row.kind == "message" || row.kind == "command") && startsWith(row.avatar ?? "", "peer:") ? [...sized, "avatar": row.avatar + ":letters:" + (row.kind == "message" && desktopPopup() ? "18" : "14")] : sized
 }
 
 func presentedRow(row) =
