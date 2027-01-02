@@ -45,7 +45,11 @@ fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind
         let styled = covered(&mut style, start, &mut end);
         if covered(&mut animated, start, &mut end) {
             emoji = Some(emoji.unwrap_or(true) && styled);
-        } else if kind != Kind::Quote || units[start as usize..end as usize].iter().any(|&u| !line_break(u)) {
+        } else if kind != Kind::Quote
+            || (start as usize..end as usize).any(|i| {
+                !line_break(units[i]) && !units[i..].starts_with(&[13, 10])
+            })
+        {
             if !styled {
                 return Some(false);
             }
