@@ -305,3 +305,10 @@ A \xmapsto[f]{g} B
 \begin{subequations}\begin{align}a&=b\\c&=d\end{align}\end{subequations}
 \begin{multlined}a+b+c\\d+e\\f\end{multlined}
 \begin{array}[t]{cc}a&b\\c&d\end{array}
+\newcommand{\R}{\mathbb{R}} x\in\R
+\newcommand{\norm}[1]{\left\lVert#1\right\rVert} \norm{x}
+\renewcommand{\vec}[1]{\mathbf{#1}} \vec{v}
+\def\f#1#2{#1+#2} \f{a}{b}
+\let\eps\varepsilon \eps>0
+\DeclareMathOperator*{\argmin}{arg\,min} \argmin_x f
+\newcommand{\root}[2][2]{\sqrt[#1]{#2}}\root[3]{x}
