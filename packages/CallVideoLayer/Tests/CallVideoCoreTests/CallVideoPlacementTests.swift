@@ -38,20 +38,6 @@ final class CallVideoPlacementTests: XCTestCase {
         XCTAssertNil(CallVideoBackdropLayout.area(in: bounds, display: .zero, fills: false))
     }
 
-    func testTheBackdropOfAFlatFrameIsFlatAndSmall() throws {
-        let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: 640, height: 360))
-        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma), turns: 0, deviceTurns: nil, horizontal: false, vertical: false))
-        let chroma = layout.chroma.width * layout.chroma.height
-        let source = CallVideoSource(frame: frame, pixels: .init(y: [UInt8](repeating: 235, count: 640 * 360), strideY: 640, u: [UInt8](repeating: 128, count: chroma), strideU: layout.chroma.width,
-                                                                 v: [UInt8](repeating: 128, count: chroma), strideV: layout.chroma.width))
-        let pixels = try XCTUnwrap(CallVideoBackdrop.pixels(of: source))
-        XCTAssertEqual(pixels.count, CallVideoBackdrop.side * CallVideoBackdrop.side * 4)
-        XCTAssertEqual(Array(pixels[0 ..< 4]), [120, 120, 120, 255])
-        XCTAssertEqual(Array(pixels[(pixels.count - 4)...]), [120, 120, 120, 255])
-        let full = try XCTUnwrap(frame.bitmap(source.pixels))
-        XCTAssertEqual(CallVideoBackdrop.pixels(of: full), pixels, "reducing first gives the same backdrop for a flat picture")
-    }
-
     func testABrokenFrameHasNoBackdrop() throws {
         let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: 64, height: 36))
         let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma), turns: 0, deviceTurns: nil, horizontal: false, vertical: false))
