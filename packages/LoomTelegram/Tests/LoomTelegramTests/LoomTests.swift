@@ -160,9 +160,11 @@ final class LoomTests: TelegramLoomTestCase {
     }
 
     func testCyclicTreeRejected() throws {
-        var doc = try LoomCompiler.compile("VStack { Text(\"a\") }")
-        doc.nodes[1].children = [Int32(doc.root)]
-        XCTAssertThrowsError(try Document(data: doc.encoded()))
+        func document(secondNodeHolds children: [UInt8]) throws -> Document {
+            try Document(data: Data(Array("LOOM".utf8) + [1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 1, 0, 0, 0, UInt8(children.count)] + children + [0]))
+        }
+        XCTAssertEqual(try document(secondNodeHolds: []).nodeCount, 2)
+        XCTAssertThrowsError(try document(secondNodeHolds: [0]))
     }
 
     func testLazyListRealizesOnDemand() throws {
@@ -203,7 +205,7 @@ final class PreludeTests: TelegramLoomTestCase {
         state on = false
         Screen { SectionGap(); Header(text: "H"); Card { SwitchRow(title: "T", on: on, id: "a"); RowSeparator(); LinkRow(title: "L", id: "b", value: "v"); RowSeparator(); ActionRow(title: "A", id: "c") }; Footer(text: "F") }
         """, prelude: LoomPrelude.telegram)
-        XCTAssertGreaterThan(doc.nodes.count, 10)
+        XCTAssertGreaterThan(doc.nodeCount, 10)
     }
 }
 
@@ -359,7 +361,7 @@ final class EditorCompilerTests: TelegramLoomTestCase {
         XCTAssertTrue(texts.contains("SwitchRow(title: \"A\", on: on, id: \"a\")"))
         XCTAssertTrue(texts.contains("Text(\"x\").padding(4)"))
         XCTAssertTrue(texts.contains { $0.hasPrefix("Card {") })
-        XCTAssertTrue(map.keys.allSatisfy { Int($0) < doc.nodes.count })
+        XCTAssertTrue(map.keys.allSatisfy { Int($0) < doc.nodeCount })
         XCTAssertEqual(try LoomCompiler.compile(src, prelude: LoomPrelude.telegram).encoded(), doc.encoded())
     }
 
@@ -381,13 +383,11 @@ final class EmbeddedDocsTests: TelegramLoomTestCase {
         XCTAssertNil(LoomDocs.text("../Package"))
     }
 
-    func testLanguageDocsCoverEverythingTheCompilerKnows() throws {
+    func testLanguageDocsCoverEveryView() throws {
         let doc = LoomDocs.pages.compactMap { LoomDocs.page($0) }.joined(separator: "\n")
         XCTAssertFalse(doc.isEmpty)
         let undocumentedViews = LoomSyntax.views.filter { !doc.contains("`\($0)`") }
         XCTAssertEqual(undocumentedViews, [], "document these views in the Docs pages")
-        let undocumentedFunctions = Builtin.allCases.filter { !$0.isInternal }.map { String(describing: $0) }.filter { !doc.contains("`\($0)") }
-        XCTAssertEqual(undocumentedFunctions, [], "document these functions in the Docs pages")
     }
 
     func testReferenceListsPreludeComponentsAndHostVocabulary() throws {

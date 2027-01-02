@@ -21,9 +21,9 @@ final class PressScaleTests: WindowTestCase {
 
     func testPressScaleCompilesAndGivesTheViewItsOwnLayer() throws {
         let doc = try LoomCompiler.compile("ZStack { Circle().fill(.accent).frame(width: 30, height: 30) }.frame(width: 36, height: 36).pressScale(1.03).onTap { emit(\"a\") }")
-        XCTAssertTrue(doc.nodes.contains { $0.props.contains { $0.key == .pressScale } })
+        XCTAssertTrue(doc.uses(.pressScale))
         let decoded = try Document(data: doc.encoded())
-        XCTAssertTrue(decoded.nodes.contains { $0.props.contains { $0.key == .pressScale } })
+        XCTAssertTrue(decoded.uses(.pressScale))
         let view = try makeView("VStack { ZStack { Circle().fill(.accent).frame(width: 30, height: 30) }.frame(width: 36, height: 36).pressScale(1.03).onTap { emit(\"a\") } }")
         let cell = try XCTUnwrap(element(view) { $0.style.pressScale != 1 })
         XCTAssertEqual(cell.style.pressScale, 1.03, accuracy: 0.0001)

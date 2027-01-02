@@ -67,6 +67,11 @@ on logoutAllConfirmed() {
 }
 
 func desktop() = accountInfoLayout == 1
+func details(parts) = filter(parts, part => trim(part ?? "") != "")
+func siteDetails(s) = details([s.domain, s.browser, s.platform])
+func siteSpans(s) = reduce(siteDetails(s), [], (spans, part) =>
+    spans + (count(spans) == 0 ? [] : [["text": ", ", "tone": "secondary"]]) + [["text": part]])
+func siteLocation(s) = join(details([s.ip, s.region]), " ● ")
 
 component DesktopSession(s, busy = false) {
     HStack(spacing: 0, alignment: .top) {
@@ -76,9 +81,9 @@ component DesktopSession(s, busy = false) {
                 Label(text: peerTitle(s), role: .title).lineLimit(1).grow()
                 Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
             }.frame(height: 20).fillWidth()
-            RichLabel(spans: [["text": s.domain + ", " + s.browser + ", " + s.platform]]).lineLimit(1).frame(height: 20).fillWidth()
+            RichLabel(spans: [["text": join(siteDetails(s), ", ")]]).lineLimit(1).frame(height: 20).fillWidth()
             HStack(spacing: 8, alignment: .top) {
-                Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
+                Label(text: siteLocation(s), role: .secondary).lineLimit(1).grow()
                 TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", enabled: !contains(pending, "logoutAll"), loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
             }.margin(trailing: -4).fillWidth()
         }.padding(leading: 14, top: 6).grow()
@@ -93,9 +98,9 @@ component Session(s, separated, busy = false) {
                 Label(text: peerTitle(s), role: .title).lineLimit(1).padding(leading: 4).grow()
                 Label(text: dates.messageListDateIn(s.dateActive, now, nil, nil), role: .secondary).lineLimit(1).padding(leading: 8)
             }
-            RichLabel(spans: [["text": s.domain], ["text": ", ", "tone": "secondary"], ["text": s.browser], ["text": ", ", "tone": "secondary"], ["text": s.platform]]).lineLimit(1).padding(top: 8)
+            RichLabel(spans: siteSpans(s)).lineLimit(1).padding(top: 8)
             HStack(spacing: 8) {
-                Label(text: s.ip + " ● " + s.region, role: .secondary).lineLimit(1).grow()
+                Label(text: siteLocation(s), role: .secondary).lineLimit(1).grow()
                 TextButton(title: l10n("WebAuthorizations.Logout"), size: 13, weight: .medium, color: "accent", enabled: !contains(pending, "logoutAll"), loading: busy).accessibility(l10n("WebAuthorizations.Logout") + ", " + peerTitle(s), role: "button").id("logout-" + s.id).onTap { emit("logout", s.id) }
             }.margin(trailing: -4).fillWidth()
         }.padding(leading: rowInset, top: 12, trailing: rowInset, bottom: 10).fillWidth()

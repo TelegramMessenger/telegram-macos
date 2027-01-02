@@ -122,7 +122,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
             XCTAssertNotNil(pkg.files["assets/icon.png"], slug)
             for docID in pkg.manifest.documents.keys {
                 let doc = try XCTUnwrap(pkg.document(docID))
-                XCTAssertLessThanOrEqual(doc.nodes.count, 256, "\(slug):\(docID)")
+                XCTAssertLessThanOrEqual(doc.nodeCount, 256, "\(slug):\(docID)")
                 XCTAssertLessThanOrEqual(doc.encoded().count, 256 * 1024, "\(slug):\(docID)")
             }
             let archive = try LoomPluginArchive.export(files: pkg.files).archive

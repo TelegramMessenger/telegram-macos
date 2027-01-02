@@ -4,7 +4,11 @@ import RichTextEditorCore
 @available(macOS 12, *)
 public final class DocumentCanvasSession: DocumentEditor {
     private let page: LoomApplicationPage
+    #if os(macOS) && !LOOM_PORTABLE
     var view: any LoomPageView { page.platformView }
+    #else
+    var view: LoomView { page.view }
+    #endif
     private var projectedViewport = CGRect.null
 
     var bounds: NSRect { view.bounds }

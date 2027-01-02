@@ -173,9 +173,9 @@ on editBadgeSample(name, sampledRevision, sample) {
     }
 }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "escape" && editing { setEditing(false) }
-    else if name == "return" { emit("primary") } else { ui.pass() }
+    else if name == "return" { if !repeated { emit("primary") } } else { ui.pass() }
 }
 
 on primary() {

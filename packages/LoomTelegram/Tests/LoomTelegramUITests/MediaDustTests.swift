@@ -101,6 +101,6 @@ final class MediaDustTests: WindowTestCase {
         view.setAndUpdate("revealed", .bool(true))
         XCTAssertEqual(view.pageRect(id: "s", skipHidden: true), frame)
         let price = try LoomCompiler.compile("PricePill(amount: 50)", prelude: LoomPrelude.telegram, trust: .app)
-        XCTAssertFalse(price.nodes.isEmpty)
+        XCTAssertGreaterThan(price.nodeCount, 0)
     }
 }

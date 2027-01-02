@@ -17,10 +17,8 @@ final class MainSplitLoomLayoutTests: XCTestCase {
     }
 
     func testInvalidMetadataFallsBackToLeadingAndRegularWidth() {
-        let document = Document(meta: LoomRecord([
-            "layout": "unknown", "foldersSide": "unknown", "foldersWidth": 104,
-            "foldersCollapsedWidth": -4, "foldersUnderWindowButtons": "false"
-        ]))
+        var document = Document()
+        document.meta = ["layout": "unknown", "foldersSide": "unknown", "foldersWidth": 104, "foldersCollapsedWidth": -4, "foldersUnderWindowButtons": "false"]
         let layout = MainSplitLoomLayout(document: document)
         XCTAssertFalse(layout.listTrails)
         XCTAssertFalse(layout.foldersTrail)
@@ -65,7 +63,8 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         let debugger = LoomActionDebugger()
         debugger.step()
         diagnostics.actionDebugger = debugger
-        let document = Document(meta: LoomRecord(["foldersWidth": 104]))
+        var document = Document()
+        document.meta = ["foldersWidth": 104]
 
         let layout = diagnostics.withRecording { MainSplitLoomLayout(document: document) }
         XCTAssertEqual(layout.foldersWidth, 104)
@@ -94,10 +93,9 @@ final class MainSplitLoomLayoutTests: XCTestCase {
             XCTAssertFalse(layout.foldersUnderWindowButtons)
             changed.fulfill()
         }
-        revisions.publish(id: "main.split", document: Document(meta: LoomRecord([
-            "layout": "leading", "foldersSide": "trailing", "foldersWidth": 104,
-            "foldersCollapsedWidth": 56, "foldersUnderWindowButtons": false
-        ])))
+        var document = Document()
+        document.meta = ["layout": "leading", "foldersSide": "trailing", "foldersWidth": 104, "foldersCollapsedWidth": 56, "foldersUnderWindowButtons": false]
+        revisions.publish(id: "main.split", document: document)
         withExtendedLifetime(observation) {
             wait(for: [changed], timeout: 3)
         }

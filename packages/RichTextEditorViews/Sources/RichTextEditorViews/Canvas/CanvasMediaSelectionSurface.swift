@@ -23,7 +23,11 @@ final class CanvasMediaSelectionSurface {
     private static let document = RichEditorLoom.requiredDocument("rich.editor.media-selection")
 
     private let page: LoomApplicationPage
+    #if os(macOS) && !LOOM_PORTABLE
     var view: any LoomPageView { page.platformView }
+    #else
+    var view: LoomView { page.view }
+    #endif
     private var frames: [(key: String, frame: CGRect)] = []
     private var regions: [DocumentMediaSelection.Region] = []
     private var published = DocumentMediaSelection()

@@ -38,7 +38,7 @@ final class InputPrefixTests: InputRowTestCase {
         state name = ""
         Screen { Card { InputRow(text: $name, id: "name", placeholder: "Name"); TextField("x", text: $name).prefix("") } }
         """, prelude: LoomPrelude.telegram)
-        XCTAssertFalse(doc.nodes.contains { $0.props.contains { $0.key == .prefix } })
+        XCTAssertFalse(doc.uses(.prefix))
         let v = try view("""
         state name = ""
         Screen { Card { InputRow(text: $name, id: "name", placeholder: "Name") } }

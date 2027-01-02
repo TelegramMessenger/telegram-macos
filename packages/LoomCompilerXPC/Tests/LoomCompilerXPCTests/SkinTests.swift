@@ -107,8 +107,7 @@ extension LoomCompilerXPCTests {
             "screens": ["main": "SectionGap()"]]), build: 20)
         XCTAssertEqual(Set(package.failures.keys), ["component.Card", "component.RowTitle"])
         XCTAssertTrue(package.prelude?.contains("let rowInset = 22") == true)
-        let doc = try XCTUnwrap(package.document("main"))
-        XCTAssertTrue(doc.nodes.contains { $0.prop(.height) == .constant(.int(22)) })
+        XCTAssertEqual(try XCTUnwrap(package.document("main")).encoded(), try LoomCompiler.compile("Spacer().frame(height: 22)").encoded())
         XCTAssertThrowsError(try LoomComponentLayout.replacement("component SectionGap() { Text(\"x\").onTap { emit(\"x\") } }", for: "component SectionGap() { Spacer() }"))
     }
 
@@ -510,7 +509,7 @@ extension LoomCompilerXPCTests {
         let prelude = try XCTUnwrap(package.prelude)
         XCTAssertTrue(prelude.contains("let modalHeaderHeight = 48\n"))
         XCTAssertTrue(prelude.contains("let modalFooterHeight = 54\n"))
-        XCTAssertTrue(try XCTUnwrap(package.document("main")).nodes.contains { $0.prop(.height) == .constant(.int(102)) })
+        XCTAssertEqual(try XCTUnwrap(package.document("main")).encoded(), try LoomCompiler.compile("Rect().frame(height: 102)").encoded())
         let chrome = try LoomCompiler.compile("meta headerHeight = modalHeaderHeight\nmeta footerHeight = modalFooterHeight\nText(\"x\")", prelude: prelude)
         XCTAssertEqual(chrome.meta["headerHeight"]?.asDouble, 48)
         XCTAssertEqual(chrome.meta["footerHeight"]?.asDouble, 54)
@@ -982,6 +981,10 @@ extension LoomCompilerXPCTests {
 }
 
 extension LoomCompilerXPCTests {
+    private func holds(_ document: Document, _ number: Double) -> Bool {
+        document.encoded().range(of: Data((0 ..< 8).map { UInt8(truncatingIfNeeded: number.bitPattern >> ($0 * 8)) })) != nil
+    }
+
     private var listContracts: [String] {
         ["ListSectionGap", "ListCard", "RowSeparator", "ListSectionHeader", "Footer", "RowIcon", "ListRowTitle", "ListRowTitleDesc"]
     }
@@ -1101,8 +1104,7 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(LoomScreenContract(modified), LoomScreenContract(original))
             for (index, name) in listContracts.enumerated() {
                 let opacity = Double(80 + index) / 100
-                let marker: (Node) -> Bool = { $0.prop(.opacity) == .constant(.double(opacity)) }
-                if !original.nodes.contains(where: marker), modified.nodes.contains(where: marker) {
+                if !holds(original, opacity), holds(modified, opacity) {
                     found.insert(name)
                 }
             }
@@ -1128,7 +1130,7 @@ extension LoomCompilerXPCTests {
         let parent = try officialSkin("desktop-base")
         let versions = ["ListSectionGap": 1, "ListCard": 2, "RowSeparator": 1, "Footer": 1, "RowIcon": 1]
         let child = try layer(manifest("sample", ["extends": "desktop-base", "contracts": versions]), components: [
-            "ListSectionGap": "component ListSectionGap() { Spacer().frame(height: 27) }",
+            "ListSectionGap": "component ListSectionGap() { Spacer().frame(height: 27.25) }",
             "ListCard": "component ListCard(trailing = 1) { VStack { content } }",
             "RowSeparator": "component RowSeparator(inset = 0) { Divider(",
             "Footer": #"component Footer(text, selectable = false, bold = true, tight = false) { Text(text).onLink { emit("link") } }"#,
@@ -1150,13 +1152,13 @@ extension LoomCompilerXPCTests {
             XCTAssertEqual(LoomSkinPolicy.isProtected(id), id == "settings.privacy.selective")
             if LoomSkinPolicy.isProtected(id) {
                 let protected = try compile(XCTUnwrap(mixed.protectedPrelude))
-                XCTAssertFalse(protected.nodes.contains { $0.prop(.height) == .constant(.int(27)) })
+                XCTAssertFalse(holds(protected, 27.25))
                 XCTAssertEqual(protected, try compile(XCTUnwrap(officialBase.protectedPrelude)))
             } else {
                 let modified = try compile(XCTUnwrap(mixed.prelude))
                 XCTAssertNotEqual(modified, original)
                 XCTAssertEqual(LoomScreenContract(modified), LoomScreenContract(original))
-                XCTAssertTrue(modified.nodes.contains { $0.prop(.height) == .constant(.int(27)) })
+                XCTAssertTrue(holds(modified, 27.25))
             }
         }
     }
@@ -1431,7 +1433,7 @@ extension LoomCompilerXPCTests {
         let libraries = LoomTelegramLibraries.registry()
         let bundled = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         let skinned = try LoomCompiler.compile(source, prelude: protectedPrelude, libraries: libraries, trust: .app)
-        let tdesktopAction: (Document) -> Bool = { $0.nodes.contains { $0.prop(.id) == .constant(.string("cancel")) } }
+        let tdesktopAction: (Document) -> Bool = { LoomScreenContract($0).ids.contains("cancel") }
         XCTAssertFalse(tdesktopAction(bundled))
         XCTAssertTrue(tdesktopAction(skinned))
         XCTAssertTrue(LoomScreenContract(bundled).accepts(LoomScreenContract(skinned)), "the tdesktop alert keeps the bundled screen contract")
@@ -1519,7 +1521,7 @@ extension LoomCompilerXPCTests {
         let libraries = LoomTelegramLibraries.registry()
         let paths = ["settings.aitools.pair": "SettingsUI/Sources/SettingsUI/Loom/settings.aitools.pair.loom",
                      "alerts.modal": "InputDataUI/Sources/InputDataUI/Loom/alerts.modal.loom"]
-        let tdesktopAction: (Document) -> Bool = { $0.nodes.contains { $0.prop(.id) == .constant(.string("cancel")) } }
+        let tdesktopAction: (Document) -> Bool = { LoomScreenContract($0).ids.contains("cancel") }
         var sources = [String: String]()
         var skinned = [String: Document]()
         var bundled = [String: Document]()

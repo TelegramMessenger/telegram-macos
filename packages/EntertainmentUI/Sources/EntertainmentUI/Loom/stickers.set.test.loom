@@ -416,3 +416,19 @@ test "an answer that comes in time stops the wait" {
     advance(30000)
     expectCall("ui.alert", count: 1)
 }
+
+test "holding Return does not switch the editing of an own pack on and off again" {
+    set(requested: 1, presented: ["id": 1, "packs": [["id": "1", "title": "Mine", "installed": true, "own": true,
+        "files": [["id": "7", "stickerText": "🦊", "dimensions": ["width": 256, "height": 512]]]
+    ]]])
+    handle("change", args: ["presented"])
+    handle("key", args: ["return", [], false])
+    expect(state("editing"))
+    handle("key", args: ["return", [], true])
+    expect(state("editing"))
+    handle("key", args: ["return", [], true])
+    handle("key", args: ["return", [], true])
+    expect(state("editing"))
+    handle("key", args: ["return", [], false])
+    expect(!state("editing"))
+}

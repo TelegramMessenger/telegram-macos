@@ -21,6 +21,12 @@ fn language_codes() {
 #[test]
 fn known_plural_rules() {
     let cases: &[(&str, &[i32], &[telegram_currency_format::Form])] = &[
+        ("ars-SA", &[0, 1, 2, 3, 10, 11, 99, 100, 102, 103], &[Zero, One, Two, Few, Few, Many, Many, Other, Other, Few]),
+        ("iw-IL", &[0, 1, 2, 3], &[Other, One, Two, Other]),
+        ("ji", &[0, 1, 2], &[Other, One, Other]),
+        ("vi-VN", &[0, 1, 2], &[One, One, Other]),
+        ("cv", &[0, 1, 2], &[Zero, One, Other]),
+        ("blo", &[0, 1, 2], &[Zero, One, Other]),
         ("ru", &[1, 2, 5, 11, 12, 21, i32::MIN, i32::MAX], &[One, Few, Many, Many, Many, One, Other, Many]),
         ("ar", &[0, 1, 2, 3, 10, 11, 99, 100, -1], &[Zero, One, Two, Few, Few, Many, Many, Other, Other]),
         ("cy", &[0, 1, 2, 3, 6, 8], &[Zero, One, Two, Few, Many, Other]),

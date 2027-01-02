@@ -1,3 +1,13 @@
+test "session details keep the computer icon and the chosen name together" {
+    set(current: true, details: [...details, "device": "Chrome desk", "renamedDevice": nil, "platform": "macOS", "system": "15.1"])
+    expect(element("device-name").text == "Chrome desk")
+    expect(sessionIcon(details).asset == "Icon_Device_Apple")
+    expect(sessionDevice(details) == "Mac")
+    set(current: false, details: [...details, "device": "Chrome 130", "apiId": 2496])
+    expect(sessionIcon(details).asset == "Icon_Device_Chrome")
+    expect(sessionDevice(details) == "Chrome")
+}
+
 test "the current session's device sticker preserves the rename action" {
     set(current: true, details: ["simBindPrimary": true, "device": "Mac", "renamedDevice": "Studio", "ip": "", "country": "", "region": "", "app": "Telegram", "version": "1", "platform": "macOS", "system": "15", "monochrome": false, "activityDate": 1765800000, "firstSignedAt": "Today", "lastActive": "Today", "official": true, "secret": false, "calls": true])
     expect(element("device-name").text == "Studio")

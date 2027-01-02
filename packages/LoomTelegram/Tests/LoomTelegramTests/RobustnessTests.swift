@@ -99,7 +99,7 @@ final class RobustnessTests: TelegramLoomTestCase {
         """
         let valid = [UInt8](try LoomCompiler.compile(source).encoded())
         checkMutations(valid, seed: 0x8BB84B93962EACC9, iterations: 10_000) { doc, runtime in
-            for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
+            for a in 0 ..< doc.actionCount { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
             _ = runtime.flush()
         }
     }
@@ -162,7 +162,7 @@ final class RobustnessTests: TelegramLoomTestCase {
                 decoded += 1
                 let runtime = LoomRustSession(document: doc)
                 _ = runtime.root
-                for a in doc.actions.indices { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
+                for a in 0 ..< doc.actionCount { runtime.perform(action: Int32(a), on: nil, arguments: [1, 2, 3]) }
                 _ = runtime.flush()
 
                 for v in doc.vectors { XCTAssertEqual(try LoomVector.decode(v.encoded(), limits: .app), v) }
@@ -215,7 +215,13 @@ final class RobustnessTests: TelegramLoomTestCase {
         }
     }
 
-    func testRandomColourSyntaxNeverCrashes() {
+    func testRandomColourSyntaxNeverCrashes() throws {
+        let colours = LoomRustSession(document: try LoomCompiler.compile("""
+        state text = ""
+        state amount = 0.0
+        state share = 0
+        Rect().fill(color(text, amount)).border(hsl(amount, text, share))
+        """))
         let pieces = ["Text(\"a\")", "Rect()", ".color", ".background", ".fill", ".border", "color", "hsl", "(", ")", ",", ":", ".accent", ".muted", "\"#fff\"", "\"#12345678\"", "\"a|b\"", "\"x@0.5\"", "\"|\"", "\"@\"", "opacity", "light", "dark", "alpha", "0.5", "-3", "1e308", "360", "\n"]
         var rng = Rng(state: 0x9E3779B97F4A7C15)
         for _ in 0..<5_000 {
@@ -225,8 +231,10 @@ final class RobustnessTests: TelegramLoomTestCase {
             var s = ""
             for _ in 0..<rng.below(80) { s.append(["a", "#", "f", "0", "@", "|", ".", "5", "e", "-", "9"][rng.below(11)]) }
             if let c = ColorRef(.string(s)) { XCTAssertNotNil(ColorRef(.string(c.string)), s) }
-            _ = VM.call(.color, [.string(s), .double(Double(rng.below(3)) - 0.5)], nil)
-            _ = VM.call(.hsl, [.double(Double(rng.next() % 1000) - 500), .string(s), .int(rng.below(200))], nil)
+            colours.set("text", .string(s))
+            colours.set("amount", .double(Double(rng.next() % 1000) / 2 - 250))
+            colours.set("share", .int(rng.below(200)))
+            _ = colours.flush()
         }
     }
 

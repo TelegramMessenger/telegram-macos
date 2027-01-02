@@ -9,7 +9,7 @@ final class OverlayTests: WindowTestCase {
     func testOnHoverSurvivesTheBinaryRoundTrip() throws {
         let doc = try LoomCompiler.compile("Rect().onHover { emit(\"h\", hovering) }")
         let decoded = try Document(data: doc.encoded())
-        XCTAssertTrue(decoded.nodes.contains { $0.props.contains { $0.key == .onHover } })
+        XCTAssertTrue(decoded.uses(.onHover))
     }
 
     func testOverlayFillsAContentSizedStack() throws {
