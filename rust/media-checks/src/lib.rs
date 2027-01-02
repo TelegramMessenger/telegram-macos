@@ -2,6 +2,7 @@
 
 mod frame_plan;
 mod limits;
+mod reply;
 mod resources;
 mod time;
 
@@ -12,5 +13,6 @@ pub use limits::{
     MediaDecodePlane, TIMEOUT_SECONDS, WATCHDOG_SECONDS, accepts_audio_format, accepts_time, admits, stream_frame_rate, valid_dimensions,
     valid_plane, valid_planes,
 };
+pub use reply::valid_reply;
 pub use resources::{StreamBudget, StreamBudgetCore, SurfaceBudget, SurfaceBudgetCore};
 pub use time::PortableMediaTime;

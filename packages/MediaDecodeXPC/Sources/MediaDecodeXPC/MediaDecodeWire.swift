@@ -13,7 +13,10 @@ public enum MediaDecodeWire {
 
     public static func decode(_ data: Data, count: Int) -> [Int64]? {
         guard (1 ... 16).contains(count), data.count == count * 8 else { return nil }
-        return (0 ..< count).map { readLittleEndianInt64(data, at: data.startIndex + $0 * 8) }
+        var values = [Int64](repeating: 0, count: count)
+        guard values.withContiguousMutableStorageIfAvailable({ data.copyBytes(to: $0) }) == data.count else { return nil }
+        for i in values.indices { values[i] = Int64(littleEndian: values[i]) }
+        return values
     }
 
     static func writeLittleEndian(_ value: Int64, to buffer: inout [UInt8], at offset: Int) {

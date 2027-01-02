@@ -818,6 +818,9 @@ dependencies = [
 [[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
+dependencies = [
+ "telegram-media-wire",
+]
 
 [[package]]
 name = "telegram-media-mix"
