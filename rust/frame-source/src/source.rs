@@ -693,6 +693,7 @@ impl FrameSource {
                     self.pump(&mut out);
                     return out;
                 }
+                entry.retry.reset();
                 let next_info = OpenInfo {
                     frames: effective_end.map(|e| (e - start) as usize).or(old_info.frames),
                     ..old_info
@@ -761,6 +762,13 @@ impl FrameSource {
                 }
             }
             EntryState::ReopeningHelper { generation: current, info, start, end } if current == generation => {
+                if retryable && entry.effective_kind == Some(SourceKind::Lottie) && entry.retry.attempts == 0 {
+                    entry.retry.attempts = 1;
+                    self.enqueue_open(key, generation);
+                    self.pump(&mut out);
+                    return out;
+                }
+                entry.retry.reset();
                 if reason == FailureReason::InvalidReply {
                     entry.state = EntryState::Failed;
                     entry.has_bytes = false;
@@ -2387,6 +2395,31 @@ mod tests {
                 is_last: false,
             }]
         );
+    }
+
+    #[test]
+    fn a_lost_lottie_connection_retries_the_parked_open_once_per_recovery() {
+        let mut source = FrameSource::default();
+        let key = source.register(lottie("park/connection", false)).unwrap();
+        source.open(&key);
+        source.bytes_loaded(&key, 1, 128, None);
+        source.helper_opened(&key, 1, 10, 64, 64, 0, 10, 30);
+        for id in 1..=2 {
+            source.park_idle(&key);
+            source.frames(id, &key, 1, 1, 1, 16, 16);
+            let retry = source.helper_open_failed(&key, 1, FailureReason::HelperLost, true);
+            assert_eq!(retry.actions, [Action::HelperOpen { key: key.clone(), generation: 1 }]);
+            assert!(retry.replies.is_empty());
+            if id == 1 {
+                let ready = source.helper_opened(&key, 1, 11, 64, 64, 0, 10, 30);
+                assert!(matches!(ready.actions[..], [Action::HelperRender { request: 1, handle: 11, .. }]));
+                source.helper_frames_ok(1, 64, 1024);
+            } else {
+                let lost = source.helper_open_failed(&key, 1, FailureReason::HelperLost, true);
+                assert!(lost.actions.is_empty());
+                assert_eq!(lost.replies, [Reply::FramesFailed { request: 2, reason: FailureReason::HelperLost }]);
+            }
+        }
     }
 
     #[test]
