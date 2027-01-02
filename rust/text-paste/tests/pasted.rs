@@ -106,3 +106,87 @@ fn only_newlines_leave_nothing() {
         assert_eq!(pasted.styles, []);
     }
 }
+
+#[test]
+fn the_nine_samples_of_the_old_mac_paste() {
+    let bold = |text| Run { bold: true, ..plain(text) };
+    let italic = |text| Run { italic: true, ..plain(text) };
+    let code = |text| Run { monospaced: true, ..plain(text) };
+    let (site, slash, mail) = ("https://telegram.org", "https://telegram.org/", "mailto:me@example.com");
+    for (runs, text, expected, attachments) in [
+        (vec![plain("plain")], "plain", vec![], vec![]),
+        (
+            vec![plain("\n\nlead"), bold(" bold"), plain(" tail\n\n")],
+            "lead bold tail",
+            vec![(4..9, Style::Bold)],
+            vec![],
+        ),
+        (
+            vec![italic("a"), Run { bold: true, ..italic("b") }, bold("c"), code("d"), Run { bold: true, ..code("e") }],
+            "abcde",
+            vec![
+                (0..1, Style::Italic),
+                (1..2, Style::Bold),
+                (1..2, Style::Italic),
+                (2..3, Style::Bold),
+                (3..4, Style::Code),
+                (4..5, Style::Code),
+            ],
+            vec![],
+        ),
+        (
+            vec![
+                Run { link: Some(site), ..bold(site) },
+                plain(" and "),
+                Run { link: Some(site), ..bold("named") },
+                Run { link: Some(site), ..italic(" link") },
+            ],
+            "https://telegram.org and named link",
+            vec![(0..20, Style::Bold), (25..30, Style::Bold), (30..35, Style::Italic), (25..35, Style::Url(site))],
+            vec![],
+        ),
+        (
+            vec![
+                link("tele", slash),
+                Run { link: Some(slash), ..bold("gram.org") },
+                Run { underline: true, ..plain(" x") },
+            ],
+            "telegram.org x",
+            vec![(4..12, Style::Bold), (12..14, Style::Underline)],
+            vec![],
+        ),
+        (
+            vec![
+                Run { strikethrough: true, ..plain("strike") },
+                Run { underline: true, strikethrough: true, ..plain("both") },
+                plain("zero"),
+            ],
+            "strikebothzero",
+            vec![(0..6, Style::Strikethrough), (6..10, Style::Strikethrough), (6..10, Style::Underline)],
+            vec![],
+        ),
+        (
+            vec![
+                bold("мир 👨‍👩‍👧 "),
+                italic("عربي"),
+                Run { attachment: Some(2), ..plain(" \u{fffc}") },
+                Run { underline: true, ..code("😀") },
+            ],
+            "мир 👨‍👩‍👧 عربي \u{fffc}😀",
+            vec![(0..13, Style::Bold), (13..17, Style::Italic), (19..21, Style::Code), (19..21, Style::Underline)],
+            vec![2],
+        ),
+        (vec![plain("\n"), plain("\n\n")], "", vec![], vec![]),
+        (
+            vec![link("mail me", mail), link(" me@example.com", mail)],
+            "mail me me@example.com",
+            vec![(0..22, Style::Url(mail))],
+            vec![],
+        ),
+    ] {
+        let pasted = paste(&runs);
+        assert_eq!(pasted.text, text);
+        assert_eq!(pasted.styles, expected, "{text}");
+        assert_eq!(pasted.attachments, attachments, "{text}");
+    }
+}
