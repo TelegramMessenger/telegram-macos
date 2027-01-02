@@ -10,6 +10,7 @@ meta fullScreen = true
 meta priority = "supreme"
 
 meta sensitive = true
+import text
 import ui
 
 state lock = ["coldStart": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false]
@@ -91,6 +92,8 @@ component LogoutButton() {
         .onTap { emit("command", "reset") }
 }
 
+func touchIdWidth() = max(240, min(320, text.measure(l10n("Passcode.UseTouchId"), ["size": 14, "weight": "medium"])[0] + 56))
+
 component TouchIdBlock() {
     VStack(spacing: 0, alignment: .center) {
         HStack(spacing: 10, alignment: .center) {
@@ -101,7 +104,7 @@ component TouchIdBlock() {
         Spacer()
         LockButton(title: l10n("Passcode.UseTouchId"), icon: "icon.passcodeTouchId").id("touchId")
             .onTap { emit("command", "touchId") }
-    }.frame(width: 240, height: 76).margin(top: 10)
+    }.frame(width: touchIdWidth(), height: 76).margin(top: 10)
 }
 
 component RecoveryPanel(text, retry, actions) {

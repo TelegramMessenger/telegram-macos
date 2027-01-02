@@ -16,6 +16,7 @@
     }
   },
   "scenarios": {
+    "long-touch-id": {"state": {"lock": {"coldStart": false, "touchId": true, "verifying": false, "recovery": null, "canRetry": false}, "look": {"bubbled": true, "sameColors": false, "backgroundMode": "gradient"}}, "strings": {"Passcode.UseTouchId": "Odblokuj aplikację za pomocą Touch ID"}},
     "touchId": {
       "state": {
         "lock": {
