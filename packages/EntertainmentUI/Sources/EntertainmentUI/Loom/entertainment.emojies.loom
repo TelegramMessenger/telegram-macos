@@ -330,7 +330,10 @@ on playAppearance(carried, animateNew) {
 }
 
 on change(name) {
-    if contains(["data", "width", "found", "keywords"], name) { cursor = nil; hoveredCell = "" }
+    if contains(["data", "width", "found", "keywords"], name) {
+        if name != "data" || !cursorStays() { cursor = nil }
+        hoveredCell = ""
+    }
     if name == "data" {
         rebuilt()
         if data.ready { ready = true }
@@ -659,10 +662,16 @@ on toggleSearch() {
 func searchBarHeight() = pickerSearchTop + pickerSearchHeight + pickerSearchBottom
 func keyStep(name, rightToLeft) = name == "left" || name == "right" ? ((name == "right") != rightToLeft ? 1 : -1) : 0
 
+func cursorRows(cols) = reduce(filter(pickerSections(), s => s.kind == "unicodeBlock"), [], (acc, b) => acc + map(range(ceil(count(b.items) / cols)), i => ["block": b, "start": i * cols]))
+func cursorStays() {
+    let row = cursor == nil ? nil : cursorRows(unicodeColumns())[cursor.row]
+    return row != nil && cursor.col < count(row.block.items) - row.start
+        && catalog.unicodeCells(row.block, row.start + cursor.col, row.start + cursor.col + 1)[0].id == cursor.item.id
+}
+
 on moveCursor(name) {
     let cols = unicodeColumns()
-    let blocks = filter(pickerSections(), s => s.kind == "unicodeBlock")
-    let rows = reduce(blocks, [], (acc, b) => acc + map(range(ceil(count(b.items) / cols)), i => ["block": b, "start": i * cols]))
+    let rows = cursorRows(cols)
     if count(rows) == 0 {
         ui.pass()
         return
