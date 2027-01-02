@@ -80,7 +80,8 @@ fn neutral_amounts_keep_every_byte() {
 
 #[test]
 fn amounts_outside_the_range_are_limited_and_non_finite_ones_draw_nothing() {
-    assert_eq!(adjusted(&ROW, 4, |v| v.exposure = 50.0), adjusted(&ROW, 4, |v| v.exposure = 1.0));
+    let [beyond, most] = [50.0, 1.0].map(|exposure| adjusted(&ROW, 4, |v| v.exposure = exposure).unwrap());
+    assert_eq!(beyond, most);
     for broken in [f64::NAN, f64::INFINITY] {
         assert!(adjusted(&ROW, 4, |v| v.fade = broken).is_none());
     }

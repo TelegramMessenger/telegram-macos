@@ -102,6 +102,4 @@ public struct PlatformDownloadName {
     public static func isWindowsDeviceName(_ name: String) -> Bool { flag(0, name) }
     public static func isDocument(_ name: String) -> Bool { flag(12, name) }
     public static func isRiskyForSystem(_ fileExtension: String) -> Bool { flag(13, fileExtension) }
-    static func isRiskyForWindows(_ fileExtension: String) -> Bool { flag(3, fileExtension) }
-    static func isRiskyForLinux(_ fileExtension: String) -> Bool { flag(4, fileExtension) }
 }
