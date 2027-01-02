@@ -62,6 +62,41 @@ test "the badge, the question and the button of a subscription write the price a
     expect(contains(payTitle(checkout, ""), element("badge").text))
 }
 
+test "a missing invoice stops spinning and a late quote restores Pay without submitting" {
+    set(checkout: nil)
+    handle("change", args: ["checkout"])
+    advance(29999)
+    expect(element("loading").exists && element("close").exists)
+    advance(1)
+    expect(!element("loading").exists && element("invoice-error").exists)
+    handle("primary")
+    expectCall("payments.payStars", count: 0)
+    set(checkout: ["kind": "bot", "item": "Coffee", "merchant": ["title": "Cafe"], "count": 10, "balance": 20, "balanceNanos": 0])
+    handle("change", args: ["checkout"])
+    expect(!element("invoice-error").exists && element("pay").exists)
+    expectCall("payments.payStars", count: 0)
+}
+
+test "a refused invoice still explains the failure after its alert is gone" {
+    set(checkout: ["unavailable": true])
+    handle("change", args: ["checkout"])
+    expect(element("invoice-error").exists && !element("pay").exists)
+    tap("close")
+    expectCall("ui.done", args: [["status": "failed"]], count: 1)
+}
+
+test "losing the balance during payment keeps the pending order and its close deadline" {
+    tap("pay")
+    set(checkout: nil)
+    handle("change", args: ["checkout"])
+    advance(30000)
+    expect(element("waiting").exists && !element("invoice-error").exists)
+    handle("primary")
+    expectCall("payments.payStars", count: 1)
+    tap("close")
+    expect(detached && paying)
+}
+
 test "a payment without an answer lets the window close after 30 seconds and tells its result later" {
     set(checkout: ["kind": "bot", "item": "Sample Invoice", "merchant": ["kind": "bot", "title": "Example Merchant"], "count": 250, "balance": 500, "balanceNanos": 0])
     tap("pay")

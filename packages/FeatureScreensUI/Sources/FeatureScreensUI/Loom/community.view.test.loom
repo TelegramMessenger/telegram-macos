@@ -1,3 +1,23 @@
+test "Add chat follows permission changes before and during the picker" {
+    set(communityId: "9", canAddChats: false, community: ["title": "Team", "admin": true, "chats": []])
+    handle("change", args: ["community"])
+    expect(!addButton.collapsed && !addButton.hidden)
+    handle("primary")
+    expectCall("community.pickChat", count: 1)
+    set(community: ["title": "Team", "admin": false, "chats": []])
+    handle("change", args: ["community"])
+    expect(addButton.collapsed && addButton.hidden)
+    handle("communityViewChatPicked", args: ["42"])
+    handle("primary")
+    expectCall("community.pickChat", count: 1)
+    expectCall("ui.open", count: 0)
+    set(community: ["title": "Team", "admin": true, "chats": []])
+    handle("change", args: ["community"])
+    handle("primary")
+    handle("communityViewChatPicked", args: ["42"])
+    expectCall("ui.open", args: ["community.add", ["communityId": "9", "peerId": "42"], "modal", "chatAdded"], count: 1)
+}
+
 test "hidden chat badge keeps the row and mini app actions separate" {
     set(community: ["title": "Community", "admin": true, "chats": [
         ["id": "42", "title": "Hidden", "visible": false, "participation": 0, "botHasWebApp": true]

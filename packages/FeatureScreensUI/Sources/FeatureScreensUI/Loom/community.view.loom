@@ -1,7 +1,8 @@
 title "CommunityView.Title"
 meta presentation = "modal"
 meta closeButton = true
-meta button = canAddChats ? "CommunityView.AddChatToCommunity" : nil
+meta button = "CommunityView.AddChatToCommunity"
+meta buttonState = "addButton"
 meta width = 360
 meta height = 500
 meta analytics = "community"
@@ -24,6 +25,7 @@ state communityId = ""
 state community = nil from community.view(communityId)
 state heading = ""
 state canAddChats = false
+state addButton = ["collapsed": true, "hidden": true, "title": ""]
 state removal = ""
 state collapsing = false
 
@@ -44,7 +46,11 @@ func previewDescription(chat, date) {
 }
 
 on change(name) {
-    if name == "community" { heading = community.title ?? "CommunityView.Title" }
+    if name == "community" {
+        heading = community.title ?? "CommunityView.Title"
+        canAddChats = community.admin == true
+        addButton = ["collapsed": !canAddChats, "hidden": !canAddChats, "title": canAddChats ? "CommunityView.AddChatToCommunity" : ""]
+    }
 }
 
 on toggle(id) {

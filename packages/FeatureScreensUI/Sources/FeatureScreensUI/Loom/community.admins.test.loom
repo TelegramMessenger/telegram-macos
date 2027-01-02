@@ -7,6 +7,16 @@ test "add excludes existing admins and passes new defaults to the editor" {
     expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "4", "role": "member", "rights": ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": false]], "button": ["title": "CommunityAdmin.AddAdmin"]], "modal"])
 }
 
+test "the creator can add admins even when the viewer cannot" {
+    scenario("member")
+    handle("open", args: ["1"])
+    expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "1", "role": "creator", "rights": ["changeInfo": true, "manageLinkedPeers": true, "banUsers": true, "addAdmins": true]], "button": ["title": "CommunityAdmin.Save"]], "modal"])
+    handle("open", args: ["add"])
+    expectCall("ui.pickContact", count: 0)
+    handle("open", args: ["2"])
+    expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "2", "role": "admin", "rights": ["changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false]], "button": ["title": "CommunityAdmin.Save"]], "modal"])
+}
+
 test "existing administrators keep unexposed permissions" {
     handle("open", args: ["2"])
     expectCall("ui.open", args: ["community.admins.rights", ["communityId": "42", "editor": ["id": "2", "role": "admin", "rights": ["changeInfo": true, "manageLinkedPeers": false, "banUsers": true, "addAdmins": false]], "button": ["title": "CommunityAdmin.Save"]], "modal"])
