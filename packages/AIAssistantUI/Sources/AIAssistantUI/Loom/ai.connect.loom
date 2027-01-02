@@ -23,22 +23,19 @@ on primary() {
         phase = "connecting"
         error = ""
         button = ["loading": true]
+        let limit = after(saveReplyTimeout / 1000) {
+            if phase == "connecting" { error = refusal("timeout") }
+        }
         try {
-            let reply = await race(ai.acceptPairing(), time.sleep(saveReplyTimeout))
-            if reply == true {
-                if phase == "connecting" {
-                    phase = "waiting"
-                    button = ["loading": false]
-                    error = refusal("timeout")
-                }
-            } else {
-                emit("connected")
-            }
+            await ai.acceptPairing()
+            limit.cancel()
+            emit("connected")
         } catch err {
+            limit.cancel()
             if phase == "connecting" {
                 phase = "waiting"
                 button = ["loading": false]
-                if err != "cancelled" { error = assistantErrorText(err) }
+                error = err == "cancelled" ? "" : assistantErrorText(err)
             }
         }
     }
