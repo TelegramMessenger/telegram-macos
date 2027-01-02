@@ -282,3 +282,15 @@ test "an anti-spam switch that gets no answer goes back after 30 seconds and say
     handle("toggle", args: ["antispam"])
     expectCall("channelAdmins.toggleAntispam", args: ["10", false], count: 2)
 }
+
+test "a second Remove of an administrator during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": true, "canChangeInfo": true, "creator": true, "accountId": "1", "signed": false, "showProfile": false, "admins": [["id": "2", "title": "Bob", "isOwner": false, "promotedById": "1", "promotedBy": "Alice"]]])
+    handle("remove", args: ["2"])
+    handle("remove", args: ["2"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("channelAdmins.remove", args: ["10", "adminRemoved", "2"], count: 1)
+    advance(100)
+    expectCall("channelAdmins.remove", count: 1)
+}
