@@ -416,6 +416,20 @@ fn a_link_keeps_the_place_in_its_page() {
 }
 
 #[test]
+fn a_word_phonetic_guide_keeps_its_base_text() {
+    let data = document(concat!(
+        r#"a {\field{\*\fldinst EQ \\* jc2 \\* "Font:MS Mincho" \\* hps10 \\o\\ad(\\s\\up 9(\u12363?\u12435?),\u28450?)}{\fldrslt}}"#,
+        r#"{\field{\*\fldinst EQ \\o(\\s\\up 10(h\\(a\\));x\\,y)}{\fldrslt}}"#,
+        r#"{\field{\*\fldinst EQ \\o(\\s\\up 10(r),shown)}{\fldrslt shown}}"#,
+        r#"{\field{\*\fldinst EQ \\f(1,2)}{\fldrslt}} b"#,
+        r#"{\field{\*\fldinst {\deleted EQ \\o(\\s\\up 9(r),gone)}}{\fldrslt}}"#,
+    ));
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "a \u{6f22}x,yshown b");
+    }
+}
+
+#[test]
 fn single_byte_text_tracks_fonts_fallbacks_and_groups() {
     let mut data = br"{\rtf1\ansicpg1251{\fonttbl{\f0\fcharset204 \'c0;}{\f1\fcharset161 B;}}\f0 \'c0 ".to_vec();
     data.push(0xe1);
