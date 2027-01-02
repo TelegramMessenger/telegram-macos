@@ -44,7 +44,8 @@ state titleState = shared.emptyTitleScramble
 state titleTimer = nil
 
 func deviceName(details) = details.renamedDevice == nil ? details.device : details.renamedDevice
-func sessionIcon(details) = shared.deviceIcon(details.platform, details.device, details.system, details.monochrome ?? false)
+func sessionIcon(details) = shared.deviceIcon(details.platform, details.device, details.system, details.monochrome ?? false, current)
+func sessionDevice(details) = shared.sessionDevice(details.apiId, details.platform, details.device, details.system, current)
 func rgbHex(rgb) = padStart(hex(rgb), 6, "0")
 func stickerSource(icon) = reducedMotion || icon.sticker == nil ? "" :
     "frames:app." + icon.sticker + (icon.keyPaths == [] ? "" : "[" + join(map(icon.keyPaths, path => path + "=" + rgbHex(icon.rgb)), ",") + "]") + ":once"
@@ -256,7 +257,7 @@ FormPage(ready: details != nil, sections: [
     slot section(s) {
         let icon = sessionIcon(details)
         if groupedDeviceInfo {
-            let device = shared.sessionDevice(details.apiId, details.platform, details.device, details.system)
+            let device = sessionDevice(details)
             let sticker = reducedMotion ? nil : ["Windows": "device_windows", "Mac": "device_mac", "Ubuntu": "device_ubuntu", "Linux": "device_linux",
                 "Phone": "device_iphone", "Tablet": "device_ipad", "Android": "device_android", "Chrome": "device_chrome",
                 "Safari": "device_safari", "Firefox": "device_firefox"][device]

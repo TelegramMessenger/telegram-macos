@@ -89,6 +89,17 @@ test "Draft text and dictation hide the visible bot menu title while keeping acc
     expect(botMenuPresentation([:]).label != "")
 }
 
+test "a blank Web App name leaves a visible icon and a spoken name in the bar" {
+    expect(botMenuPresentation(["webTitle": "   "]).label == l10n("VoiceOver.Common.BotMenu"))
+    expect(botMenuPresentation(["webTitle": "   "]).title.text == "")
+    expect(botMenuPresentation(["webTitle": "   "]).sticker == "bot_menu_web_app")
+    expect(botMenuPresentation(["webTitle": ""]).title.h == nil)
+    expect(botMenuGeometry(["titleWidth": botMenuPresentation(["webTitle": "   "]).title.w, "style": botMenuStyle([:], true)]).pill[2] == 36)
+    expect(botMenuLayout(["w": 36, "h": 40, "titleHeight": botMenuPresentation(["webTitle": "   "]).title.h, "lottie": true], botMenuStyle([:], true)).lottie)
+    expect(botMenuPresentation(["webTitle": "   ", "hasInput": true]).label == l10n("VoiceOver.Common.BotMenu"))
+    expect(botMenuPresentation(["webTitle": "Open"]).label == "Open")
+}
+
 test "Bot menu runs an explicit reveal or opens a Web App" {
     expect(botMenuCommand(["web": true, "revealed": false]) == ["action": "web"])
     expect(botMenuCommand(["web": false, "revealed": false]) == ["action": "commands", "revealed": true])

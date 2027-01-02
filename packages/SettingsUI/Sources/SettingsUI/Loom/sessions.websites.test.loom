@@ -33,6 +33,17 @@ test "a failed Disconnect gives the button back with the error" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "Website rows separate only the details that are known" {
+    set(data: [...data, "items": [[...data.items[0], "browser": "", "region": "   "], data.items[1]]])
+    expect(contains(element("session-1").text, "example.org, macOS"))
+    expect(!contains(element("session-1").text, "●"))
+    expect(contains(element("session-2").text, "shop.example.com, Chrome, macOS"))
+    expect(contains(element("session-2").text, "5.6.7.8 ● Germany"))
+    set(data: [...data, "items": [[...data.items[0], "platform": "", "ip": "", "region": "Netherlands"]]])
+    expect(!contains(element("session-1").text, "example.org,") && contains(element("session-1").text, "Netherlands"))
+    expect(!contains(element("session-1").text, "●"))
+}
+
 test "the list of websites is as wide as the card above it" {
     expect(element("session-1").frame.x == element("logoutAll").frame.x)
     expect(element("session-1").frame.width == element("logoutAll").frame.width)
