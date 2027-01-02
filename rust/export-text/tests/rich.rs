@@ -272,7 +272,7 @@ fn ordered_lists_keep_their_own_numbers() {
     );
     assert_eq!(
         list(true, &[item(1, "", 0, plain("A")), item(1, "b", 2, plain("B"))]),
-        "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n"
+        "<ol>\n<li>A</li>\n<li style=\"list-style-type: 'b. '\">&#9745; B</li>\n</ol>\n"
     );
     assert_eq!(list(false, &[item(1, "5", 0, plain("A"))]), "<ul>\n<li>A</li>\n</ul>\n");
 }
@@ -518,4 +518,22 @@ fn instant_page_text_keeps_every_text_block() {
         ]),
         "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden"
     );
+}
+
+#[test]
+fn list_markers_are_the_ones_of_the_message() {
+    let html =
+        |is_ordered, items: &[Vec<u8>]| single_rich_body(&page_body(&[list_block(is_ordered, items)])).unwrap().0;
+    let lettered = [list_text_item(plain("A"), "a", None), list_text_item(plain("B"), "iv", None)];
+    assert_eq!(
+        html(true, &lettered),
+        "<ol>\n<li style=\"list-style-type: 'a. '\">A</li>\n<li style=\"list-style-type: 'iv. '\">B</li>\n</ol>\n"
+    );
+    let tasks = [list_text_item(plain("Milk"), "", Some(true)), list_text_item(plain("Tea"), "", None)];
+    assert_eq!(
+        html(false, &tasks),
+        "<ul>\n<li style=\"list-style-type: none\">&#9745; Milk</li>\n<li>Tea</li>\n</ul>\n"
+    );
+    let odd = [list_text_item(plain("C"), "'\";}", None)];
+    assert_eq!(html(true, &odd), "<ol>\n<li>C</li>\n</ol>\n");
 }
