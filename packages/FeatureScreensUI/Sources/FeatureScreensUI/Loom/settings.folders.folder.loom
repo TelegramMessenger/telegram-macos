@@ -1,6 +1,7 @@
 requires account
 meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.Title"
+meta titleState = "boxTitle"
 meta done = "Navigation.Done"
 meta doneState = "doneBar"
 meta button = "Modal.Save"
@@ -45,6 +46,7 @@ state data = [
     "creatingLink": false,
     "linkSaving": nil
 ] from folderEditor.state()
+state boxTitle = "ChatList.Filter.Title"
 state doneBar = ["title": "Navigation.Done", "enabled": true, "loading": false]
 state saving = false
 state saved = false
@@ -107,9 +109,11 @@ func linkSlug(url) {
 func hasDraft() = !saved && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
 func folderSavePending() = saving || data.creatingLink || data.linkSaving != nil
+func folderTitle() = !leadingFolderIcon() ? "ChatList.Filter.Title" : data.isNew ? "ChatList.Filter.NewTitle" : "ChatList.Filter.Edit"
 func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
+    boxTitle = folderTitle()
     doneBar = folderBar()
     if !synced {
         synced = true

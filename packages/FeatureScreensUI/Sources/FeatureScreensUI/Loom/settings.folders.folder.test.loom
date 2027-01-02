@@ -16,6 +16,14 @@ test "a new folder offers Create and a stored one Done or Save" {
     expect(doneBar.title == "ChatList.Filter.Done")
 }
 
+test "a desktop box says whether the folder is new" {
+    handle("syncData")
+    expect(boxTitle == (leadingFolderIcon() ? "ChatList.Filter.Edit" : "ChatList.Filter.Title"))
+    set(data: [...data, "isNew": true])
+    handle("syncData")
+    expect(boxTitle == (leadingFolderIcon() ? "ChatList.Filter.NewTitle" : "ChatList.Filter.Title"))
+}
+
 test "Create checks the name from the footer" {
     scenario("new")
     handle("primary")
