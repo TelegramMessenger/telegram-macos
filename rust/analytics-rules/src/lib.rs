@@ -1,5 +1,6 @@
 //! Which analytics events may leave the app. The tables come from `docs/analytics/events.yaml`.
 
+mod recording;
 #[rustfmt::skip]
 mod tables;
 #[cfg(test)]
@@ -230,6 +231,7 @@ const DEPTH: u8 = 4;
 /// 1: a flow, a parameter and a value or none; the answer is whether the flow takes it.
 /// 2: a flow and a step; the answer is empty for an unknown flow, else the timing resolution and whether
 ///    the step is one of the flow's.
+/// 3: the state of a recording journey and what happened to it, see `recording`.
 pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader(message);
     match reader.byte()? {
@@ -266,6 +268,7 @@ pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
             answer.push(u8::from(flow.steps.contains(&step)));
             Some(answer)
         }
+        3 => recording::answer(reader),
         _ => None,
     }
 }
