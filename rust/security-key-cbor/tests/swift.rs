@@ -74,3 +74,29 @@ fn canonical_encoding_and_non_ascii_collision_checks() {
     let invalid_utf8_distinct = [0xa2, 0x61, 0x80, 0x01, 0x61, 0x81, 0x02];
     assert_eq!(Value::decode(&invalid_utf8_distinct), None);
 }
+
+#[test]
+fn map_equality_is_symmetric_with_duplicate_keys() {
+    let dup = Value::Map(vec![
+        (Value::Unsigned(1), Value::Unsigned(10)),
+        (Value::Unsigned(1), Value::Unsigned(10)),
+    ]);
+    let distinct = Value::Map(vec![
+        (Value::Unsigned(1), Value::Unsigned(10)),
+        (Value::Unsigned(2), Value::Unsigned(20)),
+    ]);
+    let diff_value = Value::Map(vec![
+        (Value::Unsigned(1), Value::Unsigned(10)),
+        (Value::Unsigned(1), Value::Unsigned(20)),
+    ]);
+    let reordered = Value::Map(vec![
+        (Value::Unsigned(1), Value::Unsigned(20)),
+        (Value::Unsigned(1), Value::Unsigned(10)),
+    ]);
+    assert_ne!(dup, distinct);
+    assert_ne!(distinct, dup);
+    assert_ne!(dup, diff_value);
+    assert_ne!(diff_value, dup);
+    assert_eq!(diff_value, reordered);
+    assert_eq!(reordered, diff_value);
+}

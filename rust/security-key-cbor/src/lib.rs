@@ -34,7 +34,21 @@ impl PartialEq for Value {
             (Value::Text(a), Value::Text(b)) => is_same(a, b),
             (Value::List(a), Value::List(b)) => a == b,
             (Value::Map(a), Value::Map(b)) => {
-                a.len() == b.len() && a.iter().all(|(key, value)| other.get(key) == Some(value))
+                if a.len() != b.len() {
+                    return false;
+                }
+                let mut used = vec![false; b.len()];
+                a.iter().all(|(key, value)| {
+                    b.iter()
+                        .zip(&mut used)
+                        .find(|((other_key, other_value), taken)| {
+                            !**taken && other_key == key && other_value == value
+                        })
+                        .is_some_and(|(_, taken)| {
+                            *taken = true;
+                            true
+                        })
+                })
             }
             (Value::Flag(a), Value::Flag(b)) => a == b,
             (Value::Null, Value::Null) => true,
