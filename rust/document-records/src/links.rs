@@ -232,6 +232,13 @@ pub fn absolute_link(link: &str) -> Option<String> {
     Some(format!("{scheme}://{user}{host}{port}{tail}"))
 }
 
+pub fn web_host(link: &str) -> Option<String> {
+    let url = Url::read(link).filter(|url| has_name(&["http", "https"], url.scheme))?;
+    let host = url.host.filter(|host| !host.is_empty())?;
+    let has_www = host.get(..4).is_some_and(|start| start.eq_ignore_ascii_case("www."));
+    Some(host[if has_www { 4 } else { 0 }..].into())
+}
+
 pub fn is_safe_link(link: &str) -> bool {
     let may_be_safe = link.len() <= LINK_BYTES && matches!(link.as_bytes().first(), Some(b'h' | b'H' | b't' | b'T'));
     if !may_be_safe || is_plain_link(link.as_bytes()) {
