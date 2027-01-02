@@ -196,9 +196,7 @@ final class PageWiringTests: WiringTestCase {
     func testTheContactsSwitchOfLockdownModeAsksFirstAndFinishesInTurn() throws {
         let server = PendingPageServer("rivacy", "TTL"), context = try channelAccount(EnginePeer.Id(2), server: server), nobody: [Api.PrivacyRule] = [.privacyValueDisallowAll]
         defer { LockdownPreviousPrivacy.clear(account: context.peerId) }
-        var allowed = AppConfiguration.defaultValue
-        allowed.data = .dictionary(["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
-        _ = context.engine.messages.debugApplySampleUpdates { [allowed] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(allowed)) }.start()
+        configure(context, ["new_noncontact_peers_require_premium_without_ownpremium": .bool(true)])
         var page = LockdownPage(LoomScreenArguments(account: context)), shown = Value.null, replies: [Bool] = []
         let open: Value = ["voiceCallsEveryone": true, "groupInvitationsEveryone": true, "nonContactChatsEverybody": true, "nonContactChatsNeedPremium": false], read = try XCTUnwrap(LoomReadRequest(.lockdownPrivacy, [true])), silent = LoomCall(trust: .app) { _, _ in }
         var stop = page?.observe(read, call: silent) { shown = $0 }

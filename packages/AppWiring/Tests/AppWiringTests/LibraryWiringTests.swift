@@ -15,6 +15,7 @@ import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramLinks
 import XCTest
 
 private final class OpenChatPage: LoomPageContent, ChatPane {
@@ -420,9 +421,16 @@ final class LibraryWiringTests: WiringTestCase {
     func testALinkToPremiumSaysThatItCantBeBought() throws {
         let context = try account()
         XCTAssertTrue(context.premiumIsBlocked)
-        execute(inapp: .route(.settings(link: "tg://settings/premium", section: .premium), context), window: window)
+        func follow(_ section: InAppSettingsSection) { execute(inapp: .route(.settings(link: "", section: section), context), window: window) }
+        follow(.premium)
+        follow(.business(focus: "toggle_ads"))
         XCTAssertEqual(opened, [])
-        XCTAssertEqual(toasts.count, 1)
+        XCTAssertEqual(toasts.count, 2)
+        configure(context, ["premium_purchase_blocked": .bool(false)])
+        waitUntil("Purchases are allowed") { !context.premiumIsBlocked }
+        follow(.business(focus: "toggle_ads"))
+        XCTAssertEqual(opened, ["premium.boarding"])
+        XCTAssertEqual(OpenedScreen.opened.last?.state, ["sourceName": "businessStandalone", "focus": "toggle_ads"])
     }
 
     func testPostStatisticsOpenForAPostAndForAStory() throws {
@@ -459,10 +467,7 @@ final class LibraryWiringTests: WiringTestCase {
         try act("navigate.mediaLimit", [.string("savedGifs")])
         try act("navigate.mediaLimit", [.string("stickers")])
         try act("navigate.accountsLimit", [.int(4)])
-        let limits = OpenedScreen.opened.compactMap { arguments -> LoomRecord? in
-            guard case let .record(limit)? = arguments.state["limit"] else { return nil }
-            return limit
-        }
+        let limits = OpenedScreen.opened.compactMap { try? LoomRecordFields($0.state["limit"]) }
         XCTAssertEqual(limits.count, 3)
         XCTAssertEqual(zip(limits, ["gifs", "stickers", "accounts"]).map { $0["kind"]?.asString?.contains($1) }, [true, true, true])
         XCTAssertEqual(limits.last?["suppliedCount"], .int(4))
@@ -486,10 +491,7 @@ final class LibraryWiringTests: WiringTestCase {
         try act("navigate.businessMessage", [.string("away"), .null])
         try act("navigate.businessMessage", [.string("greetings"), .null])
         try act("navigate.quickReply", [.string(longest), .null])
-        let kinds = OpenedScreen.opened.compactMap { arguments -> ChatCustomContentsKind? in
-            guard case let .customChatContents(contents)? = arguments.native("mode", as: ChatMode.self) else { return nil }
-            return contents.kind
-        }
+        let kinds = OpenedScreen.opened.compactMap { $0.native("mode", as: ChatMode.self)?.customChatContents?.kind }
         XCTAssertEqual(kinds, [.awayMessageInput, .greetingMessageInput, .quickReplyMessageInput(shortcut: longest)])
     }
 
