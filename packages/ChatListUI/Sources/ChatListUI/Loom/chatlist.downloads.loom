@@ -19,6 +19,7 @@ import removals from "telegram:removals"
 state data = ["ready": false, "active": [], "recent": []] from downloads.items()
 state locale = nil from app.locale()
 state menuFor = ""
+state deleteAsking = false
 state viewportHeight = 480
 
 func downloadControl(status, canResume) =
@@ -45,7 +46,13 @@ on rowMenu(action) {
     if action == "goto" { ui.publish(["goto", menuFor]) }
     if action == "delete" {
         let file = find(data.active + data.recent, f => f.id == menuFor)
-        if file != nil && (await ui.ask(removals.question(fileTitle(file), l10n("StorageUsage.Clear.Confirm.Info"), l10n("Confirm.Delete")))).ok { downloads.delete(file.id) }
+        if file != nil && !deleteAsking {
+            deleteAsking = true
+            var answer = nil
+            try { answer = await ui.ask(removals.question(fileTitle(file), l10n("StorageUsage.Clear.Confirm.Info"), l10n("Confirm.Delete"))) } catch _ {}
+            deleteAsking = false
+            if answer != nil && answer.ok { downloads.delete(file.id) }
+        }
     }
 }
 

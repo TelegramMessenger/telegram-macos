@@ -163,6 +163,19 @@ test "a yes deletes the downloaded file once" {
     expectCall("downloads.delete", args: ["r42_0_70"], count: 1)
 }
 
+test "a second Delete during the question does not ask or delete again" {
+    scenario("slowConfirmed")
+    menu("r42_0_70")
+    handle("rowMenu", args: ["delete"])
+    handle("rowMenu", args: ["delete"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("downloads.delete", args: ["r42_0_70"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("downloads.delete", count: 1)
+}
+
 test "removing recent rows leaves active downloads visible" {
     set(data: ["ready": true, "active": state("data").active, "recent": []])
     expect(element("d42_0_70").visible)
