@@ -503,3 +503,9 @@ test "the header uses its own width and the forum rail for swipe progress" {
     expect(fadeProgress(state("panels"), ["phase": "success", "value": 0, "keep": 76], 346) == 1)
     expect(fadeProgress(state("panels"), ["phase": "failed", "value": 0, "keep": 76], 346) == 0)
 }
+
+test "A leading title keeps clear of the story circles before it" {
+    expect(titleHeading(["status": 54, "back": true, "titleLeading": true], ["back": [10, 12, 30, 30], "appsReserve": 0, "right": 280, "titleInset": 0], 328, 0, 3, 24, 100, 100).title == 115)
+    expect(titleHeading(["status": 54, "back": true, "titleLeading": true], ["back": [10, 12, 30, 30], "appsReserve": 0, "right": 280, "titleInset": 0], 328, 0, 3, 24, 100, 100).strip == 38)
+    expect(titleHeading(["status": 54, "titleLeading": false], ["back": [10, 12, 30, 30], "appsReserve": 0, "right": 280, "titleInset": 0], 328, 0, 3, 24, 100, 100).title == 143.5)
+}
