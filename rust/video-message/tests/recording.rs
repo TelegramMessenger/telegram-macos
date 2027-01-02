@@ -187,12 +187,26 @@ fn pauses_and_stops_wait_for_the_writer() {
 }
 
 #[test]
+fn stopping_while_starting_releases_capture_without_beginning() {
+    let mut m = Machine::new("a");
+    assert_eq!(m.handle(Start), [Publish(Phase::Starting), OpenCapture]);
+    assert_eq!(m.handle(Stop), [Publish(Phase::Stopping), Publish(Phase::Stopped), AbandonJoin, CloseCapture]);
+    assert_eq!(run(&mut m, [Ready, Prepared]), []);
+    assert_eq!(m.phase(), Phase::Stopped);
+    assert!(m.result().is_none());
+}
+
+#[test]
 fn the_limit_pauses_the_recording_once() {
+    assert_eq!(telegram_video_message::LIMIT, 60.);
     let mut m = recording_seconds(59.9);
+    assert_eq!(m.phase(), Phase::Recording);
     assert_eq!(m.handle(Elapsed(60.)), [End]);
     assert_eq!(m.handle(Elapsed(60.1)), []);
     assert_eq!(m.handle(Ended(60.)), [Publish(Phase::Paused)]);
+    assert_eq!(m.result(), Some(&take("a", 60.)));
     assert_eq!(m.handle(Resume("b")), []);
+    assert_eq!(m.phase(), Phase::Paused);
     let stopped = m.handle(Stop);
     assert_eq!(&stopped[stopped.len() - 2..], [Publish(Phase::Finished), CloseCapture]);
     assert_eq!(m.result().map(|t| t.seconds), Some(60.));
@@ -249,6 +263,20 @@ fn a_recording_under_half_a_second_is_dropped() {
 }
 
 #[test]
+fn half_a_second_boundary_drops_shorter_and_keeps_exact() {
+    assert_eq!(SHORTEST, 0.5);
+    let mut short = recording_seconds(0.49);
+    assert_eq!(short.handle(Stop), [Publish(Phase::Stopping), Publish(Phase::Stopped), AbandonJoin, CloseCapture]);
+    assert_eq!(short.handle(Ended(0.49)), []);
+    assert!(short.result().is_none());
+
+    let mut exact = recording_seconds(0.5);
+    assert_eq!(exact.handle(Stop), [Publish(Phase::Stopping), End]);
+    assert_eq!(exact.handle(Ended(0.5)), [Publish(Phase::Finished), CloseCapture]);
+    assert_eq!(exact.result(), Some(&take("a", 0.5)));
+}
+
+#[test]
 fn a_refused_permission_fails_the_start() {
     let mut m = Machine::new("a");
     run(&mut m, [Start]);
@@ -258,12 +286,17 @@ fn a_refused_permission_fails_the_start() {
 
 #[test]
 fn an_unplugged_camera_keeps_what_was_recorded() {
-    let mut m = recording_seconds(3.);
+    let mut m = recording_seconds(2.);
     assert_eq!(m.handle(DeviceLost), [End]);
-    assert_eq!(m.handle(Ended(3.)), [Publish(Phase::Paused), CloseCapture]);
-    assert_eq!(m.handle(Resume("b")), []);
+    assert_eq!(m.handle(Ended(2.)), [Publish(Phase::Paused), CloseCapture]);
+    assert_eq!(m.result(), Some(&take("a", 2.)));
+    for _ in 0..2 {
+        assert_eq!(m.handle(Resume("b")), []);
+        assert_eq!(m.phase(), Phase::Paused);
+    }
     let stopped = m.handle(Stop);
     assert_eq!(&stopped[stopped.len() - 2..], [Publish(Phase::Finished), CloseCapture]);
+    assert_eq!(m.result(), Some(&take("a", 2.)));
     let mut starting = Machine::new("a");
     run(&mut starting, [Start]);
     assert_eq!(starting.handle(DeviceLost).first(), Some(&Publish(Phase::Failed)));
@@ -526,6 +559,25 @@ fn a_failed_join_keeps_the_longest_segment() {
         run(&mut short, [Pause, Ended(0.3), Joined(1, None)]),
         [Publish(Phase::Failed), AbandonJoin, CloseCapture, NotStored { seconds: None, sent: false }]
     );
+}
+
+#[test]
+fn failed_join_of_two_parts_keeps_longer_then_sends_it_on_failure() {
+    let mut m = recording_after(&[2.]);
+    assert_eq!(m.handle(Pause), [End]);
+    assert_eq!(
+        m.handle(Ended(3.)),
+        [Join { id: 1, paths: vec!["0".into(), "1".into()], range: None, path: "0.joined0.mp4".into() }]
+    );
+    assert_eq!(m.handle(Joined(1, None)), [Publish(Phase::Paused), NotStored { seconds: Some(3.), sent: false }]);
+    assert_eq!(m.result(), Some(&take("1", 3.)));
+    assert_eq!(m.handle(Resume("2")), [AbandonJoin, Publish(Phase::Recording), Begin("2".into())]);
+    assert_eq!(run(&mut m, [Prepared, Elapsed(5.), Stop]), [Publish(Phase::Stopping), End]);
+    assert_eq!(
+        m.handle(Failure),
+        [Publish(Phase::Finished), CloseCapture, NotStored { seconds: Some(3.), sent: true }]
+    );
+    assert_eq!(m.result(), Some(&take("1", 3.)));
 }
 
 #[test]

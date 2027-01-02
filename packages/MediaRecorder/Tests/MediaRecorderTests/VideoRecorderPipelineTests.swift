@@ -75,55 +75,6 @@ final class VideoRecorderPipelineTests: VideoRecorderTestCase {
         XCTAssertEqual(capture.calls, ["start", "begin"])
     }
 
-    func testStoppingWhileTheCameraStartsReleasesItAndNeverRecords() {
-        record()
-        stop(.ready, .prepared)
-        XCTAssertEqual(kinds, ["idle", "startingRecording", "stoppingRecording", "stopped"])
-        XCTAssertEqual(capture.calls, ["start", "stop"])
-        XCTAssertFalse(exists(path))
-    }
-
-    func testAnythingUnderHalfASecondIsDroppedAndHalfASecondIsKept() {
-        for (seconds, kept) in [(0.49, false), (0.5, true)] {
-            let file = temporaryPath()
-            record(at: file, .ready, .prepared, .level(0.2, seconds: seconds))
-            stop(.ended(seconds: seconds))
-            if kept { assertFinished(file, "1") } else { XCTAssertEqual(kinds.last, "stopped") }
-            XCTAssertEqual(capture.calls, kept ? ["start", "begin", "end", "stop"] : ["start", "begin", "stop"])
-            close(file, keepsFile: kept)
-        }
-    }
-
-    func testTheMinuteLimitPausesTheRecordingAndItCannotBeResumed() {
-        record(.ready, .prepared, .level(0.5, seconds: 59.9))
-        XCTAssertEqual(kinds.last, "recording")
-        XCTAssertEqual(capture.calls, ["start", "begin"])
-        onQueue([.level(0.5, seconds: 60), .ended(seconds: 60)])
-        assertPaused(60)
-        XCTAssertEqual(capture.calls, ["start", "begin", "end"])
-        onQueue { pipeline?.resume() }
-        XCTAssertEqual(capture.calls, ["start", "begin", "end"])
-        XCTAssertEqual(kinds.last, "paused")
-        stop()
-        assertFinished(path, "60")
-        XCTAssertEqual(VideoRecorderPipeline.videoMessageMaxDuration, 60)
-        close(path, keepsFile: true)
-    }
-
-    func testALostCameraKeepsTheTakeAndCannotBeResumed() {
-        record(.ready, .prepared, .level(0, seconds: 2))
-        onQueue { pipeline?.stopCapture() }
-        onQueue([.ended(seconds: 2)])
-        for _ in 0 ..< 2 {
-            assertPaused(2)
-            XCTAssertEqual(capture.calls, ["start", "begin", "end", "stop"])
-            onQueue { pipeline?.resume() }
-        }
-        stop()
-        assertFinished(path, "2")
-        close(path, keepsFile: true)
-    }
-
     func testTwoRecordingsOneAfterTheOtherShareNeitherFilesNorCameras() {
         let secondPath = temporaryPath()
         record(.ready, .prepared, .level(0.5, seconds: 1.2))
