@@ -586,6 +586,15 @@ impl FrameSource {
             entry.state = EntryState::OpeningHelper { generation, attempt: 2, tintable };
             self.enqueue_open(key, generation);
             self.pump(&mut out);
+        } else if entry.is_resolved {
+            let Ok(parsed) = parse_named_key(key) else {
+                self.fail_open_entry(key, FailureReason::InvalidRequest, &mut out);
+                return out;
+            };
+            entry.state = EntryState::Resolving { generation };
+            out.actions.push(Action::ResolveName {
+                key: key.to_owned(), generation, prefix: parsed.prefix, name: parsed.name,
+            });
         } else {
             entry.state = EntryState::FetchingBytes { generation };
             out.actions.push(Action::LoadBytes { key: key.to_owned(), generation });
@@ -2847,6 +2856,33 @@ mod tests {
 
         let r3 = source.frames(3, &key, 2, 1, 1, 16, 16);
         assert!(matches!(r3.actions.as_slice(), [Action::HelperRender { request: 3, handle: 20, .. }]));
+    }
+
+    #[test]
+    fn a_status_retry_obtains_a_new_loader_for_the_waiting_readers() {
+        let mut source = FrameSource::default();
+        let key = "status.40";
+        let descriptor = Descriptor { kind: SourceKind::Auto, ..lottie("emoji/40", false) };
+        let resolve = source.open(key).actions;
+        assert!(matches!(resolve[..], [Action::ResolveName { generation: 1, .. }]));
+        for delay_ms in [200, 400] {
+            let load = source.resolved(key, 1, descriptor.clone());
+            assert_eq!(load.actions, [Action::LoadBytes { key: key.into(), generation: 1 }]);
+            let failed = source.bytes_failed(key, 1);
+            assert_eq!(failed.actions, [Action::RetryOpen { key: key.into(), generation: 1, delay_ms }]);
+            assert!(source.retry_ready(key, 2).actions.is_empty());
+            assert_eq!(source.retry_ready(key, 1).actions, resolve);
+            assert!(source.retry_ready(key, 1).actions.is_empty());
+        }
+        assert!(source.open(key).actions.is_empty());
+        source.frames(1, key, 0, 1, 1, 16, 16);
+        source.resolved(key, 1, descriptor);
+        source.bytes_loaded_with_kind(key, 1, 128, None, Some(SourceKind::Lottie), &[]);
+        let ready = source.helper_opened(key, 1, 10, 64, 64, 0, 10, 30);
+        assert!(matches!(ready.actions[..], [Action::HelperRender { request: 1, .. }]));
+        assert!(source.close(key).actions.is_empty());
+        assert!(matches!(source.helper_frames_ok(1, 64, 1024).replies[..], [Reply::FramesReady { .. }]));
+        assert!(source.close(key).actions.contains(&Action::HelperClose { handle: 10 }));
     }
 
     #[test]
