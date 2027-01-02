@@ -1,4 +1,7 @@
-use telegram_link_parts::{Action, Link, Named, Options, Query, SendGrams, outside_address, scheme_link, web_link};
+use telegram_link_parts::{
+    Action, Address, Link, Named, Options, Query, SITES, SendGrams, fields, outside_address, scheme_link, telegram_address,
+    web_link, without_subdomain,
+};
 
 const ALL: Options = Options { has_context: true, has_open_info: true, has_source: false };
 
@@ -228,4 +231,196 @@ fn a_phone_number_written_with_the_newest_decimal_digits_is_still_a_phone_number
         assert_eq!(phone.chars().count(), 10);
         assert_eq!(web(&format!("+{phone}")), chat(&phone, None, None), "U+{zero:X}");
     }
+}
+
+fn named(link: (&str, &str, &str), is_bare: bool, items: &[(&str, Option<&str>)]) -> Option<Link> {
+    let (scheme, host, path) = link;
+    Address { scheme: Some(scheme), host: Some(host), path, is_bare, items: items.to_vec() }.link(ALL, true)
+}
+
+const BOT: [(&str, Option<&str>); 1] = [("username", Some("durov_bot"))];
+const TOKEN: [(&str, Option<&str>); 2] = [("token", Some("A:B")), ("free", Some("C"))];
+
+#[test]
+fn a_bot_invitation_names_its_bot() {
+    let invite = Some(Link::BotInvite { name: "durov_bot".into() });
+    assert_eq!(named(("TG", "BotInvite", ""), true, &BOT), invite);
+    assert_eq!(named(("https", "T.me", "/botinvite/durov_bot"), true, &[]), invite);
+}
+
+#[test]
+fn a_bot_invitation_with_another_tg_host_is_not_one() {
+    assert_eq!(named(("tg", "resolve", ""), true, &BOT), None);
+    assert_eq!(named(("tg", "botinvites", ""), true, &BOT), None);
+}
+
+#[test]
+fn a_bot_invitation_with_another_scheme_is_not_one() {
+    assert_eq!(named(("ftp", "t.me", "/botinvite/durov_bot"), true, &[]), None);
+    assert_eq!(named(("tonsite", "t.me", "/botinvite/durov_bot"), true, &[]), None);
+}
+
+#[test]
+fn a_bot_invitation_on_another_site_is_not_one() {
+    assert_eq!(named(("https", "example.com", "/botinvite/durov_bot"), true, &[]), None);
+    assert_eq!(named(("https", "www.t.me", "/botinvite/durov_bot"), true, &[]), None);
+}
+
+#[test]
+fn a_bot_invitation_with_another_path_is_not_one() {
+    assert_eq!(named(("https", "t.me", "/botinvites"), true, &[]), None);
+    assert_eq!(named(("https", "t.me", "/botinvites/durov_bot"), true, &[]), None);
+    assert_eq!(named(("https", "t.me", "/durov_bot"), true, &[]), None);
+    assert_eq!(named(("https", "t.me", ""), true, &[]), None);
+}
+
+#[test]
+fn a_bot_invitation_with_two_names_opens_nothing() {
+    assert_eq!(named(("tg", "botinvite", ""), true, &[BOT[0], BOT[0]]), Some(Link::Nothing));
+}
+
+#[test]
+fn a_bot_invitation_without_a_name_opens_nothing() {
+    assert_eq!(named(("tg", "botinvite", ""), true, &[]), Some(Link::Nothing));
+    assert_eq!(named(("tg", "botinvite", ""), true, &[("username", None)]), Some(Link::Nothing));
+    assert_eq!(named(("tg", "botinvite", ""), true, &[("username", Some(""))]), Some(Link::Nothing));
+    assert_eq!(named(("https", "t.me", "/botinvite"), true, &[]), Some(Link::Nothing));
+    assert_eq!(named(("https", "t.me", "/botinvite/"), true, &[]), Some(Link::Nothing));
+}
+
+#[test]
+fn a_bot_invitation_with_a_long_or_foreign_name_opens_nothing() {
+    let (longest, longer) = ("a".repeat(32), "a".repeat(33));
+    let ask = |name: &str| named(("tg", "botinvite", ""), true, &[("username", Some(name))]);
+    assert_eq!(ask(&longest), Some(Link::BotInvite { name: longest.clone() }));
+    for name in [longer.as_str(), "durov-bot", "имя", "durov/bot"] {
+        assert_eq!(ask(name), Some(Link::Nothing));
+    }
+}
+
+#[test]
+fn a_bot_invitation_with_a_path_after_its_host_opens_nothing() {
+    assert_eq!(named(("tg", "botinvite", "/a"), true, &BOT), Some(Link::Nothing));
+}
+
+#[test]
+fn a_bot_invitation_with_a_user_a_password_or_a_port_opens_nothing() {
+    assert_eq!(named(("tg", "botinvite", ""), false, &BOT), Some(Link::Nothing));
+    assert_eq!(named(("https", "t.me", "/botinvite/durov_bot"), false, &[]), Some(Link::Nothing));
+}
+
+#[test]
+fn a_contact_link_keeps_its_tokens() {
+    let contact = |free: Option<&str>| Some(Link::Contact { token: "A:B".into(), free: free.map(str::to_owned) });
+    assert_eq!(named(("tg", "contact", ""), true, &TOKEN), contact(Some("C")));
+    assert_eq!(named(("http", "telegram.dog", "/contact/A:B"), true, &TOKEN), contact(Some("C")));
+    assert_eq!(named(("tg", "contact", ""), true, &[TOKEN[0], ("free", Some(""))]), contact(None));
+}
+
+#[test]
+fn a_contact_link_with_a_user_a_password_or_a_port_is_not_one() {
+    assert_eq!(named(("tg", "contact", ""), false, &TOKEN), None);
+    assert_eq!(named(("https", "t.me", "/contact/A:B"), false, &[]), None);
+}
+
+#[test]
+fn a_contact_link_with_another_tg_host_is_not_one() {
+    assert_eq!(named(("tg", "contacts", ""), true, &TOKEN), None);
+}
+
+#[test]
+fn a_contact_link_with_a_path_after_its_tg_host_is_not_one() {
+    assert_eq!(named(("tg", "contact", "/a"), true, &TOKEN), None);
+    assert_eq!(named(("tg", "contact", "/"), true, &TOKEN), None);
+}
+
+#[test]
+fn a_contact_link_without_a_token_is_not_one() {
+    assert_eq!(named(("tg", "contact", ""), true, &[]), None);
+    assert_eq!(named(("tg", "contact", ""), true, &[("free", Some("C"))]), None);
+    assert_eq!(named(("tg", "contact", ""), true, &[("token", None)]), None);
+    assert_eq!(named(("tg", "contact", ""), true, &[("token", None), TOKEN[0]]), None);
+}
+
+#[test]
+fn a_contact_link_with_an_empty_token_is_not_one() {
+    assert_eq!(named(("tg", "contact", ""), true, &[("token", Some(""))]), None);
+    assert_eq!(named(("https", "t.me", "/contact/"), true, &[]), None);
+}
+
+#[test]
+fn a_contact_link_on_another_site_is_not_one() {
+    assert_eq!(named(("https", "example.com", "/contact/A:B"), true, &[]), None);
+}
+
+#[test]
+fn a_contact_link_with_another_path_is_not_one() {
+    assert_eq!(named(("https", "t.me", "/contact"), true, &TOKEN), None);
+    assert_eq!(named(("https", "t.me", "/contacts/A:B"), true, &[]), None);
+}
+
+#[test]
+fn a_contact_link_with_a_slash_in_its_token_is_not_one() {
+    assert_eq!(named(("https", "t.me", "/contact/A/B"), true, &[]), None);
+    assert_eq!(named(("https", "t.me", "/contact/A:B/"), true, &[]), None);
+}
+
+#[test]
+fn a_contact_link_with_another_scheme_is_not_one() {
+    assert_eq!(named(("ftp", "t.me", "/contact/A:B"), true, &[]), None);
+    assert_eq!(named(("tonsite", "contact", ""), true, &TOKEN), None);
+}
+
+#[test]
+fn an_invitation_and_a_contact_without_an_open_chat_leave_the_app() {
+    let ask = |scheme, host, path, items: &[_]| {
+        Address { scheme: Some(scheme), host: Some(host), path, is_bare: true, items: items.to_vec() }
+            .link(Options::default(), true)
+    };
+    let outside = Some(Link::External { confirms: true });
+    assert_eq!(ask("tg", "botinvite", "", &BOT), Some(Link::Nothing));
+    assert_eq!(ask("tg", "contact", "", &TOKEN), Some(Link::Nothing));
+    assert_eq!(ask("https", "t.me", "/botinvite/durov_bot", &[]), outside);
+    assert_eq!(ask("https", "t.me", "/contact/A:B", &[]), outside);
+    assert_eq!(ask("https", "t.me", "/botinvite", &[]), Some(Link::Nothing));
+}
+
+#[test]
+fn a_telegram_address_gets_a_small_scheme_and_host() {
+    for (link, address) in [
+        ("TG:resolve?domain=A", "tg://resolve?domain=A"),
+        ("tg:/resolve", "tg:/resolve"),
+        ("HTTPS://u@T.ME:80/Durov", "https://u@t.me:80/Durov"),
+        ("Durov.T.Me/A", "Durov.t.me/A"),
+        ("FTP://T.ME/A", "ftp://T.ME/A"),
+        ("Example.com:80/A", "Example.com:80/A"),
+    ] {
+        assert_eq!(telegram_address(link), address);
+    }
+    let site = |link, host| without_subdomain(link, Some(host), true);
+    assert_eq!(site("https://Durov.t.me/?start=1", "Durov.t.me").as_deref(), Some("https://t.me/Durov?start=1"));
+    assert_eq!(site("https://www.t.me/a/1", "www.t.me").as_deref(), Some("https://t.me/a/1"));
+}
+
+#[test]
+fn a_reserved_short_or_foreign_subdomain_keeps_its_address() {
+    for host in ["web.t.me", "Share.t.me", "k.t.me", "b.t.me", "a.b.t.me", "durov.t.me1", "t.me", "durov.telegram.me"] {
+        assert_eq!(without_subdomain("https://durov.t.me", Some(host), true), None);
+    }
+    assert_eq!(without_subdomain("https://durov.t.me", None, true), None);
+}
+
+#[test]
+fn a_cut_or_overlong_field_is_refused() {
+    let text = [&3_u32.to_le_bytes()[..], b"abc", &[0xff; 4]].concat();
+    assert_eq!(fields(&text), Some(vec![Some("abc"), None]));
+    for input in [&text[..2], &text[..5], &text[..text.len() - 1], &[4, 0, 0, 0, b'a'], &[1, 0, 0, 0, 0xff]] {
+        assert_eq!(fields(input), None);
+    }
+}
+
+#[test]
+fn the_sites_are_the_ones_of_the_app() {
+    let hosts = include_str!("../../../packages/TelegramLinks/Sources/TelegramLinks/TelegramHosts.swift");
+    assert!(hosts.contains(&format!("let telegramWebHosts = {SITES:?}\n")));
 }
