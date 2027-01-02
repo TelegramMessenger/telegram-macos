@@ -192,15 +192,6 @@ final class StoryCreationActionsTests: XCTestCase {
         XCTAssertEqual([246, 190].map { host.element(at: CGPoint(x: 176, y: $0), where: { $0.style.id == "area.cover" }) != nil }, [true, false])
     }
 
-    func testAFilmInANewStoryTakesTheCompositionPlayerNotTheOneForFiles() {
-        Hosts.prepare(); TestTheme.once
-        let usual = Platform.current, films = StandInFilms()
-        Platform.install(Platform.headless(films: films))
-        defer { Platform.install(usual) }
-        _ = StoryCreationSurface.make(context: nil)
-        XCTAssertEqual(films.players.map { $0 === films.composed }, [true], "the film went to the player that knows only files")
-    }
-
     func testViewerSessionAnswersItsOwnReadsAndActions() throws {
         Hosts.prepare(); TestTheme.once
         let context = Context(window: TestWindow.make(CGSize(width: 900, height: 700))), backend = context.backend, call = LoomCall(trust: .app) { _, _ in }

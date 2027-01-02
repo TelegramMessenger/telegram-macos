@@ -36,7 +36,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
-    private let films: PlatformFilms?
+    private let films: PortableFilms?
     private let ownModelPreview: PlatformModelPreview?
     var modelPreview: PlatformModelPreview? { ownModelPreview ?? Platform.modelPreview }
     let webViews: PlatformWebViews?
@@ -55,7 +55,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          mediaControls: PlatformMediaControls = MemoryMediaControls(), videoMedia: PlatformVideoMedia? = nil,
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
-         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
+         modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PortableFilms? = nil,
          accessibility: PlatformAccessibility? = nil) {
         self.accessibility = accessibility ?? HeadlessWorkspace()
         self.workspace = workspace ?? HeadlessWorkspace()

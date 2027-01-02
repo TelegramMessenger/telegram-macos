@@ -23,14 +23,10 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     private let pictures: PlatformPictures
     private let samples: PlatformMediaSampleMaker
     private let openMovie: PlatformMovieOpener
-    private let makeSurface: (() -> PlatformVideoSurface)?
 
-    public init(decoder: PlatformMediaDecoding, pictures: PlatformPictures, samples: PlatformMediaSampleMaker, openMovie: @escaping PlatformMovieOpener,
-                makeSurface: (() -> PlatformVideoSurface)? = nil) {
-        (self.decoder, self.pictures, self.samples, self.openMovie, self.makeSurface) = (decoder, pictures, samples, openMovie, makeSurface)
+    public init(decoder: PlatformMediaDecoding, pictures: PlatformPictures, samples: PlatformMediaSampleMaker, openMovie: @escaping PlatformMovieOpener) {
+        (self.decoder, self.pictures, self.samples, self.openMovie) = (decoder, pictures, samples, openMovie)
     }
-
-    public func makeCompositionPlayer() -> PlatformMediaPlayer? { makeSurface.map { PortableMediaPlayer(surface: $0(), decoder: decoder, pictures: pictures) } }
 
     public func inspect(url: URL) -> PlatformMediaInfo? {
         guard let contents = decoder.contents(of: url), contents.picture != nil || !contents.sounds.isEmpty, let plan = MediaDraft(contents, of: url).planned() else { return nil }

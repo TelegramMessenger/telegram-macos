@@ -1,14 +1,6 @@
 import Foundation
 
-public protocol PlatformFilms: AnyObject {
-    var mediaEditing: PlatformMediaEditing { get }
-    var makeVideoMedia: (IsolatedBackend) -> PlatformVideoMedia? { get }
-    func makeMediaPlayer() -> PlatformMediaPlayer
-    func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer
-    func makeVideoEditSession(url: URL) -> PlatformVideoEditSession?
-}
-
-public final class PortableFilms: PlatformFilms {
+public final class PortableFilms {
     public let mediaEditing: PlatformMediaEditing
     public let makeVideoMedia: (IsolatedBackend) -> PlatformVideoMedia?
     private let decoder: PlatformMediaDecoding
@@ -21,13 +13,13 @@ public final class PortableFilms: PlatformFilms {
         let samples = PlatformMediaSampleMaker(picture: encoders.sample, sound: { PlatformAudioSample(samples: $0, channels: $1, sampleRate: $2, time: $3) })
         (self.decoder, self.pictures, self.makeSurface) = (decoder, pictures, makeSurface)
         self.makeVideoMedia = makeVideoMedia
-        mediaEditing = PortableMediaEditing(decoder: decoder, pictures: pictures, samples: samples, openMovie: openMovie, makeSurface: makeSurface)
+        mediaEditing = PortableMediaEditing(decoder: decoder, pictures: pictures, samples: samples, openMovie: openMovie)
     }
 
     public func makeMediaPlayer() -> PlatformMediaPlayer { PortableMediaPlayer(surface: makeSurface(), decoder: decoder, pictures: pictures) }
 
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer {
-        PortableLoopingVideoPlayer(url: url, range: range, surface: makeSurface(), decoder: decoder)
+        PortableLoopingVideoPlayer(url: url, range: range, player: makeMediaPlayer())
     }
 
     public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? {

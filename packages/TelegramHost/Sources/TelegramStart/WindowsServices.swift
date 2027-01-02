@@ -9,11 +9,11 @@ public enum WindowsServices {
     #if os(Windows)
     public struct Options {
         public var input: PlatformInput?
-        public var films: PlatformFilms?
+        public var films: PortableFilms?
         public var audio: PlatformAudio?
         public var codeSigning: PlatformCodeSigning?
 
-        public init(input: PlatformInput? = nil, films: PlatformFilms? = nil, audio: PlatformAudio? = nil, codeSigning: PlatformCodeSigning? = nil) {
+        public init(input: PlatformInput? = nil, films: PortableFilms? = nil, audio: PlatformAudio? = nil, codeSigning: PlatformCodeSigning? = nil) {
             (self.input, self.films, self.audio, self.codeSigning) = (input, films, audio, codeSigning)
         }
     }

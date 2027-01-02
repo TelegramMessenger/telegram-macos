@@ -25,7 +25,7 @@ final class FixtureMovies: PlatformMediaDecoding {
     let opened = Locked(0), pictureSeeks = Locked(0), pictureReads = Locked(0), soundSeeks = Locked(0), soundReads = Locked(0)
 
     static func url(_ name: String) -> URL { URL(fileURLWithPath: "/fixture/\(name).mp4") }
-    static func level(_ index: Int) -> UInt8 { UInt8(20 + index * 8) }
+    static func level(_ index: Int) -> UInt8 { UInt8(clamping: 20 + index * 8) }
 
     private func movie(_ url: URL) -> Movie? { movies[url.deletingPathExtension().lastPathComponent] }
 
