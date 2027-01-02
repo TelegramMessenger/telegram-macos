@@ -330,6 +330,22 @@ fn flags_work_next_to_other_parameters() {
 }
 
 #[test]
+fn a_flag_with_an_empty_value_is_still_a_flag() {
+    for rest in ["", "=", "=&utm_source=site"] {
+        for (flag, expected) in [
+            ("direct", chat("alice", Action::Direct)),
+            ("profile", profile("alice")),
+            ("boost", named(Named::Boost, "alice")),
+        ] {
+            assert_eq!(web(&format!("alice?{flag}{rest}")), expected, "{flag}{rest}");
+            assert_eq!(tg(&format!("resolve?domain=alice&{flag}{rest}")), expected, "{flag}{rest}");
+        }
+        assert_eq!(web(&format!("c/123?boost{rest}")), named(Named::Boost, "_private_123"), "{rest}");
+    }
+    assert_eq!(web("alice?text=profile"), chat("alice", draft("profile")));
+}
+
+#[test]
 fn starting_a_bot_comes_before_a_draft_in_any_order() {
     for index in 0..32 {
         for query in ["start=abc&text=hi", "text=hi&start=abc"] {
