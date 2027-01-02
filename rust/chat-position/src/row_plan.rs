@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::{
     ChangeLocation, HistoryOrder, InsertPoint, PixelScale, PositionEngine, PositionTransaction, Px, RowFlags,
@@ -13,6 +14,31 @@ pub struct WindowRow {
     pub order: Option<HistoryOrder>,
     pub location: ChangeLocation,
 }
+
+/// Multiplicative hasher for the small integer keys of one row window (never chosen by a remote party).
+#[derive(Default)]
+struct KeyHasher(u64);
+
+impl Hasher for KeyHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(byte)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    #[inline]
+    fn write_i64(&mut self, value: i64) {
+        self.0 = (self.0.rotate_left(5) ^ value as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+}
+
+type Quick = BuildHasherDefault<KeyHasher>;
 
 const INITIAL_ORDER: HistoryOrder = HistoryOrder::new(i64::MIN / 2, 0);
 
@@ -55,7 +81,7 @@ fn difference(geometry: &RowGeometry, rows: &mut Vec<WindowRow>) -> Difference {
             return Difference { removed: Vec::new(), last_common: rows.len().checked_sub(1), reordered: false };
         }
     }
-    let mut keys = HashSet::with_capacity(rows.len());
+    let mut keys = HashSet::with_capacity_and_hasher(rows.len(), Quick::default());
     let mut last_index = None;
     let mut last_common = None;
     let mut reordered = false;
@@ -181,7 +207,7 @@ fn incremental(
         ops.push(RowOp::Delete(removed.clone()));
     }
     inserted.sort_unstable_by_key(|&(position, _)| position);
-    let mut seen = HashSet::with_capacity(inserted.len());
+    let mut seen = HashSet::with_capacity_and_hasher(inserted.len(), Quick::default());
     let mut cursor = 0;
     let mut skipped = 0;
     while cursor < inserted.len() {
@@ -213,7 +239,7 @@ fn incremental(
         }
         ops.push(RowOp::Insert { rows: run, at });
     }
-    let mut heights = HashMap::new();
+    let mut heights = HashMap::with_hasher(Quick::default());
     let repeated = updated.len() > 1;
     for (key, height, location) in updated {
         if !deleted.is_empty() && deleted.binary_search(&geometry.index(key)?).is_ok() {
