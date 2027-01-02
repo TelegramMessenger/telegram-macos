@@ -35,6 +35,8 @@ impl QrMessage {
             24 => Some(Encoding::WindowsCp1256),
             25 => Some(Encoding::Utf16),
             33 => Some(Encoding::Utf16Le),
+            34 => Some(Encoding::Utf32Be),
+            35 => Some(Encoding::Utf32Le),
             26 => Some(Encoding::Utf8),
             27 | 170 => Some(Encoding::Ascii),
             28 => Some(Encoding::Named(Charset::Big5)),

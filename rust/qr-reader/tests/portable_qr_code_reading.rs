@@ -530,6 +530,24 @@ fn reads_codes_that_name_little_endian_utf16() {
     }
 }
 
+#[test]
+fn reads_utf32_in_both_byte_orders_and_refuses_broken_scalars() {
+    for (eci, little) in [(0x722, false), (0x723, true)] {
+        let bytes = |n: u32| if little { n.to_le_bytes() } else { n.to_be_bytes() };
+        let read = |data: &[u8]| drawn(&[Part::Bits(eci, 12), Part::Bytes(data)]);
+        let text = "東京😀".chars().flat_map(|c| bytes(c as u32)).collect::<Vec<_>>();
+        assert_eq!(read(&text), ["東京😀"]);
+        assert_eq!(read(&[bytes(0xfeff), bytes(0x10ffff)].concat()), ["\u{10ffff}"]);
+        assert_eq!(read(&[bytes(0xd7ff), bytes(0xe000)].concat()), ["\u{d7ff}\u{e000}"]);
+        for invalid in [0xd800, 0xdfff, 0x110000] {
+            assert!(read(&[bytes(65), bytes(invalid)].concat()).is_empty());
+        }
+        for missing in 1..=3 {
+            assert!(read(&text[..text.len() - missing]).is_empty());
+        }
+    }
+}
+
 fn drawn(parts: &[Part<'_>]) -> Vec<String> {
     let drawing = Drawing::new(parts, &QrVersion::new(3).unwrap(), 0, 3);
     let mut painting = Painting::new(300, 300, 255.0);
