@@ -459,24 +459,142 @@ impl Gaussian {
         }
     }
 
+    #[inline(always)]
+    fn filter_v_tile(&self, tile_ring: &[Ink], center_slot: usize, pairs: &[(usize, usize)]) -> [Ink; 8] {
+        let w0 = self.weights[0];
+        let weights = &self.weights[1..];
+        let slots = tile_ring.as_chunks::<8>().0;
+        let c = &slots[center_slot];
+        let mut a0 = scale4(c[0], w0);
+        let mut a1 = scale4(c[1], w0);
+        let mut a2 = scale4(c[2], w0);
+        let mut a3 = scale4(c[3], w0);
+        let mut a4 = scale4(c[4], w0);
+        let mut a5 = scale4(c[5], w0);
+        let mut a6 = scale4(c[6], w0);
+        let mut a7 = scale4(c[7], w0);
+        for (&w, &(up_slot, down_slot)) in weights.iter().zip(pairs) {
+            let lo = &slots[up_slot];
+            let hi = &slots[down_slot];
+            a0 = add4(a0, scale4(add4(lo[0], hi[0]), w));
+            a1 = add4(a1, scale4(add4(lo[1], hi[1]), w));
+            a2 = add4(a2, scale4(add4(lo[2], hi[2]), w));
+            a3 = add4(a3, scale4(add4(lo[3], hi[3]), w));
+            a4 = add4(a4, scale4(add4(lo[4], hi[4]), w));
+            a5 = add4(a5, scale4(add4(lo[5], hi[5]), w));
+            a6 = add4(a6, scale4(add4(lo[6], hi[6]), w));
+            a7 = add4(a7, scale4(add4(lo[7], hi[7]), w));
+        }
+        [a0, a1, a2, a3, a4, a5, a6, a7]
+    }
+
+    fn filter_v_to_rgba(
+        &self,
+        ring: &[Ink],
+        window: usize,
+        center_slot: usize,
+        pairs: &[(usize, usize)],
+        width: usize,
+        dst_row: &mut [u8],
+    ) {
+        let tile_stride = window * 8;
+        let full_tiles = width / 8;
+        for tile in 0..full_tiles {
+            let base = tile * tile_stride;
+            let [a0, a1, a2, a3, a4, a5, a6, a7] =
+                self.filter_v_tile(&ring[base..base + tile_stride], center_slot, pairs);
+            let out = &mut dst_row[tile * 32..(tile + 1) * 32];
+            out[0..4].copy_from_slice(&ink_to_rgba(a0));
+            out[4..8].copy_from_slice(&ink_to_rgba(a1));
+            out[8..12].copy_from_slice(&ink_to_rgba(a2));
+            out[12..16].copy_from_slice(&ink_to_rgba(a3));
+            out[16..20].copy_from_slice(&ink_to_rgba(a4));
+            out[20..24].copy_from_slice(&ink_to_rgba(a5));
+            out[24..28].copy_from_slice(&ink_to_rgba(a6));
+            out[28..32].copy_from_slice(&ink_to_rgba(a7));
+        }
+        let rem = width - full_tiles * 8;
+        if rem > 0 {
+            let base = full_tiles * tile_stride;
+            let vals = self.filter_v_tile(&ring[base..base + tile_stride], center_slot, pairs);
+            let out = &mut dst_row[full_tiles * 32..width * 4];
+            for (lane, &val) in vals[..rem].iter().enumerate() {
+                out[lane * 4..lane * 4 + 4].copy_from_slice(&ink_to_rgba(val));
+            }
+        }
+    }
+
     fn compute_v_row(&self, g: usize, ring: &[Ink], window: usize, out: &mut [Ink]) {
         let gw = self.width;
         let gh = self.height;
         let radius = self.weights.len() - 1;
-        let w0 = self.weights[0];
         let center_slot = g % window;
-        let center_row = &ring[center_slot * gw..(center_slot + 1) * gw];
-        for x in 0..gw {
-            out[x] = scale4(center_row[x], w0);
-        }
+        let mut pairs = Vec::with_capacity(radius);
         for k in 1..=radius {
-            let w = self.weights[k];
             let up_slot = g.saturating_sub(k) % window;
             let down_slot = (g + k).min(gh - 1) % window;
-            let up = &ring[up_slot * gw..(up_slot + 1) * gw];
-            let down = &ring[down_slot * gw..(down_slot + 1) * gw];
-            for x in 0..gw {
-                out[x] = add4(out[x], scale4(add4(up[x], down[x]), w));
+            pairs.push((up_slot, down_slot));
+        }
+        let tile_stride = window * 8;
+        let full_tiles = gw / 8;
+        for tile in 0..full_tiles {
+            let base = tile * tile_stride;
+            let vals = self.filter_v_tile(&ring[base..base + tile_stride], center_slot, &pairs);
+            out[tile * 8..(tile + 1) * 8].copy_from_slice(&vals);
+        }
+        let rem = gw - full_tiles * 8;
+        if rem > 0 {
+            let base = full_tiles * tile_stride;
+            let vals = self.filter_v_tile(&ring[base..base + tile_stride], center_slot, &pairs);
+            out[full_tiles * 8..gw].copy_from_slice(&vals[..rem]);
+        }
+    }
+
+    fn filter_1d_to_ring(&self, source: &[Ink], length: usize, ring: &mut [Ink], window: usize, slot: usize) {
+        let radius = self.weights.len() - 1;
+        let w0 = self.weights[0];
+        let tile_stride = window * 8;
+        let slot_off = slot * 8;
+        let mut tile = 0;
+        let mut i = 0;
+        while i + 8 <= length {
+            let c = radius + i;
+            let mut a0 = scale4(source[c], w0);
+            let mut a1 = scale4(source[c + 1], w0);
+            let mut a2 = scale4(source[c + 2], w0);
+            let mut a3 = scale4(source[c + 3], w0);
+            let mut a4 = scale4(source[c + 4], w0);
+            let mut a5 = scale4(source[c + 5], w0);
+            let mut a6 = scale4(source[c + 6], w0);
+            let mut a7 = scale4(source[c + 7], w0);
+            for k in 1..=radius {
+                let w = self.weights[k];
+                let lo = &source[c - k..c - k + 8];
+                let hi = &source[c + k..c + k + 8];
+                a0 = add4(a0, scale4(add4(lo[0], hi[0]), w));
+                a1 = add4(a1, scale4(add4(lo[1], hi[1]), w));
+                a2 = add4(a2, scale4(add4(lo[2], hi[2]), w));
+                a3 = add4(a3, scale4(add4(lo[3], hi[3]), w));
+                a4 = add4(a4, scale4(add4(lo[4], hi[4]), w));
+                a5 = add4(a5, scale4(add4(lo[5], hi[5]), w));
+                a6 = add4(a6, scale4(add4(lo[6], hi[6]), w));
+                a7 = add4(a7, scale4(add4(lo[7], hi[7]), w));
+            }
+            let base = tile * tile_stride + slot_off;
+            ring[base..base + 8].copy_from_slice(&[a0, a1, a2, a3, a4, a5, a6, a7]);
+            i += 8;
+            tile += 1;
+        }
+        if i < length {
+            let base = tile * tile_stride + slot_off;
+            let dst = &mut ring[base..base + (length - i)];
+            for (lane, out) in dst.iter_mut().enumerate() {
+                let c = radius + i + lane;
+                let mut color = scale4(source[c], w0);
+                for k in 1..=radius {
+                    color = add4(color, scale4(add4(source[c - k], source[c + k]), self.weights[k]));
+                }
+                *out = color;
             }
         }
     }
@@ -546,7 +664,7 @@ impl Gaussian {
             let mut cur_row = vec![[0.0f32; 4]; gw];
             let mut carry_row = vec![[0.0f32; 4]; gw];
             let mut h_line = vec![[0.0f32; 4]; gw + 2 * radius];
-            let mut ring = vec![[0.0f32; 4]; window * gw];
+            let mut ring = vec![[0.0f32; 4]; gw.div_ceil(8) * window * 8];
             let mut v0 = vec![[0.0f32; 4]; gw];
             let mut v1 = vec![[0.0f32; 4]; gw];
 
@@ -596,7 +714,7 @@ impl Gaussian {
                     h_line[..radius].fill(first);
                     h_line[radius + gw..].fill(last);
                     let slot = hr % window;
-                    self.filter_1d(h_line, gw, &mut ring[slot * gw..(slot + 1) * gw], radius, 1);
+                    self.filter_1d_to_ring(h_line, gw, ring, window, slot);
                     *h_next += 1;
                 }
             };
@@ -715,7 +833,7 @@ impl Gaussian {
             let mut cur_row = vec![[0.0f32; 4]; gw];
             let mut carry_row = vec![[0.0f32; 4]; gw];
             let mut h_line = vec![[0.0f32; 4]; gw + 2 * radius];
-            let mut ring = vec![[0.0f32; 4]; window * gw];
+            let mut ring = vec![[0.0f32; 4]; gw.div_ceil(8) * window * 8];
             let mut v0 = vec![[0.0f32; 4]; gw];
             let mut v1 = vec![[0.0f32; 4]; gw];
 
@@ -770,7 +888,7 @@ impl Gaussian {
                     h_line[..radius].fill(first);
                     h_line[radius + gw..].fill(last);
                     let slot = hr % window;
-                    self.filter_1d(h_line, gw, &mut ring[slot * gw..(slot + 1) * gw], radius, 1);
+                    self.filter_1d_to_ring(h_line, gw, ring, window, slot);
                     *h_next += 1;
                 }
             };
@@ -876,8 +994,8 @@ impl Gaussian {
             let band_rows = band.len() / row_bytes;
             let end_row = start_row + band_rows;
             let mut h_line = vec![[0.0f32; 4]; width + 2 * radius];
-            let mut ring = vec![[0.0f32; 4]; window * width];
-            let mut v_out = vec![[0.0f32; 4]; width];
+            let mut ring = vec![[0.0f32; 4]; width.div_ceil(8) * window * 8];
+            let mut pairs = Vec::with_capacity(radius);
             let fill_row = |src_y: usize, slot: usize, band_ref: &[u8], h_line: &mut [Ink], ring: &mut [Ink]| {
                 let srow = Self::read_band_row(
                     src_y, band_ref, start_row, end_row, row_bytes, row_len, top_halo, top_start, bot_halo,
@@ -889,7 +1007,7 @@ impl Gaussian {
                 let last = h_line[radius + width - 1];
                 h_line[..radius].fill(first);
                 h_line[radius + width..].fill(last);
-                self.filter_1d(h_line, width, &mut ring[slot * width..(slot + 1) * width], radius, 1);
+                self.filter_1d_to_ring(h_line, width, ring, window, slot);
             };
             let first_y = start_row as isize;
             for dt in -(radius as isize)..=(radius as isize) {
@@ -897,7 +1015,6 @@ impl Gaussian {
                 let slot = (first_y + dt).rem_euclid(window as isize) as usize;
                 fill_row(sy, slot, band, &mut h_line, &mut ring);
             }
-            let w0 = self.weights[0];
             for offset in 0..band_rows {
                 let y = start_row + offset;
                 if offset > 0 {
@@ -906,24 +1023,14 @@ impl Gaussian {
                     fill_row(sy, ty % window, band, &mut h_line, &mut ring);
                 }
                 let center_slot = y % window;
-                let center_row = &ring[center_slot * width..(center_slot + 1) * width];
-                for x in 0..width {
-                    v_out[x] = scale4(center_row[x], w0);
-                }
+                pairs.clear();
                 for k in 1..=radius {
-                    let w = self.weights[k];
-                    let up_slot = (center_slot + window - k) % window;
-                    let down_slot = (center_slot + k) % window;
-                    let up = &ring[up_slot * width..(up_slot + 1) * width];
-                    let down = &ring[down_slot * width..(down_slot + 1) * width];
-                    for x in 0..width {
-                        v_out[x] = add4(v_out[x], scale4(add4(up[x], down[x]), w));
-                    }
+                    let up_slot = if center_slot >= k { center_slot - k } else { center_slot + window - k };
+                    let down_slot = if center_slot + k < window { center_slot + k } else { center_slot + k - window };
+                    pairs.push((up_slot, down_slot));
                 }
                 let dst_row = &mut band[offset * row_bytes..offset * row_bytes + row_len];
-                for (px, &ink) in dst_row.chunks_exact_mut(4).zip(v_out.iter()) {
-                    px.copy_from_slice(&ink_to_rgba(ink));
-                }
+                self.filter_v_to_rgba(&ring, window, center_slot, &pairs, width, dst_row);
             }
         };
 
@@ -954,8 +1061,8 @@ impl Gaussian {
         let run_band = |start_row: usize, dst_chunk: &mut [u8]| {
             let band_rows = dst_chunk.len() / row_bytes;
             let mut h_line = vec![[0.0f32; 4]; width + 2 * radius];
-            let mut ring = vec![[0.0f32; 4]; window * width];
-            let mut v_out = vec![[0.0f32; 4]; width];
+            let mut ring = vec![[0.0f32; 4]; width.div_ceil(8) * window * 8];
+            let mut pairs = Vec::with_capacity(radius);
             let mut fill_row = |src_y: usize, slot: usize, ring: &mut [Ink]| {
                 let srow = &src[src_y * row_bytes..src_y * row_bytes + width * 4];
                 for (x, px) in srow.chunks_exact(4).enumerate() {
@@ -965,7 +1072,7 @@ impl Gaussian {
                 let last = h_line[radius + width - 1];
                 h_line[..radius].fill(first);
                 h_line[radius + width..].fill(last);
-                self.filter_1d(&h_line, width, &mut ring[slot * width..(slot + 1) * width], radius, 1);
+                self.filter_1d_to_ring(&h_line, width, ring, window, slot);
             };
             let first_y = start_row as isize;
             for dt in -(radius as isize)..=(radius as isize) {
@@ -973,7 +1080,6 @@ impl Gaussian {
                 let slot = (first_y + dt).rem_euclid(window as isize) as usize;
                 fill_row(sy, slot, &mut ring);
             }
-            let w0 = self.weights[0];
             for offset in 0..band_rows {
                 let y = start_row + offset;
                 if offset > 0 {
@@ -982,25 +1088,14 @@ impl Gaussian {
                     fill_row(sy, ty % window, &mut ring);
                 }
                 let center_slot = y % window;
-                let center_row = &ring[center_slot * width..(center_slot + 1) * width];
-                for x in 0..width {
-                    v_out[x] = scale4(center_row[x], w0);
-                }
+                pairs.clear();
                 for k in 1..=radius {
-                    let w = self.weights[k];
-                    let up_slot = (center_slot + window - k) % window;
-                    let down_slot = (center_slot + k) % window;
-                    let up = &ring[up_slot * width..(up_slot + 1) * width];
-                    let down = &ring[down_slot * width..(down_slot + 1) * width];
-                    for x in 0..width {
-                        let s = add4(up[x], down[x]);
-                        v_out[x] = add4(v_out[x], scale4(s, w));
-                    }
+                    let up_slot = if center_slot >= k { center_slot - k } else { center_slot + window - k };
+                    let down_slot = if center_slot + k < window { center_slot + k } else { center_slot + k - window };
+                    pairs.push((up_slot, down_slot));
                 }
                 let dst_row = &mut dst_chunk[offset * row_bytes..offset * row_bytes + width * 4];
-                for (px, &ink) in dst_row.chunks_exact_mut(4).zip(v_out.iter()) {
-                    px.copy_from_slice(&ink_to_rgba(ink));
-                }
+                self.filter_v_to_rgba(&ring, window, center_slot, &pairs, width, dst_row);
             }
         };
         if threads <= 1 {
