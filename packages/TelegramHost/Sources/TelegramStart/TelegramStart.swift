@@ -72,6 +72,7 @@ public final class TelegramStart {
         self.folder = folder
         DeviceSettings.prepareWindow(in: folder.url)
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
+        Platform.desktopMap = { MapPage(location: Platform.current.location, tiles: Platform.mapTiles) }
         if let mapTiles {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
         }

@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
 pub const MAXIMUM_FAILURES: usize = 4096;
+const MAXIMUM_LANGUAGE_BYTES: usize = 64;
+const KEY_BYTES: usize = 64;
 
 struct Transient {
     attempts: i32,
@@ -64,5 +66,27 @@ impl Recovery {
 
     pub fn succeeded(&mut self, key: &str) {
         self.transient.remove(key);
+    }
+
+    pub fn step(&mut self, event: &[u8]) -> Option<bool> {
+        let (&kind, rest) = event.split_first()?;
+        let (time, rest) = rest.split_first_chunk()?;
+        let (&count, rest) = rest.split_first()?;
+        let (language, rest) = rest.split_at_checked(count.into())?;
+        let (&count, key) = rest.split_first()?;
+        let now = f64::from_le_bytes(*time);
+        if !now.is_finite() || language.len() > MAXIMUM_LANGUAGE_BYTES || key.len() != KEY_BYTES || usize::from(count) != KEY_BYTES {
+            return None;
+        }
+        let (language, key) = (str::from_utf8(language).ok()?, str::from_utf8(key).ok()?);
+        match kind {
+            0 => return Some(self.contains(key, language, now)),
+            1 => self.crashed(key, language, now),
+            2 => self.record_transient(key, now),
+            3 => return Some(self.record_loss(key, now)),
+            4 => self.succeeded(key),
+            _ => return None,
+        }
+        Some(false)
     }
 }

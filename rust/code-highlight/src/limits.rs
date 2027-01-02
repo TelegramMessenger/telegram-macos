@@ -141,6 +141,21 @@ pub fn normalized_language(language: &str) -> Option<String> {
         "zeek" => "bro",
         "less-css" => "less",
         "cake" | "cakescript" => "csharp",
+        "dfm" | "freepascal" | "lazarus" | "lpr" | "lfm" => "pascal",
+        "ps" => "powershell",
+        "jsp" => "java",
+        "st" => "smalltalk",
+        "reasonml" | "re" => "reason",
+        "pp" => "puppet",
+        "k" | "kdb" => "q",
+        "bind" | "zone" => "dns-zone",
+        "nc" => "gcode",
+        "xjb" | "wsf" => "xml",
+        "ls" => "livescript",
+        "do" => "stata",
+        "craftcms" => "twig",
+        "julia-repl" | "jldoctest" => "julia",
+        "x86asm" => "nasm",
         label => label,
     };
     SUPPORTED.binary_search(&grammar).ok()?;
@@ -165,6 +180,12 @@ fn rows(reply: &[u8], code: &str) -> Option<impl ExactSizeIterator<Item = Option
 pub fn check_reply(reply: &[u8], code: &str) -> bool {
     let Some(spans) = rows(reply, code) else { return false };
     are_valid_ranges(code, spans.map(|span| span.map_or(0..0, |span| span.range)))
+}
+
+pub fn check_counted_reply(input: &[u8]) -> bool {
+    let Some((count, rest)) = input.split_first_chunk() else { return false };
+    let Some((code, reply)) = rest.split_at_checked(u32::from_le_bytes(*count) as usize) else { return false };
+    str::from_utf8(code).is_ok_and(|code| check_reply(reply, code))
 }
 
 pub fn decode(reply: &[u8], code: &str) -> Option<Vec<Span>> {

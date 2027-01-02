@@ -125,3 +125,23 @@ pub fn encode_page(html: &str) -> Result<Vec<u8>, InvalidMessage> {
     w.text(html).ok_or(InvalidMessage)?;
     Ok(w.0)
 }
+
+pub fn encode_decode_header(gzip_only: bool, payload_len: usize) -> Result<[u8; 5], InvalidMessage> {
+    if !valid_payload_length(payload_len) {
+        return Err(InvalidMessage);
+    }
+    let len = (payload_len as u32).to_be_bytes();
+    Ok([u8::from(gzip_only), len[0], len[1], len[2], len[3]])
+}
+
+pub fn encode_page_header(page_len: usize) -> Result<[u8; 4], InvalidMessage> {
+    if !valid_payload_length(page_len) {
+        return Err(InvalidMessage);
+    }
+    Ok((page_len as u32).to_be_bytes())
+}
+
+pub fn valid_page_reply_header(body_len: usize, head: [u8; 4]) -> bool {
+    let len = u32::from_be_bytes(head) as usize;
+    valid_payload_length(len) && body_len == 4usize.checked_add(len).unwrap_or(usize::MAX)
+}

@@ -172,6 +172,7 @@ pub static WINDOWS: LazyLock<Encoding> = LazyLock::new(|| {
     let mut table = codes(&[(128, "€•‚ƒ„…†‡ˆ‰Š‹Œ•Ž••‘’“”•–—˜™š›œ•žŸ")]);
     latin(32, 126, &mut table);
     latin(160, 255, &mut table);
+    table[0xad] = Some('-');
     table
 });
 

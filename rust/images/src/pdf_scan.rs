@@ -43,11 +43,17 @@ pub fn hides_filter(data: &[u8]) -> bool {
 }
 
 pub fn encoded_bytes(structure: Structure, data: &[u8]) -> usize {
+    encoded_after(structure, data, &mut 0)
+}
+
+pub(crate) fn encoded_after(structure: Structure, data: &[u8], terminator: &mut usize) -> usize {
     let rest = data.len() - structure.start;
     let Some(length) = structure.length else { return rest };
-    let Some(end) = find(&data[structure.start..], b"endstream") else { return rest };
+    if *terminator < structure.start {
+        *terminator = find(&data[structure.start..], b"endstream").map_or(data.len(), |at| structure.start + at);
+    }
     let length = usize::try_from(length).unwrap_or(0);
-    rest.min(length.max(end))
+    rest.min(length.max(*terminator - structure.start))
 }
 
 fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
@@ -90,7 +96,9 @@ impl PdfStreamScan {
 
     pub fn hide(&self, data: &mut [u8]) {
         for &name in &self.filter_names {
-            data[name + 5] = b'X';
+            if let Some(byte) = data.get_mut(name + 5) {
+                *byte = b'X';
+            }
         }
     }
 

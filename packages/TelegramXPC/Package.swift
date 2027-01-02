@@ -121,6 +121,7 @@ let package = Package(
                 "CodeHighlightCore",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/CodeHighlightXPC"),
         .target(
@@ -148,7 +149,6 @@ let package = Package(
             name: "CodeHighlightServiceRunner",
             dependencies: ["CodeHighlightServer"],
             path: "Sources/CodeHighlightServiceRunner"),
-        .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
         .testTarget(name: "CodeHighlightFailurePolicyTests", dependencies: ["CodeHighlightXPC"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
@@ -267,7 +267,11 @@ let package = Package(
 
         .target(
             name: "WidgetEngineContract",
-            dependencies: [.product(name: "LoomWireBytes", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [
+                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",

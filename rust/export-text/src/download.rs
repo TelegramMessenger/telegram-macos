@@ -270,7 +270,7 @@ pub fn path_extension(path: &str, windows: bool) -> &str {
         return "";
     }
     let ext = &leaf[dot + 1..];
-    if ext.is_empty() || ext.contains(' ') { "" } else { ext }
+    if ext.is_empty() || ext.contains(|c| c == ' ' || is_bidi_control(c)) { "" } else { ext }
 }
 
 pub fn is_document(name: &str, windows: bool) -> bool {
@@ -337,7 +337,7 @@ pub fn saved_file_verdict(
         .map(|(stem, suffix)| download_candidate(&stem, &suffix, windows, 0, None))
         .unwrap_or_default();
     let prefixed = format!("_{disk_name}");
-    let saved_extension = path_extension(prefixed.trim(), windows).to_lowercase();
+    let saved_extension = path_extension(prefixed.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{200b}'), windows).to_lowercase();
     let save_panel_extension = match raw_name.map(|name| path_extension(name, windows)).filter(|ext| !ext.is_empty()) {
         Some(ext) => ext.to_owned(),
         None => mime_ext.unwrap_or("file").to_owned(),

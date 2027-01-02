@@ -101,10 +101,11 @@ on windowSize(width, height) { modalSize = [350, min(380, height - 50)] }
 on dataChanged() {
     tokens = paletteTokens(data.palette)
     if data.ready && revision == 0 {
+        let first = opened == nil
         opened = look()
         colors = selected == 1 ? data.outgoing : [data.accent]
         index = min(index, count(colors) - 1)
-        hexText = selectedColor()
+        if first || !parseAccentIncomplete() { hexText = selectedColor() }
     }
 }
 on pick(color) {

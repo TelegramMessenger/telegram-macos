@@ -1,0 +1,159 @@
+test "the first size asks for tiles once" {
+    expect(element("map").frame.width == 600 && element("map").frame.height == 400)
+    expectCall("map.tiles", args: [0.5, 0.5, 1048576, 600, 400, -1, 0, 0], count: 1)
+    expect(count(state("set").tiles) == 8)
+    expect(element("set").exists && !element("from").exists)
+}
+
+test "a drag moves the place under the pointer and asks for tiles only past an edge" {
+    handle("dragged", args: [20, 10, true, false])
+    expect(state("view").x == 0.5 - 20 / 1048576 && state("view").y == 0.5 - 10 / 1048576)
+    handle("dragged", args: [40, -10, false, false])
+    expect(state("view").x == 0.5 - 40 / 1048576 && state("view").y == 0.5 + 10 / 1048576)
+    expectCall("map.tiles", count: 1)
+    expectEvent("will", args: [true], count: 1)
+    expectEvent("did", count: 0)
+    handle("dragged", args: [240, -10, false, false])
+    expectCall("map.tiles", count: 2)
+    expectEvent("wanted", args: [state("set").tiles], count: 2)
+    handle("dragged", args: [240, -10, false, true])
+    expectEvent("did", count: 1)
+}
+
+test "the wheel zooms around the pointer and settles once" {
+    handle("scrolled", args: [0, 1, 500, 300, false, false])
+    handle("scrolled", args: [0, -1, 500, 300, false, false])
+    expect(abs(state("view").x - 0.5) < 0.000000001 && abs(state("view").side - 1048576) < 0.001)
+    handle("scrolled", args: [0, 9, 300, 200, false, false])
+    expect(abs(state("view").side - 2097152) < 0.001 && state("view").x == 0.5)
+    advance(150)
+    expectEvent("did", count: 0)
+    handle("scrolled", args: [0, 0, 300, 200, false, false])
+    advance(150)
+    expectEvent("did", count: 0)
+    advance(60)
+    expectEvent("will", args: [true], count: 1)
+    expectEvent("did", count: 1)
+}
+
+test "a wheel at the limit changes nothing, a larger map asks for its tiles" {
+    set(view: ["x": 0.5, "y": 0.5, "side": 134217728])
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    expectCall("map.tiles", count: 1)
+    expectEvent("wanted", count: 1)
+    set(view: ["x": 0.5, "y": 0.5, "side": 1048576])
+    set(size: ["width": 5000, "height": 400])
+    expectEvent("wanted", count: 2)
+    advance(210)
+    expectEvent("did", count: 1)
+}
+
+test "a press ends the scroll and the next one begins again" {
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    advance(100)
+    handle("pressed", args: [true])
+    handle("pressed", args: [false])
+    expectEvent("did", count: 1)
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    advance(150)
+    expectEvent("did", count: 1)
+    advance(60)
+    expectEvent("will", count: 2)
+    expectEvent("did", count: 2)
+}
+
+test "a precise scroll pans, with a modifier it zooms" {
+    handle("scrolled", args: [12, -8, 0, 0, true, false])
+    expect(state("view").x == 0.5 - 12 / 1048576 && state("view").y == 0.5 + 8 / 1048576 && state("view").side == 1048576)
+    handle("scrolled", args: [0, 100, 300, 200, true, true])
+    expect(abs(state("view").side - 2097152) < 0.001)
+}
+
+test "a pinch zooms and ignores what is no change" {
+    handle("pinched", args: [0, 300, 200])
+    handle("pinched", args: [-1, 300, 200])
+    expectEvent("will", count: 0)
+    handle("pinched", args: [0.5, 300, 200])
+    expect(state("view").side == 1572864 && state("view").x == 0.5)
+    advance(210)
+    expectEvent("did", count: 1)
+}
+
+test "the map does not scroll under a pressed pointer" {
+    handle("pressed", args: [true])
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    handle("pinched", args: [0.5, 300, 200])
+    expect(state("view").side == 1048576)
+    handle("pressed", args: [false])
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    expect(state("view").side > 1048576)
+}
+
+test "a double click asks only for the tiles of its end and keeps the old ones until then" {
+    handle("doubled", args: [300, 200])
+    expectCall("map.tiles", args: [0.5, 0.5, 2097152, 600, 400, 12, 2046, 2047], count: 1)
+    expectCall("map.tiles", count: 2)
+    expect(element("from").exists && state("from").level == 12)
+    handle("ticked", args: [150])
+    expect(state("view").side > 1300000 && state("view").side < 1700000)
+    expectCall("map.tiles", count: 2)
+    set(set: [...state("set"), "level": 13, "smallest": 1482910, "largest": 2965820])
+    handle("ticked", args: [320])
+    expect(state("view").side == 2097152 && !element("from").exists)
+    expectCall("map.tiles", count: 2)
+    expectEvent("will", args: [true], count: 1)
+    expectEvent("did", count: 1)
+}
+
+test "two quick zooms add up" {
+    handle("zoomedBy", args: [2])
+    handle("zoomedBy", args: [2])
+    handle("ticked", args: [300])
+    expect(state("view").side == 4194304)
+    expectEvent("will", args: [false], count: 2)
+    expectEvent("did", count: 2)
+}
+
+test "a press stops a flight where it is" {
+    handle("doubled", args: [300, 200])
+    handle("ticked", args: [150])
+    handle("pressed", args: [true])
+    expect(!element("from").exists && state("flying") == false && state("view").side < 2097152)
+    expectEvent("did", count: 1)
+}
+
+test "a far place is shown at once, over the date line the short way" {
+    handle("focused", args: [0.1, 0.4, 1048576, 600, 400, true])
+    expect(abs(state("view").x - 0.1) < 0.000000000001 && state("flying") == false)
+    handle("focused", args: [0.99999, 0.4, 1048576, 600, 400, false])
+    expect(abs(state("view").x + 0.00001) < 0.000000001)
+    expectEvent("did", count: 2)
+}
+
+test "the map stays inside the world" {
+    handle("dragged", args: [0, 90000000, true, true])
+    expect(state("view").y == 200 / 1048576)
+    handle("scrolled", args: [0, -1, 300, 200, false, false])
+    set(view: ["x": 0.5, "y": 0.5, "side": 700])
+    handle("scrolled", args: [0, -1, 300, 200, false, false])
+    expect(state("view").side == 600 && abs(state("view").y - 0.5) < 0.2)
+    set(view: ["x": 0.5, "y": 0.5, "side": 134217728])
+    handle("scrolled", args: [0, 1, 300, 200, false, false])
+    expect(state("view").side == 134217728)
+}
+
+test "the pin and the user stay at their places" {
+    scenario("pin")
+    expect(across(state("pin")) == 300 && down(state("pin")) == 200 && element("pin").frame.width == 40)
+    expect(abs(across(state("user")) - 341.94304) < 0.01)
+    expect(abs(element("accuracy").frame.width - 41.94304) < 0.01)
+    handle("dragged", args: [30, 0, true, true])
+    expect(across(state("pin")) == 330)
+    tap("pin")
+    expectEvent("pin", count: 1)
+}
+
+test "a person is a round picture" {
+    scenario("person")
+    expect(element("pin").frame.width == 42)
+}

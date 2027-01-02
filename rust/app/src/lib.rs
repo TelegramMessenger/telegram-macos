@@ -28,6 +28,7 @@ mod picture_color;
 mod plain_pictures;
 mod qr;
 mod code_highlight;
+mod helper_rules;
 mod sound;
 mod portable_sound_queue;
 mod voice_pcm;
@@ -157,10 +158,9 @@ loom_bridge::border! {
     answer telegram_qr_codes = qr::codes;
     answer telegram_code_highlight_open = code_highlight::open;
     answer telegram_code_highlight_tokenize = code_highlight::tokenize;
-    answer telegram_code_highlight_languages = code_highlight::languages;
+    answer telegram_helper_rules = helper_rules::rules;
     answer telegram_images_file_header = images::file_header;
     answer telegram_images_icns_elements = images::icns_elements;
-    answer telegram_images_pdf_stream_scan = images::pdf_stream_scan;
     answer telegram_images_heif_parse = images::heif_parse;
     answer telegram_inflate = inflate::decompress;
     answer telegram_models_read = models::read_sync;
@@ -253,7 +253,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_code_highlight_request = code_highlight::request;
-    fill telegram_code_highlight_validate = code_highlight::validate;
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
@@ -327,7 +326,6 @@ loom_bridge::border! {
     fill telegram_compact_stream_prefix = compact_stream::map;
     fill telegram_storage_rows_order = storage_order::map;
     fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
-    fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
     fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_caption_wire_encode_samples = caption_wire::encode_samples;
     fill telegram_caption_wire_decode_samples = caption_wire::decode_samples;
@@ -389,5 +387,6 @@ mod isolated_session;
 mod broadcast_timeline;
 mod chunk_playback;
 mod drop_target;
+mod map_camera;
 mod link_parts;
 mod instant_page_source;

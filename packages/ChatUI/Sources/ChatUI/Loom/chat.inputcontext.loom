@@ -249,8 +249,9 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
     if size > 0 {
         if escapedText == nil || escapedText != inputText {
             escapedText = nil
-            let hasExplicitIndex = selectIndex >= 0 && selectIndex < size
-            let i = hasExplicitIndex ? selectIndex : (newKind == "shortcut" ? 1 : 0)
+            let position = newKind == "searchMessages" ? selectIndex + count(filter(displayed, row => row.kind == "peer")) : selectIndex
+            let hasExplicitIndex = selectIndex >= 0 && position < size
+            let i = hasExplicitIndex ? position : (newKind == "shortcut" ? 1 : 0)
             if i < size {
                 let row = displayed[i]
                 if autoSelects(newKind) {

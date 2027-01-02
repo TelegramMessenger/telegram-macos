@@ -4,6 +4,8 @@ use std::{collections::HashMap, rc::Rc};
 const MOST_ENTRIES: usize = 1 << 18;
 const MOST_TOKENS: usize = 1 << 20;
 const SHIFT_JIS: u32 = 8;
+const JAPANESE_EUC: u32 = 3;
+const JIS: u32 = 0x208;
 pub(super) const LONG_TEXT: usize = 1024;
 
 struct Part {
@@ -63,13 +65,23 @@ impl CharacterMap {
     pub fn named(name: &str) -> Self {
         let is_identity = name.starts_with("Identity");
         let is_unicode = name.contains("UCS2") || name.contains("UTF16");
-        let choices = [("RKSJ", SHIFT_JIS), ("GB", 0x8000_0632), ("B5", 0x8000_0a03), ("KSC", 0x8000_0422), ("EUC", 3)];
+        let choices = [
+            ("RKSJ", SHIFT_JIS),
+            ("CNS-EUC", 0x8000_0931),
+            ("GB", 0x8000_0632),
+            ("B5", 0x8000_0a03),
+            ("KSC", 0x8000_0422),
+            ("EUC", JAPANESE_EUC),
+        ];
+        let plain = name.trim_end_matches(['H', 'V']).trim_end_matches('-');
+        let is_jis = matches!(plain, "" | "78" | "Add" | "Ext" | "NWP") && name.ends_with(['H', 'V']);
+        let encoding = choices.into_iter().find(|(part, _)| name.contains(part)).map(|(_, raw)| raw);
         Self {
             is_vertical: name.ends_with('V'),
             is_identity,
             is_unicode,
-            is_mixed: !is_identity && !is_unicode,
-            encoding: choices.into_iter().find(|(part, _)| name.contains(part)).map(|(_, raw)| raw),
+            is_mixed: !is_identity && !is_unicode && !is_jis,
+            encoding: encoding.or(is_jis.then_some(JIS)),
             ..Self::default()
         }
     }
@@ -203,8 +215,9 @@ impl CharacterMap {
         let first = *bytes.first()?;
         let mut size = 2;
         if self.spaces.is_empty() {
-            let kana = self.encoding == Some(SHIFT_JIS) && (0xa1..=0xdf).contains(&first);
-            if self.is_mixed && (first < 0x81 || kana) {
+            let single = self.encoding == Some(SHIFT_JIS) && (0xa0..=0xdf).contains(&first)
+                || first >= 0xfd && self.encoding == Some(SHIFT_JIS);
+            if self.is_mixed && (first < 0x81 || single) {
                 size = 1;
             }
         } else {
@@ -219,6 +232,15 @@ impl CharacterMap {
             size = self.spaces.iter().map(|s| s.size).min().unwrap_or(2);
         }
         size = size.min(bytes.len());
+        if self.is_unicode
+            && self.spaces.is_empty()
+            && let [high @ 0xd8..=0xdb, h, low @ 0xdc..=0xdf, l, ..] = *bytes
+        {
+            let scalar =
+                0x10000 + ((u32::from(high) & 3) << 18 | u32::from(h) << 10 | (u32::from(low) & 3) << 8 | u32::from(l));
+            *at += 4;
+            return Some((i64::from(scalar), 4));
+        }
         *at += size;
         Some((bytes[..size].iter().fold(0, |code, &b| code << 8 | i64::from(b)), size))
     }
@@ -241,8 +263,13 @@ impl CharacterMap {
         if code < 0 {
             return None;
         }
-        let bytes = (code as u16).to_be_bytes();
-        decode(self.encoding?, &bytes[usize::from(code <= 255)..]).map(Rc::from)
+        let mut bytes = (code as u16).to_be_bytes();
+        let encoding = self.encoding?;
+        if encoding == JIS {
+            bytes = [bytes[0] | 0x80, bytes[1] | 0x80];
+            return decode(JAPANESE_EUC, &bytes).map(Rc::from);
+        }
+        decode(encoding, &bytes[usize::from(code <= 255)..]).map(Rc::from)
     }
 
     pub fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {

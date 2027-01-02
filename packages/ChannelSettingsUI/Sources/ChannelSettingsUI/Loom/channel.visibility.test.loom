@@ -577,3 +577,56 @@ test "a link that gets no answer can be released again" {
     advance(20000)
     expect(revoked)
 }
+
+test "a username that is turned on or off moves to its own part of the list at once" {
+    set(data: [...data, "usernames": [["username": "a", "active": true, "editable": false], ["username": "b", "active": false, "editable": false], ["username": "c", "active": false, "editable": false]]])
+    handle("change", args: ["data"])
+    handle("toggleUsername", args: ["c", false, false])
+    handle("toggleUsernameConfirmed", args: [])
+    expect(activeCount(items) == 2)
+    expect(items[1].username == "c")
+}
+
+test "the other names can still be moved after the first username is turned off" {
+    set(data: [...data, "usernames": [["username": "a", "active": true, "editable": false], ["username": "b", "active": true, "editable": false], ["username": "c", "active": true, "editable": false]]])
+    handle("change", args: ["data"])
+    handle("toggleUsername", args: ["a", true, false])
+    handle("toggleUsernameConfirmed", args: [])
+    expect(activeCount(items) == 2)
+    handle("reordered", args: [0, 1])
+    expectCall("peers.reorderUsernames", count: 1)
+}
+
+test "members, approval, everyone leaves nothing to discard" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    tap("everyone")
+    expect(element("approve").exists == false && !hasDraft())
+}
+
+test "the Members switch turned off again leaves nothing to discard" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    handle("toggle", args: ["members"])
+    expect(!hasDraft())
+}
+
+test "back to members keeps the approval choice as an unsaved change" {
+    set(data: ["ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 2], "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": false, "requestToJoin": false, "copyProtected": false])
+    tap("members")
+    tap("approve")
+    tap("everyone")
+    tap("members")
+    expect(approved() && hasDraft())
+}

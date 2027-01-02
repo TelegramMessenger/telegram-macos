@@ -62,7 +62,7 @@ def build(out, loom):
     out.mkdir(parents=True, exist_ok=True)
     swiftc = os.environ.get("SWIFTC", "swiftc")
     flags = ["-O", "-wmo", "-package-name", "telegram", "-module-cache-path", str(out / "modules")]
-    wire = sorted((Path(loom) / "Sources/LoomWireBytes").glob("*.swift"))
+    wire = [Path(loom) / "Sources/LoomWireBytes/WireBytes.swift"]
     subprocess.run([swiftc, *flags, "-parse-as-library", "-emit-object", "-emit-module", "-module-name", "LoomWireBytes",
                     "-emit-module-path", out / "LoomWireBytes.swiftmodule", "-o", out / "LoomWireBytes.o", *wire], check=True)
     failure = (SERVICES / "IsolatedService.swift").read_text()

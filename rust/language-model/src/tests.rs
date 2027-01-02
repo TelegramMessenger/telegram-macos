@@ -405,3 +405,24 @@ fn hypotheses_match_recorded_values_and_mixed_scripts() {
     assert_eq!(LANGUAGES[han[0].0], "ja");
     assert!(han[0].1 >= 0.9);
 }
+
+#[test]
+fn every_closing_bracket_and_rare_full_stop_keeps_the_sentence_boundary() {
+    assert!(!hides_a_language("他说（明天见。︶ Давайте встретимся там утром.", "ru"));
+    check_sentences(&[
+        &["He said (floor \u{230a}x\u{2309}.) ", "Давайте встретимся."],
+        &["Vertical ︵text。︶ ", "Давайте встретимся."],
+        &["Tibetan ༺text།༻ ", "Давайте встретимся."],
+        &["Ogham ᚛text.᚜ ", "Давайте встретимся."],
+        &["Quine ⸢text.⸣ ", "Давайте встретимся."],
+        &["Angle 〈text.\u{232a} ", "Давайте встретимся."],
+        &["Tiny dot﹒ ", "Давайте встретимся."],
+        &["እንደምን አደርክ፨ ", "Давайте встретимся."],
+        &["Steno⸼ ", "Давайте встретимся."],
+        &["ꛘꛚ꛳ ", "Давайте встретимся."],
+        &["ꡀꡁ꡶ ", "Давайте встретимся."],
+        &["ꣂꣃ꣎ ", "Давайте встретимся."],
+        &["ꤊꤋ꤯ ", "Давайте встретимся."],
+        &["ꫛꫜ꫰ ", "Давайте встретимся."],
+    ]);
+}

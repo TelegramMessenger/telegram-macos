@@ -9,7 +9,7 @@ const ROLES: [&str; 5] = ["photo", "video", "map", "cover", "thumbnail"];
 
 fn rich(n: usize) -> Text<'static> {
     use Style::*;
-    let styles = [Bold, Italic, Underline, Strike, Fixed, Marked, Spoiler, Script, Script];
+    let styles = [Bold, Italic, Underline, Strike, Fixed, Marked, Spoiler, Subscript, Superscript];
     let s = WORDS[n % 11];
     let link = Link { target: "target", webpage_id: "", misnamed: false, contact: false, partial: false };
     let part = || {
@@ -28,7 +28,7 @@ fn rich(n: usize) -> Text<'static> {
             9 => Text::Button(t),
             10 => Text::Image("x"),
             11 => Text::Link(link, t),
-            _ => Text::Styled(Script, t),
+            _ => Text::Styled(Superscript, t),
         }
     };
     let styled = || Text::Styled(styles[n / 143 % 9], Box::new(part()));

@@ -227,9 +227,9 @@ public struct WidgetRemoteMenu: Codable, Equatable {
         let (left, upper) = (min(max(x, 0), Double(size.width)), min(max(top, 0), Double(size.height)))
         let (wide, tall) = (min(max(width, 0), Double(size.width) - left), min(max(height, 0), Double(size.height) - upper))
         if (items.count > 1 || items[0].title.utf8.count > 4), items.allSatisfy({ $0.title.utf8.count <= 4096 && $0.title.utf8.allSatisfy { $0 < 128 } }) {
-            var input: [UInt8] = [], output = [UInt8](repeating: 0, count: items.count * 258); input.reserveCapacity(items.count * 64)
+            var input: [UInt8] = [UInt8(truncatingIfNeeded: items.count), UInt8(items.count >> 8)], output = [UInt8](repeating: 0, count: items.count * 258); input.reserveCapacity(2 + items.count * 64)
             for item in items { let n = item.title.utf8.count; input.append(UInt8(truncatingIfNeeded: n)); input.append(UInt8(n >> 8)); input.append(contentsOf: item.title.utf8) }
-            if telegram_widget_menu_ascii_titles(UInt64(items.count), input, input.count, &output, output.count) == TELEGRAM_RUST_DONE {
+            if WidgetRustRule.run(.menuAsciiTitles, input, &output) {
                 return WidgetRemoteMenu(items: items.enumerated().map { index, item in
                     let start = 258 * index, n = min(256, Int(output[258 * index]) + Int(output[258 * index + 1]) * 256)
                     return Item(kind: item.kind, title: String(decoding: output[start + 2..<start + 2 + n], as: UTF8.self), enabled: item.enabled, selected: item.selected)

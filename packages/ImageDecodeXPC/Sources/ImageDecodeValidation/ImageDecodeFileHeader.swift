@@ -44,22 +44,11 @@ public struct ImageDecodeFileHeader: Equatable {
         hasAlpha = flags & (1 << 8) != 0
         isAnimated = flags & (1 << 9) != 0
         end = flags & (1 << 10) != 0 ? Int(rawEnd) : Int.max
-        var offset = 72
-        frameDurations.reserveCapacity(durationsCount)
-        for _ in 0 ..< durationsCount {
-            frameDurations.append(Double(bitPattern: ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
-        exifBlocks.reserveCapacity(exifCount)
-        for _ in 0 ..< exifCount {
-            exifBlocks.append(Int(ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
-        profileBlocks.reserveCapacity(profileCount)
-        for _ in 0 ..< profileCount {
-            profileBlocks.append(Int(ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
+        var words = stride(from: 72, to: raw.count, by: 8).map { ImageDecodeBytes.u64(raw, $0) }[...]
+        frameDurations = words.prefix(durationsCount).map(Double.init(bitPattern:))
+        words = words.dropFirst(durationsCount)
+        exifBlocks = words.prefix(exifCount).map { Int($0) }
+        profileBlocks = words.dropFirst(exifCount).map { Int($0) }
     }
 
     public func hideBlocks(in bytes: inout [UInt8], exceptFirstEXIF: Bool) {

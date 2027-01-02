@@ -33,26 +33,22 @@ extension WidgetEngineConfiguration: WidgetWireValue {
         ])
     }
 
-    init(_ reader: inout IsolatedReader) throws {
-        typealias Limits = WidgetEngineLimits
-        self.init(width: try reader.double(), height: try reader.double(), scale: try reader.double(), theme: try reader.string(maximum: Limits.name))
-        locale = try reader.string(maximum: 128)
-        features = Set(try reader.array(maximum: 256) { try $0.string(maximum: Limits.field) })
-        memoryLimitBytes = try reader.number(in: 1 ... 512 << 20)
-        maximumTimers = try reader.number(in: 0 ... 4096)
-        for duration in [\Self.cpuLimit, \.cpuQuota, \.cpuQuotaWindow, \.cpuKillAfter, \.mainThreadQuota] {
-            self[keyPath: duration] = try reader.double()
-            try reader.check((0 ... 1e9).contains(self[keyPath: duration]))
-        }
+    init(_ row: inout WidgetRow) {
+        self.init(width: row.double(), height: row.double(), scale: row.double(), theme: row.text())
+        locale = row.text()
+        features = Set(row.list { $0.text() })
+        (memoryLimitBytes, maximumTimers) = (row.number(), row.number())
+        (cpuLimit, cpuQuota, cpuQuotaWindow, cpuKillAfter, mainThreadQuota) = (row.double(), row.double(), row.double(), row.double(), row.double())
         for flag in [\Self.isVisible, \.isStrict, \.isProfile, \.isCopy, \.isPreview, \.canQuery, \.canQueryInBackground, \.hasWallet, \.isViewerPremium] {
-            self[keyPath: flag] = try reader.bool()
+            self[keyPath: flag] = row.flag()
         }
-        contentSafeArea = try reader.array(maximum: 6) { try $0.double() }
-        for map in [\Self.themeParameters, \.localStorage, \.sessionStorage] { self[keyPath: map] = try reader.strings() }
-        for text in [\Self.chatData, \.publicData] { self[keyPath: text] = try reader.text(maximum: Limits.message) }
-        for text in [\Self.chatType, \.viewerFirstName, \.viewerLastName, \.viewerUsername] { self[keyPath: text] = try reader.text(maximum: Limits.field) }
-        viewerID = try reader.optional { try $0.integer() }
-        try reader.check(WidgetEngineMessage<Self>.viewport(width: width, height: height, dpr: scale).isAdmitted && contentSafeArea.count == 6
-            && chatType.map(["private", "group", "supergroup", "channel"].contains) ?? true)
+        contentSafeArea = (0 ..< 6).map { _ in row.double() }
+        for map in [\Self.themeParameters, \.localStorage, \.sessionStorage] {
+            self[keyPath: map] = Dictionary(row.list { ($0.text(), $0.text()) }) { first, _ in first }
+        }
+        for text in [\Self.chatData, \.publicData, \.chatType, \.viewerFirstName, \.viewerLastName, \.viewerUsername] {
+            self[keyPath: text] = row.optional { $0.text() }
+        }
+        viewerID = row.optional { Int64($0.number()) }
     }
 }

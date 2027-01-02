@@ -16,9 +16,9 @@ private final class FakeEngine: WidgetEngineRunner {
         self.features = features
     }
 
-    func apply(_ message: WidgetEngineMessage<Int>) {
+    func apply(_ message: WidgetEngineMessage) {
         switch message {
-        case let .start(html, config): log.append("start \(html) \(config)")
+        case let .start(html, config): log.append("start \(html) \(config.theme)")
         case let .event(json): log.append("event \(json)")
         case let .answer(id, _, result, _): if pending.remove(id) != nil { log.append("answer \(id) \(result ?? "nil")") }
         default: log.append("other")
@@ -30,7 +30,11 @@ private final class FakeEngine: WidgetEngineRunner {
 
 final class WidgetEngineCoreTests: XCTestCase {
     private typealias Core = WidgetEngineCore<FakeEngine>
-    private typealias Message = WidgetEngineMessage<Int>
+    private typealias Message = WidgetEngineMessage
+
+    private func theme(_ name: String) -> WidgetEngineConfiguration {
+        WidgetEngineConfiguration(width: 320, height: 200, scale: 2, theme: name)
+    }
 
     private func open(_ core: Core, features: String = "", backend: String = "nova") -> (engine: FakeEngine?, failure: String?) {
         var engine: FakeEngine?
@@ -59,7 +63,7 @@ final class WidgetEngineCoreTests: XCTestCase {
 
     func testOneWidgetFromOpenToShutdown() throws {
         let core = Core(sandboxed: true, requiredBackend: nil)
-        XCTAssertEqual(core.send(.start(html: "early", config: 1)), .notOpen)
+        XCTAssertEqual(core.send(.start(html: "early", config: theme("1"))), .notOpen)
         XCTAssertEqual(core.send(.event("early")), .notOpen)
         XCTAssertNil(core.engine(for: .evaluate("early")))
         let engine = try XCTUnwrap(open(core, features: "b,,a").engine)
@@ -68,8 +72,8 @@ final class WidgetEngineCoreTests: XCTestCase {
         XCTAssertNil(open(core).failure)
         XCTAssertEqual(open(core, backend: "native").failure, "the widget engine backend is already set")
 
-        XCTAssertNil(core.send(.start(html: "<p>", config: 2)))
-        XCTAssertEqual(core.send(.start(html: String(repeating: "x", count: (4 << 20) + 1), config: 3)), .invalid)
+        XCTAssertNil(core.send(.start(html: "<p>", config: theme("2"))))
+        XCTAssertEqual(core.send(.start(html: String(repeating: "x", count: (4 << 20) + 1), config: theme("3"))), .invalid)
         XCTAssertNil(core.send(.event("{}")))
         XCTAssertTrue(core.engine(for: .morph("<b>")) === engine)
         XCTAssertNil(core.engine(for: .morph(String(repeating: "x", count: (4 << 20) + 1))))
@@ -97,7 +101,7 @@ final class WidgetEngineCoreTests: XCTestCase {
         func text(_ count: Int) -> String { String(repeating: "x", count: count) }
         let params = Dictionary(uniqueKeysWithValues: (0 ... 4096).map { (String($0), "") })
         let limits: [(allowed: Message, refused: Message)] = [
-            (.start(html: text(4 << 20), config: 0), .start(html: text((4 << 20) + 1), config: 0)),
+            (.start(html: text(4 << 20), config: theme("0")), .start(html: text((4 << 20) + 1), config: theme("0"))),
             (.event(text(1 << 20)), .event(text((1 << 20) + 1))),
             (.event(text(1 << 20)), .event(text((1 << 20) - 1) + "é")),
             (.activationEvent(text(1 << 20), gesture: 1), .activationEvent(text((1 << 20) + 1), gesture: 1)),

@@ -123,6 +123,8 @@ test "Block and unblock metadata preserve the pending target and the destructive
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "bot": true, "cached": true, "blocked": false]])
     expect(last(result.actions).id == "blockBot" && last(result.actions).icon == "block" && last(result.actions).animation == "menu_restrict")
     expect(last(result.actions).analytics == "block" && last(result.actions).destruct && last(result.actions).targetBlocked)
+    expect(!headerCommandButton(last(result.actions), true, []).restarts)
+    expect(headerCommandButton([...last(result.actions), "targetBlocked": false], true, []).restarts)
 }
 
 test "Primary and overflow matching uses the resolved animation order" {

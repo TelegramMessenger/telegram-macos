@@ -7,27 +7,27 @@ const MAGIC: u32 = 0x3152_5657;
 const ABSENT: u32 = u32::MAX;
 
 #[derive(Debug, Default, PartialEq)]
-pub struct Reply {
-    pub text: Option<String>,
+pub struct Reply<S = String> {
+    pub text: Option<S>,
     pub canvas_ids: Option<Vec<i64>>,
     pub canvas_keys: Option<Vec<i64>>,
     pub nodes: i64,
-    pub stopped: Option<String>,
+    pub stopped: Option<S>,
     pub cpu_ms: f64,
-    pub diagnostics: Vec<Vec<String>>,
+    pub diagnostics: Vec<Vec<S>>,
 }
 
-pub fn encode(reply: &Reply) -> Vec<u8> {
+pub fn encode<S: AsRef<str>>(reply: &Reply<S>) -> Vec<u8> {
     write(reply).unwrap_or_default()
 }
 
-fn write(reply: &Reply) -> Option<Vec<u8>> {
+fn write<S: AsRef<str>>(reply: &Reply<S>) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(size(reply).min(MAX_REPLY_BYTES));
     out.extend_from_slice(&MAGIC.to_le_bytes());
     out.extend_from_slice(&reply.nodes.to_le_bytes());
     out.extend_from_slice(&reply.cpu_ms.to_bits().to_le_bytes());
-    put_text(&mut out, reply.text.as_deref(), MAX_REPLY_BYTES)?;
-    put_text(&mut out, reply.stopped.as_deref(), MAX_DIAGNOSTIC_BYTES)?;
+    put_text(&mut out, reply.text.as_ref().map(S::as_ref), MAX_REPLY_BYTES)?;
+    put_text(&mut out, reply.stopped.as_ref().map(S::as_ref), MAX_DIAGNOSTIC_BYTES)?;
     put_numbers(&mut out, reply.canvas_ids.as_deref())?;
     put_numbers(&mut out, reply.canvas_keys.as_deref())?;
     if reply.diagnostics.len() > MAX_DIAGNOSTICS {
@@ -40,17 +40,17 @@ fn write(reply: &Reply) -> Option<Vec<u8>> {
         }
         out.extend_from_slice(&(diagnostic.len() as u32).to_le_bytes());
         for field in diagnostic {
-            put_text(&mut out, Some(field), MAX_DIAGNOSTIC_BYTES)?;
+            put_text(&mut out, Some(field.as_ref()), MAX_DIAGNOSTIC_BYTES)?;
         }
     }
     Some(out)
 }
 
-fn size(reply: &Reply) -> usize {
-    let text = |text: &Option<String>| 4 + text.as_ref().map_or(0, String::len);
+fn size<S: AsRef<str>>(reply: &Reply<S>) -> usize {
+    let text = |text: &Option<S>| 4 + text.as_ref().map_or(0, |t| t.as_ref().len());
     let numbers = |numbers: &Option<Vec<i64>>| 4 + numbers.as_ref().map_or(0, |n| n.len().min(MAX_OPS_PER_BATCH) * 8);
     let fields = reply.diagnostics.iter().take(MAX_DIAGNOSTICS).flat_map(|d| d.iter().take(MAX_FIELDS));
-    let diagnostics = fields.map(|field| 4 + field.len().min(MAX_DIAGNOSTIC_BYTES)).sum::<usize>();
+    let diagnostics = fields.map(|field| 4 + field.as_ref().len().min(MAX_DIAGNOSTIC_BYTES)).sum::<usize>();
     24 + text(&reply.text)
         + text(&reply.stopped)
         + numbers(&reply.canvas_ids)
@@ -90,7 +90,7 @@ fn put_numbers(out: &mut Vec<u8>, numbers: Option<&[i64]>) -> Option<()> {
     Some(())
 }
 
-pub fn decode(bytes: &[u8], maximum: usize) -> Option<Reply> {
+pub fn decode(bytes: &[u8], maximum: usize) -> Option<Reply<&str>> {
     if bytes.len() > maximum.min(MAX_REPLY_BYTES) {
         return None;
     }
@@ -137,7 +137,7 @@ impl<'a> Reader<'a> {
         (count <= maximum).then_some(count)
     }
 
-    fn text(&mut self, maximum: usize) -> Option<Option<String>> {
+    fn text(&mut self, maximum: usize) -> Option<Option<&'a str>> {
         let size = u32::from_le_bytes(self.take()?);
         if size == ABSENT {
             return Some(None);
@@ -147,7 +147,7 @@ impl<'a> Reader<'a> {
         }
         let bytes = self.slice(size as usize)?;
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-        Some(Some(std::str::from_utf8(bytes).ok()?.to_owned()))
+        Some(Some(std::str::from_utf8(bytes).ok()?))
     }
 
     fn numbers(&mut self) -> Option<Option<Vec<i64>>> {

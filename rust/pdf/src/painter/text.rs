@@ -14,6 +14,47 @@ pub(super) struct Piece {
     direction: Point,
 }
 
+/// The `ActualText` of the marked content being read: shown once in place of its glyphs.
+pub(super) struct Replacement {
+    pub(super) text: String,
+    pub(super) depth: usize,
+    shown: bool,
+}
+
+impl Replacement {
+    pub(super) fn decode(bytes: &[u8]) -> Self {
+        let text = if let Some(rest) = bytes.strip_prefix(&[0xfe, 0xff]) {
+            String::from_utf16_lossy(
+                &rest.as_chunks::<2>().0.iter().map(|&pair| u16::from_be_bytes(pair)).collect::<Vec<_>>(),
+            )
+        } else if let Some(rest) = bytes.strip_prefix(&[0xff, 0xfe]) {
+            String::from_utf16_lossy(
+                &rest.as_chunks::<2>().0.iter().map(|&pair| u16::from_le_bytes(pair)).collect::<Vec<_>>(),
+            )
+        } else if let Some(rest) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
+            String::from_utf8_lossy(rest).into_owned()
+        } else {
+            bytes.iter().map(|&byte| char::from(byte)).collect()
+        };
+        Self { text, depth: 0, shown: false }
+    }
+
+    pub(super) fn at(mut self, depth: usize) -> Self {
+        self.depth = depth;
+        self
+    }
+}
+
+/// The letters of U+FB00 to U+FB06, which fonts draw as one glyph and people search for as letters.
+const LIGATURES: [&str; 7] = ["ff", "fi", "fl", "ffi", "ffl", "st", "st"];
+
+/// Scripts written without spaces between words: a gap made by kerning or letter spacing is no word break.
+fn unspaced(letter: char) -> bool {
+    matches!(u32::from(letter),
+        0x0e00..=0x0eff | 0x1000..=0x109f | 0x1780..=0x17ff | 0x2e80..=0x2fdf | 0x3000..=0x30ff | 0x3100..=0x312f
+        | 0x31f0..=0x31ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x2ffff)
+}
+
 fn shift(x: f64, y: f64) -> Matrix {
     Matrix([1., 0., 0., 1., x, y])
 }
@@ -123,7 +164,8 @@ impl<'a> Painter<'_, 'a> {
             let size = Matrix([s.size * s.stretch, 0., 0., s.size, 0., s.rise]);
             let place = shift(-letter.origin[0], -letter.origin[1]) * size * self.text * s.matrix;
             if self.text_only {
-                self.add(&letter, place);
+                let scale = if painted { matrix.0[0] } else { 1. };
+                self.add(&Letter { advance: letter.advance * scale, ..letter.clone() }, place);
             } else if painted {
                 let procedure = face.borrow().procedure(letter.code, self.file);
                 if let Some(stream) = procedure
@@ -184,11 +226,14 @@ impl<'a> Painter<'_, 'a> {
     }
 
     fn add(&mut self, letter: &Letter, place: Matrix) {
-        let Some(value) = letter.text.as_deref().filter(|s| !s.is_empty()) else { return };
-        if self.units >= 1 << 20 {
-            return;
-        }
-        self.units += value.encode_utf16().count();
+        let (shown, replacement) = match &mut self.actual {
+            Some(actual) if actual.shown => (true, None),
+            Some(actual) => {
+                actual.shown = true;
+                (false, Some(actual.text.clone()))
+            }
+            None => (false, None),
+        };
         let [a, b, c, d, x, y] = place.0;
         let width = a.hypot(b).max(0.1);
         let piece = Piece {
@@ -197,6 +242,16 @@ impl<'a> Painter<'_, 'a> {
             width,
             direction: [a / width, b / width],
         };
+        if shown {
+            self.last = Some(piece);
+            return;
+        }
+        let Some(value) = replacement.as_deref().or(letter.text.as_deref()).filter(|s| !s.is_empty()) else { return };
+        if self.units >= 1 << 20 {
+            return;
+        }
+        let value = &*super::forms::folded(value);
+        self.units += value.encode_utf16().count();
         if let Some(last) = &self.last {
             let (dx, dy) = (x - last.end[0], y - last.end[1]);
             let along = dx * last.direction[0] + dy * last.direction[1];
@@ -207,11 +262,25 @@ impl<'a> Painter<'_, 'a> {
                 if !self.string.ends_with('\n') {
                     self.string.push('\n');
                 }
-            } else if along > width * 0.2 && !self.string.ends_with(' ') && value != " " {
+            } else if along > width * 0.2
+                && !self.string.ends_with(' ')
+                && value != " "
+                && !self
+                    .string
+                    .chars()
+                    .next_back()
+                    .zip(value.chars().next())
+                    .is_some_and(|(a, b)| unspaced(a) && unspaced(b))
+            {
                 self.string.push(' ');
             }
         }
-        self.string.push_str(value);
+        for ch in value.chars() {
+            match ch {
+                '\u{fb00}'..='\u{fb06}' => self.string.push_str(LIGATURES[ch as usize - 0xfb00]),
+                _ => self.string.push(ch),
+            }
+        }
         self.last = Some(piece);
     }
 }

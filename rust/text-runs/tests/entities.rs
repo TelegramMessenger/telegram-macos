@@ -183,9 +183,32 @@ fn video_chapters_beside_symbol_emoji() {
 }
 
 #[test]
+fn keycap_digits_do_not_change_video_times() {
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for key in ["1️⃣", "1\u{20e3}"] {
+            let text: Vec<_> = format!("0:01{key}0:42").encode_utf16().collect();
+            let next = 4 + key.encode_utf16().count();
+            let first = Timecode { range: 0..4, seconds: 1 };
+            let second = Timecode { range: next..next + 4, seconds: 42 };
+            assert_eq!(timecodes(&text, &[], 60.0, punctuation), [first, second]);
+            assert_eq!(timecodes(&text, &[], 1.0, punctuation), [Timecode { range: 0..4, seconds: 1 }]);
+            let linked = next..text.len();
+            assert_eq!(
+                timecodes(&text, std::slice::from_ref(&linked), 60.0, punctuation),
+                [Timecode { range: 0..4, seconds: 1 }]
+            );
+        }
+        let text: Vec<_> = "0:11".encode_utf16().collect();
+        assert_eq!(timecodes(&text, &[], 11.0, punctuation), [Timecode { range: 0..4, seconds: 11 }]);
+    }
+}
+
+#[test]
 fn symbol_emoji_end_story_mentions_before_the_next_word() {
     for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
         let scan = |text: &str| mentions(&text.encode_utf16().collect::<Vec<_>>(), punctuation);
+        assert_eq!(scan("@alice1️⃣@bob2\u{20e3}"), [0..6, 9..13]);
+        assert_eq!(scan("@alice1 @bob2"), [0..7, 8..13]);
         assert_eq!(scan("@alice❤️thanks").as_slice(), std::slice::from_ref(&(0..6)));
         assert_eq!(scan("⭐@alice⭐live, @bob_42✨2"), [1..7, 14..21]);
         assert_eq!(scan("/start❤️@alice ❤️/start@my_bot"), [8..14]);
