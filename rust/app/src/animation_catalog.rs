@@ -2,6 +2,8 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_animation_catalog::{DownloadQueue, Next, read};
 
+mod upload;
+
 fn put_u32(out: &mut Vec<u8>, value: usize) {
     out.extend_from_slice(&(value as u32).to_le_bytes());
 }
@@ -42,7 +44,8 @@ fn catalog_read(input: &[u8]) -> LoomBridgeAnswer {
 // One boundary: 0 reads the catalog, 1 opens a queue, 2 requests names,
 // 3 snapshots ordered pending names for host cache checks, 4 removes the ready names,
 // 5 decides/starts the next download, 6 fails pending names, 7 completes a download,
-// 8 forgets failures. Only the host owns account, file and callback state.
+// 8 forgets failures, 9 opens an upload plan, 10 advances that plan.
+// Only the host owns account, file and callback state.
 fn remote_animation(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     if let Some((&0, json)) = input.split_first() {
         if id == 0 {
@@ -51,6 +54,13 @@ fn remote_animation(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     }
     if id == 0 && input == [1] {
         return keep(|_| 0, || Some(Mutex::new(DownloadQueue::default())));
+    }
+    if let Some((&op, rest)) = input.split_first() {
+        match (id, op) {
+            (0, 9) => return upload::open(rest),
+            (_, 10) if id != 0 => return upload::step(id, rest),
+            _ => (),
+        }
     }
     bytes(|| {
         let state = find::<Mutex<DownloadQueue>>(id)?;

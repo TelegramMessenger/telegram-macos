@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import TelegramRust
 
 public struct RemoteAnimationsPostedDocument {
     public let messageId: Int32
@@ -50,155 +51,117 @@ public final class RemoteAnimationsUploadPlan {
         return ext == "tgs" ? name : remoteResourceKey(name: name, ext: ext)
     }
 
-    private let files: [(name: String, bytes: Data)]
+    private var handle: UInt64?
     private let send: (String, Data) -> RemoteAnimationsSendResult
     private let scan: (Int32) -> RemoteAnimationsHistoryWindow?
     private let sleep: (TimeInterval) -> Void
     private let log: (String) -> Void
-    private let confirmAttempts: Int
-    private let confirmInterval: TimeInterval
-    private let postDelay: TimeInterval
-    private let sizes: Set<Int64>
-
-    private var maxSeenId: Int32 = 0
-    private var inspected = Set<Int32>()
-    private var posted: [String: Int32] = [:]
-    private var mismatched = Set<String>()
-    private var postsMade = 0
 
     public init(files: [(name: String, bytes: Data)], confirmAttempts: Int = 6, confirmInterval: TimeInterval = 10, postDelay: TimeInterval = 2, send: @escaping (String, Data) -> RemoteAnimationsSendResult, scan: @escaping (Int32) -> RemoteAnimationsHistoryWindow?, sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }, log: @escaping (String) -> Void) {
-        self.files = files
-        self.confirmAttempts = confirmAttempts
-        self.confirmInterval = confirmInterval
-        self.postDelay = postDelay
-        self.send = send
-        self.scan = scan
-        self.sleep = sleep
-        self.log = log
-        self.sizes = Set(files.map { Int64($0.bytes.count) })
-    }
-
-    public static func nameHint(fileName: String?, caption: String) -> String? {
-        for value in [fileName ?? "", caption.trimmingCharacters(in: .whitespacesAndNewlines)] {
-            if value.hasSuffix(postedSuffix) {
-                return String(value.dropLast(postedSuffix.count))
-            }
-            if value.hasSuffix(".tgs") {
-                return String(value.dropLast(4))
-            }
-            if value.hasSuffix(postedFileSuffix) {
-                return String(value.dropLast(postedFileSuffix.count))
+        var input: [UInt8] = [9]
+        input.append(littleEndian: Int64(confirmAttempts)); input.append(littleEndian: confirmInterval.bitPattern); input.append(littleEndian: postDelay.bitPattern)
+        input.append(littleEndian: UInt64(files.count))
+        var prior: [String: Int] = [:]
+        for (index, file) in files.enumerated() {
+            input.appendUpload(file.name.utf8)
+            if let earlier = prior[file.name], files[earlier].bytes == file.bytes {
+                input.append(1); input.append(littleEndian: UInt64(earlier))
+            } else {
+                input.append(0); input.appendUpload(file.bytes); prior[file.name] = index
             }
         }
-        return nil
+        self.handle = telegram_remote_animation(0, input, input.count).object
+        self.send = send; self.scan = scan; self.sleep = sleep; self.log = log
     }
 
-    private func absorb(_ window: RemoteAnimationsHistoryWindow) {
-        if let last = window.messageIds.max() {
-            self.maxSeenId = max(self.maxSeenId, last)
-        }
-        for document in window.documents.sorted(by: { $0.messageId < $1.messageId }) {
-            self.maxSeenId = max(self.maxSeenId, document.messageId)
-            guard self.inspected.insert(document.messageId).inserted else { continue }
-            let hint = RemoteAnimationsUploadPlan.nameHint(fileName: document.fileName, caption: document.caption)
-            let hinted = hint.flatMap { name in self.files.first(where: { $0.name == name }) }
-            guard hinted != nil || self.sizes.contains(document.size) else { continue }
-            guard let data = document.data() else {
-                self.log("message \(document.messageId): cannot download it")
-                self.inspected.remove(document.messageId)
-                continue
-            }
-            let matches = self.files.filter { $0.bytes == data }.map { $0.name }
-            if matches.isEmpty {
-                if let hinted = hinted, self.posted[hinted.name] == nil {
-                    self.mismatched.insert(hinted.name)
-                    self.log("\(hinted.name): message \(document.messageId) carries its name but different bytes")
+    deinit { if let handle = self.handle { _ = loom_bridge_free(handle) } }
+
+    private func refused() -> Outcome? { self.log("native animation upload plan refused its command"); return nil }
+
+    public func run() -> Outcome? {
+        guard let handle = self.handle else { return self.refused() }
+        self.handle = nil; defer { _ = loom_bridge_free(handle) }
+        var reply: [UInt8] = [10, 0]
+        var window: RemoteAnimationsHistoryWindow?
+        while let raw = telegram_remote_animation(handle, reply, reply.count).bytes {
+            reply.removeAll(keepingCapacity: false)
+            var reader = TelegramRustReader(raw)
+            guard let logs = reader.uploadCount(minimum: 8) else { return self.refused() }
+            for _ in 0 ..< logs { guard let line = reader.uploadString() else { return self.refused() }; self.log(line) }
+            guard let action = reader.u8() else { return self.refused() }
+            switch action {
+            case 0:
+                guard let from = reader.word(Int32.self), reader.offset == raw.count else { return self.refused() }
+                window = nil; window = self.scan(from)
+                reply = [10, 1, window == nil ? 0 : 1]
+                if let window {
+                    reply.append(littleEndian: UInt64(window.messageIds.count))
+                    for id in window.messageIds { reply.append(littleEndian: id) }
+                    reply.append(littleEndian: UInt64(window.documents.count))
+                    for document in window.documents {
+                        reply.append(littleEndian: document.messageId)
+                        reply.append(document.fileName == nil ? 0 : 1)
+                        if let name = document.fileName { reply.appendUpload(name.utf8) }
+                        reply.appendUpload(document.caption.utf8); reply.append(littleEndian: document.size)
+                    }
                 }
-                continue
-            }
-            for name in matches where self.posted[name] == nil {
-                self.posted[name] = document.messageId
-                self.mismatched.remove(name)
-                self.log("\(name): found as \(document.messageId)")
-            }
-        }
-    }
-
-    private func readRecent() -> Bool {
-        guard let window = self.scan(max(0, self.maxSeenId - 10)) else {
-            self.log("cannot read the latest channel history")
-            return false
-        }
-        self.absorb(window)
-        return true
-    }
-
-    private func readAll() -> Bool {
-        var from: Int32 = 0
-        var emptyWindows = 0
-        while emptyWindows < 3 {
-            guard let window = self.scan(from) else {
-                self.log("cannot read the channel history after \(from)")
-                return false
-            }
-            self.absorb(window)
-            emptyWindows = window.messageIds.isEmpty ? emptyWindows + 1 : 0
-            from += 100
-        }
-        return true
-    }
-
-    public func run() -> Outcome {
-        guard self.readAll() else {
-            return self.outcome(stoppedEarly: true, historyReadable: false)
-        }
-        let missing = self.files.filter { self.posted[$0.name] == nil }
-        self.log("\(self.files.count - missing.count) already posted, \(missing.count) to post, newest message \(self.maxSeenId)")
-        let cap = missing.count
-        for (name, bytes) in missing {
-            if self.posted[name] != nil {
-                continue
-            }
-            guard self.readRecent() else {
-                return self.outcome(stoppedEarly: true, historyReadable: false)
-            }
-            if self.posted[name] != nil {
-                continue
-            }
-            guard self.postsMade < cap else {
-                self.log("post cap of \(cap) reached, stopping")
-                return self.outcome(stoppedEarly: true, historyReadable: true)
-            }
-            self.postsMade += 1
-            switch self.send(name, bytes) {
-            case .failed:
-                self.log("\(name): sending failed")
-            case .timedOut:
-                self.log("\(name): still in the outgoing queue, checking the channel")
-            case .left:
-                break
-            }
-            for attempt in 0 ..< self.confirmAttempts {
-                if attempt > 0 {
-                    self.sleep(self.confirmInterval)
+            case 1:
+                guard let source = reader.u64().flatMap(Int.init(exactly:)), let id = reader.word(Int32.self), reader.offset == raw.count,
+                      let documents = window?.documents, documents.indices.contains(source), documents[source].messageId == id else { return self.refused() }
+                let data = documents[source].data()
+                reply = [10, 2, data == nil ? 0 : 1]
+                if let data { reply.append(contentsOf: data) }
+            case 2:
+                window = nil
+                guard let name = reader.uploadString() else { return self.refused() }
+                switch self.send(name, Data(raw[reader.offset...])) {
+                case .left: reply = [10, 3, 0]
+                case .failed: reply = [10, 3, 1]
+                case .timedOut: reply = [10, 3, 2]
                 }
-                _ = self.readRecent()
-                if self.posted[name] != nil {
-                    break
+            case 3:
+                window = nil
+                guard let delay = reader.f64(), reader.offset == raw.count else { return self.refused() }
+                self.sleep(delay); reply = [10, 4]
+            case 4:
+                guard let count = reader.uploadCount(minimum: 12) else { return self.refused() }
+                var posted: [String: Int32] = [:]
+                for _ in 0 ..< count {
+                    guard let name = reader.uploadString(), let id = reader.word(Int32.self) else { return self.refused() }
+                    posted[name] = id
                 }
+                guard let unconfirmed = reader.uploadStrings(), let mismatched = reader.uploadStrings(),
+                      let postsMade = reader.u64().flatMap(Int.init(exactly:)), let stopped = reader.u8(), stopped <= 1,
+                      let readable = reader.u8(), readable <= 1, reader.offset == raw.count else { return self.refused() }
+                return Outcome(posted: posted, unconfirmed: unconfirmed, mismatched: mismatched, postsMade: postsMade, stoppedEarly: stopped != 0, historyReadable: readable != 0)
+            default: return self.refused()
             }
-            if self.posted[name] == nil {
-                self.log("\(name): not confirmed; stopping the run")
-                return self.outcome(stoppedEarly: true, historyReadable: true)
-            }
-            self.sleep(self.postDelay)
         }
-        return self.outcome(stoppedEarly: false, historyReadable: true)
+        return self.refused()
     }
+}
 
-    private func outcome(stoppedEarly: Bool, historyReadable: Bool) -> Outcome {
-        let unconfirmed = self.files.map { $0.name }.filter { self.posted[$0] == nil }
-        return Outcome(posted: self.posted, unconfirmed: unconfirmed, mismatched: Array(self.mismatched.filter { self.posted[$0] == nil }).sorted(), postsMade: self.postsMade, stoppedEarly: stoppedEarly, historyReadable: historyReadable)
+private extension Array where Element == UInt8 {
+    mutating func appendUpload(_ value: some Collection<UInt8>) {
+        append(littleEndian: UInt64(value.count)); append(contentsOf: value)
+    }
+}
+
+private extension TelegramRustReader {
+    mutating func uploadCount(minimum: Int) -> Int? {
+        guard let count = u64().flatMap(Int.init(exactly:)), count <= (bytes.count - offset) / minimum else { return nil }
+        return count
+    }
+    mutating func uploadString() -> String? {
+        guard let count = uploadCount(minimum: 1) else { return nil }
+        defer { offset += count }
+        return String(bytes: bytes[offset ..< offset + count], encoding: .utf8)
+    }
+    mutating func uploadStrings() -> [String]? {
+        guard let count = uploadCount(minimum: 8) else { return nil }
+        var result: [String] = []
+        for _ in 0 ..< count { guard let value = uploadString() else { return nil }; result.append(value) }
+        return result
     }
 }
 #endif

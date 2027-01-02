@@ -68,85 +68,85 @@ final class RemoteAnimationsUploadPlanTests: XCTestCase {
         }
     }
 
-    func testSendWithoutAnyLocalMappingIsConfirmedFromHistory() {
+    func testSendWithoutAnyLocalMappingIsConfirmedFromHistory() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b)], send: normalSend(channel)).run()
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: normalSend(channel)).run())
         XCTAssertEqual(outcome.posted, ["a": 1, "b": 2])
         XCTAssertEqual(channel.sends, ["a", "b"])
         XCTAssertFalse(outcome.stoppedEarly)
     }
 
-    func testSlowConfirmationNeverPostsTwice() {
+    func testSlowConfirmationNeverPostsTwice() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b)], send: { name, data in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: { name, data in
             channel.sends.append(name)
             channel.post(fileName: name + ".tgs.gz", data: data, visibleAfterScans: name == "a" ? 2 : 0)
             return .timedOut
-        }).run()
+        }).run())
         XCTAssertEqual(channel.sends, ["a", "b"])
         XCTAssertEqual(outcome.posted, ["a": 1, "b": 2])
         XCTAssertEqual(outcome.postsMade, 2)
     }
 
-    func testPostThatComesBackAsAStickerIsRecognisedByItsBytes() {
+    func testPostThatComesBackAsAStickerIsRecognisedByItsBytes() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a)], send: { name, data in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a)], send: { name, data in
             channel.sends.append(name)
             channel.post(fileName: "AnimatedSticker.tgs", data: data)
             return .left
-        }).run()
+        }).run())
         XCTAssertEqual(outcome.posted, ["a": 1])
         XCTAssertEqual(outcome.unconfirmed, [])
     }
 
-    func testPostWithoutFileNameIsRecognisedBySizeAndBytes() {
+    func testPostWithoutFileNameIsRecognisedBySizeAndBytes() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b)], send: { name, data in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: { name, data in
             channel.sends.append(name)
             channel.post(fileName: nil, data: data)
             return .left
-        }).run()
+        }).run())
         XCTAssertEqual(outcome.posted, ["a": 1, "b": 2])
     }
 
-    func testRunStopsAfterTheFirstUnconfirmedPost() {
+    func testRunStopsAfterTheFirstUnconfirmedPost() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b), ("c", c)], send: { name, _ in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b), ("c", c)], send: { name, _ in
             channel.sends.append(name)
             return .timedOut
-        }).run()
+        }).run())
         XCTAssertEqual(channel.sends, ["a"])
         XCTAssertTrue(outcome.stoppedEarly)
         XCTAssertEqual(outcome.unconfirmed, ["a", "b", "c"])
     }
 
-    func testAlteredPostStopsTheRunAndIsReported() {
+    func testAlteredPostStopsTheRunAndIsReported() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b)], send: { name, _ in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: { name, _ in
             channel.sends.append(name)
             channel.post(fileName: name + ".tgs.gz", data: Data("altered".utf8))
             return .left
-        }).run()
+        }).run())
         XCTAssertEqual(channel.sends, ["a"])
         XCTAssertEqual(outcome.mismatched, ["a"])
         XCTAssertTrue(outcome.stoppedEarly)
     }
 
-    func testServerRegzippedBytesAreNotAcceptedAndStopTheRun() {
+    func testServerRegzippedBytesAreNotAcceptedAndStopTheRun() throws {
         let channel = FakeChannel()
-        let outcome = plan(channel, [("a", a), ("b", b)], send: { name, data in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: { name, data in
             channel.sends.append(name)
             var regzipped = data
             regzipped[regzipped.count - 1] ^= 0xff
             channel.post(fileName: "AnimatedSticker.tgs", data: regzipped)
             return .left
-        }).run()
+        }).run())
         XCTAssertEqual(channel.sends, ["a"])
         XCTAssertEqual(outcome.posted, [:])
         XCTAssertTrue(outcome.stoppedEarly)
     }
 
-    func testEarlierPostsAreReusedWhateverTheirNameAndDuplicatesAreHarmless() {
+    func testEarlierPostsAreReusedWhateverTheirNameAndDuplicatesAreHarmless() throws {
         let channel = FakeChannel()
         channel.postText()
         channel.postText()
@@ -154,45 +154,45 @@ final class RemoteAnimationsUploadPlanTests: XCTestCase {
         channel.post(fileName: "AnimatedSticker.tgs", data: a)
         channel.post(fileName: "AnimatedSticker.tgs", data: a)
         channel.post(fileName: "b.tgs", data: b)
-        let outcome = plan(channel, [("a", a), ("b", b), ("c", c)], send: normalSend(channel)).run()
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b), ("c", c)], send: normalSend(channel)).run())
         XCTAssertEqual(channel.sends, ["c"])
         XCTAssertEqual(outcome.posted, ["a": 4, "b": 6, "c": 7])
     }
 
-    func testDeletedEarlierPostsArePostedAgain() {
+    func testDeletedEarlierPostsArePostedAgain() throws {
         let channel = FakeChannel()
         channel.postText()
         channel.nextId = 7
-        let outcome = plan(channel, [("a", a)], send: normalSend(channel)).run()
+        let outcome = try XCTUnwrap(plan(channel, [("a", a)], send: normalSend(channel)).run())
         XCTAssertEqual(channel.sends, ["a"])
         XCTAssertEqual(outcome.posted, ["a": 7])
     }
 
-    func testHistoryBeyondAnEmptyWindowIsStillRead() {
+    func testHistoryBeyondAnEmptyWindowIsStillRead() throws {
         let channel = FakeChannel()
         channel.postText()
         channel.nextId = 150
         channel.post(fileName: nil, data: a)
-        let outcome = plan(channel, [("a", a)], send: normalSend(channel)).run()
+        let outcome = try XCTUnwrap(plan(channel, [("a", a)], send: normalSend(channel)).run())
         XCTAssertEqual(channel.sends, [])
         XCTAssertEqual(outcome.posted, ["a": 150])
     }
 
-    func testPostsAreCappedAtTheMissingCount() {
+    func testPostsAreCappedAtTheMissingCount() throws {
         let channel = FakeChannel()
         var sends = 0
-        let outcome = plan(channel, [("a", a), ("b", b)], send: { _, _ in
+        let outcome = try XCTUnwrap(plan(channel, [("a", a), ("b", b)], send: { _, _ in
             sends += 1
             return .failed
-        }).run()
+        }).run())
         XCTAssertEqual(sends, 1)
         XCTAssertEqual(outcome.postsMade, 1)
     }
 
-    func testOnlyMatchingSizesAreDownloaded() {
+    func testOnlyMatchingSizesAreDownloaded() throws {
         let channel = FakeChannel()
         channel.post(fileName: "photo.jpg", data: Data(repeating: 1, count: 500))
-        _ = plan(channel, [("a", a)], send: normalSend(channel)).run()
+        _ = try XCTUnwrap(plan(channel, [("a", a)], send: normalSend(channel)).run())
         XCTAssertEqual(channel.downloads, 1)
     }
 }

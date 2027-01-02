@@ -1,3 +1,4 @@
+import hashlib
 import os
 import statistics
 import subprocess
@@ -6,12 +7,33 @@ import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parent
-source = root.parents[1] / "packages/LocalAnimations/Sources/LocalAnimationsCore"
+repo = root.parents[1]
+source = Path("packages/LocalAnimations/Sources/LocalAnimationsCore")
+reference = "c13bc688c0684b999c87851148f2d1eb22fd30d2"
+
+
+def swift_reference(name, expected):
+    # The original implementation is an oracle, not another production copy.
+    # A shallow/offline checkout can provide the two exact files explicitly.
+    folder = os.environ.get("ANIMATION_UPLOAD_SWIFT_REFERENCE_DIR")
+    if folder:
+        data = (Path(folder) / name).read_bytes()
+    else:
+        try:
+            data = subprocess.check_output(["git", "show", f"{reference}:{source / name}"], cwd=repo)
+        except subprocess.CalledProcessError:
+            sys.exit(f"Need original Swift from {reference}; set ANIMATION_UPLOAD_SWIFT_REFERENCE_DIR to its exact source directory")
+    blob = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+    if blob != expected:
+        sys.exit(f"Wrong Swift reference for {name}: {blob}, expected {expected}")
+    return data.decode("utf-8")
 
 driver = r'''
-let names = ["a","b","K","x","y"]
-let hints = ["a.tgs.gz","b.bin","K.tgs","x.tgs\u{301}","y.tgs\u{200d}","\r\na.tgs\r\n","אב.bin","👩‍💻.tgs","x\u{600}.bin","", "y.bin", "K.tgs.gz"]
+let unicode = CommandLine.arguments.contains("--unicode")
+let names = unicode ? ["e\u{301}","é","f","K","K"] : ["a","b","K","x","y"]
+let hints = unicode ? ["é.tgs.gz","e\u{301}.bin","K.tgs","f.tgs\u{301}","f.tgs\u{200d}","\r\né.tgs\r\n","אב.bin","👩‍💻.tgs","e\u{600}.bin","", "f.bin", "K.tgs.gz"] : ["a.tgs.gz","b.bin","K.tgs","x.tgs\u{301}","y.tgs\u{200d}","\r\na.tgs\r\n","אב.bin","👩‍💻.tgs","x\u{600}.bin","", "y.bin", "K.tgs.gz"]
 let times = [-0.0,Double.nan,Double.infinity,-Double.infinity,Double.greatestFiniteMagnitude,2,10]
+let traceLogs = CommandLine.arguments.contains("--logs")
 func answer(_ seed: Int) -> String {
     var state = seed
     func draw(_ n: Int) -> Int { state = (state * 1664525 + 1013904223) & 0xffffffff; return (state >> 8) % n }
@@ -49,12 +71,12 @@ func answer(_ seed: Int) -> String {
             return .init(messageIds: docs.map(\.messageId), documents: docs)
         }
         return .init(messageIds: [], documents: [])
-    }, sleep: { trace += "w\($0.bitPattern)," }, log: { _ in })
+    }, sleep: { trace += "w\($0.bitPattern)," }, log: { if traceLogs { trace += "l\($0)," } })
     let o = plan.run()
     let posted = names.map { String(o.posted[$0] ?? 0) }.joined(separator: ",")
     return "\(trace)|\(posted)|\(o.unconfirmed.joined())|\(o.mismatched.joined())|\(o.postsMade)\(o.stoppedEarly)\(o.historyReadable)"
 }
-if CommandLine.arguments.count == 2 {
+if CommandLine.arguments.count == 2 && !traceLogs && !unicode {
     let n = Int(CommandLine.arguments[1])!, runs = 4000 / n
     let files = (0..<n).map { (name: String($0), bytes: Data(String(format: "%064d", $0).utf8)) }
     let start = DispatchTime.now().uptimeNanoseconds
@@ -74,9 +96,9 @@ if CommandLine.arguments.count == 2 {
 
 with tempfile.TemporaryDirectory() as tmp:
     main = Path(tmp) / "main.swift"
-    cache = (source / "RemoteAnimationsCache.swift").read_text()
+    cache = swift_reference("RemoteAnimationsCache.swift", "6db3098d7a422ceae2a2c5d401b2680b0ddf2db3")
     start = cache.index("public func remoteResourceKey(")
-    main.write_text((source / "RemoteAnimationsUploadPlan.swift").read_text() + "\n" + cache[start:cache.index("\n}", start)+2] + driver)
+    main.write_text(swift_reference("RemoteAnimationsUploadPlan.swift", "e734014d47d54982f78d1e9d2f7c438714df35f9") + "\n" + cache[start:cache.index("\n}", start)+2] + driver)
     swift = Path(tmp) / "swift"
     subprocess.run(["swiftc", "-DDEBUG", "-O", main, "-o", swift], check=True)
     subprocess.run(["cargo", "build", "--release", "--example", "compare"], cwd=root, check=True)
@@ -92,7 +114,10 @@ with tempfile.TemporaryDirectory() as tmp:
             assert sums == {b"4000"}
             print(n, "Swift, Rust ns (min, median)", [(min(t), statistics.median(t)) for t in times])
     else:
-        expected, actual = [subprocess.check_output([exe]).splitlines() for exe in [swift, rust]]
+        args = [arg for arg in ("--logs", "--unicode") if arg in sys.argv]
+        if args and "--record" in sys.argv:
+            sys.exit("Do not record extended modes into the original Swift trace corpus")
+        expected, actual = [subprocess.check_output([exe, *args]).splitlines() for exe in [swift, rust]]
         if len(expected) != 200000 or len(actual) != 200000:
             sys.exit(f"expected 200000 replies each, got Swift {len(expected)} and Rust {len(actual)}")
         errors = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
