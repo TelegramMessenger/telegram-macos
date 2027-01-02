@@ -26,6 +26,11 @@ test "the number is bold and Edit is a link, while an e-mail pattern keeps its s
     expect(count(infoSpans()) == 1 && contains(infoSpans()[0].text, "a**b**@example.com"))
 }
 
+test "right to left keeps the number of the code message in its order" {
+    scenario("rtl")
+    expect(contains(info(), fromCodepoints([8206]) + "+971 50 123 4567"))
+}
+
 test "a refused code says what the server said" {
     set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "kind": "sms", "length": 5])
     handle("change", args: ["data"])

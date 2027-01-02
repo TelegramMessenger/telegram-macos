@@ -40,12 +40,13 @@ on change(name) {
 }
 
 func header() = data.kind == "otherSession" ? l10n("Login.New.Code.EnterCode") : l10n("Login.New.Code.EnterSms")
+func shownNumber() = (env.rtl ? fromCodepoints([8206]) : "") + data.number
 func info() =
-    data.kind == "otherSession" ? l10n("Login.New.Code.CodeInfo", data.number) :
-    data.kind == "fragment" ? l10n("Login.New.Code.FragmentInfo", data.number) :
+    data.kind == "otherSession" ? l10n("Login.New.Code.CodeInfo", shownNumber()) :
+    data.kind == "fragment" ? l10n("Login.New.Code.FragmentInfo", shownNumber()) :
     data.kind == "email" ? l10n("Login.New.Code.Email", data.emailPattern ?? "") :
-    (data.kind == "sms" || data.kind == "firebase") ? l10n("Login.New.Code.SmsInfo", data.number) :
-    l10n("Login.New.Code.CallInfo", data.number)
+    (data.kind == "sms" || data.kind == "firebase") ? l10n("Login.New.Code.SmsInfo", shownNumber()) :
+    l10n("Login.New.Code.CallInfo", shownNumber())
 func infoSpans() = data.kind == "email" ? [["text": info(), "size": 13.5, "weight": "regular"]]
     : map(markdown.spans(info(), ["base": ["size": 13.5, "weight": "regular"], "bold": ["size": 15, "weight": "medium"]]),
         span => span.link == "" ? [...span, "link": "edit"] : span)
