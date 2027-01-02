@@ -36,6 +36,26 @@ fn inherited_rotation_and_user_units() {
 }
 
 #[test]
+fn blend_modes_leave_the_color_on_an_empty_page() {
+    let commands = "0 1 0 rg 2 0 2 2 re f /G gs 0 0 1 rg 0 0 4 2 re f";
+    for (mode, mixed) in [
+        ("Normal", BLUE),
+        ("Multiply", [0, 0, 0, 255]),
+        ("Screen", [0, 255, 255, 255]),
+        ("Lighten", [0, 255, 255, 255]),
+        ("Difference", [0, 255, 255, 255]),
+        ("ColorBurn", [0, 255, 0, 255]),
+    ] {
+        for group in ["", "/Group<</S/Transparency>>"] {
+            let fields = format!("{group}/Resources<</ExtGState<</G<</BM/{mode}>>>>>>");
+            let data = page(commands, "", &fields, "");
+            let mut doc = Document::open(&data, &()).unwrap();
+            assert_eq!(doc.pixels(0, 4, 2).unwrap(), [BLUE, BLUE, mixed, mixed].concat().repeat(2), "{mode} {group}");
+        }
+    }
+}
+
+#[test]
 fn even_odd_clip_is_scoped_to_save_and_restore() {
     let data = page("q 0 0 4 2 re 1 0 2 2 re W* n 1 0 0 rg 0 0 4 2 re f Q 0 0 1 rg 1 0 1 2 re f", "", "/Group<<>>", "");
     let mut doc = Document::open(&data, &()).unwrap();

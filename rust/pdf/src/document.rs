@@ -67,14 +67,22 @@ impl<'a> File<'a> {
             return None;
         }
         let page = self.pages.get(index)?.clone();
-        let mut canvas = Canvas::new(width, height, &mut self.budget)?;
-        if page.dictionary.get("Group").is_none() {
-            canvas.erase(255);
+        let mut on_paper = page.dictionary.get("Group").is_none();
+        loop {
+            let mut canvas = Canvas::new(width, height, &mut self.budget)?;
+            if on_paper {
+                canvas.erase(255);
+            }
+            let mut painter = Painter::new(self, canvas, page.transform(width as f64, height as f64), false, fonts);
+            painter.on_paper = on_paper;
+            painter.draw(&page);
+            if painter.needs_layer {
+                on_paper = false;
+                continue;
+            }
+            painter.canvas.flatten();
+            return (!painter.file.budget.stopped()).then_some(painter.canvas.pixels);
         }
-        let mut painter = Painter::new(self, canvas, page.transform(width as f64, height as f64), false, fonts);
-        painter.draw(&page);
-        painter.canvas.flatten();
-        (!painter.file.budget.stopped()).then_some(painter.canvas.pixels)
     }
 
     pub fn extract_text(&mut self, index: usize, fonts: &'a dyn FontSource) -> Option<String> {

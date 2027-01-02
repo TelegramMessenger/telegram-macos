@@ -190,6 +190,10 @@ impl Canvas {
         }
     }
 
+    pub fn has_layers(&self) -> bool {
+        !self.layers.is_empty()
+    }
+
     pub fn begin(&mut self, budget: &mut Budget<'_>) -> bool {
         if self.layers.len() >= 6 {
             return false;
