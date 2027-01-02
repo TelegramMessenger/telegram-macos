@@ -10,6 +10,7 @@ mod tags;
 mod tasks;
 mod tree;
 mod word;
+mod forms;
 
 use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, LINE, PART, SPECIAL, VOID};
 use output::Output;
@@ -192,6 +193,13 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             }
             return Ok(end);
         }
+        if !is_closing
+            && tag.name.written.eq_ignore_ascii_case(b"textarea")
+            && let Some((text, after)) = forms::textarea(self.bytes, end)
+        {
+            self.literal(&text, &tag)?;
+            return Ok(after);
+        }
         if element == Element::Br {
             tree.leave_grid()?;
             tree.reopen()?;
@@ -366,6 +374,21 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         let mut visible = tree.style;
         visible.flags &= !style::INVISIBLE;
         tree.output.push(visible, text.as_bytes(), true)
+    }
+
+    fn literal(&mut self, text: &[u8], tag: &tags::Tag<'_>) -> Result<(), Refused> {
+        let tree = &mut self.tree;
+        if tree.last().is_some_and(|tag| tag.has(GRID)) {
+            tree.leave_grid()?;
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 || text.is_empty() {
+            return Ok(());
+        }
+        tree.flush_marker()?;
+        tree.output.push(tree.style, text, true)
     }
 
     fn checkbox(&mut self, is_checked: bool, tag: &tags::Tag<'_>) -> Result<(), Refused> {
