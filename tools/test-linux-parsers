@@ -94,6 +94,7 @@ SUITES = [
     {"package": "SettingsUI", "suite": "SettingsStateTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "rust_bridge": True, "submodules": []},
+    {"crate": "call-pixels", "suite": "telegram-call-pixels", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "TelegramCallsCore", "suite": "CallRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
