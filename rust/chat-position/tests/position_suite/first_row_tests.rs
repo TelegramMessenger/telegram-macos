@@ -63,3 +63,24 @@ fn testFirstRowInScreenRangeSkipsAndStopsAtEnd() {
     assert_eq!(Some(hit.key()), specs[(start + 4)..].iter().find(|r| r.height_px() > 0).map(|r| r.key));
     assert!(hit.height_px() > 0);
 }
+
+#[test]
+fn testRowsKeepTheirFlagsAndOrder() {
+    let world = World::w300d();
+    let specs = world.loaded_specs();
+    let mut engine = PositionEngine::new(world.lines(), PositionConfiguration::new(), 512);
+    let _ = open_fixture(
+        &mut engine,
+        specs.clone(),
+        OpeningPlacement::Newest,
+        WindowEdges::WHOLE,
+        Some(world.lines()),
+        TransactionAnimation::Structural,
+        test_snapshot(1_000.0, 0, None, true),
+    );
+    let actual: Vec<RowSpec> = super::support::harness::row_hits(&engine)
+        .into_iter()
+        .map(|h| RowSpec::new(h.key(), h.height_px(), h.flags(), h.order(), false))
+        .collect();
+    assert_eq!(actual, specs);
+}
