@@ -27,7 +27,8 @@ impl Typesetter<'_> {
         let (mut advance, mut bounds) = (0.0, Bounds::default());
         let (mut is_foreign, mut has_joined) = (false, false);
         for character in self.formula.text[span.range()].chars() {
-            let id = font.glyph_of(character);
+            let small = font.script_prime(character).filter(|_| size < self.em);
+            let id = small.unwrap_or_else(|| font.glyph_of(character));
             let glyph = font.glyph(id);
             let own = if font.has_control_boxes { glyph.bounds.scaled_by_edges(unit) } else { glyph.bounds };
             bounds = bounds.joined(own.moved(advance));
