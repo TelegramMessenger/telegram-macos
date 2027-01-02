@@ -124,6 +124,14 @@ fn the_styles_have_the_colors_of_the_theme() {
 }
 
 #[test]
+fn a_long_word_stays_inside_its_message() {
+    let css = text(style(None));
+    let body = "\n.default .body {\n    overflow-wrap: anywhere;\n}";
+    let table = "\n.text table {\n    overflow-wrap: break-word;\n}";
+    assert_has(&css, &[body, table]);
+}
+
+#[test]
 fn names_of_files_become_addresses() {
     let (href, photo) = ("chats/Чат #️⃣/messages.html", "chats/Чат #️⃣/photos/avatar.jpg");
     let chat =

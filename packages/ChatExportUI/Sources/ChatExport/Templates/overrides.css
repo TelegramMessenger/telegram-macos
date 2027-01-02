@@ -539,3 +539,10 @@ body {
         box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
     }
 }
+
+.default .body {
+    overflow-wrap: anywhere;
+}
+.text table {
+    overflow-wrap: break-word;
+}
