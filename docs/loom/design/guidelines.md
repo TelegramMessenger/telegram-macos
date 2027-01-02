@@ -122,7 +122,7 @@ Geometric centring is not visual centring for digits, caps and glyphs in small s
 | A divider under every header | Spacing; a blurred bar over scrolling content |
 | Copied iOS details (transparent tables, context-menu pills) | Opaque cards, `…` menu button |
 | A full-window progress over a write | The wait in the control that started it (2.10, 2.11), or `pendingToast` when nothing on screen started it; `showModalProgress` and `ui.progress` are deleted and `tools/lint-modal-progress` fails on any use |
-| A library that shows a toast or an alert, calls `tooltip(for:)` or builds a `ContextMenu` for a document | The document shows it with `ui.toast`, `await ui.confirm`/`ui.ask`, `ui.tooltip` or `ui.menu` (§9); `tools/lint-swift-ui` fails on any use of the deleted toast and alert helpers and when a menu or tooltip count grows |
+| A library that shows a toast, an alert, a menu or a tooltip for a document | The document shows it with `ui.toast`, `await ui.confirm`/`ui.ask`, `ui.tooltip` or `ui.menu` (§9) |
 | A dimmed, disabled control while it waits | `.busy(cond)`: same look, no input, VoiceOver hears Loading (2.11) |
 
 ### 2.10 Loading in buttons
@@ -511,7 +511,7 @@ Not drawn, described instead:
 
 ## 9. Notices, alerts, menus and tooltips come from the document
 
-A library never decides what a notice says or draws UI over the window. It runs the side effect and returns a result; the document shows the toast, the check, the question, the menu or the tooltip with the `ui` library. `tools/lint-swift-ui` counts the Swift helpers that are left (`ContextMenu(`, `AppMenu.show`, `tooltip(for:)`) and fails when a file's count grows. The toast and alert helpers (`showModalText`, `showModalSuccess`, `showSuccess`, `alert(for:)`, `verifyAlert`, `verifyAlert_button`) are deleted; their ceiling is 0, no baseline can raise it, and the lint fails on any use of those names. Copy-ready blocks: [snippets 17 to 21](snippets.md#17-toast).
+A library never decides what a notice says or draws UI over the window. It runs the side effect and returns a result; the document shows the toast, the check, the question, the menu or the tooltip with the `ui` library. Copy-ready blocks: [snippets 17 to 21](snippets.md#17-toast).
 
 ### 9.1 Toast
 `ui.toast(text, title?, options?)` shows `alerts.toast`, a Loom glass pill drawn exactly like the deleted `showModalText`. The text reads `**bold**` and `[label](target)`; the reading time is 5 to 10 s by length. A new toast replaces the one on screen. `options`: `button` and `event` for a trailing action such as Undo (`on <event>()`); `tap` for a click on the toast body, and on its links when there is no `link` (`on <tap>()`, the shared media's "Downloaded. Show in Finder"); `link` for link clicks (`on <link>(url)`); `value`, passed to the `event` and `tap` handlers (`on <tap>(value)`); `seconds`. The library function that used to call `showModalText` disappears: the document calls `ui.toast(l10n(...))` after the `await` that did the work.
