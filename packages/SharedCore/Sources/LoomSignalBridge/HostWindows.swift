@@ -109,20 +109,6 @@ public protocol FloatingPicture: AnyObject {
     func play(_ motion: Value, key: String, in frame: CGRect, to end: (frame: CGRect, alpha: CGFloat, transform: GlassTransform), completion: @escaping () -> Void) -> Bool
 }
 
-public protocol PointerHandler: AnyObject {
-    func didRender(_ view: LoomView)
-    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool
-    func windowChanged(_ view: LoomView)
-    func detach(_ view: LoomView)
-}
-
-public extension PointerHandler {
-    func didRender(_ view: LoomView) {}
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { false }
-}
-
 public protocol LoomWindowFlight: AnyObject {
     static var document: Document? { get }
     static func fits(_ size: CGSize) -> Bool

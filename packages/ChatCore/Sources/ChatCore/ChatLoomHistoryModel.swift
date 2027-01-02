@@ -154,6 +154,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public static let defaultViewportFrame = NSRect(x: 0, y: 0, width: 100, height: 100)
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: (any LoomPageView)?
+    private var standbyViewport: LoomApplicationPage?
     private let initialViewportFrame: NSRect
     private var liveResizing = false
     private var liveResizeWidth: CGFloat = 0
