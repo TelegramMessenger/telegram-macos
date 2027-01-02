@@ -965,7 +965,7 @@ impl<'a> Painter<'a> {
         if kind_of(index) == Kind::Switch {
             let is_known =
                 |&child: &usize| !tree.elements()[child].is_conditional && kind_of(child) != Kind::ForeignObject;
-            return tree.children(index).find(is_known).filter(is_drawn).into_iter().collect();
+            return tree.children(index).find(|child| is_known(child) && is_drawn(child)).into_iter().collect();
         }
         tree.children(index).filter(is_drawn).collect()
     }
