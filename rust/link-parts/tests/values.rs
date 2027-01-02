@@ -261,6 +261,27 @@ fn only_the_stake_path_opens_staking() {
 }
 
 #[test]
+fn an_appearance_link_opens_the_place_it_names() {
+    use telegram_link_parts::Settings::*;
+    for (path, destination) in [
+        ("stickers-and-emoji/trending", Page("stickers.featured", None)),
+        ("stickers-and-emoji/archived", Page("stickers.archived", None)),
+        ("stickers-and-emoji/archived/edit", Page("stickers.archived", None)),
+        ("stickers-and-emoji/suggest-by-emoji", Page("stickers.installed", Some("suggest"))),
+        ("stickers-and-emoji/dynamic-order", Page("stickers.installed", Some("dynamicPackOrder"))),
+        ("stickers-and-emoji/emoji/quick-reaction", Page("stickers.installed", Some("quickReaction"))),
+        ("stickers-and-emoji/emoji/quick-reaction/choose", Page("stickers.installed", Some("quickReaction"))),
+        ("stickers-and-emoji/large-emoji", Page("settings.general", Some("bigEmoji"))),
+        ("your-color/name/use-gift", Page("settings.appearance", Some("name_color"))),
+        ("night-mode", Page("settings.appearance", Some("theme_night_mode"))),
+        ("auto-night-mode", Page("settings.autonight", None)),
+        ("app-icon", Page("settings.appearance", Some("dock_icon"))),
+    ] {
+        assert_eq!(tg(&format!("settings/appearance/{path}")), Some(Link::Settings(destination)), "{path}");
+    }
+}
+
+#[test]
 fn settings_paths_only_select_known_destinations() {
     use telegram_link_parts::Settings::*;
     for (path, destination) in [
