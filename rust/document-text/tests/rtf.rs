@@ -294,6 +294,21 @@ fn rtf_spacing_and_direction_controls_are_imported() {
 }
 
 #[test]
+fn word_checklists_preserve_the_state_of_each_wingdings_marker() {
+    let data = document(concat!(
+        r"\ansi\ansicpg1252{\fonttbl{\f0\fnil Arial;}{\f1\fnil\fcharset2 Wingdings;}}",
+        r"{\listtext\f1\'fe\tab}Paid\par{\listtext\f1\'a8\tab}Due\par",
+        r"{\pntext\f1\u-3842?\tab}Sent\par{\pntext\f1\u-3928?\tab}Open\par",
+        r"{\listtext\f1\'fd\tab}Marked\par{\listtext\f1\'fc\tab}Done\par",
+        r"{\listtext\f0\'fe\tab}Letter {\f1\'fe}"
+    ));
+    for sanitized in [false, true] {
+        let value = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(value.text, "☑\tPaid\n☐\tDue\n☑\tSent\n☐\tOpen\n☒\tMarked\n✓\tDone\nþ\tLetter þ");
+    }
+}
+
+#[test]
 fn rich_edit_bullets_stay_in_the_pasted_text() {
     let data = concat!(
         r"{\rtf1\ansi\ansicpg1251\deff0\deflang1049{\fonttbl{\f0\fnil\fcharset204 Microsoft Sans Serif;}{\f1\fnil\fcharset2 Symbol;}}",

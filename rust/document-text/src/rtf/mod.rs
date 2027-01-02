@@ -98,6 +98,7 @@ struct Font {
     bold: bool,
     italic: bool,
     symbol: bool,
+    wingdings: bool,
 }
 
 struct Piece {
@@ -435,11 +436,17 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc || self.state.unseen() {
                     return Ok(());
                 }
-                let u = if matches!(u, 0x00b7 | 0xf0b7)
-                    && self.state.dest == Destination::ListMarker
-                    && self.selected_font(self.state.style.font).is_some_and(|font| font.symbol)
+                let u = if self.state.dest == Destination::ListMarker
+                    && let Some(font) = self.selected_font(self.state.style.font).filter(|font| font.symbol)
                 {
-                    0x2022
+                    match u {
+                        0x00a8 | 0xf0a8 if font.wingdings => 0x2610,
+                        0x00fc | 0xf0fc if font.wingdings => 0x2713,
+                        0x00fd | 0xf0fd if font.wingdings => 0x2612,
+                        0x00fe | 0xf0fe if font.wingdings => 0x2611,
+                        0x00b7 | 0xf0b7 => 0x2022,
+                        _ => u,
+                    }
                 } else {
                     u
                 };
@@ -820,6 +827,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
+        font.wingdings = family == "wingdings";
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         let joined = family.replace(' ', "");
         font.fixed |= [
