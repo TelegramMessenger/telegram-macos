@@ -75,10 +75,64 @@ pub fn decoder_configuration(stream: &[u8]) -> Option<Vec<u8>> {
     result.push(1);
     result.extend_from_slice(&(picture.len() as u16).to_be_bytes());
     result.extend_from_slice(picture);
-    if matches!(sequence[1], 100 | 110 | 122 | 144) {
-        result.extend_from_slice(&[0xfd, 0xf8, 0xf8, 0]);
+    // ISO/IEC 14496-15, 5.3.3.1.2: the profiles whose SPS carries chroma_format_idc and the bit depths (H.264, 7.3.2.1.1).
+    if matches!(sequence[1], 100 | 110 | 122 | 144 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
+        let (chroma, luma, chroma_depth) = format_of(sequence).unwrap_or((1, 0, 0));
+        result.extend_from_slice(&[0xfc | chroma, 0xf8 | luma, 0xf8 | chroma_depth, 0]);
     }
     Some(result)
+}
+
+struct Bits {
+    bytes: Vec<u8>,
+    at: usize,
+}
+
+impl Bits {
+    fn bit(&mut self) -> Option<u8> {
+        let byte = *self.bytes.get(self.at / 8)?;
+        self.at += 1;
+        Some(byte >> (7 - (self.at - 1) % 8) & 1)
+    }
+
+    fn unsigned(&mut self) -> Option<u32> {
+        let mut zeros = 0;
+        while self.bit()? == 0 {
+            zeros += 1;
+            if zeros > 31 {
+                return None;
+            }
+        }
+        let mut rest = 0u64;
+        for _ in 0..zeros {
+            rest = rest << 1 | u64::from(self.bit()?);
+        }
+        u32::try_from((1u64 << zeros) - 1 + rest).ok()
+    }
+}
+
+/// chroma_format_idc and the two bit depths (minus 8) from a sequence parameter set of a high profile, or None when
+/// the set is too short or says something the standard does not allow.
+fn format_of(sequence: &[u8]) -> Option<(u8, u8, u8)> {
+    let mut bytes = Vec::with_capacity(sequence.len());
+    let mut zeros = 0;
+    for &byte in &sequence[4..] {
+        if zeros >= 2 && byte == 3 {
+            zeros = 0;
+            continue;
+        }
+        zeros = if byte == 0 { zeros + 1 } else { 0 };
+        bytes.push(byte);
+    }
+    let mut bits = Bits { bytes, at: 0 };
+    bits.unsigned()?;
+    let chroma = bits.unsigned()?;
+    if chroma == 3 {
+        bits.bit()?;
+    }
+    let luma = bits.unsigned()?;
+    let chroma_depth = bits.unsigned()?;
+    (chroma <= 3 && luma <= 6 && chroma_depth <= 6).then_some((chroma as u8, luma as u8, chroma_depth as u8))
 }
 
 pub fn sample(stream: &[u8]) -> Vec<u8> {
