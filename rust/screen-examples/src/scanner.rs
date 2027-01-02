@@ -87,12 +87,11 @@ pub fn prelude_components(prelude: &str) -> HashSet<&str> {
 }
 
 fn word_start(text: &[u8], end: usize) -> usize {
-    let count = text[..end]
-        .iter()
-        .rev()
-        .take_while(|byte| word(**byte))
-        .count();
-    end - count
+    let mut from = end;
+    while from > 0 && word(text[from - 1]) {
+        from -= 1;
+    }
+    from
 }
 
 fn spaces(text: &[u8], mut from: usize) -> usize {
@@ -123,21 +122,33 @@ enum StringEnd {
 }
 
 fn string_end_utf8(text: &str, start: usize) -> StringEnd {
-    let mut chars = text[start + 1..].char_indices();
-    while let Some((offset, ch)) = chars.next() {
-        match ch {
-            '"' => return StringEnd::Found(start + 1 + offset + 1),
-            '\\' => match chars.next() {
-                None => return StringEnd::TrailingSlash,
-                Some((_, '\n' | '\r' | '\u{0085}' | '\u{2028}' | '\u{2029}')) => {
-                    return StringEnd::BadEscape;
-                }
-                Some(_) => {}
-            },
-            _ => {}
+    let bytes = text.as_bytes();
+    let mut index = start + 1;
+    while let Some(place) = words::next_quote(bytes, index) {
+        if bytes[place] == b'"' {
+            return StringEnd::Found(place + 1);
+        }
+        let next_pos = place + 1;
+        if next_pos == bytes.len() {
+            return StringEnd::TrailingSlash;
+        }
+        let next = bytes[next_pos];
+        if next.is_ascii() {
+            if matches!(next, b'\n' | b'\r') {
+                return StringEnd::BadEscape;
+            }
+            index = next_pos + 1;
+        } else {
+            let Some(ch) = text[next_pos..].chars().next() else {
+                return StringEnd::TrailingSlash;
+            };
+            if matches!(ch, '\u{0085}' | '\u{2028}' | '\u{2029}') {
+                return StringEnd::BadEscape;
+            }
+            index = next_pos + ch.len_utf8();
         }
     }
-    StringEnd::Found(text.len())
+    StringEnd::Found(bytes.len())
 }
 
 fn literal(text: &str, from: usize, paren: usize) -> Option<Literal<'_>> {
