@@ -370,3 +370,239 @@ fn admission_rate_budget_and_diag_boundaries() {
     assert_eq!(bounded_text_window(10, 6, &[b'a'; 4]), None);
     assert_eq!(bounded_text_window(10, 7, &[b'a'; 3]), None);
 }
+
+#[test]
+fn input_trust_boundaries() {
+    use Verdict::*;
+    let mut t = InputTrust::default();
+    assert_eq!(t.admit(Some("event"), Some("pointerdown"), true, 10.0), Drop);
+    assert_eq!(t.admit(Some("event"), Some("pointerdown"), false, 10.0), Drop);
+    assert_eq!(t.admit(Some("gesture"), None, false, 10.0), Drop);
+    assert_eq!(t.admit(Some("event"), Some("contextmenu"), true, 10.0), Drop);
+    assert_eq!(t.admit(Some("event"), Some("keydown"), true, 10.0), Drop);
+    assert_eq!(t.admit(Some("event"), Some("load"), false, 10.0), Deliver);
+    assert_eq!(t.admit(Some("size"), None, false, 10.0), Deliver);
+    assert!(!t.allows_menu(10.0));
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.001, -1.0] {
+        t.receive(Kind::Down, bad);
+        t.keys(bad);
+        t.grant_menu(bad);
+        assert!(!t.allows_menu(bad));
+        assert!(!t.allows_menu(10.0));
+        assert_eq!(t.admit(Some("event"), Some("keydown"), true, bad), Drop);
+        assert_eq!(t.admit(Some("event"), Some("pointerdown"), true, bad), Drop);
+        assert_eq!(t.admit(Some("event"), Some("contextmenu"), true, bad), Drop);
+        assert_eq!(t.admit(Some("gesture"), None, false, bad), Drop);
+    }
+
+    t.receive(Kind::Down, 10.0);
+    assert!(t.allows_menu(10.0));
+    assert!(t.allows_menu(11.0));
+    assert!(!t.allows_menu(11.0001));
+    assert!(!t.allows_menu(9.9999));
+    assert!(!t.allows_menu(f64::NAN));
+
+    assert_eq!(t.admit(Some("gesture"), None, false, 9.9999), Drop);
+    assert_eq!(t.admit(Some("gesture"), None, false, 11.0001), Drop);
+    assert_eq!(t.admit(Some("gesture"), None, false, 11.0), Deliver);
+    assert_eq!(t.admit(Some("gesture"), None, false, 11.0), Drop);
+
+    for step in ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"] {
+        assert_eq!(t.admit(Some("event"), Some(step), true, 11.0), Deliver, "{step}");
+        if step == "pointerdown" {
+            assert_eq!(t.admit(Some("event"), Some(step), true, 11.0), Drop);
+        } else {
+            assert_eq!(t.admit(Some("event"), Some(step), true, 11.0), DeliverUntrusted, "{step} replay");
+        }
+    }
+
+    let mut no_click = InputTrust::default();
+    no_click.receive(Kind::Down, 10.0);
+    assert_eq!(no_click.admit(Some("event"), Some("pointerdown"), true, 10.0), Deliver);
+    assert_eq!(no_click.admit(Some("gesture"), None, false, 10.0), Drop);
+    assert_eq!(no_click.admit(Some("event"), Some("dblclick"), true, 10.0), DeliverUntrusted);
+    assert_eq!(no_click.admit(Some("event"), Some("click"), true, 10.0), Deliver);
+    assert_eq!(no_click.admit(Some("event"), Some("dblclick"), true, 10.0), Deliver);
+
+    let mut exp = InputTrust::default();
+    exp.receive(Kind::Down, 10.0);
+    assert_eq!(exp.admit(Some("event"), Some("pointerdown"), true, 11.0001), Drop);
+    assert_eq!(exp.admit(Some("event"), Some("keydown"), true, 11.0), Deliver);
+    assert_eq!(exp.admit(Some("event"), Some("keydown"), true, 11.0001), Drop);
+    assert_eq!(exp.admit(Some("event"), Some("keydown"), true, 9.9999), Drop);
+    assert_eq!(exp.admit(Some("event"), Some("keydown"), true, f64::NAN), Drop);
+
+    exp.receive(Kind::Down, 5.0);
+    assert!(!exp.allows_menu(5.5));
+    exp.keys(5.0);
+    assert!(!exp.allows_menu(5.5));
+
+    let mut menu = InputTrust::default();
+    menu.grant_menu(10.0);
+    assert_eq!(menu.admit(Some("event"), Some("contextmenu"), true, 9.9999), Drop);
+    assert_eq!(menu.admit(Some("event"), Some("contextmenu"), true, 11.0001), Drop);
+    assert_eq!(menu.admit(Some("event"), Some("contextmenu"), true, 11.0), Deliver);
+    assert_eq!(menu.admit(Some("event"), Some("contextmenu"), true, 11.0), Drop);
+    menu.grant_menu(10.0);
+    menu.revoke_menu();
+    assert_eq!(menu.admit(Some("event"), Some("contextmenu"), true, 10.0), Drop);
+
+    assert!(InputTrust::from_raw(f64::NAN, 0.0, 0.0, f64::NEG_INFINITY, 0, 0xFF, 0).is_none());
+    assert!(InputTrust::from_raw(-1.0, 0.0, 0.0, f64::NEG_INFINITY, 0, 0xFF, 0).is_none());
+    assert!(InputTrust::from_raw(0.0, 0.0, 0.0, 0.0, 0, 0xFF, 0).is_none());
+    assert!(InputTrust::from_raw(0.0, 0.0, 0.0, 0.0, 2, 0xFF, 0).is_none());
+    assert!(InputTrust::from_raw(0.0, 0.0, 0.0, 0.0, 1, 6, 0).is_none());
+    assert!(InputTrust::from_raw(0.0, 0.0, 0.0, 0.0, 1, 0xFF, 2).is_none());
+    let valid_raw = InputTrust::from_raw(10.0, 10.0, f64::NEG_INFINITY, 10.0, 1, 5, 1).unwrap();
+    assert_eq!(valid_raw.to_raw(), (10.0, 10.0, f64::NEG_INFINITY, 10.0, 1, 5, 1));
+}
+
+#[test]
+fn menu_surface_state_and_resize_boundaries() {
+    let rect = Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 };
+    let opt = Item { kind: ItemKind::Option, title: "A", enabled: true, selected: false };
+    assert!(Menu::presentation(&[], rect, 100.0, 100.0, true).is_none());
+    assert!(Menu::presentation(&[opt.clone()], rect, 100.0, 100.0, true).is_some());
+    assert!(Menu::presentation(&vec![opt.clone(); MAX_MENU_ITEMS], rect, 100.0, 100.0, true).is_some());
+    assert!(Menu::presentation(&vec![opt.clone(); MAX_MENU_ITEMS + 1], rect, 100.0, 100.0, true).is_none());
+    assert!(Menu::bounded(&[opt.clone()], rect, f64::INFINITY, 100.0, unicode_category).is_none());
+    assert!(Menu::bounded(&[opt.clone()], rect, 100.0, f64::NAN, unicode_category).is_none());
+    assert!(Menu::bounded(&[opt.clone()], rect, 0.0, 100.0, unicode_category).is_none());
+
+    let (menu_top, anchor_top) =
+        Menu::presentation(&[opt.clone()], Rect { x: -5.0, y: 3.25, width: 99.0, height: 5.5 }, 25.0, 20.0, true)
+            .unwrap();
+    assert_eq!(menu_top.rect, Rect { x: 0.0, y: 3.25, width: 25.0, height: 5.5 });
+    assert_eq!(anchor_top, Rect { x: 0.0, y: 3.25, width: 25.0, height: 5.5 });
+    let (menu_bot, anchor_bot) =
+        Menu::presentation(&[opt.clone()], Rect { x: -5.0, y: 3.25, width: 99.0, height: 5.5 }, 25.0, 20.0, false)
+            .unwrap();
+    assert_eq!(menu_bot, menu_top);
+    assert_eq!(anchor_bot, Rect { x: 0.0, y: 11.25, width: 25.0, height: 5.5 });
+
+    assert_eq!(clean_menu_title(&"a".repeat(256)).encode_utf16().count(), 256);
+    assert_eq!(clean_menu_title(&"a".repeat(257)).encode_utf16().count(), 256);
+    let exact_emoji = format!("{}😀", "a".repeat(254));
+    assert_eq!(clean_menu_title(&exact_emoji), exact_emoji);
+    assert_eq!(clean_menu_title(&exact_emoji).encode_utf16().count(), 256);
+    let split_emoji = format!("{}😀!", "a".repeat(255));
+    assert_eq!(clean_menu_title(&split_emoji), "a".repeat(255));
+    assert_eq!(clean_menu_title(&split_emoji).encode_utf16().count(), 255);
+    let dirty = "X\0\x07\x1F\x7F\u{0085}\u{009F}\u{00AD}\u{200B}\u{200D}\u{202E}\u{FEFF}\u{E0020}\u{2028}\u{2029}\u{E000}\u{F8FF}\u{F0000}\u{10FFFD}\u{0378}\u{10FFFE}\u{10FFFF}Y";
+    assert_eq!(clean_menu_title(dirty), "XY");
+    assert_eq!(unicode_category('\u{0007}'), Category::Control);
+    assert_eq!(unicode_category('\u{202E}'), Category::Format);
+    assert_eq!(unicode_category('\u{2028}'), Category::LineSeparator);
+    assert_eq!(unicode_category('\u{2029}'), Category::ParagraphSeparator);
+    assert_eq!(unicode_category('\u{E000}'), Category::PrivateUse);
+    assert_eq!(unicode_category('\u{0378}'), Category::Unassigned);
+    assert_eq!(unicode_category('😀'), Category::Other);
+
+    let choice_menu = Menu::presentation(
+        &[
+            Item { kind: ItemKind::Header, title: "H", enabled: true, selected: false },
+            Item { kind: ItemKind::Separator, title: "", enabled: true, selected: false },
+            Item { kind: ItemKind::Option, title: "Off", enabled: false, selected: false },
+            Item { kind: ItemKind::Option, title: "On", enabled: true, selected: false },
+        ],
+        rect,
+        100.0,
+        100.0,
+        true,
+    )
+    .unwrap()
+    .0;
+    for bad in [-1, 0, 1, 2, 4] {
+        assert!(!choice_menu.accepts(bad), "{bad}");
+    }
+    assert!(choice_menu.accepts(3));
+    assert!(!menu_accepts(0, &[]));
+    assert!(menu_accepts(0, &vec![1u8; MAX_MENU_ITEMS]));
+    assert!(!menu_accepts(0, &vec![1u8; MAX_MENU_ITEMS + 1]));
+    assert!(!menu_accepts(0, &[6]));
+
+    let tokens: Vec<String> = (1..=9).map(|i| i.to_string()).collect();
+    let nine: Vec<Surface<'_>> =
+        tokens.iter().map(|tok| Surface { token: tok, rect, active: true }).collect();
+    assert_eq!(surfaces(&nine, 100.0, 100.0).len(), MAX_SURFACES);
+    assert!(surfaces(&[Surface { token: "", rect, active: true }], 100.0, 100.0).is_empty());
+    assert_eq!(surfaces(&[Surface { token: "1", rect, active: true }], 100.0, 100.0).len(), 1);
+    assert_eq!(surfaces(&[Surface { token: "123456789012", rect, active: true }], 100.0, 100.0).len(), 1);
+    assert!(surfaces(&[Surface { token: "1234567890123", rect, active: true }], 100.0, 100.0).is_empty());
+    assert!(surfaces(&[Surface { token: "12a", rect, active: true }], 100.0, 100.0).is_empty());
+    assert!(surfaces(&[Surface { token: "١", rect, active: true }], 100.0, 100.0).is_empty());
+    assert_eq!(
+        surfaces(
+            &[
+                Surface { token: "01", rect, active: true },
+                Surface { token: "1", rect, active: true },
+                Surface { token: "01", rect, active: true },
+            ],
+            100.0,
+            100.0,
+        )
+        .len(),
+        2
+    );
+    assert_eq!(
+        surfaces(&[Surface { token: "1", rect: Rect { x: 0.0, y: 0.0, width: 101.0, height: 101.0 }, active: true }], 100.0, 100.0).len(),
+        1
+    );
+    assert!(surfaces(&[Surface { token: "1", rect: Rect { x: 0.0, y: 0.0, width: 102.0, height: 10.0 }, active: true }], 100.0, 100.0).is_empty());
+    assert!(surfaces(&[Surface { token: "1", rect: Rect { x: 0.0, y: 0.0, width: 10.0, height: 102.0 }, active: true }], 100.0, 100.0).is_empty());
+    assert_eq!(
+        surfaces(&[Surface { token: "1", rect: Rect { x: 99.0, y: 99.0, width: 10.0, height: 10.0 }, active: true }], 100.0, 100.0).len(),
+        1
+    );
+    assert!(surfaces(&[Surface { token: "1", rect: Rect { x: 99.01, y: 0.0, width: 10.0, height: 10.0 }, active: true }], 100.0, 100.0).is_empty());
+    assert!(surfaces(&[Surface { token: "1", rect, active: true }], f64::INFINITY, 100.0).is_empty());
+    assert!(surfaces(&[Surface { token: "1", rect, active: true }], 0.5, 100.0).is_empty());
+
+    let h257 = vec![rect; MAX_REGIONS + 1];
+    let v257 = vec![rect; MAX_REGIONS + 1];
+    let diff = Resize {
+        old: 16384.5,
+        new: 100.0,
+        top: 20000.0,
+        bottom: 16384.5,
+        from: Some(16384.5),
+        to: Some(-1.0),
+        keeps_bottom: false,
+    };
+    let state = State {
+        has_selection: true,
+        text: None,
+        resize: Some(diff),
+        horizontal: &h257,
+        vertical: &v257,
+    }
+    .bounded();
+    assert_eq!(state.horizontal.len(), MAX_REGIONS);
+    assert_eq!(state.vertical.len(), MAX_REGIONS);
+    assert_eq!(
+        state.resize,
+        Some(Resize {
+            old: MAX_RESIZE_DIMENSION,
+            new: 100.0,
+            top: MAX_RESIZE_DIMENSION,
+            bottom: MAX_RESIZE_DIMENSION,
+            from: Some(MAX_RESIZE_DIMENSION),
+            to: Some(0.0),
+            keeps_bottom: false,
+        })
+    );
+    let small_diff = Resize {
+        old: 120.0,
+        new: 80.0,
+        top: 121.0,
+        bottom: 121.0,
+        from: None,
+        to: Some(f64::NAN),
+        keeps_bottom: true,
+    }
+    .bounded();
+    assert_eq!(small_diff.top, 120.0);
+    assert_eq!(small_diff.bottom, 120.0);
+    assert_eq!(small_diff.to, Some(0.0));
+}

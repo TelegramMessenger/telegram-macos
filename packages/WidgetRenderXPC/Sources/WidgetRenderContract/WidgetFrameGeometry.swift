@@ -2,18 +2,25 @@ import Foundation
 import TelegramRust
 
 enum WidgetRuleOp: UInt8 {
-    case payloadHeader = 1, menuAsciiTitles
+    case payloadHeader = 1, menuCleanTitle
     case acceptableSurface, acceptableDimensions, pixelSize, frameGeometry, snapshotRows
     case clientFramesReset, clientFramesRegister, clientFramesAccept
     case encodeInput, decodeInput, encodeDecodePayload, encodeReplyPage, validateReplyPage
     case decodeServiceChannel, decodeClientChannel, decodeOpenReply, decodeMenuReply
     case inboundRateAllows, mainBudgetTake, mainBudgetGive, diagGateAdmit, diagGateFinish
     case inboundMessageAllows, inboundMessageCost, boundedTextLen
+    case menuBound, menuAccepts, inputTrustStep, inputTrustAllowsMenu, inputTrustAdmit, boundSurface, boundResizeDiff
 }
 
 extension TelegramRustReader {
     mutating func i32() -> Int? { u32().map { Int(Int32(bitPattern: $0)) } }
     mutating func i64() -> Int? { u64().map { Int(Int64(bitPattern: $0)) } }
+
+    mutating func paddedString(_ slot: Int) -> String? {
+        guard let data = slice(), data.count <= slot, bytes.count - offset >= slot - data.count else { return nil }
+        offset += slot - data.count
+        return String(decoding: data, as: UTF8.self)
+    }
 }
 
 enum WidgetRustRule {
@@ -57,13 +64,25 @@ enum WidgetRustRule {
         return true
     }
 
-    static func decide(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64]) -> Bool? {
-        guard let out = call(op, state + words(values), state.count + 1) else { return nil }
+    static func decide(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64], tail: [UInt8] = []) -> Bool? {
+        guard let out = call(op, state + words(values) + tail, state.count + 1) else { return nil }
         var r = TelegramRustReader(out)
         r.offset = state.count
         guard let flag = r.u8(), flag <= 1, r.offset == out.count else { return nil }
         state = Array(out.prefix(state.count))
         return flag != 0
+    }
+
+    static func f64s(_ op: WidgetRuleOp, _ payload: [UInt8], count: Int) -> [Double]? {
+        guard let out = call(op, payload, count * 8) else { return nil }
+        var r = TelegramRustReader(out)
+        var values: [Double] = []
+        values.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let value = r.f64() else { return nil }
+            values.append(value)
+        }
+        return r.offset == out.count ? values : nil
     }
 
     static func u(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }

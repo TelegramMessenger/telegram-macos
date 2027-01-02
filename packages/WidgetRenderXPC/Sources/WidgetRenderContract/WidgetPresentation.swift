@@ -54,8 +54,6 @@ public struct WidgetSnapshotLayout {
 @_spi(WidgetRenderXPC)
 public extension WidgetRemoteMenu {
     func presentation(within size: CGSize, flipped: Bool) -> (menu: WidgetRemoteMenu, anchor: CGRect)? {
-        guard size.width.isFinite, size.height.isFinite, let menu = bounded(within: size) else { return nil }
-        let y = flipped ? menu.top : Double(size.height) - menu.top - menu.height
-        return (menu, NSMakeRect(menu.x, y, menu.width, menu.height))
+        boundPresentation(within: size, flipped: flipped)
     }
 }
