@@ -128,3 +128,12 @@ fn appearance_uses_the_selected_state_and_ignores_hidden_notes() {
     let mut doc = Document::open(&data, &()).unwrap();
     assert_eq!(doc.pixels(0, 4, 2).unwrap(), [BLUE, BLUE, RED, RED].concat().repeat(2));
 }
+
+#[test]
+fn a_dotted_line_keeps_its_first_dot() {
+    let data = page("0 0 0 RG 0.6 w 1 J [0 1.2] 0 d 0.5 1 m 3.5 1 l S", "", "", "");
+    let mut doc = Document::open(&data, &()).unwrap();
+    let pixels = doc.pixels(0, 40, 20).unwrap();
+    let inked: Vec<bool> = [5, 11, 17, 23, 29].map(|x| pixels[(10 * 40 + x) * 4] < 128).into();
+    assert_eq!(inked, [true, false, true, false, true]);
+}

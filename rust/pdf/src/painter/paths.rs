@@ -210,7 +210,7 @@ fn dash(path: Line<'_>, dash: &[f64], phase: f64, budget: &mut Budget<'_>) -> Op
         left += total;
     }
     let mut index = 0;
-    while index < dash.len() * 2 && left >= dash[index % dash.len()] {
+    while left > 0. && index < dash.len() * 2 && left >= dash[index % dash.len()] {
         left -= dash[index % dash.len()];
         index += 1;
     }
