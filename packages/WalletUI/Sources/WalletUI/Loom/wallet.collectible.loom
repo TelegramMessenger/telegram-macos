@@ -52,6 +52,7 @@ state requestedPage = nil
 state failedPage = nil
 state profilePending = nil
 state profileChanges = []
+state menuShown = nil
 
 func isProfileUsername() = data.kind == "profileUsername"
 func isUsername() = data.kind == "username" || isProfileUsername()
@@ -392,7 +393,7 @@ on menuPicked(id) {
             ui.share(giftLink())
         }
     } else if id == "toggleProfile" {
-        emit("toggleProfile")
+        if menuShown == shownOnProfile() { emit("toggleProfile") }
     } else if id == "transfer" {
         emit("runTransfer")
     } else if id == "explorer" {
@@ -738,7 +739,7 @@ component CollectibleContent() {
                         tapOnPress: true
                     ).onTap {
                         let items = menuItems()
-                        if count(items) > 0 { ui.menu("menuPicked", items) }
+                        if count(items) > 0 { menuShown = shownOnProfile(); ui.menu("menuPicked", items) }
                     }
                 }
                 if modalCloseTrailing == 1 { CloseChrome(tint: tint) }
