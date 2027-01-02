@@ -20,15 +20,35 @@ pub(crate) fn gamma(c: f64) -> f64 {
     if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 }
 }
 
-struct GammaBytes {
+const EPS: f64 = 1e-12;
+const BUCKET_SHIFT: u32 = 45;
+const BUCKET_BASE: usize = (0.0031308_f64.to_bits() >> BUCKET_SHIFT) as usize;
+const BUCKET_END: usize = (1.0_f64.to_bits() >> BUCKET_SHIFT) as usize;
+const BUCKET_LEN: usize = BUCKET_END - BUCKET_BASE + 1;
+
+pub(crate) struct GammaBytes {
     thresholds: [f64; 256],
-    buckets: [u8; 256],
+    safe_lo: [f64; 255],
+    safe_hi: [f64; 255],
+    buckets: [u8; BUCKET_LEN],
 }
 
 static GAMMA_BYTES: LazyLock<GammaBytes> = LazyLock::new(|| {
     let mut thresholds = [f64::INFINITY; 256];
+    let mut bounds = [f64::INFINITY; 256];
+    bounds[0] = f64::NEG_INFINITY;
     for slot in &mut thresholds[..=10] {
         *slot = 0.0;
+    }
+    for k in 1..=10usize {
+        let mut t = k as f64 / (12.92 * 255.);
+        while t > 0.0 && (12.92 * t * 255.) as u8 >= k as u8 {
+            t = t.next_down();
+        }
+        while t < 0.0031308 && ((12.92 * t * 255.) as u8) < k as u8 {
+            t = t.next_up();
+        }
+        bounds[k] = t;
     }
     for k in 11..=254usize {
         let mut t = ((k as f64 / 255. + 0.055) / 1.055).powf(2.4);
@@ -42,17 +62,28 @@ static GAMMA_BYTES: LazyLock<GammaBytes> = LazyLock::new(|| {
             t = t.next_up();
         }
         thresholds[k] = t;
+        bounds[k] = t;
     }
-    let mut buckets = [10u8; 256];
-    for (i, slot) in buckets.iter_mut().enumerate() {
-        let s = (i as f64 + 0.5) / 256.;
-        let x = s * s;
+    let mut safe_lo = [0.0; 255];
+    let mut safe_hi = [0.0; 255];
+    for k in 0..255 {
+        safe_lo[k] = if k == 0 { f64::NEG_INFINITY } else { bounds[k] + EPS };
+        safe_hi[k] = if k == 254 { f64::INFINITY } else { bounds[k + 1] - EPS };
+    }
+    let mut buckets = [10u8; BUCKET_LEN];
+    for (idx, slot) in buckets.iter_mut().enumerate() {
+        let x = f64::from_bits(((BUCKET_BASE + idx) as u64) << BUCKET_SHIFT);
         if x > 0.0031308 {
-            *slot = (gamma(x) * 255.) as u8;
+            *slot = if x >= 1.0 { 254 } else { (gamma(x) * 255.) as u8 };
         }
     }
-    GammaBytes { thresholds, buckets }
+    GammaBytes { thresholds, safe_lo, safe_hi, buckets }
 });
+
+#[inline]
+pub(crate) fn gamma_bytes() -> &'static GammaBytes {
+    &GAMMA_BYTES
+}
 
 #[inline]
 pub(crate) fn gamma_byte(c: f64) -> u8 {
@@ -66,7 +97,8 @@ pub(crate) fn gamma_byte(c: f64) -> u8 {
         return (12.92 * c * 255.) as u8;
     }
     let table = &*GAMMA_BYTES;
-    let mut k = usize::from(table.buckets[((c.sqrt() * 256.) as usize).min(255)]);
+    let idx = (c.to_bits() >> BUCKET_SHIFT) as usize - BUCKET_BASE;
+    let mut k = usize::from(table.buckets[idx]);
     if c < table.thresholds[k] {
         while c < table.thresholds[k] {
             k -= 1;
@@ -77,6 +109,53 @@ pub(crate) fn gamma_byte(c: f64) -> u8 {
         }
     }
     k as u8
+}
+
+#[inline(always)]
+fn gamma_byte_guarded(c: f64, table: &GammaBytes) -> Option<u8> {
+    let k = if c > 0.0031308 {
+        if c >= 1.0 {
+            return Some(254);
+        }
+        let idx = (c.to_bits() >> BUCKET_SHIFT) as usize - BUCKET_BASE;
+        usize::from(table.buckets[idx])
+    } else if c > 0.0 {
+        ((12.92 * c * 255.) as usize).min(10)
+    } else if c < -EPS {
+        return Some(0);
+    } else {
+        return None;
+    };
+    if c > table.safe_lo[k] && c < table.safe_hi[k] {
+        Some(k as u8)
+    } else if k < 254 && c > table.safe_lo[k + 1] && c < table.safe_hi[k + 1] {
+        Some((k + 1) as u8)
+    } else {
+        None
+    }
+}
+
+#[inline]
+pub(crate) fn bgra_from_oklab(lab: [f64; 3], table: &GammaBytes) -> [u8; 4] {
+    let [light, a, b] = lab;
+    let lv = light + 0.3963377774 * a + 0.2158037573 * b;
+    let mv = light - 0.1055613458 * a - 0.0638541728 * b;
+    let sv = light - 0.0894841775 * a - 1.2914855480 * b;
+    if lv.abs() <= 2.0 && mv.abs() <= 2.0 && sv.abs() <= 2.0 {
+        let l = lv * lv * lv;
+        let m = mv * mv * mv;
+        let s = sv * sv * sv;
+        let r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+        let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+        let bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+        if let (Some(rb), Some(gb), Some(bb)) =
+            (gamma_byte_guarded(r, table), gamma_byte_guarded(g, table), gamma_byte_guarded(bl, table))
+        {
+            return [bb, gb, rb, 255];
+        }
+    }
+    let [r, g, b] = linear_rgb(lab).map(gamma_byte);
+    [b, g, r, 255]
 }
 
 fn luminance([r, g, b]: Rgb) -> f64 {

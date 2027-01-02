@@ -1,4 +1,4 @@
-use crate::colors::{gamma_byte, linear_rgb};
+use crate::colors::{bgra_from_oklab, gamma_bytes};
 use std::sync::Mutex;
 use std::thread;
 
@@ -54,11 +54,6 @@ fn inverse(points: &[[f64; 2]; 9], x: f64, y: f64) -> [f64; 2] {
     [s, t]
 }
 
-fn bgra(lab: [f64; 3]) -> [u8; 4] {
-    let [r, g, b] = linear_rgb(lab).map(gamma_byte);
-    [b, g, r, 255]
-}
-
 const WIDTH: usize = 79;
 const STRIDE: usize = WIDTH * 4;
 
@@ -83,6 +78,7 @@ pub fn mesh_background(colors: &[[f64; 3]; 9], points: &[[f64; 2]; 9], height: u
     {
         return None;
     }
+    let table = gamma_bytes();
     let rows = (17 * height).div_ceil(WIDTH).clamp(17, 48);
     let mut grid = vec![[0.; 2]; rows * 17];
     let mut used = [false; 48];
@@ -105,18 +101,17 @@ pub fn mesh_background(colors: &[[f64; 3]; 9], points: &[[f64; 2]; 9], height: u
     let render = |first: usize, part: &mut [u8]| {
         for (dy, line) in part.as_chunks_mut::<STRIDE>().0.iter_mut().enumerate() {
             let (j, fy) = axis(first + dy, height, rows);
+            let row0 = &grid[j * 17..][..17];
+            let row1 = &grid[(j + 1) * 17..][..17];
             let pixels = line.as_chunks_mut::<4>().0;
             for x in left..WIDTH - left {
                 let (i, fx) = columns[x];
                 let sample = |k: usize| {
-                    let row = |y: usize| {
-                        let a = grid[y * 17 + i][k];
-                        a + (grid[y * 17 + i + 1][k] - a) * fx
-                    };
-                    let top = row(j);
-                    top + (row(j + 1) - top) * fy
+                    let top = row0[i][k] + (row0[i + 1][k] - row0[i][k]) * fx;
+                    let bot = row1[i][k] + (row1[i + 1][k] - row1[i][k]) * fx;
+                    top + (bot - top) * fy
                 };
-                pixels[x] = bgra(surface(colors, weights(sample(0)), weights(sample(1))));
+                pixels[x] = bgra_from_oklab(surface(colors, weights(sample(0)), weights(sample(1))), table);
             }
             let (a, b) = (pixels[left], pixels[WIDTH - left - 1]);
             pixels[..left].fill(a);
