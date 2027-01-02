@@ -641,38 +641,7 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
 }
 
 public func extractingAIFormulas(_ blocks: [Block]) -> [Block] {
-    blocks.map { block in
-        switch block {
-        case .paragraph(var p): p.runs = extractingFormulaRuns(p.runs); return .paragraph(p)
-        case .pullQuote(var pq): pq.runs = extractingFormulaRuns(pq.runs); return .pullQuote(pq)
-        case .details(var d): d.title = extractingFormulaRuns(d.title); d.children = extractingAIFormulas(d.children); return .details(d)
-        case .blockQuote(var bq): bq.children = extractingAIFormulas(bq.children); return .blockQuote(bq)
-        case .table(var t):
-            t.rows = t.rows.map { var r = $0; r.cells = r.cells.map { var c = $0; c.blocks = extractingAIFormulas(c.blocks); return c }; return r }
-            return .table(t)
-        case .media, .code, .buttonRow: return block
-        }
-    }
-}
-
-private func extractingFormulaRuns(_ runs: [TextRun]) -> [TextRun] {
-    runs.flatMap { run -> [TextRun] in
-        let text = Array(run.text.utf8)
-        guard run.attributes.formula == nil, run.attributes.emoji == nil, !run.attributes.inlineCode,
-              let found = telegram_draft_blocks(1, text, text.count).bytes, !found.isEmpty, found.count.isMultiple(of: 32) else { return [run] }
-        var out: [TextRun] = [], done = 0
-        func plain(to end: Int) {
-            if end > done { out.append(TextRun(text: String(decoding: text[done ..< end], as: UTF8.self), attributes: run.attributes)) }
-        }
-        for start in stride(from: 0, to: found.count, by: 32) {
-            let at = (0 ..< 4).map { field in (0 ..< 8).reduce(0) { $0 | Int(found[start + field * 8 + $1]) << ($1 * 8) } }
-            plain(to: at[0])
-            var attributes = run.attributes
-            attributes.formula = String(decoding: text[at[2] ..< at[3]], as: UTF8.self)
-            out.append(TextRun(text: "\u{FFFC}", attributes: attributes))
-            done = at[1]
-        }
-        plain(to: text.count)
-        return out
-    }
+    guard let input = try? JSONEncoder().encode(blocks), let output = telegram_draft_blocks(1, [UInt8](input), input.count).bytes,
+          let result = try? JSONDecoder().decode([Block].self, from: Data(output)) else { return blocks }
+    return result
 }

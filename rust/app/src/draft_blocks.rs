@@ -18,14 +18,82 @@ pub fn convert(task: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn formulas(input: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    for found in article_formulas(&[std::str::from_utf8(input).ok()?]) {
-        for value in [found.range.start, found.range.end, found.latex.start, found.latex.end] {
-            out.extend_from_slice(&(value as u64).to_le_bytes());
+fn field<'a>(value: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+    let Json::Object(pairs) = value else { return None };
+    pairs.iter_mut().find(|pair| pair.0 == key).map(|pair| &mut pair.1)
+}
+
+fn list(value: Option<&mut Json>) -> Option<&mut Vec<Json>> {
+    let Json::Array(items) = value? else { return None };
+    Some(items)
+}
+
+fn extract_blocks(blocks: &mut Vec<Json>) -> Option<()> {
+    for block in blocks {
+        let kind = block.get("type")?.string()?.to_owned();
+        let value = field(block, "value")?;
+        match kind.as_str() {
+            "paragraph" | "pullQuote" => extract_runs(list(field(value, "runs"))?)?,
+            "details" => {
+                extract_runs(list(field(value, "title"))?)?;
+                extract_blocks(list(field(value, "children"))?)?;
+            }
+            "blockQuote" => extract_blocks(list(field(value, "children"))?)?,
+            "table" => {
+                for row in list(field(value, "rows"))? {
+                    for cell in list(field(row, "cells"))? {
+                        extract_blocks(list(field(cell, "blocks"))?)?;
+                    }
+                }
+            }
+            "media" | "code" | "buttonRow" => {}
+            _ => return None,
         }
     }
-    Some(out)
+    Some(())
+}
+
+fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
+    for run in std::mem::take(runs) {
+        let text = run.get("text")?.string()?;
+        let attributes = run.get("attributes")?;
+        let kept = attributes.get("formula").is_some()
+            || attributes.get("emoji").is_some()
+            || attributes.get("inlineCode").and_then(Json::boolean) == Some(true);
+        let found = if kept { Vec::new() } else { article_formulas(&[text]) };
+        if found.is_empty() {
+            runs.push(run);
+            continue;
+        }
+        let attributes = attributes.written();
+        let part = |text: &str, formula: Option<&str>| {
+            let mut copy = parse(attributes.as_bytes())?;
+            let Json::Object(pairs) = &mut copy else { return None };
+            if let Some(formula) = formula {
+                pairs.push(("formula".to_owned(), Json::String(formula.to_owned())));
+            }
+            Some(Json::Object(vec![("text".to_owned(), Json::String(text.to_owned())), ("attributes".to_owned(), copy)]))
+        };
+        let mut done = 0;
+        for found in found {
+            if found.range.start > done {
+                runs.push(part(&text[done..found.range.start], None)?);
+            }
+            runs.push(part("\u{fffc}", Some(&text[found.latex]))?);
+            done = found.range.end;
+        }
+        if text.len() > done {
+            runs.push(part(&text[done..], None)?);
+        }
+    }
+    Some(())
+}
+
+fn formulas(input: &[u8]) -> Option<Vec<u8>> {
+    let mut blocks = parse(input)?;
+    let Json::Array(list) = &mut blocks else { return None };
+    extract_blocks(list)?;
+    Some(blocks.written().into_bytes())
 }
 
 fn whole(value: Option<&Json>) -> Option<i64> {
@@ -238,11 +306,62 @@ mod tests {
         assert!(answer(2, input.as_bytes()).is_none());
     }
 
+    fn paragraph(text: &str, attributes: &str) -> String {
+        format!(r#"{{"type":"paragraph","value":{{"runs":[{{"attributes":{{{attributes}}},"text":{}}}]}}}}"#, quoted(text))
+    }
+
+    fn runs(block: &str) -> Vec<(String, Option<String>, bool)> {
+        let out = parse(&answer(1, format!("[{block}]").as_bytes()).unwrap()).unwrap();
+        let Json::Array(blocks) = out else { panic!() };
+        let Some(Json::Array(runs)) = blocks[0].get("value").unwrap().get("runs") else { panic!() };
+        runs.iter()
+            .map(|run| {
+                let attributes = run.get("attributes").unwrap();
+                let formula = attributes.get("formula").and_then(Json::string).map(str::to_owned);
+                (run.get("text").unwrap().string().unwrap().to_owned(), formula, attributes.get("bold").is_some())
+            })
+            .collect()
+    }
+
     #[test]
-    fn formulas_answer_byte_ranges_and_refuse_broken_text() {
-        let words = |values: &[u64]| values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
-        assert_eq!(answer(1, "é $x^2$ and $$ y $$".as_bytes()).unwrap(), words(&[3, 8, 4, 7, 13, 20, 16, 17]));
-        assert!(answer(1, b"$5 and $10").unwrap().is_empty());
-        assert!(answer(1, &[b'$', 0xff]).is_none());
+    fn price_ranges_stay_text_while_formulas_are_extracted() {
+        let cases: [(&str, &[&str]); 9] = [
+            ("$5-$10", &[]),
+            ("$5/$8", &[]),
+            ("$5-$10 or $x$", &["x"]),
+            ("$x$", &["x"]),
+            ("$E=mc^2$", &["E=mc^2"]),
+            ("$x$ be", &["x"]),
+            ("$x$-axis", &["x"]),
+            ("$x$\u{4e00}", &["x"]),
+            ("3$\\times$3", &["\\times"]),
+        ];
+        for (text, formulas) in cases {
+            let result = runs(&paragraph(text, ""));
+            assert_eq!(result.iter().filter_map(|run| run.1.as_deref()).collect::<Vec<_>>(), formulas, "{text}");
+            if formulas.is_empty() {
+                assert_eq!(result.iter().map(|run| run.0.as_str()).collect::<String>(), text);
+            }
+        }
+    }
+
+    #[test]
+    fn formulas_split_runs_in_every_container_and_keep_the_rest() {
+        let bold = runs(&paragraph("\u{e9} $x^2$ and $$ y $$", r#""bold":true"#));
+        let expected = [("\u{e9} ", None), ("\u{fffc}", Some("x^2")), (" and ", None), ("\u{fffc}", Some("y"))];
+        assert_eq!(bold, expected.map(|(text, formula)| (text.to_owned(), formula.map(str::to_owned), true)));
+        for attributes in [r#""inlineCode":true"#, r#""formula":"z""#, r#""emoji":{"id":"1"}"#] {
+            assert_eq!(runs(&paragraph("$x$", attributes))[0].0, "$x$", "{attributes}");
+        }
+        let inner = paragraph("$x$", "");
+        let run = r#"{"attributes":{},"text":"$x$"}"#;
+        let input = format!(
+            r#"[{{"type":"blockQuote","value":{{"children":[{inner}]}}}},{{"type":"details","value":{{"title":[{run}],"children":[{inner}]}}}},{{"type":"table","value":{{"rows":[{{"cells":[{{"blocks":[{inner}]}}]}}]}}}},{{"type":"pullQuote","value":{{"runs":[{run}],"author":[{run}]}}}},{{"type":"code","value":{{"runs":[{run}]}}}}]"#
+        );
+        let text = String::from_utf8(answer(1, input.as_bytes()).unwrap()).unwrap();
+        assert_eq!(text.matches(r#""formula":"x""#).count(), 5, "{text}");
+        assert_eq!(text.matches(r#""text":"$x$""#).count(), 2, "{text}");
+        assert!(answer(1, &input.as_bytes()[..input.len() - 1]).is_none());
+        assert!(answer(1, br#"[{"type":"other","value":{}}]"#).is_none());
     }
 }
