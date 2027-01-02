@@ -66,12 +66,29 @@ fn layers(v: &[i64], output: &mut [u8]) -> bool {
     for (fact, &word) in facts.iter_mut().zip(&v[3..]) {
         *fact = f64::from_bits(word as u64);
     }
-    let [image_width, image_height, width, height, drawn_width, drawn_height, scale, resize, thumbnail, picture, covers, complete, empty_color] = facts;
-    let [thumbnail, picture, covers, complete, empty_color] = [thumbnail, picture, covers, complete, empty_color].map(|flag| flag != 0.0);
+    let [
+        image_width,
+        image_height,
+        width,
+        height,
+        drawn_width,
+        drawn_height,
+        scale,
+        resize,
+        thumbnail,
+        picture,
+        covers,
+        complete,
+        empty_color,
+    ] = facts;
+    let [thumbnail, picture, covers, complete, empty_color] =
+        [thumbnail, picture, covers, complete, empty_color].map(|flag| flag != 0.0);
     let x = (((width - drawn_width) / 2.0) * scale).floor() / scale;
     let y = (((height - drawn_height) / 2.0) * scale).floor() / scale;
     let canvas = |what: f64, blend: f64| Some([what, 0.0, 0.0, width, height, blend, AUTOMATIC]);
-    let placed = |what: f64, blend: f64, quality: f64| Some([what, x, y, drawn_width, drawn_height, blend, quality]);
+    let placed = |what: f64, blend: f64, quality: f64| {
+        Some([what, x, y, drawn_width, drawn_height, blend, quality])
+    };
     let differs = width != image_width || height != image_height;
     let underfills = image_width < width || image_height < height;
     let fills_backdrop = differs && (1.0..=3.0).contains(&resize);
@@ -85,9 +102,19 @@ fn layers(v: &[i64], output: &mut [u8]) -> bool {
         0 => [None, None],
         1 => [canvas(FILL, COPY).filter(|_| underfills), None],
         2 => [canvas(FILL, COPY).filter(|_| differs), None],
-        3 => [canvas(FILL, COPY).filter(|_| differs || !thumbnail && !picture), None],
+        3 => [
+            canvas(FILL, COPY).filter(|_| differs || !thumbnail && !picture),
+            None,
+        ],
         4 => [backdrop(MEDIUM), None],
-        5 if if differs { resize == 0.0 } else { !thumbnail && !picture } => [canvas(FALLBACK_FILL, COPY), None],
+        5 if if differs {
+            resize == 0.0
+        } else {
+            !thumbnail && !picture
+        } =>
+        {
+            [canvas(FALLBACK_FILL, COPY), None]
+        }
         5 => [backdrop(LOW), None],
         6 => [
             canvas(TRANSPARENT_FILL, OVER).filter(|_| underfills),
@@ -111,9 +138,18 @@ fn layers(v: &[i64], output: &mut [u8]) -> bool {
         _ => return false,
     };
     let blurred = placed(THUMBNAIL, base, LOW).filter(|_| thumbnail);
-    let sharp = placed(PICTURE, if thumbnail || covers { OVER } else { base }, quality).filter(|_| picture);
+    let sharp = placed(
+        PICTURE,
+        if thumbnail || covers { OVER } else { base },
+        quality,
+    )
+    .filter(|_| picture);
     output.fill(0);
-    let values = below.into_iter().chain([blurred, sharp]).flatten().flatten();
+    let values = below
+        .into_iter()
+        .chain([blurred, sharp])
+        .flatten()
+        .flatten();
     for (bytes, value) in output.as_chunks_mut::<8>().0.iter_mut().zip(values) {
         *bytes = value.to_ne_bytes();
     }
@@ -121,28 +157,36 @@ fn layers(v: &[i64], output: &mut [u8]) -> bool {
 }
 
 pub fn open(exact_odd: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if exact_odd > 1 {
-            return None;
-        }
-        let v = i64s(input)?;
-        if v.len() != 5 {
-            return None;
-        }
-        let width = usize::try_from(v[0]).ok()?;
-        let height = usize::try_from(v[1]).ok()?;
-        let row_bytes = usize::try_from(v[2]).ok()?;
-        let built = if exact_odd != 0 {
-            let box_size = u32::try_from(v[3]).ok()?;
-            if box_size == 0 || box_size % 2 == 0 {
+    keep(
+        |_| 0,
+        || {
+            if exact_odd > 1 {
                 return None;
             }
-            Plan::new(f64::from(box_size), v[4])?
-        } else {
-            Plan::new(f64::from_bits(v[3] as u64), v[4])?
-        };
-        Some(Job { plan: built, width, height, row_bytes })
-    })
+            let v = i64s(input)?;
+            if v.len() != 5 {
+                return None;
+            }
+            let width = usize::try_from(v[0]).ok()?;
+            let height = usize::try_from(v[1]).ok()?;
+            let row_bytes = usize::try_from(v[2]).ok()?;
+            let built = if exact_odd != 0 {
+                let box_size = u32::try_from(v[3]).ok()?;
+                if box_size == 0 || box_size % 2 == 0 {
+                    return None;
+                }
+                Plan::new(f64::from(box_size), v[4])?
+            } else {
+                Plan::new(f64::from_bits(v[3] as u64), v[4])?
+            };
+            Some(Job {
+                plan: built,
+                width,
+                height,
+                row_bytes,
+            })
+        },
+    )
 }
 
 pub fn apply(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -173,10 +217,22 @@ mod tests {
     #[test]
     fn invalid_plans_and_buffers_are_refused() {
         let mut out = [0u8; 8];
-        assert!(!plan(0, &i64_bytes(&[BOX_SIZE, f64::NAN.to_bits() as i64, 1]), &mut out));
+        assert!(!plan(
+            0,
+            &i64_bytes(&[BOX_SIZE, f64::NAN.to_bits() as i64, 1]),
+            &mut out
+        ));
         assert!(!plan(0, &i64_bytes(&[BOX_SIZE, 0, -1]), &mut out));
-        assert!(!plan(0, &i64_bytes(&[BOX_SIZE, 15.0f64.to_bits() as i64, 1]), &mut [0; 7]));
-        assert!(plan(0, &i64_bytes(&[BOX_SIZE, 7.9f64.to_bits() as i64, 1]), &mut out));
+        assert!(!plan(
+            0,
+            &i64_bytes(&[BOX_SIZE, 15.0f64.to_bits() as i64, 1]),
+            &mut [0; 7]
+        ));
+        assert!(plan(
+            0,
+            &i64_bytes(&[BOX_SIZE, 7.9f64.to_bits() as i64, 1]),
+            &mut out
+        ));
         assert_eq!(u64::from_ne_bytes(out), 7);
         assert!(id(open(2, &i64_bytes(&[1, 1, 4, 3, 1]))).is_none());
         for size in [-1, 0, 2, i64::MAX] {
@@ -196,16 +252,36 @@ mod tests {
     fn drawn(rule: [i64; 3], facts: [f64; 13]) -> Vec<[f64; 7]> {
         let mut out = [7u8; 224];
         assert!(plan(0, &i64_bytes(&words(rule, facts)), &mut out));
-        let values: Vec<f64> = out.as_chunks::<8>().0.iter().map(|&c| f64::from_ne_bytes(c)).collect();
-        values.as_chunks::<7>().0.iter().copied().filter(|layer| layer[0] != 0.0).collect()
+        let values: Vec<f64> = out
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|&c| f64::from_ne_bytes(c))
+            .collect();
+        values
+            .as_chunks::<7>()
+            .0
+            .iter()
+            .copied()
+            .filter(|layer| layer[0] != 0.0)
+            .collect()
     }
 
-    fn facts(image: [f64; 2], bound: [f64; 2], size: [f64; 2], scale: f64, resize: f64, flags: [f64; 5]) -> [f64; 13] {
+    fn facts(
+        image: [f64; 2],
+        bound: [f64; 2],
+        size: [f64; 2],
+        scale: f64,
+        resize: f64,
+        flags: [f64; 5],
+    ) -> [f64; 13] {
         let [iw, ih] = image;
         let [w, h] = bound;
         let [sw, sh] = size;
         let [thumbnail, picture, covers, complete, empty] = flags;
-        [iw, ih, w, h, sw, sh, scale, resize, thumbnail, picture, covers, complete, empty]
+        [
+            iw, ih, w, h, sw, sh, scale, resize, thumbnail, picture, covers, complete, empty,
+        ]
     }
 
     const REPLY: [i64; 3] = [1, 0, 0];
@@ -216,29 +292,67 @@ mod tests {
 
     #[test]
     fn a_thumbnail_is_filled_blurred_and_covered_by_the_picture() {
-        let both = facts([30.0, 20.0], [35.0, 35.0], [30.0, 20.0], 2.0, 0.0, [1.0, 1.0, 0.0, 1.0, 0.0]);
-        assert_eq!(drawn(REPLY, both), [
-            [FILL, 0.0, 0.0, 35.0, 35.0, COPY, AUTOMATIC],
-            [THUMBNAIL, 2.5, 7.5, 30.0, 20.0, COPY, LOW],
-            [PICTURE, 2.5, 7.5, 30.0, 20.0, OVER, MEDIUM],
-        ]);
+        let both = facts(
+            [30.0, 20.0],
+            [35.0, 35.0],
+            [30.0, 20.0],
+            2.0,
+            0.0,
+            [1.0, 1.0, 0.0, 1.0, 0.0],
+        );
+        assert_eq!(
+            drawn(REPLY, both),
+            [
+                [FILL, 0.0, 0.0, 35.0, 35.0, COPY, AUTOMATIC],
+                [THUMBNAIL, 2.5, 7.5, 30.0, 20.0, COPY, LOW],
+                [PICTURE, 2.5, 7.5, 30.0, 20.0, OVER, MEDIUM],
+            ]
+        );
     }
 
     #[test]
     fn a_picture_alone_replaces_the_canvas_unless_it_covers_a_thumbnail() {
-        let alone = facts([35.0, 35.0], [35.0, 35.0], [35.0, 36.5], 1.5, 0.0, [0.0, 1.0, 0.0, 1.0, 0.0]);
-        assert_eq!(drawn(REPLY, alone), [[PICTURE, 0.0, -2.0 / 1.5, 35.0, 36.5, COPY, MEDIUM]]);
-        let covering = facts([35.0, 35.0], [35.0, 35.0], [35.0, 35.0], 1.0, 0.0, [0.0, 1.0, 1.0, 1.0, 0.0]);
+        let alone = facts(
+            [35.0, 35.0],
+            [35.0, 35.0],
+            [35.0, 36.5],
+            1.5,
+            0.0,
+            [0.0, 1.0, 0.0, 1.0, 0.0],
+        );
+        assert_eq!(
+            drawn(REPLY, alone),
+            [[PICTURE, 0.0, -2.0 / 1.5, 35.0, 36.5, COPY, MEDIUM]]
+        );
+        let covering = facts(
+            [35.0, 35.0],
+            [35.0, 35.0],
+            [35.0, 35.0],
+            1.0,
+            0.0,
+            [0.0, 1.0, 1.0, 1.0, 0.0],
+        );
         assert_eq!(drawn(REPLY, covering)[0][5], OVER);
         assert_eq!(drawn(PHOTO, covering)[0][6], LOW);
-        assert_eq!(drawn(REPLY, facts([35.0, 35.0], [35.0, 35.0], [35.0, 35.0], 1.0, 0.0, [0.0; 5])), Vec::<[f64; 7]>::new());
+        assert_eq!(
+            drawn(
+                REPLY,
+                facts([35.0, 35.0], [35.0, 35.0], [35.0, 35.0], 1.0, 0.0, [0.0; 5])
+            ),
+            Vec::<[f64; 7]>::new()
+        );
     }
 
     #[test]
     fn the_backdrop_follows_the_resize_mode_and_the_snippet_greys_an_empty_one() {
-        let wide = |resize: f64, flags: [f64; 5]| facts([40.0, 20.0], [35.0, 35.0], [40.0, 20.0], 1.0, resize, flags);
+        let wide = |resize: f64, flags: [f64; 5]| {
+            facts([40.0, 20.0], [35.0, 35.0], [40.0, 20.0], 1.0, resize, flags)
+        };
         let thumb = [1.0, 0.0, 0.0, 0.0, 0.0];
-        assert_eq!(drawn(PHOTO, wide(1.0, thumb))[0], [BACKDROP, 0.0, 0.0, 0.0, 0.0, COPY, MEDIUM]);
+        assert_eq!(
+            drawn(PHOTO, wide(1.0, thumb))[0],
+            [BACKDROP, 0.0, 0.0, 0.0, 0.0, COPY, MEDIUM]
+        );
         assert_eq!(drawn(PHOTO, wide(2.0, thumb))[0][0], COLOR_FILL);
         assert_eq!(drawn(PHOTO, wide(3.0, thumb))[0][0], TRANSPARENT_FILL);
         assert_eq!(drawn(PHOTO, wide(4.0, thumb)).len(), 1);
@@ -254,12 +368,27 @@ mod tests {
 
     #[test]
     fn a_file_keeps_a_transparent_ground_under_the_picture_and_under_the_gaps() {
-        let file = |empty: f64| facts([30.0, 20.0], [35.0, 35.0], [30.0, 20.0], 1.0, 0.0, [0.0, 1.0, 0.0, 1.0, empty]);
-        assert_eq!(drawn(FILE, file(0.0)).iter().map(|l| (l[0], l[5], l[6])).collect::<Vec<_>>(), [
-            (TRANSPARENT_FILL, OVER, AUTOMATIC),
-            (TRANSPARENT_FILL, OVER, AUTOMATIC),
-            (PICTURE, OVER, MEDIUM),
-        ]);
+        let file = |empty: f64| {
+            facts(
+                [30.0, 20.0],
+                [35.0, 35.0],
+                [30.0, 20.0],
+                1.0,
+                0.0,
+                [0.0, 1.0, 0.0, 1.0, empty],
+            )
+        };
+        assert_eq!(
+            drawn(FILE, file(0.0))
+                .iter()
+                .map(|l| (l[0], l[5], l[6]))
+                .collect::<Vec<_>>(),
+            [
+                (TRANSPARENT_FILL, OVER, AUTOMATIC),
+                (TRANSPARENT_FILL, OVER, AUTOMATIC),
+                (PICTURE, OVER, MEDIUM),
+            ]
+        );
         assert_eq!(drawn(FILE, file(1.0)).len(), 2);
         assert_eq!(drawn(FILE, file(1.0))[1][6], AUTOMATIC);
     }
@@ -287,7 +416,11 @@ mod tests {
 
     #[test]
     fn padding_and_trailing_bytes_stay_intact() {
-        let job = id(open(0, &i64_bytes(&[2, 1, 10, 15.0f64.to_bits() as i64, 1]))).unwrap();
+        let job = id(open(
+            0,
+            &i64_bytes(&[2, 1, 10, 15.0f64.to_bits() as i64, 1]),
+        ))
+        .unwrap();
         let src = [0u8, 17, 120, 255, 255, 31, 43, 9, 213, 74];
         let mut out = [0u8; 10];
         assert!(apply(job, &src, &mut out));
