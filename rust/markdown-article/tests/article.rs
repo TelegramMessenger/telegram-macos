@@ -95,6 +95,11 @@ fn headings_keep_their_level_and_get_anchors() {
     let expected = "#part-1\nh1 Part 1\n#part-1-1\nh2 Part 1\n#part-1-2\nh3 Part 1\n#part-1-3\nh4 Part 1\n\
                     #part-1-4\nh5 Part 1\n#part-1-5\nh6 Part 1";
     assert_eq!(blocks(&runs), expected);
+    let titles: Vec<_> = (1..=6).map(|level| format!("Part {level}")).collect();
+    let distinct: Vec<Run> = titles.iter().zip(&parts).map(|(title, parts)| (title.as_str(), 0, &parts[..])).collect();
+    let distinct_expected = "#part-1\nh1 Part 1\n#part-2\nh2 Part 2\n#part-3\nh3 Part 3\n#part-4\nh4 Part 4\n\
+                             #part-5\nh5 Part 5\n#part-6\nh6 Part 6";
+    assert_eq!(blocks(&distinct), distinct_expected);
 }
 
 #[test]
@@ -266,6 +271,36 @@ fn lists_keep_numbers_nesting_and_tasks() {
     assert_eq!(blocks(&runs), "ul[[ ] open; [x] done; [ ]  ; - []byte; - [ ] \u{301}]");
     let runs: [Run; 4] = [("[", 0, &task(2)), ("x", STRONG, &task(2)), ("] a", 0, &task(2)), ("b", STRONG, &task(2))];
     assert_eq!(blocks(&runs), "ul[[x] a|{bold: b}]");
+    assert_eq!(runs_task_style(), "ul[[ ] {bold, link 0: one}]");
+}
+
+fn runs_task_style() -> String {
+    let mut draft = Draft::default();
+    draft.run(
+        "[ ] one",
+        Look { link: Some("https://example.com"), style: STRONG, ..Look::default() },
+        &item(1, BULLETS, 2, 1),
+    );
+    let bytes = draft.message();
+    let message = Message::read(&bytes).unwrap();
+    article(&message, |link| Some(link.into())).unwrap().blocks.iter().map(block).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn right_to_left_text_keeps_its_order_around_links_and_numbers() {
+    let mut draft = Draft::default();
+    draft.run("\u{645}\u{631}\u{62d}\u{628}\u{627} ", Look::default(), TEXT);
+    draft.run(
+        "\u{628}\u{643}",
+        Look { link: Some("https://example.com/%D9%85"), style: STRONG, ..Look::default() },
+        TEXT,
+    );
+    draft.run(" 42!", Look::default(), TEXT);
+    draft.run("\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}", Look::default(), &heading(2, 2));
+    assert_eq!(
+        shown(&draft.message()).unwrap(),
+        "p \u{645}\u{631}\u{62d}\u{628}\u{627} |{bold, link 0: \u{628}\u{643}}| 42!\n#\u{5e9}\u{5dc}\u{5d5}\u{5dd}-\u{5e2}\u{5d5}\u{5dc}\u{5dd}\nh2 \u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}"
+    );
 }
 
 #[test]
@@ -320,6 +355,17 @@ fn tables_fill_missing_cells_and_draw_boxes() {
     assert_eq!(marked("[X]-axis"), "table[Left [X]-axis / Center  / Right ]");
     let split: [Run; 2] = [("[]", 0, &cell(3, 0)), ("Node", EMPHASIS, &cell(3, 0))];
     assert_eq!(blocks(&split), "table[Left []|{italic: Node} / Center  / Right ]");
+    let cell_one = [part(3, CELL), Part { value: 1, ..part(2, ROW) }, Part { columns: &[0], ..part(1, TABLE) }];
+    let mut blocked = Draft::default();
+    blocked.run("[x] done", Look { link: Some("https://blocked.example"), ..Look::default() }, &cell_one);
+    let bytes = blocked.message();
+    let message = Message::read(&bytes).unwrap();
+    assert_eq!(
+        article(&message, |_| None).unwrap().blocks.iter().map(block).collect::<Vec<_>>(),
+        ["table[Left \u{2611} done]"]
+    );
+    assert_eq!(blocks(&[("[ ] ", 0, &cell_one), ("todo", STRONG, &cell_one)]), "table[Left \u{2610} |{bold: todo}]");
+    assert_eq!(blocks(&[("[]", 0, &cell_one), ("Node", EMPHASIS, &cell_one)]), "table[Left []|{italic: Node}]");
 }
 
 #[test]
@@ -373,6 +419,21 @@ fn the_caller_decides_about_every_link() {
     assert_eq!(text(paragraph), "{link 0: a}|{bold, link 0: .}|b|{bold: .}|{link 1: c}|{bold, link 1: .}");
     assert_eq!(article.links, ["https://example.com/a", "shown"]);
     assert_eq!(asked, ["https://example.com/a", "https://blocked.example", "tg://settings"]);
+    let mut mixed = Draft::default();
+    for (word, link) in [
+        ("a", Some("https://example.com/a")),
+        ("b", Some("tg://resolve?domain=b")),
+        ("c", Some("https://blocked.example")),
+        ("d", None),
+    ] {
+        mixed.run(word, Look { link, ..Look::default() }, TEXT);
+    }
+    let bytes = mixed.message();
+    let message = Message::read(&bytes).unwrap();
+    assert_eq!(
+        telegram_markdown_article::article(&message, |_| None).unwrap().blocks.iter().map(block).collect::<Vec<_>>(),
+        ["p abcd"]
+    );
 }
 
 #[test]
@@ -476,6 +537,33 @@ fn code_drops_one_final_newline_before_the_next_paragraph() {
     assert_eq!(shown("a", "\n"), "code None a\np end");
     assert_eq!(shown("a\r", "b\n"), "code None a\r|{fixed: b}\np end");
     assert_eq!(shown("\r", "\n"), "p end");
+    for tag in ["u", "sub", "sup", "mark"] {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        let name = match tag {
+            "u" => "underline",
+            "sub" => "subscript",
+            "sup" => "superscript",
+            _ => "marked",
+        };
+        assert_eq!(
+            blocks(&[(&open, HTML, TEXT), ("a", 0, TEXT), (&close, HTML, TEXT), ("b", 0, TEXT)]),
+            format!("p {{{name}: a}}|b")
+        );
+    }
+    let quote = [part(2, PARAGRAPH), part(1, QUOTE)];
+    let swift = [Part { hint: Some(" Swift "), ..part(4, CODE) }];
+    let blank = [part(5, CODE)];
+    let empty_hint = [Part { hint: Some(" "), ..part(6, CODE) }];
+    assert_eq!(
+        blocks(&[
+            ("said", 0, &quote),
+            ("-", 0, &[part(3, DIVIDER)]),
+            ("let a\r\n", 0, &swift),
+            ("\n", 0, &blank),
+            ("b\n\n", 0, &empty_hint),
+        ]),
+        "quote[p said]\ndivider\ncode Some(\"swift\") let a\ncode None b\n"
+    );
 }
 
 #[test]

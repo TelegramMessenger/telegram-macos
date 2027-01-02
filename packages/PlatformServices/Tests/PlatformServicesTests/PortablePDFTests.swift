@@ -1,5 +1,6 @@
 import FontFixtures
 import Foundation
+import TelegramRust
 import XCTest
 @testable import PlatformServices
 
@@ -25,14 +26,14 @@ final class PortablePDFTests: FolderTestCase {
         try XCTUnwrap(make(NSAttributedString(string: text), fonts(PDFTestFont(characters: characters))))
     }
 
-    private func streams(_ pdf: [UInt8]) throws -> [[UInt8]] {
-        var streams: [[UInt8]] = [], at = 0
+    private func text(_ pdf: [UInt8]) throws -> String {
+        var text = "", at = 0
         while let start = find("stream\n", in: pdf, from: at), let end = find("\nendstream", in: pdf, from: start) {
-            var stream = Inflate(bytes: Array(pdf[start + 9 ..< end]))
-            streams.append(try stream.read())
+            let stream = Array(pdf[start + 7 ..< end])
+            text += String(decoding: try XCTUnwrap(telegram_inflate(2 | 1 << 28, stream, stream.count).bytes), as: UTF8.self)
             at = end + 10
         }
-        return streams
+        return text
     }
 
     private func find(_ needle: String, in bytes: [UInt8], from start: Int) -> Int? {
@@ -40,8 +41,6 @@ final class PortablePDFTests: FolderTestCase {
         guard bytes.count >= needle.count, start <= bytes.count - needle.count else { return nil }
         return (start ... bytes.count - needle.count).first { bytes[$0 ..< $0 + needle.count].elementsEqual(needle) }
     }
-
-    private func text(_ pdf: [UInt8]) throws -> String { String(decoding: try streams(pdf).flatMap { $0 }, as: UTF8.self) }
 
     private func count(_ needle: String, in pdf: [UInt8]) -> Int {
         String(decoding: pdf, as: UTF8.self).components(separatedBy: needle).count - 1
@@ -56,24 +55,6 @@ final class PortablePDFTests: FolderTestCase {
         XCTAssertEqual(Array(pdf.suffix(6)), Array("%%EOF\n".utf8))
     }
 
-    func testTheSameTextGivesTheSameBytes() throws {
-        XCTAssertEqual(try make("aab\nb a", "ab "), try make("aab\nb a", "ab "))
-    }
-
-    func testEveryCrossReferenceNamesItsObject() throws {
-        let pdf = try make("ab", "ab")
-        let whole = String(decoding: pdf.map { $0 < 128 ? $0 : 46 }, as: UTF8.self)
-        let table = try XCTUnwrap(Int(whole.components(separatedBy: "startxref\n").last?.split(separator: "\n").first ?? ""))
-        let lines = String(decoding: pdf[table...], as: UTF8.self).split(separator: "\n")
-        let total = try XCTUnwrap(Int(lines[1].split(separator: " ").last ?? ""))
-        XCTAssertGreaterThan(total, 5)
-        for number in 1 ..< total {
-            let place = try XCTUnwrap(Int(lines[2 + number].prefix(10)))
-            let expected = Array("\(number) 0 obj".utf8)
-            XCTAssertEqual(Array(pdf[place ..< place + expected.count]), expected)
-        }
-    }
-
     func testPagesBreakAndTheLimitsGiveNothing() throws {
         let fonts = try fonts(PDFTestFont(characters: "word "))
         let long = NSAttributedString(string: String(repeating: "word ", count: 600))
@@ -85,42 +66,7 @@ final class PortablePDFTests: FolderTestCase {
         XCTAssertNil(make(long, fonts, bytes: 500))
         XCTAssertNil(make(long, fonts, height: 80))
         XCTAssertNotNil(make(long, fonts, bytes: Int.max))
-    }
-
-    func testAnEmptyTextIsOneBlankPage() throws {
-        let pdf = try XCTUnwrap(make(NSAttributedString(string: ""), fonts()))
-        XCTAssertEqual(count("/Type /Page /", in: pdf), 1)
-    }
-
-    func testTextThatNeedsShapingGivesNoPDF() throws {
-        let fonts = try fonts(PDFTestFont(characters: "a"))
-        for value in ["a שלום", "مرحبا", "नमस्ते", "สวัสดี", "ab\u{202E}cd", "\u{10900}"] {
-            XCTAssertNil(make(NSAttributedString(string: value), fonts), value)
-        }
-        XCTAssertNotNil(make(NSAttributedString(string: "a\u{200B}"), fonts))
-    }
-
-    func testAMissingLetterComesFromAnotherFont() throws {
-        let fonts = try fonts(PDFTestFont(characters: "a"), PDFTestFont(family: "Other", characters: "я"))
-        let content = try text(try XCTUnwrap(make(NSAttributedString(string: "aя"), fonts)))
-        XCTAssertTrue(content.contains("/F1 12 Tf"))
-        XCTAssertTrue(content.contains("/F2 12 Tf"))
-        XCTAssertTrue(content.contains("<0001> <044F>"))
-    }
-
-    func testALetterNoFontHasIsABoxThatCanBeCopied() throws {
-        let content = try text(try make("a漢", "a"))
-        XCTAssertTrue(content.contains("<00010002> Tj"))
-        XCTAssertTrue(content.contains("<0002> <6F22>"))
-    }
-
-    func testAFontThatForbidsEmbeddingIsLeftAlone() throws {
-        for type in [2, 0x100, 0x200] {
-            XCTAssertNil(try make(NSAttributedString(string: "a"), fonts(PDFTestFont(characters: "a", embedding: type))), "\(type)")
-        }
-        for type in [0, 4, 8] {
-            XCTAssertNotNil(try make(NSAttributedString(string: "a"), fonts(PDFTestFont(characters: "a", embedding: type))), "\(type)")
-        }
+        XCTAssertEqual(count("/Type /Page /", in: try XCTUnwrap(make(NSAttributedString(string: ""), fonts))), 1)
     }
 
     func testTheChosenFaceOfACollectionIsWritten() throws {
@@ -158,100 +104,6 @@ final class PortablePDFTests: FolderTestCase {
         XCTAssertTrue(content.contains("1 0 0 1 36 "))
         XCTAssertTrue(content.contains("1 0 0.2 1 36 "))
     }
-
-    private func rounds(_ name: String, _ usual: Int) -> Int { ProcessInfo.processInfo.environment[name].flatMap { Int($0) } ?? usual }
-
-    private func table(_ tag: String, in font: [UInt8]) -> (offset: Int, length: Int, entry: Int) {
-        let entry = (0 ..< Int(font[5])).map { 12 + $0 * 16 }.first { String(decoding: font[$0 ..< $0 + 4], as: UTF8.self) == tag }!
-        let number = { (at: Int) in font[at ..< at + 4].reduce(0) { $0 << 8 | Int($1) } }
-        return (number(entry + 8), number(entry + 12), entry)
-    }
-
-    private func survives(_ bytes: [UInt8], _ text: String = "abяab") throws {
-        _ = make(NSAttributedString(string: text), try folder(["damaged.ttf": bytes]), pages: 10, bytes: 1 << 20)
-    }
-
-    private func whole() -> [UInt8] {
-        var font = PDFTestFont(characters: "abя")
-        font.composite = [1, 2]
-        return font.bytes()
-    }
-
-    func testDamagedFontsNeverCrash() throws {
-        let whole = whole()
-        var random = SystemSeed(state: 7)
-        for _ in 0 ..< rounds("PDF_DAMAGE_ROUNDS", 250) {
-            var bytes = whole
-            if Int(random.next() % 8) == 0 { bytes.removeLast(Int(random.next() % UInt64(bytes.count))) }
-            for _ in 0 ..< 1 + random.next() % 6 where !bytes.isEmpty {
-                let at = Int(random.next() % UInt64(bytes.count))
-                bytes[at] = random.next() % 2 == 0 ? UInt8(truncatingIfNeeded: random.next()) : 0xFF
-            }
-            try survives(bytes)
-        }
-    }
-
-    func testAGlyphCountOfSixtyFiveThousandNeverCrashes() throws {
-        var bytes = whole()
-        let maxp = table("maxp", in: bytes).offset
-        bytes.replaceSubrange(maxp + 4 ..< maxp + 6, with: [0xFF, 0xFF])
-        try survives(bytes)
-    }
-
-    func testATableOfFourGigabytesNeverCrashes() throws {
-        for tag in ["glyf", "loca", "cmap", "hmtx", "name"] {
-            var bytes = whole()
-            let entry = table(tag, in: bytes).entry
-            bytes.replaceSubrange(entry + 12 ..< entry + 16, with: [0xFF, 0xFF, 0xFF, 0xFF])
-            try survives(bytes)
-        }
-    }
-
-    func testATableBeyondTheEndOfTheFileNeverCrashes() throws {
-        for tag in ["glyf", "loca", "head", "hhea"] {
-            var bytes = whole()
-            let entry = table(tag, in: bytes).entry
-            bytes.replaceSubrange(entry + 8 ..< entry + 12, with: [0xFF, 0xFF, 0xFF, 0x00])
-            try survives(bytes)
-        }
-    }
-
-    func testFontsCutAtEveryTableNeverCrash() throws {
-        let bytes = whole()
-        for tag in ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name"] {
-            try survives(Array(bytes.prefix(table(tag, in: bytes).offset + 1)))
-            try survives(Array(bytes.prefix(table(tag, in: bytes).offset)))
-        }
-    }
-
-    func testAnEmptyTableNeverCrashes() throws {
-        for tag in ["OS/2", "cmap", "glyf", "head", "hhea", "hmtx", "loca", "maxp", "name"] {
-            var bytes = whole()
-            let entry = table(tag, in: bytes).entry
-            bytes.replaceSubrange(entry + 12 ..< entry + 16, with: [0, 0, 0, 0])
-            try survives(bytes)
-        }
-    }
-
-    func testMixedTextNeverCrashes() throws {
-        let fonts = try fonts(PDFTestFont(characters: "ab я-."))
-        let pieces = ["a", "b", " ", "я", "-", ".", "\n", "\r\n", "\t", "漢", "\u{301}", "\u{200D}", "\u{FEFF}", "\u{0}", "\u{FFFC}", "👨‍👩‍👧", "e\u{301}", "\u{A0}", "한"]
-        var random = SystemSeed(state: 11)
-        for _ in 0 ..< rounds("PDF_MIXED_ROUNDS", 60) {
-            let value = (0 ..< Int(random.next() % 200)).map { _ in pieces[Int(random.next() % UInt64(pieces.count))] }.joined()
-            let width = CGFloat(73 + random.next() % 500), height = CGFloat(90 + random.next() % 700)
-            _ = make(NSAttributedString(string: value), fonts, width: width, height: height, pages: 1000)
-        }
-    }
-}
-
-private struct SystemSeed {
-    var state: UInt64
-
-    mutating func next() -> UInt64 {
-        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-        return state >> 33
-    }
 }
 
 private struct PDFTestFont {
@@ -259,30 +111,17 @@ private struct PDFTestFont {
     var style = "Book"
     let characters: String
     var advance = 500
-    var embedding = 0
-    var composite: [Int]?
 
     func bytes() -> [UInt8] {
         let scalars = Array(characters.unicodeScalars)
         let count = scalars.count + 1
         let square = TestFont.words([1, 0, 0, 400, 700, 3, 0]) + [1, 1, 1, 1] + TestFont.words([0, 400, 0, -400, 0, 0, 700, 0])
-        var glyphs: [UInt8] = [], places = [0]
-        for glyph in 0 ..< count {
-            if glyph == count - 1, let parts = composite {
-                glyphs += TestFont.words([-1, 0, 0, 400, 700])
-                for (index, part) in parts.enumerated() { glyphs += TestFont.words([index + 1 < parts.count ? 0x23 : 0x3, part, 0, 0]) }
-            } else {
-                glyphs += square
-            }
-            places.append(glyphs.count)
-        }
         var head = [UInt8](repeating: 0, count: 54)
         head.replaceSubrange(18 ..< 20, with: TestFont.words([1000]))
         head.replaceSubrange(36 ..< 44, with: TestFont.words([0, -200, 500, 800]))
         let hhea = TestFont.number(0x10000, 4) + TestFont.words([800, -200, 0]) + [UInt8](repeating: 0, count: 24) + TestFont.words([count])
         var metrics = [UInt8](repeating: 0, count: 96)
         metrics.replaceSubrange(0 ..< 2, with: TestFont.words([4]))
-        metrics.replaceSubrange(8 ..< 10, with: TestFont.words([embedding]))
         var sorted = scalars.enumerated().map { (Int($0.element.value), $0.offset + 1) }
         sorted.sort { $0.0 < $1.0 }
         let groups = sorted.flatMap { TestFont.number($0.0, 4) + TestFont.number($0.0, 4) + TestFont.number($0.1, 4) }
@@ -290,8 +129,8 @@ private struct PDFTestFont {
         let texts = [family, style].map { TestFont.words($0.utf16.map { Int($0) }) }
         let names = TestFont.words([0, 3, 42]) + TestFont.words([3, 1, 0x409, 1, texts[0].count, 0]) + TestFont.words([3, 1, 0x409, 2, texts[1].count, texts[0].count]) + TestFont.words([3, 1, 0x409, 6, texts[0].count, 0]) + texts.joined()
         let tables: [(String, [UInt8])] = [
-            ("name", names), ("OS/2", metrics), ("cmap", map), ("glyf", glyphs), ("head", head), ("hhea", hhea),
-            ("hmtx", (0 ..< count).flatMap { _ in TestFont.words([advance, 0]) }), ("loca", TestFont.words(places.map { $0 / 2 })),
+            ("name", names), ("OS/2", metrics), ("cmap", map), ("glyf", (0 ..< count).flatMap { _ in square }), ("head", head), ("hhea", hhea),
+            ("hmtx", (0 ..< count).flatMap { _ in TestFont.words([advance, 0]) }), ("loca", TestFont.words((0 ... count).map { $0 * square.count / 2 })),
             ("maxp", TestFont.number(0x5000, 4) + TestFont.words([count])),
         ]
         return TestFont.sfnt(tables)

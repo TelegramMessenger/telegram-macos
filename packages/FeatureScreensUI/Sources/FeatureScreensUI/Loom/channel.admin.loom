@@ -36,6 +36,7 @@ state expanded = []
 state joinRequests = nil
 state joinRequestsSaved = nil
 state updating = false
+state asking = false
 state loaded = false
 state busy = ""
 state button = ["title": "Modal.Save", "enabled": false, "loading": false]
@@ -221,9 +222,12 @@ func setApproval(on) {
 on approveMembers() { setApproval(true) }
 
 on open(id) {
-    if id == "dismiss" && canDismiss() && !updating && busy == "" {
-        let answer = await ui.ask(removals.admin())
-        if answer.ok && canDismiss() && !updating && busy == "" {
+    if id == "dismiss" && canDismiss() && !updating && busy == "" && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.admin()) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && canDismiss() && !updating && busy == "" {
             updating = true
             try {
                 let late = info.kind == "group" ? await race(channelAdmin.removeGroupAdmin(peerId, adminId), time.sleep(saveReplyTimeout))

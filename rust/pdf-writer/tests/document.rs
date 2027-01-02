@@ -22,6 +22,34 @@ fn letters_are_placed_on_lines_and_keep_their_text() {
 }
 
 #[test]
+fn a_letter_no_font_has_is_a_box_that_can_be_copied() {
+    let file = text_of(&Case::new("a漢", &[TestFont::new("a")]));
+    assert!(file.contains("<00010002> Tj"), "{file}");
+    assert!(file.contains("<0002> <6F22>"));
+}
+
+#[test]
+fn an_empty_text_is_one_blank_page() {
+    assert_eq!(text_of(&Case::new("", &[])).matches("/Type /Page /").count(), 1);
+}
+
+#[test]
+fn every_cross_reference_names_its_object() {
+    assert_eq!(case("aab\nb a").document(), case("aab\nb a").document());
+    let text = text_of(&Case::new("ab", &[TestFont::new("ab")]));
+    let place = |line: &str| line.parse::<usize>().expect("a place");
+    let (_, end) = text.rsplit_once("startxref\n").expect("a table");
+    let objects: Vec<_> = text.chars().collect();
+    let at = |place: usize| objects[place..].iter().take(4096).collect::<String>();
+    let table = at(place(end.lines().next().expect("a line")));
+    let places: Vec<_> = table.lines().skip(3).take_while(|line| line.ends_with(" n ")).collect();
+    assert!(places.len() > 5);
+    for (index, line) in places.into_iter().enumerate() {
+        assert!(at(place(&line[..10])).starts_with(&format!("{} 0 obj", index + 1)), "{line}");
+    }
+}
+
+#[test]
 fn a_line_ends_at_the_last_space_that_fits() {
     let width = 72.0 + 6.45 * 4.0;
     let mut long = case("ab ab ab");
@@ -157,7 +185,12 @@ fn a_font_name_has_63_letters_digits_and_hyphens() {
 
 #[test]
 fn scripts_that_need_shaping_are_refused() {
-    assert!(case("a ש").document().is_none());
+    let document = |text| Case::new(text, &[TestFont::new("a")]).document();
+    for text in ["a ש", "a שלום", "مرحبا", "नमस्ते", "สวัสดี", "ab\u{202E}cd", "\u{10900}"]
+    {
+        assert!(document(text).is_none(), "{text:?}");
+    }
+    assert!(document("a\u{200B}").is_some());
     for scalar in "\u{590}\u{8FF}\u{900}\u{FFF}\u{1000}\u{202B}\u{202E}\u{2067}\u{FE70}".chars() {
         assert!(needs_shaping(&scalar.to_string()), "{scalar:?}");
     }

@@ -612,3 +612,16 @@ test "a link that is being revoked cannot be opened for editing" {
     handle("linkAction", args: ["edit"])
     expectCall("ui.forward", count: 1)
 }
+
+test "a second Revoke of one link while the question is open does not ask or revoke again" {
+    scenario("slowConfirmed")
+    set(peerId: "10", link: "https://t.me/+A", details: [...details, "invite": [...details.invite, "revoked": false], "admin": [...details.admin, "bot": false]], revoking: false)
+    handle("linkAction", args: ["revoke"])
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("peers.revokeInviteLink", args: ["10", "https://t.me/+A"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.revokeInviteLink", count: 1)
+}

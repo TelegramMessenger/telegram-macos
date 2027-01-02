@@ -33,6 +33,7 @@ let chatDictation: Target = .target(
     name: "ChatDictation",
     dependencies: [
         .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
         .product(name: "SharedCore", package: "SharedCore"),
     ])
 let chatDictationTests: Target = .testTarget(
@@ -95,7 +96,7 @@ let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 package.platforms = nil
 if engine.isEmpty {
     package.products = []
-    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+    package.dependencies = ["PlatformServices", "TelegramRust"].map { .package(name: $0, path: "../" + $0) }
     package.targets = [chatDictation, chatDictationTests]
     for target in package.targets { target.dependencies.removeLast() }
     chatDictation.exclude = ["ChatDictationFeedback.swift", "ChatRecordedAudioNativeTranscription.swift"]

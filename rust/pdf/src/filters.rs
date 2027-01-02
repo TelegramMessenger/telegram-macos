@@ -1,4 +1,4 @@
-use crate::{Bytes, Dict, File, Object, Stream, budget::Budget, hex};
+use crate::{Bytes, Dict, File, Object, Stream, budget::Budget};
 use telegram_picture_compression::{Codes, LzwReader};
 
 pub const LARGEST: usize = 256 << 20;
@@ -114,19 +114,53 @@ impl<'a> File<'a> {
     }
 }
 
+const fn hex_table() -> [u8; 256] {
+    let mut table = [0xFF; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = match i as u8 {
+            b @ b'0'..=b'9' => b - b'0',
+            b @ b'A'..=b'F' => b - b'A' + 10,
+            b @ b'a'..=b'f' => b - b'a' + 10,
+            _ => 0xFF,
+        };
+        i += 1;
+    }
+    table
+}
+
+/// Value of a hex digit, or a byte of 16 or more for anything else.
+static NIBBLES: [u8; 256] = hex_table();
+
 fn ascii_hex(bytes: &[u8]) -> Vec<u8> {
-    let mut output = Vec::new();
-    let mut high = None;
-    for &byte in bytes {
-        if byte == b'>' {
-            break;
+    let end = bytes.iter().position(|&byte| byte == b'>').unwrap_or(bytes.len());
+    let mut rest = &bytes[..end];
+    let mut output = Vec::with_capacity(rest.len() / 2 + 1);
+    let mut high = 0u8;
+    let mut open = false;
+    while let Some((&byte, tail)) = rest.split_first() {
+        // Between pairs, eight digits in a row make four bytes at once.
+        if !open && let Some(eight) = rest.first_chunk::<8>() {
+            let n = eight.map(|digit| NIBBLES[usize::from(digit)]);
+            if n.iter().all(|&value| value < 16) {
+                output.extend_from_slice(&[n[0] << 4 | n[1], n[2] << 4 | n[3], n[4] << 4 | n[5], n[6] << 4 | n[7]]);
+                rest = &rest[8..];
+                continue;
+            }
         }
-        if let Some(n) = hex(byte) {
-            if let Some(first) = high.take() { output.push(first << 4 | n) } else { high = Some(n) }
+        rest = tail;
+        let value = NIBBLES[usize::from(byte)];
+        if value < 16 {
+            if open {
+                output.push(high << 4 | value)
+            } else {
+                high = value
+            }
+            open = !open;
         }
     }
-    if let Some(n) = high {
-        output.push(n << 4)
+    if open {
+        output.push(high << 4)
     }
     output
 }
@@ -299,7 +333,11 @@ fn unfilter<const SIZE: usize>(filter: u8, row: &mut [u8], source: &[u8], up: &[
             }
         }
         3 => walk::<SIZE>(row, source, up, |left, top, _| ((u16::from(left) + u16::from(top)) / 2) as u8),
-        4 => walk::<SIZE>(row, source, up, paeth),
+        4 => if SIZE == 4 {
+            walk::<SIZE>(row, source, up, paeth_wide)
+        } else {
+            walk::<SIZE>(row, source, up, paeth)
+        },
         _ => row.copy_from_slice(source),
     }
 }
@@ -337,17 +375,40 @@ fn unfilter_from(filter: u8, row: &mut [u8], source: &[u8], up: &[u8], size: usi
     }
 }
 
+#[inline(always)]
 fn paeth(left: u8, up: u8, corner: u8) -> u8 {
-    let sum = i16::from(left) + i16::from(up) - i16::from(corner);
-    let distances = [left, up, corner].map(|n| (sum - i16::from(n)).abs());
-    let [a, b, c] = distances;
-    if a <= b && a <= c {
-        left
-    } else if b <= c {
-        up
-    } else {
-        corner
-    }
+    let a = i16::from(left);
+    let b = i16::from(up);
+    let c = i16::from(corner);
+    let da = b - c;
+    let db = a - c;
+    let dc = da + db;
+    let ma = da >> 15;
+    let mb = db >> 15;
+    let mc = dc >> 15;
+    let pa = (da ^ ma) - ma;
+    let pb = (db ^ mb) - mb;
+    let pc = (dc ^ mc) - mc;
+    let (d, p) = if pa <= pb { (pa, left) } else { (pb, up) };
+    if d <= pc { p } else { corner }
+}
+
+#[inline(always)]
+fn paeth_wide(left: u8, up: u8, corner: u8) -> u8 {
+    let a = i32::from(left);
+    let b = i32::from(up);
+    let c = i32::from(corner);
+    let da = b - c;
+    let db = a - c;
+    let dc = da + db;
+    let ma = da >> 31;
+    let mb = db >> 31;
+    let mc = dc >> 31;
+    let pa = (da ^ ma) - ma;
+    let pb = (db ^ mb) - mb;
+    let pc = (dc ^ mc) - mc;
+    let (d, p) = if pa <= pb { (pa, a) } else { (pb, b) };
+    (if d <= pc { p } else { c }) as u8
 }
 
 fn tiff(row: &mut [u8], colors: usize, bits: usize) {
@@ -406,7 +467,38 @@ fn sums<const COLORS: usize>(row: &mut [u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ascii85, tiff, unfilter, unfilter_from};
+    use super::{ascii_hex, ascii85, tiff, unfilter, unfilter_from};
+    use crate::hex;
+
+    #[test]
+    fn paeth_variants_match_reference_formula() {
+        let reference = |left: u8, up: u8, corner: u8| {
+            let sum = i16::from(left) + i16::from(up) - i16::from(corner);
+            let distances = [left, up, corner].map(|n| (sum - i16::from(n)).abs());
+            let [a, b, c] = distances;
+            if a <= b && a <= c {
+                left
+            } else if b <= c {
+                up
+            } else {
+                corner
+            }
+        };
+        for left in (0..=255u8).step_by(5) {
+            for up in (0..=255u8).step_by(5) {
+                for corner in (0..=255u8).step_by(5) {
+                    let expected = reference(left, up, corner);
+                    assert_eq!(super::paeth(left, up, corner), expected);
+                    assert_eq!(super::paeth_wide(left, up, corner), expected);
+                }
+            }
+        }
+        for &(left, up, corner) in &[(0, 0, 0), (255, 255, 255), (0, 255, 128), (128, 128, 0), (128, 0, 128), (0, 128, 128), (10, 20, 15), (20, 10, 15), (255, 0, 255), (0, 255, 255)] {
+            let expected = reference(left, up, corner);
+            assert_eq!(super::paeth(left, up, corner), expected);
+            assert_eq!(super::paeth_wide(left, up, corner), expected);
+        }
+    }
 
     #[test]
     fn rows_of_whole_pixels_give_the_bytes_of_the_walk_byte_by_byte() {
@@ -445,6 +537,45 @@ mod tests {
                 assert_eq!(row, expected, "{colors} colours, length {length}");
             }
         }
+    }
+
+    #[test]
+    fn ascii_hex_fast_path_matches_scalar_decoder() {
+        fn scalar(bytes: &[u8]) -> Vec<u8> {
+            let mut output = Vec::new();
+            let mut high = None;
+            for &byte in bytes {
+                if byte == b'>' {
+                    break;
+                }
+                if let Some(n) = hex(byte) {
+                    if let Some(first) = high.take() { output.push(first << 4 | n) } else { high = Some(n) }
+                }
+            }
+            if let Some(n) = high {
+                output.push(n << 4)
+            }
+            output
+        }
+        let alphabet = b"0123456789abcdefABCDEF \n>gG\xff";
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        for length in 0..70 {
+            for _ in 0..200 {
+                let input: Vec<u8> = (0..length)
+                    .map(|_| {
+                        state ^= state << 13;
+                        state ^= state >> 7;
+                        state ^= state << 17;
+                        alphabet[(state >> 16) as usize % alphabet.len()]
+                    })
+                    .collect();
+                assert_eq!(ascii_hex(&input), scalar(&input), "{input:?}");
+            }
+        }
+        assert_eq!(
+            ascii_hex(b"0123456789abcdefABCDEF1>zz"),
+            [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0x10]
+        );
     }
 
     #[test]

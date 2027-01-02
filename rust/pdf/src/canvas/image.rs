@@ -38,6 +38,24 @@ impl Brush for PictureBrush<'_> {
     }
 }
 
+const BYTE_SHARE: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    table
+};
+
+#[inline]
+fn byte_unit(value: f32) -> u8 {
+    const WHOLE: f32 = 8_388_608.;
+    let value = value.min(255.);
+    let nearest = value + WHOLE;
+    (nearest.to_bits() - u32::from(nearest - WHOLE > value)) as u8
+}
+
 struct Column {
     left: usize,
     right: usize,
@@ -49,12 +67,22 @@ pub(crate) struct Straight<'a> {
     rows: [f64; 2],
     first: usize,
     columns: Vec<Column>,
+    unit_alpha: bool,
+}
+
+#[derive(Default)]
+struct Row {
+    r: Vec<f32>,
+    g: Vec<f32>,
+    b: Vec<f32>,
+    a: Vec<f32>,
+    opaque: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Kept {
     rows: [Option<usize>; 2],
-    colors: [Vec<Color>; 2],
+    colors: [Row; 2],
 }
 
 impl Kept {
@@ -72,16 +100,21 @@ impl<'a> Straight<'a> {
         }
         let width = picture.width();
         let first = columns.start;
-        let column = |x| {
-            let u = (a * (x as f64 + 0.5) + dx) * width as f64;
-            if !picture.is_smooth() {
-                return Column { left: (u as usize).min(width - 1), right: 0, across: 0.0 };
-            }
-            let u = (u - 0.5).min((width - 1) as f64).max(0.0);
-            let left = u as usize;
-            Column { left, right: (left + 1).min(width - 1), across: (u - left as f64) as f32 }
-        };
-        Some(Self { picture, rows: [d, dy], first, columns: columns.map(column).collect() })
+        let mut unit_alpha = true;
+        let columns: Vec<_> = columns
+            .map(|x| {
+                let u = (a * (x as f64 + 0.5) + dx) * width as f64;
+                if !picture.is_smooth() {
+                    return Column { left: (u as usize).min(width - 1), right: 0, across: 0.0 };
+                }
+                let u = (u - 0.5).min((width - 1) as f64).max(0.0);
+                let left = u as usize;
+                let across = (u - left as f64) as f32;
+                unit_alpha &= (1.0 - across) + across == 1.0;
+                Column { left, right: (left + 1).min(width - 1), across }
+            })
+            .collect();
+        Some(Self { picture, rows: [d, dy], first, columns, unit_alpha })
     }
 
     pub(super) fn paint(&self, x: usize, y: usize, out: &mut [[u8; 4]], kept: &mut Kept) {
@@ -96,7 +129,7 @@ impl<'a> Straight<'a> {
                 if color[3] == 255 {
                     *pixel = color;
                 } else {
-                    let color = color.map(|v| f32::from(v) / 255.0);
+                    let color = color.map(|v| BYTE_SHARE[usize::from(v)]);
                     put(pixel, color, color[3]);
                 }
             }
@@ -105,31 +138,96 @@ impl<'a> Straight<'a> {
         let v = (v - 0.5).min((height - 1) as f64).max(0.0);
         let top = v as usize;
         let down = (v - top as f64) as f32;
+        let keep = 1.0 - down;
+        let bottom = (top + 1).min(height - 1);
         if kept.rows[0] != Some(top) {
             kept.rows.swap(0, 1);
             kept.colors.swap(0, 1);
         }
-        for (i, row) in [top, (top + 1).min(height - 1)].into_iter().enumerate() {
-            if kept.rows[i] != Some(row) {
-                kept.rows[i] = Some(row);
-                self.interpolate(source(row), &mut kept.colors[i]);
-            }
+        if kept.rows[0] != Some(top) {
+            kept.rows[0] = Some(top);
+            self.interpolate(source(top), &mut kept.colors[0]);
         }
-        let [upper, lower] = &kept.colors;
-        for ((pixel, upper), lower) in out.iter_mut().zip(&upper[part.clone()]).zip(&lower[part]) {
-            let color: Color = std::array::from_fn(|i| upper[i] * (1.0 - down) + lower[i] * down);
+        if bottom != top && kept.rows[1] != Some(bottom) {
+            kept.rows[1] = Some(bottom);
+            self.interpolate(source(bottom), &mut kept.colors[1]);
+        }
+        let upper = &kept.colors[0];
+        if upper.opaque && (bottom == top || down == 0.0) {
+            for (((pixel, &r), &g), &b) in out
+                .iter_mut()
+                .zip(&upper.r[part.clone()])
+                .zip(&upper.g[part.clone()])
+                .zip(&upper.b[part])
+            {
+                *pixel = [byte_unit(r * 255.0 + 0.5), byte_unit(g * 255.0 + 0.5), byte_unit(b * 255.0 + 0.5), 255];
+            }
+            return;
+        }
+        let lower = if bottom == top { upper } else { &kept.colors[1] };
+        if upper.opaque && lower.opaque && keep + down == 1.0 {
+            for (pixel, (((((&ur, &ug), &ub), &lr), &lg), &lb)) in out.iter_mut().zip(
+                upper.r[part.clone()]
+                    .iter()
+                    .zip(&upper.g[part.clone()])
+                    .zip(&upper.b[part.clone()])
+                    .zip(&lower.r[part.clone()])
+                    .zip(&lower.g[part.clone()])
+                    .zip(&lower.b[part]),
+            ) {
+                *pixel = [
+                    byte_unit((ur * keep + lr * down) * 255.0 + 0.5),
+                    byte_unit((ug * keep + lg * down) * 255.0 + 0.5),
+                    byte_unit((ub * keep + lb * down) * 255.0 + 0.5),
+                    255,
+                ];
+            }
+            return;
+        }
+        for (i, pixel) in out.iter_mut().enumerate() {
+            let at = part.start + i;
+            let ua = if upper.opaque { 1.0 } else { upper.a[at] };
+            let la = if lower.opaque { 1.0 } else { lower.a[at] };
+            let color = [
+                upper.r[at] * keep + lower.r[at] * down,
+                upper.g[at] * keep + lower.g[at] * down,
+                upper.b[at] * keep + lower.b[at] * down,
+                ua * keep + la * down,
+            ];
             put(pixel, color, color[3]);
         }
     }
 
-    fn interpolate(&self, row: &[[u8; 4]], colors: &mut Vec<Color>) {
-        colors.resize(self.columns.len(), [0.0; 4]);
-        for (color, column) in colors.iter_mut().zip(&self.columns) {
+    fn interpolate(&self, row: &[[u8; 4]], dst: &mut Row) {
+        let len = self.columns.len();
+        dst.r.resize(len, 0.0);
+        dst.g.resize(len, 0.0);
+        dst.b.resize(len, 0.0);
+        let mut alpha_mask = 255u8;
+        for (((r, g), b), column) in dst.r.iter_mut().zip(&mut dst.g).zip(&mut dst.b).zip(&self.columns) {
             let (left, right) = (row[column.left], row[column.right]);
-            *color = std::array::from_fn(|i| {
-                f32::from(left[i]) / 255.0 * (1.0 - column.across) + f32::from(right[i]) / 255.0 * column.across
-            });
+            let across = column.across;
+            let keep = 1.0 - across;
+            alpha_mask &= left[3] & right[3];
+            *r = BYTE_SHARE[usize::from(left[0])] * keep + BYTE_SHARE[usize::from(right[0])] * across;
+            *g = BYTE_SHARE[usize::from(left[1])] * keep + BYTE_SHARE[usize::from(right[1])] * across;
+            *b = BYTE_SHARE[usize::from(left[2])] * keep + BYTE_SHARE[usize::from(right[2])] * across;
         }
+        if alpha_mask == 255 && self.unit_alpha {
+            dst.opaque = true;
+            return;
+        }
+        dst.a.resize(len, 0.0);
+        let mut all_one = true;
+        for (a, column) in dst.a.iter_mut().zip(&self.columns) {
+            let (left, right) = (row[column.left][3], row[column.right][3]);
+            let across = column.across;
+            let keep = 1.0 - across;
+            let value = BYTE_SHARE[usize::from(left)] * keep + BYTE_SHARE[usize::from(right)] * across;
+            all_one &= value == 1.0;
+            *a = value;
+        }
+        dst.opaque = all_one;
     }
 }
 

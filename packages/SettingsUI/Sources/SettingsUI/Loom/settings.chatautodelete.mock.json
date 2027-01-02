@@ -7,7 +7,7 @@
   },
   "scenarios": {
     "saveDeadline": {"libraries": {"chats.setAutoremove": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}}},
-    "tall": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}}},
+    "slowTall": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}, "delayMs": 100}}}, "tall": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}}},
     "custom": {"height": 600, "state": {"pickedTimeout": 3600,
       "peer": {"id": "-2001", "kind": "group", "title": "Group", "firstName": "", "lastName": "", "phone": "", "isSelf": false, "deleted": false},
       "chat": {"id": "-2001", "autoremoveTimeout": 3600, "canSetAutoremove": true, "canClearHistory": true, "canClearForEveryone": false}}},

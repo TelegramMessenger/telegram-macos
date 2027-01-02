@@ -226,3 +226,14 @@ test "a profile inside the settings window starts below the title of the window"
     expect(element("profile-list").frame.height == 600 - element("profile-list").frame.y)
     expect(mediaHeight == element("profile-list").frame.height - 8 && geometry.cover == nil)
 }
+
+test "a profile pushed into a box flows under the box's buttons when a skin asks for a compact header" {
+    set(width: 392, height: 600, barKey: "navigation")
+    handle("layout", args: [0, 0, 0, 0, 64, true])
+    expect(!element("navigation").exists)
+    expect(element("profile-list").frame.y == boxInset())
+    expect((boxInset() == 0) == flowsUnderHeader())
+    expect((state("geometry").cover != nil) == flowsUnderHeader())
+    handle("placeIdentity", args: [196, 0, nil, 392, nil, false, 0])
+    expect(state("identity").titleX == (flowsUnderHeader() ? 60 : nil))
+}

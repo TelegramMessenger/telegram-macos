@@ -69,8 +69,13 @@ fn windows_name(name: &str) -> String {
             || is_bidi_control(character)
     };
     let mut result = String::with_capacity(name.len() + 1);
-    for cluster in clusters(name) {
-        result.push_str(if cluster.contains(is_refused) { "_" } else { cluster });
+    if name.contains(is_refused) {
+        for cluster in clusters(name) {
+            result.push_str(if cluster.contains(is_refused) { "_" } else { cluster });
+        }
+    } else {
+        // No cluster has a refused character, so each one is kept as it is.
+        result.push_str(name);
     }
     while let Some(rest) = result.strip_suffix([' ', '.'])
         && !rest.ends_with(joins_the_next)

@@ -8,3 +8,4 @@ publish = false
 [dependencies]
 telegram-caption-wire = { path = "../caption-wire" }
 telegram-characters = { path = "../characters" }
+telegram-screen-updates = { path = "../screen-updates" }

@@ -54,7 +54,7 @@ extension TestWindow {
 
     #if !canImport(AppKit)
     private func advanceScrolling(in host: LoomHostView) {
-        (host as? any LoomPageView)?.advanceScrolling()
+        (host as? LoomView)?.advanceScrolling()
         host.subviews.forEach(advanceScrolling)
     }
     #endif

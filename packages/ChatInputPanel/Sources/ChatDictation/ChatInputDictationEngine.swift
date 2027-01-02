@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public enum ChatDictationError: String, Error { case microphoneDenied, speechDenied, unsupportedLanguage, unavailable, failed }
 
@@ -33,8 +34,8 @@ package enum ChatDictationPunctuation {
 private final class ChatDictationCandidate {
     weak var session: ChatDictationSession?
     var text = ""
-    var stability = ChatInputDictationStability()
-    var confidence: Double?
+    private(set) var score = 0.0
+    private var standing = [0, 0, Double.nan]
     private(set) var ended = false
     private let recognizer: PlatformSpeechRecognizer
     private let priority: Int
@@ -50,12 +51,23 @@ private final class ChatDictationCandidate {
     private var held: [[Float]] = []
 
     private var transcript: String { ChatInputDictationText.join(committed, partial) }
-    var score: Double { ChatInputDictationText.score(stability: stability.value, confidence: confidence, priority: priority) }
 
     init(recognizer: PlatformSpeechRecognizer, priority: Int, sampleRate: Double) {
         self.recognizer = recognizer
         self.priority = priority
         self.sampleRate = sampleRate
+        hear("", confidence: nil)
+    }
+
+    func hear(_ current: String, confidence: Double?) {
+        var input: [UInt8] = []
+        for number in standing + [confidence ?? .nan] { input.append(littleEndian: number.bitPattern) }
+        input.append(priority == 0 ? 1 : 0)
+        for text in [text, current] { input.append(counted: text.utf8) }
+        var answer = TelegramRustReader(telegram_speech_routing_codes(18, input, input.count).bytes ?? [])
+        standing = standing.map { _ in answer.f64() ?? .nan }
+        score = answer.f64() ?? 0
+        text = current
     }
 
     func startTask() {
@@ -189,11 +201,7 @@ private final class ChatDictationSession: ChatDictationEngine {
             }
             return
         }
-        candidate.stability.update(previous: candidate.text, current: text)
-        candidate.text = text
-        if let confidence {
-            candidate.confidence = candidate.confidence.map { $0 * 0.6 + confidence * 0.4 } ?? confidence
-        }
+        candidate.hear(text, confidence: confidence)
         if speechStart == nil, !text.isEmpty { speechStart = ProcessInfo.processInfo.systemUptime }
         let previousLeader = leader
         if let best { leader = best }
@@ -285,27 +293,30 @@ private final class ChatDictationSession: ChatDictationEngine {
 }
 
 package enum ChatDictationEngineFactory {
-    package static var supportedIdentifiers: [String] { Platform.current.speech.supportedLocales }
-
-    package static func resolveSelection(_ selection: String) -> String? {
-        return ChatInputDictationText.resolveLanguage([selection], preferred: systemPreferences, supported: supportedIdentifiers)
+    private static func ask(_ operation: UInt64, _ lists: [String]..., texts: [String] = []) -> TelegramRustReader {
+        var input: [UInt8] = []
+        let system = SystemLanguage.preferredLanguages + [SystemLanguage.formats.identifier]
+        for list in [Platform.current.speech.supportedLocales, system] + lists { input.append(strings: list) }
+        for text in texts { input.append(counted: text.utf8) }
+        return TelegramRustReader(telegram_speech_routing_codes(operation, input, input.count).bytes ?? [])
     }
 
-    package static var systemPreferences: [String] { SystemLanguage.preferredLanguages + [SystemLanguage.formats.identifier] }
+    package static func locales(selection: String?, chatLanguage: String?, suggestedLanguages: [String]) -> (selected: String?, automatic: [String]) {
+        var answer = ask(12, suggestedLanguages, texts: [chatLanguage ?? "", selection ?? ""])
+        return (answer.strings().first, answer.strings())
+    }
 
-    package static func automaticPreferences(chatLanguage: String?, suggestedLanguages: [String] = []) -> [String] {
-        return suggestedLanguages + ChatInputDictationText.preferences(chatLanguage: chatLanguage, system: systemPreferences)
+    package static func menu() -> [(language: Int, locale: String, flag: String)] {
+        var answer = ask(13), menu: [(Int, String, String)] = []
+        while let language = answer.count(), let locale = answer.string(), let flag = answer.string() { menu.append((language, locale, flag)) }
+        return menu
     }
 
     package static func make(selection: String?, chatLanguage: String?, suggestedLanguages: [String] = [], requiresOnDevice: Bool, source: ChatDictationSource, completion: @escaping (Result<ChatDictationEngine, ChatDictationError>) -> Void) {
-        let identifiers: [String]
-        if let selection {
-            identifiers = resolveSelection(selection).map { [$0] } ?? []
-        } else {
-            identifiers = ChatInputDictationText.automaticLocales(preferred: automaticPreferences(chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages), supported: supportedIdentifiers, limit: 4)
-        }
+        let locales = locales(selection: selection, chatLanguage: chatLanguage, suggestedLanguages: suggestedLanguages)
+        let identifiers = selection == nil ? locales.automatic.prefix(4) : locales.selected.map { [$0] } ?? []
         guard !identifiers.isEmpty else { return completion(.failure(.unsupportedLanguage)) }
-        makeRecognizers(identifiers[...], requiresOnDevice: requiresOnDevice) { recognizers in
+        makeRecognizers(identifiers, requiresOnDevice: requiresOnDevice) { recognizers in
             completion(recognizers.isEmpty ? .failure(.unavailable) : .success(ChatDictationSession(recognizers: recognizers, source: source)))
         }
     }

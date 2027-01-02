@@ -183,14 +183,14 @@ pub fn shown(mut input: &[u8]) -> LoomBridgeAnswer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::speech_routing::{open_routing, run_codes};
     use loom_bridge::{find, loom_bridge_free};
 
     const NONE: [u8; 4] = [0; 4];
     const ONE: [u8; 4] = [1, 0, 0, 0];
 
-    fn text(text: &str) -> Vec<u8> {
+    pub(crate) fn text(text: &str) -> Vec<u8> {
         [&(text.len() as u32).to_le_bytes()[..], text.as_bytes()].concat()
     }
 
@@ -210,7 +210,7 @@ mod tests {
         [&[code][..], &id.to_le_bytes(), &text(key)].concat()
     }
 
-    fn told(op: u64, input: &[u8]) -> Option<Vec<u8>> {
+    pub(crate) fn told(op: u64, input: &[u8]) -> Option<Vec<u8>> {
         let answer = run_codes(op, input);
         let bytes = (answer.id != 0).then(|| find::<Vec<u8>>(answer.id).expect("the answer").to_vec());
         loom_bridge_free(answer.id);
@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[track_caller]
-    fn told_whole(op: u64, input: &[u8]) -> Vec<u8> {
+    pub(crate) fn told_whole(op: u64, input: &[u8]) -> Vec<u8> {
         for length in 0..input.len() {
             assert_eq!(told(op, &input[..length]), None, "{length} bytes of {input:?}");
         }

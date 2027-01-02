@@ -39,6 +39,7 @@ let languages: Target = .target(
     dependencies: [
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
     ])
 let languagesTests: Target = .testTarget(
     name: "TranslationLanguagesTests",

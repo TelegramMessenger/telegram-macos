@@ -138,19 +138,28 @@ impl Layout {
     fn render_overlay(self, rows: &[u8], opacity: f64, as_mask: bool, output: &mut [u8]) {
         let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0).round() as u8;
         if as_mask {
-            self.render_into(rows, output, |[_, _, _, a]| {
+            let covered: [u8; 256] = std::array::from_fn(|a| {
+                let a = a as u8;
                 let fill = if alpha == 255 {
                     (u16::from(a) * u16::from(a) / 255) as u8
                 } else {
                     product(a, product(a, alpha))
                 };
-                [0, 0, 0, 255 - a + fill]
+                255 - a + fill
             });
+            self.render_into(rows, output, |[_, _, _, a]| [0, 0, 0, covered[usize::from(a)]]);
         } else {
             let keep = 255 - alpha;
-            self.render_into(rows, output, |[r, g, b, a]| {
-                [product(r, keep), product(g, keep), product(b, keep), alpha + product(a, keep)]
-            });
+            if self.format == Format::Rgba16 {
+                let kept: [u8; 256] = std::array::from_fn(|value| product(value as u8, keep));
+                self.render_into(rows, output, |[r, g, b, a]| {
+                    [kept[usize::from(r)], kept[usize::from(g)], kept[usize::from(b)], alpha + kept[usize::from(a)]]
+                });
+            } else {
+                self.render_into(rows, output, |[r, g, b, a]| {
+                    [product(r, keep), product(g, keep), product(b, keep), alpha + product(a, keep)]
+                });
+            }
         }
     }
 

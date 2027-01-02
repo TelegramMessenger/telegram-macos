@@ -263,22 +263,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
         }
         match element.name {
             b"vertex" => vertices(element, &mut body, limits.max_vertices, assembly.threads(), &mut source)?,
-            b"face" => faces(element, &mut body, limits.max_triangles * 3, &mut corners, |indices, corners| {
-                if indices.len() == 3 {
-                    corners.extend(indices.iter().map(|index| corner(*index)));
-                    return;
-                }
-                points.clear();
-                for index in indices {
-                    let known = *index >= 0 && (*index as usize) < source.vertex_count();
-                    points.push(if known { point(&source, *index as usize) } else { [0.0; 3] });
-                }
-                polygon::triangles(&points, |a, b, c| {
-                    corners.push(corner(indices[a]));
-                    corners.push(corner(indices[b]));
-                    corners.push(corner(indices[c]));
-                });
-            })?,
+            b"face" => read_faces(element, &mut body, limits.max_triangles * 3, &source, &mut corners, &mut points)?,
             b"tristrips" => faces(element, &mut body, limits.max_triangles * 3, &mut corners, |indices, corners| {
                 let mut start = 0;
                 for index in 0..indices.len() {
@@ -394,18 +379,127 @@ struct Decoder<'a> {
     fields: &'a [(usize, Scalar, usize)],
 }
 
+#[inline(always)]
+fn read_f32<const BIG: bool>(record: &[u8], at: usize) -> f32 {
+    let raw = array::<4>(&record[at..]);
+    if BIG { f32::from_be_bytes(raw) } else { f32::from_le_bytes(raw) }
+}
+
 impl Decoder<'_> {
+    fn fill_xyz<const BIG: bool>(&self, first: usize, positions: &mut [f32], offsets: [usize; 3]) {
+        if !BIG && self.stride == 12 && offsets == [0, 4, 8] {
+            for (position, raw) in
+                positions.as_chunks_mut::<3>().0.iter_mut().zip(self.data[first * 12..].as_chunks::<12>().0)
+            {
+                *position = [
+                    f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
+                    f32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]),
+                    f32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
+                ];
+            }
+            return;
+        }
+        let [ox, oy, oz] = offsets;
+        let records = self.data[first * self.stride..].chunks_exact(self.stride);
+        for (position, record) in positions.as_chunks_mut::<3>().0.iter_mut().zip(records) {
+            *position = [read_f32::<BIG>(record, ox), read_f32::<BIG>(record, oy), read_f32::<BIG>(record, oz)];
+        }
+    }
+
+    fn fill_xyz_normals<const BIG: bool>(
+        &self,
+        first: usize,
+        positions: &mut [f32],
+        normals: &mut [f32],
+        offsets: [usize; 6],
+    ) {
+        if !BIG && self.stride == 24 && offsets == [0, 4, 8, 12, 16, 20] {
+            for ((position, normal), raw) in positions
+                .as_chunks_mut::<3>()
+                .0
+                .iter_mut()
+                .zip(normals.as_chunks_mut::<3>().0.iter_mut())
+                .zip(self.data[first * 24..].as_chunks::<24>().0)
+            {
+                *position = [
+                    f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
+                    f32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]),
+                    f32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
+                ];
+                *normal = [
+                    f32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]),
+                    f32::from_le_bytes([raw[16], raw[17], raw[18], raw[19]]),
+                    f32::from_le_bytes([raw[20], raw[21], raw[22], raw[23]]),
+                ];
+            }
+            return;
+        }
+        let [ox, oy, oz, onx, ony, onz] = offsets;
+        let records = self.data[first * self.stride..].chunks_exact(self.stride);
+        for ((position, normal), record) in positions
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(normals.as_chunks_mut::<3>().0.iter_mut())
+            .zip(records)
+        {
+            *position = [read_f32::<BIG>(record, ox), read_f32::<BIG>(record, oy), read_f32::<BIG>(record, oz)];
+            *normal = [read_f32::<BIG>(record, onx), read_f32::<BIG>(record, ony), read_f32::<BIG>(record, onz)];
+        }
+    }
+
     fn fill(&self, first: usize, positions: &mut [f32], normals: &mut [f32], with_normals: bool) {
-        for (offset, position) in positions.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-            let record = &self.data[(first + offset) * self.stride..];
+        if !with_normals
+            && let [(ox, Scalar::Float32, 0), (oy, Scalar::Float32, 1), (oz, Scalar::Float32, 2)] = *self.fields
+        {
+            if self.big {
+                self.fill_xyz::<true>(first, positions, [ox, oy, oz]);
+            } else {
+                self.fill_xyz::<false>(first, positions, [ox, oy, oz]);
+            }
+            return;
+        }
+        if with_normals
+            && let [
+                (ox, Scalar::Float32, 0),
+                (oy, Scalar::Float32, 1),
+                (oz, Scalar::Float32, 2),
+                (onx, Scalar::Float32, 3),
+                (ony, Scalar::Float32, 4),
+                (onz, Scalar::Float32, 5),
+            ] = *self.fields
+        {
+            if self.big {
+                self.fill_xyz_normals::<true>(first, positions, normals, [ox, oy, oz, onx, ony, onz]);
+            } else {
+                self.fill_xyz_normals::<false>(first, positions, normals, [ox, oy, oz, onx, ony, onz]);
+            }
+            return;
+        }
+        let records = self.data[first * self.stride..].chunks_exact(self.stride);
+        if with_normals {
+            for ((position, normal), record) in positions
+                .as_chunks_mut::<3>()
+                .0
+                .iter_mut()
+                .zip(normals.as_chunks_mut::<3>().0.iter_mut())
+                .zip(records)
+            {
+                let mut values = [0.0f32; 6];
+                for (at, kind, slot) in self.fields {
+                    values[*slot] = scalar(*kind, self.big, &record[*at..]) as f32;
+                }
+                *position = [values[0], values[1], values[2]];
+                *normal = [values[3], values[4], values[5]];
+            }
+            return;
+        }
+        for (position, record) in positions.as_chunks_mut::<3>().0.iter_mut().zip(records) {
             let mut values = [0.0f32; 6];
             for (at, kind, slot) in self.fields {
                 values[*slot] = scalar(*kind, self.big, &record[*at..]) as f32;
             }
             *position = [values[0], values[1], values[2]];
-            if with_normals {
-                normals.as_chunks_mut::<3>().0[offset] = [values[3], values[4], values[5]];
-            }
         }
     }
 
@@ -434,6 +528,127 @@ impl Decoder<'_> {
             }
         });
     }
+}
+
+#[inline(always)]
+fn decode_index<const BIG: bool, const SIGNED: bool>(raw: [u8; 4]) -> Corner {
+    let value = if SIGNED {
+        let index = if BIG { i32::from_be_bytes(raw) } else { i32::from_le_bytes(raw) };
+        u32::try_from(index).unwrap_or(ABSENT)
+    } else if BIG {
+        u32::from_be_bytes(raw)
+    } else {
+        u32::from_le_bytes(raw)
+    };
+    Corner { position: value, normal: value, texcoord: ABSENT }
+}
+
+fn emit_face(indices: &[i64], source: &MeshSource, corners: &mut Vec<Corner>, points: &mut Vec<Vec3>) {
+    if indices.len() == 3 {
+        corners.extend(indices.iter().map(|index| corner(*index)));
+        return;
+    }
+    points.clear();
+    for index in indices {
+        let known = *index >= 0 && (*index as usize) < source.vertex_count();
+        points.push(if known { point(source, *index as usize) } else { [0.0; 3] });
+    }
+    polygon::triangles(points, |a, b, c| {
+        corners.push(corner(indices[a]));
+        corners.push(corner(indices[b]));
+        corners.push(corner(indices[c]));
+    });
+}
+
+fn read_binary_faces<const BIG: bool, const SIGNED: bool>(
+    count_total: usize,
+    kind: Scalar,
+    body: &mut Body,
+    limit: usize,
+    source: &MeshSource,
+    corners: &mut Vec<Corner>,
+    points: &mut Vec<Vec3>,
+) -> Result<(), Error> {
+    let mut indices = Vec::new();
+    let mut done = 0usize;
+    let end = body.cursor.end;
+    let start = body.cursor.offset;
+    let hint = count_total.min(end.saturating_sub(start) / 13).min(limit.saturating_sub(corners.len()) / 3);
+    corners.reserve(hint * 3);
+    let bytes = &body.cursor.bytes[..end];
+    let mut offset = start;
+    while done < count_total {
+        let batch = (count_total - done)
+            .min(bytes.len().saturating_sub(offset) / 13)
+            .min(limit.saturating_sub(corners.len()) / 3);
+        let mut step = 0usize;
+        while step < batch && bytes[offset] == 3 {
+            let raw = &bytes[offset + 1..offset + 13];
+            let a = decode_index::<BIG, SIGNED>([raw[0], raw[1], raw[2], raw[3]]);
+            let b = decode_index::<BIG, SIGNED>([raw[4], raw[5], raw[6], raw[7]]);
+            let c = decode_index::<BIG, SIGNED>([raw[8], raw[9], raw[10], raw[11]]);
+            corners.extend_from_slice(&[a, b, c]);
+            offset += 13;
+            step += 1;
+        }
+        done += step;
+        if done >= count_total {
+            break;
+        }
+        body.cursor.offset = offset;
+        let count = body.list_count(Scalar::Uint8)?;
+        if count > limit {
+            return Err(Error::TooComplex);
+        }
+        let next_start = body.cursor.offset;
+        let stop = next_start + count * 4;
+        let slice = body.cursor.bytes.get(next_start..stop).filter(|_| stop <= end).ok_or(Error::Malformed)?;
+        body.cursor.offset = stop;
+        offset = stop;
+        indices.clear();
+        decode_list(kind, BIG, slice, &mut indices);
+        emit_face(&indices, source, corners, points);
+        if corners.len() > limit {
+            return Err(Error::TooComplex);
+        }
+        done += 1;
+    }
+    body.cursor.offset = offset;
+    Ok(())
+}
+
+fn read_faces(
+    element: &Element,
+    body: &mut Body,
+    limit: usize,
+    source: &MeshSource,
+    corners: &mut Vec<Corner>,
+    points: &mut Vec<Vec3>,
+) -> Result<(), Error> {
+    if body.encoding != Encoding::Ascii
+        && let [property] = element.properties.as_slice()
+        && (property.name == b"vertex_indices" || property.name == b"vertex_index")
+        && property.count_kind == Some(Scalar::Uint8)
+        && matches!(property.kind, Scalar::Int32 | Scalar::Uint32)
+    {
+        let big = body.encoding == Encoding::BigEndian;
+        let signed = property.kind == Scalar::Int32;
+        return match (big, signed) {
+            (false, true) => {
+                read_binary_faces::<false, true>(element.count, property.kind, body, limit, source, corners, points)
+            }
+            (false, false) => {
+                read_binary_faces::<false, false>(element.count, property.kind, body, limit, source, corners, points)
+            }
+            (true, true) => {
+                read_binary_faces::<true, true>(element.count, property.kind, body, limit, source, corners, points)
+            }
+            (true, false) => {
+                read_binary_faces::<true, false>(element.count, property.kind, body, limit, source, corners, points)
+            }
+        };
+    }
+    faces(element, body, limit, corners, |indices, corners| emit_face(indices, source, corners, points))
 }
 
 fn decode_list(kind: Scalar, big: bool, bytes: &[u8], out: &mut Vec<i64>) {
@@ -494,4 +709,102 @@ fn faces(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Error, Limits, NoResources, read_with_threads};
+
+    fn push_f32(out: &mut Vec<u8>, value: f32, big: bool) {
+        if big {
+            out.extend_from_slice(&value.to_be_bytes());
+        } else {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+
+    fn push_u32(out: &mut Vec<u8>, value: u32, big: bool) {
+        if big {
+            out.extend_from_slice(&value.to_be_bytes());
+        } else {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+
+    fn build_binary_ply(big: bool, signed: bool, extra_rgba: bool, faces: &[Vec<u32>]) -> Vec<u8> {
+        let format = if big { "binary_big_endian" } else { "binary_little_endian" };
+        let index_type = if signed { "int" } else { "uint" };
+        let index_name = if signed { "vertex_indices" } else { "vertex_index" };
+        let mut header = format!(
+            "ply\nformat {format} 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nproperty float nx\nproperty float ny\nproperty float nz\n"
+        );
+        if extra_rgba {
+            header.push_str("property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n");
+        }
+        header.push_str(&format!(
+            "element face {}\nproperty list uchar {index_type} {index_name}\nend_header\n",
+            faces.len()
+        ));
+        let mut data = header.into_bytes();
+        let vertices = [
+            ([0.0f32, -0.0, 0.0], [0.0f32, 0.0, 1.0]),
+            ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+            ([1.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+            ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        ];
+        for (position, normal) in vertices {
+            for value in position {
+                push_f32(&mut data, value, big);
+            }
+            for value in normal {
+                push_f32(&mut data, value, big);
+            }
+            if extra_rgba {
+                data.extend_from_slice(&[10, 20, 30, 255]);
+            }
+        }
+        for face in faces {
+            data.push(face.len() as u8);
+            for &index in face {
+                push_u32(&mut data, index, big);
+            }
+        }
+        data
+    }
+
+    #[test]
+    fn binary_fast_paths_handle_layouts_mixed_faces_and_errors() {
+        let valid = [vec![0, 1, 2], vec![], vec![0, 1, 2, 3], vec![0, 2, 3]];
+        let with_absent = [vec![0, 1, 2], vec![], vec![u32::MAX, 1, 2], vec![0, 1, 2, 3], vec![0, 2, 3]];
+        for big in [false, true] {
+            for signed in [false, true] {
+                for extra_rgba in [false, true] {
+                    let data = build_binary_ply(big, signed, extra_rgba, &valid);
+                    let payload = read_with_threads(&data, "ply", Limits::STANDARD, &NoResources, 1).unwrap();
+                    assert_eq!(payload.meshes.len(), 1);
+                    assert_eq!(payload.meshes[0].indices.len(), 12);
+                    assert_eq!(payload.meshes[0].positions.len(), 12);
+                    assert_eq!(payload.meshes[0].normals.len(), 12);
+
+                    let absent = build_binary_ply(big, signed, extra_rgba, &with_absent);
+                    let payload = read_with_threads(&absent, "ply", Limits::STANDARD, &NoResources, 1).unwrap();
+                    assert_eq!(payload.meshes.len(), 1);
+                    assert_eq!(payload.meshes[0].indices.len(), 12);
+                    assert_eq!(payload.meshes[0].positions.len(), 12);
+                    assert_eq!(payload.meshes[0].normals.len(), 0);
+                }
+                let mut truncated = build_binary_ply(big, signed, false, &[vec![0, 1, 2], vec![1, 2, 3]]);
+                truncated.truncate(truncated.len() - 4);
+                assert_eq!(
+                    read_with_threads(&truncated, "ply", Limits::STANDARD, &NoResources, 1),
+                    Err(Error::Malformed)
+                );
+
+                let mut tight = Limits::STANDARD;
+                tight.max_triangles = 1;
+                let too_many = build_binary_ply(big, signed, false, &[vec![0, 1, 2], vec![1, 2, 3]]);
+                assert_eq!(read_with_threads(&too_many, "ply", tight, &NoResources, 1), Err(Error::TooComplex));
+            }
+        }
+    }
 }

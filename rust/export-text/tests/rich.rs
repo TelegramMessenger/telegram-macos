@@ -288,3 +288,234 @@ fn auto_detected_links_without_a_scheme_get_one() {
         assert_eq!(html, format!("<p><a href=\"{target}\">{text}</a></p>\n"));
     }
 }
+
+fn page_body(blocks: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = vec![1];
+    body.extend((blocks.len() as u32).to_le_bytes());
+    for block in blocks {
+        body.extend(block);
+    }
+    body
+}
+
+fn heading(level: i32, inline: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![b'H'];
+    body.extend(level.to_le_bytes());
+    body.extend(inline);
+    body
+}
+
+fn note(inline: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![b'N'];
+    body.extend(inline);
+    body
+}
+
+fn preformatted(text: &str) -> Vec<u8> {
+    let mut body = vec![b'F'];
+    body.extend(record(text.as_bytes()));
+    body
+}
+
+fn link_inline(inner: Vec<u8>, url: &str) -> Vec<u8> {
+    let mut body = vec![b'l'];
+    body.extend(inner);
+    body.extend(record(url.as_bytes()));
+    body
+}
+
+fn block_quote(blocks: &[Vec<u8>], caption: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![b'Q'];
+    body.extend((blocks.len() as u32).to_le_bytes());
+    for block in blocks {
+        body.extend(block);
+    }
+    body.extend(caption);
+    body
+}
+
+fn pull_quote(text: Vec<u8>, caption: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![b'R'];
+    body.extend(text);
+    body.extend(caption);
+    body
+}
+
+fn list_block(is_ordered: bool, items: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = vec![b'L', u8::from(is_ordered)];
+    body.extend((items.len() as u32).to_le_bytes());
+    for item in items {
+        body.extend(item);
+    }
+    body
+}
+
+fn list_text_item(text: Vec<u8>, number: &str, checked: Option<bool>) -> Vec<u8> {
+    let mut body = vec![1];
+    body.extend(record(number.as_bytes()));
+    body.push(match checked {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    });
+    body.extend(text);
+    body
+}
+
+fn list_blocks_item(blocks: &[Vec<u8>], number: &str, checked: Option<bool>) -> Vec<u8> {
+    let mut body = vec![2];
+    body.extend(record(number.as_bytes()));
+    body.push(match checked {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    });
+    body.extend((blocks.len() as u32).to_le_bytes());
+    for block in blocks {
+        body.extend(block);
+    }
+    body
+}
+
+fn table_block(title: Vec<u8>, rows: &[&[Option<&str>]]) -> Vec<u8> {
+    let mut body = vec![b'T'];
+    body.extend(title);
+    body.extend((rows.len() as u32).to_le_bytes());
+    for row in rows {
+        body.extend((row.len() as u32).to_le_bytes());
+        for cell in *row {
+            body.push(0);
+            body.extend(1i32.to_le_bytes());
+            body.extend(1i32.to_le_bytes());
+            match cell {
+                Some(text) => body.extend(plain(text)),
+                None => body.push(b'0'),
+            }
+        }
+    }
+    body
+}
+
+fn details_block(title: Vec<u8>, blocks: &[Vec<u8>], expanded: bool) -> Vec<u8> {
+    let mut body = vec![b'D', u8::from(expanded)];
+    body.extend(title);
+    body.extend((blocks.len() as u32).to_le_bytes());
+    for block in blocks {
+        body.extend(block);
+    }
+    body
+}
+
+#[test]
+fn instant_page_blocks_and_rich_text_html() {
+    let blocks = [
+        heading(1, plain("T & <1>")),
+        heading(3, wrapped(b'b', plain("Sub"))),
+        heading(3, wrapped(b'i', plain("Sub2"))),
+        heading(9, plain("H")),
+        note(plain("Think")),
+        note(plain("Foot")),
+        note(plain("Author")),
+        note(vec![b'0']),
+        preformatted("a < b"),
+        preformatted("x > y"),
+        vec![b'-'],
+        paragraph(concat(&[
+            link_inline(plain("ok"), "https://t.me/\"x"),
+            link_inline(plain("bad"), "javascript:x"),
+            plain("A"),
+            plain("B"),
+            plain("#h"),
+            plain("M"),
+            plain("D"),
+            wrapped(b'L', plain("t.me")),
+        ]))[5..].to_vec(),
+    ];
+    let (html, _) = single_rich_body(&page_body(&blocks)).unwrap();
+    for part in [
+        "<h1>T &amp; &lt;1&gt;</h1>\n",
+        "<h3><strong>Sub</strong></h3>\n<h3><em>Sub2</em></h3>\n",
+        "<h6>H</h6>\n",
+        "<p class=\"details\">Think</p>\n<p class=\"details\">Foot</p>\n<p class=\"details\">Author</p>\n",
+        "<pre>a &lt; b</pre>\n<pre>x &gt; y</pre>\n<hr>\n",
+        "<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD<a href=\"http://t.me\">t.me</a>",
+    ] {
+        assert!(html.contains(part), "missing {part:?} in {html:?}");
+    }
+}
+
+#[test]
+fn instant_page_text_keeps_every_text_block() {
+    let p = |inline: Vec<u8>| {
+        let mut out = vec![b'P'];
+        out.extend(inline);
+        out
+    };
+    let text_of = |blocks: &[Vec<u8>]| single_rich_body(&page_body(blocks)).unwrap().1;
+
+    assert_eq!(
+        text_of(&[
+            p(concat(&[plain("One "), wrapped(b'b', plain("two"))])),
+            p(vec![b'0']),
+            vec![b'-'],
+            preformatted("a\n  b"),
+            block_quote(&[p(plain("Q1")), p(plain("Q2"))], vec![b'0']),
+        ]),
+        "One two\na\n  b\nQ1\nQ2"
+    );
+    assert_eq!(
+        text_of(&[
+            heading(1, plain("Title")),
+            heading(3, plain("Subtitle")),
+            heading(2, plain("Header")),
+            heading(3, plain("Subheader")),
+            heading(4, plain("Kicker")),
+            heading(2, plain("Heading")),
+            note(plain("Thinking")),
+            note(plain("Footer")),
+            note(plain("Author")),
+            preformatted("x^2"),
+        ]),
+        "Title\nSubtitle\nHeader\nSubheader\nKicker\nHeading\nThinking\nFooter\nAuthor\nx^2"
+    );
+    assert_eq!(
+        text_of(&[list_block(
+            false,
+            &[
+                list_text_item(plain("Milk"), "", Some(true)),
+                list_text_item(plain("Eggs"), "", Some(false)),
+                vec![0],
+                list_blocks_item(
+                    &[
+                        p(plain("Plan")),
+                        list_block(
+                            true,
+                            &[
+                                list_text_item(plain("A"), "", None),
+                                list_text_item(plain("B"), "7", None),
+                            ],
+                        ),
+                    ],
+                    "",
+                    None,
+                ),
+            ],
+        )]),
+        "- ☑ Milk\n- ☐ Eggs\n- Plan\n  1. A\n  7. B"
+    );
+    assert_eq!(
+        text_of(&[
+            block_quote(&[p(plain("Quote"))], plain("Source")),
+            pull_quote(plain("Pull"), plain("Editor")),
+            table_block(
+                plain("Prices"),
+                &[
+                    &[Some("Item"), Some("Cost\nEUR")],
+                    &[None, Some("5")],
+                ],
+            ),
+            details_block(plain("More"), &[p(plain("Hidden"))], false),
+        ]),
+        "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden"
+    );
+}

@@ -49,13 +49,84 @@ fn is_space(character: char) -> bool {
 }
 
 fn trim(text: &str) -> &str {
+    // An ASCII edge that is neither a space nor a tab stops `trim_matches` at once; only the rest needs the Unicode test.
+    if let [first, .., last] | [first @ last] = text.as_bytes()
+        && first.is_ascii()
+        && last.is_ascii()
+        && !matches!(first, b' ' | b'\t')
+        && !matches!(last, b' ' | b'\t')
+    {
+        return text;
+    }
     text.trim_matches(is_space)
 }
 
+/// Exactly the digits of `text`, when there are between one and eighteen of them.
+fn digits(text: &str) -> Option<i64> {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() || bytes.len() > 18 {
+        return None;
+    }
+    bytes.iter().try_fold(0i64, |value, &byte| byte.is_ascii_digit().then(|| value * 10 + i64::from(byte - b'0')))
+}
+
+/// `str::parse::<i64>` for the sizes that are plain digits.
+fn size(text: &str) -> Option<i64> {
+    match digits(text) {
+        Some(size) => Some(size),
+        None => text.parse::<i64>().ok().filter(|&size| size >= 0),
+    }
+}
+
+const POWERS: [i64; 16] = [
+    1,
+    10,
+    100,
+    1_000,
+    10_000,
+    100_000,
+    1_000_000,
+    10_000_000,
+    100_000_000,
+    1_000_000_000,
+    10_000_000_000,
+    100_000_000_000,
+    1_000_000_000_000,
+    10_000_000_000_000,
+    100_000_000_000_000,
+    1_000_000_000_000_000,
+];
+
+/// `str::parse::<f64>`. Up to fifteen plain digits are an integer below 2^53 over a power of ten, both exact, so one
+/// division rounds the same way that the parser does.
+fn seconds(text: &str) -> Option<f64> {
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    if whole.len() + fraction.len() <= 15 && (!fraction.is_empty() || whole.len() == text.len()) {
+        let fraction_value = if fraction.is_empty() { Some(0) } else { digits(fraction) };
+        if let (Some(whole), Some(fraction_value)) = (digits(whole), fraction_value) {
+            let scale = POWERS[fraction.len()];
+            return Some((whole * scale + fraction_value) as f64 / scale as f64);
+        }
+    }
+    text.parse().ok()
+}
+
 fn lines(text: &str) -> impl Iterator<Item = &str> {
-    text.split_inclusive('\n').map(|line| {
-        let (line, returns) = line.strip_suffix('\n').map_or((line, 1), |line| (line, 2));
-        (0..returns).fold(line, |line, _| line.strip_suffix('\r').unwrap_or(line))
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let bytes = rest.as_bytes();
+        let (mut line, ends, next) = match bytes.iter().position(|&byte| byte == b'\n') {
+            Some(end) => (&rest[..end], 2, &rest[end + 1..]),
+            None => (rest, 1, ""),
+        };
+        rest = next;
+        for _ in 0..ends {
+            line = line.strip_suffix('\r').unwrap_or(line);
+        }
+        Some(line)
     })
 }
 
@@ -66,7 +137,6 @@ fn whole_number(text: &str) -> Option<i64> {
 
 /// `<length>[@<offset>]`
 fn byte_range(text: &str) -> Option<(i64, Option<i64>)> {
-    let size = |text: &str| text.parse::<i64>().ok().filter(|&size| size >= 0);
     match trim(text).split_once('@') {
         Some((length, offset)) => Some((size(length)?, Some(size(offset)?))),
         None => Some((size(trim(text))?, None)),
@@ -135,10 +205,13 @@ impl Playlist {
                 }
                 continue;
             }
-            let (tag, value) = line.split_once(':').unwrap_or((line, ""));
+            let (tag, value) = match line.as_bytes().iter().position(|&byte| byte == b':') {
+                Some(colon) => (&line[..colon], &line[colon + 1..]),
+                None => (line, ""),
+            };
             match tag {
                 "#EXTINF" => {
-                    let seconds = trim(value.split(',').next().unwrap_or_default()).parse::<f64>().ok();
+                    let seconds = seconds(trim(value.find(',').map_or(value, |comma| &value[..comma])));
                     let seconds = seconds.filter(|seconds| seconds.is_finite() && *seconds >= 0.0);
                     duration = Some(seconds.ok_or(PlaylistError::Malformed("EXTINF"))?);
                 }

@@ -443,42 +443,53 @@ impl Decoder<'_, '_> {
         spend(self.budget, size.width, size.height, 2)?;
         let mut image = Bitmap::new(size, self.budget, false)?;
         let mut same = false;
+        // The three pixels of a row around a column, leftmost in the highest bit.
+        let three =
+            |bitmap: &Bitmap, x: i64, y: i64| bitmap.at(x - 1, y) << 2 | bitmap.at(x, y) << 1 | bitmap.at(x + 1, y);
         for y in 0..size.height as i64 {
             if template.predicted && coder.bit(&mut contexts.states, 0x100 >> template.id) != 0 {
                 same = !same;
             }
+            let v = y - top;
+            let (mut upper, mut middle, mut lower) =
+                (three(old, -left, v - 1), three(old, -left, v), three(old, -left, v + 1));
+            let mut above = three(&image, 0, y - 1);
+            let mut previous = 0;
             for x in 0..size.width as i64 {
-                let (u, v) = (x - left, y - top);
-                if same {
-                    let value = old.at(u, v);
-                    if (-1..=1).all(|j| (-1..=1).all(|i| old.at(u + i, v + j) == value)) {
-                        image.set(x as usize, y as usize, value);
-                        continue;
-                    }
-                }
-                let mut context = image.at(x - 1, y) | image.at(x + 1, y - 1) << 1 | image.at(x, y - 1) << 2;
-                if template.id == 0 {
-                    let [a, b, _, _] = template.places;
-                    context |= image.at(x + a.0, y + a.1) << 3
-                        | old.at(u + 1, v + 1) << 4
-                        | old.at(u, v + 1) << 5
-                        | old.at(u - 1, v + 1) << 6
-                        | old.at(u + 1, v) << 7;
-                    context |= old.at(u, v) << 8
-                        | old.at(u - 1, v) << 9
-                        | old.at(u + 1, v - 1) << 10
-                        | old.at(u, v - 1) << 11
-                        | old.at(u + b.0, v + b.1) << 12;
+                let u = x - left;
+                let value = if same && upper == middle && middle == lower && (middle == 0 || middle == 7) {
+                    middle >> 1 & 1
                 } else {
-                    context |= image.at(x - 1, y - 1) << 3
-                        | old.at(u + 1, v + 1) << 4
-                        | old.at(u, v + 1) << 5
-                        | old.at(u + 1, v) << 6
-                        | old.at(u, v) << 7
-                        | old.at(u - 1, v) << 8
-                        | old.at(u, v - 1) << 9;
-                }
-                image.set(x as usize, y as usize, coder.bit(&mut contexts.states, context));
+                    let mut context = previous | (above & 1) << 1 | (above >> 1 & 1) << 2;
+                    if template.id == 0 {
+                        let [a, b, _, _] = template.places;
+                        context |= image.at(x + a.0, y + a.1) << 3
+                            | (lower & 1) << 4
+                            | (lower >> 1 & 1) << 5
+                            | (lower >> 2) << 6
+                            | (middle & 1) << 7;
+                        context |= (middle >> 1 & 1) << 8
+                            | (middle >> 2) << 9
+                            | (upper & 1) << 10
+                            | (upper >> 1 & 1) << 11
+                            | old.at(u + b.0, v + b.1) << 12;
+                    } else {
+                        context |= (above >> 2) << 3
+                            | (lower & 1) << 4
+                            | (lower >> 1 & 1) << 5
+                            | (middle & 1) << 6
+                            | (middle >> 1 & 1) << 7
+                            | (middle >> 2) << 8
+                            | (upper >> 1 & 1) << 9;
+                    }
+                    coder.bit(&mut contexts.states, context)
+                };
+                image.set(x as usize, y as usize, value);
+                previous = value;
+                upper = (upper << 1 & 7) | old.at(u + 2, v - 1);
+                middle = (middle << 1 & 7) | old.at(u + 2, v);
+                lower = (lower << 1 & 7) | old.at(u + 2, v + 1);
+                above = (above << 1 & 7) | image.at(x + 2, y - 1);
             }
         }
         Ok(image)
@@ -540,7 +551,7 @@ fn decode_row(
 
 #[cfg(test)]
 mod tests {
-    use super::{Bitmap, Size};
+    use super::{Bitmap, Coder, Contexts, Decoder, Size, Template};
     use crate::budget::Budget;
 
     fn filled(width: usize, height: usize, seed: usize, budget: &mut Budget<'_>) -> Bitmap {
@@ -584,6 +595,95 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+    /// The context of every pixel read straight from the two bitmaps.
+    fn plain_refine(bytes: &[u8], size: Size, old: &Bitmap, (left, top): (i64, i64), template: &Template) -> Vec<u8> {
+        let never = || false;
+        let mut budget = Budget::new(1 << 40, &never);
+        let mut contexts = Contexts::new(1 << 13, &mut budget).ok().unwrap();
+        let mut coder = Coder::new(bytes);
+        let mut image = Bitmap::new(size, &mut budget, false).ok().unwrap();
+        let mut same = false;
+        for y in 0..size.height as i64 {
+            if template.predicted && coder.bit(&mut contexts.states, 0x100 >> template.id) != 0 {
+                same = !same;
+            }
+            for x in 0..size.width as i64 {
+                let (u, v) = (x - left, y - top);
+                if same {
+                    let value = old.at(u, v);
+                    if (-1..=1).all(|j| (-1..=1).all(|i| old.at(u + i, v + j) == value)) {
+                        image.set(x as usize, y as usize, value);
+                        continue;
+                    }
+                }
+                let mut context = image.at(x - 1, y) | image.at(x + 1, y - 1) << 1 | image.at(x, y - 1) << 2;
+                if template.id == 0 {
+                    let [a, b, _, _] = template.places;
+                    context |= image.at(x + a.0, y + a.1) << 3
+                        | old.at(u + 1, v + 1) << 4
+                        | old.at(u, v + 1) << 5
+                        | old.at(u - 1, v + 1) << 6
+                        | old.at(u + 1, v) << 7;
+                    context |= old.at(u, v) << 8
+                        | old.at(u - 1, v) << 9
+                        | old.at(u + 1, v - 1) << 10
+                        | old.at(u, v - 1) << 11
+                        | old.at(u + b.0, v + b.1) << 12;
+                } else {
+                    context |= image.at(x - 1, y - 1) << 3
+                        | old.at(u + 1, v + 1) << 4
+                        | old.at(u, v + 1) << 5
+                        | old.at(u + 1, v) << 6
+                        | old.at(u, v) << 7
+                        | old.at(u - 1, v) << 8
+                        | old.at(u, v - 1) << 9;
+                }
+                image.set(x as usize, y as usize, coder.bit(&mut contexts.states, context));
+            }
+        }
+        image.bytes
+    }
+
+    #[test]
+    fn refinement_gives_the_pixels_of_a_context_read_from_each_bitmap() {
+        let never = || false;
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for round in 0..120 {
+            let mut budget = Budget::new(1 << 40, &never);
+            let (width, height): (usize, usize) = [(1, 1), (7, 9), (40, 13), (65, 20), (33, 33)][round % 5];
+            let (old_width, old_height) =
+                [(width, height), (width + 9, height / 2 + 1), (5, 40), (70, 30)][round / 5 % 4];
+            // Rows of the old picture are runs of plain white or black so that the predicted rows meet flat areas.
+            let lines: Vec<u8> = (0..old_width.div_ceil(8) * old_height)
+                .map(|at| match (at / 3 + round) % 4 {
+                    0 => 0,
+                    1 => 255,
+                    _ => next() as u8,
+                })
+                .collect();
+            let old = Bitmap::packed(&lines, Size::new(old_width, old_height), &mut budget).ok().unwrap();
+            let id = round % 2;
+            let at = |n: &mut dyn FnMut() -> u64| ((n() % 7) as i64 - 3, (n() % 5) as i64 - 3);
+            let template =
+                Template { id, places: [at(&mut next), at(&mut next), (0, 0), (0, 0)], predicted: round / 2 % 2 == 1 };
+            let offset = ((next() % 9) as i64 - 4, (next() % 9) as i64 - 4);
+            let payload: Vec<u8> = (0..400).map(|_| next() as u8).collect();
+            let expected = plain_refine(&payload, Size::new(width, height), &old, offset, &template);
+            let mut contexts = Contexts::new(1 << 13, &mut budget).ok().unwrap();
+            let mut decoder = Decoder { budget: &mut budget };
+            let image = decoder
+                .refine(&mut Coder::new(&payload), &mut contexts, Size::new(width, height), &old, offset, &template)
+                .ok()
+                .unwrap();
+            assert_eq!(image.bytes, expected, "round {round}");
         }
     }
 }

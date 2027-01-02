@@ -1,7 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 #endif
-import ChatHistoryModel
+import ChatHistoryModel; @testable import ChatTranslation
 import Foundation
 import InputDataUI
 import LoomCore

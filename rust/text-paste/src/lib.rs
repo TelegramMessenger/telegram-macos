@@ -114,7 +114,10 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
             url
         };
     let matches = |bytes: &[u8]| {
-        let same = |value: &[u8]| value == label.as_bytes() || value.strip_suffix(b"/") == Some(label.as_bytes());
+        let same = |value: &[u8]| {
+            value == label.as_bytes()
+                || value.strip_suffix(b"/") == Some(label.as_bytes()) && !target.contains(['?', '#'])
+        };
         if same(bytes) {
             return true;
         }

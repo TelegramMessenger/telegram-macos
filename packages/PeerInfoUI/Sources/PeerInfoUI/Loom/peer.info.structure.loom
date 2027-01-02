@@ -377,7 +377,7 @@ func profilePage(d) {
     ]
     let shown = d.editing ? userEditorRoles(facts) : contacts ? profileContactRoles(facts) : userRowRoles
     let roles = d.selfPeer && !d.editing ? [...shown, "phone": [...shown.phone, "kind": "ownPhone"]] : shown
-    return widget ? ["blocks": [header]] : ["roles": roles, "inputs": inputs, "blocks": blocks + (contacts && media == nil ? [] : gap) + tail + commands, "media": media, "agentRows": agentRows,
+    return widget ? ["blocks": [header]] : ["roles": roles, "inputs": inputs, "blocks": blocks + (d.mediaList == true && media == nil ? [] : gap) + tail + commands, "media": media, "agentRows": agentRows,
         "setup": setup ? ["id": "info", "title": l10n("Agent.ProfileRow.SubscriptionRequired")] : nil]
 }
 
@@ -739,9 +739,9 @@ on stack(data) { result = profileStack(data) }
 
 func compactHeaderBody(d, extra) {
     let photoTop = 24 - d.top
-    let nameTop = photoTop + d.photo + 9
+    let nameTop = photoTop + d.photo + 8
     let statusTop = nameTop + 21 + extra
-    let actions = statusTop + 34
+    let actions = statusTop + 35
     let actionHeight = 52
     let actionBottom = actions + (d.n > 0 ? actionHeight : 0)
     let pills = actionBottom + (d.n > 0 ? 10 : 0)
@@ -901,7 +901,7 @@ on headerMetrics(d) {
         "title": d.title, "status": d.status, "statusWeight": model.statusFont == "medium" ? "medium" : "regular",
         "nameLines": flags.nameLines, "textWidth": measured.textWidth, "block": flags.statusBlock,
         "titleInk": collectibleInk ?? model.palette.text, "statusInk": collectibleInk ?? model.palette.grayText,
-        ...(compact ? ["nameSize": 16, "statusSize": 14, "pinnedSize": 16, "pinnedInk": collectibleInk] : [:])
+        ...(compact ? ["nameSize": 14, "statusSize": 13, "pinnedSize": 16, "pinnedInk": collectibleInk] : [:])
     ]
     result = [...identityTextMetrics(label), ...(flags.management == true ? ["management": true, "canEditPhoto": flags.canEditPhoto] : [:]), "text": label, "band": measured.band, ...(compact ? ["compactHeader": true] : [:]),
         "profile": flags.profileLayout, "contactEdit": flags.contactEditLayout, "editing": model.editing,

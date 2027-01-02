@@ -35,3 +35,15 @@ test "a phrase whose save gets no answer can be saved again after 30 seconds" {
     handle("done")
     expectCall("account.saveHiddenPhrase", count: 2)
 }
+
+test "a second Delete while the question is open does not ask or delete the hidden chats again" {
+    scenario("slowDelete")
+    handle("open", args: ["delete"])
+    handle("open", args: ["delete"])
+    advance(100)
+    expectCall("ui.confirm", count: 1)
+    expectCall("account.deleteHiddenSpace", count: 1)
+    advance(100)
+    expectCall("ui.confirm", count: 1)
+    expectCall("account.deleteHiddenSpace", count: 1)
+}

@@ -38,6 +38,13 @@ test "centers a single line in the document while multiline centering depends on
     expect(position.y == -2)
 }
 
+test "the hint stands in the middle of a field whose content has no height yet" {
+    handle("place", args: [308, 27, 0, 101, 21, 1, false])
+    expect(position.y == 3)
+    handle("place", args: [308, 27, 27, 101, 21, 1, false])
+    expect(position.y == 3)
+}
+
 test "clamps an oversized RTL label to the document's leading edge" {
     handle("place", args: [50, 40, 40, 61, 18, 1, true])
     expect(position.x == 0)

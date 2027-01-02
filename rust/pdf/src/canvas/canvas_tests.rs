@@ -169,6 +169,40 @@ fn opaque_picture_rows_match_individual_samples() {
 }
 
 #[test]
+fn straight_smooth_rows_match_samples_across_clamps_subspans_and_directions() {
+    for (width, height) in [(1usize, 1usize), (9, 1), (1, 5), (11, 7)] {
+        let pixels: Vec<_> = (0..width * height * 3).map(|i| ((i * 197 + 31) >> 1) as u8).collect();
+        let dict_bytes = format!("<</W {width}/H {height}/CS/RGB>>");
+        let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
+        let Some(Object::Dictionary(dict)) = Lexer::new(dict_bytes.as_bytes(), true).next() else { panic!() };
+        let plate = Plate::read(Bytes::new(&pixels), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
+        let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
+        for (a, d, dx, dy) in [
+            (1.0 / 17.0, -1.0 / 9.0, 0.0, 1.0),
+            (1.0 / 13.7, 1.0 / 8.3, 0.07, -0.05),
+            (1.0 / 11.0, 0.0, 0.0, 0.5 / height as f64),
+        ] {
+            let brush = PictureBrush::new(&picture, Matrix([a, 0., 0., d, dx, dy]));
+            let straight = Straight::new(&brush, 2..20).unwrap();
+            let mut kept = Kept::default();
+            for y in (0..10).chain((0..10).rev()) {
+                let mut out = [[0; 4]; 7];
+                straight.paint(5, y, &mut out, &mut kept);
+                let mut samples = [[0.; 4]; 7];
+                brush.row(5, y, &mut samples, &mut file.budget);
+                assert_eq!(out, samples.map(|color| color.map(|v| (v * 255.0 + 0.5) as u8)));
+            }
+            kept.forget();
+            let mut out = [[0; 4]; 18];
+            straight.paint(2, 0, &mut out, &mut kept);
+            let mut samples = [[0.; 4]; 18];
+            brush.row(2, 0, &mut samples, &mut file.budget);
+            assert_eq!(out, samples.map(|color| color.map(|v| (v * 255.0 + 0.5) as u8)));
+        }
+    }
+}
+
+#[test]
 fn reused_rasters_clear_edges_and_have_fixed_limits() {
     let mut budget = Budget::new(PAGE_WORK, &|| false);
     let mut canvas = Canvas::new(64, 64, &mut budget).unwrap();

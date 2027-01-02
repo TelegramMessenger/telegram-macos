@@ -33,6 +33,7 @@ state call = ["ready": false] from calls.groupSettings()
 state captions = nil from calls.groupCaptions()
 state devices = ["ready": false, "input": [], "output": [], "selected": ["input": "", "output": ""]] from calls.devices()
 state pending = ""
+state asking = false
 state visible = true
 state presented = false
 state opening = ["pending": true, "remaining": 0]
@@ -157,24 +158,33 @@ on toggle(id) {
     if id == "captions" && captions.available { calls.setGroupCaptions(!captions.enabled) }
 }
 
+func askOnce(question) {
+    if asking { return ["ok": false] }
+    asking = true
+    var answer = ["ok": false]
+    try { answer = await ui.ask(question) } catch _ {}
+    asking = false
+    return answer
+}
+
 on open(id) {
     if id == "allMembers" { calls.muteNewMembers(false) }
     if id == "onlyAdmins" { calls.muteNewMembers(true) }
     if id == "modeAlways" { calls.setInputMode("always") }
     if id == "modePushToTalk" { calls.setInputMode("pushToTalk") }
     if pending == "" && id == "resetLink" {
-        if (await ui.ask(mergeRecord(removals.inviteLink(true, false), ["palette": "call"]))).ok {
+        if (await askOnce(mergeRecord(removals.inviteLink(true, false), ["palette": "call"]))).ok {
             emit("perform", "resetLink")
         }
     }
-    if pending == "" && id == "revokeKey" { if (await ui.ask(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
-    if pending == "" && id == "end" { if (await ui.ask(["title": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Title.Channel" : "VoiceChat.Settings.End.Confirm.Title"), "text": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Channel" : "VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
+    if pending == "" && id == "revokeKey" { if (await askOnce(["title": l10n("VoiceChat.RTMP.Revoke"), "text": l10n("VoiceChat.RTMP.Revoke.Info"), "ok": l10n("Alert.Yes"), "cancel": l10n("Alert.NO"), "palette": "call"])).ok { emit("revokeKey") } }
+    if pending == "" && id == "end" { if (await askOnce(["title": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Title.Channel" : "VoiceChat.Settings.End.Confirm.Title"), "text": l10n(ofChannel() ? "VoiceChat.Settings.End.Confirm.Channel" : "VoiceChat.Settings.End.Confirm"), "ok": l10n("VoiceChat.Settings.End.Confirm.OK"), "palette": "call"])).ok { emit("endCall") } }
     if id == "recording" {
         if call.recordingStart == nil {
-            if (await ui.ask(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
+            if (await askOnce(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
         } else {
             let started = call.recordingStart
-            if (await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"), "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])).ok && call.recordingStart == started { emit("stopRecording") }
+            if (await askOnce(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"), "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])).ok && call.recordingStart == started { emit("stopRecording") }
         }
     }
 }

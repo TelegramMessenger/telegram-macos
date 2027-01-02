@@ -48,7 +48,7 @@ let package = Package(
         .target(name: "PlatformTestSupport", dependencies: ["PlatformServices"], path: "Tests/PlatformTestSupport"),
         .target(name: "CallSoundFixtures", dependencies: ["PlatformServices"], path: "Tests/CallSoundFixtures"),
         .target(name: "SecurityKeyFixtures", dependencies: ["PlatformLinux", "PlatformServices", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/SecurityKeyFixtures"),
-        .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "FontFixtures", "IsolatedServiceFixtures", "PlatformServices", "PlatformTestSupport"]),
+        .testTarget(name: "PlatformServicesTests", dependencies: ["CallSoundFixtures", "FontFixtures", "IsolatedServiceFixtures", "PlatformServices", "PlatformTestSupport", .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "PlatformLinuxTests", dependencies: ["CallSoundFixtures", "FontFixtures", "PlatformLinux", "PlatformServices", "PlatformTestSupport", "SecurityKeyFixtures", .product(name: "ContentDigest", package: "BoundedInflate")]),
         .testTarget(name: "PlatformWindowsTests", dependencies: ["CallSoundFixtures", "FontFixtures", "PlatformServices", "PlatformTestSupport", "PlatformWindows"]),
     ]

@@ -340,3 +340,186 @@ fn discarded_and_refused_plans_leave_the_committed_row_unchanged() {
     plan(&engine, &mut tx, window("2 1 1;D 3;+ 1 3 10 0 - 0").3, false).unwrap();
     assert_eq!(tx.ops, [operation("I 1 3 10 0 42 8 0")]);
 }
+
+fn wrow(key: i64, height_px: Px, location: ChangeLocation) -> WindowRow {
+    WindowRow { key: RowKey(key), height_px, flags: RowFlags::EMPTY, order: Some(HistoryOrder::new(key, 0)), location }
+}
+
+fn wrow_default(key: i64) -> WindowRow {
+    wrow(key, 80, ChangeLocation::End)
+}
+
+fn viewport_lines() -> Lines {
+    let s = PixelScale::TWO;
+    Lines::new(s.px(800.0), s.px(60.0), s.px(720.0), s.px(20.0), s.px(40.0), s)
+}
+
+fn snap(time: f64, offset: Px, visible: bool) -> Snapshot {
+    Snapshot::new(PositionTime::new(time), offset, offset, None, visible)
+}
+
+fn open_window(engine: &mut PositionEngine, rows: Vec<WindowRow>) -> Decision {
+    let mut tx = PositionTransaction {
+        window: Some(WindowEdges::WHOLE),
+        lines: Some(engine.lines()),
+        intents: vec![Intent::new(engine.mint_intent_id(), IntentKind::Open(Opening::new(OpeningPlacement::Newest, None)))],
+        cause: TransactionCause::Opening,
+        ..PositionTransaction::new()
+    };
+    plan(engine, &mut tx, RowWindow::Full(rows), true).unwrap();
+    engine.apply(&tx, snap(1_000.0, 0, true))
+}
+
+fn all_hits(engine: &PositionEngine) -> Vec<RowHit> {
+    let mut hits = Vec::new();
+    engine.first_row(-engine.offset_px()..Px::MAX, |hit| {
+        hits.push(hit);
+        false
+    });
+    hits
+}
+
+#[test]
+fn sparse_edits_and_unsorted_runs_agree_with_the_window() {
+    let mut engine = PositionEngine::new(viewport_lines(), PositionConfiguration::new(), 512);
+    let opening = open_window(&mut engine, vec![wrow_default(1), wrow_default(2), wrow_default(4), wrow_default(6)]);
+    let changes = RowChanges {
+        count: 6,
+        removed: vec![RowKey(2)],
+        inserted: vec![(5, wrow_default(7)), (2, wrow_default(3)), (0, wrow_default(0))],
+        updated: vec![(RowKey(4), 170, ChangeLocation::At(20)), (RowKey(6), 40, ChangeLocation::Reflow)],
+    };
+    let mut tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+    let removed = plan(&engine, &mut tx, RowWindow::Changes(changes), true).unwrap();
+    let result = engine.apply(&tx, snap(1_000.0, opening.offset_px, true));
+    assert_eq!(removed, vec![RowKey(2)]);
+    assert_eq!(engine.top_px(RowKey(2)), None);
+    let hits = all_hits(&engine);
+    assert_eq!(hits.iter().map(|h| h.key().0).collect::<Vec<_>>(), vec![0, 1, 3, 4, 6, 7]);
+    assert_eq!(hits.iter().map(|h| h.height_px()).collect::<Vec<_>>(), vec![80, 80, 80, 170, 40, 80]);
+    let rows = vec![
+        wrow_default(0),
+        wrow_default(1),
+        wrow_default(3),
+        wrow(4, 170, ChangeLocation::End),
+        wrow(6, 40, ChangeLocation::End),
+        wrow_default(7),
+    ];
+    let mut same_tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+    let same_removed = plan(&engine, &mut same_tx, RowWindow::Full(rows), true).unwrap();
+    let same = engine.apply(&same_tx, snap(1_000.0, result.offset_px, true));
+    assert_eq!(result.offset_px, same.offset_px);
+    assert!(same_removed.is_empty());
+    assert!(!same.changes_geometry);
+}
+
+#[test]
+fn replacement_returns_every_forgotten_key_through_overflow() {
+    let mut engine = PositionEngine::new(viewport_lines(), PositionConfiguration::new(), 512);
+    let initial: Vec<WindowRow> = (1..=500).map(wrow_default).collect();
+    let _ = open_window(&mut engine, initial.clone());
+    let next = vec![wrow_default(700), wrow_default(600), wrow_default(800)];
+    let mut tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+    let removed = plan(&engine, &mut tx, RowWindow::Full(next.clone()), true).unwrap();
+    let _ = engine.apply(&tx, snap(1_000.0, 0, true));
+    assert_eq!(removed, initial.iter().map(|r| r.key).collect::<Vec<_>>());
+    assert_eq!(all_hits(&engine).iter().map(|h| h.key()).collect::<Vec<_>>(), next.iter().map(|r| r.key).collect::<Vec<_>>());
+    let _ = engine.handle(PositionEvent::InputBegan(UserInputKind::Trackpad), snap(1_000.0, 0, true));
+    assert_eq!(all_hits(&engine).iter().map(|h| h.key()).collect::<Vec<_>>(), next.iter().map(|r| r.key).collect::<Vec<_>>());
+}
+
+#[test]
+fn reordered_rows_missing_indices_and_scale_changes() {
+    let lines = viewport_lines();
+    let mut engine = PositionEngine::new(lines, PositionConfiguration::new(), 512);
+    let synthetic = WindowRow { key: RowKey(2), height_px: 15, flags: RowFlags::EMPTY, order: None, location: ChangeLocation::End };
+    let _ = open_window(&mut engine, vec![wrow_default(1), synthetic, wrow_default(3)]);
+    assert_eq!(all_hits(&engine)[1].order(), HistoryOrder::new(1, 1));
+    let mut taller = lines;
+    taller.scale = PixelScale::new(4);
+    let rows = vec![wrow(3, 160, ChangeLocation::End), synthetic, wrow(1, 200, ChangeLocation::At(-10))];
+    let mut tx = PositionTransaction { window: Some(WindowEdges::WHOLE), lines: Some(taller), animation: TransactionAnimation::Instant, ..PositionTransaction::new() };
+    let removed = plan(&engine, &mut tx, RowWindow::Full(rows), true).unwrap();
+    let _ = engine.apply(&tx, snap(1_000.0, 0, true));
+    assert!(removed.is_empty());
+    assert_eq!(engine.lines(), taller);
+    let hits = all_hits(&engine);
+    assert_eq!(hits.iter().map(|h| h.key().0).collect::<Vec<_>>(), vec![3, 2, 1]);
+    assert_eq!(hits.iter().map(|h| h.height_px()).collect::<Vec<_>>(), vec![160, 15, 200]);
+    assert_eq!(hits[1].order(), HistoryOrder::new(3, 1));
+}
+
+#[test]
+fn loading_keeps_rows_and_revised_orders_until_an_intent_applies() {
+    let mut engine = PositionEngine::new(viewport_lines(), PositionConfiguration::new(), 512);
+    let _ = open_window(&mut engine, vec![wrow_default(1), wrow_default(2)]);
+    let mut second = wrow_default(2);
+    second.order = Some(HistoryOrder::new(99, 0));
+    let mut tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+    let _ = plan(&engine, &mut tx, RowWindow::Full(vec![wrow_default(1), second]), true).unwrap();
+    let revised = engine.apply(&tx, snap(1_000.0, 0, true));
+    assert!(!revised.changes_geometry);
+    assert_eq!(all_hits(&engine).last().map(RowHit::order), second.order);
+    let mut ignored_tx = PositionTransaction { window: Some(WindowEdges::WHOLE), cause: TransactionCause::Loading, ..PositionTransaction::new() };
+    let ignored_removed = plan(&engine, &mut ignored_tx, RowWindow::Full(Vec::new()), true).unwrap();
+    let _ = engine.apply(&ignored_tx, snap(1_000.0, 0, true));
+    assert!(ignored_removed.is_empty());
+    assert_eq!(all_hits(&engine).iter().map(|h| h.key().0).collect::<Vec<_>>(), vec![1, 2]);
+    let third = WindowRow { key: RowKey(3), height_px: 40, flags: RowFlags::EMPTY, order: None, location: ChangeLocation::End };
+    let mut edit_tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+    let _ = plan(
+        &engine,
+        &mut edit_tx,
+        RowWindow::Changes(RowChanges { count: 3, inserted: vec![(2, third)], ..RowChanges::default() }),
+        true,
+    )
+    .unwrap();
+    let _ = engine.apply(&edit_tx, snap(1_000.0, 0, true));
+    assert_eq!(all_hits(&engine).last().map(RowHit::order), Some(HistoryOrder::new(99, 1)));
+    let mut load_tx = PositionTransaction {
+        window: Some(WindowEdges::WHOLE),
+        intents: vec![Intent::new(engine.mint_intent_id(), IntentKind::Open(Opening::new(OpeningPlacement::Newest, None)))],
+        cause: TransactionCause::Loading,
+        ..PositionTransaction::new()
+    };
+    let loaded_removed = plan(&engine, &mut load_tx, RowWindow::Full(vec![second]), true).unwrap();
+    let _ = engine.apply(&load_tx, snap(1_000.0, 0, true));
+    assert_eq!(loaded_removed, vec![RowKey(1), RowKey(3)]);
+    assert_eq!(all_hits(&engine).iter().map(|h| h.key().0).collect::<Vec<_>>(), vec![2]);
+}
+
+#[test]
+fn pin_follow_requires_a_visible_arrival_at_the_newest_edge() {
+    for sparse in [false, true] {
+        for (visible, allowed, newest) in [(true, true, true), (true, false, true), (false, true, true), (true, true, false)] {
+            let mut engine = PositionEngine::new(viewport_lines(), PositionConfiguration::new(), 512);
+            let mut rows: Vec<WindowRow> = (1..=60).map(|k| wrow(k, 100, ChangeLocation::End)).collect();
+            let first = open_window(&mut engine, rows.clone());
+            assert_eq!(first.mode.kind, ModeKind::Pinned);
+            let last = wrow(61, 100, ChangeLocation::End);
+            let update = if sparse {
+                RowWindow::Changes(RowChanges { count: 61, inserted: vec![(60, last)], ..RowChanges::default() })
+            } else {
+                rows.push(last);
+                RowWindow::Full(rows)
+            };
+            let mut tx = PositionTransaction { window: Some(WindowEdges::new(true, newest)), ..PositionTransaction::new() };
+            let _ = plan(&engine, &mut tx, update, allowed).unwrap();
+            let result = engine.apply(&tx, snap(1_000.02, first.offset_px, visible));
+            assert_eq!(engine.row_count(), 61);
+            if visible && allowed && newest {
+                let follow = result.pin_follow.expect("expected pin follow");
+                assert_eq!(result.mode.kind, ModeKind::Pinned);
+                assert_eq!(result.offset_px, first.offset_px + 100);
+                assert_eq!(follow.from_offset_px, first.offset_px);
+                assert_eq!(follow.curve, MotionCurve::ROWS);
+                assert_eq!(
+                    Some(follow.held.row_top_screen_y_px()),
+                    engine.top_px(follow.held.key).map(|top| top - follow.from_offset_px)
+                );
+            } else {
+                assert_eq!(result.pin_follow, None);
+            }
+        }
+    }
+}

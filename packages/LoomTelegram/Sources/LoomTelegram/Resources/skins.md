@@ -138,6 +138,7 @@ The integer keys in `style.tokens` follow these ranges.
 | newsAuthorGap, newsThumbGap | 0–24, 0–32 | Gaps before the author and thumbnail. Defaults are 6 and 12. |
 | newsPreviewLines, newsThumbSize | 1–3, 0–120 | Line limit with a preview and square preview size. Defaults are 3 and 72. Zero sizes the preview to the header and text lines. |
 | compactPlayer | 0–1 | Use a full-width 36 point playback strip and compact playlist. |
+| storyFilesFirst | 0–1 | Choose photos and videos before the story window opens, without the camera. |
 | messageMenuLayout | 0–1 | Group message actions in reading order with a compact reaction strip and direct forwarding. |
 | chatStackBack | 0–1 | Show a back action on nested chat pages. |
 | alertShowsAppName | 0–1 | Title a box that has no title of its own with the app's name. At 0 it has no title bar, unless that bar holds its only close button. |

@@ -6,9 +6,9 @@ import XCTest
 @testable import InputTextView
 
 final class LoomInputControlLineCapTests: XCTestCase {
-    private func element(_ text: String, lines: Int?) throws -> Element {
+    private func element(_ text: String, lines: Int?) throws -> LoomMediaSlot {
         let source = "state text = \"\"\nTextField(text: $text)" + (lines.map { ".lineLimit(\($0))" } ?? "")
-        return try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile(source), initialState: ["text": .string(text)]).root)
+        return try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile(source), initialState: ["text": .string(text)]).root).slot
     }
 
     func testALineLimitCapsTheMeasuredHeightAndAFieldWithoutOneKeepsGrowing() throws {
@@ -17,7 +17,7 @@ final class LoomInputControlLineCapTests: XCTestCase {
         let three = try XCTUnwrap(LoomInputControl.measure(try element(text, lines: 3), maxWidth: 240)).height
         let one = try XCTUnwrap(LoomInputControl.measure(try element("one", lines: 3), maxWidth: 240)).height
         XCTAssertGreaterThan(unlimited, three * 3)
-        XCTAssertEqual(three, LoomInputControl.lineCap(try element(text, lines: 3).style, font: .normal(.text)))
+        XCTAssertEqual(three, LoomInputControl.lineCap(try element(text, lines: 3), font: .normal(.text)))
         XCTAssertLessThan(one, three)
         XCTAssertEqual(try XCTUnwrap(LoomInputControl.measure(try element(text, lines: 1), maxWidth: 240)).height, unlimited)
     }

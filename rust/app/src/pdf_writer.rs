@@ -267,6 +267,64 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_letter_comes_from_another_font() {
+        let fonts = [("Test", "a"), ("Other", "я")]
+            .map(|(name, characters)| TestFont { name, ..TestFont::new(characters) }.bytes());
+        let file = written(&Folder::new("letter", &fonts).fonts(), &input("aя", &[0], &[(0, "")])).unwrap();
+        let (mut rest, mut text) = (&file[..], String::new());
+        let after = |bytes: &[u8], mark: &[u8]| bytes.windows(mark.len()).position(|part| part == mark);
+        while let Some(start) = after(rest, b"stream\n") {
+            rest = &rest[start + 7..];
+            let end = after(rest, b"\nendstream").unwrap();
+            let stream = crate::inflate::decompress_vec(2 | 1 << 28, &rest[..end]).unwrap();
+            text += &String::from_utf8_lossy(&stream);
+            rest = &rest[end + 10..];
+        }
+        for part in ["/F1 12 Tf", "/F2 12 Tf", "<0001> <044F>"] {
+            assert!(text.contains(part), "{part}");
+        }
+    }
+
+    #[test]
+    fn damaged_tables_never_crash() {
+        let whole = TestFont { style: "Book", is_composite: true, ..TestFont::new("abя") }.bytes();
+        let input = input("abяab", &[0], &[(0, "")]);
+        let survives = |font: &[u8]| drop(written(&Folder::new("tables", &[font.to_vec()]).fonts(), &input));
+        let changed = |at: usize, bytes: &[u8]| {
+            let mut font = whole.clone();
+            font[at..at + bytes.len()].copy_from_slice(bytes);
+            survives(&font);
+        };
+        for record in (12..12 + 16 * usize::from(whole[5])).step_by(16) {
+            let start = u32::from_be_bytes(whole[record + 8..record + 12].try_into().unwrap()) as usize;
+            survives(&whole[..start]);
+            survives(&whole[..=start]);
+            changed(record + 8, &[0xFF, 0xFF, 0xFF, 0]);
+            changed(record + 12, &[0xFF; 4]);
+            changed(record + 12, &[0; 4]);
+            if whole[record..].starts_with(b"maxp") {
+                changed(start + 4, &[0xFF; 2]);
+            }
+        }
+        let mut state = 7u64;
+        let mut random = |limit: usize| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as usize % limit
+        };
+        for _ in 0..250 {
+            let mut font = whole.clone();
+            if random(8) == 0 {
+                font.truncate(font.len() - random(font.len()));
+            }
+            for _ in 0..=random(6) {
+                let place = random(font.len());
+                font[place] = if random(2) == 0 { random(256) as u8 } else { 0xFF };
+            }
+            survives(&font);
+        }
+    }
+
+    #[test]
     fn a_font_that_may_not_be_used_gives_way_to_the_plain_one() {
         let fonts = ["Own", "Test"].map(|name| TestFont { name, embedding: 2, ..TestFont::new("a") }.bytes());
         let plain = TestFont::new("a").bytes();

@@ -8,13 +8,16 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let distance = max(-100, header.slide ?? 0)
     let positions = distance == 0 ? [] : map(range(25), i => distance * (1 - sqrt(1 - (1 - i / 24) * (1 - i / 24))))
     let back = header.left != nil && !header.left.close
+    let overProfile = header.surface == "profile" && (header.title ?? "") == ""
     let leftClose = header.left != nil && header.left.close
     let giftMenu = header.directory == -5 && header.right != nil && !header.right.close
     let rightClose = header.right != nil && header.right.close
     let menuBeside = giftMenu || header.box == true && back && header.right != nil && !rightClose && header.right.kind != "text"
     let showClose = menuBeside || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
-        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : "card").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        if !overProfile {
+            Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : "card").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        }
         if header.selection == true {
             HStack(spacing: 0, alignment: .center) {
                 IconAction(variant: .sheet, image: "icon.glassClose", size: 40)
@@ -34,7 +37,11 @@ component ModalChromeHeader(header, height, titleOpacity) {
         HStack(spacing: 0, alignment: .center) {
             if back {
                 Button {
-                    HeaderGlyph(variant: .back, icon: "", width: 32, height: 32)
+                    if overProfile {
+                        Path("M15 8 L1.5 8 M8 1.5 L1.5 8 L8 14.5").border("rowText", 1.4).lineCap("round").lineJoin("round").frame(width: 16, height: 16).flipsForRightToLeft()
+                    } else {
+                        HeaderGlyph(variant: .back, icon: "", width: 32, height: 32)
+                    }
                 }.justify(.center).pixelCenter("round").frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
                     .onTap { emit("headerButton", "left") }.accessibility(header.left.label, role: "button").id("modal.left")
                     .margin(leading: 6, trailing: 14)
@@ -64,7 +71,9 @@ component ModalChromeHeader(header, height, titleOpacity) {
                 if !showClose { Rect().frame(width: 10, height: 1).opacity(0).accessibility(role: "none") }
             }
             if showClose {
-                IconAction(variant: .sheet, image: "icon.glassClose", size: compact ? 48 : 40)
+                ZStack(alignment: .center) {
+                    if overProfile { SheetIconButton(image: "icon.glassClose", appearance: "profile") } else { IconAction(variant: .sheet, image: "icon.glassClose", size: compact ? 48 : 40) }
+                }.frame(width: compact ? 48 : 40, height: compact ? 48 : 40)
                     .onTap { emit("headerButton", menuBeside ? "close" : leftClose ? "left" : "right") }
                     .accessibility(menuBeside ? l10n("Navigation.Close") : leftClose ? header.left.label : header.right.label, role: "button").id(menuBeside ? "modal.close" : leftClose ? "modal.left" : "modal.right")
                     .margin(leading: menuBeside ? 0 : 8, trailing: compact ? 0 : 8)

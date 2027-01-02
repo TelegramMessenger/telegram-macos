@@ -1,4 +1,4 @@
-use crate::encoding::CodePage;
+use crate::encoding::{Letter, PAGE_932, PAGE_936, PAGE_949, PAGE_950, ascii_prefix, narrow_page};
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,51 +39,86 @@ pub enum Charset {
 
 impl Charset {
     pub fn decode(self, bytes: &[u8]) -> Option<String> {
-        if bytes.is_ascii() {
+        let prefix = ascii_prefix(bytes);
+        if prefix == bytes.len() {
             return String::from_utf8(bytes.to_vec()).ok();
         }
         match self {
-            Self::Iso8859_1 => narrow(&ISO_8859_1_TABLE, bytes),
-            Self::Iso8859_2 => narrow(&ISO_8859_2_TABLE, bytes),
-            Self::Iso8859_3 => narrow(&ISO_8859_3_TABLE, bytes),
-            Self::Iso8859_4 => narrow(&ISO_8859_4_TABLE, bytes),
-            Self::Iso8859_5 => narrow(&ISO_8859_5_TABLE, bytes),
-            Self::Iso8859_6 => narrow(&ISO_8859_6_TABLE, bytes),
-            Self::Iso8859_7 => narrow(&ISO_8859_7_TABLE, bytes),
-            Self::Iso8859_8 => narrow(&ISO_8859_8_TABLE, bytes),
-            Self::Iso8859_9 => narrow(&ISO_8859_9_TABLE, bytes),
-            Self::Iso8859_10 => narrow(&ISO_8859_10_TABLE, bytes),
-            Self::Iso8859_13 => narrow(&ISO_8859_13_TABLE, bytes),
-            Self::Iso8859_14 => narrow(&ISO_8859_14_TABLE, bytes),
-            Self::Iso8859_15 => narrow(&ISO_8859_15_TABLE, bytes),
-            Self::Iso8859_16 => narrow(&ISO_8859_16_TABLE, bytes),
-            Self::Windows1250 => page(1250, bytes),
-            Self::Windows1251 => page(1251, bytes),
-            Self::Windows1252 if bytes.iter().any(|byte| matches!(byte, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D)) => None,
-            Self::Windows1252 => page(1252, bytes),
-            Self::Windows1253 => narrow(&WINDOWS_1253_TABLE, bytes),
-            Self::Windows1254 => page(1254, bytes),
-            Self::Windows1255 => page(1255, bytes),
-            Self::Windows1256 => page(1256, bytes),
-            Self::Windows1257 => page(1257, bytes),
-            Self::Windows1258 => page(1258, bytes),
-            Self::Windows874 => page(874, bytes),
-            Self::Koi8R => narrow(&KOI8_R_TABLE, bytes),
-            Self::Koi8U => narrow(&KOI8_U_TABLE, bytes),
-            Self::MacRoman => page(10000, bytes),
-            Self::ShiftJis => wide(bytes, next_in_shift_jis),
-            Self::EucJp => wide(&shift_jis(bytes)?, next_in_shift_jis),
-            Self::Gb18030 => wide(bytes, next_in_gb_18030),
-            Self::Big5 => wide(bytes, next_in_big5),
-            Self::EucKr => wide(bytes, next_in_euc_kr),
+            Self::Iso8859_1 => narrow_packed(&ISO_8859_1_LETTERS, bytes, prefix),
+            Self::Iso8859_2 => narrow_packed(&ISO_8859_2_LETTERS, bytes, prefix),
+            Self::Iso8859_3 => narrow_packed(&ISO_8859_3_LETTERS, bytes, prefix),
+            Self::Iso8859_4 => narrow_packed(&ISO_8859_4_LETTERS, bytes, prefix),
+            Self::Iso8859_5 => narrow_packed(&ISO_8859_5_LETTERS, bytes, prefix),
+            Self::Iso8859_6 => narrow_packed(&ISO_8859_6_LETTERS, bytes, prefix),
+            Self::Iso8859_7 => narrow_packed(&ISO_8859_7_LETTERS, bytes, prefix),
+            Self::Iso8859_8 => narrow_packed(&ISO_8859_8_LETTERS, bytes, prefix),
+            Self::Iso8859_9 => narrow_packed(&ISO_8859_9_LETTERS, bytes, prefix),
+            Self::Iso8859_10 => narrow_packed(&ISO_8859_10_LETTERS, bytes, prefix),
+            Self::Iso8859_13 => narrow_packed(&ISO_8859_13_LETTERS, bytes, prefix),
+            Self::Iso8859_14 => narrow_packed(&ISO_8859_14_LETTERS, bytes, prefix),
+            Self::Iso8859_15 => narrow_packed(&ISO_8859_15_LETTERS, bytes, prefix),
+            Self::Iso8859_16 => narrow_packed(&ISO_8859_16_LETTERS, bytes, prefix),
+            Self::Windows1250 => page_checked::<false>(1250, bytes, prefix),
+            Self::Windows1251 => page_checked::<false>(1251, bytes, prefix),
+            Self::Windows1252 => page_checked::<true>(1252, bytes, prefix),
+            Self::Windows1253 => narrow_packed(&WINDOWS_1253_LETTERS, bytes, prefix),
+            Self::Windows1254 => page_checked::<false>(1254, bytes, prefix),
+            Self::Windows1255 => page_checked::<false>(1255, bytes, prefix),
+            Self::Windows1256 => page_checked::<false>(1256, bytes, prefix),
+            Self::Windows1257 => page_checked::<false>(1257, bytes, prefix),
+            Self::Windows1258 => page_checked::<false>(1258, bytes, prefix),
+            Self::Windows874 => page_checked::<false>(874, bytes, prefix),
+            Self::Koi8R => narrow_packed(&KOI8_R_LETTERS, bytes, prefix),
+            Self::Koi8U => narrow_packed(&KOI8_U_LETTERS, bytes, prefix),
+            Self::MacRoman => page_checked::<false>(10000, bytes, prefix),
+            Self::ShiftJis => wide(bytes, prefix, next_in_shift_jis),
+            Self::EucJp => wide(bytes, prefix, next_in_euc_jp),
+            Self::Gb18030 => wide(bytes, prefix, next_in_gb_18030),
+            Self::Big5 => wide(bytes, prefix, next_in_big5),
+            Self::EucKr => wide(bytes, prefix, next_in_euc_kr),
         }
     }
 }
 
-fn page(number: i64, bytes: &[u8]) -> Option<String> {
-    let mut text = Vec::new();
-    CodePage::new(number).decode(bytes, &mut text);
-    String::from_utf8(text).ok().filter(|text| !text.contains(char::REPLACEMENT_CHARACTER))
+fn page_checked<const FORBID_1252: bool>(number: i64, bytes: &[u8], prefix: usize) -> Option<String> {
+    let page = narrow_page(number);
+    let mut out = Vec::with_capacity(bytes.len() + (bytes.len() - prefix));
+    if prefix > 0 {
+        out.extend_from_slice(&bytes[..prefix]);
+    }
+    let mut rest = &bytes[prefix..];
+    let mut scratch = [0u8; 256];
+    while !rest.is_empty() {
+        if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+            let ascii = ascii_prefix(rest);
+            out.extend_from_slice(&rest[..ascii]);
+            rest = &rest[ascii..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        let mut pos = 0;
+        while pos <= 224 && !rest.is_empty() {
+            if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+                break;
+            }
+            let step = rest.len().min(8);
+            for &byte in &rest[..step] {
+                if FORBID_1252 && matches!(byte, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D) {
+                    return None;
+                }
+                let letter = page.utf8[usize::from(byte)];
+                if letter.0 == Letter::UNKNOWN.0 {
+                    return None;
+                }
+                *scratch[pos..].first_chunk_mut::<4>().unwrap() = letter.0.to_le_bytes();
+                pos += (letter.0 >> 24) as usize;
+            }
+            rest = &rest[step..];
+        }
+        out.extend_from_slice(&scratch[..pos]);
+    }
+    String::from_utf8(out).ok()
 }
 
 const fn next_scalar(bytes: &[u8], at: usize) -> (u32, usize) {
@@ -99,9 +134,9 @@ const fn next_scalar(bytes: &[u8], at: usize) -> (u32, usize) {
     ((((first & 0x0F) as u32) << 12) | (second << 6) | third, at + 3)
 }
 
-const fn narrow_table(table: &str) -> [char; 128] {
+const fn narrow_letters(table: &str) -> [u32; 256] {
     let bytes = table.as_bytes();
-    let mut entries = ['\0'; 128];
+    let mut entries = [0u32; 256];
     let mut at = 0;
     let mut count = 0;
     while at < bytes.len() {
@@ -112,138 +147,183 @@ const fn narrow_table(table: &str) -> [char; 128] {
     let start = entries.len() - count;
     let mut index = 0;
     while index < start {
-        entries[index] = (0x80 + index as u8) as char;
+        entries[index] = Letter::new(index as u16).0;
         index += 1;
     }
     at = 0;
     while index < entries.len() {
         let (code, next) = next_scalar(bytes, at);
-        entries[index] = match char::from_u32(code) {
-            Some(ch) => ch,
-            None => char::REPLACEMENT_CHARACTER,
-        };
+        entries[index] = if code == 0xFFFD || code > 0xFFFF { 0 } else { Letter::new(code as u16).0 };
         at = next;
         index += 1;
     }
     entries
 }
 
-static ISO_8859_1_TABLE: [char; 128] = narrow_table("");
-static ISO_8859_2_TABLE: [char; 128] = narrow_table(ISO_8859_2);
-static ISO_8859_3_TABLE: [char; 128] = narrow_table(ISO_8859_3);
-static ISO_8859_4_TABLE: [char; 128] = narrow_table(ISO_8859_4);
-static ISO_8859_5_TABLE: [char; 128] = narrow_table(ISO_8859_5);
-static ISO_8859_6_TABLE: [char; 128] = narrow_table(ISO_8859_6);
-static ISO_8859_7_TABLE: [char; 128] = narrow_table(ISO_8859_7);
-static ISO_8859_8_TABLE: [char; 128] = narrow_table(ISO_8859_8);
-static ISO_8859_9_TABLE: [char; 128] = narrow_table(ISO_8859_9);
-static ISO_8859_10_TABLE: [char; 128] = narrow_table(ISO_8859_10);
-static ISO_8859_13_TABLE: [char; 128] = narrow_table(ISO_8859_13);
-static ISO_8859_14_TABLE: [char; 128] = narrow_table(ISO_8859_14);
-static ISO_8859_15_TABLE: [char; 128] = narrow_table(ISO_8859_15);
-static ISO_8859_16_TABLE: [char; 128] = narrow_table(ISO_8859_16);
-static WINDOWS_1253_TABLE: [char; 128] = narrow_table(WINDOWS_1253);
-static KOI8_R_TABLE: [char; 128] = narrow_table(KOI8_R);
-static KOI8_U_TABLE: [char; 128] = narrow_table(KOI8_U);
+static ISO_8859_1_LETTERS: [u32; 256] = narrow_letters("");
+static ISO_8859_2_LETTERS: [u32; 256] = narrow_letters(ISO_8859_2);
+static ISO_8859_3_LETTERS: [u32; 256] = narrow_letters(ISO_8859_3);
+static ISO_8859_4_LETTERS: [u32; 256] = narrow_letters(ISO_8859_4);
+static ISO_8859_5_LETTERS: [u32; 256] = narrow_letters(ISO_8859_5);
+static ISO_8859_6_LETTERS: [u32; 256] = narrow_letters(ISO_8859_6);
+static ISO_8859_7_LETTERS: [u32; 256] = narrow_letters(ISO_8859_7);
+static ISO_8859_8_LETTERS: [u32; 256] = narrow_letters(ISO_8859_8);
+static ISO_8859_9_LETTERS: [u32; 256] = narrow_letters(ISO_8859_9);
+static ISO_8859_10_LETTERS: [u32; 256] = narrow_letters(ISO_8859_10);
+static ISO_8859_13_LETTERS: [u32; 256] = narrow_letters(ISO_8859_13);
+static ISO_8859_14_LETTERS: [u32; 256] = narrow_letters(ISO_8859_14);
+static ISO_8859_15_LETTERS: [u32; 256] = narrow_letters(ISO_8859_15);
+static ISO_8859_16_LETTERS: [u32; 256] = narrow_letters(ISO_8859_16);
+static WINDOWS_1253_LETTERS: [u32; 256] = narrow_letters(WINDOWS_1253);
+static KOI8_R_LETTERS: [u32; 256] = narrow_letters(KOI8_R);
+static KOI8_U_LETTERS: [u32; 256] = narrow_letters(KOI8_U);
 
-fn narrow(table: &[char; 128], bytes: &[u8]) -> Option<String> {
-    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
-    for &byte in bytes {
-        let ch = if byte < 0x80 {
-            char::from(byte)
-        } else {
-            let mapped = table[usize::from(byte - 0x80)];
-            if mapped == char::REPLACEMENT_CHARACTER {
-                return None;
-            }
-            mapped
-        };
-        out.push(ch);
+fn narrow_packed(table: &[u32; 256], bytes: &[u8], prefix: usize) -> Option<String> {
+    let mut out = Vec::with_capacity(bytes.len() + (bytes.len() - prefix));
+    if prefix > 0 {
+        out.extend_from_slice(&bytes[..prefix]);
     }
-    Some(out)
-}
-
-fn wide(bytes: &[u8], next: fn(&[u8]) -> Option<(char, usize)>) -> Option<String> {
-    let mut text = String::with_capacity(bytes.len());
-    let mut rest = bytes;
+    let mut rest = &bytes[prefix..];
+    let mut scratch = [0u8; 256];
     while !rest.is_empty() {
-        let (character, size) = next(rest)?;
-        text.push(character);
-        rest = &rest[size..];
+        if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+            let ascii = ascii_prefix(rest);
+            out.extend_from_slice(&rest[..ascii]);
+            rest = &rest[ascii..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        let mut pos = 0;
+        while pos <= 224 && !rest.is_empty() {
+            if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+                break;
+            }
+            let step = rest.len().min(8);
+            for &byte in &rest[..step] {
+                let packed = table[usize::from(byte)];
+                if packed == 0 {
+                    return None;
+                }
+                *scratch[pos..].first_chunk_mut::<4>().unwrap() = packed.to_le_bytes();
+                pos += (packed >> 24) as usize;
+            }
+            rest = &rest[step..];
+        }
+        out.extend_from_slice(&scratch[..pos]);
     }
-    Some(text)
+    String::from_utf8(out).ok()
 }
 
+fn wide(bytes: &[u8], prefix: usize, next: impl Fn(&[u8]) -> Option<(char, usize)>) -> Option<String> {
+    let mut out = Vec::with_capacity(bytes.len() + (bytes.len() - prefix) / 2);
+    if prefix > 0 {
+        out.extend_from_slice(&bytes[..prefix]);
+    }
+    let mut rest = &bytes[prefix..];
+    let mut scratch = [0u8; 256];
+    while !rest.is_empty() {
+        if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+            let ascii = ascii_prefix(rest);
+            out.extend_from_slice(&rest[..ascii]);
+            rest = &rest[ascii..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        let mut pos = 0;
+        while pos <= 240 && !rest.is_empty() {
+            if rest[0] < 0x80 {
+                if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+                    break;
+                }
+                scratch[pos] = rest[0];
+                pos += 1;
+                rest = &rest[1..];
+                continue;
+            }
+            let (character, size) = next(rest)?;
+            pos += character.encode_utf8(&mut scratch[pos..]).len();
+            rest = &rest[size..];
+        }
+        out.extend_from_slice(&scratch[..pos]);
+    }
+    String::from_utf8(out).ok()
+}
+
+#[inline(always)]
 fn next_in_shift_jis(bytes: &[u8]) -> Option<(char, usize)> {
     match *bytes {
         [byte @ ..=0x7F, ..] => Some((byte.into(), 1)),
         [byte @ 0xA1..=0xDF, ..] => Some((char::from_u32(0xFF61 + u32::from(byte - 0xA1))?, 1)),
-        [lead @ (0x81..=0x9F | 0xE0..=0xFE), trail, ..] => Some((CodePage::new(932).pair(lead, trail)?, 2)),
+        [lead @ (0x81..=0x9F | 0xE0..=0xFE), trail, ..] => Some((PAGE_932.pair_char(lead, trail)?, 2)),
         _ => None,
     }
 }
 
+#[inline(always)]
+fn next_in_euc_jp(bytes: &[u8]) -> Option<(char, usize)> {
+    match *bytes {
+        [byte @ ..=0x7F, ..] => Some((byte.into(), 1)),
+        [0x8E, byte @ 0xA1..=0xDF, ..] => Some((char::from_u32(0xFF61 + u32::from(byte - 0xA1))?, 2)),
+        [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ..] => {
+            let (row, cell) = (lead - 0xA1, trail - 0xA1);
+            let first = if row < 62 { 0x81 } else { 0xC1 };
+            let start = match cell {
+                _ if row % 2 == 1 => 0x9F,
+                0..63 => 0x40,
+                _ => 0x41,
+            };
+            Some((PAGE_932.pair_char(first + row / 2, start + cell)?, 2))
+        }
+        _ => None,
+    }
+}
+
+#[inline(always)]
 fn next_in_big5(bytes: &[u8]) -> Option<(char, usize)> {
     match *bytes {
         [byte @ ..=0x80, ..] => Some((byte.into(), 1)),
         [0xFF, ..] => Some(('\u{F8F8}', 1)),
-        [lead, trail, ..] => Some((CodePage::new(950).pair(lead, trail)?, 2)),
+        [lead, trail, ..] => Some((PAGE_950.pair_char(lead, trail)?, 2)),
         _ => None,
     }
 }
 
+#[inline(always)]
 fn next_in_gb_18030(bytes: &[u8]) -> Option<(char, usize)> {
     match *bytes {
         [byte @ ..0x80, ..] => Some((byte.into(), 1)),
         [0x80, ..] => Some(('€', 1)),
         [first, second @ b'0'..=b'9', third, fourth, ..] => Some((long_code([first, second, third, fourth])?, 4)),
-        [lead @ 0x81..=0xFE, trail, ..] => Some((newer(CodePage::new(936).pair(lead, trail)?)?, 2)),
+        [lead @ 0x81..=0xFE, trail, ..] => Some((newer(PAGE_936.pair_char(lead, trail)?)?, 2)),
         _ => None,
     }
 }
 
+#[inline(always)]
 fn next_in_euc_kr(bytes: &[u8]) -> Option<(char, usize)> {
     match *bytes {
         [byte @ (..=0x8D | 0x90..=0x9F), ..] => Some((byte.into(), 1)),
         [0xA2, 0xE6 | 0xE7, ..] => None,
-        [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ..] => Some((CodePage::new(949).pair(lead, trail)?, 2)),
+        [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ..] => Some((PAGE_949.pair_char(lead, trail)?, 2)),
         _ => None,
     }
 }
 
+#[inline(always)]
 fn newer(character: char) -> Option<char> {
     if !('\u{E000}'..='\u{F8FF}').contains(&character) {
         return Some(character);
     }
     let value = u32::from(character);
-    let run = NEWER_LETTERS.iter().find(|run| (run.0..run.0 + run.1).contains(&value));
-    char::from_u32(run.map_or(value, |run| run.2 + value - run.0))
-}
-
-fn shift_jis(euc_jp: &[u8]) -> Option<Vec<u8>> {
-    let mut result = Vec::with_capacity(euc_jp.len());
-    let mut rest = euc_jp;
-    loop {
-        rest = match *rest {
-            [] => return Some(result),
-            [byte @ 0..=0x7F, ref rest @ ..] | [0x8E, byte @ 0xA1..=0xDF, ref rest @ ..] => {
-                result.push(byte);
-                rest
-            }
-            [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ref rest @ ..] => {
-                let (row, cell) = (lead - 0xA1, trail - 0xA1);
-                let first = if row < 62 { 0x81 } else { 0xC1 };
-                let start = match cell {
-                    _ if row % 2 == 1 => 0x9F,
-                    0..63 => 0x40,
-                    _ => 0x41,
-                };
-                result.extend([first + row / 2, start + cell]);
-                rest
-            }
-            _ => return None,
-        }
+    let idx = NEWER_LETTERS.partition_point(|run| run.0 <= value);
+    if let Some(&run) = idx.checked_sub(1).and_then(|i| NEWER_LETTERS.get(i))
+        && value < run.0 + run.1
+    {
+        return char::from_u32(run.2 + value - run.0);
     }
+    Some(character)
 }
 
 fn place(byte: u8, range: &RangeInclusive<u8>) -> Option<usize> {
@@ -393,8 +473,7 @@ const ISO_8859_4: &str =
     "\u{A0}ĄĸŖ¤ĨĻ§¨ŠĒĢŦ\u{AD}Ž¯°ą˛ŗ´ĩļˇ¸šēģŧŊžŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎĪĐŅŌĶÔÕÖ×ØŲÚÛÜŨŪßāáâãäåæįčéęëėíîīđņōķôõö÷øųúûüũū˙";
 const ISO_8859_6: &str =
     "\u{A0}���¤�������،\u{AD}�������������؛���؟�ءآأؤإئابةتثجحخدذرزسشصضطظعغ�����ـفقكلمنهوىيًٌٍَُِّْ�������������";
-const ISO_8859_8: &str =
-    "\u{A0}�¢£¤¥¦§¨©×«¬\u{AD}®¯°±²³´µ¶·¸¹÷»¼½¾��������������������������������‗אבגדהוזחטיךכלםמןנסעףפץצקרשת��\u{200E}\u{200F}�";
+const ISO_8859_8: &str = "\u{A0}�¢£¤¥¦§¨©×«¬\u{AD}®¯°±²³´µ¶·¸¹÷»¼½¾��������������������������������‗אבגדהוזחטיךכלםמןנסעףפץצקרשת��\u{200E}\u{200F}�";
 const ISO_8859_10: &str =
     "\u{A0}ĄĒĢĪĨĶ§ĻĐŠŦŽ\u{AD}ŪŊ°ąēģīĩķ·ļđšŧž―ūŋĀÁÂÃÄÅÆĮČÉĘËĖÍÎÏÐŅŌÓÔÕÖŨØŲÚÛÜÝÞßāáâãäåæįčéęëėíîïðņōóôõöũøųúûüýþĸ";
 const ISO_8859_13: &str =
@@ -444,11 +523,16 @@ mod tests {
             for byte in 0..=u8::MAX {
                 assert_eq!(charset.decode(&[byte]), reference_narrow(table, &[byte]), "{charset:?} 0x{byte:02X}");
             }
-            let mixed: Vec<u8> = [b'a', 0x80, b'Z', 0xA4, 0xA5, 0xD2, 0xDF, 0xE0, 0xF0, 0xFF, b'0'].repeat(8);
+            let mixed: Vec<u8> =
+                [b"hello world 0123456789 ".as_slice(), &[0x80, b'Z', 0xA4, 0xA5, 0xD2, 0xDF, 0xE0, 0xF0, 0xFF, b'0']]
+                    .concat()
+                    .repeat(6);
             assert_eq!(charset.decode(&mixed), reference_narrow(table, &mixed), "{charset:?} mixed");
         }
-        let sample = narrow_table("Aé€");
-        assert_eq!(&sample[125..], &['A', 'é', '€']);
-        assert_eq!(narrow(&sample, b"x\xfd\xfe\xff").as_deref(), Some("xAé€"));
+        let sample = narrow_letters("Aé€");
+        assert_eq!(narrow_packed(&sample, b"x\xfd\xfe\xff", 1).as_deref(), Some("xAé€"));
+        for control in [0x81u8, 0x8D, 0x8F, 0x90, 0x9D] {
+            assert_eq!(Charset::Windows1252.decode(&[b'a', control, b'z']), None);
+        }
     }
 }

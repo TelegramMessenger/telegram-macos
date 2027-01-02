@@ -5,15 +5,40 @@ use telegram_isolated_session::{FailureCode, Limits, Operation, Priority, Servic
 
 #[allow(dead_code)]
 mod framed;
-use framed::{Effect, Message, Session};
+use framed::{Effect, Message, MessageLimits, Session};
 
 const ECHO: Operation =
     Operation { id: 1, maximum_reply_bytes: 4096, time_limit: 2.0, lane: None, reports_progress: false };
 const LONG: Operation = Operation { maximum_reply_bytes: 64, time_limit: 60.0, ..ECHO };
 const PAYLOAD: &[u8] = &[0, 1, 0x7f, 0x80, 0xff];
 const START: [u8; 36] = *b"\0\0\0\x20TGIS\0\x01\x01\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+const READY: [u8; 36] = *b"\0\0\0\x20TGIS\0\x01\x02\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+const REQUEST: [u8; 41] =
+    *b"\0\0\0\x25TGIS\0\x01\x03\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\x07\xd0\0\x01\x7f\x80\xff";
 const REPLY: [u8; 41] =
     *b"\0\0\0\x25TGIS\0\x01\x04\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\0\0\0\x01\x7f\x80\xff";
+const SECOND_REQUEST: [u8; 41] =
+    *b"\0\0\0\x25TGIS\0\x01\x03\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x02\0\0\0\x01\0\0\x07\xd0\0\x01\x7f\x80\xff";
+const MALFORMED_INPUT: [u8; 36] =
+    *b"\0\0\0\x20TGIS\0\x01\x05\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x02\0\0\0\x01\0\0\0\x01";
+const THIRD_REQUEST: [u8; 41] =
+    *b"\0\0\0\x25TGIS\0\x01\x03\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x01\0\0\x07\xd0\0\x01\x7f\x80\xff";
+const CANCEL: [u8; 36] =
+    *b"\0\0\0\x20TGIS\0\x01\x06\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x01\0\0\0\0";
+const CANCELLED: [u8; 36] =
+    *b"\0\0\0\x20TGIS\0\x01\x05\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x01\0\0\0\x04";
+const BYTE_ORDER: [u8; 38] =
+    *b"\0\0\0\x22TGIS\0\x01\x04\0\x01\x02\x03\x04\x05\x06\x07\x08\x11\x12\x13\x14\x15\x16\x17\x18\x21\x22\x23\x24\0\0\0\0\xa1\xb2";
+const UNKNOWN_VERSION: [u8; 41] =
+    *b"\0\0\0\x25TGIS\0\x02\x04\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\0\0\0\x01\x7f\x80\xff";
+const WRONG_MAGIC: [u8; 41] =
+    *b"\0\0\0\x25TGIT\0\x01\x04\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\0\0\0\x01\x7f\x80\xff";
+const UNKNOWN_KIND: [u8; 41] =
+    *b"\0\0\0\x25TGIS\0\x01\x09\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\0\0\0\x01\x7f\x80\xff";
+const SHORT_LENGTH: [u8; 4] = [0x00, 0x00, 0x00, 0x1f];
+const EXCESS_LENGTH: [u8; 4] = [0x04, 0x00, 0x00, 0x21];
+const EXCESS_OPERATION_LENGTH: [u8; 36] =
+    *b"\0\0\x10\x21TGIS\0\x01\x04\0\0\0\0\0\0\0\0\x01\0\0\0\0\0\0\0\x01\0\0\0\x01\0\0\0\0";
 
 fn wire(kind: Kind, generation: u64, request_id: u64, detail: u32, payload: &[u8]) -> Vec<u8> {
     let operation = if request_id == 0 { 0 } else { ECHO.id };
@@ -32,18 +57,24 @@ struct Harness {
     sent: Vec<Vec<u8>>,
     launched: Vec<u64>,
     terminated: Vec<u64>,
+    lost: Vec<u64>,
     progress: Vec<f64>,
 }
 
 impl Harness {
     fn new(concurrency: usize, waiting: usize, limits: Limits) -> Self {
+        Self::with_messages(concurrency, waiting, limits, None)
+    }
+
+    fn with_messages(concurrency: usize, waiting: usize, limits: Limits, messages: Option<MessageLimits>) -> Self {
         Self {
-            session: Session::new(limits, concurrency, waiting, None),
+            session: Session::new(limits, concurrency, waiting, messages),
             now: 100.0,
             results: HashMap::new(),
             sent: Vec::new(),
             launched: Vec::new(),
             terminated: Vec::new(),
+            lost: Vec::new(),
             progress: Vec::new(),
         }
     }
@@ -72,7 +103,8 @@ impl Harness {
                 Effect::Terminate(generation) => self.terminated.push(generation),
                 Effect::Complete(id, result) => self.results.entry(id).or_default().push(result.map(drop)),
                 Effect::Progress(_, fraction) => self.progress.push(fraction),
-                Effect::Lost(_) | Effect::Message(_) => unreachable!(),
+                Effect::Lost(lease) => self.lost.push(lease),
+                Effect::Message(_) => unreachable!(),
             }
         }
     }
@@ -94,6 +126,11 @@ impl Harness {
 
     fn cancel(&mut self, id: u64) {
         self.session.scheduler().cancel(id, false, self.now);
+        self.collect();
+    }
+
+    fn cancel_waiting(&mut self, id: u64) {
+        self.session.scheduler().cancel(id, true, self.now);
         self.collect();
     }
 
@@ -330,6 +367,7 @@ fn only_an_idle_helper_ends_on_request() {
     harness.session.scheduler().release(lease, harness.now);
     end_if_idle(&mut harness);
     assert_eq!(harness.terminated, [1]);
+    assert!(harness.lost.is_empty());
     let second = harness.echo(PAYLOAD);
     harness.ready();
     harness.reply(2, PAYLOAD);
@@ -735,4 +773,272 @@ fn progress_before_the_helper_is_ready_ends_it() {
     harness.submit(reporting, PAYLOAD, f64::INFINITY, Priority::User);
     harness.receive(progress(1, 1, 1, &[]), 1);
     assert_eq!(harness.terminated, [1]);
+}
+
+#[test]
+fn a_lease_keeps_an_idle_helper_and_ends_with_it() {
+    let mut harness = Harness::new(1, 0, Limits::default());
+    let lease = harness.session.scheduler().lease(harness.now);
+    assert_eq!(harness.next_wake(), None);
+    harness.echo(PAYLOAD);
+    harness.ready();
+    harness.reply(1, PAYLOAD);
+    harness.advance(10_000.0);
+    assert!(harness.terminated.is_empty());
+    assert_eq!(harness.next_wake(), None);
+    let other = harness.session.scheduler().lease(harness.now);
+    harness.session.scheduler().release(other, harness.now);
+    assert_eq!(harness.next_wake(), None);
+    harness.disconnect(1, &[]);
+    assert_eq!(harness.lost, [lease]);
+    harness.disconnect(1, &[]);
+    assert_eq!(harness.lost, [lease]);
+    harness.echo(PAYLOAD);
+    harness.advance(1.0);
+    harness.ready();
+    assert_eq!(harness.launched, [1, 2]);
+    let next = harness.session.scheduler().lease(harness.now);
+    harness.reply(2, PAYLOAD);
+    harness.advance(10_000.0);
+    assert_eq!(harness.terminated, [1]);
+    harness.session.scheduler().release(next, harness.now);
+    harness.advance(91.0);
+    assert_eq!(harness.terminated, [1, 2]);
+    assert_eq!(harness.lost, [lease]);
+    let last = harness.session.scheduler().lease(harness.now);
+    harness.session.scheduler().invalidate();
+    harness.collect();
+    assert_eq!(harness.lost, [lease, last]);
+}
+
+#[test]
+fn withdrawing_leaves_a_running_request_alone() {
+    let mut harness = Harness::started(Limits::default());
+    let waiting = harness.echo(PAYLOAD);
+    harness.cancel_waiting(1);
+    harness.cancel_waiting(waiting);
+    assert_eq!(harness.error(waiting), Some(ServiceError::Cancelled));
+    assert!(!harness.results.contains_key(&1));
+    harness.reply(1, PAYLOAD);
+    assert!(harness.succeeded(1));
+    assert_eq!(harness.request_ids(), [1]);
+    assert!(harness.is_released());
+}
+
+#[test]
+fn an_exchange_matches_the_golden_bytes() {
+    let mut harness = Harness::new(1, 0, Limits::default());
+    assert_eq!(harness.echo(PAYLOAD), 1);
+    assert_eq!(harness.sent, [START.as_slice()]);
+    harness.receive(READY.to_vec(), 1);
+    harness.receive(REPLY.to_vec(), 1);
+    assert!(harness.succeeded(1));
+    harness.echo(PAYLOAD);
+    harness.receive(MALFORMED_INPUT.to_vec(), 1);
+    assert_eq!(harness.error(2), Some(ServiceError::Rejected(FailureCode::MalformedInput)));
+    harness.echo(PAYLOAD);
+    harness.cancel(3);
+    harness.receive(CANCELLED.to_vec(), 1);
+    assert_eq!(harness.error(3), Some(ServiceError::Cancelled));
+    assert_eq!(
+        harness.sent,
+        [START.as_slice(), REQUEST.as_slice(), SECOND_REQUEST.as_slice(), THIRD_REQUEST.as_slice(), CANCEL.as_slice()]
+    );
+    assert!(harness.is_released());
+    assert_eq!(harness.launched, [1]);
+    assert_eq!(harness.next_wake(), Some(harness.now + Limits::default().idle_time));
+}
+
+#[test]
+fn admission_caps_queued_requests_and_bytes_and_releases_them() {
+    let limits = Limits { maximum_requests: 3, maximum_bytes: 10, ..Limits::default() };
+    let mut harness = Harness::new(1, 0, limits);
+    let first = harness.echo(&[0; 6]);
+    let too_large = harness.echo(&[0; 5]);
+    assert_eq!(harness.error(too_large), Some(ServiceError::Overloaded));
+    harness.echo(&[0; 1]);
+    harness.echo(&[0; 1]);
+    let too_many = harness.echo(&[0; 1]);
+    assert_eq!(harness.error(too_many), Some(ServiceError::Overloaded));
+    harness.cancel(first);
+    assert_eq!(harness.session.scheduler().usage(), (2, 2));
+    harness.echo(&[0; 8]);
+    assert_eq!(harness.session.scheduler().usage(), (3, 10));
+    harness.session.scheduler().invalidate();
+    harness.collect();
+    assert!(harness.is_released());
+    assert!(harness.results.values().all(|results| results.len() == 1));
+    assert_eq!(harness.terminated, [1]);
+}
+
+#[test]
+fn malformed_replies_fail_one_request_and_replace_the_helper() {
+    let cases: [(&[u8], Option<FrameError>); 10] = [
+        (&UNKNOWN_VERSION, Some(FrameError::UnknownVersion(2))),
+        (&WRONG_MAGIC, Some(FrameError::WrongMagic)),
+        (&UNKNOWN_KIND, Some(FrameError::UnknownKind(9))),
+        (&SHORT_LENGTH, Some(FrameError::ShortLength)),
+        (&EXCESS_LENGTH, Some(FrameError::ExcessLength)),
+        (&EXCESS_OPERATION_LENGTH, Some(FrameError::ExcessLength)),
+        (&BYTE_ORDER, Some(FrameError::UnexpectedFrame)),
+        (&MALFORMED_INPUT, Some(FrameError::UnexpectedFrame)),
+        (&READY, Some(FrameError::UnexpectedFrame)),
+        (&REQUEST, Some(FrameError::UnexpectedFrame)),
+    ];
+    let mut invalid_reply = REPLY.to_vec();
+    *invalid_reply.last_mut().unwrap() = 0;
+    for (bytes, expected) in cases.into_iter().chain([(invalid_reply.as_slice(), None)]) {
+        let mut harness = Harness::started(Limits::default());
+        let next = harness.echo(&[7]);
+        harness.receive(bytes.to_vec(), 1);
+        match expected {
+            Some(frame_error) => assert_eq!(harness.violation(1), Some(frame_error)),
+            None => assert_eq!(harness.error(1), Some(ServiceError::InvalidReply)),
+        }
+        assert_eq!(harness.terminated, [1]);
+        assert_eq!(harness.launched, [1, 2]);
+        harness.ready();
+        harness.reply(next, &[7]);
+        assert!(harness.succeeded(next));
+        assert_eq!(harness.request_ids(), [1, next]);
+    }
+}
+
+#[test]
+fn a_helper_that_a_disk_starts_slowly_is_not_given_up() {
+    let messages = Some(MessageLimits { maximum_bytes: 1, surfaces: 0 });
+    let mut harness = Harness::with_messages(1, 0, Limits::default(), messages);
+    let lease = harness.session.scheduler().lease(harness.now);
+    harness.session.post(Message::new(vec![1], None), lease, harness.now);
+    harness.advance(20.0);
+    harness.session.scheduler().give_up(lease, harness.now);
+    harness.collect();
+    assert!(harness.terminated.is_empty());
+    harness.ready();
+    harness.session.scheduler().give_up(lease, harness.now);
+    harness.collect();
+    assert_eq!(harness.terminated, [1]);
+    assert_eq!(harness.lost, [lease]);
+}
+
+#[test]
+fn background_requests_are_not_starved_by_a_stream_of_user_requests() {
+    let limits = Limits { user_requests_ahead_of_background: 3, ..Limits::default() };
+    let mut harness = Harness::new(1, 0, limits);
+    harness.echo(&[1]);
+    harness.ready();
+    harness.behind(&[100]);
+    for value in 2..=6 {
+        harness.echo(&[value]);
+    }
+    for index in 0..7 {
+        let payload = harness.sent_payloads()[index];
+        harness.reply(index as u64 + 1, &[payload]);
+    }
+    assert_eq!(harness.sent_payloads(), [1, 2, 3, 4, 100, 5, 6]);
+    assert!(harness.is_released());
+}
+
+#[test]
+fn only_the_running_requests_a_helper_names_are_blamed_for_its_crash() {
+    for (culprits, blamed) in [
+        (&[3u64, 9][..], &[3u64][..]),
+        (&[2][..], &[][..]),
+        (&[1, 3][..], &[1, 3][..]),
+    ] {
+        let mut harness = Harness::filled(3, 0, 3);
+        harness.cancel(2);
+        harness.disconnect(1, culprits);
+        for id in 1..=3 {
+            let expected = if id == 2 {
+                ServiceError::Cancelled
+            } else if blamed.contains(&id) {
+                ServiceError::Crashed
+            } else {
+                ServiceError::ConnectionLost
+            };
+            assert_eq!(harness.error(id), Some(expected));
+        }
+    }
+}
+
+#[test]
+fn paused_requests_are_refused_only_when_the_helper_asks_for_it() {
+    for refuses in [false, true] {
+        let limits = Limits {
+            maximum_losses_per_minute: Some(2),
+            refuses_paused_requests: refuses,
+            startup_time: 6.0,
+            ..Limits::default()
+        };
+        let mut harness = Harness::new(1, 0, limits);
+        for generation in 1..=2 {
+            harness.advance(5.0);
+            let id = harness.echo(PAYLOAD);
+            harness.ready();
+            harness.disconnect(generation, &[]);
+            assert_eq!(harness.error(id), Some(ServiceError::ConnectionLost));
+        }
+        let brief = harness.submit(ECHO, PAYLOAD, 3.0, Priority::User);
+        let patient = harness.echo(PAYLOAD);
+        let expected = refuses.then_some(ServiceError::Unavailable);
+        assert_eq!(harness.error(brief), expected);
+        assert_eq!(harness.error(patient), expected);
+        assert_eq!(harness.launched.len(), 2);
+        harness.advance(50.0);
+        let soon = harness.echo(PAYLOAD);
+        let late = harness.submit(ECHO, PAYLOAD, 1.0, Priority::User);
+        assert_eq!(harness.error(soon), None);
+        assert_eq!(harness.error(late), expected);
+        harness.advance(6.0);
+        assert_eq!(harness.launched.len(), 3);
+        harness.ready();
+        let last_id = *harness.request_ids().last().unwrap();
+        harness.reply(last_id, PAYLOAD);
+        assert!(harness.succeeded(soon));
+    }
+}
+
+#[test]
+fn a_lane_runs_one_request_while_other_lanes_go_on() {
+    for waiting in [0, 2] {
+        let mut harness = Harness::new(2, waiting, Limits::default());
+        let first = Operation { lane: Some(1), ..LONG };
+        let second = Operation { lane: Some(2), ..LONG };
+        let ids = [first, first, second, second, first].map(|op| harness.submit(op, PAYLOAD, f64::INFINITY, Priority::User));
+        harness.ready();
+        assert_eq!(harness.request_ids(), [1, 2]);
+        harness.reply(2, PAYLOAD);
+        assert!(harness.succeeded(ids[2]));
+        harness.reply(3, PAYLOAD);
+        assert!(harness.succeeded(ids[3]));
+        assert_eq!(harness.request_ids(), [1, 2, 3]);
+        for frame in [1, 4, 5] {
+            harness.reply(frame, PAYLOAD);
+        }
+        assert!(harness.all_succeeded(ids));
+        assert!(harness.is_released());
+    }
+}
+
+#[test]
+fn progress_reaches_its_request_until_it_ends() {
+    let limits = Limits { cancellation_grace: 60.0, ..Limits::default() };
+    let mut harness = Harness::new(1, 0, limits);
+    let reporting = Operation { reports_progress: true, ..LONG };
+    let first = harness.submit(reporting, PAYLOAD, f64::INFINITY, Priority::User);
+    let second = harness.submit(reporting, PAYLOAD, f64::INFINITY, Priority::User);
+    harness.ready();
+    for detail in [0, 250_000, 1_000_000] {
+        harness.receive(progress(1, 1, detail, &[]), 1);
+    }
+    assert_eq!(harness.progress, [0.0, 0.25, 1.0]);
+    harness.reply(1, PAYLOAD);
+    assert!(harness.succeeded(first));
+    harness.cancel(second);
+    harness.receive(progress(1, 2, 500_000, &[]), 1);
+    assert_eq!(harness.progress.len(), 3);
+    harness.reply(2, PAYLOAD);
+    assert!(harness.is_released());
+    assert!(harness.terminated.is_empty());
 }
