@@ -109,6 +109,7 @@ pub struct CharacterMap {
     text_parts: Vec<TextPart>,
     text_index: Vec<Span>,
     encoding: Option<u32>,
+    roman: Option<&'static [(i64, i64)]>,
     pub is_vertical: bool,
     pub is_identity: bool,
     pub is_unicode: bool,
@@ -147,10 +148,16 @@ impl CharacterMap {
         let plain = name.trim_end_matches(['H', 'V']).trim_end_matches('-');
         let is_jis = matches!(plain, "" | "78" | "Add" | "Ext" | "NWP") && name.ends_with(['H', 'V']);
         let encoding = choices.into_iter().find(|(part, _)| name.contains(part)).map(|(_, raw)| raw);
+        let moved: &[(i64, i64)] = match (name.starts_with("UniJIS"), name.contains("UCS2")) {
+            (true, true) => &[(0x5c, 97)],
+            (true, false) => &[(0x5c, 97), (0x7c, 99), (0x7e, 100)],
+            (false, _) => &[],
+        };
         Self {
             is_vertical: name.ends_with('V'),
             is_identity,
             is_unicode,
+            roman: (is_unicode && name.starts_with("Uni") && !name.contains("HW")).then_some(moved),
             is_mixed: !is_identity && !is_unicode && !is_jis,
             encoding: encoding.or(is_jis.then_some(JIS)),
             ..Self::default()
@@ -350,6 +357,14 @@ impl CharacterMap {
             return part.start + code - part.low;
         }
         if self.is_identity || self.is_unicode { code } else { 0 }
+    }
+
+    /// The character ID of a printable ASCII letter in the Adobe collections' `Uni` CMaps.
+    pub fn roman(&self, code: i64) -> Option<i64> {
+        let moved = self.roman?;
+        (0x20..=0x7e)
+            .contains(&code)
+            .then(|| moved.iter().find(|&&(from, _)| from == code).map_or(code - 31, |&(_, to)| to))
     }
 
     pub fn letter(&self, code: i64, decode: impl Fn(u32, &[u8]) -> Option<String>) -> Option<Rc<str>> {
