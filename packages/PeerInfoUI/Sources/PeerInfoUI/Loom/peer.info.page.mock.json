@@ -5,6 +5,7 @@
   "rows": []
  },
  "scenarios": {
+  "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
   "user": {
    "state": {
     "rows": [
