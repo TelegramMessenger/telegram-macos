@@ -163,6 +163,7 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"embed" => (Other, HIDDEN | VOID, plain),
         b"annotation" | b"annotation-xml" => (Other, HIDDEN, plain),
         b"link" | b"meta" | b"base" => (Other, DROPPED | IN_HEAD, plain),
+        b"en-todo" => (Other, DROPPED, plain),
         b"img" | b"image" | b"source" | b"track" | b"input" | b"frame" | b"frameset" | b"applet" | b"param"
         | b"area" | b"map" | b"picture" | b"portal" => (Other, DROPPED, plain),
         b"basefont" | b"bgsound" => (Other, IN_HEAD, plain),

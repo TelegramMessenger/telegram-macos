@@ -183,7 +183,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
                     None => self.emoji(&decoded(alt), &tag)?,
                 }
             }
-            if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden) {
+            if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden && !is_closing) {
                 self.checkbox(is_checked, &tag)?;
             }
             return Ok(end);
