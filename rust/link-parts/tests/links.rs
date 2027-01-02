@@ -119,6 +119,18 @@ fn a_plain_percent_sign_leaves_the_text_readable() {
 }
 
 #[test]
+fn a_chat_draft_keeps_the_escapes_in_an_embedded_url() {
+    let value = "See%20https%3A%2F%2Fa.example%2Fred%2520shoes%3Fitem%3Da%2526b";
+    let expected = |name| chat(name, None, Some(Action::Draft("See https://a.example/red%20shoes?item=a%26b".into())));
+    assert_eq!(web(&format!("durov?text={value}")), expected("durov"));
+    assert_eq!(web(&format!("+12025550123?text={value}")), expected("12025550123"));
+    for (key, name) in [("domain", "durov"), ("phone", "12025550123")] {
+        assert_eq!(scheme_link(&format!("tg://resolve?{key}={name}&text={value}"), ALL), expected(name));
+    }
+    assert_eq!(web("durov?text=hello%2520world"), chat("durov", None, Some(Action::Draft("hello world".into()))));
+}
+
+#[test]
 fn a_plus_in_the_text_for_a_chat_is_a_space() {
     for (value, text) in [
         ("Hello+world", "Hello world"),
