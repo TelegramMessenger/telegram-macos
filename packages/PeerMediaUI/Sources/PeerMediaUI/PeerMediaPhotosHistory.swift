@@ -398,7 +398,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
         let dimensions = photo.flatMap { largestImageRepresentation($0.media.representations)?.dimensions.size }
             ?? video?.media.previewRepresentations.last?.dimensions.size ?? video?.media.imageSize
         let secret = item.isSecret
-        if !ink, let video, secret || !video.media.previewRepresentations.isEmpty {
+        if !ink, let video {
             return .init(media: video.media, dimensions: dimensions, signal: { scale in
                 if secret {
                     return chatSecretMessageVideo(account: account, fileReference: video, scale: scale)
