@@ -519,6 +519,12 @@ test "long titles of the invitation rows beside a video take a second line" {
     expect(element("share-invite-row").frame.height == 42)
 }
 
+test "a long title of the compact key beside a video is not cut" {
+    fixture("conference-sidebar-long-key")
+    expect(element("conference-key-title").frame.width >= 98)
+    expect(element("conference-key-pill").frame.width == 200)
+}
+
 test "the revealed conference key has four emojis and closes by button or backdrop" {
     fixture("conference-key")
     expect(!element("conference-key-pill").exists)
