@@ -69,7 +69,7 @@ FormPage(sections: [
     ["id": "visibility", "header": l10n("Communities.ChatVisibility"), "footer": l10n("Communities.CantChangeLater")]
 ]) {
     slot row(r) {
-        InputRow(text: $title, id: "title", placeholder: l10n("Communities.CommunityName"), limit: typedName.titleLimit(), disabled: phase != "idle")
+        InputRow(text: $title, id: "title", placeholder: l10n("Communities.CommunityName"), limit: typedName.titleLimit(), counter: true, disabled: phase != "idle", counterLength: count(trim(title)))
     }
     slot section(s) {
         if s.id == "chat" {

@@ -34,6 +34,16 @@ test "a community's name of more than 128 letters isn't sent" {
     expectCall("ui.shake", args: ["title"], count: 1)
 }
 
+test "the rename counter measures the community name that Done saves" {
+    set(communityId: "9", savedTitle: "Makers", data: ["community": ["id": "9", "title": "Makers"]])
+    set(title: " " + padStart("😀", 127, "i") + " ")
+    expect(regexFindAll(element("").text, "-?[1-9][0-9]*") == ["1"])
+    set(title: " " + padStart("😀", 128, "i") + " ")
+    expect(regexFindAll(element("").text, "-?[1-9][0-9]*") == [])
+    handle("done")
+    expectCall("community.save", args: ["9", padStart("😀", 128, "i"), nil], count: 1)
+}
+
 test "community edit renders avatars and titles from raw peer ids" {
     set(data: [
         "community": [

@@ -11,6 +11,30 @@ test "creation carries the selected chat and visibility once" {
     expectCall("peers.createCommunity", args: ["5", "Makers", false], count: 1)
 }
 
+test "a full community name keeps its last character after trimming" {
+    type("title", " " + padStart("Z", 128, "i") + " ")
+    handle("primary")
+    expectCall("peers.createCommunity", args: ["5", padStart("Z", 128, "i"), true], count: 1)
+}
+
+test "an emoji can fill the last place in a community name" {
+    set(memberCount: 0)
+    type("title", padStart("😀", 128, "i"))
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    handle("primary")
+    expectCall("peers.createCommunity", args: ["5", padStart("😀", 128, "i"), true], count: 1)
+}
+
+test "a long community name can be corrected instead of creating a shorter one" {
+    set(memberCount: 0)
+    type("title", padStart("Z", 129, "i"))
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["-1"])
+    handle("primary")
+    expectCall("peers.createCommunity", count: 0)
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+}
+
 test "Hiding the chat makes a draft before typing" {
     handle("open", args: ["hidden"])
     expect(hasDraft())
