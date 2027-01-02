@@ -181,3 +181,62 @@ fn frames_that_are_no_number_count_as_loud_whatever_their_sign() {
         assert_eq!(speech_only(&samples).len(), 480 * 15);
     }
 }
+
+#[test]
+fn testOutlineChunkBoundariesAndSolidRuns() {
+    for (width, height) in [(32, 30), (33, 21), (55, 22), (64, 48)] {
+        let stride = width * 4 + 5;
+        let mut pixels = vec![0_u8; stride * height];
+        for y in 0..height {
+            pixels[(y + 1) * stride - 1] = 173;
+            for x in 0..width {
+                let a = if (12..24).contains(&y) && (8..width.saturating_sub(8)).contains(&x) {
+                    255
+                } else if y == height - 1 && x % 9 == 0 {
+                    91
+                } else if y == 0 && x % 11 == 0 {
+                    203
+                } else if (x * 37 + y * 53) % 19 == 0 {
+                    ((x * 13 + y * 29) & 255) as u8
+                } else {
+                    0
+                };
+                let i = y * stride + x * 4;
+                pixels[i] = a / 2;
+                pixels[i + 1] = a / 3;
+                pixels[i + 2] = a;
+                pixels[i + 3] = a;
+            }
+        }
+        let mut expected = pixels.clone();
+        for y in 0..height {
+            for x in 0..width {
+                let mut peak = 0_u8;
+                for dy in -10_isize..=10 {
+                    let ny = y as isize + dy;
+                    if ny < 0 || ny >= height as isize {
+                        continue;
+                    }
+                    for dx in -10_isize..=10 {
+                        let nx = x as isize + dx;
+                        if nx < 0 || nx >= width as isize || dx * dx + dy * dy > 100 {
+                            continue;
+                        }
+                        let a = pixels[ny as usize * stride + nx as usize * 4 + 3];
+                        if a > peak {
+                            peak = a;
+                        }
+                    }
+                }
+                let i = y * stride + x * 4;
+                let x_val = u16::from(peak) * (255 - u16::from(expected[i + 3])) + 127;
+                let white = ((x_val + 1 + (x_val >> 8)) >> 8) as u8;
+                for c in i..i + 4 {
+                    expected[c] = expected[c].saturating_add(white);
+                }
+            }
+        }
+        SubjectSticker::outline(&mut pixels, width, height, stride);
+        assert_eq!(pixels, expected, "{width}x{height}");
+    }
+}
