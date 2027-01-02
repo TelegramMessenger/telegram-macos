@@ -229,3 +229,19 @@ test "a stale account id cannot switch accounts" {
     handle("switchAccount", args: ["3"])
     expectCall("shareExtension.switchAccount", args: ["3"], count: 1)
 }
+
+test "escape steps back one level and then closes the share window" {
+    set(accountMenuOpen: true, destinations: [["kind": "forum", "peerId": "300"]])
+    handle("key", args: ["escape", [], false])
+    expect(!accountMenuOpen && inDestination())
+    handle("key", args: ["escape", [], false])
+    expect(!inDestination())
+    expectCall("shareExtension.cancel", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("shareExtension.cancel", count: 1)
+}
+
+test "another key does not close the share window" {
+    handle("key", args: ["a", [], false])
+    expectCall("shareExtension.cancel", count: 0)
+}
