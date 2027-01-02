@@ -7,9 +7,11 @@ use crate::web::{share, thread_link, topic_link};
 use crate::{Link, Named, Options, PRIVATE_PEER, SLUG_ROUTES};
 
 const SCHEME: &str = "tg://";
-const ROUTES: [&str; 24] = [
+const ROUTES: [&str; 26] = [
     "resolve",
     "msg_url",
+    "msg",
+    "share",
     "join",
     "addstickers",
     "addemoji",
@@ -33,15 +35,15 @@ const ROUTES: [&str; 24] = [
     "oauth",
     "newbot",
 ];
-const WHOLE_ROUTES: [&str; 4] = ["confirmphone", "socks", "proxy", "webproxy"];
+const WHOLE_ROUTES: [&str; 6] = ["msg", "share", "confirmphone", "socks", "proxy", "webproxy"];
 
 pub fn scheme_link(whole: &str, options: Options) -> Option<Link> {
     let rest = whole.strip_prefix(SCHEME)?;
-    let is_share = starts_with(rest, "msg_url");
+    let command = until(rest, &['?', '/', '#']);
+    let is_share = starts_with(rest, "msg_url") || ["msg", "share"].contains(&command);
     let end = if is_share || starts_with(rest, "passport") { rest.len() } else { fragment_start(rest) };
     let (address, action) = (&whole[..SCHEME.len() + end], &rest[..end]);
     let query = Query::read(address, is_share);
-    let command = until(action, &['?', '/', '#']);
     let with_context = |link| if options.has_context { link } else { Link::Nothing };
     let found = match command {
         "user" | "openmessage" if !options.has_open_info => None,
@@ -101,7 +103,7 @@ fn route(name: &str, address: &str, action: &str, query: &Query, options: Option
     let named = |named, key| Some(Link::Named(named, query.owned(key)?));
     Some(match name {
         "resolve" => return resolve(query, options),
-        "msg_url" => return share(query, options),
+        "msg_url" | "msg" | "share" => return share(query, options),
         "join" => return named(Named::JoinChat, "invite").filter(|_| options.has_open_info),
         "addstickers" | "addemoji" => Link::Stickers { set: query.owned("set")?, is_emoji: name == "addemoji" },
         "confirmphone" => Link::ConfirmPhone { phone: query.owned("phone")?, hash: query.owned("hash")? },

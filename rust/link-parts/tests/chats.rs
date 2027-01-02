@@ -447,6 +447,20 @@ fn a_scheme_link_ignores_its_fragment() {
 }
 
 #[test]
+fn every_name_of_a_share_link_shares_its_address() {
+    let shared = share("https://example.com/#part", Some("two words"));
+    for name in ["msg_url", "msg", "share"] {
+        let query = "url=https://example.com/#part&text=two+words";
+        assert_eq!(tg(&format!("{name}?{query}")), shared, "{name}");
+        assert_eq!(tg(&format!("{name}/?{query}")), shared, "{name}");
+        assert_eq!(tg(name), Some(Link::Nothing), "{name}");
+    }
+    for name in ["msgs", "shared"] {
+        assert_eq!(tg(&format!("{name}?url=a.example")), named(Named::UnsupportedScheme, name));
+    }
+}
+
+#[test]
 fn malformed_and_repeated_values_keep_their_answer() {
     assert_eq!(tg("resolve?domain=first&domain=last"), peer("last"));
     assert_eq!(tg("resolve?domain=alice&text=hello%2520world"), chat("alice", draft("hello world")));
