@@ -96,3 +96,10 @@ scenario "premiumRefused" {
         "premium": true, "hasAdId": true,
     ])
 }
+
+scenario "premiumNoAnswer" {
+    library("messages.setSponsoredEnabled", ["delayMs": 120000, "value": nil])
+    state(panel: [
+        "premium": true, "hasAdId": true,
+    ])
+}

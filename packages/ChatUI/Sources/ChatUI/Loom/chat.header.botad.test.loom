@@ -48,6 +48,17 @@ test "an ad that the server refuses to turn off stays and says so" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "turning ads off says there is no connection when no answer comes, and can be asked again" {
+    scenario("premiumNoAnswer")
+    tap("dismiss")
+    advance(30000)
+    expectCall("ui.info", count: 1)
+    expectEvent("dismissBotAd", count: 0)
+    expectCall("ui.toast", count: 0)
+    tap("dismiss")
+    expectCall("messages.setSponsoredEnabled", count: 2)
+}
+
 test "a missing ad id never changes the account preference" {
     scenario("premium")
     set(panel: [...panel, "hasAdId": false])
