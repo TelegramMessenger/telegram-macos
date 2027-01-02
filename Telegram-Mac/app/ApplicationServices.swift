@@ -89,9 +89,6 @@ final class ApplicationServices {
     }
 
     func observeSharedAccounts(_ sharedContext: SharedAccountContext, rootPath: String) {
-        #if DEBUG
-        subscriptions.add(sharedContext.activeAccounts.start(next: { _ in LaunchTimeline.mark("sharedContext.activeAccounts") }))
-        #endif
         subscriptions.add(followDeviceModel(sharedContext.activeAccounts, rename: renamed))
         let accounts = sharedContext.activeAccounts |> map { $0.accounts.map { $0.1 } }
         subscriptions.add((sharedAccountInfos(accountManager: sharedContext.accountManager, accounts: accounts) |> deliverOn(Queue())).start(next: { infos in

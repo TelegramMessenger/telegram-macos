@@ -10,10 +10,6 @@ private struct LocalizationSettings: Equatable {
     let identifier: String
 }
 
-private enum LaunchTimeline {
-    static func mark(_ name: String) {}
-}
-
 private enum SharedDataKeys {
     static let localizationSettings = 0
 }

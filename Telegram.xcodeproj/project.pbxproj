@@ -513,7 +513,6 @@
 		D0830FC424127473006198E7 /* new_folder.tgs in Resources */ = {isa = PBXBuildFile; fileRef = D0830FC324127468006198E7 /* new_folder.tgs */; };
 		E5A1B2C3D4E5F60718293C02 /* TelegramApplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */; };
 		D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D098C7181D7E175A007784E4 /* AppDelegate.swift */; };
-		E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */; };
 		D098C71B1D7E175A007784E4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D098C71A1D7E175A007784E4 /* Assets.xcassets */; };
 		D098C71E1D7E175A007784E4 /* MainMenu.xib in Resources */ = {isa = PBXBuildFile; fileRef = D098C71C1D7E175A007784E4 /* MainMenu.xib */; };
 		D0A1B2C3D4E5F60000000006 /* WalletContext in Frameworks */ = {isa = PBXBuildFile; productRef = D0A1B2C3D4E5F60000000004 /* WalletContext */; };
@@ -1646,7 +1645,6 @@
 		D098C7151D7E175A007784E4 /* Telegram.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Telegram.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelegramApplication.swift; sourceTree = "<group>"; };
 		D098C7181D7E175A007784E4 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTimeline.swift; sourceTree = "<group>"; };
 		D098C71A1D7E175A007784E4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		D098C71F1D7E175A007784E4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D098C7381D7E1A62007784E4 /* Telegram-Mac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "Telegram-Mac.entitlements"; sourceTree = "<group>"; };
@@ -3047,7 +3045,6 @@
 				5D1C475964FAD1AA5BF7E679 /* main.swift */,
 				E5A1B2C3D4E5F60718293C01 /* TelegramApplication.swift */,
 				D098C7181D7E175A007784E4 /* AppDelegate.swift */,
-				E5A1B2C3D4E5F60718293A06 /* LaunchTimeline.swift */,
 				F343E34DDD8D6F666FD8EEA8 /* AgentScripting.swift */,
 				C24949131E5B763F00D7ED5D /* ApplicationContext.swift */,
 				FA0FFF123456789A00000101 /* AccountTonConnect.swift */,
@@ -4781,7 +4778,6 @@
 				9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */,
 				E5A1B2C3D4E5F60718293C02 /* TelegramApplication.swift in Sources */,
 				D098C7191D7E175A007784E4 /* AppDelegate.swift in Sources */,
-				E5A1B2C3D4E5F60718293A05 /* LaunchTimeline.swift in Sources */,
 				292D78AE5009669021D1D476 /* FeatureControllerAliases.swift in Sources */,
 				27CEA34D27B2A31B00472CB1 /* SupportAccountContext.swift in Sources */,
 				9F7B741122296FD7006610E4 /* SharedNotificationManager.swift in Sources */,
