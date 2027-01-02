@@ -174,18 +174,21 @@ fn message<'a>(input: &mut Input<'a>, page: u64, group: &mut Group<'a>, out: &mu
             ])?
         };
         body.extend_from_slice(b"<div class=\"from_name\">\n");
+        if bot.is_some() {
+            body.extend_from_slice(b"<bdi>");
+        }
         Marks::Page.write(name, &mut body);
         if let Some(via) = bot {
-            body.extend_from_slice(b" <span class=\"details\">via @");
+            body.extend_from_slice(b"</bdi> <span class=\"details\">via @");
             Marks::Page.write(via, &mut body);
             body.extend_from_slice(b"</span>");
         }
         body.extend_from_slice(b"\n</div>\n");
     }
     if let Some(from) = forwarded {
-        body.extend_from_slice(b"<div class=\"forwarded_from details\">Forwarded from ");
+        body.extend_from_slice(b"<div class=\"forwarded_from details\">Forwarded from <bdi>");
         Marks::Page.write(from, &mut body);
-        body.extend_from_slice(b"</div>\n");
+        body.extend_from_slice(b"</bdi></div>\n");
     }
     match input.tag()? {
         0 => {}
@@ -346,10 +349,9 @@ fn poll(input: &mut Input<'_>, checklist: bool) -> Option<Vec<u8>> {
         answers.push_str("<div class=\"answer\">");
         if checklist {
             answers.push_str(if input.bit()? { "&#9745; " } else { "&#9744; " });
-            answers.push_str(&escaped(text));
+            write!(answers, "<bdi>{}</bdi>", escaped(text)).ok()?;
         } else {
-            answers.push_str("- ");
-            answers.push_str(&escaped(text));
+            write!(answers, "- <bdi>{}</bdi>", escaped(text)).ok()?;
             let votes = input.field()?;
             if !votes.is_empty() {
                 write!(answers, " <span class=\"details\">{}</span>", escaped(votes)).ok()?;
@@ -361,7 +363,7 @@ fn poll(input: &mut Input<'_>, checklist: bool) -> Option<Vec<u8>> {
         }
     }
     Template::Poll.render(&[
-        ("question", &escape(question, Marks::Page)),
+        ("question", format!("<bdi>{}</bdi>", escaped(question)).as_bytes()),
         ("details", details.as_bytes()),
         ("answers", answers.as_bytes()),
         ("total", &escape(total, Marks::Page)),
@@ -587,18 +589,21 @@ fn render_chat_message<'a>(
             ])?
         };
         body.extend_from_slice(b"<div class=\"from_name\">\n");
+        if bot.is_some() {
+            body.extend_from_slice(b"<bdi>");
+        }
         Marks::Page.write(name, &mut body);
         if let Some(via) = bot {
-            body.extend_from_slice(b" <span class=\"details\">via @");
+            body.extend_from_slice(b"</bdi> <span class=\"details\">via @");
             Marks::Page.write(via, &mut body);
             body.extend_from_slice(b"</span>");
         }
         body.extend_from_slice(b"\n</div>\n");
     }
     if let Some(from) = forwarded {
-        body.extend_from_slice(b"<div class=\"forwarded_from details\">Forwarded from ");
+        body.extend_from_slice(b"<div class=\"forwarded_from details\">Forwarded from <bdi>");
         Marks::Page.write(from, &mut body);
-        body.extend_from_slice(b"</div>\n");
+        body.extend_from_slice(b"</bdi></div>\n");
     }
     match input.tag()? {
         0 => {}

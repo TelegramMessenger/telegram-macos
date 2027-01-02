@@ -273,13 +273,13 @@ final class ChatExportRunTests: XCTestCase {
         _ = try export(context(), settings())
         let page = try page()
         XCTAssertTrue(page.contains("""
-        <div class="answer">- &lt;b&gt;Soup <span class="details">4 votes, chosen vote</span></div>
-        <div class="answer">- Rice</div>
-        <div class="answer">- Fish <span class="details">1 vote</span></div>
+        <div class="answer">- <bdi>&lt;b&gt;Soup</bdi> <span class="details">4 votes, chosen vote</span></div>
+        <div class="answer">- <bdi>Rice</bdi></div>
+        <div class="answer">- <bdi>Fish</bdi> <span class="details">1 vote</span></div>
         <div class="total details">5 votes</div>
         """))
-        XCTAssertTrue(page.contains("<div class=\"answer\">- Fish</div>\n<div class=\"total details\">5 votes</div>"))
-        XCTAssertTrue(page.contains("<div class=\"answer\">- Fish</div>\n<div class=\"total details\"></div>"))
+        XCTAssertTrue(page.contains("<div class=\"answer\">- <bdi>Fish</bdi></div>\n<div class=\"total details\">5 votes</div>"))
+        XCTAssertTrue(page.contains("<div class=\"answer\">- <bdi>Fish</bdi></div>\n<div class=\"total details\"></div>"))
         let saved = try messages(context(), settings()).map { $0["poll"] as? NSDictionary }
         XCTAssertEqual(saved[0], ["question": "Lunch?", "closed": false, "total_voters": 5, "answers": [["text": "<b>Soup", "voters": 4, "chosen": true], ["text": "Rice", "voters": 0, "chosen": false], ["text": "Fish", "voters": 1, "chosen": false]]])
         let plain: [[String: String]] = [["text": "<b>Soup"], ["text": "Rice"], ["text": "Fish"]]
