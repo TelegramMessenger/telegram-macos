@@ -1,5 +1,5 @@
 use crate::blocks::{legacy_task, list_direction, rtl};
-use crate::{Block, Paragraph, Text};
+use crate::{Block, Paragraph};
 
 pub struct Column {
     pub width: f64,
@@ -59,7 +59,8 @@ impl Column {
             Block::Quote { children, collapsed, .. } => {
                 let trailing = if *collapsed { 26.0 } else { 16.0 };
                 let right = children.iter().any(|b| match b {
-                    Block::Text(_, Text::Plain(s)) | Block::Code { text: Text::Plain(s), .. } => s.chars().any(rtl),
+                    Block::Text(Paragraph::Thinking, _) => false,
+                    Block::Text(_, text) | Block::Code { text, .. } => text.plain().chars().any(rtl),
                     _ => false,
                 });
                 let x = inset + if right { trailing } else { 9.0 };

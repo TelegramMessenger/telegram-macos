@@ -1,5 +1,5 @@
 use telegram_instant_page_source::measure::{Column, place};
-use telegram_instant_page_source::{Block, Item, ItemBody, Paragraph, Text};
+use telegram_instant_page_source::{Block, Item, ItemBody, Link, Paragraph, Style, Text};
 
 #[test]
 fn fitted_and_scrolling_formula_keep_the_same_inset() {
@@ -83,6 +83,22 @@ fn collapsed_quote_requests_three_lines_then_its_children_in_the_same_column() {
     col.expanded = true;
     assert_eq!(&col.request(&block).unwrap()[..5], &[10.0, 36.0, 266.0, -1.0, 1.0]);
     assert_eq!(place(&[10.0, 10.0, 2.0, 1.0]).unwrap()[0], 24.0);
+}
+
+#[test]
+fn formatted_right_to_left_text_moves_the_quote_mark_to_the_right() {
+    for text in [
+        Text::Styled(Style::Bold, Box::new(Text::Plain("שלום"))),
+        Text::Link(
+            Link { target: "https://t.me", webpage_id: "", misnamed: false, contact: false, partial: false },
+            Box::new(Text::Plain("مرحبا")),
+        ),
+        Text::Parts(vec![Text::Plain("1. "), Text::Styled(Style::Italic, Box::new(Text::Plain("שלום")))]),
+    ] {
+        let block =
+            Block::Quote { children: vec![Block::Text(Paragraph::Body, text)], caption: Text::Empty, collapsed: false };
+        assert_eq!(&column().request(&block).unwrap()[..5], &[10.0, 26.0, 276.0, 0.0, 1.0]);
+    }
 }
 
 #[test]
