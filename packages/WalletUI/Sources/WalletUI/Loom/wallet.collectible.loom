@@ -30,6 +30,7 @@ import giftrarity from "telegram:giftrarity"
 import "./wallet.collectible.links.loom"
 import "./wallet.collectible.menu.items.loom"
 import "./wallet.sticker.rules.loom"
+import "telegram:refusals"
 
 state button = [:]
 state initialAction = ""
@@ -46,6 +47,7 @@ state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state appearance = ["fontFamily": "system", "liquidGlassEnabled": false] from app.theme()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state openingValue = false
+state valueLimit = nil
 state requestedPage = nil
 state failedPage = nil
 state profilePending = nil
@@ -321,10 +323,17 @@ on cardActionDone() { ui.done() }
 on openValue() {
     if !openingValue {
         openingValue = true
+        valueLimit = after(saveReplyTimeout / 1000) {
+            openingValue = false
+            ui.toast(refusal("timeout"))
+        }
         navigate.giftValue("valueShown")
     }
 }
-on valueShown() { openingValue = false }
+on valueShown() {
+    valueLimit.cancel()
+    openingValue = false
+}
 
 on profileToggled(ok) {
     let change = profilePending

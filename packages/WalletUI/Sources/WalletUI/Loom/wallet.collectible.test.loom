@@ -475,3 +475,19 @@ test "right to left, Left opens the next gift, which is on the left in the walle
     handle("key", args: ["right"])
     expectCall("payments.selectCollectible", args: [0], count: 1)
 }
+
+test "the value of a gift that gets no answer gives its row back after 30 seconds" {
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "giftSlug": "plush-1"])
+    handle("openValue")
+    handle("openValue")
+    expectCall("navigate.giftValue", args: ["valueShown"], count: 1)
+    advance(30000)
+    expect(!openingValue)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    handle("openValue")
+    expectCall("navigate.giftValue", count: 2)
+    handle("valueShown")
+    expect(!openingValue)
+    advance(60000)
+    expectCall("ui.toast", count: 1)
+}

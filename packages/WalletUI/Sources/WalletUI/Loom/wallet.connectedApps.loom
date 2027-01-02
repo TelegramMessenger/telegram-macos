@@ -13,10 +13,13 @@ import walletTheme
 import ui
 import app
 import payments
+import "telegram:refusals"
 
 state data = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
 state closing = false
+state limit = nil
+state unanswered = false
 
 func activeApps() = filter(data.items, item => item.connected != false)
 
@@ -41,6 +44,8 @@ on selected(item) {
 }
 on infoClosed(notice) { idle = true; reconcile(notice) }
 on disconnected(ok) {
+    limit.cancel()
+    if unanswered { return }
     idle = true
     if ok { reconcile(l10n("Wallet.ConnectedAppsController.AllAppsDisconnected")) }
     else {
@@ -50,7 +55,16 @@ on disconnected(ok) {
 
 func confirmDisconnectAll() {
     let answer = await ui.ask(["title": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmTitle"), "text": l10n("Wallet.ConnectedAppsController.DisconnectAllConfirmInfo"), "ok": l10n("Wallet.ConnectedAppsController.DisconnectAll"), "cancel": l10n("Wallet.ConnectedAppsController.Cancel"), "palette": "wallet"])
-    if answer.ok && idle && count(activeApps()) > 0 { idle = false; payments.disconnectWallet() }
+    if answer.ok && idle && count(activeApps()) > 0 {
+        idle = false
+        unanswered = false
+        limit = after(saveReplyTimeout / 1000) {
+            idle = true
+            unanswered = true
+            ui.info(refusal("timeout"))
+        }
+        payments.disconnectWallet()
+    }
 }
 
 component AppRow(app) {

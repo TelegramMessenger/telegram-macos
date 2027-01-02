@@ -16,11 +16,14 @@ import motion
 import text
 import g3d
 import "./wallet.address.loom"
+import "telegram:refusals"
 
 state address = ""
 state isOwnWallet = true
 state displaysAddress = false
 state buying = false
+state buyLimit = nil
+state unanswered = false
 state reduceMotion = false from motion.reduced()
 state platform = ["arch": "arm64"] from app.info()
 state appearance = ["dark": false] from app.theme()
@@ -319,6 +322,12 @@ on showQr() {
 on buy() {
     if !buying {
         buying = true
+        unanswered = false
+        buyLimit = after(saveReplyTimeout / 1000) {
+            buying = false
+            unanswered = true
+            ui.info(refusal("timeout"))
+        }
         payments.prepareOnramp()
     }
 }
@@ -328,6 +337,8 @@ func explain(title, text) {
 }
 
 on buyResult(status) {
+    buyLimit.cancel()
+    if unanswered { return }
     if status == "ready" {
         ui.done("buy")
         app.openOnramp()
