@@ -43,6 +43,15 @@ test "a refused order of the usernames goes back and says so" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "two refused orders of the usernames go back to the order the server has" {
+    scenario("reorderFailsLate")
+    handle("reordered", args: [1, 0])
+    handle("reordered", args: [1, 0])
+    advance(1000)
+    expectCall("peers.reorderUsernames", count: 2)
+    expect(usernames.items[0].username == "ada" && usernames.items[1].username == "ada_l")
+}
+
 test "a username changed elsewhere replaces an untouched name" {
     scenario("renamedElsewhere")
     handle("change", args: ["usernames"])

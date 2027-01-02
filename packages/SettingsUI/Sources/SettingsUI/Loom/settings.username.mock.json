@@ -11,6 +11,7 @@
     "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "failed"}}},
     "toggleLimit": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "reorderFails": {"libraries": {"peers.reorderUsernames": {"error": "failed"}}},
+    "reorderFailsLate": {"libraries": {"peers.reorderUsernames": {"error": "failed", "delayMs": 1000}}},
     "saveFails": {"state": {"name": "adanew", "query": "adanew", "check": {"username": "adanew", "kind": "availability", "availability": "available"}},
       "libraries": {"account.setUsername": {"error": "failed"}}},
     "renamedElsewhere": {"state": {"usernames": {"username": "grace", "items": [{"username": "grace", "active": true, "editable": true}]}}},
