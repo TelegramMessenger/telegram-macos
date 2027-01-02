@@ -808,6 +808,19 @@ fn import_obj_line_endings_comments_and_relative_indices() {
 }
 
 #[test]
+fn an_obj_comment_ending_in_a_backslash_keeps_the_next_line() {
+    let faces = "vn 0 0 1\nf 1//1 2//1 3//1 4//1\n";
+    let plain = model(&format!("{SQUARE}{faces}"), "obj").encode();
+    for text in [
+        format!("# from C:\\scans\\\n{SQUARE}{faces}"),
+        format!("{SQUARE}# corners above \\\n{faces}"),
+        format!("v 0 0 0 # first \\\nv 1 0 0\nv 1 1 0\nv 0 1 0\n{faces}"),
+    ] {
+        assert_eq!(model(&text, "obj").encode(), plain, "{text}");
+    }
+}
+
+#[test]
 fn import_small_glb_without_a_display() {
     let binary = [0f32, 0., 0., 1., 0., 0., 0., 1., 0.].map(f32::to_le_bytes).as_flattened().to_vec();
     let mut json = br#"{"asset":{"version":"2.0"},"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0}"#.to_vec();
