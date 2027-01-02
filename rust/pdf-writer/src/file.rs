@@ -1,5 +1,5 @@
 use crate::Host;
-use crate::numbers::{hex, list, number};
+use crate::numbers::{hex, list, whole};
 use crate::typeface::Typeface;
 
 const START: &[u8] = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";
@@ -106,25 +106,28 @@ fn object(number: usize, body: &str) -> String {
 fn listed(values: impl IntoIterator<Item = f64>) -> String {
     let mut output = Vec::new();
     list(values, &mut output);
-    output.into_iter().map(char::from).collect()
+    String::from_utf8(output).expect("ASCII numbers")
 }
 
 fn unicode_map(typeface: &Typeface) -> Vec<u8> {
-    let mut map = b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
+    let count = typeface.codes.len().saturating_sub(1);
+    let mut map = Vec::with_capacity(280 + count * 16);
+    map.extend_from_slice(
+        b"/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n\
         /CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n\
         /CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n\
-        1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n"
-        .to_vec();
-    let entries: Vec<(u16, &str)> =
-        (0..=u16::MAX).zip(&typeface.codes).map(|(code, entry)| (code, typeface.text_of(entry))).skip(1).collect();
-    for block in entries.chunks(100) {
-        number(block.len() as f64, &mut map);
+        1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
+    );
+    let mut code_index = 1usize;
+    for block in typeface.codes.get(1..).unwrap_or(&[]).chunks(100) {
+        whole(block.len(), &mut map);
         map.extend_from_slice(b" beginbfchar\n");
-        for &(code, text) in block {
+        for entry in block {
             map.push(b'<');
-            map.extend_from_slice(&hex(code));
+            map.extend_from_slice(&hex(code_index as u16));
+            code_index += 1;
             map.extend_from_slice(b"> <");
-            map.extend(text.encode_utf16().take(64).flat_map(hex));
+            map.extend(typeface.text_of(entry).encode_utf16().take(64).flat_map(hex));
             map.extend_from_slice(b">\n");
         }
         map.extend_from_slice(b"endbfchar\n");

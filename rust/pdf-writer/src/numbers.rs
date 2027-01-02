@@ -1,46 +1,94 @@
 const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+const TWO_DIGITS: &[u8; 200] = b"\
+0001020304050607080910111213141516171819\
+2021222324252627282930313233343536373839\
+4041424344454647484950515253545556575859\
+6061626364656667686970717273747576777879\
+8081828384858687888990919293949596979899";
 
-pub fn whole(value: usize, output: &mut Vec<u8>) {
-    let mut digits = [0; 20];
-    let (mut at, mut rest) = (digits.len(), value);
-    loop {
-        at -= 1;
-        digits[at] = b'0' + (rest % 10) as u8;
-        rest /= 10;
-        if rest == 0 {
-            return output.extend_from_slice(&digits[at..]);
-        }
+pub fn whole(mut value: usize, output: &mut Vec<u8>) {
+    if value < 10 {
+        return output.push(b'0' + value as u8);
     }
+    if value < 100 {
+        let pair = value * 2;
+        return output.extend_from_slice(&TWO_DIGITS[pair..pair + 2]);
+    }
+    let mut digits = [0u8; 20];
+    let mut at = digits.len();
+    while value >= 100 {
+        let pair = (value % 100) * 2;
+        value /= 100;
+        at -= 2;
+        digits[at] = TWO_DIGITS[pair];
+        digits[at + 1] = TWO_DIGITS[pair + 1];
+    }
+    if value < 10 {
+        at -= 1;
+        digits[at] = b'0' + value as u8;
+    } else {
+        let pair = value * 2;
+        at -= 2;
+        digits[at] = TWO_DIGITS[pair];
+        digits[at + 1] = TWO_DIGITS[pair + 1];
+    }
+    output.extend_from_slice(&digits[at..]);
 }
 
 pub fn number(value: f64, output: &mut Vec<u8>) {
-    if !value.is_finite() {
+    if value == 0.0 || !value.is_finite() {
         return output.push(b'0');
     }
     let scaled = value.clamp(-1_000_000.0, 1_000_000.0) * 100.0;
     let cut = scaled as i64;
     let rest = scaled - cut as f64;
     let hundredths = cut + i64::from(rest >= 0.5) - i64::from(rest <= -0.5);
-    if hundredths < 0 {
-        output.push(b'-');
+    if hundredths == 0 {
+        return output.push(b'0');
     }
-    let size = hundredths.unsigned_abs() as usize;
-    whole(size / 100, output);
-    let part = size % 100;
+    let mut digits = [0u8; 16];
+    let mut at = digits.len();
+    let size = hundredths.unsigned_abs() as u32;
+    let part = (size % 100) as usize;
     if part != 0 {
-        output.push(b'.');
-        if part < 10 {
-            output.push(b'0');
-        }
-        whole(part, output);
+        let pair = part * 2;
+        at -= 3;
+        digits[at] = b'.';
+        digits[at + 1] = TWO_DIGITS[pair];
+        digits[at + 2] = TWO_DIGITS[pair + 1];
     }
+    let mut integer = size / 100;
+    while integer >= 100 {
+        let pair = (integer % 100) as usize * 2;
+        integer /= 100;
+        at -= 2;
+        digits[at] = TWO_DIGITS[pair];
+        digits[at + 1] = TWO_DIGITS[pair + 1];
+    }
+    if integer < 10 {
+        at -= 1;
+        digits[at] = b'0' + integer as u8;
+    } else {
+        let pair = integer as usize * 2;
+        at -= 2;
+        digits[at] = TWO_DIGITS[pair];
+        digits[at + 1] = TWO_DIGITS[pair + 1];
+    }
+    if hundredths < 0 {
+        at -= 1;
+        digits[at] = b'-';
+    }
+    output.extend_from_slice(&digits[at..]);
 }
 
 pub fn list(values: impl IntoIterator<Item = f64>, output: &mut Vec<u8>) {
-    for (index, value) in values.into_iter().enumerate() {
-        if index > 0 {
-            output.push(b' ');
-        }
+    let mut values = values.into_iter();
+    let Some(first) = values.next() else {
+        return;
+    };
+    number(first, output);
+    for value in values {
+        output.push(b' ');
         number(value, output);
     }
 }
