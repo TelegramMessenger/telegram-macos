@@ -90,7 +90,7 @@
     "transferChecks": {"libraries": {
       "channelAdmin.checkTransfer": {"sequence": [{"value": null, "delayMs": 100}, {"value": null, "delayMs": 31000}, {"value": null, "delayMs": 3600000}]}
     }},
-    "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}}, "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "late": {"libraries": {
       "ui.ask": {"value": {"ok": true}},
       "channelAdmin.update": {"sequence": [{"value": null, "delayMs": 31000}, {"value": null, "delayMs": 3600000}, {"value": null, "delayMs": 10000}]}

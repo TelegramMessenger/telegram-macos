@@ -424,3 +424,16 @@ test "the second transfer check answers before the first would" {
     expect(busy == "")
     expectCall("ui.info", count: 1)
 }
+
+test "a second Dismiss while the question is open does not ask again" {
+    scenario("slowConfirmed")
+    set(info: ["kind": "supergroup", "creator": true, "guardBot": false, "mine": ["changeInfo", "addAdmins"], "mask": ["changeInfo", "addAdmins"], "admin": ["id": "77", "guardBot": false, "bot": false]], participant: ["kind": "member", "admin": true, "rights": ["changeInfo"], "editable": true], rank: "", initialRank: "", updating: false, busy: "")
+    handle("open", args: ["dismiss"])
+    handle("open", args: ["dismiss"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("channelAdmin.update", args: ["", "", nil, "", false], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("channelAdmin.update", count: 1)
+}
