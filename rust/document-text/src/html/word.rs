@@ -45,6 +45,34 @@ pub(super) fn label(text: &[u8], level: usize) -> Option<String> {
     Some(format!("{:indent$}{shown} ", "", indent = 2 * (level - 1).min(8)))
 }
 
+/// The span of a Wingdings character, `style="mso-symbol-font-family:Wingdings"`.
+pub(super) fn is_symbol(raw: &[u8]) -> bool {
+    let Some(start) = has(raw, b"mso-symbol-font-family:") else { return false };
+    let value = raw[start + 23..].trim_ascii_start();
+    value.len() > 9 && value[..9].eq_ignore_ascii_case(b"wingdings") && b";'\"".contains(&value[9])
+}
+
+/// The characters that look like the Wingdings ones Word types for `:)`, `-->` and check boxes.
+pub(super) fn symbols(text: &[u8]) -> Option<String> {
+    let letters = str::from_utf8(text).ok()?.trim_matches(|letter: char| letter.is_ascii_whitespace());
+    let shown = letters.chars().map(|letter| {
+        Some(match u32::from(letter) & !0xf000 {
+            0x4a => '\u{263a}',
+            0x4b => '\u{1f610}',
+            0x4c => '\u{2639}',
+            0xa8 => '\u{2610}',
+            0xdf | 0xe7 => '\u{2190}',
+            0xe0 | 0xe8 => '\u{2192}',
+            0xf3 => '\u{2194}',
+            0xfc => '\u{2713}',
+            0xfd => '\u{2612}',
+            0xfe => '\u{2611}',
+            _ => return None,
+        })
+    });
+    shown.collect::<Option<String>>().filter(|shown| !shown.is_empty())
+}
+
 /// The count of `style="mso-tab-count:2"`, a span of filler spaces that stands for tab characters.
 pub(super) fn tabs(raw: &[u8]) -> Option<usize> {
     let rest = &raw[has(raw, b"mso-tab-count:")? + 14..];
