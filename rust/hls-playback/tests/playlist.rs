@@ -298,3 +298,30 @@ fn the_opening_holds_the_header_and_the_first_seconds() {
     let playlist = parse(&playlist(&lines)).unwrap();
     assert_eq!((playlist.opening(1.0), playlist.opening(3.0)), (Some(0..110), Some(0..130)));
 }
+
+#[test]
+fn of_file_checks_init_and_every_segment_against_file_size() {
+    let init_past_end = playlist(&[
+        "#EXT-X-MAP:URI=\"mtproto:42\",BYTERANGE=\"1000@0\"",
+        "#EXTINF:5",
+        "#EXT-X-BYTERANGE:100@0",
+        "mtproto:42",
+    ]);
+    assert_eq!(Playlist::of_file(init_past_end.as_bytes(), 42, 999), Err(PlaylistError::PastEndOfFile));
+    assert!(Playlist::of_file(init_past_end.as_bytes(), 42, 1000).is_ok());
+
+    let earlier_segment_past_end = playlist(&[
+        "#EXT-X-MAP:URI=\"mtproto:42\",BYTERANGE=\"100@0\"",
+        "#EXTINF:5",
+        "#EXT-X-BYTERANGE:500@600",
+        "mtproto:42",
+        "#EXTINF:5",
+        "#EXT-X-BYTERANGE:100@100",
+        "mtproto:42",
+    ]);
+    assert_eq!(
+        Playlist::of_file(earlier_segment_past_end.as_bytes(), 42, 1099),
+        Err(PlaylistError::PastEndOfFile)
+    );
+    assert!(Playlist::of_file(earlier_segment_past_end.as_bytes(), 42, 1100).is_ok());
+}
