@@ -250,7 +250,7 @@ extension ChatHistoryMediaModeTests {
         var loads = 0, opened = 0
         AppActions.register(.galleryOpen) { _, _ in opened += 1 }
         defer { AppActions.unregister(.galleryOpen) }
-        let files = ModelFiles(status: status.get()) { loads += 1 }
+        let files = ModelFiles(status: status.get(), load: { loads += 1 })
         try cardContext { context, peer, interaction in
             try withModelChat(context, interaction, files) { show in
                 _ = try show(modelMessage(file: 151, peer: peer))
