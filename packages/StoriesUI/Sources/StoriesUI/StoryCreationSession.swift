@@ -1134,9 +1134,7 @@ final class StoryCreationSession: LoomPageBackend {
         registerWindowHandlers()
         guard !cameraEntered else { return }
         cameraEntered = true
-        if Platform.current.capturePermissions.status(of: .video) == .granted {
-            startCamera()
-        }
+        if source == nil, !busy, Platform.current.capturePermissions.status(of: .video) == .granted { startCamera() }
     }
 
     func cameraMotion(_ event: String, _ arguments: [Value]) -> Value? {
@@ -1311,9 +1309,7 @@ final class StoryCreationSession: LoomPageBackend {
         FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: allowMultiple, for: window) { [weak self] paths in
             guard let self else { return }
             self.setChoosingMedia(false)
-            if let paths {
-                self.selectFiles(paths.map { URL(fileURLWithPath: $0) })
-            }
+            if let paths { self.selectFiles(paths.map { URL(fileURLWithPath: $0) }) }
         }
     }
 

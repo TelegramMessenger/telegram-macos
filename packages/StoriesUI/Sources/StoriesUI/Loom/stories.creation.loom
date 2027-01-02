@@ -347,7 +347,7 @@ on close() {
         } else if s.videoInsetSelected {
             ui.publish(["deselectVideoInset"])
         } else {
-            emit("requestExit", false)
+            emit("requestExit", storyFilesFirst == 1)
         }
     }
 }
@@ -1156,7 +1156,7 @@ ZStack(alignment: .topLeading) {
             w: closeSize, h: closeSize, radius: closeSize / 2.0, enabled: true,
             label: isEditor ? l10n("VoiceOver.Common.Back") : l10n("Alert.Cancel")
         ).margin(leading: closeX, top: closeY).id("closeButton").onTap {
-            emit("requestExit", false)
+            emit("requestExit", storyFilesFirst == 1)
         }
     }
 
