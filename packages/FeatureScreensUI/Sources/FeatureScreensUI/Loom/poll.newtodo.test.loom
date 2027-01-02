@@ -409,6 +409,20 @@ test "adding tasks at the end keeps the latest order of the earlier tasks" {
     expect(result.tasks == reverse(original.tasks) + [["text": "Water"], ["text": "Tickets"]])
 }
 
+test "appending a task keeps another editor's insertions in place on save and retry" {
+    set(original: ["tasks": [["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Taxi"]]])
+    set(tasks: [["taskId": 3, "text": "Wake"], original.tasks[0], ["taskId": 4, "text": "Check out"], original.tasks[1], ["taskId": 5, "text": "Hotel"]])
+    handle("reconcile", args: [["tasks": tasks], ["tasks": original.tasks + [["text": "Flight"]]], original, false])
+    expect(result.tasks == slice(tasks, 0, 4) + [["text": "Flight"], tasks[4]])
+    handle("reconcile", args: [["tasks": slice(tasks, 0, 4)], ["tasks": original.tasks + [["text": "Flight"]]], original, false])
+    expect(result.tasks == slice(tasks, 0, 4) + [["text": "Flight"]])
+}
+
+test "when all original tasks are gone both editors' new tasks survive" {
+    handle("reconcile", args: [["tasks": [["taskId": 3, "text": "Water"]]], ["tasks": [["text": "Tickets"]]], ["tasks": [["taskId": 1, "text": "Pack"]]], false])
+    expect(result.tasks == [["text": "Tickets"], ["taskId": 3, "text": "Water"]])
+}
+
 test "deleting one task keeps the latest order and edits of the others" {
     handle("reconcile", args: [
         ["tasks": [["taskId": 3, "text": "Train"], ["taskId": 1, "text": "Pack"], ["taskId": 2, "text": "Water"]]],

@@ -55,12 +55,14 @@ on reconcile(current, mine, opened, appends) {
         let added = filter(rows, t => t.taskId == nil)
         let movedHere = map(rows, "taskId") != map(kept + added, "taskId")
         var tasksToSave = rows
-        if !movedHere {
-            let ordered = filter(current.tasks, t => byId[str(t.taskId)] != nil || (count(added) == 0 && before[str(t.taskId)] == nil))
-            tasksToSave = map(ordered, t => byId[str(t.taskId)][0] ?? t) + added
-        }
-        if movedHere || count(added) > 0 {
+        if movedHere {
             tasksToSave = tasksToSave + filter(current.tasks, t => before[str(t.taskId)] == nil)
+        } else {
+            let keptNow = filter(current.tasks, t => byId[str(t.taskId)] != nil || before[str(t.taskId)] == nil)
+            let ordered = map(keptNow, t => byId[str(t.taskId)][0] ?? t)
+            let tail = findIndex(reverse(ordered), t => byId[str(t.taskId)] != nil)
+            let at = tail < 0 ? 0 : count(ordered) - tail
+            tasksToSave = slice(ordered, 0, at) + added + slice(ordered, at, count(ordered))
         }
         let titleChanged = mine.title != opened.title || (mine.titleEntities ?? []) != (opened.titleEntities ?? [])
         let complete = mine.othersCanComplete == opened.othersCanComplete ? current.othersCanComplete : mine.othersCanComplete
