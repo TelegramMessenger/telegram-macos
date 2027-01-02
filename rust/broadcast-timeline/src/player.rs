@@ -307,11 +307,7 @@ impl Player {
             }
             Event::Stop => self.stop(),
             Event::Name { place } => self.names.insert(place.min(self.names.len()), self.names.len()),
-            Event::Channel { name, min, max } => {
-                if self.next_channels.iter().all(|channel| channel.name != name) {
-                    self.next_channels.push(Channel { name, min, max });
-                }
-            }
+            Event::Channel { name, min, max } => self.next_channels.push(Channel { name, min, max }),
             Event::Channels => self.set_channels(),
             Event::Rejoined => self.rejoined(),
             Event::Playback { position_ms, is_playing } => self.playback(position_ms, is_playing),
@@ -485,13 +481,7 @@ impl Player {
                 self.is_watching = false;
                 self.look_for_slow();
             }
-            _ => {
-                if let Some(load) = self.load_mut(id)
-                    && std::mem::take(&mut load.is_waiting)
-                {
-                    self.works.push(Work::Issue { id });
-                }
-            }
+            _ => self.works.push(Work::Issue { id }),
         }
     }
 
@@ -624,7 +614,7 @@ impl Player {
 
     fn request(&mut self, timestamp_ms: i64) {
         let (level, channels) = match self.format {
-            Format::Unified => (BitrateKey::Unified(self.choose(vec![STREAM])[0].1), vec![STREAM]),
+            Format::Unified => (BitrateKey::Unified(self.choose(vec![STREAM])[&STREAM.name]), vec![STREAM]),
             Format::Listener => (BitrateKey::Audio, self.channels.clone()),
         };
         let primary = self.new_load(Part { timestamp_ms, level, channel: 0 });
@@ -658,7 +648,7 @@ impl Player {
     fn speaks(&self, name: usize) -> Option<i32> {
         self.mapping.as_ref()?.1.get(&name).copied()
     }
-    fn choose(&mut self, mut channels: Vec<Channel>) -> Vec<(usize, Quality)> {
+    fn choose(&mut self, mut channels: Vec<Channel>) -> BTreeMap<usize, Quality> {
         let chosen = if let Some(estimate) = self.look.estimate {
             channels.sort_by(|one, two| {
                 one.max.cmp(&two.max).then_with(|| self.place(one.name).cmp(&self.place(two.name)))
@@ -673,8 +663,8 @@ impl Player {
         } else {
             channels.iter().map(|channel| channel.max).collect()
         };
-        let chosen: Vec<_> = channels.iter().map(|channel| channel.name).zip(chosen).collect();
-        self.chosen.extend(chosen.iter().copied());
+        let chosen: BTreeMap<_, _> = channels.iter().map(|channel| channel.name).zip(chosen).collect();
+        self.chosen.extend(&chosen);
         chosen
     }
 
@@ -706,6 +696,7 @@ impl Player {
         let (look, while_idle) = (self.look, !self.is_anything_flying());
         let Some(load) = self.load_mut(id) else { return };
         load.is_flying = true;
+        load.is_waiting = false;
         load.issued = look.now;
         load.while_idle = while_idle;
         load.network = look.network;
@@ -721,9 +712,8 @@ impl Player {
     }
     fn answered(&mut self, id: u64) -> Option<&mut Load> {
         let now = self.look.now;
-        let load = self.load_mut(id).filter(|load| load.is_flying)?;
-        load.is_flying = false;
-        if load.while_idle {
+        let load = self.load_mut(id)?;
+        if std::mem::take(&mut load.is_flying) && load.while_idle {
             let ms = (now - load.issued) * 1000.0;
             self.answer.sample(ms);
         }
@@ -738,13 +728,14 @@ impl Player {
 
     fn loaded(&mut self, id: u64, bytes: i64, charged: f64, audio_duration_ms: Option<i64>) {
         let speakers = std::mem::take(&mut self.speakers);
-        let Some(load) = self.load_mut(id).filter(|load| load.is_flying) else { return };
-        load.is_flying = false;
+        let Some(load) = self.load_mut(id) else { return };
         load.is_done = true;
         load.bytes = bytes;
-        load.charged = charged;
         let level = load.part.level;
-        self.levels.observe(level, bytes);
+        if std::mem::take(&mut load.is_flying) {
+            load.charged = charged;
+            self.levels.observe(level, bytes);
+        }
         if let Some(index) = self.refetches.iter().position(|(_, load)| load.id == id) {
             let (name, load) = self.refetches.remove(index);
             self.refetched(name, &load);
@@ -762,7 +753,10 @@ impl Player {
     fn map(&mut self, index: usize, speakers: BTreeMap<usize, i32>) {
         let segment = &self.loading[index];
         if segment.has_mapping {
-            for channel in segment.channels.iter().rev() {
+            for (at, channel) in segment.channels.iter().enumerate().rev() {
+                if segment.channels[..at].iter().any(|earlier| earlier.name == channel.name) {
+                    continue;
+                }
                 let old = segment.video(channel.name).and_then(|load| Some((load.part.channel, load.part.quality()?)));
                 let quality = old.map_or_else(|| self.choice(channel).current(), |(_, quality)| quality);
                 let video = speakers.get(&channel.name).map(|number| (*number, quality));
@@ -830,7 +824,7 @@ impl Player {
         let asked = self.channels.iter().filter(|channel| channel.name == name || self.speaks(channel.name).is_some());
         let asked = if self.look.estimate.is_some() { asked.copied().collect() } else { vec![channel] };
         let chosen = self.choose(asked);
-        let choice = chosen.iter().find(|(chosen, _)| *chosen == name).map_or(max, |(_, quality)| *quality);
+        let choice = chosen.get(&name).copied().unwrap_or(max);
         for timestamp_ms in self.clock.queued().map(|entry| entry.timestamp_ms).collect::<Vec<_>>().into_iter().rev() {
             let is_refetching = self.refetches.iter().any(|(refetched, load)| {
                 *refetched == name && load.part.timestamp_ms == timestamp_ms && load.part.quality() >= Some(choice)
@@ -1098,5 +1092,26 @@ mod tests {
         }
         let seconds: Vec<i64> = player.finished.keys().copied().collect();
         assert_eq!(seconds, (29..40).map(|second| second * 1000).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_second_stall_in_a_row_is_not_counted() {
+        let mut player = Player::new(Format::Unified);
+        let mut tell = |event, now| {
+            let look = Look { now, ..Look::default() };
+            let mut order = player.step(event, look);
+            while order != Order::Rest {
+                order = player.step(Event::Continue { quality: None }, look);
+            }
+            player.stalls
+        };
+        tell(Event::Start, 100.0);
+        tell(Event::Edge { reported_ms: Some(100_250) }, 100.0);
+        for id in [FIRST_PART, FIRST_PART + 1, FIRST_PART + 2] {
+            tell(Event::Loaded { id, bytes: 10, charged: 0.0, audio_duration_ms: None }, 101.0);
+        }
+        for (is_playing, stalls) in [(false, 0), (true, 0), (false, 1), (false, 1), (true, 1), (false, 2)] {
+            assert_eq!(tell(Event::Playback { position_ms: 98_250, is_playing }, 101.0), stalls);
+        }
     }
 }

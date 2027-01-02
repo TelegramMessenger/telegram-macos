@@ -353,11 +353,11 @@ fn the_stop_throws_away_every_part_that_did_not_play() {
     assert_eq!(orders[orders.len() - 3..], [sound(97_000), sound(98_000), Order::Discard]);
 }
 
-#[test]
-fn a_channel_named_twice_is_loaded_once() {
+fn named_twice(qualities: [Quality; 2], estimate: Option<f64>) -> (Live, u64, Part) {
     let mut live = Live::new(Format::Listener);
+    live.look.estimate = estimate;
     live.tell(Event::Name { place: 0 });
-    for max in [Quality::Full, Quality::Medium] {
+    for max in qualities {
         live.tell(Event::Channel { name: 0, min: Quality::Thumbnail, max });
     }
     live.tell(Event::Channels);
@@ -365,6 +365,57 @@ fn a_channel_named_twice_is_loaded_once() {
     live.tell(Event::Edge { reported_ms: Some(100_000) });
     live.tell(Event::Speaker { name: 0, channel: 7 });
     live.loaded(0.1);
-    let videos: Vec<Part> = live.loads.iter().map(|(_, part)| *part).filter(|part| part.channel == 7).collect();
-    assert_eq!(videos, [Part { timestamp_ms: 99_000, level: BitrateKey::Video(Quality::Full), channel: 7 }]);
+    let videos: Vec<_> = live.loads.iter().filter(|(_, part)| part.channel == 7).copied().collect();
+    assert_eq!(videos.len(), 2);
+    assert_eq!(videos[0], videos[1]);
+    (live, videos[0].0, videos[0].1)
+}
+
+#[test]
+fn a_channel_named_twice_is_loaded_twice() {
+    for (qualities, estimate, quality) in [
+        ([Quality::Full, Quality::Full], None, Quality::Full),
+        ([Quality::Full, Quality::Medium], None, Quality::Medium),
+        ([Quality::Medium, Quality::Full], None, Quality::Full),
+        ([Quality::Full, Quality::Medium], Some(1e9), Quality::Full),
+    ] {
+        let (_, _, part) = named_twice(qualities, estimate);
+        assert_eq!(part, Part { timestamp_ms: 99_000, level: BitrateKey::Video(quality), channel: 7 });
+    }
+}
+
+#[test]
+fn each_answer_to_a_part_asked_twice_counts() {
+    let (mut live, id, part) = named_twice([Quality::Full; 2], None);
+    for _ in 0..2 {
+        assert_eq!(live.tell(Event::NotReady { id }), [Order::Wait { id, seconds: 0.1 }]);
+    }
+    for _ in 0..2 {
+        assert_eq!(live.tell(Event::Timer { id }), [Order::Load { id, part }]);
+    }
+    let orders = live.tell(Event::Stop);
+    assert_eq!(orders.iter().filter(|order| **order == Order::Cancel { id }).count(), 1);
+}
+
+#[test]
+fn a_second_answer_is_no_answer_time() {
+    let (mut live, id, _) = named_twice([Quality::Full; 2], None);
+    for _ in 0..2 {
+        live.tell(Event::Speaker { name: 0, channel: 7 });
+        live.loaded(0.1);
+    }
+    live.tell(Event::NotReady { id });
+    live.look.now += 0.1;
+    live.tell(Event::Timer { id });
+    for away in [0.2, 0.5] {
+        live.look.now += away;
+        live.tell(Event::NotReady { id });
+    }
+    live.tell(Event::Loaded { id, bytes: 1000, charged: 0.0, audio_duration_ms: None });
+    live.look.now += 1.0;
+    live.loads.clear();
+    live.tell(Event::Channels);
+    assert_eq!(live.asked(), [100_000]);
+    let orders = live.loaded(1.0);
+    assert!((sampled(&orders) - 800.0).abs() < 1e-6, "{orders:?}");
 }

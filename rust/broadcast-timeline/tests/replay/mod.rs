@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use telegram_broadcast_timeline::{
     Format, Quality,
     player::{EDGE, Event, Look, Order, Part, Player},
@@ -32,7 +31,7 @@ pub struct Replay<'a> {
     player: Player,
     look: Look,
     names: Vec<&'a str>,
-    numbers: BTreeMap<String, u64>,
+    numbers: Vec<(String, u64)>,
     parts: Vec<(Option<usize>, Part)>,
 }
 
@@ -45,7 +44,7 @@ impl<'a> Replay<'a> {
             player: Player::new(format),
             look: Look::default(),
             names: Vec::new(),
-            numbers: BTreeMap::new(),
+            numbers: Vec::new(),
             parts: Vec::new(),
         };
         while replay.at < replay.lines.len() {
@@ -80,7 +79,7 @@ impl<'a> Replay<'a> {
         };
         let estimate = (*estimate != "-").then(|| bits(estimate));
         self.look = Look { now: bits(now), network: network.parse().expect("a network"), estimate };
-        let id = || self.numbers[rest[0]];
+        let id = || self.numbers.iter().rfind(|(number, _)| number == rest[0]).expect("an order").1;
         let event = match *kind {
             "start" => Event::Start,
             "stop" => Event::Stop,
@@ -105,9 +104,10 @@ impl<'a> Replay<'a> {
                     let name = self.name(speaker[0]);
                     self.tell(Event::Speaker { name, channel: speaker[1].parse().expect("a channel") });
                 }
-                let charge = self.next().and_then(|line| line.strip_prefix("charge ")).expect("the time of the link");
+                let charge = self.lines.get(self.at).and_then(|line| line.strip_prefix("charge "));
+                self.at += usize::from(charge.is_some());
                 let (bytes, audio_duration_ms) = (int(rest[1]), rest[2].parse().ok());
-                Event::Loaded { id, bytes, charged: bits(charge), audio_duration_ms }
+                Event::Loaded { id, bytes, charged: charge.map_or(0.0, bits), audio_duration_ms }
             }
             _ => panic!("{line}"),
         };
@@ -140,7 +140,7 @@ impl<'a> Replay<'a> {
             Order::Load { part, .. } => format!("load {number} {}", text(&part)),
             Order::Wait { seconds, .. } => format!("wait {number} {:x}", seconds.to_bits()),
             Order::Cancel { id } => {
-                let number = self.numbers.iter().find(|(_, known)| **known == id).map(|(number, _)| number.as_str());
+                let number = self.numbers.iter().rfind(|(_, known)| *known == id).map(|(number, _)| number.as_str());
                 format!("cancel {}", number.unwrap_or("unknown"))
             }
             Order::Deliver => {
@@ -186,8 +186,7 @@ impl<'a> Replay<'a> {
             return Err(format!("line {}: ordered {ours}, the Swift has {line}", self.at));
         }
         if let Some(id) = id {
-            self.numbers.retain(|_, known| *known != id);
-            self.numbers.insert(number.to_owned(), id);
+            self.numbers.push((number.to_owned(), id));
         }
         let answer: Vec<&str> = answer.split(' ').collect();
         if let Some(estimate) = answer.last().filter(|estimate| !matches!(**estimate, "" | "-")) {

@@ -17,6 +17,8 @@ What a listener of a live broadcast hears and when. The app calls the crate thro
 
 `Player::step` takes one event and the app's look at the world (its clock, the kind of network and the estimate of its speed) and answers one order. The app carries it out and asks with `Event::Continue` until the answer is `Order::Rest`. An answer may come while an order is carried out: its own orders go first, then the rest of the earlier ones.
 
+A channel that the app names twice is loaded twice, as in the Swift before: `Order::Load` comes again with the same id and quality. The quality is the one chosen for the last mention, or, once the speed is known, for the mention with the highest limit. Each answer and each timer of that id counts, and `Order::Cancel` ends the newest of them.
+
 | Limit | Value |
 |---|---|
 | A part, and the earliest it is asked for | 1 s, when its end is not past the live edge |
