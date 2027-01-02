@@ -23,19 +23,37 @@ public struct LoomAppPolicy: Equatable {
 
     public func subscribe(_ name: String, arguments: [Value]) -> LoomAppDecision {
         let source = TelegramReadSource(rawValue: name)
-        return decide(4, arguments, { input in
-            input.append(strings: source.map { [$0.permission.rawValue] } ?? [])
-            for p in source?.parameters ?? [] { input.append(contentsOf: [Self.kindCodes[p.kind] ?? 255, (p.omittable ? 1 : 0) | (p.nullable ? 2 : 0)]) }
-        }) { $0 == 0 ? source.map(LoomAppRequest.read) : nil }
+        return decide(4, arguments, { Self.appendRead(source, to: &$0) }) { $0 == 0 ? source.map(LoomAppRequest.read) : nil }
     }
 
     public func call(_ name: String, arguments: [Value]) -> LoomAppDecision {
         let operation = TelegramWriteOperation(rawValue: name)
+        return decide(5, arguments, { Self.appendCall(name, operation: operation, includeName: true, to: &$0) }) { $0 == 0 ? .openChat : ($0 == 1 ? operation.map(LoomAppRequest.write) : nil) }
+    }
+
+    public static func openSession(_ manifest: LoomAppManifest, approved: Set<String>) -> UInt64 {
+        var input = LoomAppManifest.pack(manifest.id, manifest.title, manifest.permissions, manifest.width, manifest.height)
+        input.append(strings: Array(approved))
+        input.append(counted: LoomAppManifest.permissionBytes)
+        guard let handle = telegram_loom_app_manifest(6, input, input.count).object else { preconditionFailure() }
+        return handle
+    }
+
+    public static func appendTarget(for frame: LoomAppFrame, to input: inout [UInt8]) {
+        guard let name = frame.string("name") else { return }
+        if frame.message == .subscribe { appendRead(TelegramReadSource(rawValue: name), to: &input) }
+        else if frame.message == .call { appendCall(name, operation: TelegramWriteOperation(rawValue: name), includeName: false, to: &input) }
+    }
+
+    private static func appendRead(_ source: TelegramReadSource?, to input: inout [UInt8]) {
+        input.append(strings: source.map { [$0.permission.rawValue] } ?? [])
+        for p in source?.parameters ?? [] { input.append(contentsOf: [kindCodes[p.kind] ?? 255, (p.omittable ? 1 : 0) | (p.nullable ? 2 : 0)]) }
+    }
+
+    private static func appendCall(_ name: String, operation: TelegramWriteOperation?, includeName: Bool, to input: inout [UInt8]) {
         let accepted = operation.map { ($0 == .undo ? TelegramWritePermission.all : $0.acceptedPermissions).map(\.rawValue) }
-        return decide(5, arguments, { input in
-            input.append(strings: [name] + (accepted ?? []))
-            input.append(accepted != nil ? 1 : (TelegramReadSource(rawValue: name) != nil ? 2 : 0))
-        }) { $0 == 0 ? .openChat : ($0 == 1 ? operation.map(LoomAppRequest.write) : nil) }
+        input.append(strings: (includeName ? [name] : []) + (accepted ?? []))
+        input.append(accepted != nil ? 1 : (TelegramReadSource(rawValue: name) != nil ? 2 : 0))
     }
 
     private func decide(_ op: UInt64, _ arguments: [Value], _ body: (inout [UInt8]) -> Void, allow: (UInt8) -> LoomAppRequest?) -> LoomAppDecision {

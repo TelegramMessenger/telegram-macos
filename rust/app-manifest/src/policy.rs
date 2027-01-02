@@ -103,7 +103,7 @@ pub fn valid_open_chat_arguments(arguments: &[Value<'_>]) -> bool {
     }
 }
 
-fn convert_store_value<'a>(value: StoreValue<'a>, depth: usize) -> Value<'a> {
+pub(crate) fn convert_store_value<'a>(value: StoreValue<'a>, depth: usize) -> Value<'a> {
     match value {
         StoreValue::Null => Value::Null,
         StoreValue::Bool(flag) => Value::Bool(flag),

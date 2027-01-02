@@ -25,6 +25,14 @@ public struct LoomAppFrame: Equatable {
     public func string(_ key: String) -> String? { fields[key]?.asString }
     public func list(_ key: String) -> [Value]? { fields[key]?.asList }
     public func bool(_ key: String) -> Bool? { if case let .bool(value)? = fields[key] { return value } else { return nil } }
+
+    public func pack(op: UInt8) -> [UInt8]? {
+        guard let code = LoomAppWire.codes[message],
+              let encoded = LoomStoreCodec.encode(.record(LoomRecord(fields)), limit: LoomAppWire.maximumHeaderBytes) else { return nil }
+        var input: [UInt8] = [op, code]
+        input.append(counted: encoded)
+        return input
+    }
 }
 
 enum LoomAppWireError: Error, Equatable { case tooLarge, malformed }
@@ -35,14 +43,7 @@ enum LoomAppWire {
     static let maximumFieldCount = 16
     static let codes = Dictionary(uniqueKeysWithValues: LoomAppMessage.allCases.enumerated().map { ($1, UInt8($0)) })
 
-    static func pack(_ frame: LoomAppFrame, op: UInt8) -> [UInt8]? {
-        guard let code = codes[frame.message],
-              let fields = LoomStoreCodec.encode(.record(LoomRecord(frame.fields)), limit: maximumHeaderBytes) else { return nil }
-        var input: [UInt8] = [op, code]
-        input.append(counted: fields)
-        input.append(contentsOf: frame.blob)
-        return input
-    }
+    static func pack(_ frame: LoomAppFrame, op: UInt8) -> [UInt8]? { frame.pack(op: op).map { $0 + frame.blob } }
 
     static func encode(_ frame: LoomAppFrame) -> Data? {
         pack(frame, op: 0).flatMap { LoomAppManifest.answer(4, $0).map(Data.init) }

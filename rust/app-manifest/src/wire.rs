@@ -127,6 +127,19 @@ impl Frame {
     }
 }
 
+pub fn with_fields<R>(fields_bytes: &[u8], run: impl FnOnce(Option<Fields<'_>>) -> R) -> R {
+    let Some(payload) = codec::store(fields_bytes, false, LIMITS) else {
+        return run(None);
+    };
+    let Some(decoded) = codec::decode(&payload, LIMITS) else {
+        return run(None);
+    };
+    match decoded.root() {
+        Value::Record(items) => run(Some(Fields(items))),
+        _ => run(None),
+    }
+}
+
 pub fn encode_fields(message: Message, fields_bytes: &[u8], blob: &[u8]) -> Result<Vec<u8>, WireError> {
     let payload = codec::store(fields_bytes, false, LIMITS).ok_or(WireError::Malformed)?;
     let values = codec::decode(&payload, LIMITS).ok_or(WireError::Malformed)?;
