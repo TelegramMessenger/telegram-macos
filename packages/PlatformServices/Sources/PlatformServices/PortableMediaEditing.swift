@@ -33,33 +33,22 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     public func makeCompositionPlayer() -> PlatformMediaPlayer? { makeSurface.map { PortableMediaPlayer(surface: $0(), decoder: decoder, pictures: pictures) } }
 
     public func inspect(url: URL) -> PlatformMediaInfo? {
-        guard let contents = decoder.contents(of: url), contents.picture != nil || !contents.sounds.isEmpty else { return nil }
+        guard let contents = decoder.contents(of: url), contents.picture != nil || !contents.sounds.isEmpty, let plan = MediaDraft(contents, of: url).planned() else { return nil }
         let sound = contents.sounds.first, picture = contents.picture
         return PlatformMediaInfo(
             duration: contents.duration.seconds, videoStart: picture?.start.seconds ?? 0, videoDuration: picture?.duration.seconds ?? 0,
-            orientedSize: MediaTimeline(picture: contents, of: url, id: 1).map { MediaOrientation($0).size } ?? CGSize(width: 0, height: 0),
+            orientedSize: plan.pictures.first?.orientedSize ?? CGSize(width: 0, height: 0),
             hasVideo: picture != nil, hasAudio: sound != nil, audioStart: sound?.start.seconds ?? 0, audioDuration: sound?.duration.seconds ?? 0,
             title: contents.title, locationStrings: contents.locationStrings)
     }
 
     public func trimmedVideo(url: URL, start: Double, end: Double, includeAudio: Bool) -> PlatformVideoComposition? {
-        guard start.isFinite, end.isFinite, let contents = decoder.contents(of: url), let source = PortableMediaComposition(url: url, decoder: decoder),
-              let video = source.pictures.first else { return nil }
-        let clip = MediaSpan(MediaTicks(edit: max(0, start)), min(MediaTicks(edit: end), source.length))
-        guard clip.clipped(to: video.span).duration > .zero else { return nil }
-        var picture = MediaTimeline(id: 1)
-        picture.transform = video.transform
-        picture.insert(clip, of: video, at: .zero)
-        var sounds: [MediaTimeline] = []
-        if includeAudio, let index = contents.sounds.firstIndex(where: \.isAAC) ?? contents.sounds.indices.first {
-            let overlap = clip.clipped(to: source.sounds[index].span)
-            if overlap.duration > .zero {
-                var sound = MediaTimeline(id: 2)
-                sound.insert(overlap, of: source.sounds[index], at: overlap.start - clip.start)
-                sounds = [sound]
-            }
-        }
-        return PortableMediaComposition(pictures: [picture], sounds: sounds)
+        guard start.isFinite, end.isFinite, let contents = decoder.contents(of: url) else { return nil }
+        let start = MediaTicks(edit: start), range = start ..< max(start, MediaTicks(edit: end))
+        let source = MediaDraft(contents, of: url)
+        guard let picture = MediaDraft().inserting(source, range, keepsGaps: true, keepsTransform: true) else { return nil }
+        let sound = includeAudio ? contents.sounds.firstIndex(where: \.isAAC) ?? contents.sounds.indices.first : nil
+        return PortableMediaComposition(MediaPlan(sound.flatMap { picture.inserting(source, sound: $0, range, keepsGaps: true) } ?? picture))
     }
 
     public func makeCompositionBuilder() -> PlatformVideoCompositionBuilder { PortableMediaCompositionBuilder(decoder: decoder) }
@@ -109,8 +98,8 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func readMonoPCM16(url: URL, sampleRate: Int, handler: (_ bytes: [UInt8], _ timestampSeconds: Double) -> Void) {
-        guard let source = PortableMediaComposition(url: url, decoder: decoder), let first = source.sounds.first,
-              let mix = MediaSoundMix(PortableMediaComposition(sounds: [first]), decoder, channels: 1, rate: sampleRate, range: first.span) else { return }
+        guard let source = PortableMediaComposition(url: url, decoder: decoder), let first = source.plan.sounds.first,
+              let mix = MediaSoundMix(source.with(muted: true, [first.id: 1]), decoder, channels: 1, rate: sampleRate, range: first.span) else { return }
         var position = mix.position
         while let samples = try? mix.read() {
             handler(MediaSoundMix.bytes(samples), Double(position) / Double(sampleRate))
@@ -140,7 +129,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
         return export(to: url, completion: completion) { job in
             let decoder = decoder.exporting(to: composition.renderSize, isCancelled: job.isCancelled)
             guard let pictures = MediaPictures(composition, decoder, output) else { return false }
-            return job.run(pictures, decoder, range: range.map(MediaSpan.init) ?? MediaSpan(.zero, composition.length), settings: settings)
+            return job.run(pictures, decoder, range: range?.span ?? .zero ..< composition.length, settings: settings)
         }
     }
 
@@ -206,7 +195,7 @@ final class PortableMediaSampleReader: PlatformMediaSampleReader {
 
     init(_ pictures: MediaPictures, _ sound: MediaSoundMix?, _ samples: PlatformMediaSampleMaker, _ cancellation: MediaCancellation) {
         (self.pictures, self.sound, self.samples, self.cancellation) = (pictures, sound, samples, cancellation)
-        frameRate = pictures.composition.pictures.first?.frameRate ?? 0
+        frameRate = pictures.composition.plan.pictures.first?.frameRate ?? 0
     }
 
     var hasAudio: Bool { sound != nil }

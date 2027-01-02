@@ -1,179 +1,83 @@
 import Foundation
 import TelegramRust
 
-private final class MediaSoundWindow {
-    let segment: MediaSegment
-    let channels: Int
-    let rate: Int
-    private let reader: PlatformMediaSoundReader
-    private(set) var first = 0
-    private(set) var samples: [Float] = []
-    private var later: (start: Int, samples: [Float])?
-    private var isOpen = false
-    private var hasEnded = false
-
-    init(_ segment: MediaSegment, _ decoder: PlatformMediaDecoding) throws {
-        guard case let .sound(index, rate, channels) = segment.kind, let reader = decoder.openSound(of: segment.url, index: index) else { throw MediaDecodingFailure() }
-        (self.segment, self.rate, self.channels, self.reader) = (segment, rate, channels, reader)
-    }
-
-    func load(_ range: Range<Int>) throws {
-        if !isOpen || range.lowerBound < first || range.lowerBound > first + samples.count / channels + rate {
-            let start = Double(max(0, range.lowerBound)) / Double(rate)
-            guard let time = PlatformVideoTime(seconds: start, timescale: MediaTicks.scale), reader.seek(to: time) else { throw MediaDecodingFailure() }
-            (first, samples, later, isOpen, hasEnded) = (range.lowerBound, [], nil, true, false)
-        }
-        let spare = min(range.lowerBound - first, samples.count / channels)
-        if spare > 0 { samples.removeFirst(spare * channels) }
-        first = range.lowerBound
-        while first + samples.count / channels < range.upperBound, !hasEnded { try read(before: range.upperBound) }
-        let missing = range.count * channels - samples.count
-        if missing > 0 { samples += repeatElement(0, count: missing) }
-    }
-
-    private func read(before limit: Int) throws {
-        guard let part = try later ?? next() else {
-            hasEnded = true
-            return
-        }
-        let end = first + samples.count / channels
-        later = part.start < limit ? nil : part
-        if part.start > end { samples += repeatElement(0, count: (min(part.start, limit) - end) * channels) }
-        if later == nil { samples += part.samples.dropFirst(max(0, end - part.start) * channels) }
-    }
-
-    private func next() throws -> (start: Int, samples: [Float])? {
-        switch reader.read() {
-        case .ended: return nil
-        case .failed: throw MediaDecodingFailure()
-        case let .next(sound):
-            guard sound.samples.count.isMultiple(of: channels) else { throw MediaDecodingFailure() }
-            return (Int((MediaTicks(sound.time).seconds * Double(rate)).rounded()), sound.samples)
-        }
-    }
-}
-
 final class MediaSoundMix {
     static let block = 8192
+    private static let want = 5
     let rate: Int
     let channels: Int
     let count: Int
     var composition: PortableMediaComposition
     private let decoder: PlatformMediaDecoding
-    private let buffer: UInt64
-    private var windows: [Int32: (index: Int, value: MediaSoundWindow)] = [:]
-    private var tracks: [Int32: (rate: Int, channels: Int, id: UInt64, half: Int)] = [:]
+    private let mixer: UInt64
+    private var readers: [Int: (segment: Int, value: PlatformMediaSoundReader)] = [:]
+    private var input: [Float] = []
     private(set) var position: Int
 
-    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, channels: Int, rate: Int? = nil, range: MediaSpan? = nil) {
-        let rates = composition.sounds.flatMap(\.segments).compactMap { segment -> Int? in
-            if case let .sound(_, rate, _) = segment.kind { return rate } else { return nil }
-        }
-        var empty: UInt8 = 0
-        guard (1 ... 2).contains(channels), let rate = rate ?? rates.max(), rate > 0,
-              let buffer = telegram_media_mix_buffer_open(0, &empty, 0).object else { return nil }
-        (self.composition, self.decoder, self.channels, self.rate, self.buffer) = (composition, decoder, channels, rate, buffer)
-        let end = composition.sounds.map(\.end).max() ?? .zero
-        count = Int(((range.map { min($0.end, end) } ?? end).seconds * Double(rate) - 0.000_01).rounded(.up))
-        position = range.map { Self.sample($0.start, rate) } ?? 0
+    init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, channels: Int? = nil, rate: Int? = nil, range: Range<MediaTicks>? = nil) {
+        let plan = composition.plan, rate = rate ?? plan.soundRate, channels = channels ?? plan.soundChannels
+        guard let frequency = UInt32(exactly: rate), (1 ... 2).contains(channels),
+              let mixer = telegram_film_sound_open(UInt64(frequency) | UInt64(channels) << 32, plan.draft.film, plan.draft.film.count).object else { return nil }
+        (self.composition, self.decoder, self.channels, self.rate, self.mixer) = (composition, decoder, channels, rate, mixer)
+        count = Int((min(range?.upperBound ?? plan.soundEnd, plan.soundEnd).seconds * Double(rate) - 0.000_01).rounded(.up))
+        position = range.map { Self.sample($0.lowerBound, rate) } ?? 0
     }
 
-    deinit {
-        for track in tracks.values { _ = loom_bridge_free(track.id) }
-        _ = loom_bridge_free(buffer)
-    }
+    deinit { _ = loom_bridge_free(mixer) }
 
     static func sample(_ time: MediaTicks, _ rate: Int) -> Int { Int((time.seconds * Double(rate) + 0.000_01).rounded()) }
-
-    convenience init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding) {
-        let channels = composition.sounds.flatMap(\.segments).compactMap { segment -> Int? in
-            if case let .sound(_, _, channels) = segment.kind { return channels } else { return nil }
-        }
-        self.init(composition, decoder, channels: channels.max() ?? 0)
-    }
 
     func move(to time: MediaTicks) { position = Self.sample(time, rate) }
 
     func read(_ maximum: Int = MediaSoundMix.block) throws -> [Float]? {
-        let end = min(count, position + maximum)
-        guard end > position else { return nil }
-        let total = (end - position) * channels
-        var totalWords = UInt64(total)
-        var ok: UInt8 = 0
-        guard telegram_media_mix_reset(buffer, &totalWords, 8, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
-        for track in composition.sounds {
-            let volume = composition.volume(of: track.id)
-            guard volume != 0 else { continue }
-            for (index, segment) in track.segments.enumerated() {
-                let start = max(position, Self.sample(segment.span.start, rate))
-                let part = start ..< max(start, min(end, Self.sample(segment.span.end, rate)))
-                guard !part.isEmpty else { continue }
-                let window: MediaSoundWindow
-                if let open = windows[track.id], open.index == index {
-                    window = open.value
-                } else {
-                    window = try MediaSoundWindow(segment, decoder)
-                    windows[track.id] = (index, window)
-                }
-                try add(track.id, window, part, volume)
-            }
+        let frames = min(count - position, maximum), sounds = composition.plan.sounds
+        guard frames > 0 else { return nil }
+        var mixed = [Float](repeating: 0, count: frames * channels + Self.want), room = 0
+        input.removeAll(keepingCapacity: true)
+        append(Int64(position))
+        append(Int64(frames))
+        for sound in sounds { input.append(composition.volume(of: sound.id)) }
+        let asked = input.count
+        while true {
+            guard telegram_film_sound_read(mixer, input, input.count * 4, &mixed, (room + Self.want) * 4) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
+            func want(_ index: Int) -> UInt32 { mixed[room + index].bitPattern }
+            let voice = Int(want(0))
+            guard voice > 0 || room == 0 else { break }
+            input.removeLast(input.count - asked)
+            if voice > 0 { try load(voice: voice - 1, Int(want(1)), from: Int64(want(2)) | Int64(Int32(bitPattern: want(3))) << 32, count: Int(want(4))) }
+            if voice == 0 || voice == sounds.count { room = frames * channels }
         }
-        var mixed = [Float](repeating: 0, count: total)
-        var empty: UInt8 = 0
-        guard telegram_media_mix_take(buffer, &empty, 0, &mixed, total * 4) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
-        position = end
+        position += frames
+        mixed.removeLast(Self.want)
         return mixed
     }
 
-    private func track(for id: Int32, rate sourceRate: Int, channels sourceChannels: Int) throws -> (id: UInt64, half: Int) {
-        if let kept = tracks[id], kept.rate == sourceRate, kept.channels == sourceChannels {
-            return (kept.id, kept.half)
-        }
-        if let old = tracks.removeValue(forKey: id) { _ = loom_bridge_free(old.id) }
-        guard let inRate = UInt32(exactly: sourceRate), let outRate = UInt32(exactly: rate),
-              let src = UInt32(exactly: sourceChannels), let dst = UInt32(exactly: channels) else { throw MediaDecodingFailure() }
-        var args = SIMD4<UInt32>(inRate, outRate, src, dst)
-        let answer = telegram_media_mix_track_open(0, &args, 16)
-        guard let handle = answer.object else { throw MediaDecodingFailure() }
-        tracks[id] = (sourceRate, sourceChannels, handle, answer.length)
-        return (handle, answer.length)
+    private func append(_ value: Int64) {
+        input.append(Float(bitPattern: UInt32(truncatingIfNeeded: value)))
+        input.append(Float(bitPattern: UInt32(truncatingIfNeeded: value >> 32)))
     }
 
-    private func add(_ trackID: Int32, _ window: MediaSoundWindow, _ range: Range<Int>, _ volume: Float) throws {
-        let (handle, half) = try track(for: trackID, rate: window.rate, channels: window.channels)
-        let segment = window.segment
-        let first: Int
-        let start: Int
-        let offset: Double
-        if half == 0 {
-            let loadFirst = Int((segment.source.seconds * Double(rate) + 0.000_01).rounded(.down)) + range.lowerBound - Self.sample(segment.span.start, rate)
-            try window.load(loadFirst ..< loadFirst + range.count)
-            (first, start, offset) = (0, 0, 0)
-        } else {
-            let step = Double(window.rate) / Double(rate)
-            let shift = (segment.source - segment.span.start).seconds * Double(window.rate)
-            let low = Int(max(0, Double(range.lowerBound) * step + shift).rounded(.down)) + 1 - half
-            let high = Int(max(0, Double(range.upperBound - 1) * step + shift).rounded(.down)) + half + 1
-            try window.load(low ..< high)
-            (first, start, offset) = (low, range.lowerBound, shift)
-        }
-        var args = SIMD8<UInt64>(
-            handle,
-            UInt64((range.lowerBound - position) * channels),
-            UInt64(range.count * channels),
-            UInt64(bitPattern: Int64(first)),
-            UInt64(start),
-            offset.bitPattern,
-            UInt64(volume.bitPattern),
-            0
-        )
-        var ok: UInt8 = 0
-        guard telegram_media_mix_prepare(buffer, &args, 56, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
-        if window.samples.isEmpty {
-            var zero: Float = 0
-            guard telegram_media_mix_add(buffer, &zero, 0, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
-        } else {
-            guard telegram_media_mix_add(buffer, window.samples, window.samples.count * 4, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
+    private func load(voice: Int, _ segment: Int, from start: Int64, count: Int) throws {
+        let part = composition.plan.sounds[voice].parts[segment]
+        if start >= 0, readers[voice]?.segment != segment { readers[voice] = decoder.openSound(of: part.url, index: part.stream).map { (segment, $0) } }
+        guard let reader = readers[voice]?.value, start < 0 || MediaTicks(value: start).time.map(reader.seek(to:)) == true else { throw MediaDecodingFailure() }
+        var missing = count
+        while missing > 0 {
+            switch reader.read() {
+            case .ended:
+                input += [0, 0, 0, 0]
+                return
+            case .failed where missing < count:
+                readers[voice] = nil
+                return
+            case .failed: throw MediaDecodingFailure()
+            case let .next(sound):
+                guard !sound.samples.isEmpty, sound.samples.count.isMultiple(of: part.channels) else { throw MediaDecodingFailure() }
+                append(sound.time.ticks)
+                append(Int64(sound.time.timescale) | Int64(sound.samples.count) << 32)
+                input += sound.samples
+                missing -= sound.samples.count / part.channels
+            }
         }
     }
 }
