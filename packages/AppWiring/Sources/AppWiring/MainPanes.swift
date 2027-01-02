@@ -191,7 +191,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         self.window = window
         let context = context
         func on(_ command: String, _ action: @escaping () -> Void) {
-            window.set(shortcut: command, with: self, handler: LoomModals.pageKey(in: window) { _ in action(); return .invoked })
+            window.set(shortcut: command, with: self, priority: command == "switch_account" ? .supreme : .low, handler: LoomModals.pageKey(in: window) { _ in action(); return .invoked })
         }
         func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, _ action: @escaping (PlatformInputEvent) -> Void) {
             window.set(key, modifiers, with: self, LoomModals.pageKey(in: window) { action($0); return .invoked })
@@ -202,7 +202,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         on("show_chats") { [weak shell] in shell?.showChatList() }
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
-        window.set(shortcut: "switch_account", with: self, priority: .supreme) { _ in LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]); return .invoked }
+        on("switch_account") { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
         Self.installQuickSearch(in: window, context: context, for: self)
         Self.installSearch("global_search", in: window, context: context, for: self) { [weak shell] _, event in
             if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
