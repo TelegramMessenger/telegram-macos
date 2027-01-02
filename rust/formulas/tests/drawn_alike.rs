@@ -303,7 +303,7 @@ fn a_space_alone_makes_an_empty_line_but_a_style_alone_does_not() {
 fn every_part_of_a_nested_formula_keeps_its_place() {
     for (latex, places) in [
         (r"(\text{ab}),x", "(@0 a@78 b@178 )@289 ,@367 𝑥@422"),
-        (r"\overline{\overline{1-}^{2-}}_{3-}", "1−@0 2@256 −@357 3@466 −@567"),
+        (r"\overline{\overline{1-}^{2-}}_{3-}", "1−@0 2@256 −@326 3@435 −@505"),
         (r"\underline{\hat{1-}^{2-}}_{3-}", "1−@0 2−@256 3−@435"),
         (r"1^23^4-\frac{1-}{2-}", "1@0 2@100 3@181 4@281 −@407 1−@607 2−@607"),
         (r"\sqrt[3-]{1-}+\left(-2-\right)", "1−@239 3−@56 +@539 −2−@839"),

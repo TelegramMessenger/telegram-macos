@@ -108,6 +108,10 @@ Swift dropped `%` and drew the rest of the line, so `x = 1 % note` showed the le
 
 Swift spaced the first minus of a matrix cell like a subtraction, so `\begin{pmatrix}-1&0\\0&-1\end{pmatrix}` showed `− 1`, and so did `\dfrac{-1}{2}`. As in TeX, a space or a style in front of a sign does not count as a part of the formula, so this minus stands at its number. `compare.py` makes the same change in the old Swift. This changes 15 of the 42,667 entries in `tests/layout.hashes`, all with a sign at the start of a cell or behind a style.
 
+## Signs in an index
+
+Swift gave a relation or a binary sign in an index the side space it has in the line, so `x_{i=1}` and `a_{n+1}` stretched to `i = 1` and `n + 1`. As in TeX, such a sign has no side space in an index, in an exponent, under a sum and in other small parts. `compare.py` makes the same change in the old Swift. This changes 989 of the 42,667 entries in `tests/layout.hashes`, all with such a part.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

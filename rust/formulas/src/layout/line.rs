@@ -244,8 +244,9 @@ impl Typesetter<'_> {
         if span.is_empty() && !matches!(atom.kind, Kind::Open | Kind::Close | Kind::Punctuation) {
             return (atom.kind == Kind::Relation).then_some(2.0 * gap);
         }
+        let is_script = matches!(row.line.style, LineStyle::Script | LineStyle::ScriptOfScript);
         let (run, advance) = self.text_node(span, row.line.size);
-        let width = advance + 2.0 * gap;
+        let width = if is_script { advance } else { advance + 2.0 * gap };
         let x = if atom.has_scripts() { row.x } else { row.x + (width - advance) / 2.0 };
         self.nodes.append(&mut row.chain, run, Point { x, y: 0.0 });
         Some(width)

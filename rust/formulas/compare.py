@@ -878,6 +878,8 @@ def build_swift(out, revision):
                             "if op.formulaArrow != nil || (op.base != nil && base is MTLargeOpLimitsDisplay) {")
             text = replaced(text, "let first = displays[start]\n",
                             "let first = displays[start]\n        if displays.count == start + [upper, lower].compactMap({ $0 }).count { return width + spacing }\n")
+            text = replaced(text, "let advance = run.advance + 2 * gap",
+                            "let advance = run.advance + (style == .script || style == .scriptOfScript ? 0 : 2 * gap)")
             text = replaced(text, "for character in atom.nucleus {", "for word in words(atom.nucleus, font.typeface) {")
             text = replaced(text, "text: String(character),", "text: word,")
             text = replaced(text, "if let glyph = displays[start...].first as? MTGlyphDisplay {",
