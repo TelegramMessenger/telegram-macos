@@ -23,33 +23,6 @@ public struct InstantPageV2Layout {
         self.items = items
         self.draftGroupItems = draftGroupItems
     }
-
-    public var codeHighlights: [InstantPageCodeHighlight<LoomShapedLine>] {
-        var result: [InstantPageCodeHighlight<LoomShapedLine>] = []
-        self.visitItems { item in
-            if case let .codeBlock(block) = item, let highlight = block.textItem.codeHighlight {
-                result.append(highlight)
-            }
-        }
-        return result
-    }
-
-    private func visitItems(_ visit: (InstantPageV2LaidOutItem) -> Void) {
-        for item in items {
-            visit(item)
-            switch item {
-            case let .details(details):
-                details.innerLayout?.visitItems(visit)
-            case let .table(table):
-                table.titleSubLayout?.visitItems(visit)
-                for cell in table.cells {
-                    cell.subLayout?.visitItems(visit)
-                }
-            default:
-                break
-            }
-        }
-    }
 }
 
 public enum InstantPageV2LaidOutItem {
@@ -144,7 +117,7 @@ public struct InstantPageV2QuoteDisclosure {
 
 public struct InstantPageV2TextItem {
     public var frame: CGRect
-    public fileprivate(set) var textItem: InstantPageTextItem
+    public let textItem: InstantPageTextItem
     public var isThinking: Bool = false
 
     fileprivate var fittedMaxX: CGFloat {
@@ -157,7 +130,7 @@ public struct InstantPageV2CodeBlockItem {
     public var frame: CGRect
     public let backgroundColor: PlatformColor
     public let cornerRadius: CGFloat
-    public fileprivate(set) var textItem: InstantPageTextItem
+    public let textItem: InstantPageTextItem
     public let inset: PlatformEdgeInsets
     public let headerText: String?
     public let headerHeight: CGFloat
@@ -211,7 +184,7 @@ public struct InstantPageV2DetailsItem {
     public var frame: CGRect
     public let index: Int
     public let sideInset: CGFloat
-    public fileprivate(set) var titleTextItem: InstantPageTextItem
+    public let titleTextItem: InstantPageTextItem
     public let titleFrame: CGRect
     public let isExpanded: Bool
     public fileprivate(set) var innerLayout: InstantPageV2Layout?
@@ -266,19 +239,6 @@ public extension TelegramMediaWebpage {
             url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil,
             author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: image, file: nil, story: nil, attributes: [], instantPage: page)))
     }
-}
-
-public func layoutInstantPageV2(
-    webpage: TelegramMediaWebpage, instantPage: InstantPage, boundingWidth: CGFloat, horizontalInset: CGFloat,
-    theme: InstantPageTheme, toggledDetails: Set<Int> = [], fitToWidth: Bool = true, computeRevealCharacterRects: Bool = false,
-    codeSyntaxThemeKeys: [String: PlatformColor] = [:], codeTextColor: PlatformColor? = nil,
-    collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = nil, mediaBleed: CGFloat = 0,
-    unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)? = nil, buttonsEnabled: Bool = true, draftBlockGroups: [TypingDraftBlockGroup] = []
-) -> InstantPageV2Layout {
-    measureRichMessage(webpage: webpage, instantPage: instantPage, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-        theme: theme, toggledDetails: toggledDetails, fitToWidth: fitToWidth, computeRevealCharacterRects: computeRevealCharacterRects,
-        codeSyntaxThemeKeys: codeSyntaxThemeKeys, codeTextColor: codeTextColor, collageMosaic: collageMosaic, mediaBleed: mediaBleed,
-        unsupportedStyle: unsupportedStyle, buttonsEnabled: buttonsEnabled, draftBlockGroups: draftBlockGroups)
 }
 
 public func measureRichMessage(
@@ -492,7 +452,7 @@ private func layoutBlockSequenceV2(
             request.append(Double(right)); request.append(fit)
             items.append(item)
         }
-        if let key { stream?.blocks.append((key, localItems.map { $0.fresh(context.webpage) }, Array(request[start...]), context.mediaIndexCounter, context.detailsIndexCounter)) }
+        if let key { stream?.blocks.append((key, localItems, Array(request[start...]), context.mediaIndexCounter, context.detailsIndexCounter)) }
         if !draftBlockGroups.isEmpty { blockItemOffsets.append(items.count) }
     }
     let count = 3 + items.count * 3
@@ -673,18 +633,6 @@ private final class StreamBlocks {
     }
 }
 
-private extension InstantPageTextItem {
-    func fresh() -> InstantPageTextItem {
-        let copy = InstantPageTextItem(frame: frame, text: text, label: label, alignment: alignment, lines: lines.map {
-            InstantPageTextLine(line: $0.line, range: $0.range, frame: $0.frame, strikethroughItems: $0.strikethroughItems,
-                markedItems: $0.markedItems, imageItems: $0.imageItems, formulaItems: $0.formulaItems, buttonItems: $0.buttonItems,
-                spoilerItems: $0.spoilerItems, emojiItems: $0.emojiItems, isRTL: $0.isRTL, characterRects: $0.characterRects)
-        }, anchors: anchors, containsRTL: containsRTL)
-        copy.codeHighlight = codeHighlight
-        return copy
-    }
-}
-
 private extension InstantPageV2LaidOutItem {
     func fresh(_ page: TelegramMediaWebpage) -> Self {
         func nested(_ layout: InstantPageV2Layout) -> InstantPageV2Layout {
@@ -694,9 +642,7 @@ private extension InstantPageV2LaidOutItem {
             .init(index: m.index, media: m.media, webpage: page, url: m.url, caption: m.caption, credit: m.credit)
         }
         switch self {
-        case var .text(v): v.textItem = v.textItem.fresh(); return .text(v)
-        case var .codeBlock(v): v.textItem = v.textItem.fresh(); return .codeBlock(v)
-        case var .details(v): v.titleTextItem = v.titleTextItem.fresh(); v.innerLayout = v.innerLayout.map(nested); return .details(v)
+        case var .details(v): v.innerLayout = v.innerLayout.map(nested); return .details(v)
         case var .table(v):
             v.titleSubLayout = v.titleSubLayout.map(nested)
             v.cells = v.cells.map { .init(frame: $0.frame, backgroundColor: $0.backgroundColor, subLayout: $0.subLayout.map(nested)) }
@@ -994,7 +940,7 @@ private func layoutCodeBlockV2(
         offset: .zero,
         lineMetrics: lineMetrics
     )
-    guard let textItem else { return [] }
+    guard var textItem else { return [] }
     if let language, !language.isEmpty {
         let theme = context.theme
         let themeKeys = context.codeSyntaxThemeKeys
@@ -1081,7 +1027,7 @@ private func layoutPullQuoteV2(
     let credit = captionSpans.length > 0 ? context.layoutText(captionSpans, boundingWidth: textInnerWidth, alignment: .center, offset: .zero, lineMetrics: captionLineMetrics) : nil
     guard let placed = placeText(13, plan[5], bodyOverheads.top, bodyOverheads.bottom, textSize.height, credit?.2.height ?? 0, gap, last) else { context.refused = true; return [] }
     for (item, y) in [(textItem, placed[0]), (credit?.0, placed[2])] {
-        if let item {
+        if var item {
             item.frame = item.frame.offsetBy(dx: textX, dy: y)
             items.append(.text(.init(frame: item.frame, textItem: item)))
         }
@@ -1371,7 +1317,7 @@ private func layoutDetailsV2(
 
     let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     stack.push(.semibold)
-    guard let label = context.layoutText(instantPageText(title, styleStack: stack), boundingWidth: boundingWidth - horizontalInset * 2 - 32,
+    guard var label = context.layoutText(instantPageText(title, styleStack: stack), boundingWidth: boundingWidth - horizontalInset * 2 - 32,
                                          offset: .zero, lineMetrics: InstantPageTextLineMetrics(styleStack: stack)).0 else {
         context.detailsIndexCounter += detailsCountV2(in: blocks)
         return []

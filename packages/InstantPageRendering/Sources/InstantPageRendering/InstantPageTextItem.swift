@@ -34,7 +34,7 @@ public typealias InstantPageTextFormulaItem = InstantPageTextAttachment<InstantP
 public typealias InstantPageTextButtonItem = InstantPageTextAttachment<InstantPageInlineButtonAttachment>
 public extension InstantPageTextAttachment where Content == EngineMedia.Id { var id: EngineMedia.Id { attachment } }
 
-public final class InstantPageTextLine {
+public struct InstantPageTextLine {
     public let line: LoomShapedLine
     public let range: NSRange
     public let frame: CGRect
@@ -48,26 +48,9 @@ public final class InstantPageTextLine {
     public let isRTL: Bool
 
     public let characterRects: [CGRect]?
-
-    public var selectRect: CGRect = .zero
-
-    public init(line: LoomShapedLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageColoredRect], markedItems: [InstantPageColoredRect], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
-        self.line = line
-        self.range = range
-        self.frame = frame
-        self.strikethroughItems = strikethroughItems
-        self.markedItems = markedItems
-        self.imageItems = imageItems
-        self.formulaItems = formulaItems
-        self.buttonItems = buttonItems
-        self.spoilerItems = spoilerItems
-        self.emojiItems = emojiItems
-        self.isRTL = isRTL
-        self.characterRects = characterRects
-    }
 }
 
-public final class InstantPageTextItem {
+public struct InstantPageTextItem {
     public var codeHighlight: InstantPageCodeHighlight<LoomShapedLine>?
     public let text: InstantPageText
     public let label: LoomCoreTextBackend.Label
@@ -76,17 +59,6 @@ public final class InstantPageTextItem {
     public var frame: CGRect
     public let alignment: LoomTextAlignment
     public let anchors: [String: (Int, Bool)]
-    public var isSpoilerRevealed: Bool = false
-
-    init(frame: CGRect, text: InstantPageText, label: LoomCoreTextBackend.Label, alignment: LoomTextAlignment, lines: [InstantPageTextLine], anchors: [String: (Int, Bool)], containsRTL: Bool) {
-        self.text = text
-        self.label = label
-        self.alignment = alignment
-        self.frame = frame
-        self.lines = lines
-        self.containsRTL = containsRTL
-        self.anchors = anchors
-    }
 
     public func alignedLineFrame(_ line: InstantPageTextLine) -> CGRect {
         var lineFrame = line.frame
@@ -628,7 +600,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     }
 
     guard !requiresScroll else { return (nil, inlineImageHeights, size) }
-    let textItem = InstantPageTextItem(frame: CGRect(origin: offset, size: size), text: string, label: label, alignment: alignment, lines: lines, anchors: anchors, containsRTL: containsRTL)
+    let textItem = InstantPageTextItem(text: string, label: label, lines: lines, containsRTL: containsRTL,
+                                      frame: CGRect(origin: offset, size: size), alignment: alignment, anchors: anchors)
     return (textItem, inlineImageHeights, size)
 }
 
