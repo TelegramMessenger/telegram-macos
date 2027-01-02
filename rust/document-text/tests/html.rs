@@ -697,6 +697,21 @@ fn word_clipboard_turns_wingdings_bullets_into_symbols_and_keeps_long_labels_as_
 }
 
 #[test]
+fn word_checklists_keep_open_checked_and_crossed_boxes() {
+    let mut data = String::new();
+    for (marker, task) in [("&#xF0FE;", "Paid"), ("\u{f0a8}", "Due"), ("\u{f0fd}", "Marked"), ("\u{f0fe}", "Sent")] {
+        data.push_str(&format!(
+            "<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><span style='font-family:Wingdings'><span style='mso-list:Ignore'>{marker}<span>&nbsp;</span></span></span>{task}</p>"
+        ));
+    }
+    data.push_str("<p>Text: þ \u{f0fe}</p>");
+    for sanitized in [false, true] {
+        let value = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(value.text, "☑ Paid\n☐ Due\n☒ Marked\n☑ Sent\nText: þ \u{f0fe}\n".as_bytes());
+    }
+}
+
+#[test]
 fn word_tab_spans_become_tab_characters() {
     let data = "<p class=MsoNormal><span lang=RU>Привет</span><span style='mso-tab-count:1'>            </span>Tab\
 <span style='mso-tab-count:2'>&nbsp;</span>two</p>\
