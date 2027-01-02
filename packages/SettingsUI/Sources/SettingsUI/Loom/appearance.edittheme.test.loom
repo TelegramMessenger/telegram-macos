@@ -266,3 +266,18 @@ test "a late refusal of a theme save says nothing more" {
     advance(16000)
     expectCall("ui.info", count: 1)
 }
+
+test "a refused name or link moves the keyboard to that field" {
+    set(data: ["ready": true, "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("ui.focus", args: ["input_title"], count: 1)
+}
+
+test "a taken link moves the keyboard to the link field" {
+    scenario("slugTaken")
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    handle("primary")
+    expectCall("ui.focus", args: ["input_slug"], count: 1)
+}
