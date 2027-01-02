@@ -20,7 +20,8 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 #[rustfmt::skip]
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
-    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval",
+    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
+    "si", "unit", "SI",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -248,13 +249,23 @@ impl Expander {
                 let inside = arguments.required()?;
                 if starred { format!("\\mathcal{{O}}({inside})") } else { format!("\\mathcal{{O}}\\left({inside}\\right)") }
             }
+            "num" => {
+                arguments.option()?;
+                crate::units::number(arguments.required()?)
+            }
+            "si" | "unit" => {
+                arguments.option()?;
+                let Some(unit) = crate::units::unit(arguments.required()?) else { return Ok(None) };
+                unit
+            }
+            "SI" => return quantity(arguments),
             "qty" => {
                 let rest = arguments.rest();
                 let (open, close) = match rest.chars().next() {
                     Some('(') => ('(', ')'),
                     Some('[') => ('[', ']'),
                     Some('|') => ('|', '|'),
-                    _ => return Ok(None),
+                    _ => return quantity(arguments),
                 };
                 let inside = &rest[1..];
                 let end = closing(inside, open, close).ok_or((ErrorCode::MismatchedBraces, "Missing closing delimiter"))?;
@@ -332,6 +343,14 @@ impl Expander {
         };
         Ok(Some(body))
     }
+}
+
+/// A number with its unit, `{9.8}{m/s^2}` of siunitx.
+fn quantity(arguments: &mut Arguments) -> Result<Option<String>, Refusal> {
+    arguments.option()?;
+    let Some(value) = arguments.group()? else { return Ok(None) };
+    let Some(unit) = arguments.group()?.and_then(crate::units::unit) else { return Ok(None) };
+    Ok(Some(format!("{}\\,{unit}", crate::units::number(value))))
 }
 
 /// The length of the text before the delimiter `close` that closes a delimiter `open` which was just taken.

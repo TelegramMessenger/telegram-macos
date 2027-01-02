@@ -12,6 +12,7 @@ mod letters;
 mod macros;
 mod numbers;
 mod reader;
+mod units;
 
 pub use article::{ArticleFormula, article_formulas};
 pub use font::{Font, FontError, MAXIMUM_FONT_BYTES};
