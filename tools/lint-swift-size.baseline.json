@@ -187,7 +187,7 @@
   "packages/TelegramUtils:sources": 3757,
   "packages/TelegramUtils:tests": 2481,
   "packages/TelegramXPC:sources": 5552,
-  "packages/TelegramXPC:tests": 5961,
+  "packages/TelegramXPC:tests": 5885,
   "packages/ThemeSettings:sources": 1060,
   "packages/ThemeSettings:tests": 378,
   "packages/WalletEngine:sources": 34,
