@@ -1,8 +1,6 @@
 use super::tags::attribute;
 
-const DEEPEST_LEVEL: u8 = 9;
-
-pub(super) fn list_item(tag: &[u8]) -> Option<(bool, u8)> {
+pub(super) fn list_item(tag: &[u8]) -> Option<(bool, Option<u8>)> {
     if attribute(tag, b"role") != Some(b"checkbox") {
         return None;
     }
@@ -12,7 +10,7 @@ pub(super) fn list_item(tag: &[u8]) -> Option<(bool, u8)> {
         _ => return None,
     };
     let level = attribute(tag, b"aria-level").and_then(|value| str::from_utf8(value).ok()?.parse::<u8>().ok());
-    Some((is_checked, level.unwrap_or(1).min(DEEPEST_LEVEL)))
+    Some((is_checked, level))
 }
 
 // Notion's HTML export draws a task box as an empty `div` that only its class says is ticked.

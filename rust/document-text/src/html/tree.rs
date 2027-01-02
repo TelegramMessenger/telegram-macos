@@ -13,6 +13,7 @@ use super::{
 use crate::Refused;
 
 const DEEPEST: usize = 64;
+const DEEPEST_LEVEL: usize = 9;
 const MOST_UNFINISHED: usize = 16;
 const MOST_ALIKE: usize = 3;
 
@@ -166,12 +167,25 @@ impl<'a, 'b> Tree<'a, 'b> {
         }
     }
 
-    pub fn mark_task(&mut self, is_checked: bool, level: u8) {
+    pub fn mark_task(&mut self, is_checked: bool, level: Option<u8>) {
         if !self.style.has(HIDDEN) {
-            let indent = usize::from(level.saturating_sub(1)) * 2;
+            let depth = level.map(usize::from).unwrap_or_else(|| {
+                self.stack.iter().filter(|frame| matches!(frame.tag.name.element, Element::Ol | Element::Ul)).count()
+            });
+            let indent = depth.min(DEEPEST_LEVEL).saturating_sub(1) * 2;
             let mark = if is_checked { '\u{2611}' } else { '\u{2610}' };
             self.marker = Some(format!("{:indent$}{mark}", ""));
         }
+    }
+
+    pub fn task_label(&mut self, is_checked: bool) -> bool {
+        let [.., item, label] = self.stack.as_mut_slice() else { return false };
+        if self.marker.is_none() || !item.tag.task_item || !label.tag.name.written.eq_ignore_ascii_case(b"label") {
+            return false;
+        }
+        item.tag.task_item = false;
+        self.mark_task(is_checked, None);
+        true
     }
 
     pub fn flush_marker(&mut self) -> Result<(), Refused> {

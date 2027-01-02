@@ -18,6 +18,35 @@ fn quill_checklists_keep_the_state_and_depth_of_each_item() {
 }
 
 #[test]
+fn lexical_keeps_subtasks_under_their_parent_without_an_explicit_level() {
+    let data = concat!(
+        r#"<ul __lexicallisttype="check"><li role="checkbox" aria-checked="true" value="1">Pack"#,
+        r#"<ul __lexicallisttype="check"><li role="checkbox" aria-checked="false" value="1">Tent</li></ul></li>"#,
+        r#"<li role="checkbox" aria-checked="false" value="2">Call</li></ul>"#,
+    );
+    assert_eq!(text(data), "☑ Pack\n  ☐ Tent\n☐ Call\n");
+    assert_eq!(text(&data.replace("role=", "aria-level=1 role=")), "☑ Pack\n☐ Tent\n☐ Call\n");
+    for depth in [8, 9, 10] {
+        let lists = format!("{}<li role=checkbox aria-checked=true>Pack</li>{}", "<ul>".repeat(depth), "</ul>".repeat(depth));
+        assert_eq!(text(&lists), format!("{}☑ Pack\n", "  ".repeat(depth.min(9) - 1)));
+    }
+}
+
+#[test]
+fn tiptap_keeps_the_box_on_the_first_line_of_the_task() {
+    let data = concat!(
+        r#"<ul data-type="taskList"><li data-checked="true" data-type="taskItem">"#,
+        r#"<label><input type="checkbox" checked="checked"><span></span></label><div><p>Pack</p></div></li>"#,
+        r#"<li data-checked="false" data-type="taskItem">"#,
+        r#"<label><input type="checkbox"><span></span></label><div><p>Call</p></div></li></ul>"#,
+    );
+    assert_eq!(text(data), "☑ Pack\n☐ Call\n");
+    assert_eq!(text(&data.replace("Pack", "Pack</p><p>Tent")), "☑ Pack\nTent\n☐ Call\n");
+    assert_eq!(text(&data.replace("<input", "<input hidden")), "• Pack\n• Call\n");
+    assert_eq!(text("<ul><li><label><input type=checkbox></label>Milk</li></ul>"), "• ☐ Milk\n");
+}
+
+#[test]
 fn github_task_list_keeps_which_items_are_done() {
     let data = r#"<div class="markdown-body"><h2 dir="auto">Plan</h2>
 <ul class="contains-task-list">
