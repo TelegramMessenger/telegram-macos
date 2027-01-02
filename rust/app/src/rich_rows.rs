@@ -254,6 +254,24 @@ pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
     if operation == 3 {
         return message(input, output).is_some();
     }
+    if operation == 4 || operation == 5 {
+        let values = if operation == 4 {
+            super::instant_page_source::measurement(input)
+        } else {
+            let (words, tail) = input.as_chunks::<8>();
+            if !tail.is_empty() || words.len() > 16 {
+                return false;
+            }
+            let mut metrics = [0.0; 16];
+            for (slot, word) in metrics.iter_mut().zip(words) {
+                *slot = f64::from_le_bytes(*word);
+            }
+            telegram_instant_page_source::measure::place(&metrics[..words.len()])
+        };
+        let Some(values) = values else { return false };
+        return output.len() == values.len() * 8
+            && values.into_iter().enumerate().all(|(i, v)| v.is_finite() && write_f64(output, i, v).is_some());
+    }
     if operation == 2 {
         let (words, rest) = input.as_chunks::<8>();
         let (result, tail) = output.as_chunks_mut::<8>();
@@ -295,6 +313,26 @@ pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_requests_use_the_article_reader_and_exact_result_sizes() {
+        let mut bytes: Vec<_> = [321.0_f64, 10.0, 2.0, 0.5].into_iter().flat_map(f64::to_le_bytes).collect();
+        bytes.extend([0, 1, 0, 15, 1, 0, 0, 0, 11, 1, 2, 0, 0, 0]);
+        bytes.extend("ב".as_bytes());
+        bytes.extend([0, 0, 0, 0, 0, 0, 1]);
+        let mut answer = [0; 64];
+        assert!(fill_spacing(4, &bytes, &mut answer));
+        assert_eq!(read_f64(&answer, 1), Some(36.0));
+        assert_eq!(read_f64(&answer, 3), Some(3.0));
+        assert!(!fill_spacing(4, &bytes, &mut answer[..56]));
+        assert!(!fill_spacing(4, &bytes[..bytes.len() - 1], &mut answer));
+        bytes.push(0);
+        assert!(!fill_spacing(4, &bytes, &mut answer));
+        let metrics: Vec<_> = [10.0_f64, 5.0, 3.0, 1.0].into_iter().flat_map(f64::to_le_bytes).collect();
+        assert!(fill_spacing(5, &metrics, &mut answer[..32]));
+        assert_eq!(read_f64(&answer, 0), Some(24.0));
+        assert!(!fill_spacing(5, &metrics[1..], &mut answer[..32]));
+    }
 
     #[test]
     fn one_message_answer_carries_size_bottom_and_both_origins() {

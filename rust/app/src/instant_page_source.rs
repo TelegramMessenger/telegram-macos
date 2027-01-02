@@ -448,6 +448,24 @@ fn inline_gaps(items: &mut [Value<'_>]) {
     }
 }
 
+pub(super) fn measurement(input: &[u8]) -> Option<Vec<f64>> {
+    let mut reader = Reader { rest: input, depth: 0, inline: false, remaining: input.len() };
+    let column = measure::Column {
+        width: reader.f64()?,
+        inset: reader.f64()?,
+        scale: reader.f64()?,
+        pixel: reader.f64()?,
+        rtl: reader.bool()?,
+        compact: reader.bool()?,
+        expanded: reader.bool()?,
+    };
+    let block = reader.block()?;
+    if !reader.rest.is_empty() {
+        return None;
+    }
+    column.request(&block)
+}
+
 fn source(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if input.len() > MAXIMUM_BYTES {

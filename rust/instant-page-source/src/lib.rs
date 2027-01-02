@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod blocks;
+pub mod measure;
 mod media;
 mod text;
 
