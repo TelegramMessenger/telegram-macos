@@ -19,6 +19,7 @@
     }
   },
   "scenarios": {
+    "deadline": {"libraries": {"app.now": {"value": 1768478400}}},
     "prepaid": {"state": {
       "setup": {
         "ready": true, "group": false, "appStore": false, "boostsPerGift": 4, "peerLimit": 10,
