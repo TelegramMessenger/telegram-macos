@@ -1,5 +1,6 @@
 use crate::{CardState, Edit, History, Key, Refusal, Speaker, characters, trimmed};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use telegram_characters::is_same;
 
 pub struct Answer {
@@ -205,13 +206,51 @@ impl Answer {
     }
 }
 
+/// Multiplicative hasher for the small integer fields of a speaker, in place of the SipHash default.
+#[derive(Default)]
+struct Fields(u64);
+
+impl Fields {
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for Fields {
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.add(u64::from(byte));
+        }
+    }
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+    fn write_u64(&mut self, value: u64) {
+        self.add(value);
+    }
+    fn write_i64(&mut self, value: i64) {
+        self.add(value as u64);
+    }
+    fn write_isize(&mut self, value: isize) {
+        self.add(value as u64);
+    }
+    fn write_usize(&mut self, value: usize) {
+        self.add(value as u64);
+    }
+}
+
+type Quick<K, V> = HashMap<K, V, BuildHasherDefault<Fields>>;
+
 pub struct GroupAnswer {
     pub asked: Option<i32>,
     pub replies: Vec<String>,
     pub over: bool,
     started: f64,
-    turns: HashMap<i64, Speaker>,
-    bubbles: HashMap<Speaker, (i32, String)>,
+    turns: Quick<i64, Speaker>,
+    bubbles: Quick<Speaker, (i32, String)>,
 }
 
 impl GroupAnswer {
@@ -221,8 +260,8 @@ impl GroupAnswer {
             replies: vec![],
             over: false,
             started,
-            turns: HashMap::new(),
-            bubbles: HashMap::new(),
+            turns: Quick::default(),
+            bubbles: Quick::default(),
         }
     }
 
