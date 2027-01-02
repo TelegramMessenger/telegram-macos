@@ -70,3 +70,24 @@ fn a_wide_delimiter_does_not_become_a_real_one() {
     assert_eq!(to_ascii("ｅｘａｍｐｌｅ．ｃｏｍ").as_deref(), Some("example.com"));
     assert_eq!(to_ascii("ｅｘａｍｐｌｅ＿ｎｅｔ。ｃｏｍ").as_deref(), Some("example_net.com"));
 }
+
+#[test]
+fn ascii_spaces_and_controls_match_baseline_direction_rules() {
+    for (name, expected) in [
+        ("a b.com", Some("a b.com")),
+        (" ", Some(" ")),
+        ("a\tb.com", Some("a\tb.com")),
+        ("a\nb.com", Some("a\nb.com")),
+        ("a\u{1}b.com", Some("a\u{1}b.com")),
+        ("example.com ", Some("example.com ")),
+        ("A B.COM", Some("a b.com")),
+        ("xn--e1afmkfd.a b", Some("xn--e1afmkfd.a b")),
+        ("xn--bcher-kva.a b", Some("xn--bcher-kva.a b")),
+        ("a b.xn--e1afmkfd", Some("a b.xn--e1afmkfd")),
+        ("a b.c\u{00e9}m", Some("a b.xn--cm-bja")),
+        ("a b.xn--mgbh0fb", None),
+        ("xn--mgbh0fb.a b", None),
+    ] {
+        assert_eq!(to_ascii(name).as_deref(), expected, "{name:?}");
+    }
+}
