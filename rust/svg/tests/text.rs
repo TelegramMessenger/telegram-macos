@@ -216,7 +216,7 @@ fn text_intrinsic_filter_fallback_and_deep_stacks_match_swift() {
         ),
         (
             r#"viewBox="0 0 6 4""#,
-            r#"<filter id="f"><feTurbulence baseFrequency=".1"/><feComposite in2="SourceGraphic" operator="in"/></filter><rect width="2" height="4" fill="red" filter="url(#f)"/>"#,
+            r#"<filter id="f"><feDiffuseLighting/><feComposite in2="SourceGraphic" operator="in"/></filter><rect width="2" height="4" fill="red" filter="url(#f)"/>"#,
             [0xdabf771840f74210, 0xa41cf0e837d247b7, 0x5923d93228abef06, 0x1724ffbe3c85aff4],
         ),
     ];
