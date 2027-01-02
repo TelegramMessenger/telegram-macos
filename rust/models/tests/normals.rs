@@ -15,3 +15,66 @@ fn a_missing_normal_of_the_file_is_one_of_the_computed_in_their_order() {
         }
     }
 }
+
+#[test]
+fn ply_vertex_elements_with_mixed_normals_do_not_misalign_or_drop_normals() {
+    let second_has_normals = "\
+ply
+format ascii 1.0
+element vertex 3
+property float x
+property float y
+property float z
+element vertex 3
+property float x
+property float y
+property float z
+property float nx
+property float ny
+property float nz
+element face 1
+property list uchar int vertex_indices
+end_header
+0 0 0
+1 0 0
+0 1 0
+0 0 1 1 0 0
+1 0 1 1 0 0
+0 1 1 1 0 0
+3 0 1 2
+";
+    let first_has_normals = "\
+ply
+format ascii 1.0
+element vertex 3
+property float x
+property float y
+property float z
+property float nx
+property float ny
+property float nz
+element vertex 3
+property float x
+property float y
+property float z
+element face 2
+property list uchar int vertex_indices
+end_header
+0 0 0 1 0 0
+1 0 0 1 0 0
+0 1 0 1 0 0
+0 0 1
+1 0 1
+0 1 1
+3 0 1 2
+3 3 4 5
+";
+    for (name, data) in [("second_has_normals", second_has_normals), ("first_has_normals", first_has_normals)] {
+        let model = read_with_threads(data.as_bytes(), "ply", Limits::STANDARD, &NoResources, 1).unwrap();
+        let mesh = &model.meshes[0];
+        assert_eq!(mesh.normals.len(), mesh.positions.len(), "{name}");
+        for normal in mesh.normals.as_chunks::<3>().0 {
+            assert_eq!(normal, &[0.0, 0.0, 1.0], "{name}");
+        }
+    }
+}
