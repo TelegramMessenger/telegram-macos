@@ -124,6 +124,7 @@ SUITES = [
     {"package": "Svg", "suite": "SvgPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "platform": "linux"},
     {"package": "AIAssistantUI", "suite": "AssistantMotionTests", "rust_bridge": True, "submodules": []},
+    {"crate": "assistant-motion", "suite": "telegram-assistant-motion", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "AIAssistantUI", "suite": "AssistantRulesTests", "submodules": []},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "rust_bridge": True, "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
