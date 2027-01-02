@@ -4,14 +4,77 @@ use crate::{
     matrix::Matrix,
     names::GLYPHS,
 };
-use path_raster::{Contours, Point, cff, uint};
+use path_raster::{Contours, Point, STANDARD_NAMES, cff, uint};
 use std::{
     borrow::Cow,
     cell::OnceCell,
     collections::{BTreeMap, HashMap, hash_map::Entry},
-    ops::Range,
+    ops::{Range, RangeInclusive},
     rc::Rc,
 };
+
+const EXPERT_CODES: [RangeInclusive<usize>; 16] = [
+    32..=34,
+    36..=63,
+    65..=69,
+    73..=73,
+    76..=79,
+    82..=84,
+    86..=91,
+    93..=126,
+    161..=163,
+    166..=170,
+    172..=172,
+    175..=175,
+    178..=179,
+    182..=184,
+    188..=197,
+    200..=255,
+];
+const EXPERT_NAMES: [RangeInclusive<u32>; 17] = [
+    0..=1,
+    229..=238,
+    13..=15,
+    99..=99,
+    239..=248,
+    27..=28,
+    249..=266,
+    109..=110,
+    267..=318,
+    158..=158,
+    155..=155,
+    163..=163,
+    319..=326,
+    150..=150,
+    164..=164,
+    169..=169,
+    327..=378,
+];
+const FEWER_EXPERT_NAMES: [RangeInclusive<u32>; 23] = [
+    0..=1,
+    231..=232,
+    235..=238,
+    13..=15,
+    99..=99,
+    239..=248,
+    27..=28,
+    249..=251,
+    253..=266,
+    109..=110,
+    267..=270,
+    272..=272,
+    300..=302,
+    305..=305,
+    314..=315,
+    158..=158,
+    155..=155,
+    163..=163,
+    320..=326,
+    150..=150,
+    164..=164,
+    169..=169,
+    327..=346,
+];
 
 pub(super) const MOST_STEPS: i32 = 1 << 16;
 const MOST_SUBROUTINES: usize = 1 << 18;
@@ -219,6 +282,8 @@ impl<'a> Compact<'a> {
         }
         let kinds = match operand(&values, 15).unwrap_or(0) {
             0 => (0..strings.len().min(229) as u32).collect(),
+            1 if !is_keyed => EXPERT_NAMES.into_iter().flatten().collect(),
+            2 if !is_keyed => FEWER_EXPERT_NAMES.into_iter().flatten().collect(),
             ..=2 => vec![0],
             start => cff::charset(&file, start as usize, strings.len()),
         };
@@ -229,11 +294,9 @@ impl<'a> Compact<'a> {
             let Entry::Vacant(slot) = glyphs.entry(kind) else { continue };
             slot.insert(glyph);
             if !is_keyed {
-                let name = if kind == 0 {
-                    Cow::Borrowed(".notdef")
-                } else if let Some(&name) = GLYPHS.standard.get(kind - 1) {
+                let name = if let Some(&name) = STANDARD_NAMES.get(kind) {
                     Cow::Borrowed(name)
-                } else if let Some(range) = kind.checked_sub(391).and_then(|i| custom.get(i)) {
+                } else if let Some(range) = kind.checked_sub(STANDARD_NAMES.len()).and_then(|i| custom.get(i)) {
                     Cow::Owned(String::from_utf8_lossy(&file[range.clone()]).into_owned())
                 } else {
                     Cow::Borrowed("")
@@ -265,7 +328,15 @@ impl<'a> Compact<'a> {
     }
 
     fn read_codes(&mut self, start: i64) {
-        if start <= 1 {
+        if start == 1 {
+            for (code, kind) in EXPERT_CODES.into_iter().flatten().zip(EXPERT_NAMES.into_iter().flatten().skip(1)) {
+                if let Some(&glyph) = self.glyphs.get(&(kind as usize)) {
+                    self.codes.insert(code, glyph);
+                }
+            }
+            return;
+        }
+        if start <= 0 {
             for (code, name) in GLYPHS.standard_codes.iter().enumerate() {
                 if let Some(glyph) = name.and_then(|n| self.named(n)) {
                     self.codes.insert(code, glyph);
@@ -574,6 +645,23 @@ mod tests {
         ];
         bytes.extend_from_slice(code);
         bytes
+    }
+
+    #[test]
+    fn expert_fonts_know_their_names_and_codes() {
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        for (kind, name) in [(266u16, "ff"), (267, "ffi"), (240, "oneoldstyle"), (274, "Asmall")] {
+            let mut bytes = font(&[14]);
+            bytes[30..32].copy_from_slice(&kind.to_be_bytes());
+            let face = Compact::new(Bytes::new(&bytes), &mut budget).unwrap();
+            assert_eq!(face.named(name), Some(1), "{name}");
+        }
+        for charset in [140, 141] {
+            let mut bytes = font(&[14]);
+            bytes[15] = charset;
+            let face = Compact::new(Bytes::new(&bytes), &mut budget).unwrap();
+            assert_eq!(face.named("space"), Some(1), "{charset}");
+        }
     }
 
     #[test]
