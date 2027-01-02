@@ -397,7 +397,10 @@ on searchOpen(id) {
     if opening == "" {
         opening = id
         var next = nil
-        try { next = await account.openSetting(id, searchTarget(id)) } catch err { showOpenError(err) }
+        try {
+            next = await race(account.openSetting(id, searchTarget(id)), time.sleep(saveReplyTimeout))
+            if next == true { ui.info(refusal("timeout")) }
+        } catch err { showOpenError(err) }
         opening = ""
         if next == "ask" { emit("ask", id, true) }
     }

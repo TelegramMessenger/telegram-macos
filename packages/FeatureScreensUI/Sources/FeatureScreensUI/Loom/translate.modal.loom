@@ -21,6 +21,7 @@ import navigate
 import text
 import translate
 import ui
+import refusals from "telegram:refusals"
 
 let languagePlaceholder = "{language}"
 let originalFont = ["style": "appText"]
@@ -221,6 +222,8 @@ func toLanguageLabel() {
 state seed = nil
 state configuredStyles = [] from account.config("ai_compose_styles")
 state revision = 0
+state retryTimer = nil
+state slowTranslation = false
 state restoredTone = false
 state restoredStyle = nil
 state lastSaved = nil
@@ -247,6 +250,11 @@ func request() {
     persist()
     if !data.limitExceeded {
         revision = revision + 1
+        retryTimer.cancel()
+        slowTranslation = false
+        if !data.isInputMode {
+            retryTimer = after(refusals.saveReplyTimeout / 1000) { slowTranslation = true }
+        }
         let prompt = data.styleId == "prompt"
         let unchanged = data.isInputMode && data.mode == "style" && !data.emojify && (data.styleId == "" || (prompt && data.customPrompt == ""))
         let mode = unchanged ? "original" : data.mode
@@ -310,6 +318,8 @@ on created(id) { data["createdStyleIds"] = (data.createdStyleIds ?? []) + [id] }
 
 on translated(id, body, entities, rich, detected) {
     if id == revision {
+        retryTimer.cancel()
+        slowTranslation = false
         data["translated"] = body
         data["translatedEntities"] = entities
         data["translatedRich"] = rich ? revision : 0
@@ -321,6 +331,8 @@ on translated(id, body, entities, rich, detected) {
 
 on translationFailed(id, limited) {
     if id == revision {
+        retryTimer.cancel()
+        slowTranslation = false
         data["isTranslating"] = false
         data["limitExceeded"] = limited
         data["failed"] = !limited
@@ -732,9 +744,9 @@ Screen {
                         Media("translate.rich:" + translatedRichKey()).selectable(data.canCopy).fillWidth().id("translated_rich")
                     } else {
                         RichLabel(spans: translatedSpans(), role: .text).selectable(data.canCopy).fillWidth().id("translated_text")
-                        if data.failed {
-                            TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { request() }
-                        }
+                    }
+                    if data.failed || slowTranslation {
+                        TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { request() }
                     }
                 }.padding(leading: rowInset, top: 12, bottom: showCopy ? 16 : 12, trailing: rowInset).fillWidth().id("translated")
 

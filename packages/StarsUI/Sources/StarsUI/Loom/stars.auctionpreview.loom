@@ -18,6 +18,7 @@ import markdown from "telegram:markdown"
 import text
 import time
 import ui
+import "telegram:refusals"
 
 state now = 0 from time.now(1000, clockNeeded())
 state giftId = 0
@@ -27,6 +28,7 @@ state data = ["ready": false, "hasGift": false] from gifts.auction(giftId)
 state button = ["title": "Star.Auction.Preview.Join"]
 state isUpcoming = false
 state joining = false
+state preparation = 0
 state opening = false
 state openingVariants = false
 state sweepTick = 0 from time.tick(100, 1, opening, opening)
@@ -59,9 +61,23 @@ on primary() {
         if data.hasGift && !ended() && prepareSelfGift {
             joining = true
             button = ["title": button.title, "subtitle": button.subtitle, "loading": true]
+            preparation += 1
+            let request = preparation
+            let limit = after(saveReplyTimeout / 1000) {
+                if request == preparation {
+                    preparation += 1
+                    emit("refused", "timeout")
+                }
+            }
             try {
-                if await gifts.prepareUpgrade(giftId) { ui.done("prepared") } else { emit("refused", "failed") }
-            } catch err { emit("refused", err) }
+                let ready = await gifts.prepareUpgrade(giftId)
+                limit.cancel()
+                if request != preparation { return }
+                if ready && data.hasGift && !ended() { ui.done("prepared") } else { emit("refused", "failed") }
+            } catch err {
+                limit.cancel()
+                if request == preparation { emit("refused", err) }
+            }
         } else {
             ui.done(data.hasGift && !ended() ? "join" : nil)
         }
@@ -71,7 +87,8 @@ on primary() {
 on refused(err) {
     joining = false
     button = ["title": button.title, "subtitle": button.subtitle]
-    if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+    emit("change", "data")
+    if err != "cancelled" { ui.toast(err == "timeout" ? refusal("timeout") : l10n("UnknownError")) }
 }
 
 on more() {
@@ -107,8 +124,9 @@ on link(target) {
         if !opening {
             opening = true
             try {
-                let items = await gifts.acquired(giftId)
-                if count(items) > 0 {
+                let items = await race(gifts.acquired(giftId), time.sleep(saveReplyTimeout))
+                if items == true { ui.toast(refusal("timeout")) }
+                else if count(items) > 0 {
                     let gift = ["title": data.title ?? "", "perRound": data.dropSize ?? 0, "sticker": data.footerGift]
                     ui.modal("stars.auction.acquired", ["total": count(items), "gift": gift, "items": items], "", ["stickers": [data.footerGift]])
                 } else { ui.toast(l10n("UnknownError")) }
