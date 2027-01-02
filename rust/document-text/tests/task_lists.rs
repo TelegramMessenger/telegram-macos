@@ -8,6 +8,16 @@ fn text(data: &str) -> String {
 }
 
 #[test]
+fn quill_checklists_keep_the_state_and_depth_of_each_item() {
+    let data = concat!(
+        r#"<ul><li data-list="checked">Milk<ul><li data-list="unchecked">Oat milk</li></ul></li>"#,
+        r#"<li data-list="unchecked">Bread</li><li data-list="checked">Tea</li></ul>"#
+    );
+    assert_eq!(text(data), "☑ Milk\n  ☐ Oat milk\n☐ Bread\n☑ Tea\n");
+    assert_eq!(text("<ul><li data-list=bullet>A</li><li>B</li></ul>"), "• A\n• B\n");
+}
+
+#[test]
 fn github_task_list_keeps_which_items_are_done() {
     let data = r#"<div class="markdown-body"><h2 dir="auto">Plan</h2>
 <ul class="contains-task-list">
