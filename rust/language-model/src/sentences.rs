@@ -166,7 +166,9 @@ pub fn sentences(text: &str) -> Vec<Range<usize>> {
                 if in_address {
                     continue;
                 }
-            } else if (period(c) || c == '…') && has_case(&text[pos(i)..pos(i + 1)], LOWER)
+            } else if (period(c) || c == '…')
+                && has_case(&text[pos(i)..pos(i + 1)], LOWER)
+                && (at == 0 || !changes(first(at - 1), first(i)))
                 || period(c)
                     && at > 0
                     && has_case(&text[pos(at - 1)..pos(at)], UPPER)

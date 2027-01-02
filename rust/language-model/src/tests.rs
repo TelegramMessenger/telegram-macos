@@ -152,6 +152,18 @@ fn check_sentences(rows: &[&[&str]]) {
 }
 
 #[test]
+fn lowercase_after_a_script_change_does_not_hide_the_other_language() {
+    assert!(!hides_a_language("See you tomorrow at the station. давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow at the station. ", "давайте встретимся там утром"],
+        &["Встретимся завтра… ", "see you tomorrow"],
+        &["See you tomorrow. then we can talk"],
+        &["A. и друзья"],
+        &["example.com"],
+    ]);
+}
+
+#[test]
 fn halfwidth_ideographic_stops_end_japanese_sentences() {
     assert!(!hides_a_language("明日は駅で会いましょう｡ Давайте встретимся там утром.", "ru"));
     check_sentences(&[
