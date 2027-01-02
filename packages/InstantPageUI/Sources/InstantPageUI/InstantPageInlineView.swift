@@ -112,7 +112,7 @@ public final class InstantPageInlineView: InstantPageInlineSurface {
         }
         screen.onEvent = { [weak self] name, args in
             guard let self else { return }
-            if name == "resized", fit() { var above = (self.view as LoomHostView).superview; while let host = above { (host as? any LoomPageView)?.invalidateMedia { _ in true }; above = host.superview } }
+            if name == "resized", fit() { var above = (self.view as LoomPlatformView).superview; while let host = above { (host as? any LoomPageView)?.invalidateMedia { _ in true }; above = host.superview } }
             if name == "pass" { pressPassed?() } else if name == "unsupported", self.view.window != nil { unsupportedTapped?() }
             if name == "atom", self.view.window != nil, let id = args.first?.asString, let button = buttons[id] { buttonTapped?(button) }
             if name == "revealText" { reveal() }
