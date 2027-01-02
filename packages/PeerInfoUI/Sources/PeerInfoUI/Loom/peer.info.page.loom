@@ -844,10 +844,14 @@ on headerPick(item) {
         await ui.request(["headerFolderPick", item.folder])
         after(0.3) { headerFolders = nil }
     } else if choice.row != nil {
-        await pagePressRow(choice.row, "row", choice.card)
+        let row = find(headerContactItems(rows, [], headerPresentation.contactMenuOrder) ?? [], c => c.action == choice.action && c.text == choice.text && c.card == choice.card)
+        if row != nil { await pagePressRow(row.row, "row", row.card) }
     } else {
-        let work = await ui.request(choice.source != nil ? ["headerTap", choice.source] : ["headerPick", choice.pick ?? item])
-        if work != nil { await waitInHeader(index, work) }
+        let source = choice.source == nil ? nil : findIndex(header.actions.buttons, b => b.action == choice.action)
+        if source != -1 {
+            let work = await ui.request(source != nil ? ["headerTap", source] : ["headerPick", choice.pick ?? item])
+            if work != nil { await waitInHeader(index, work) }
+        }
     }
 }
 
