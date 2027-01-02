@@ -119,6 +119,35 @@ fn mean(sum: Color, count: f32) -> [u8; 4] {
     color.map(byte)
 }
 
+fn expand_rgb_row(source: &[u8], output: &mut [[u8; 4]]) {
+    let count = output.len().min(source.len() / 3);
+    let (src_chunks, src_tail) = source[..count * 3].as_chunks::<24>();
+    let (dst_chunks, dst_tail) = output[..count].as_chunks_mut::<8>();
+    const ALPHA: u32 = 0xff00_0000;
+    for (dst, src) in dst_chunks.iter_mut().zip(src_chunks) {
+        let words = src.as_chunks::<8>().0;
+        let w0 = u64::from_le_bytes(words[0]);
+        let w1 = u64::from_le_bytes(words[1]);
+        let w2 = u64::from_le_bytes(words[2]);
+        let p0 = u64::from((w0 as u32) | ALPHA);
+        let p1 = u64::from(((w0 >> 24) as u32) | ALPHA);
+        let p2 = u64::from((((w0 >> 48) | (w1 << 16)) as u32) | ALPHA);
+        let p3 = u64::from(((w1 >> 8) as u32) | ALPHA);
+        let p4 = u64::from(((w1 >> 32) as u32) | ALPHA);
+        let p5 = u64::from((((w1 >> 56) | (w2 << 8)) as u32) | ALPHA);
+        let p6 = u64::from(((w2 >> 16) as u32) | ALPHA);
+        let p7 = u64::from(((w2 >> 40) as u32) | ALPHA);
+        let flat = dst.as_flattened_mut();
+        flat[0..8].copy_from_slice(&(p0 | (p1 << 32)).to_le_bytes());
+        flat[8..16].copy_from_slice(&(p2 | (p3 << 32)).to_le_bytes());
+        flat[16..24].copy_from_slice(&(p4 | (p5 << 32)).to_le_bytes());
+        flat[24..32].copy_from_slice(&(p6 | (p7 << 32)).to_le_bytes());
+    }
+    for (pixel, &[r, g, b]) in dst_tail.iter_mut().zip(src_tail.as_chunks::<3>().0) {
+        *pixel = [r, g, b, 255];
+    }
+}
+
 impl Samples<'_> {
     fn sample(&self, row: usize, col: usize, component: usize) -> usize {
         let index = col * self.components + component;
@@ -165,10 +194,7 @@ impl Samples<'_> {
     fn whole(&self, output: &mut [[u8; 4]], first: usize, palette: &[[u8; 4]]) {
         for (y, output) in (first..).zip(output.chunks_exact_mut(self.width)) {
             if palette.is_empty() {
-                let source = self.bytes[y * self.line..].as_chunks::<3>().0;
-                for (pixel, &[r, g, b]) in output.iter_mut().zip(source) {
-                    *pixel = [r, g, b, 255]
-                }
+                expand_rgb_row(&self.bytes[y * self.line..], output);
             } else {
                 self.visit(y, |x, value| output[x] = palette[value])
             }
@@ -1110,5 +1136,63 @@ mod tests {
         check(devn, 1, 1, "devn5");
         let devn2 = Plate::read(Bytes::new(&devn_bytes), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
         check(devn2, 2, 2, "devn5");
+    }
+
+    #[test]
+    fn rgb_row_expansion_matches_scalar_across_lengths_and_strides() {
+        let scalar = |source: &[u8], output: &mut [[u8; 4]]| {
+            for (pixel, &[r, g, b]) in output.iter_mut().zip(source.as_chunks::<3>().0) {
+                *pixel = [r, g, b, 255];
+            }
+        };
+        let bytes: Vec<u8> = (0..512usize).map(|i| (i.wrapping_mul(73).wrapping_add(19)) as u8).collect();
+        for offset in 0..8 {
+            for width in 0..=65 {
+                let src = &bytes[offset..offset + width * 3];
+                let mut got = vec![[1u8, 2, 3, 4]; width];
+                let mut expected = got.clone();
+                expand_rgb_row(src, &mut got);
+                scalar(src, &mut expected);
+                assert_eq!(got, expected, "offset={offset} width={width}");
+            }
+        }
+        let mut short_got = vec![[9u8; 4]; 12];
+        let mut short_expected = short_got.clone();
+        expand_rgb_row(&bytes[..29], &mut short_got);
+        scalar(&bytes[..29], &mut short_expected);
+        assert_eq!(short_got, short_expected);
+
+        let rgb_bytes: Vec<u8> = (0..37 * 13 * 3usize).map(|i| (i.wrapping_mul(53).wrapping_add(7)) as u8).collect();
+        let plate = Plate {
+            width: 37,
+            height: 13,
+            bits: 8,
+            components: 3,
+            line: 37 * 3,
+            bytes: Bytes::new(&rgb_bytes),
+            space: ColorSpace::Rgb,
+            stencil: false,
+            decode: vec![0., 1., 0., 1., 0., 1.],
+            key: None,
+            smooth: false,
+            whole: (37, 13),
+            opacity: None,
+            premultiplied: false,
+        };
+        let mut budget = Budget::new(1 << 30, &|| false);
+        let picture = plate.picture(1, 1, None, None, false, &mut budget).expect("picture");
+        let mut expected = vec![[0u8; 4]; 37 * 13];
+        scalar(&rgb_bytes, &mut expected);
+        assert_eq!(picture.pixels(), expected.as_flattened());
+
+        let padded_line = 37 * 3 + 5;
+        let mut padded = vec![0xaa; padded_line * 13];
+        for y in 0..13 {
+            padded[y * padded_line..y * padded_line + 37 * 3]
+                .copy_from_slice(&rgb_bytes[y * 37 * 3..(y + 1) * 37 * 3]);
+        }
+        let padded_plate = Plate { line: padded_line, bytes: Bytes::new(&padded), ..plate };
+        let padded_picture = padded_plate.picture(1, 1, None, None, false, &mut budget).expect("padded picture");
+        assert_eq!(padded_picture.pixels(), expected.as_flattened());
     }
 }
