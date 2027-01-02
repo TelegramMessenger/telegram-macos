@@ -1960,3 +1960,36 @@ test "Restarting a bot keeps the button off because a repeat would start it twic
     tap("peerHeader:action:2:menu_restrict")
     expectCall("ui.request", args: [["runAction", 2]], count: 1)
 }
+
+test "A contact More choice presses the row it showed after the card gained a row above it" {
+    set(headerPresentation: ["contactMenuOrder": ["editContact", "deleteContact"]],
+        rows: [["id": 1, "height": 84, "media": "peerinfo-row:1", "card": ["key": "c/", "width": 400, "rows": [
+            ["id": "a", "contactMode": 21, "height": 42, "name": "Edit", "index": 0],
+            ["id": "b", "contactMode": 22, "height": 42, "name": "Delete", "index": 1]
+        ]]]],
+        header: ["profile": true, "actions": ["buttons": [["action": "more", "subItems": []]]]])
+    handle("headerMore", args: [0])
+    set(rows: [["id": 1, "height": 126, "media": "peerinfo-row:1", "card": ["key": "c/", "width": 400, "rows": [
+        ["id": "s", "contactMode": 20, "height": 42, "name": "Share", "index": 0],
+        ["id": "a", "contactMode": 21, "height": 42, "name": "Edit", "index": 1],
+        ["id": "b", "contactMode": 22, "height": 42, "name": "Delete", "index": 2]
+    ]]]])
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["rowPress", 1, "row", "c/"]], count: 1)
+}
+
+test "A More choice runs the header action it showed after a button appeared before it" {
+    set(headerPresentation: ["actionLimit": 1, "actionOrder": []],
+        rows: [], header: ["profile": true, "actions": ["buttons": [
+            ["action": "leave", "label": "Leave", "animation": "menu_leave"],
+            ["action": "more", "label": "More", "subItems": []]
+        ]]])
+    handle("headerMore", args: [0])
+    set(header: ["profile": true, "actions": ["buttons": [
+        ["action": "voiceCall", "label": "Call", "animation": "menu_call"],
+        ["action": "leave", "label": "Leave", "animation": "menu_leave"],
+        ["action": "more", "label": "More", "subItems": []]
+    ]]])
+    handle("headerPick", args: [0])
+    expectCall("ui.request", args: [["headerTap", 1]], count: 1)
+}
