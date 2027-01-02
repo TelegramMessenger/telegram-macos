@@ -169,7 +169,7 @@ pub fn prepare_download_name(raw: &str, windows: bool) -> PreparedDownloadName {
     if windows {
         name = windows_component(&name).unwrap_or_else(|| "_".into());
     }
-    if ends_with_cluster(&name, b".") {
+    while ends_with_cluster(&name, b".") {
         name.pop();
     }
     if name.is_empty() {
