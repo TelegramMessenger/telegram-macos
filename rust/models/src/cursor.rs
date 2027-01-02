@@ -19,6 +19,8 @@ fn has_byte(word: u64, byte: u8) -> bool {
     pattern.wrapping_sub(0x0101_0101_0101_0101) & !pattern & 0x8080_8080_8080_8080 != 0
 }
 
+pub const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
+
 pub const fn key(word: &[u8]) -> u64 {
     if word.len() > 8 {
         return 0;

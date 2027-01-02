@@ -1244,3 +1244,15 @@ fn obj_quad_refused_when_max_triangles_is_one() {
     let quad = b"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n";
     assert_eq!(read(quad, "obj", limits, &NoResources), Err(Error::TooComplex));
 }
+
+#[test]
+fn a_byte_order_mark_does_not_hide_the_first_line() {
+    let obj = model("\u{feff}v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "obj");
+    let stl = model(
+        "\u{feff}solid one\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid one\n",
+        "stl",
+    );
+    for payload in [obj, stl] {
+        close(area(&payload.meshes[0]), 0.5, 1e-6);
+    }
+}
