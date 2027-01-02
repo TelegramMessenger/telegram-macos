@@ -250,3 +250,24 @@ test "buttons that do not fit one row take two" {
     scenario("longButtons")
     expect(element("dismiss-1").frame.y > element("approve-1").frame.y)
 }
+
+test "Find again keeps the join request search open and asks to focus it" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    expect(searching)
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching)
+    expectEvent("focusSearch", count: 1)
+}
+
+test "escape clears the join request search before it closes the page" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    handle("search", args: ["an"])
+    handle("key", args: ["escape", [], false])
+    expect(query == "")
+    expect(searching)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("ui.pass", count: 1)
+}
