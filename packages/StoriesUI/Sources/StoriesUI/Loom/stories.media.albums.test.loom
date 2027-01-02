@@ -37,6 +37,14 @@ test "the album stays the same while stories are being selected" {
     expectCall("stories.mediaReorderAlbums", args: [1, 2], count: 1)
 }
 
+test "a refused album drag goes back to the order the server has" {
+    move("chip.1", to: 2)
+    set(mutation: ["action": "reorderAlbums", "album": 1, "story": nil])
+    expect(chips()[1].id == 2)
+    set(mutation: nil)
+    expect(chips()[1].id == 1)
+}
+
 test "the album being deleted waits in its chip and blocks the album menu" {
     scenario("deleting")
     expect(chipPending(2) == true)
