@@ -250,7 +250,6 @@ loom_bridge::border! {
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_sound_check = sound_files::check;
     fill telegram_movie_add = movie::add;
-    fill telegram_movie_finish = movie::finish;
     fill telegram_qr_add = qr::add;
     fill telegram_plain_picture_header = plain_pictures::header;
     fill telegram_plain_picture_probe = plain_pictures::probe;

@@ -8,6 +8,12 @@ const PICTURE: u8 = 1;
 const KEY_PICTURE: u8 = 2;
 const SOUND: u8 = 3;
 const SOUND_END: u8 = 4;
+const MOVIE_END: u8 = 5;
+
+enum Record<'a> {
+    Item(Item<'a>),
+    End { time: i64, destination: &'a str },
+}
 
 fn numbers<'a, const COUNT: usize>(input: &mut &'a [u8]) -> Option<[i64; COUNT]> {
     let mut numbers = [0; COUNT];
@@ -18,13 +24,13 @@ fn numbers<'a, const COUNT: usize>(input: &mut &'a [u8]) -> Option<[i64; COUNT]>
     Some(numbers)
 }
 
-fn item<'a>(input: &mut &'a [u8]) -> Option<Item<'a>> {
+fn record<'a>(input: &mut &'a [u8]) -> Option<Record<'a>> {
     let (&kind, rest) = input.split_first()?;
     *input = rest;
     let [time, until, size] = numbers(input)?;
     let (data, rest) = input.split_at_checked(size.try_into().ok()?)?;
     *input = rest;
-    Some(match kind {
+    Some(Record::Item(match kind {
         CONFIGURATION => Item::Configuration(data),
         PICTURE | KEY_PICTURE => Item::Picture {
             time,
@@ -33,8 +39,12 @@ fn item<'a>(input: &mut &'a [u8]) -> Option<Item<'a>> {
         },
         SOUND => Item::Sound { time, until, data },
         SOUND_END => Item::SoundEnd { time },
+        MOVIE_END if input.is_empty() => {
+            let destination = std::str::from_utf8(data).ok()?;
+            return Some(Record::End { time, destination });
+        }
         _ => return None,
-    })
+    }))
 }
 
 fn writer(mut input: &[u8]) -> Option<MovieWriter> {
@@ -88,22 +98,17 @@ pub fn open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
 pub fn add(id: u64, mut input: &[u8], output: &mut [u8]) -> bool {
     change(id, output, |writer| {
         while !input.is_empty() {
-            if !writer.add(item(&mut input)?) {
+            let is_taken = match record(&mut input)? {
+                Record::Item(item) => writer.add(item),
+                Record::End { time, destination } => {
+                    writer.finish(time, (!destination.is_empty()).then(|| Path::new(destination)))
+                }
+            };
+            if !is_taken {
                 return Some(false);
             }
         }
         Some(true)
-    })
-}
-
-pub fn finish(id: u64, mut input: &[u8], output: &mut [u8]) -> bool {
-    change(id, output, |writer| {
-        let [end] = numbers(&mut input)?;
-        let destination = std::str::from_utf8(input).ok()?;
-        Some(writer.finish(
-            end,
-            (!destination.is_empty()).then(|| Path::new(destination)),
-        ))
     })
 }
 
@@ -172,14 +177,13 @@ mod tests {
         assert!(add(film, &part(15..20), &mut output) && path.exists());
         let [written, header] = sizes(&output);
         assert!(written == header && header > 65536);
-        let end = [
-            60000_i64.to_le_bytes().as_slice(),
-            saved.to_str().unwrap().as_bytes(),
-        ]
-        .concat();
-        assert!(finish(film, &end, &mut output) && !path.exists());
+        let end = record(MOVIE_END, 60000, 0, saved.to_str().unwrap().as_bytes());
+        for wrong in [[&end[..], &end].concat(), record(MOVIE_END, 60000, 0, &[0xff])] {
+            assert!(!add(film, &wrong, &mut output) && path.exists() && !saved.exists());
+        }
+        assert!(add(film, &end, &mut output) && !path.exists());
         assert_eq!(sizes(&output), [header + 20 * 5 + 9, header]);
-        assert!(!add(film, &part(20..21), &mut output) && !finish(film, &end, &mut output));
+        assert!(!add(film, &part(20..21), &mut output) && !add(film, &end, &mut output));
         assert!(loom_bridge_free(film));
         assert_eq!(fs::read(&saved).unwrap().len() as i64, header + 20 * 5 + 9);
         fs::remove_dir_all(folder).unwrap();
@@ -217,16 +221,11 @@ mod tests {
             size(6),
             size(i64::MAX),
             record(9, 0, 0, &[]),
+            [record(MOVIE_END, 0, 0, &[]), whole.clone()].concat(),
         ] {
             let film = id(open(0, &given)).unwrap();
             assert!(add(film, &whole, &mut [0; 16]));
             assert!(!add(film, &wrong, &mut [0; 16]));
-            assert!(!finish(film, &[0; 7], &mut [0; 16]));
-            assert!(!finish(
-                film,
-                &[&[0; 8][..], &[0xff]].concat(),
-                &mut [0; 16]
-            ));
             assert!(loom_bridge_free(film));
         }
         assert!(!path.exists());
