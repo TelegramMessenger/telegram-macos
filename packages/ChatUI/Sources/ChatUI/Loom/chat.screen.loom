@@ -1654,7 +1654,7 @@ state partBindings = [
     "keyboard": ["update": ["kb", "motion"]],
     "state": ["update": ["s"], "press": ["pressed"]],
     "news": ["update": ["s"]],
-    "selection": ["update": ["s"], "hold": ["held"], "glass": ["glass"]],
+    "selection": ["update": ["s", "raw"], "hold": ["held"]],
     "chips": ["update": ["c"]],
     "actionchips": [:],
     "staged": ["update": ["s"]],
@@ -3470,7 +3470,7 @@ component ChatInputDocumentPart(p) {
             ChatInputNewsPart(key: p.key, st: panelState(quietState(p)))
         }
         if p.kind == "selection" {
-            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": [...p.st.glass, "hidden": isQuiet(p.key)]]))
+            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": ["on": true, "tint": glass.tint, "appearance": glass.appearance, "hidden": isQuiet(p.key)]]))
         }
         if p.kind == "keyboard" {
             RoundedScroll(width: p.w, height: p.h, radius: p.cr) {

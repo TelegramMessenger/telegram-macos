@@ -1,7 +1,7 @@
 use loom_bridge::border;
 use telegram_rich_rows::{
     Alignment, Block, TableCell, column_widths, hugging_buttons, item_spacing, justified_buttons,
-    spacing,
+    media_frame, spacing,
 };
 
 border! {
@@ -201,6 +201,30 @@ fn decode_block(code: u8) -> Option<Option<Block>> {
 
 /// Operation 0 is the gap between blocks of a page, 1 between blocks inside a list item.
 pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if operation == 2 {
+        let (words, rest) = input.as_chunks::<8>();
+        let (result, tail) = output.as_chunks_mut::<8>();
+        let ([w, h, column, inset, bleed, cap, compact, radius], [x, width, height, corner]) = (words, result) else {
+            return false;
+        };
+        if !rest.is_empty() || !tail.is_empty() {
+            return false;
+        }
+        let (frame, radius) = media_frame(
+            [f64::from_le_bytes(*w), f64::from_le_bytes(*h)],
+            f64::from_le_bytes(*column),
+            f64::from_le_bytes(*inset),
+            f64::from_le_bytes(*bleed),
+            f64::from_le_bytes(*cap) != 0.0,
+            f64::from_le_bytes(*compact) != 0.0,
+            f64::from_le_bytes(*radius),
+        );
+        *x = frame.x.to_le_bytes();
+        *width = frame.width.to_le_bytes();
+        *height = frame.height.to_le_bytes();
+        *corner = radius.to_le_bytes();
+        return true;
+    }
     if input.len() != 2 || output.len() != 8 {
         return false;
     }
@@ -218,6 +242,16 @@ pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_spacing_returns_the_frame_and_corner_radius() {
+        let input = [1080.0_f64, 2400.0, 320.0, 5.0, 10.0, 1.0, 0.0, 8.0].map(f64::to_le_bytes);
+        let mut output = [[0; 8]; 4];
+        assert!(fill_spacing(2, input.as_flattened(), output.as_flattened_mut()));
+        assert_eq!(output.map(f64::from_le_bytes), [93.0, 144.0, 320.0, 8.0]);
+        assert!(!fill_spacing(2, &input.as_flattened()[1..], output.as_flattened_mut()));
+        assert!(!fill_spacing(2, input.as_flattened(), &mut output.as_flattened_mut()[1..]));
+    }
 
     #[test]
     fn rich_rows_border_computes_tables_buttons_and_spacing() {

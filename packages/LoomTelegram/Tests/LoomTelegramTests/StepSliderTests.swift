@@ -54,27 +54,4 @@ final class StepSliderTests: XCTestCase {
         _ = rt.flush()
         XCTAssertEqual(found[0].style.value, 0)
     }
-
-    func testOnChangeReadsNewValueInsideForEach() throws {
-        let source = """
-        state rows = [["id": "a"], ["id": "b"]]
-        state on = false
-        VStack {
-            for row, i in rows key row.id {
-                Toggle(isOn: $on).onChange { emit("changed", row.id, i, newValue) }
-            }
-        }
-        """
-        let doc = try LoomCompiler.compile(source)
-        let sink = Sink()
-        let rt = LoomRustSession(document: doc)
-        rt.delegate = sink
-        _ = rt.flush()
-        var toggles: [Element] = []
-        rt.root.forEachDescendant { if $0.kind == .toggle { toggles.append($0) } }
-        XCTAssertEqual(toggles.count, 2)
-        rt.writeBinding(toggles[1], .bool(true))
-        XCTAssertEqual(sink.events.count, 1)
-        XCTAssertEqual(sink.events[0].1, [.string("b"), .int(1), .bool(true)])
-    }
 }

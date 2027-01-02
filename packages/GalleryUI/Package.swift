@@ -28,7 +28,7 @@ let modelLibraries: [Target.Dependency] = ["Loom3D", "LoomApp", "LoomCore", "Loo
 let models: [Target] = [
     .target(name: "GalleryModels", dependencies: modelLibraries, exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
     .testTarget(name: "GalleryModelsTests", dependencies: [
-        "GalleryModels", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "ModelPreviewCore", package: "TelegramXPC"), .product(name: "ModelPreviewServer", package: "TelegramXPC"),
+        "GalleryModels", .product(name: "ModelPreviewCore", package: "TelegramXPC"), .product(name: "ModelPreviewServer", package: "TelegramXPC"),
         .product(name: "PlatformServices", package: "PlatformServices"),
     ] + ["Loom3D", "LoomApp", "LoomCore", "LoomGLTF", "LoomUI"].map { .product(name: $0, package: "Loom") }
         + (portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore"), .product(name: "SharedCore", package: "SharedCore"), .product(name: "TelegramTheme", package: "TelegramTheme")] : []),

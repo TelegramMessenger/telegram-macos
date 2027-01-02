@@ -1,23 +1,6 @@
 use super::*;
 use language::{input, list, record};
 use loom_compiler::language::Fields;
-use loom_runtime::{
-    environment::Environment,
-    host::PureHost,
-    session::Input,
-    values::{Result, Values},
-};
-
-struct PhoneText;
-
-impl PureHost for PhoneText {
-    fn text_size(&self, text: &str, _: f64, _: i64) -> Option<([f64; 2], i64)> {
-        Some(([8. * text.chars().count() as f64, 17.], 1))
-    }
-    fn reply(&self, _: &str, _: Values<'_>, _: &[loom_runtime::model::Value]) -> Result<Option<Input<'_>>> {
-        Ok(None)
-    }
-}
 
 fn country(id: &str) -> Value {
     let (name, code, sort, flag) = match id {
@@ -74,7 +57,7 @@ fn phone(data: Value) -> (Page, SlotId, u64) {
         &screen,
         &["auth.step", "auth.submitPhone", "ui.focus", "auth.useQr", "auth.passkey", "ui.menu", "auth.clearError", "ui.pass"],
     );
-    let mut p = Page::open(&screen.document, Trust::App, &[], &calls, Environment::default().with_pure_host(&PhoneText));
+    let mut p = Page::open(&screen.document, Trust::App, &[], &calls, Environment::default().with_pure_host(&SingleLineText));
     let (slot, generation, args) = subscription(&p, "auth.step");
     assert_eq!(args, ["phone".into()]);
     p.session.step(&[Event::Source { slot, generation, value: input(&data) }]).unwrap();

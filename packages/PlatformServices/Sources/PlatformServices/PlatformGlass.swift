@@ -16,6 +16,10 @@ public struct PlatformGlassStyle: Equatable {
     public let dark: Bool
     public let darkBorder: Bool
 
+    public var resolvedAppearance: PlatformGlassAppearance {
+        forceAppearance ?? (dark ? .forceDark : .forceLight)
+    }
+
     public init(cornerRadius: CGFloat, hasShadow: Bool, hasBorder: Bool, tintAlpha: CGFloat,
                 forceAppearance: PlatformGlassAppearance?, customTint: PlatformColor?, forceBlur: Bool,
                 background: PlatformColor, dark: Bool, darkBorder: Bool) {

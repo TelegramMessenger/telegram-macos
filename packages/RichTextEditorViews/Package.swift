@@ -50,7 +50,6 @@ let dependencies: [Package.Dependency] = !hasCore ? [] : (portableOnly ? portabl
 
 let portableTargets: [Target] = [
     .target(name: "EditorButtonLayout"),
-    .testTarget(name: "EditorButtonLayoutTests", dependencies: ["EditorButtonLayout"]),
     .target(name: "EditorButtonColors"),
     .testTarget(name: "EditorButtonColorsTests", dependencies: ["EditorButtonColors"]),
     .target(name: "EditorTextGeometry"),

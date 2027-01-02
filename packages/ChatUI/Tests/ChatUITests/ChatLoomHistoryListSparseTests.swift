@@ -21,7 +21,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
-        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), hostTextRegistry: owner.registry, startsSources: false, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([]), "audioFrame": 0, "reducedMotion": false, "now": 0], frame: NSRect(x: 0, y: 0, width: 400, height: 600), hostTextRegistry: owner.registry, startsSources: false, rendersInitially: false)
         view.structuralAnimation = 0
         view.renderMargins = (0, 0)
         let list = ChatLoomHistoryList(attaching: view, presentation: presentation, owner: owner, context: nil)

@@ -6,16 +6,18 @@ import TelegramUtils
 extension ServiceTextContext {
     func chatText(_ action: TelegramMediaActionType) -> (String, [MessageTextEntity]) {
         var text: String = ""
-        let facts: [String: Value] = ["author": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "channel": .bool(peer.isChannel), "plain": true]
+        var facts: [String: Value] = ["author": .string(authorName), "byAccount": .bool(authorId == accountPeerId), "channel": .bool(peer.isChannel), "plain": true]
         switch action {
         case .channelMigratedFromGroup, .groupMigratedToChannel:
             text = L.chat.serviceGroupMigratedToSupergroup
         case .historyScreenshot:
             text = L.chat.serviceGroupTookScreenshot(authorName)
         case let .messageAutoremoveTimeoutUpdated(seconds, autoSourcePeerId):
-            guard let authorId else { break }
-            text = autoDeleteServiceText(seconds: seconds, authorName: authorName, authoredByAccount: authorId == accountPeerId,
-                                         isGroup: peer.isGroup || peer.isSupergroup, isChannel: peer.isChannel, forAllChats: autoSourcePeerId == authorId)
+            facts["seconds"] = .int(Int(seconds))
+            facts["hasAuthor"] = .bool(authorId != nil)
+            facts["group"] = .bool(peer.isGroup || peer.isSupergroup)
+            facts["global"] = .bool(autoSourcePeerId == authorId)
+            text = ChatServicePresentation.text("timer", facts) ?? ""
         case let .photoUpdated(image: image):
             let hasVideo = image?.videoRepresentations.isEmpty == false
             text = ChatServicePresentation.text("photo", facts.merging(["hasImage": .bool(image != nil), "hasVideo": .bool(hasVideo)]) { $1 }) ?? ""
@@ -69,20 +71,4 @@ extension ServiceTextContext {
         }
         return (text, [])
     }
-}
-
-func autoDeleteServiceText(seconds: Int32, authorName: String, authoredByAccount: Bool, isGroup: Bool, isChannel: Bool, forAllChats: Bool) -> String {
-    let duration = seconds > 0 ? autoremoveLocalized(Int(seconds)) : nil
-    if authoredByAccount {
-        guard let duration else { return L.chat.serviceSecretChatDisabledTimerSelf1 }
-        return forAllChats ? L.chat.autoremoveTimerSetUserGlobalYou(duration) : L.chat.serviceSecretChatSetTimerSelf1(duration)
-    }
-    if isGroup {
-        return duration.map { L.chat.serviceGroupSetTimer($0) } ?? L.chat.serviceGroupDisabledTimer
-    }
-    if isChannel {
-        return duration.map { L.chat.serviceChannelSetTimer($0) } ?? L.chat.serviceChannelDisabledTimer
-    }
-    guard let duration else { return L.chat.serviceSecretChatDisabledTimer1(authorName) }
-    return forAllChats ? L.chat.autoremoveTimerSetUserGlobal(authorName, duration) : L.chat.serviceSecretChatSetTimer1(authorName, duration)
 }

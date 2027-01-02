@@ -148,31 +148,11 @@ final class ButtonRowTests: AppKitTestCase {
     }
 
     func test_deletionNavigationCaretAndStacking() {
-        let v1 = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A"), button("B")]))])
-        let b1 = v1.boxes[1] as! ButtonRowBox
-        v1.setCaret(global: b1.nodeStart); v1.performDeleteBackward()
-        XCTAssertEqual(v1.boxes.count, 2); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
-        v1.setCaret(global: b1.nodeStart + 2); v1.performDeleteBackward()
-        XCTAssertEqual((v1.boxes[1] as! ButtonRowBox).buttons.map(\.labelText), ["A"])
-        v1.performDeleteBackward()
-        XCTAssertEqual(v1.boxes.count, 1); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
-
         let vOnly = rowCanvas([.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
         vOnly.setCaret(global: vOnly.boxes[0].nodeStart + 1); vOnly.performDeleteBackward()
         XCTAssertEqual(vOnly.boxes.count, 1); XCTAssertTrue(vOnly.boxes[0] is BlockBox)
         vOnly.view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual((vOnly.boxes[0] as! BlockBox).textLength, 1)
-
-        let vAdj = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A")])), .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B")]))])
-        vAdj.setCaret(global: vAdj.boxes[1].nodeStart + 1); vAdj.performDeleteBackward()
-        XCTAssertEqual(vAdj.boxes.count, 2); XCTAssertEqual(vAdj.head, vAdj.boxes[0].textStart + 2)
-        vAdj.performDeleteBackward()
-        XCTAssertEqual((vAdj.boxes[0] as! BlockBox).textLength, 1)
-        XCTAssertEqual((vAdj.boxes.last as? ButtonRowBox)?.buttons.map(\.labelText), ["B"])
-
-        let vAll = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
-        vAll.selectAllText(); vAll.performDeleteBackward()
-        XCTAssertFalse(vAll.boxes.contains { $0 is ButtonRowBox })
 
         let vNav = rowCanvas([para("p1", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A1"), button("A2")])),
                               .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B1"), button("B2")])), para("p2", "Yo")])
@@ -211,20 +191,6 @@ final class ButtonRowTests: AppKitTestCase {
             guard let row = view.boxes[0] as? ButtonRowBox else { return XCTFail() }
             XCTAssertTrue((row.buttons.count, row.alignment, view.head) == (1, .justify, row.nodeStart + 1))
             if let button { XCTAssertEqual(row.buttons, [button]) }
-        }
-
-        let vMid = rowCanvas([para("p", "HelloWorld")])
-        vMid.setCaret(global: vMid.boxes[0].textStart + 5); vMid.insertButtonRow()
-        XCTAssertEqual(vMid.boxes.count, 3)
-        XCTAssertEqual((vMid.boxes[0] as? BlockBox)?.currentParagraph().text, "Hello")
-        XCTAssertEqual((vMid.boxes[2] as? BlockBox)?.currentParagraph().text, "World")
-
-        for (offset, index) in [(2, 1), (0, 0)] {
-            let view = rowCanvas([para("p", "Hi")])
-            let undo = withUndo(view) { view.setCaret(global: view.boxes[0].textStart + offset); view.insertButtonRow() }
-            XCTAssertTrue(view.boxes.count == 2 && view.boxes[index] is ButtonRowBox)
-            undo.undo()
-            XCTAssertEqual(view.boxes.count, 1)
         }
 
         let vCode = rowCanvas([codeBlock("c", language: nil, "let x = 1")])

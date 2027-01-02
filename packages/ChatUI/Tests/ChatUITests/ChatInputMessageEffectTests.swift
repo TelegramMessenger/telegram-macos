@@ -1,11 +1,6 @@
-import Foundation
 import InputDataUI
-import LoomCore
-import LoomSignalBridge
-import LoomUI
 import TelegramContext
 import TelegramCore
-import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
 @testable import ChatInputPanel
@@ -14,7 +9,9 @@ final class ChatInputMessageEffectTests: XCTestCase {
     func testVoiceOverEffectMenuBadgeFrameFlightAndRequestMatching() throws {
         UITestBootstrap.install()
         let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatCoreBundle.bundle).bundledDocument(),
-                            initialState: ["s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
+                            initialState: ["emptyStars": .null, "adStatus": .record([:]), "groupCallHalfSecond": 0, "groupCallFrame": 0,
+                                           "reducedMotion": false, "revealClock": 0, "recordingElapsed": 0,
+                                           "s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
                             frame: CGRect(x: 0, y: 0, width: 360, height: 56), trust: .app)
         let window = TestWindow.hosting(view); defer { window.close() }
         var event: [Value]?; view.onEmit = { if $0 == "effectMenu" { event = $1 } }; view.updateNow()

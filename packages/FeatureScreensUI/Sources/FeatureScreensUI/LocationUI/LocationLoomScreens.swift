@@ -38,7 +38,7 @@ final class LocationPreviewPage: LoomBoundLibrary {
                 let photo = PeerPhoto.peer(peer, peer.smallProfileImage, author.namePeerColor, peerDisplayLetters(peer), nil, nil)
                 return peerAvatarImage(account: context.account, photo: photo, displayDimensions: CGSize(width: 40, height: 40), scale: scale, font: .avatar(14)) |> map { $0.0 }
             }, changed: changed) else { return nil }
-            return LoomScreenView(map.view) { map.update($0) }
+            return LoomScreenView(map.view, changed: map.update)
         }
     }
 }

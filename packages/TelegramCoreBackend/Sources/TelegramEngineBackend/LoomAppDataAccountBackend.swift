@@ -179,7 +179,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         return (signal |> deliverOnMainQueue).start(next: emit).dispose
     }
     public func peerId(_ value: String) -> EnginePeer.Id? { LoomAppDataRecords.peerId(value) }
-    private func peerId(_ value: Value) -> EnginePeer.Id? { LoomAppDataRecords.peerId(value) }
+    private func peerId(_ value: Value) -> EnginePeer.Id? { peerId(value.text) }
     private func signal(_ requestRead: LoomReadRequest) -> AppDataSignal? {
         let read = requestRead.operation
         let accountPeerId = engine.account.peerId
@@ -235,9 +235,9 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["ready": true, "timeDifference": .double(offset), "timestamp": .int(Int(Date().timeIntervalSince1970 + offset)), "items": .list(items)], native: files)
             }
         case .receipt(let inputPeerId, let id):
-            guard let peerId = peerId((inputPeerId.map(Value.string) ?? .null)) else { return nil }
+            guard let peerId = inputPeerId.flatMap(peerId) else { return nil }
             return visible(peerId, engine.payments.requestBotPaymentReceipt(messageId: cloudMessage(peerId, id)) |> take(1) |> mapToSignal { [engine] receipt in
-                engine.data.get(EngineItem.Peer.Peer(id: receipt.botPaymentId)) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) } |> castError(RequestBotPaymentReceiptError.self)
+                engine.data.storedPeer(receipt.botPaymentId) |> map { bot in LoomAppDataUpdate(Self.receipt(receipt, bot: bot)) } |> castError(RequestBotPaymentReceiptError.self)
             } |> `catch` { _ in .single(LoomAppDataUpdate(["failed": true])) })
         case .canSend:
             return hooks.chatLocation |> mapToSignal { [data = engine.data] id, thread -> Signal<Bool, NoError> in
@@ -312,7 +312,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
         case .banned(let peer, _, let limit), .restricted(let peer, let limit):
             let query = if case let .banned(_, text, _) = requestRead.fields { text } else { "" }
-            guard let id = peerId(.string(peer)), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
+            guard let id = peerId(peer), let manager = hooks.context?.peerChannelMemberCategoriesContextsManager else { return nil }
             return visible(id, combineLatest(manager.members(id, read == .restricted ? .restricted : .banned(query), limit), hooks.visibility)
             |> map { page, visibility in LoomAppDataUpdate(records.banned(page, limit: limit, visible: visibility.isVisible)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value }))
@@ -348,14 +348,14 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .history(let inputPeerId, let inputLimit, let inputCursor):
             guard let id = peerId(inputPeerId), let limit = inputLimit else { return nil }
             let before = inputCursor.flatMap(TelegramReadMessageCursor.init).map(messageIndex)
-            guard (inputCursor.map(Value.string) ?? .null) == .null || (before?.id.peerId == id && before?.id.namespace == Namespaces.Message.Cloud) else { return nil }
+            guard inputCursor == nil || (before?.id.peerId == id && before?.id.namespace == Namespaces.Message.Cloud) else { return nil }
             return visible(id, history(id, limit: limit, before: before, records))
         case .unread(let inputPeerId): return visiblePeer(inputPeerId, unread)
         case .chats(let group, let size), .chatPage(let group, let size, _):
             guard let folder = group.flatMap(Int32.init(exactly:)), let limit = size else { return nil }
-            let cursor: Value = if case let .chatPage(_, _, token?) = requestRead.fields { .string(token) } else { .null }
-            let before = cursor.asString.flatMap { LoomChatPosition.index($0, folder: folder) }
-            guard cursor == .null || before != nil else { return nil }
+            let cursor: String? = if case let .chatPage(_, _, token) = requestRead.fields { token } else { nil }
+            let before = cursor.flatMap { LoomChatPosition.index($0, folder: folder) }
+            guard cursor == nil || before != nil else { return nil }
             return chats(folder: folder, limit: limit, before: before, paged: read == .chatPage, records)
         case .folders: return combineLatest(engine.peers.updatedChatListFilters(), hooks.visibility) |> map { filters, visibility in
                 LoomAppDataUpdate(.list(filters.compactMap { records.folder($0, isVisible: visibility.isVisible) }))
@@ -401,7 +401,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let name: String, target: EnginePeer.Id?
             switch requestRead.fields {
             case .checkUsername(let text?): (name, target) = (text, nil)
-            case .checkPublicName(let text, let peer) where !text.isEmpty: (name, target) = (text, peer.flatMap { peerId(.string($0)) })
+            case .checkPublicName(let text, let peer) where !text.isEmpty: (name, target) = (text, peer.flatMap(peerId))
             default: return .single(.emptyUpdate)
             }
             let domain: AddressNameDomain = read == .checkUsername ? .account : .peer(target ?? EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)))
@@ -732,9 +732,10 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     private func unread(_ id: EnginePeer.Id) -> AppDataSignal {
-        combineLatest(engine.data.subscribe(EngineItem.Messages.PeerReadCounters(id: id)), engine.loomReadPeerMessageCounterCounts(id)) |> map { counters, stats in
+        let unseen = engine.loomReadPeerMessageCounters(id) { (mentions: $0?.count ?? 0, reactions: $1?.count ?? 0, pollVotes: $2?.count ?? 0) }
+        return combineLatest(engine.data.subscribe(EngineItem.Messages.PeerReadCounters(id: id)), unseen) |> map { counters, stats in
             LoomAppDataUpdate(.record(["unread": .integer(counters.count), "markedUnread": .bool(counters.markedUnread), "muted": .bool(counters.isMuted),
-                "mentions": .int(Int(stats.mentions)), "reactions": .int(Int(stats.reactions)), "pollVotes": .int(Int(stats.pollVotes))]))
+                "mentions": .integer(stats.mentions), "reactions": .integer(stats.reactions), "pollVotes": .integer(stats.pollVotes)]))
         }
     }
     private func history(_ id: EnginePeer.Id, limit: Int, before: EngineMessage.Index?, _ records: LoomAppDataRecords) -> AppDataSignal {
@@ -823,7 +824,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let suggestions: [String: ServerProvidedSuggestion] = ["premiumGrace": .gracePremium, "setupBirthday": .setupBirthday, "todayBirthdays": .todayBirthdays]
             if let suggestion = suggestions[inputNotice] {
                 _ = engine.notices.dismissServerProvidedSuggestion(suggestion: suggestion.id).startStandalone()
-            } else if Value.string(inputNotice) == "systemDeprecated", let manager = hooks.accountManager {
+            } else if inputNotice == "systemDeprecated", let manager = hooks.accountManager {
                 let until = Int32(clamping: Int(Date().timeIntervalSince1970) + 31 * 86400)
                 _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.with(\.deprecatedNotice, until) }.startStandalone()
             }
@@ -946,7 +947,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
             complete(call, request, value: Value.bool)
         case .setBanned(let key, let user, _), .addMember(let key, let user):
-            guard let id = peerId(.string(key)), let member = peerId(.string(user)) else { return call.fail("failed") }
+            guard let id = peerId(key), let member = peerId(user) else { return call.fail("failed") }
             let banned = if case .setBanned(_, _, true) = requestWrite.fields { true } else { false }
             let rights = banned ? TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max) : nil
             let manager = hooks.context?.peerChannelMemberCategoriesContextsManager
@@ -1312,7 +1313,7 @@ public extension TelegramEngine {
     }
 
     fileprivate func refreshedChannel(_ id: EnginePeer.Id) -> Signal<EnginePeer?, NoError> {
-        data.get(EngineItem.Peer.Peer(id: id)) |> mapToSignal { [peers] chat -> Signal<EnginePeer?, NoError> in
+        data.storedPeer(id) |> mapToSignal { [peers] chat -> Signal<EnginePeer?, NoError> in
             let reference = chat.flatMap { PeerReference($0._asPeer()) } ?? .channel(id: id.id._internalGetInt64Value(), accessHash: 0)
             return peers.updatedRemotePeer(peer: reference) |> map(Optional.some) |> `catch` { _ in .single(nil) }
         } |> then(.single(nil)) |> take(1)

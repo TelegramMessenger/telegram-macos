@@ -135,11 +135,16 @@ public extension PlatformImage {
         })
     }
 
-    var png: Data? {
+    var png: Data? { cgImage?.encodedData(typeIdentifier: "public.png") }
+}
+
+public extension CGImage {
+    func encodedData(typeIdentifier: String, options: CFDictionary? = nil) -> Data? {
         let data = NSMutableData()
-        guard let image = cgImage, let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, typeIdentifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, self, options)
+        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
+        return data as Data
     }
 }
 

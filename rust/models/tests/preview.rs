@@ -31,6 +31,7 @@ fn a_request_names_a_known_trust_a_format_of_that_trust_and_a_size_within_it() {
     }
     for (trust, format) in [
         (0, "obj"),
+        (0, "gltf"),
         (3, "obj"),
         (2, "stl"),
         (2, "ply"),
@@ -134,25 +135,29 @@ fn threads_never_pass_the_limits() {
 
 #[test]
 fn eight_failures_within_a_minute_stop_connections() {
-    let mut failures = Vec::new();
+    let mut client = Admission::new(8, 256 << 20);
     for at in 0..8 {
-        assert!(allows_connection(&failures, f64::from(at)));
-        failures = record_failure(&failures, f64::from(at));
+        assert!(client.allows_connection(f64::from(at)));
+        let failures = client.record_failure(f64::from(at));
+        assert_eq!(failures[at as usize].to_le_bytes(), f64::from(at).to_le_bytes());
     }
-    assert!(!allows_connection(&failures, 59.99));
-    assert!(allows_connection(&failures, 60.0));
-    failures = record_failure(&failures, 60.0);
-    assert_eq!(failures.len(), 8);
-    assert!(!allows_connection(&failures, 60.0));
-    assert!(allows_connection(&failures, 61.0));
-    failures = record_failure(&failures, 60.5);
+    assert!(!client.allows_connection(59.99));
+    assert!(client.allows_connection(60.0));
+    assert_eq!(client.record_failure(60.0).len(), 8);
+    assert!(!client.allows_connection(60.0));
+    assert!(client.allows_connection(61.0));
+    let failures = client.record_failure(60.5);
     assert_eq!(failures.len(), 8);
     assert_eq!(failures[7], 60.5);
-    assert_eq!(record_failure(&failures, 500.0), vec![500.0]);
-    assert!(!allows_connection(&failures, -100.0), "time going backwards keeps every failure");
-    let together = (0..8).fold(Vec::new(), |failures, _| record_failure(&failures, 100.0));
-    assert!(!allows_connection(&together, 100.0));
-    assert!(allows_connection(&together, 161.0));
+    assert!(!client.allows_connection(-100.0), "time going backwards keeps every failure");
+    assert_eq!(client.record_failure(500.0), [500.0]);
+    let mut together = Admission::new(8, 256 << 20);
+    for _ in 0..8 {
+        together.record_failure(100.0);
+    }
+    assert!(!together.allows_connection(100.0));
+    assert!(together.allows_connection(161.0));
+    assert!(client.allows_connection(100.0));
 }
 
 #[test]

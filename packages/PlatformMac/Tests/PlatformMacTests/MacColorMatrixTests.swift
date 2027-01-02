@@ -60,7 +60,7 @@ final class MacColorMatrixTests: XCTestCase {
     private let bgra = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     private let rgba = CGImageAlphaInfo.premultipliedLast.rawValue
 
-    private func context(width: Int, height: Int, info: UInt32, space: CFString = CGColorSpace.sRGB) -> CGContext {
+    static func pattern(width: Int, height: Int, info: UInt32, space: CFString = CGColorSpace.sRGB) -> CGContext {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: space)!, bitmapInfo: info)!
         for index in 0 ..< width * height {
             let x = index % width, y = index / width
@@ -86,7 +86,7 @@ final class MacColorMatrixTests: XCTestCase {
     func testContextsMatchTheFixedPointMatrixInBothChannelOrders() {
         for matrix in [monochrome, sepia] {
             for (info, channels) in [(bgra, [2, 1, 0]), (rgba, [0, 1, 2])] {
-                let context = context(width: 37, height: 23, info: info), source = bytes(context)
+                let context = Self.pattern(width: 37, height: 23, info: info), source = bytes(context)
                 XCTAssertTrue(MacPlatform().multiplyColors(of: context, by: matrix))
                 XCTAssertEqual(bytes(context), expected(source, context, matrix.coefficients(channels: channels)))
             }
@@ -94,7 +94,7 @@ final class MacColorMatrixTests: XCTestCase {
     }
 
     func testContextsKeepTheirColorSpace() {
-        let context = context(width: 3, height: 2, info: bgra, space: CGColorSpace.displayP3)
+        let context = Self.pattern(width: 3, height: 2, info: bgra, space: CGColorSpace.displayP3)
         XCTAssertTrue(MacPlatform().multiplyColors(of: context, by: monochrome))
         XCTAssertEqual(context.makeImage()?.colorSpace?.name, CGColorSpace.displayP3)
     }

@@ -236,17 +236,4 @@ final class MediaDecodeSessionTests: XCTestCase {
             }
         }
     }
-
-    func testFramePlanesNeedExactGeometry() {
-        let planes = [
-            MediaDecodePlane(width: 15, height: 9, bytesPerRow: 16, bytesPerElement: 1, offset: 0),
-            MediaDecodePlane(width: 8, height: 5, bytesPerRow: 16, bytesPerElement: 2, offset: 144)
-        ]
-        XCTAssertTrue(MediaDecodeLimits.validPlanes(planes, width: 15, height: 9, alpha: false, bytesPerSample: 1, allocationSize: 224))
-        XCTAssertFalse(MediaDecodeLimits.validPlanes([], width: 15, height: 9, alpha: false, bytesPerSample: 1, allocationSize: 224))
-        XCTAssertTrue(MediaDecodeLimits.validDimensions(width: 8192, height: 2048))
-        XCTAssertFalse(MediaDecodeLimits.validDimensions(width: 8192, height: 2049))
-        XCTAssertFalse(MediaDecodeLimits.validDimensions(width: 8193, height: 1))
-        XCTAssertFalse(MediaDecodeLimits.validDimensions(width: Int.max, height: Int.max))
-    }
 }

@@ -1902,70 +1902,32 @@ private func appendCaptionAndCreditV2(
     }
 }
 
-func instantPageV2FittedMediaSize(_ naturalSize: CGSize, availableWidth: CGFloat, maxHeight: CGFloat? = nil) -> CGSize {
-    guard naturalSize.width > 0.0, naturalSize.height > 0.0 else {
-        return CGSize(width: availableWidth, height: naturalSize.height)
-    }
-    let widthScale = availableWidth / naturalSize.width
-    let heightScale = maxHeight.map { $0 / naturalSize.height } ?? 1.0
-    let scale = min(1.0, widthScale, heightScale)
-    return CGSize(width: floor(naturalSize.width * scale), height: floor(naturalSize.height * scale))
-}
-
-func instantPageV2MediaOriginX(
-    horizontalInset: CGFloat,
-    availableWidth: CGFloat,
-    mediaWidth: CGFloat,
-    bleedAmount: CGFloat,
-    shrinkToContent: Bool
-) -> CGFloat {
-    if shrinkToContent && bleedAmount <= 0.0 {
-        return horizontalInset
-    }
-    return horizontalInset - bleedAmount + floor((availableWidth - mediaWidth) / 2.0)
-}
-
 private func layoutTypedMediaWithCaptionV2(
     produceItem: (CGRect, CGFloat) -> InstantPageV2LaidOutItem,
     naturalSize: CGSize,
-    caption: InstantPageCaption,
+    caption: InstantPageCaption?,
     isCover: Bool,
     cornerRadius: CGFloat,
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     bleed: Bool = false,
     capHeight: Bool = false,
+    alignToInset: Bool = false,
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    let columnWidth = boundingWidth - horizontalInset * 2.0
-    var bleedAmount = bleed ? context.mediaBleed : 0.0
-    var availableWidth = columnWidth + bleedAmount * 2.0
-    var scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth)
-    if bleedAmount > 0.0, scaledSize.width < availableWidth - 0.5 {
-        bleedAmount = 0.0
-        availableWidth = columnWidth
-        scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth)
-    }
-
-    if capHeight, scaledSize.height > min(1000.0, availableWidth) {
-        bleedAmount = 0.0
-        availableWidth = columnWidth
-        scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth, maxHeight: min(1000.0, availableWidth))
-    }
-
-    let shouldCompactChatMedia = context.fitToWidth && context.unsupportedStyle != nil
-    let mediaX = instantPageV2MediaOriginX(
-        horizontalInset: horizontalInset,
-        availableWidth: availableWidth,
-        mediaWidth: scaledSize.width,
-        bleedAmount: bleedAmount,
-        shrinkToContent: shouldCompactChatMedia
+    let compact = alignToInset || (context.fitToWidth && context.unsupportedStyle != nil)
+    var input = (
+        Double(naturalSize.width), Double(naturalSize.height),
+        Double(boundingWidth - horizontalInset * 2), Double(horizontalInset),
+        Double(bleed ? context.mediaBleed : 0), capHeight ? 1.0 : 0.0,
+        compact ? 1.0 : 0.0, Double(cornerRadius)
     )
-    let mediaFrame = CGRect(x: mediaX, y: 0.0, width: scaledSize.width, height: scaledSize.height)
-    let effectiveCorner: CGFloat = bleedAmount > 0 ? 0.0 : cornerRadius
-    var result: [InstantPageV2LaidOutItem] = [produceItem(mediaFrame, effectiveCorner)]
-
-    appendCaptionAndCreditV2(caption, to: &result, offset: scaledSize.height,
+    var media = (x: 0.0, width: 0.0, height: 0.0, radius: 0.0)
+    guard telegram_rich_rows_spacing(2, &input, 8 * MemoryLayout<Double>.stride,
+                                     &media, 4 * MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else { return [] }
+    let frame = CGRect(x: media.x, y: 0, width: media.width, height: media.height)
+    var result = [produceItem(frame, CGFloat(media.radius))]
+    appendCaptionAndCreditV2(caption, to: &result, offset: CGFloat(media.height),
                              boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context, isCover: isCover)
     return result
 }
@@ -1981,15 +1943,12 @@ private func layoutMediaPlaceholderV2(
     if context.unsupportedStyle != nil {
         return layoutUnsupportedV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
     }
-    let availableWidth = boundingWidth - horizontalInset * 2.0
-    let scaledSize = instantPageV2FittedMediaSize(CGSize(width: boundingWidth, height: height), availableWidth: availableWidth)
-
-    let placeholderFrame = CGRect(x: horizontalInset, y: 0.0,
-                                  width: scaledSize.width, height: scaledSize.height)
-    var items: [InstantPageV2LaidOutItem] = [.mediaPlaceholder(.init(frame: placeholderFrame, cornerRadius: radius))]
-    appendCaptionAndCreditV2(caption, to: &items, offset: scaledSize.height,
-                             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
-    return items
+    return layoutTypedMediaWithCaptionV2(
+        produceItem: { .mediaPlaceholder(.init(frame: $0, cornerRadius: $1)) },
+        naturalSize: CGSize(width: boundingWidth, height: height), caption: caption, isCover: false,
+        cornerRadius: radius, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+        alignToInset: true, context: &context
+    )
 }
 
 private struct VisualMediaBlock {

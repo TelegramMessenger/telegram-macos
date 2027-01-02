@@ -876,7 +876,7 @@ public final class ImageDecodeClient {
               options.backgroundRGBA == nil || options.backgroundRGBA!.count == 4,
               options.foregroundRGBA == nil || options.foregroundRGBA!.count == 4 else { return nil }
         if options.format.pluginImageType != nil {
-            guard options.format.permitsPluginImageData(data), options.hasValidPluginImage(hasProfile: options.displayColorSpace != nil) else { return nil }
+            guard options.format.permitsPluginImageData(data), options.accepts(hasProfile: options.displayColorSpace != nil, pluginOnly: true) else { return nil }
         }
         return options.inputBytes(sourceBytes: data.count)
     }

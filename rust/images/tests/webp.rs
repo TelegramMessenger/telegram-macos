@@ -72,6 +72,13 @@ fn gif_versions_and_webp_frame_limits() {
     assert_eq!(webp.frame_durations, [0.04, 0.001, 1.0]);
     assert!(webp.is_animated);
     assert_eq!(webp.largest_frame_bytes, 16);
+    assert_eq!(webp.animation_overhead(), Some(64 * 32 * 20));
+    let overhead = |times: &[u16]| FileHeader::parse(&film(times)).unwrap().animation_overhead();
+    assert_eq!(overhead(&[500; 600]), Some(40960));
+    assert_eq!(overhead(&[40; 601]), None);
+    assert_eq!(overhead(&[501; 600]), None);
+    assert_eq!(overhead(&[60000, 60000, 60000, 60000, 59950, 10]), None);
+    assert_eq!(overhead(&[60000, 60000, 60000, 60000, 59950, 11]), Some(40960));
     assert_eq!(FileHeader::parse(&film(&[40; 4096])).unwrap().frame_durations.len(), 4096);
     assert!(FileHeader::parse(&film(&[40; 4097])).is_none());
 }
@@ -119,4 +126,41 @@ fn webp_picture_must_fit_canvas_and_chunk() {
     ] {
         assert!(FileHeader::parse(&file(&bad)).is_none(), "{bad:?}");
     }
+}
+
+#[test]
+fn truncated_exif_after_padded_canvas_is_refused() {
+    for extra in 0..=2 {
+        let mut canvas = vec![8, 0, 0, 0, 63, 0, 0, 31, 0, 0];
+        canvas.resize(10 + extra, 0);
+        let mut body = b"WEBP".to_vec();
+        body.extend(chunk(b"VP8X", &canvas));
+        body.extend(chunk(b"ALPH", &[9]));
+        body.extend(chunk(b"EXIF", b"II"));
+        let mut file = chunk(b"RIFF", &body);
+        assert!(FileHeader::parse(&file).is_some());
+        file.pop();
+        assert_eq!(FileHeader::parse(&file), None);
+    }
+}
+
+#[test]
+fn animation_reservation_keeps_opening_and_conversion_separate() {
+    use telegram_images::picture_header::retained_animation_bytes;
+    let gif = FileHeader::parse(b"GIF89a\x04\x00\x04\x00").unwrap();
+    let opening = gif.animation_overhead().unwrap();
+    assert_eq!(opening, (32 << 20) + 64);
+    let retained = 65536 + 2000 + 16 * 8 + (32 << 20);
+    let required = 1000 + 65536 + 2000 + opening + retained + 16 * 12;
+    let gif_bytes = |limit| retained_animation_bytes(4, 4, 700, false, 1000, opening, limit, 0);
+    assert_eq!(gif_bytes(required), Some(retained));
+    assert_eq!(gif_bytes(required - 1), None);
+    let webp = |count, limit, side| retained_animation_bytes(1024, 1024, count, true, 1000, 20 << 20, limit, side);
+    let retained = 65536 + 2000 + (16 << 20) + (256 << 20);
+    assert_eq!(webp(64, 512 << 20, 0), Some(retained));
+    assert_eq!(webp(65, 512 << 20, 0), None);
+    let convert = |side| retained_animation_bytes(1024, 1024, 2, true, 1000, 0, 45 << 20, side);
+    assert!(convert(128).is_some());
+    assert!(convert(1024).is_none());
+    assert_eq!(retained_animation_bytes(1, 1, 1, false, i64::MAX, 0, i64::MAX, 0), None);
 }

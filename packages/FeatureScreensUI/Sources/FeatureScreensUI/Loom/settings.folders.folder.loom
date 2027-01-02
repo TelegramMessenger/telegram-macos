@@ -12,7 +12,7 @@ meta analytics = "settings.folders.folder"
 meta ready = "data"
 
 import "./feature.shared.loom"
-import actions from "./sidebar.folder.actions.loom"
+import "./sidebar.folder.actions.loom"
 import ui
 import scroll
 import folderEditor
@@ -384,8 +384,9 @@ component FolderAnimationToggle() {
 }
 
 component FolderIconButton(size) {
-    IconButtonFrame(image: data.icon) {
-        Picture(name: data.icon).frame(width: 24, height: 24).contentMode("fill")
+    let image = settingsIcon(data)
+    IconButtonFrame(image: image) {
+        Picture(name: image).frame(width: 24, height: 24).contentMode("fill")
     }.spacing(0).justify(.center).frame(width: size, height: size).pressOpacity(1)
         .onTap { folderEditor.pickIcon("folderIcon") }
         .accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
@@ -425,7 +426,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
     }
 }
 
-func previewRuns() = actions.titleRuns(data.title, data.titleEntities, nameAnimation)
+func previewRuns() = titleRuns(data.title, data.titleEntities, nameAnimation)
 func folderColor() = data.color == nil || count(data.colors) == 0 ? nil : data.colors[abs(data.color) % count(data.colors)]
 
 SettingsPage(ready: data.ready, sections: [

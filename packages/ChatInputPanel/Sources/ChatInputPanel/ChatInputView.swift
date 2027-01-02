@@ -55,6 +55,7 @@ public final class ChatInputView {
         didSet {
             if oldValue !== chatInteraction {
                 presentationDisposable.set(nil)
+                updateSelection(size: bounds.size)
                 updateMessageEffect(nil, animated: false)
             }
         }
@@ -109,7 +110,7 @@ public final class ChatInputView {
 
     public let document: ChatInputDocumentHost
     private let stateProvider: ChatInputStateProvider
-    private var selectionProvider: ChatInputSelectionProvider?
+    private var selectionPart: ChatInputPartScreen?
     public weak var dictationEnhance: ChatDictationEnhanceLoom?
 
     private var pasteCoordinator: ChatDocumentPasteCoordinator?
@@ -492,7 +493,7 @@ public final class ChatInputView {
         recordingPanel?.chatTheme = theme
         container.rootGlass.update(chatTheme: theme)
         stateProvider.chatTheme = theme
-        selectionProvider?.chatTheme = theme
+        updateSelection(size: bounds.size)
         accessory.publish()
         container.actions.refresh()
         sendButton.updateVoiceIcon(animated: false)
@@ -583,6 +584,10 @@ public final class ChatInputView {
         updateAttachments(value, animated)
 
         if plan["refreshAdditions"] == .bool(true) { updateAdditions(value, animated) }
+        if selectionPart != nil, value.selectionState?.selectedIds.count != oldValue.selectionState?.selectedIds.count
+            || value.canInvokeBasicActions != oldValue.canInvokeBasicActions || value.selectionPeerKind != oldValue.selectionPeerKind {
+            updateSelection(size: bounds.size)
+        }
         if plan["refreshState"] == .bool(true) { needUpdateChatState(with: value.state, animated) }
 
         if plan["refreshKeyboard"] == .bool(true) {
@@ -802,7 +807,7 @@ public final class ChatInputView {
 
     private var morphPanel: Value {
         if let panel = recordingPanel { return ["role": "recording", "key": .string(panel.screen.key)] }
-        if let screen = selectionProvider?.screen { return ["role": "selection", "key": .string(screen.key), "st": screen.value] }
+        if let screen = selectionPart { return ["role": "selection", "key": .string(screen.key), "st": screen.value] }
         guard stateProvider.content != nil, let screen = stateProvider.panel else { return .null }
         return ["role": "state", "key": .string(screen.key), "st": screen.value]
     }
@@ -888,14 +893,18 @@ public final class ChatInputView {
         }
 
         if plan["selection"] == .bool(true) {
-            if selectionProvider == nil, let provider = ChatInputSelectionProvider(chatInteraction: chatInteraction, theme: currentChatTheme ?? theme) {
-                selectionProvider = provider
-                provider.updateLayout(size: bounds.size)
-                provider.attach(to: document, animated: animated)
+            if selectionPart == nil {
+                let part = ChatInputPartScreen(kind: "selection", state: ["held": false], images: nil)
+                selectionPart = part
+                part.onEvent = { [weak self] name, args in
+                    if name == "partTap", let id = args.last { self?.selectionTap(id) }
+                }
+                updateSelection(size: bounds.size)
+                part.attach(to: document, role: "selection", animated: animated)
             }
-        } else if let provider = selectionProvider {
-            selectionProvider = nil
-            provider.detach(animated: animated)
+        } else {
+            selectionPart?.detach(fade: animated ? 0.2 : 0)
+            selectionPart = nil
         }
 
         stateProvider.update(plan["panel"] == .bool(true) ? state : nil, animated: animated)
@@ -994,12 +1003,54 @@ public final class ChatInputView {
         }
     }
 
+    private func updateSelection(size: NSSize, motion: Value = .null) {
+        guard let part = selectionPart, size.width > 0, size.height > 0 else { return }
+        let state = chatInteraction.presentation
+        guard let selection = state.selectionState else { return }
+        let raw: Value = [
+            "count": .int(selection.selectedIds.count),
+            "canDelete": .bool(state.canInvokeBasicActions.delete),
+            "canForward": .bool(state.canInvokeBasicActions.forward),
+            "peerKind": .string(state.selectionPeerKind)
+        ]
+        let delete = themeImage(.iconMessageActionPanelDelete).size
+        let forward = themeImage(.iconMessageActionPanelForward).size
+        let plan = ChatInputRootPlanner.shared.resolve("selectionLayout", [
+            raw, loomD(size.width), loomD(size.height), .double(12),
+            [loomD(delete.width), loomD(delete.height)], [loomD(forward.width), loomD(forward.height)],
+            motion
+        ], document: document, theme: document.view.theme, cache: false)
+        if let panel = plan["panel"] {
+            inCATransaction(animated: motion != .null) { part.handle("update", [panel, raw]) }
+        }
+    }
+
+    private func selectionTap(_ id: Value) {
+        guard let part = selectionPart, let raw = part.value(of: "raw") else { return }
+        let action = ChatInputRootPlanner.shared.resolve("selectionTap", [
+            id, raw, .bool(chatInteraction.presentation.canInvokeBasicActions.forward)
+        ], document: document, cache: false)
+        switch action["kind"]?.asString {
+        case "delete":
+            chatInteraction.deleteSelectedMessages(morphRegion: { [weak part] in
+                guard let region = part?.elementRegion("delete", skipHidden: true) else { return nil }
+                return ModalMorphRegion(view: region.view, rect: region.rect, onHold: { [weak part] held in
+                    inCATransaction { part?.handle("hold", [.bool(held)]) }
+                })
+            })
+        case "forward": chatInteraction.forwardSelectedMessages()
+        case "cancel": chatInteraction.update { $0.withoutSelectionState() }
+        case "restriction": if let text = action["text"]?.asString { chatInteraction.showRestrictionToast(text) }
+        default: break
+        }
+    }
+
     private func applyLayout(size: NSSize, motion: Value) {
         if let keyboard = replyMarkupLoom, keyboard.isAttached {
             keyboard.resizeKeyboard(width: replyMarkupWidth(for: size.width), motion: motion)
         }
         stateProvider.updateLayout(size: size)
-        selectionProvider?.updateLayout(size: size, motion: motion)
+        updateSelection(size: size, motion: motion)
         container.setSize(size)
         container.bottomHeight = bottomHeight
         container.updateLayout(motion: motion)

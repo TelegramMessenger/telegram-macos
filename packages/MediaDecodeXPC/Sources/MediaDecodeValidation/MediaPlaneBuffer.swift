@@ -24,13 +24,13 @@ public final class MediaPlaneBuffer {
     public var lease: AnyObject?
 
     public static func byteCount(_ format: Format, width: Int, height: Int) -> Int {
-        guard format != .bgra else { return width * height * 4 }
-        let luma = width * height, row = (width + 1) / 2 * 2, chroma = row * ((height + 1) / 2)
-        return luma + chroma + (format == .videoRangeAlpha ? luma : 0)
+        var input = SIMD4<Int64>(Int64(format.rawValue), Int64(width), Int64(height), 0)
+        var bytes: Int64 = 0
+        return telegram_media_valid_planes(0, &input, 24, &bytes, 8) == TELEGRAM_RUST_DONE ? Int(bytes) : -1
     }
 
     public init?(format: Format, width: Int, height: Int, bytes: [UInt8]) {
-        guard MediaDecodeLimits.validDimensions(width: width, height: height), bytes.count == Self.byteCount(format, width: width, height: height) else { return nil }
+        guard bytes.count == Self.byteCount(format, width: width, height: height) else { return nil }
         (self.format, self.width, self.height, self.bytes) = (format, width, height, bytes)
     }
 

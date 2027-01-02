@@ -7,11 +7,13 @@ public extension PlatformColor {
 }
 
 public extension PlatformAppearance {
-    var nsAppearance: NSAppearance {
-        guard self == .dark else { return NSAppearance(named: .aqua)! }
-        if #available(macOS 10.14, *) { return NSAppearance(named: .darkAqua)! }
-        return NSAppearance(named: .vibrantDark)!
+    internal var appearanceName: NSAppearance.Name {
+        guard self == .dark else { return .aqua }
+        if #available(macOS 10.14, *) { return .darkAqua }
+        return .vibrantDark
     }
+
+    var nsAppearance: NSAppearance { NSAppearance(named: appearanceName)! }
 }
 
 extension PlatformSystemColor {

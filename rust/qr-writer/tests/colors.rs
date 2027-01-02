@@ -72,3 +72,29 @@ fn unusual_colors_and_sides() {
     assert_eq!(swatch(&[[f64::NAN; 3]; 9], 4).unwrap()[20..24], [0, 0, 0, 255]);
     assert_eq!(swatch(&[[-1., 0.5, 2.]; 9], 4).unwrap()[20..24], [0, 127, 255, 255]);
 }
+
+#[test]
+fn studio_blend_keeps_both_rgb_endpoints() {
+    let first = [0x96, 0x62, 0xd4];
+    let last = [0x1e, 0x7e, 0x66];
+    let rgb = |color: [u8; 3]| color.map(|c| f64::from(c) / 255.);
+    for (fraction, expected) in [(0., first), (1., last)] {
+        let mixed = blend(rgb(first), rgb(last), fraction);
+        assert_eq!(mixed.map(|c| (c * 255.).round() as u8), expected);
+    }
+}
+
+#[test]
+fn studio_swatch_has_clear_corners_and_the_middle_palette_color() {
+    let palette = Palette::backdrop(0x363738, 0x0e0f0f, 0x6c6868, 0x8c8f91);
+    let side = 33;
+    let pixels = swatch(&palette.colors, side).unwrap();
+    assert_eq!(pixels.len(), side * side * 4);
+    assert_eq!(pixels[3], 0);
+    assert_eq!(pixels[pixels.len() - 1], 0);
+    let center = ((side / 2) * side + side / 2) * 4;
+    assert_eq!(pixels[center + 3], 255);
+    for (channel, expected) in palette.colors[4].iter().enumerate() {
+        assert!((f64::from(pixels[center + channel]) / 255. - expected).abs() <= 0.02);
+    }
+}

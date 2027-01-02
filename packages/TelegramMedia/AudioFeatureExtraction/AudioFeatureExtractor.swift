@@ -13,20 +13,13 @@ public struct AudioFeatureFrame: Equatable {
 }
 
 public final class AudioFeatureExtractor {
-    public static let frameLength = 2048
     public static let hop = 512
 
-    public let sampleRate: Double
-    public var framesPerSecond: Double { sampleRate / Double(Self.hop) }
     private let handle: UInt64
-
-    public var bufferedSampleCount: Int { Int(status().0) }
-    public var nextSampleTime: Double { status().1 }
 
     public init?(sampleRate: Double) {
         var rate = sampleRate
         guard let handle = telegram_music_features_open(0, &rate, 8).object else { return nil }
-        self.sampleRate = sampleRate
         self.handle = handle
     }
 
@@ -55,13 +48,6 @@ public final class AudioFeatureExtractor {
         let raw = Array(samples)
         guard !raw.isEmpty else { return [] }
         return Self.decodeFrames(telegram_music_features_append_f32(handle, raw, raw.count * 4).bytes)
-    }
-
-    private func status() -> (Double, Double) {
-        var empty: UInt8 = 0
-        var out = [Double](repeating: 0, count: 2)
-        guard telegram_music_features_status(handle, &empty, 0, &out, 16) == TELEGRAM_RUST_DONE else { return (0, 0) }
-        return (out[0], out[1])
     }
 
     private static func decodeFrames(_ raw: [UInt8]?) -> [AudioFeatureFrame] {

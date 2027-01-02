@@ -5,6 +5,11 @@ fn units(text: &str) -> i64 {
 }
 
 #[test]
+fn a_heart_suit_without_entities_becomes_a_red_heart() {
+    assert_eq!(fix_undefined_emoji("\u{2665}", &mut []), "\u{2764}\u{fe0f}");
+}
+
+#[test]
 fn a_heart_inside_a_longer_emoji_is_replaced_once() {
     for (text, wanted) in [
         ("❤\u{200D}🔥", "❤\u{FE0F}\u{200D}🔥"),

@@ -3,9 +3,9 @@ import ImageDecodeCore
 import ImageDecodeValidation
 import LoomMediaNative
 import PlatformServices
+import TelegramRust
 
 final class AnimatedPicture: ImageDecodeSessionSource {
-    private static let maximumKeptFrames = 600, maximumKeptBytes = 256 * 1024 * 1024, maximumGIFFrameBytes = 32 * 1024 * 1024, maximumSeconds = 300.0
     let lock = NSLock()
     var retention: [ImageDecodeServiceAdmission.Ticket] = []
     private(set) var durations: [Double]
@@ -13,8 +13,8 @@ final class AnimatedPicture: ImageDecodeSessionSource {
     private var media: UInt64 = 0
     var opening: ImageDecodeWorkingSet?
 
-    init?(_ data: Data) throws {
-        guard let header = ImageDecodeFileHeader(data), header.isAnimated, ImageDecodeLimits.validOutput(width: header.width, height: header.height) else { return nil }
+    init?(_ data: Data, header parsed: ImageDecodeFileHeader? = nil) throws {
+        guard let header = parsed ?? ImageDecodeFileHeader(data), header.isAnimated, header.animationOverhead >= 0, ImageDecodeLimits.validOutput(width: header.width, height: header.height) else { return nil }
         self.header = header
         durations = header.frameDurations
         guard header.kind == .gif else {
@@ -22,7 +22,7 @@ final class AnimatedPicture: ImageDecodeSessionSource {
             return
         }
         let opening = ImageDecodeWorkingSet()
-        try opening.reserve(openingBytes(data.count))
+        try opening.reserve(data.count * 2 + header.animationOverhead)
         self.opening = opening
         let count = open([UInt8](data))
         guard ImageDecodeLimits.validFrameCount(count) else { return nil }
@@ -38,28 +38,27 @@ final class AnimatedPicture: ImageDecodeSessionSource {
     var drawingBytes: Int { pixelCount * 12 }
 
     func neededBytes(inputBytes: Int, probeOnly: Bool) -> Int {
-        (media == 0 ? openingBytes(inputBytes) : 0) + (probeOnly && !isNew ? 0 : drawingBytes)
+        (media == 0 ? inputBytes * 2 + header.animationOverhead : 0) + (probeOnly && !isNew ? 0 : drawingBytes)
     }
 
-    private func openingBytes(_ inputBytes: Int) -> Int {
-        inputBytes * 2 + (header.kind == .gif ? pixelCount * 4 + Self.maximumGIFFrameBytes : max(pixelCount * 20, min(header.largestFrameBytes * 200, PictureDecoder.maximumPixels * 20)))
+    private func retainedBytes(_ input: Int, maximumSide: Int = 0) -> Int? {
+        var fields = SIMD8<Int64>(
+            Int64(header.width), Int64(header.height), Int64(durations.count), header.kind == .webP ? 1 : 0,
+            Int64(input), Int64(header.animationOverhead), Int64(ImageDecodeWorkingSet.maximumBytes), Int64(maximumSide)
+        )
+        var bytes: Int64 = 0
+        guard telegram_image_wire_decode_reply(4, &fields, 64, &bytes, 8) == TELEGRAM_RUST_DONE else { return nil }
+        return Int(bytes)
     }
 
     func shape(isWebP: Bool, inputBytes: Int) -> ImageDecodeSessionShape? {
-        let frameBytes = pixelCount * 4 * durations.count, isKept = durations.count <= Self.maximumKeptFrames && frameBytes <= Self.maximumKeptBytes
-        guard isWebP == (header.kind == .webP), !isWebP || (isKept && !durations.isEmpty && playingTime <= Self.maximumSeconds) else { return nil }
-        let bytes = 65536 + inputBytes * 2 + pixelCount * 8 + (isWebP ? 0 : Self.maximumGIFFrameBytes) + (isKept ? pixelCount * 8 + frameBytes : 0)
-        guard inputBytes + 65536 + openingBytes(inputBytes) + bytes + drawingBytes <= ImageDecodeWorkingSet.maximumBytes else { return nil }
+        guard isWebP == (header.kind == .webP), let bytes = retainedBytes(inputBytes) else { return nil }
         return ImageDecodeSessionShape(width: header.width, height: header.height, retainedBytes: bytes)
     }
 
     func canConvert(inputBytes: Int, maximumSide: Int) -> Bool {
-        guard let shape = shape(isWebP: header.kind == .webP, inputBytes: inputBytes) else { return false }
-        let ratio = min(1, Double(maximumSide) / Double(max(header.width, header.height)))
-        return inputBytes + 65536 + shape.retainedBytes + drawingBytes + Int(Double(pixelCount) * ratio * ratio) * 16 <= ImageDecodeWorkingSet.maximumBytes
+        retainedBytes(inputBytes, maximumSide: maximumSide) != nil
     }
-
-    private var playingTime: Double { durations.reduce(0) { $0 + ($1 < 0.011 ? 0.1 : $1) } }
 
     func frame(_ index: Int, of data: Data, maximumSide: Int) -> PlatformImage? {
         if media == 0 {

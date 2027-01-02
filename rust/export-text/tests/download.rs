@@ -370,3 +370,35 @@ fn non_ascii_and_mixed_case_extension_paths_match_lowercase_rules() {
     let cyr_safe = saved_file_verdict(Some("отчёт.TXT"), Some("txt"), "d", true, false, SystemKind::Linux);
     assert!(!cyr_safe.needs_preview_warning);
 }
+
+#[test]
+fn a_neutral_name_never_hides_a_risky_extension() {
+    for system in [SystemKind::Mac, SystemKind::Linux, SystemKind::Windows] {
+        let windows = system == SystemKind::Windows;
+        for name in [
+            "run\u{378}.command",
+            "a\u{378}.SH",
+            "a.settingcontent-ms",
+            "page\u{378}.html.",
+            "run.command ",
+            "a.ex\u{378}e",
+            "a.txt",
+        ] {
+            let (stem, suffix) = resolve_download_name(name, None, windows).unwrap();
+            let saved = download_candidate(&stem, &suffix, windows, 0, None);
+            let fallback = download_candidate("file", neutral_suffix(&suffix), windows, 0, None);
+            let original = path_extension(&saved, windows).to_lowercase();
+            let neutral = path_extension(&fallback, windows).to_lowercase();
+            assert!(neutral == original || neutral.is_empty(), "{system:?} {name:?}");
+            if is_risky_file_extension(&original, system) {
+                assert_eq!(neutral, original, "{system:?} {name:?}");
+            }
+            if is_risky_file_extension(&neutral, system) {
+                for lockdown in [false, true] {
+                    let verdict = saved_file_verdict(Some(name), None, "", true, lockdown, system);
+                    assert!(verdict.needs_preview_warning, "{system:?} {name:?}");
+                }
+            }
+        }
+    }
+}

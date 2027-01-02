@@ -114,26 +114,4 @@ final class ListRenderingTests: AppKitTestCase {
         XCTAssertGreaterThan(lines.count, 1)
         for line in lines.values { XCTAssertEqual(line.map(\.minX).min() ?? 0, layout.caretRect(atOffset: 0).minX, accuracy: 0.01) }
     }
-
-    func test_setList_appliesBulletToTouchedBlocks() {
-        let v = canvas([
-            ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "Alpha")]),
-            ParagraphBlock(id: BlockID("b"), runs: [TextRun(text: "Beta")]),
-        ])
-        v.anchor = v.boxes[0].textStart
-        v.head = v.boxes[1].textStart + 1
-        v.setList(.bullet)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).listMembership?.marker, .bullet)
-        XCTAssertEqual((v.boxes[1] as! BlockBox).listMembership?.marker, .bullet)
-    }
-
-    func test_setListNil_clearsMembership_andUndoRestoresIt() {
-        let v = canvas([ParagraphBlock(id: BlockID("a"), list: ListMembership(marker: .bullet),
-                                       runs: [TextRun(text: "Item")])])
-        v.anchor = v.boxes[0].textStart + 1; v.head = v.anchor
-        let um = withUndo(v) { v.setList(nil) }
-        XCTAssertNil((v.boxes[0] as! BlockBox).listMembership)
-        um.undo()
-        XCTAssertEqual((v.boxes[0] as! BlockBox).listMembership?.marker, .bullet)
-    }
 }

@@ -33,7 +33,6 @@ public final class ModelPreviewRemote {
     private let queue = DispatchQueue(label: "org.telegram.modelpreview.remote", qos: .userInitiated)
     private let admission: UInt64
     private let failurePolicy: ModelPreviewFailurePolicy
-    private var failures: [UInt8] = []
     private let lock = NSLock()
     private var pending: [UUID: Import] = [:]
 
@@ -140,15 +139,15 @@ public final class ModelPreviewRemote {
         guard withdraw(id) != nil else { return }
         if blamesInput {
             failurePolicy.record(next.file, format: next.request.format)
-            failures = window(1) ?? failures
+            _ = window(1)
         }
         next.finish(result)
     }
 
     private func window(_ record: UInt8) -> [UInt8]? {
-        var input = [record]
+        var input: [UInt8] = [55, record]
         input.append(littleEndian: ProcessInfo.processInfo.systemUptime.bitPattern)
-        return ModelPreviewRules.ask(55, input + failures)
+        return telegram_helper_rules(admission, input, input.count).bytes
     }
 
     private func load(_ model: Import, _ id: UUID) -> (Result<Data, ModelPreviewRemoteError>, blamesInput: Bool) {

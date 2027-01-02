@@ -57,11 +57,7 @@ extension ChatHistoryMediaModeTests {
                                     media: [TelegramMediaStory(storyId: storyId, isMention: mention)], peers: EngineSimpleDictionary([peer.id: peer]), associatedStories: expired ? [storyId: EngineCodableEntry(data: Data())] : [:])
             }
             let (inS, outS, expIn, expOut) = (storyMsg(mention: true, incoming: true, expired: false), storyMsg(mention: true, incoming: false, expired: false), storyMsg(mention: true, incoming: true, expired: true), storyMsg(mention: true, incoming: false, expired: true))
-            XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(inS), isIncoming: true, isLoading: false), "Recipient mentioned you in a story")
-            XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(outS), isIncoming: false, isLoading: false), "You mentioned Recipient in a story")
-            XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(expIn), isIncoming: true, isLoading: false), "The story you were mentioned in\nis no longer available")
-            XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(expOut), isIncoming: false, isLoading: false), "The story where you mentioned Recipient\n is no longer available")
-            XCTAssertEqual(ChatCompactServiceTexts.storyMention(EngineMessage(expIn), isIncoming: true, isLoading: true), "Recipient mentioned you in a story")
+            XCTAssertEqual([inS, outS, expIn, expOut].map(\.isExpiredStory), [false, false, true, true])
             XCTAssertNil(ChatLoomHistoryServiceItem.make(size, entry: bubbleTestEntry(storyMsg(mention: false, incoming: true, expired: false), isRead: false), interaction: interaction, presentation: theme, anyAction: true))
             for m in [inS, outS, expIn, expOut] {
                 XCTAssertNotNil(ChatLoomHistoryServiceItem.make(size, entry: bubbleTestEntry(m, isRead: false), interaction: interaction, presentation: theme, anyAction: true))

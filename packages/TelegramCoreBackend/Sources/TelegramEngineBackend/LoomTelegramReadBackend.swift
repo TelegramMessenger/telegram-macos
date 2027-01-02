@@ -142,7 +142,9 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     }
     func liveSearchInstalledPacks(query: String, namespace: Int32) -> AppValueSignal {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return engine.loomReadInstalledPacks(namespace: namespace) |> map { packs in installedPacksPage(packs, matching: needle) }
+        return engine.data.subscribe(EngineItem.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { entries in
+            installedPacksPage(entries.lazy.compactMap { $0.info as? StickerPackCollectionInfo }, matching: needle)
+        }
     }
     func liveUnreadPeerIds(group: EngineChatList.Group) -> Signal<[EnginePeer.Id], NoError> {
         let predicate = chatListPredicate(for: "unread", includeArchive: false)
@@ -292,12 +294,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func unseenCounters(_ peerId: EnginePeer.Id) -> AppValueSignal {
-        let mentionKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .mention)
-        let reactionKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .reaction)
-        let pollKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .pollVote)
-        return engine.messages.messageCounterStats(keys: [mentionKey, reactionKey, pollKey]) |> map { stats in
-            let mention = stats[mentionKey], reaction = stats[reactionKey], poll = stats[pollKey]
-            return TelegramReadRecords.unseenCounters(
+        engine.loomReadPeerMessageCounters(peerId) { mention, reaction, poll in
+            TelegramReadRecords.unseenCounters(
                 unreadMentions: Int(mention?.count ?? 0), unreadReactions: Int(reaction?.count ?? 0), unreadPollVotes: Int(poll?.count ?? 0),
                 firstMentionId: mention?.lowest.map { project(EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0)) } ?? .null,
                 firstReactionId: reaction?.lowest.map { project(EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0)) } ?? .null,
@@ -398,7 +396,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         engine.contacts.searchLocalPeers(query: query, scope: searchMessagesScope(scope), predicate: nil)
     }
     func searchGifsPaginated(query: String, cursor: String?) -> AppValueSignal {
-        engine.gifSearchPage(query: query, cursor: cursor) |> map { collection in
+        engine.stickers.searchGifs(query: query, nextOffset: cursor ?? "") |> map { collection in
             guard let collection else { return .record(["items": .list([]), "nextCursor": .null]) }
             return projectGifSearchResults(collection)
         }

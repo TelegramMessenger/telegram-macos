@@ -50,7 +50,9 @@ enum PortableImageDecodeService {
         if request.restrictsFormats { ImageDecodeImageIOPolicy.restrictFormats() }
         switch request.options.format {
         case .automatic, .webP, .pluginPNG, .pluginJPEG:
-            if request.source.starts(with: [0x69, 0x63, 0x6e, 0x73]) {
+            guard let kind = PlainPicture.kind(request.source) else { return nil }
+            switch kind {
+            case .icns:
                 let options = request.options
                 guard options.format == .automatic, !options.gifSession, !options.webPSession else { return nil }
                 try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: AppleIcon.type))
@@ -62,18 +64,17 @@ enum PortableImageDecodeService {
                 if options.probeOnly { return reply }
                 guard let image = try icon.decode(picture, maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled) else { return nil }
                 return raster(image, reply: reply, opaque: !picture.hasAlpha, options: options)
-            }
-            if request.source.starts(with: PortableIcon.icoSignature) {
-                return try icon(request, workingSet: workingSet, isCancelled: isCancelled)
-            }
-            if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
-            if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
+            case .ico: return try icon(request, workingSet: workingSet, isCancelled: isCancelled)
+            case .bitmap: return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled)
+            case .photoshop: return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled)
             #if os(Windows) || os(Linux)
-            if request.source.starts(with: "%PDF-".utf8) { return try pdf(request, workingSet: workingSet, isCancelled: isCancelled) }
+            case .pdf: return try pdf(request, workingSet: workingSet, isCancelled: isCancelled)
             #endif
-            if PlainPicture.matches(request.source) { return try plainPicture(request, workingSet: workingSet, isCancelled: isCancelled) }
-            if request.options.format == .automatic, TIFFPicture.matches(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
-            if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet, isCancelled: isCancelled) }
+            case .netpbm, .radiance: return try plainPicture(request, workingSet: workingSet, isCancelled: isCancelled)
+            case .tiff where request.options.format == .automatic: return try tiff(request, workingSet: workingSet, isCancelled: isCancelled)
+            case .heif where request.options.format == .automatic: return try heif(request, workingSet: workingSet, isCancelled: isCancelled)
+            default: break
+            }
             guard let header = ImageDecodeFileHeader(request.source) else {
                 guard allowedPortableOptions(request) != nil else { return nil }
                 return try svg(request, workingSet: workingSet, isCancelled: isCancelled)
@@ -129,7 +130,7 @@ enum PortableImageDecodeService {
             guard let value = try sessions.session(request.session).requireSource(data: request.source, options: options) else { return nil }
             animation = value
         } else {
-            guard let value = try AnimatedPicture(request.source), let shape = value.shape(isWebP: header.kind == .webP, inputBytes: request.source.count) else { return nil }
+            guard let value = try AnimatedPicture(request.source, header: header), let shape = value.shape(isWebP: header.kind == .webP, inputBytes: request.source.count) else { return nil }
             try workingSet.reserve(shape.retainedBytes)
             animation = value
         }

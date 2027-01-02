@@ -9,14 +9,8 @@ protocol ChatSurfaceRow: HostedRowItem {
     func surfaceControl(release: @escaping () -> Void, key: Int, in history: any LoomPageView) -> LoomNativeControl?
 }
 
-class ChatSurfaceControl: LoomHostedControl, LoomSceneProjectedControl {
+enum ChatSurfaceControl {
     static let sourcePrefix = "chatsurface:"
-    let projectedView: any LoomPageView
-
-    init(_ view: any LoomPageView) {
-        projectedView = view
-        super.init(view)
-    }
 
     static func record(key: Int, view: any LoomPageView, frame: CGRect, extra: [String: Value] = [:]) -> Value {
         let source = "\(sourcePrefix)\(key):\(UInt(bitPattern: ObjectIdentifier(view).hashValue))"
@@ -25,7 +19,7 @@ class ChatSurfaceControl: LoomHostedControl, LoomSceneProjectedControl {
     }
 }
 
-final class ChatWidgetSurfaceControl: ChatSurfaceControl, LoomNativePlaybackControl {
+final class ChatWidgetSurfaceControl: LoomHostedControl, LoomNativePlaybackControl {
     private let container = LoomWidgetHostView()
     private let session: LoomWidgetSession
 

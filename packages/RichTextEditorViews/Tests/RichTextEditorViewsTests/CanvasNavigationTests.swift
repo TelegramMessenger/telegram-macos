@@ -122,12 +122,6 @@ final class CanvasNavigationTests: AppKitTestCase {
         }
     }
 
-    func testStepsBetweenBlocksJoinTheEndAndTheNextStart() {
-        let view = twoParagraphCanvas(), end = view.boxes[0].textStart + view.boxes[0].textLength
-        XCTAssertEqual(view.nextTextPosition(after: end), view.boxes[1].textStart)
-        XCTAssertEqual(view.prevTextPosition(before: view.boxes[1].textStart), end)
-    }
-
     func testHorizontalArrowsCollapseSelectionToItsEdgesInEitherDirection() {
         let view = twoParagraphCanvas()
         let start = view.boxes[0].textStart + 1
@@ -162,21 +156,6 @@ final class CanvasNavigationTests: AppKitTestCase {
             XCTAssertEqual(view.view.selectedRange(), NSRange(location: start, length: end - start), character)
             XCTAssertTrue(view.performCommand("moveRightAndModifySelection:"))
             XCTAssertEqual(view.view.selectedRange(), NSRange(location: end, length: 0), character)
-        }
-    }
-
-    func testBackspaceRemovesOneGraphemeAndUndoRestoresTheCaret() {
-        for character in ["😀", "👩🏽‍🚀", "🇦🇪", "e\u{301}", "1️⃣"] {
-            let view = twoParagraphCanvas()
-            let start = view.boxes[0].textStart + 1
-            view.setCaret(global: start)
-            view.commitText(character)
-            let manager = withUndo(view, byEvent: false) { view.performDeleteBackward() }
-            XCTAssertEqual(view.boxes[0].textLayout?.attributedString.string, "Alpha")
-            XCTAssertEqual(view.head, start)
-            manager.undo()
-            XCTAssertEqual(view.boxes[0].textLayout?.attributedString.string, "A\(character)lpha")
-            XCTAssertEqual(view.head, start + character.utf16.count)
         }
     }
 

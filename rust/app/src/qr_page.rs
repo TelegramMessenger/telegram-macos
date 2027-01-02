@@ -451,6 +451,47 @@ mod tests {
     }
 
     #[test]
+    fn gift_export_repeats_the_layout_and_keeps_the_glow() {
+        let id = open(0, &[]).id;
+        let screen = [400.0, 740.0];
+        let view = [400.0, 740.0, 0.0, 0.0, 2.0, 0.0, 0.0].map(f64::to_bits);
+        let sprites = live(id, &packed_words(&view)).unwrap();
+        assert!(loom_bridge::loom_bridge_free(id));
+        let kinds: std::collections::BTreeSet<_> = sprites.iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, [0, 1].into());
+
+        let rect = numbers(card(screen, false));
+        let input = [screen.as_slice(), &screen, &rect].concat();
+        let words = input.into_iter().map(f64::to_bits).chain([1, 0]).collect::<Vec<_>>();
+        let export = || saved(&packed_words(&words)).unwrap().1;
+        let first = export();
+        let layout = |sprite: &Sprite| (sprite.center, sprite.scale);
+        assert!(first.iter().map(layout).eq(export().iter().map(layout)));
+        assert!(first.iter().any(|sprite| sprite.kind == 1));
+        let glow = first.iter().filter(|s| s.kind == 0).map(|s| s.opacity);
+        let mut range = (1.0_f32, 0.0_f32);
+        for opacity in glow {
+            assert!(opacity > 0.0 && opacity <= 1.0);
+            range = (range.0.min(opacity), range.1.max(opacity));
+        }
+        assert!(range.1 - range.0 > 0.3);
+    }
+
+    #[test]
+    fn emoji_export_repeats_the_positions_and_all_three_indices() {
+        let screen = [402.0, 874.0];
+        let rect = numbers(card(screen, true));
+        let input = [screen.as_slice(), &screen, &rect].concat();
+        let words = input.into_iter().map(f64::to_bits).chain([2, 3]).collect::<Vec<_>>();
+        let export = || saved(&packed_words(&words)).unwrap().1;
+        let first = export();
+        let indices: std::collections::BTreeSet<_> = first.iter().map(|s| s.index).collect();
+        assert_eq!(indices, [0, 1, 2].into());
+        let placement = |sprite: &Sprite| (sprite.center, sprite.index);
+        assert!(first.iter().map(placement).eq(export().iter().map(placement)));
+    }
+
+    #[test]
     fn an_export_is_handed_over_whole() {
         let numbers = [360.0, 640.0, 400.0, 740.0, 50.0, 190.5, 300.0, 300.0].map(f64::to_bits);
         let ask = |pattern: u64, files: u64| {

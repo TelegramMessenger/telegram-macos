@@ -105,3 +105,11 @@ fn one_pixel_video_ranges_matrices_and_alpha() {
         assert_eq!(pixel, expected);
     }
 }
+
+#[test]
+fn alpha_plane_keeps_straight_and_premultiplied_values() {
+    let bytes = [235, 235, 235, 235, 128, 128, 255, 128, 0, 64];
+    let frame = Frame::new(Format::VideoRangeAlpha, 2, 2, &bytes, Color::default()).unwrap();
+    assert_eq!(frame.bgra(true, 1).as_ref(), [255, 255, 255, 255, 128, 128, 128, 128, 0, 0, 0, 0, 64, 64, 64, 64]);
+    assert_eq!(frame.bgra(false, 1).as_ref(), [255, 255, 255, 255, 255, 255, 255, 128, 0, 0, 0, 0, 255, 255, 255, 64]);
+}

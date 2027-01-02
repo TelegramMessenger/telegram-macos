@@ -247,6 +247,9 @@ fn sizes_that_do_not_fit_are_refused() {
 
 #[test]
 fn ready_pixels_are_kept_without_a_copy() {
+    let pixels: Vec<u8> = (1..=24).collect();
+    let ready = Frame::new(Format::Bgra, 3, 2, &pixels, Color::default()).unwrap().bgra(true, 1);
+    assert!(matches!(ready, Cow::Borrowed(ready) if ready == pixels));
     let bytes: Vec<u8> = (0..24).collect();
     for primaries in [1, 3] {
         let color = Color { primaries, ..Color::default() };

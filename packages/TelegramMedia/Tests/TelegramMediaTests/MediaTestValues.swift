@@ -97,15 +97,12 @@ final class StubPlayerSource: ChunkMediaPlayerSourceImpl {
     let parts = ValuePipe<ChunkMediaPlayerPartsState>()
     private let state: ChunkMediaPlayerPartsState?
     var partsState: Signal<ChunkMediaPlayerPartsState, NoError> { state.map { .single($0) } ?? parts.signal() }
-    var seeks: [(id: Int, position: Double)] = [], playingPositions: [Double] = []
+    var playingPositions: [Double] = []
     var updateCount = 0, isPlaying = false
-    var lastSeekTimestamp: Double?, lastPosition: Double?
-    init(usePipe: Bool) { state = usePipe ? nil : .init(duration: 30, content: .parts([])) }
-    init(_ state: ChunkMediaPlayerPartsState = .init(duration: 30, content: .parts([]))) { self.state = state }
-    func seek(id: Int, position: Double) { seeks.append((id, position)) }
+    init(_ state: ChunkMediaPlayerPartsState? = nil) { self.state = state }
+    func seek(id: Int, position: Double) {}
     func updatePlaybackState(seekTimestamp: Double, position: Double, isPlaying: Bool) {
         updateCount += 1; self.isPlaying = isPlaying
         if isPlaying { playingPositions.append(position) }
-        lastSeekTimestamp = seekTimestamp; lastPosition = position
     }
 }

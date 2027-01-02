@@ -180,5 +180,6 @@ telegram-instant-page-source = { path = "../instant-page-source" }
 telegram-audio-playback = { path = "../audio-playback" }
 
 [dev-dependencies]
+loom-render = { path = "../../packages/Loom/rust/render" }
 loom-motion = { path = "../../packages/Loom/rust/motion" }
 loom-tools = { path = "../../packages/Loom/rust/tools" }

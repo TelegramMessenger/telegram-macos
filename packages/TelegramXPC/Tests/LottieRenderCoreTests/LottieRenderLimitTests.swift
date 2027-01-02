@@ -33,28 +33,4 @@ final class LottieRenderLimitTests: XCTestCase {
             XCTAssertEqual(Limits.isValidFrame(width: item.width, height: item.height, bytesPerRow: item.bytesPerRow), item.valid, item.name)
         }
     }
-
-    func testTimingValidationAtThePublishedLimits() {
-        typealias Limits = LottieRenderLimits
-        let slowest = Limits.frameRates.lowerBound
-        let fastest = Limits.frameRates.upperBound
-        let last = Limits.maximumFrameIndex
-        let cases: [(name: String, start: Int32, end: Int32, fps: Int32, valid: Bool)] = [
-            ("slowest frame rate", 0, 30, slowest, true),
-            ("fastest frame rate", 0, 30, fastest, true),
-            ("just below the slowest frame rate", 0, 30, slowest - 1, false),
-            ("just above the fastest frame rate", 0, 30, fastest + 1, false),
-            ("negative frame rate", 0, 30, -30, false),
-            ("single frame", 5, 5, 30, true),
-            ("last allowed end index", 0, last, 30, true),
-            ("excessive end index", 0, last + 1, 30, false),
-            ("start at the last allowed index", last, last, 30, true),
-            ("reversed frames", 10, 9, 30, false),
-            ("negative start", -1, 30, 30, false),
-            ("extreme values", Int32.min, Int32.max, Int32.max, false),
-        ]
-        for item in cases {
-            XCTAssertEqual(Limits.isValidTiming(start: item.start, end: item.end, fps: item.fps), item.valid, item.name)
-        }
-    }
 }

@@ -145,9 +145,11 @@ extension TelegramEngine {
             peers.getPinnedItemIds(location: .group(groupId)) |> map { $0.compactMap { if case let .peer(id) = $0 { return id }; return nil } }
         }
     }
-    func loomReadPeerMessageCounterCounts(_ id: EnginePeer.Id) -> Signal<(mentions: Int32, reactions: Int32, pollVotes: Int32), NoError> {
-        let mention = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .mention), reaction = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .reaction), vote = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .pollVote)
-        return messages.messageCounterStats(keys: [mention, reaction, vote]) |> map { ($0[mention]?.count ?? 0, $0[reaction]?.count ?? 0, $0[vote]?.count ?? 0) }
+    func loomReadPeerMessageCounters<T>(_ id: EnginePeer.Id, project: @escaping (EngineMessageCounterStats?, EngineMessageCounterStats?, EngineMessageCounterStats?) -> T) -> Signal<T, NoError> {
+        let mention = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .mention)
+        let reaction = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .reaction)
+        let vote = EngineMessageCounterKey(peerId: id, threadId: nil, kind: .pollVote)
+        return messages.messageCounterStats(keys: [mention, reaction, vote]) |> map { project($0[mention], $0[reaction], $0[vote]) }
     }
     func loomReadChats(folder: Int32, limit: Int, before: EngineChatListIndex?, paged: Bool, visibility: LoomTelegramReadVisibility, records: LoomAppDataRecords) -> AppDataSignal {
         let group: EnginePeerGroupId = folder == 1 ? Namespaces.PeerGroup.archive : .root, count = paged ? limit + 2 + min(visibility.hiddenPeerIds.count, 200) : limit

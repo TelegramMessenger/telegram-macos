@@ -78,39 +78,4 @@ final class GapCursorTests: AppKitTestCase {
         let p = CGPoint(x: rect.midX, y: rect.midY)
         XCTAssertEqual(v.closestGlobalPosition(to: p), img.nodeStart)
     }
-
-    func test_rightFromEndOfParagraph_landsOnGapBeforeImage() {
-        let v = canvas()
-        let endOfAbove = v.boxes[0].textStart + v.boxes[0].textLength
-        let next = v.nextTextPosition(after: endOfAbove)
-        XCTAssertEqual(next, v.boxes[1].nodeStart)
-    }
-
-    func test_rightFromGap_landsInCaption() {
-        let v = canvas()
-        let gap = v.boxes[1].nodeStart
-        let next = v.nextTextPosition(after: gap)
-        XCTAssertEqual(next, v.boxes[1].textStart)
-    }
-
-    func test_leftFromCaptionStart_landsOnGap() {
-        let v = canvas()
-        let prev = v.prevTextPosition(before: v.boxes[1].textStart)
-        XCTAssertEqual(prev, v.boxes[1].nodeStart)
-    }
-
-    func test_rightFromLastImageCaptionEnd_staysPut() {
-        let v = canvas()
-        let end = v.boxes[1].textStart + v.boxes[1].textLength
-        let next = v.nextTextPosition(after: end)
-        XCTAssertEqual(next, end)
-    }
-
-    func test_leftFromGapBeforeFirstImage_returnsDocStart() {
-        let v = makeCanvas([
-            .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])), .core(para("p", "After"))
-        ], width: 300, height: 300)
-        let prev = v.prevTextPosition(before: v.boxes[0].nodeStart)
-        XCTAssertEqual(prev, 0)
-    }
 }

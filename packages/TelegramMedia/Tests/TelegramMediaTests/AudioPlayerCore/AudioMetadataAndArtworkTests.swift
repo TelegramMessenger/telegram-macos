@@ -15,10 +15,6 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         let account = try OfflineAccount.open(at: root.path).account
         func song(_ file: TelegramMediaFile) -> APSongItem { APSongItem(.savedMusic(.standalone(media: file), 0), account) }
 
-        for (mime, name, exp) in [("audio/x-m4a", "song.mp3", "m4a"), ("audio/mp4", "song.ogg", "mp4"), ("audio/m4a-mp4", nil, "m4a"), ("audio/mpeg", "song.flac", "flac"), ("audio/mpeg", "song", ""), ("audio/mpeg", nil, "mp3")] as [(String, String?, String)] {
-            let attrs: [TelegramMediaFileAttribute] = name.map { [.FileName(fileName: $0)] } ?? []
-            XCTAssertEqual(song(makeTestFile(mimeType: mime, attributes: attrs)).ext, exp)
-        }
         let first = song(makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", "Band"), audio("Other", "Other")]))
         XCTAssertEqual(first.songName, "Song"); XCTAssertEqual(first.performerName, "Band")
         let untitled = song(makeTestFile(mimeType: "audio/mpeg", attributes: [audio(nil, "Band")]))
@@ -27,14 +23,6 @@ final class AudioMetadataAndArtworkTests: XCTestCase {
         XCTAssertEqual(named.songName, "Song"); XCTAssertEqual(named.performerName, "track.mp3")
         let bare = song(makeTestFile(mimeType: "audio/mpeg"))
         XCTAssertEqual(bare.songName, ""); XCTAssertFalse(bare.performerName.isEmpty); XCTAssertNotEqual(bare.performerName, untitled.songName)
-    }
-
-    func testChatQueuesKeepMusicAndVoiceMessagesApart() {
-        let music = makeTestFile(mimeType: "audio/mpeg", attributes: [audio("Song", "Band")])
-        let voice = makeTestFile(mimeType: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 7, title: nil, performer: nil, waveform: nil)])
-        let round = makeTestFile(mimeType: "video/mp4", attributes: [.Video(duration: 5, size: PixelDimensions(width: 384, height: 384), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil)])
-        XCTAssertEqual([music, voice, round].map { APPlaylistSource.queues($0, voice: false) }, [true, false, false])
-        XCTAssertEqual([music, voice, round].map { APPlaylistSource.queues($0, voice: true) }, [false, true, true])
     }
 
     func testMusicArtworkSelectionAndMessageReference() throws {

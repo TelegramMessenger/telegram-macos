@@ -107,3 +107,71 @@ fn gradient_stops_stay_finite_and_monotonic_across_heights() {
         }
     }
 }
+
+fn chrome(options: &str) -> View {
+    let source = format!(r#"state active = false
+ModalPage(height: 276, title: "Title", accept: "OK", glass: false{options}) {{
+    VStack(spacing: 0) {{ Rect().frame(height: 276).fillWidth().onTap {{ emit("content") }}.id("content") }}
+}}.frame(width: 360, height: 276)"#);
+    component_view("", &source, &[], [360., 276.], false)
+}
+
+fn check_click(view: &mut View, x: f64, y: f64, expected: &[&str]) {
+    use loom_runtime::controls::{Point, batch::{Input, TimedInput}};
+    let point = Point { x, y };
+    assert!(view.page.control_hit(point).unwrap().is_some());
+    let mut emitted = Vec::new();
+    for event in [
+        Input::ClickPress { point, clicks: 1 },
+        Input::Release { point, window_local: None, cancelled: false },
+    ] {
+        let input = TimedInput { time: view.surface.now, event };
+        view.page.step_inputs(&[], &[input], view.surface, &mut view.letters, |_, _, _| Default::default()).unwrap();
+        for effect in view.session().effects() {
+            if let Effect::Emit { name, .. } = effect {
+                emitted.push(view.session().values().string(*name).unwrap().to_owned());
+            }
+        }
+    }
+    assert_eq!(emitted, expected, "at ({x}, {y})");
+}
+
+#[test]
+fn chrome_buttons_emit_their_events() {
+    let mut view = chrome(r#", cancel: "Cancel", buttons: "glass", rightText: "Edit""#);
+    check_click(&mut view, 28., 28., &["close"]);
+    check_click(&mut view, 330., 28., &["right"]);
+    check_click(&mut view, 60., 246., &["cancel"]);
+    check_click(&mut view, 300., 246., &["done"]);
+    check_click(&mut view, 180., 140., &["content"]);
+    let mut extra = chrome(r#", extraImage: "x""#);
+    check_click(&mut extra, 320., 236., &["extra"]);
+    check_click(&mut extra, 100., 236., &["done"]);
+}
+
+#[test]
+fn chrome_bars_swallow_clicks_unless_eventless() {
+    let mut view = chrome("");
+    let mut eventless = chrome(", eventless: true");
+    for y in [50., 270.] {
+        check_click(&mut view, 180., y, &[]);
+        check_click(&mut eventless, 180., y, &["content"]);
+    }
+}
+
+#[test]
+fn chrome_accept_states() {
+    let mut loading = chrome(", loading: true");
+    assert_eq!(loading.all(loom_runtime::layout::tree::Kind::InfiniteProgress).len(), 1);
+    check_click(&mut loading, 180., 236., &[]);
+    let hidden = chrome(", acceptHidden: true");
+    let label = |v: &View, text: &str| {
+        v.session().instances().iter().enumerate().rfind(|(i, node)| {
+            node.kind == NodeKind::Text as u8 && v.property(*i, PropKey::Text) == Some(text.into())
+        }).map(|(i, _)| i as u32)
+    };
+    assert!(label(&hidden, "OK").is_none());
+    let mut left = chrome(r#", cancel: "No", buttons: "plain", cancelLeft: true"#);
+    let cancel = label(&left, "No").unwrap();
+    assert!((left.page.inspected_frame(cancel).unwrap().x - 20.).abs() <= 0.5);
+}

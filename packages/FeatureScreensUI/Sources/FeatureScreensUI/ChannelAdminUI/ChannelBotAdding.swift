@@ -5,8 +5,8 @@ import TelegramContext
 
 private let adminMessage = FeatureStrings("channel.admin.message")
 
-public func stringForRight(right: TelegramChatAdminRightsFlags, isGroup: Bool, defaultBannedRights: TelegramChatBannedRights?, isBot: Bool = false) -> String {
-    adminMessage(["rights": AdminRight.value(of: right), "group": .bool(isGroup), "bot": .bool(isBot),
+public func stringForRight(right: TelegramChatAdminRightsFlags, isGroup: Bool, defaultBannedRights: TelegramChatBannedRights?) -> String {
+    adminMessage(["rights": AdminRight.value(of: right), "group": .bool(isGroup),
                   "restricted": .bool(defaultBannedRights?.flags.contains(.banAddMembers) == true)])
 }
 

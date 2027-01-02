@@ -31,12 +31,6 @@ final class PreludeFamiliesTests: XCTestCase {
         XCTAssertEqual(Set(LoomSkinContracts.all.keys.map(LoomSkinContracts.component)).subtracting(owners.keys), [])
     }
 
-    func testExampleKeysDistinguishQuotedCallsAndCapitalizedLibraries() {
-        let vocabulary = LoomScreenExampleVocabulary(components: ["Text"], libraries: ["Demo"])
-        let line = #"Text("Demo.skip()").transition("softGrow").onTap { Demo.run() }"#
-        XCTAssertEqual(LoomScreenExamples.uses(in: line, vocabulary: vocabulary).map(\.key), ["Text", ".transition", ".transition:softGrow", "Demo.run"])
-    }
-
     func testAScanAnswerIsReadWholeOrRefused() throws {
         let words: [UInt32] = [1, 4, 0x7478_6554, 2, 1, 0, 1, 0, 4, 1, 1, 0, 2, 3, 7, 1]
         func bytes(_ words: [UInt32]) -> [UInt8] { words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } } }

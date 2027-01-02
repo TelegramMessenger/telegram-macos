@@ -55,7 +55,7 @@ public enum LoomShareArtwork {
     public static func target(_ engine: TelegramEngine, _ id: EnginePeer.Id, _ privacy: Signal<AccountPrivacySettings?, NoError>) -> Signal<(EnginePeer, Bool, Bool)?, NoError> {
         let owner = engine.account.peerId
         warm(engine, id, id == owner)
-        return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
+        return engine.data.storedPeer(id)
         |> mapToSignal { peer -> Signal<(EnginePeer, Bool, Bool)?, NoError> in
             guard let peer else { return .single(nil) }
             guard id == owner, (peer.addressName ?? "").isEmpty else { return .single((peer, false, editable(peer, owner))) }

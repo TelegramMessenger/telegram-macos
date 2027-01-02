@@ -186,7 +186,7 @@ pub fn file_header(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         put_i64(&mut out, header.width);
         put_i64(&mut out, header.height);
         put_i64(&mut out, header.orientation);
-        put_i64(&mut out, header.largest_frame_bytes);
+        put_i64(&mut out, header.animation_overhead().unwrap_or(-1));
         put_u64(&mut out, header.end.unwrap_or(0) as u64);
         put_u64(&mut out, header.frame_durations.len() as u64);
         put_u64(&mut out, exif.len() as u64);
@@ -265,40 +265,18 @@ pub fn pdf_hides_filter(_id: u64, input: &[u8], _output: &mut [u8]) -> bool {
     pdf_scan::hides_filter(input)
 }
 
-pub fn heif_has_header(_id: u64, input: &[u8], _output: &mut [u8]) -> bool {
-    heif::has_header(input)
-}
-
 fn put_layer(out: &mut Vec<u8>, picture: &heif::Picture, layer: &heif::Layer) {
-    let codec: u64 = match layer.codec {
-        heif::Codec::Hevc => 0,
-        heif::Codec::Av1 => 1,
-    };
-    put_u64(out, codec);
-    put_u64(out, layer.columns as u64);
-    put_u64(out, layer.rows as u64);
-    put_u64(out, layer.cell.0 as u64);
-    put_u64(out, layer.cell.1 as u64);
-    put_u64(out, layer.size.0 as u64);
-    put_u64(out, layer.size.1 as u64);
-    let color = &layer.color;
-    let flags = u64::from(color.primaries.is_some())
-        | (u64::from(color.matrix.is_some()) << 1)
-        | (u64::from(color.is_full_range.is_some()) << 2)
-        | (u64::from(color.is_full_range.unwrap_or(false)) << 3)
-        | (u64::from(color.profile.is_some()) << 4);
-    put_u64(out, flags);
-    put_u64(out, color.primaries.unwrap_or(0));
-    put_u64(out, color.matrix.unwrap_or(0));
-    let (profile_start, profile_end) = color.profile.as_ref().map_or((0, 0), |r| (r.start, r.end));
-    put_u64(out, profile_start as u64);
-    put_u64(out, profile_end as u64);
-    put_u64(out, layer.pictures.len() as u64);
+    out.push(u8::from(layer.codec == heif::Codec::Av1));
+    for value in [layer.columns, layer.cell.0, layer.cell.1, layer.pictures.len()] {
+        out.extend_from_slice(&(value as u32).to_le_bytes());
+    }
+    put_u64(out, layer.color.matrix.unwrap_or(u64::MAX));
+    out.push(layer.color.is_full_range.map_or(2, u8::from));
     for coded in &layer.pictures {
         put_u64(out, coded.configuration.start as u64);
         put_u64(out, coded.configuration.end as u64);
         let extents = picture.extents(coded);
-        put_u64(out, extents.len() as u64);
+        out.extend_from_slice(&(extents.len() as u32).to_le_bytes());
         for range in extents {
             put_u64(out, range.start as u64);
             put_u64(out, range.end as u64);
@@ -309,22 +287,23 @@ fn put_layer(out: &mut Vec<u8>, picture: &heif::Picture, layer: &heif::Layer) {
 pub fn heif_parse(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let picture = heif::Picture::parse(input).ok()?;
-        let kind: u64 = match picture.kind {
-            "public.heic" => 0,
-            "public.avif" => 1,
-            "public.heif" => 2,
-            _ => return None,
-        };
         let mut out = Vec::with_capacity(256);
-        put_u64(&mut out, kind);
+        push_str(&mut out, picture.kind)?;
         put_i64(&mut out, picture.width);
         put_i64(&mut out, picture.height);
         put_u64(&mut out, picture.orientation as u64);
         put_i64(&mut out, picture.area.x);
         put_i64(&mut out, picture.area.y);
-        put_i64(&mut out, picture.area.width);
-        put_i64(&mut out, picture.area.height);
-        put_u64(&mut out, u64::from(picture.alpha.is_some()));
+        put_u64(&mut out, picture.decoding_bytes());
+        let color = &picture.colour.color;
+        if let Some(profile) = &color.profile {
+            out.push(2);
+            put_u64(&mut out, profile.start as u64);
+            put_u64(&mut out, profile.end as u64);
+        } else {
+            out.push(u8::from(color.primaries == Some(12)));
+        }
+        out.push(u8::from(picture.alpha.is_some()));
         put_layer(&mut out, &picture, &picture.colour);
         if let Some(alpha) = &picture.alpha {
             put_layer(&mut out, &picture, alpha);

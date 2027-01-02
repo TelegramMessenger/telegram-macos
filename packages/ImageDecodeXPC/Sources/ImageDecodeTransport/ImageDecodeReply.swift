@@ -53,15 +53,16 @@ public struct ImageDecodeReply {
     public init?(_ message: IsolatedMessage) {
         guard let (head, attachments) = ImageDecodeAttachments.read(message), (66 ... 6_328_666).contains(head.count) else { return nil }
         let base = head.startIndex, small = head.count <= 4096
+        let carrier = UInt64(attachments.count ?? 0) << 9 | (attachments.surface == nil ? 0 : 0x100)
         var packet = TelegramImageWireReplyPacket(), raw = small ? Array(head) : []
         if !small {
             let prefix = Array(head.prefix(323))
             var span: (UInt64, UInt64) = (0, 0)
-            guard telegram_image_wire_decode_reply(1, prefix, prefix.count, &span, 16) == TELEGRAM_RUST_DONE,
+            guard telegram_image_wire_decode_reply(carrier | 1, prefix, prefix.count, &span, 16) == TELEGRAM_RUST_DONE,
                   span.0 <= UInt64(prefix.count), span.1 <= UInt64(head.count) - span.0 else { return nil }
             raw = Array(prefix[0 ..< Int(span.0)]) + head[base + Int(span.0 + span.1) ..< head.endIndex]
         }
-        guard telegram_image_wire_decode_reply(small ? 0 : 2, raw, raw.count, &packet, MemoryLayout<TelegramImageWireReplyPacket>.size) == TELEGRAM_RUST_DONE else { return nil }
+        guard telegram_image_wire_decode_reply(carrier | (small ? 0 : 2), raw, raw.count, &packet, MemoryLayout<TelegramImageWireReplyPacket>.size) == TELEGRAM_RUST_DONE else { return nil }
         let h = packet.header, nodeCount = Int(h.property_node_count)
         defer { if h.property_handle != 0 { _ = loom_bridge_free(h.property_handle) } }
         (width, height, count, orientation) = (Int(h.width), Int(h.height), Int(h.count), Int(h.orientation))

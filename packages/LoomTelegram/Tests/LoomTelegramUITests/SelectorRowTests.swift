@@ -4,11 +4,11 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-extension SelectorRowTests {
+final class SelectorRowTests: WindowTestCase {
     func testSelectorRowFiresOnMouseDownOnce() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
@@ -20,9 +20,9 @@ extension SelectorRowTests {
     }
 
     func testPressClearsOnMouseMoveWhenTheMenuSwallowedMouseUp() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }
-        """)
+        """), windows: &windows)
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
         func fill() -> CGColor? { displayLayers(view, row).compactMap(\.backgroundColor).first }
         let idle = fill()
@@ -39,9 +39,9 @@ extension SelectorRowTests {
     }
 
     func testRightClickOpensTheSameMenu() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from"); RowSeparator(); SelectorRow(title: "Off", value: "V", id: "off", enabled: false) } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let rows = view.elements(where: { $0.style.tapOnPress })
@@ -52,9 +52,9 @@ extension SelectorRowTests {
     }
 
     func testDisabledSelectorEmitsDisabled() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from", enabled: false) } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
@@ -64,9 +64,9 @@ extension SelectorRowTests {
     }
 
     func testOrdinaryRowStillFiresOnMouseUp() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { LinkRow(title: "Sound", id: "sound", value: "Note") } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.onTap != nil })
@@ -78,11 +78,11 @@ extension SelectorRowTests {
     }
 
     func testTableRowPointerActivationUsesLiveLayoutAtRelease() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         meta tableRowPointerActivation = true
         state opensOnPress = false
         Screen { Card { LinkRow(title: "Contact", id: "contact").tapOnPress(opensOnPress) } }
-        """)
+        """), windows: &windows)
         let row = try XCTUnwrap(view.element(withId: "contact"))
         var opens = 0
         view.onEmit = { name, _ in if name == "open" { opens += 1 } }
@@ -101,10 +101,10 @@ extension SelectorRowTests {
 
     func testTableRowPointerActivationIgnoresLaterClicksInTheSequence() throws {
         for press in [false, true] {
-            let view = try makeView("""
+            let view = try mountTestView(testView("""
             meta tableRowPointerActivation = true
             Screen { Card { LinkRow(title: "Contact", id: "contact").tapOnPress(\(press)) } }
-            """)
+            """), windows: &windows)
             let row = try XCTUnwrap(view.element(withId: "contact"))
             var opens = 0
             view.onEmit = { name, _ in if name == "open" { opens += 1 } }

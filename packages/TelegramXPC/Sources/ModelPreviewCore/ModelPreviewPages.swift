@@ -22,7 +22,7 @@ public enum ModelPreviewTrust: UInt32, CaseIterable {
     package static let gltfFormats: Set<String> = ["gltf", "glb"]
 
     public var limits: ModelPreviewLimits { self == .plugin ? .plugin : .standard }
-    package func allows(_ format: String) -> Bool { ModelPreviewRequest(trust: self, format: format, count: 1) != nil }
+    package func allows(_ format: String) -> Bool { ModelPreviewRules.ask(62, format.utf8, on: UInt64(rawValue)) == [1] }
 }
 
 package struct ModelPreviewRequest {

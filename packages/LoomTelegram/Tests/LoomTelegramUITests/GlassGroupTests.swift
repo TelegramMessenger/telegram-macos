@@ -93,7 +93,7 @@ final class GlassGroupTests: WindowTestCase {
         return CGPoint(x: r.midX, y: r.midY)
     }
 
-    func testGroupingTiersStandaloneRemovalAndCompileSpacing() throws {
+    func testGroupingTiersStandaloneRemoval() throws {
         let row = try uiFixture("glass-row")
         let view = try makeView(row)
         XCTAssertEqual(groups.count, 1)
@@ -146,11 +146,6 @@ final class GlassGroupTests: WindowTestCase {
         let noFactory = try makeView(row, grouping: false)
         XCTAssertNil(try layer(noFactory, "row").surface?.glassGroup)
         XCTAssertTrue(try layer(noFactory, "a").sublayers?.first === glass(noFactory, "a").layer)
-
-        for (src, sp) in [("VStack { VStack { Text(\"x\") }.glassGroup().id(\"v\") }", 0.0), ("VStack { VStack { Text(\"x\") }.glassGroup(spacing: 6).id(\"v\") }", 6.0), ("VStack { VStack { Text(\"x\") }.glassGroup(3).id(\"v\") }", 3.0)] {
-            let v = try makeView(src)
-            XCTAssertEqual(v.element(withId: "v")?.style.glassGroup, CGFloat(sp))
-        }
     }
 
     func testDeclaredBlockersKindsClippingAndNesting() throws {

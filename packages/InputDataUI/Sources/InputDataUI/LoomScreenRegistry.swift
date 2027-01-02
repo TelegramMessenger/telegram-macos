@@ -29,19 +29,17 @@ public struct LoomScreenArguments {
     public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
-public struct LoomScreenSlot { public let name, label: String, width, radius: CGFloat, isDark, isSelectable, isLimited, isAnimated: Bool }
-
 public final class LoomScreenView: LoomHostedControl {
-    private let changed: ((LoomScreenSlot) -> Void)?
+    private let changed: ((LoomMediaSlot, LoomTheme, Bool) -> Void)?
 
-    public init?(_ view: PlatformHost, changed: ((LoomScreenSlot) -> Void)? = nil) {
+    public init?(_ view: PlatformHost, changed: ((LoomMediaSlot, LoomTheme, Bool) -> Void)? = nil) {
         guard let host = view as? LoomHost else { return nil }
         self.changed = changed
         super.init(host)
     }
 
     public override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        changed?(LoomScreenSlot(name: slot.image, label: slot.accessibilityLabel, width: slot.frame.width, radius: slot.cornerRadius, isDark: theme.isDark, isSelectable: slot.isSelectable, isLimited: slot.maxHeight != nil, isAnimated: animated))
+        changed?(slot, theme, animated)
     }
 }
 

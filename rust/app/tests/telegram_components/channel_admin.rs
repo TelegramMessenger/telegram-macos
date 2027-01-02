@@ -394,3 +394,28 @@ fn guard_bot_join_requests() {
     assert_eq!(request(&p, "channelAdmin.joinRequests").arguments[2..], [true.into()]);
     assert!(open(info("broadcast", None, true, true), CHANGES, true, None).find("joinRequests").is_none());
 }
+
+#[test]
+fn requested_right_labels_for_groups_channels_and_bots() {
+    let screen = screen("FeatureScreensUI", "channel.admin.message");
+    let mut page = Page::open(&screen.document, Trust::App, &[], &[], Default::default());
+    let mut label = |rights: &[&str], group: bool, bot: bool| {
+        let request = record([
+            ("rights", list(rights.iter().copied())),
+            ("group", group.into()),
+            ("restricted", false.into()),
+            ("bot", bot.into()),
+        ]);
+        page.handle("describe", &[request]);
+        page.value("message").text()
+    };
+    assert_eq!(label(&["inviteUsers"], true, false), "Channel.EditAdmin.PermissionInviteViaLink");
+    assert_eq!(label(&[], true, false), "");
+    assert_eq!(label(&["inviteUsers"], false, false), "Channel.EditAdmin.PermissionInviteSubscribers");
+    assert_eq!(label(&["changeInfo"], true, false), "Group.EditAdmin.Permission.ChangeInfo");
+    assert_eq!(label(&["changeInfo"], false, false), "Channel.EditAdmin.Permission.ChangeInfo");
+    for group in [true, false] {
+        assert_eq!(label(&["manageWelcomeMessages"], group, false), "Channel.EditAdmin.Permission.ManageWelcomeMessages");
+        assert_eq!(label(&["manageWelcomeMessages"], group, true), "Channel.EditAdmin.Permission.SendWelcomeMessages");
+    }
+}

@@ -877,6 +877,7 @@ dependencies = [
  "loom-gltf",
  "loom-model-payload",
  "telegram-model-wireframe",
+ "telegram-zip-archive",
 ]
 
 [[package]]
@@ -1074,6 +1075,7 @@ dependencies = [
  "loom-mini-app-rules",
  "loom-model-payload",
  "loom-motion",
+ "loom-render",
  "loom-runtime",
  "loom-tools",
  "loom-wire-bytes",

@@ -6,22 +6,21 @@ import XCTest
 final class StoryPhotoCollageTests: XCTestCase {
     private let photo = CGSize(width: 1600, height: 900), tile = CGSize(width: 90, height: 160)
 
-    func testGesturesHitTheTilesWhereTheyAreDrawn() throws {
-        let stage = try StoryStageDocument()
+    func testTileFramesAndTrimIndicesFollowRowOrder() {
         let bounds = CGRect(x: 0, y: 0, width: 360, height: 640)
         for rows in [[2, 2], [1], [1, 2], [2, 1], [3, 3], [1, 1, 1], [2, 2, 2]] {
             let grid = StoryPhotoCollage(rows: rows), frames = grid.frames(in: bounds)
             XCTAssertEqual(frames.count, grid.count)
-            for (index, frame) in frames.enumerated() {
-                stage.publish("collageGuides", grid.guides(filled: grid.count, trim: index, dragTarget: nil))
-                func hit(_ point: CGPoint) -> Value {
-                    stage.decide("resizeTile", ["x": .double(Double(point.x)), "y": .double(Double(point.y)), "w": .double(Double(bounds.width)), "h": .double(Double(bounds.height))])
+            let height = bounds.height / CGFloat(rows.count)
+            var index = 0
+            for (row, columns) in rows.enumerated() {
+                let width = bounds.width / CGFloat(columns)
+                for column in 0 ..< columns {
+                    XCTAssertEqual(frames[index], CGRect(x: CGFloat(column) * width, y: CGFloat(row) * height, width: width, height: height))
+                    XCTAssertEqual(grid.guides(filled: grid.count, trim: index, dragTarget: nil),
+                                   ["rows": .list(rows.map(Value.int)), "count": .int(grid.count), "trim": .int(index), "dragTarget": .null, "framing": .null])
+                    index += 1
                 }
-                guard case let .record(middle) = hit(CGPoint(x: frame.midX, y: frame.midY)) else { return XCTFail("\(rows) \(index)") }
-                for (field, expected) in [("w", Double(frame.width)), ("h", Double(frame.height)), ("x", 0), ("y", 0)] {
-                    XCTAssertEqual(try XCTUnwrap(middle[field]?.asDouble), expected, accuracy: 0.001, field)
-                }
-                for other in frames where other != frame { XCTAssertEqual(hit(CGPoint(x: other.midX, y: other.midY)), [:]) }
             }
         }
     }

@@ -110,7 +110,7 @@ final class DirectPlaybackTests: XCTestCase {
                 XCTAssertTrue(s.layer.sublayers?.first === s.videoLayer)
             }
             let hls = MediaPlayerSurface()
-            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(usePipe: true), enableSound: false, playerSurface: hls)) {
+            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(), enableSound: false, playerSurface: hls)) {
                 XCTAssertTrue(hls.layer.sublayers?.first is LoomVideoLayer)
             }
         }

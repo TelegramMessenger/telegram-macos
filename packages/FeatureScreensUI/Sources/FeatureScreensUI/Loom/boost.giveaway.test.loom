@@ -389,3 +389,42 @@ test "a giveaway with an empty additional prize moves the keyboard to the prize"
     expectCall("ui.focus", args: ["prize"], count: 1)
     expectCall("giveaway.purchase", count: 0)
 }
+
+test "giveaway picker opens with the selected countries and a ten country limit" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("open", args: ["all"])
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [], "limit": 10], "countriesPicked"], count: 1)
+    handle("countriesPicked", args: [[["id": "US", "name": "US", "title": "US"], ["id": "DE", "name": "DE", "title": "DE"]]])
+    handle("open", args: ["all"])
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [
+        ["id": "US", "name": "US", "title": "US"], ["id": "DE", "name": "DE", "title": "DE"]
+    ], "limit": 10], "countriesPicked"], count: 1)
+}
+
+test "giveaway picker dismissal keeps the country and submits its code" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("countriesPicked", args: [[["id": "US", "name": "US", "title": "US"]]])
+    handle("open", args: ["all"])
+    expect(countries == [["id": "US", "name": "US", "title": "US"]])
+    handle("primary")
+    expectCall("giveaway.purchase", args: ["purchaseResult", [
+        "mode": "random", "quantity": 10, "months": 12, "starId": "",
+        "recipients": [], "channels": ["7"], "countries": ["US"],
+        "newSubscribers": false, "showWinners": false, "prize": nil, "date": 100
+    ]], count: 1)
+}
+
+test "giveaway picker offers random selection only after a recipient is picked" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("open", args: ["premium"])
+    expectCall("giveaway.pickRecipients", args: ["recipientsPicked", [], false], count: 1)
+    handle("recipientsPicked", args: [[["id": "5", "title": "Anna"]]])
+    expect(mode == "specific")
+    handle("open", args: ["premium"])
+    expectCall("giveaway.pickRecipients", args: ["recipientsPicked", ["5"], true], count: 1)
+    handle("recipientsPicked", args: [[]])
+    expect(mode == "random" && recipients == [])
+}

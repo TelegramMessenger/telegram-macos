@@ -19,6 +19,25 @@
     }
   },
   "scenarios": {
+    "pickers": {
+      "libraries": {
+        "giveaway.setup": { "value": {
+          "ready": true, "group": false, "appStore": false, "boostsPerGift": 4, "peerLimit": 10,
+          "date": 100, "maximumDate": 200, "prepaid": null,
+          "peer": { "id": "7", "title": "Design Weekly", "avatar": "", "private": false, "group": false }
+        } },
+        "giveaway.premiumOptions": { "value": {
+          "monthly": 100,
+          "options": [
+            { "months": 12, "users": 10, "currency": "USD", "amount": 900, "storeTotals": {} },
+            { "months": 12, "users": 1, "currency": "USD", "amount": 90, "storeTotals": {} }
+          ]
+        } },
+        "giveaway.starOptions": { "value": [] },
+        "ui.unsaved": { "value": false },
+        "app.now": { "value": 0 }
+      }
+    },
     "deadline": {"libraries": {"app.now": {"value": 1768478400}}},
     "prepaid": {"state": {
       "setup": {

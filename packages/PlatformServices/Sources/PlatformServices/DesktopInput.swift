@@ -222,7 +222,7 @@ public final class DesktopInput: PlatformInput {
 
     public func dispatchLocal(_ event: DesktopInputEvent, isHardware: Bool = false) -> DesktopInputEvent? {
         lock.lock()
-        if isHardware, [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown].contains(event.kind) {
+        if isHardware, PlatformEventKind.clicksAndKeys.contains(event.kind) {
             lastHardwareClickOrKey = max(lastHardwareClickOrKey ?? 0, min(event.timestamp, PlatformClock.now))
         }
         let monitors = localMonitors

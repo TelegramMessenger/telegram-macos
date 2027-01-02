@@ -40,7 +40,7 @@ final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
     }
 
     func surfaceControl(release _: @escaping () -> Void, key _: Int, in _: any LoomPageView) -> LoomNativeControl? {
-        card.view(width: layout.width).map(ChatSurfaceControl.init)
+        card.view(width: layout.width).map { LoomHostedControl($0) }
     }
 
     override var height: CGFloat {

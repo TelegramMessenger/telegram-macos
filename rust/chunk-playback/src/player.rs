@@ -789,6 +789,57 @@ mod tests {
     }
 
     #[test]
+    fn scrubbing_after_playback_ends_preserves_the_new_position() {
+        for event in [Event::Play, Event::Toggle] {
+            let mut player = Player::new(1.0, false, 1.0, 1.0);
+            let start = Look { end: EndAction::Act, ..look(0.0, 0.0) };
+            all(&mut player, Event::Start, start);
+            show(&mut player, &[], 30.0, start);
+            let mut ended = all(&mut player, Event::Seek { to: 30.0, play: Some(true) }, start);
+            let end = Look { end: EndAction::Act, ..look(1.0, 30.0) };
+            ended.extend(all(&mut player, Event::Settled { seek: 1 }, end));
+            assert_eq!(ended.iter().filter(|o| o.kind == Kind::EndAction).count(), 1);
+            let mut orders = all(&mut player, Event::Seek { to: 5.0, play: Some(false) }, look(1.0, 30.0));
+            orders.extend(all(&mut player, event, look(1.0, 5.0)));
+            let seeks = orders.iter().filter(|o| o.kind == Kind::SeekSource).map(|o| o.time);
+            assert!(seeks.eq([5.0]));
+            assert_eq!(orders.iter().find(|o| o.kind == Kind::Report && o.is_on).unwrap().time, 5.0);
+            all(&mut player, Event::Pause, look(1.0, 5.0));
+        }
+    }
+
+    #[test]
+    fn timecode_and_first_seek_before_parts_arrive() {
+        for (waiting, play) in [(true, true), (false, true), (true, false)] {
+            let mut player = Player::new(1.0, play, 1.0, 1.0);
+            let start = look(0.0, 0.0);
+            all(&mut player, Event::Start, start);
+            if !waiting {
+                show(&mut player, &[], 30.0, start);
+                all(&mut player, Event::Seek { to: 4.0, play: Some(false) }, start);
+            }
+            let mut orders = all(&mut player, Event::Seek { to: 7.0, play: Some(play) }, start);
+            let at = look(0.0, 7.0);
+            if waiting {
+                orders.extend(show(&mut player, &[], 30.0, at));
+            }
+            let seeks = orders.iter().filter(|o| o.kind == Kind::SeekSource);
+            assert!(seeks.clone().map(|o| o.time).eq([7.0]));
+            let reports = orders.iter().filter(|o| o.kind == Kind::Report);
+            if play {
+                let mut playing = reports.filter(|o| o.is_on);
+                assert_eq!(playing.next().unwrap().time, 7.0);
+                assert!(playing.all(|o| o.time == 7.0));
+            } else {
+                assert!(seeks.map(|o| o.id).eq([1]));
+                let last = reports.last().unwrap();
+                assert_eq!((last.since, last.time), (7.0, 7.0));
+            }
+            all(&mut player, Event::Pause, at);
+        }
+    }
+
+    #[test]
     fn one_play_after_a_paused_seek_to_the_end_restarts_the_video() {
         for event in [Event::Play, Event::Toggle] {
             for target in [60.0, 60.0 - 1.0 / 30.0] {

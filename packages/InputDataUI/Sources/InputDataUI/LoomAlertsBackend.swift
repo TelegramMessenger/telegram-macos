@@ -30,7 +30,7 @@ public enum LoomAlertsBackend {
         let notice = LoomScreenModal(screen, size: size, isPassive: true)
         notice.isNotice = isNotice
         guard LoomScreens.present(notice, for: window, style: (fades ? LoomModalStyle.fade : .alert).overlaid, replacesSameClass: isNotice ? false : nil, ordersFront: isNotice ? false : nil) else { return nil }
-        for host: LoomPlatformView? in [screen.view.superview, screen.view, screen.platformView] { host?.layer?.masksToBounds = false }
+        for host: LoomPlatformView? in [notice.modal?.containerView, screen.view.superview, screen.view, view] { host?.layer?.masksToBounds = false }
         if !clickable { notice.modal?.view?.allowsHitTest = { _ in false } }
         return { [weak notice] in notice?.close() }
     }

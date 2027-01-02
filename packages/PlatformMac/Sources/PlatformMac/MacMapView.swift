@@ -29,8 +29,7 @@ class LocationPickerMap: NSObject, PlatformMapView, MKMapViewDelegate {
         return PlatformCoordinate(latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
     func setAppearance(isDark: Bool) {
-        let name: NSAppearance.Name
-        if #available(macOS 10.14, *) { name = isDark ? .darkAqua : .aqua } else { name = isDark ? .vibrantDark : .aqua }
+        let name = (isDark ? PlatformAppearance.dark : .light).appearanceName
         if map.appearance?.name != name { map.appearance = NSAppearance(named: name) }
     }
 

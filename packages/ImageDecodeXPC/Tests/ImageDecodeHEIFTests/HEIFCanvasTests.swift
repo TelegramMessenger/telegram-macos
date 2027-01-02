@@ -4,7 +4,7 @@ import XCTest
 
 final class HEIFCanvasTests: XCTestCase {
     private func sample(_ name: String, _ changes: [(String, [UInt8])] = []) throws -> [UInt8] {
-        var bytes = try heifSample(name)
+        var bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Samples/" + name)))
         for (kind, body) in changes {
             let at = try XCTUnwrap(Data(bytes).range(of: Data(kind.utf8)), kind).upperBound
             bytes.replaceSubrange(at ..< at + body.count, with: body)
@@ -85,7 +85,7 @@ final class HEIFCanvasTests: XCTestCase {
 
     func testTheReservationCoversARowOfCellsAndOneAlignedFrame() throws {
         for (name, bytes) in [("odd.heic", 8_879_782), ("plain.avif", 8_874_136), ("alpha-large.heic", 21_586_620), ("mp12.heic", 19_890_666)] {
-            XCTAssertEqual(try XCTUnwrap(HEIFPicture(try sample(name))).decodingBytes, bytes, name)
+            XCTAssertEqual(try XCTUnwrap(HEIFPicture(try sample(name))).bufferBytes, bytes, name)
         }
     }
 

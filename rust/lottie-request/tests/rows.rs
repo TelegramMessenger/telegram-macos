@@ -141,3 +141,69 @@ fn reply_rows_need_only_the_size_and_the_tail() {
     assert_eq!(reply(8, 100, 0, &[0; 28]), Some(Vec::new()));
     assert_eq!(reply(2, 0, 0, &[]), None);
 }
+
+#[test]
+fn timing_at_the_published_limits() {
+    for (start, end, fps, valid) in [
+        (0, 30, 1, true),
+        (0, 30, 240, true),
+        (0, 30, 0, false),
+        (0, 30, 241, false),
+        (0, 30, -30, false),
+        (5, 5, 30, true),
+        (0, 100_000, 30, true),
+        (0, 100_001, 30, false),
+        (100_000, 100_000, 30, true),
+        (10, 9, 30, false),
+        (-1, 30, 30, false),
+        (i32::MIN, i32::MAX, i32::MAX, false),
+    ] {
+        assert_eq!(is_valid_timing(start, end, fps), valid, "{start} {end} {fps}");
+    }
+}
+
+#[test]
+fn render_rows_refuse_oversized_replies_and_invalid_fields() {
+    let message = |colors: &[(&[u8], [f64; 3])], batch| {
+        let mut bytes = render(colors, batch);
+        bytes[..8].copy_from_slice(&1_i64.to_be_bytes());
+        bytes
+    };
+    let large = FrameBatch::new(0, 1, 1, 4096, 4097, 16384).unwrap();
+    assert_eq!(body(3, &message(&[], large.fields())), None);
+    let mut invalid = message(&[], BATCH);
+    invalid[..8].fill(0);
+    assert_eq!(body(3, &invalid), None);
+    let color = ("звезда.**".as_bytes(), [0.1, 0.2, 1.]);
+    assert_eq!(body(3, &message(&vec![color; MAXIMUM_COLORS + 1], BATCH)), None);
+    let colored = message(&[(b"*", [0.; 3])], BATCH);
+    assert!(body(3, &colored).is_some());
+    for (index, value) in [(40, 255), (39, 0), (41, 0x7f), (35, 2)] {
+        let mut bytes = colored.clone();
+        bytes[index] = value;
+        if index == 41 {
+            bytes[42] = 0xff;
+        }
+        assert_eq!(body(3, &bytes), None, "{index}");
+    }
+    let mut bytes = message(&[], BATCH);
+    bytes[15] = 5;
+    assert_eq!(body(3, &bytes), None);
+}
+
+#[test]
+fn request_rows_refuse_cuts_and_extra_bytes() {
+    let mut colored = render(&[("звезда.**".as_bytes(), [0.1, 0.2, 1.])], BATCH);
+    colored[..8].copy_from_slice(&1_i64.to_be_bytes());
+    for (operation, mut bytes) in [(3, colored), (9, counted(&[1])), (4, 1_i64.to_be_bytes().to_vec())] {
+        assert!(body(operation, &bytes).is_some());
+        for end in 0..bytes.len() {
+            assert_eq!(body(operation, &bytes[..end]), None, "{operation} {end}");
+        }
+        bytes.push(0);
+        assert_eq!(body(operation, &bytes), None);
+    }
+    assert_eq!(body(7, &[0]), None);
+    assert_eq!(body(4, &[255; 8]), None);
+    assert_eq!(body(9, &counted(&[0; 17])), None);
+}

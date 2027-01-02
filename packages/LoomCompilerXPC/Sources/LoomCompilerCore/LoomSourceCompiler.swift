@@ -11,9 +11,6 @@ public struct LoomCompileOutput {
 }
 
 public enum LoomSourceCompiler {
-    private static let preludeCache = LoomCompiler.PreludeCache(capacity: 2)
-    private static let addonPreludeCache = LoomCompiler.PreludeCache()
-
     public static func widgetModules(_ resolve: @escaping LoomModuleResolver) -> LoomModuleResolver {
         let lock = NSLock()
         var documents = Set<String>()
@@ -63,8 +60,8 @@ public enum LoomSourceCompiler {
                 if libraries.libraries["mock"] == nil && text.contains("import mock") { libraries.declare(LoomTelegramLibraries.mockups) }
             }
             var warnings: [LoomCompileDiagnostic] = []
-            let addon = profile == .plugin || profile == .widget, prelude = addon ? LoomAddonPrelude.source : preludeText, preludeCache = addon ? addonPreludeCache : self.preludeCache
-            let (document, map) = profile == .page ? (try LoomCompiler.compile(text, prelude: prelude, preludeCache: preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, prune: true), [:]) : try LoomCompiler.compileWithSourceMap(text, prelude: prelude, preludeCache: preludeCache, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, performanceChecks: checks, warnings: {
+            let addon = profile == .plugin || profile == .widget, prelude = addon ? LoomAddonPrelude.source : preludeText
+            let (document, map) = profile == .page ? (try LoomCompiler.compile(text, prelude: prelude, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, prune: true), [:]) : try LoomCompiler.compileWithSourceMap(text, prelude: prelude, libraries: libraries, trust: level, modules: modules, sourceID: sourceID, performanceChecks: checks, warnings: {
                 if warnings.count < LoomCompilerXPCInterface.maximumWarnings {
                     warnings.append(diagnostic($0.message, line: $0.line, column: $0.column, file: $0.file, fix: $0.fix, isError: false))
                 }

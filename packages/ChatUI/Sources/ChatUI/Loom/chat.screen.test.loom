@@ -4767,3 +4767,54 @@ test "The empty group selection panel centers its count in a narrow composer" {
     handle("selectionLayout", args: [["count": 0, "peerKind": "group"], 380, 52, 12, [18, 20], [20, 18], ["duration": 0]])
     expectEvent("composerResult", args: [composition])
 }
+
+test "Pinned panels replay the full plan across counter changes, resizing and overflow" {
+    set(field: ["w": 800, "h": 700, "windowHeight": 760, "shadowX": -280, "shadowWidth": 1080,
+        "overflow": 0, "barHeight": 62, "inset": 0, "border": 1, "panels": [["key": "p", "kind": "pinned"]],
+        "animated": false, "inputHeight": 52, "selecting": false, "assistant": false, "recording": false, "blur": true, "serviceBlur": false])
+    handle("unread", args: [["messages": 0, "mentions": 1, "reactions": 0, "pollVotes": 0]])
+    handle("resolve", args: [field, [:]])
+    set(composition: screenPlacement(resolved(panelFacts(field))))
+    expectEvent("screenResult", args: [[...composition, "drawn": false]])
+    expect(composition.content == 102 && composition.stick == 112 && composition.header[1] + composition.header[3] == 102)
+    expect(composition.chrome.area == ["w": 800, "top": 102, "overflow": 0])
+
+    set(placements: [...field, "w": 480, "panels": [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]])
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 2, "pollVotes": 1]])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.content == 142 && placements.input[2] == 480 && placements.header[3] == 80)
+    expect(count(placements.chrome.nav) == 2)
+    expect(placements.chrome.nav[0].id == "reactions" && placements.chrome.nav[1].id == "pollVotes")
+
+    handle("unread", args: [["messages": 0, "mentions": 1, "reactions": 0, "pollVotes": 0]])
+    handle("resolve", args: [field, [:]])
+    expectEvent("screenResult", args: [[...composition, "drawn": false]], count: 2)
+    set(placements: [...field, "inputHeight": 112])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.chrome.nav[0].y == composition.chrome.nav[0].y - 60)
+    expect(composition.chrome.nav[0].y == 578 && placements.chrome.nav[0].y == 518)
+
+    set(placements: [...field, "overflow": 52])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.bar[1] == 52 && placements.header[1] == 114 && placements.content == 154 && placements.stick == 164)
+    expect(placements.input == composition.input && placements.wallpaper == composition.wallpaper && placements.chrome.nav == composition.chrome.nav)
+}
+
+test "Selection fills the composer below its top inset and routes the active buttons" {
+    set(composition: selectionPanel(["count": 2, "canDelete": true, "canForward": true], 380, 52, 12, [18, 20], [20, 18], nil))
+    handle("composerSync", args: [["w": 380, "h": 60, "top": 8, "tint": [0, 0, 0, 0.4], "appearance": "dark",
+        "parts": [["key": "selected", "kind": "selection", "role": "selection", "st": ["s": composition.panel, "held": false]]], "exits": [:]]])
+    expect(composerParts[0].y == 8 && composerParts[0].w == 380 && composerParts[0].h == 52)
+    expect(glass.tint == [0, 0, 0, 0.4] && glass.appearance == "dark")
+    expect(element("selected.delete").frame.width == 40 && element("selected.forward").frame.width == 40)
+    tap("selected.delete")
+    expectEvent("partTap", args: ["selected", "delete"], count: 1)
+    tap("selected.forward")
+    expectEvent("partTap", args: ["selected", "forward"], count: 1)
+}

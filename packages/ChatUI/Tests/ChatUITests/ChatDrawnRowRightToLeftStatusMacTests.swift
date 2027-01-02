@@ -3,9 +3,7 @@ import ChatCore
 import LoomAppKit
 @testable import ChatUI
 
-extension ChatDrawnRowRightToLeftStatusTests {
-    private static let rowSize = ChatDrawnRowRightToLeftScene.rowSize
-
+final class ChatDrawnRowRightToLeftStatusTests: XCTestCase {
     private func checkImage(_ color: PlatformColor) -> CGImage {
         let size = CGSize(width: 12, height: 10)
         let image = NSImage(size: size, flipped: false) { _ in
@@ -40,7 +38,7 @@ extension ChatDrawnRowRightToLeftStatusTests {
             "Image(\"\(name)\").frame(width: \(Int(frame.width)), height: \(Int(frame.height))).offset(x: \(Int(frame.minX)), y: \(Int(frame.minY))).id(\"\(id)\")"
         }
         let mounted = try ChatDrawnRowRightToLeftScene.mount(image(names[0], stateFrame, "state") + "\n" + image(names[1], readFrame, "read"), rightToLeft: rightToLeft, images: images)
-        let width = Int(Self.rowSize.width), height = Int(Self.rowSize.height)
+        let width = Int(ChatDrawnRowRightToLeftScene.rowSize.width), height = Int(ChatDrawnRowRightToLeftScene.rowSize.height)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                               space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(PlatformColor.white.cgColor)
@@ -73,8 +71,8 @@ extension ChatDrawnRowRightToLeftStatusTests {
         let read = checkImage(PlatformColor(.systemBlue))
         let ltr = try renderedPair(rightToLeft: false, state: state, read: read)
         let rtl = try renderedPair(rightToLeft: true, state: state, read: read)
-        XCTAssertGreaterThan(ltr.minX, Int(Self.rowSize.width) / 2)
-        XCTAssertLessThan(rtl.minX + rtl.width, Int(Self.rowSize.width) / 2)
+        XCTAssertGreaterThan(ltr.minX, Int(ChatDrawnRowRightToLeftScene.rowSize.width) / 2)
+        XCTAssertLessThan(rtl.minX + rtl.width, Int(ChatDrawnRowRightToLeftScene.rowSize.width) / 2)
         XCTAssertEqual(ltr.width, rtl.width)
         XCTAssertEqual(ltr.height, rtl.height)
         XCTAssertTrue(ltr.pixels == rtl.pixels, "the check pair drawn right to left differs from the left-to-right pair")

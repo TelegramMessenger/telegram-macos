@@ -2,15 +2,13 @@ import AppKit
 import Carbon.HIToolbox
 import PlatformServices
 
-private let shortcutMask: NSEvent.EventTypeMask = [.keyUp, .keyDown, .flagsChanged, .otherMouseUp, .otherMouseDown]
-
 extension MacApplication {
     func monitorGlobalShortcuts(_ handler: @escaping (PlatformShortcutEvent) -> Void) -> PlatformObservation? {
         GlobalKeyboardEventTap.shared.subscribe(handler)
     }
 
     func monitorLocalShortcuts(_ handler: @escaping (PlatformShortcutEvent, Int) -> Void) -> PlatformObservation? {
-        monitorLocal(matching: shortcutMask) { event in
+        monitorLocal(matching: NSEvent.EventTypeMask(rawValue: PlatformShortcutEvent.mask)) { event in
             if let input = event.shortcutEvent { handler(input, event.windowNumber) }
             return event
         }
@@ -20,25 +18,15 @@ extension MacApplication {
 extension NSEvent {
     private var isModifierPressed: Bool {
         switch Int(keyCode) {
-        case kVK_Shift, kVK_RightShift: return modifierFlags.contains(.shift)
-        case kVK_Control, kVK_RightControl: return modifierFlags.contains(.control)
-        case kVK_Option, kVK_RightOption: return modifierFlags.contains(.option)
-        case kVK_Command, kVK_RightCommand: return modifierFlags.contains(.command)
         case kVK_CapsLock: return modifierFlags.contains(.capsLock)
         case kVK_Function: return modifierFlags.contains(.function)
-        default: return true
+        default: return PlatformShortcutEvent.modifier(for: keyCode).map(modifiers.contains) ?? true
         }
     }
 
     var shortcutEvent: PlatformShortcutEvent? {
-        switch type {
-        case .keyDown: return .keyDown(keyCode, isRepeat: isARepeat)
-        case .keyUp: return .keyUp(keyCode)
-        case .otherMouseDown: return .mouseDown(buttonNumber)
-        case .otherMouseUp: return .mouseUp(buttonNumber)
-        case .flagsChanged: return .modifierChanged(keyCode: keyCode, flags: modifierFlags.rawValue, isPressed: isModifierPressed)
-        default: return nil
-        }
+        guard type == .flagsChanged else { return keyOrMouseShortcut }
+        return .modifierChanged(keyCode: keyCode, flags: modifierFlags.rawValue, isPressed: isModifierPressed)
     }
 }
 
@@ -58,7 +46,7 @@ final class GlobalKeyboardEventTap {
         defer { lock.unlock() }
         if tap == nil {
             guard let port = CGEvent.tapCreate(tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly,
-                                               eventsOfInterest: CGEventMask(shortcutMask.rawValue), callback: { _, type, event, _ in
+                                               eventsOfInterest: PlatformShortcutEvent.mask, callback: { _, type, event, _ in
                 GlobalKeyboardEventTap.shared.handle(type: type, event: event)
                 return nil
             }, userInfo: nil) else { return nil }

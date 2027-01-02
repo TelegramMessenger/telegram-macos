@@ -18,7 +18,7 @@ final class PlaybackPartsTests: XCTestCase {
     }
 
     func testPausedSeekUsesIdleUpdates() {
-        let source = StubPlayerSource(usePipe: true), ready = expectation(description: "Seek completed")
+        let source = StubPlayerSource(), ready = expectation(description: "Seek completed")
         let player = ChunkMediaPlayerV2(params: .init(), source: source, enableSound: false, onSeeked: { ready.fulfill() }, playerSurface: .init())
         player.seek(timestamp: 7, play: false)
         source.parts.putNext(.init(duration: 30, content: .parts([part(0, 2), part(10, 12)])))
@@ -63,7 +63,7 @@ final class PlaybackPartsTests: XCTestCase {
         Platform.install(Platform.headless(workspace: workspace, videoSamples: previous as? PlatformVideoSamples, audio: UnavailableAudio()))
         defer { Platform.install(previous) }
 
-        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(usePipe: true), enableSound: true, playerSurface: .init())
+        var sounding: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(), enableSound: true, playerSurface: .init())
         var soundingStatus: MediaPlayerPlaybackStatus?
         let soundingWatch = sounding!.status.start(next: { soundingStatus = $0.status })
         defer { soundingWatch.dispose() }
@@ -85,7 +85,7 @@ final class PlaybackPartsTests: XCTestCase {
         sounding = nil
         XCTAssertEqual(workspace.count(.willSleep), 0)
 
-        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(usePipe: true), enableSound: false, playerSurface: .init())
+        var muted: ChunkMediaPlayerV2? = ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(), enableSound: false, playerSurface: .init())
         var mutedStatus: MediaPlayerPlaybackStatus?
         let mutedWatch = muted!.status.start(next: { mutedStatus = $0.status })
         defer { mutedWatch.dispose() }

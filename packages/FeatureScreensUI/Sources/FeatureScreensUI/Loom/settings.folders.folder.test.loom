@@ -537,3 +537,8 @@ test "a refused Done or Share moves the keyboard to the folder name" {
     expectCall("ui.shake", args: ["name"], count: 2)
     expectCall("ui.focus", args: ["name"], count: 2)
 }
+
+test "settings use the named theme icon or the supplied image" {
+    expect(settingsIcon(["iconName": "Icon_Sidebar_Channel"]) == "theme:Icon_Sidebar_Channel:grayIcon")
+    expect(settingsIcon(["icon": "folders:icon:0:0"]) == "folders:icon:0:0")
+}

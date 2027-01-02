@@ -164,3 +164,13 @@ test "Countdowns keep the exact hour, day and expiry thresholds" {
     expect(state("output").duration == "00:00")
     expect(!state("output").live)
 }
+
+test "Hidden results and ordinary polls name the ten seconds left and stop at expiry" {
+    handle("read", args: [1000010, 1000000, true])
+    expect(output.live && output.duration == "00:10")
+    expect(output.title == l10n("ChatPoll.ResultsIn", "00:10") && output.title == "results in 00:10")
+    handle("read", args: [1000010, 1000000, false])
+    expect(output.title == l10n("ChatPoll.EndsIn", "00:10") && output.title == "ends in 00:10")
+    handle("read", args: [1000000, 1000005, true])
+    expect(!output.live && output.duration == "00:00")
+}

@@ -506,3 +506,60 @@ fn surface_and_stream_budgets_never_overflow_past_i64_max() {
     assert!(streams.reserve(true));
     streams.release(true);
 }
+
+#[test]
+fn stream_info_bounds_and_rates() {
+    use telegram_media_checks::stream_frame_rate;
+    let word = |v: f64| v.to_bits() as i64;
+    let rate = |values: &[i64]| {
+        let words = values.iter().copied().map(i64::to_le_bytes).collect::<Vec<_>>();
+        stream_frame_rate(&words)
+    };
+    let limit = i64::from(i32::MAX) * 1000;
+    let video = [1920, 1080, 0, 0];
+    let mut fields = [0; 16];
+    fields[4..8].copy_from_slice(&[1, 1, 0, word(1.0)]);
+    for track in [[16385, 1080, 0, 0], [0, 0, 192001, 2], [0, 0, 48000, 3]] {
+        fields[..4].copy_from_slice(&track);
+        assert_eq!(rate(&fields[..8]), None);
+    }
+    fields[..4].copy_from_slice(&video);
+    for fps in [0.0, 7.5, 24.0, 29.97, 30.0, 1000.0] {
+        fields[15] = word(fps);
+        assert_eq!(rate(&fields), Some(fps));
+    }
+    for fps in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, 1001.0] {
+        fields[15] = word(fps);
+        assert_eq!(rate(&fields), None);
+    }
+    fields[..4].copy_from_slice(&[0, 0, 44100, 2]);
+    for bootstrap in [0, 32768] {
+        fields[15] = bootstrap;
+        assert_eq!(rate(&fields), Some(0.0));
+    }
+    for track in [video, [0, 0, 48000, 2]] {
+        fields[..4].copy_from_slice(&track);
+        fields[4..6].copy_from_slice(&[limit, 1000]);
+        assert_eq!(rate(&fields[..8]), Some(0.0));
+        for duration in [[1, 0], [-1, 1], [i64::MAX, 1], [i64::from(i32::MAX) + 1, 1], [limit + 1, 1000]] {
+            fields[4..6].copy_from_slice(&duration);
+            assert_eq!(rate(&fields[..8]), None);
+        }
+    }
+}
+
+#[test]
+fn stream_display_matrix() {
+    use telegram_media_checks::stream_frame_rate;
+    let mut fields = [1920_i64, 1080, 0, 0, 9009, 30000, 0, 1.0_f64.to_bits() as i64, 0, 0, 0, 0, 0, 0, 1];
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    fields[8..14].copy_from_slice(&[0.0_f64, 1.0, -1.0, 0.0, 1080.0, 0.0].map(|v| v.to_bits() as i64));
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), Some(0.0));
+    fields[14] = 0;
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    fields[14] = 1;
+    for value in [f64::NAN, f64::INFINITY, 32769.0] {
+        fields[12] = value.to_bits() as i64;
+        assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    }
+}

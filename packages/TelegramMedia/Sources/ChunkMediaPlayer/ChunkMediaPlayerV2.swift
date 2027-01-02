@@ -242,15 +242,6 @@ public final class ChunkMediaPlayerV2 {
                 }
             case TelegramChunkEndAction:
                 endActions.removeLast()?()
-            case TelegramChunkHalt:
-                let _ = self.renderGeneration.swap(orderId)
-                self.pendingVideoFramePresentation = nil
-                sampleSynchronizer.setRate(0.0, atSeconds: nil)
-                sampleSynchronizer.videoQueue.stopRequestingMediaData()
-                sampleSynchronizer.videoQueue.flush()
-                self.audioQueue?.stopRequestingMediaData()
-                self.audioQueue?.flush()
-                sampleSynchronizer.setRate(0.0, atSeconds: order.time)
             case TelegramChunkSeekSource:
                 self.source.seek(id: orderId, position: order.time)
             case TelegramChunkReload:
@@ -264,14 +255,22 @@ public final class ChunkMediaPlayerV2 {
                 }
             case TelegramChunkFrameSent:
                 self.notifySentVideoFrames()
-            case TelegramChunkFail:
+            case TelegramChunkHalt, TelegramChunkFail:
                 let _ = self.renderGeneration.swap(orderId)
                 self.pendingVideoFramePresentation = nil
                 sampleSynchronizer.setRate(0.0, atSeconds: nil)
                 sampleSynchronizer.videoQueue.stopRequestingMediaData()
-                sampleSynchronizer.videoQueue.flushAndRemoveImage()
+                if order.kind == TelegramChunkHalt {
+                    sampleSynchronizer.videoQueue.flush()
+                } else {
+                    sampleSynchronizer.videoQueue.flushAndRemoveImage()
+                }
                 self.audioQueue?.stopRequestingMediaData()
                 self.audioQueue?.flush()
+                if order.kind == TelegramChunkHalt {
+                    sampleSynchronizer.setRate(0.0, atSeconds: order.time)
+                    continue
+                }
                 self.partsStateDisposable?.dispose()
                 self.partsStateDisposable = nil
                 self.updateTimer?.invalidate()
@@ -351,7 +350,7 @@ public final class ChunkMediaPlayerV2 {
                         }
                         if let seekFrame {
                             if reportsDimensions, dimensions == nil {
-                                self.onVideoFrameDimensions?(Self.presentationDimensions(seekFrame))
+                                self.onVideoFrameDimensions?(sampleBuffers?.videoPresentationDimensions(seekFrame) ?? .zero)
                             }
                             self.presentVideoSeekFrame(seekFrame, on: videoTarget, seekId: seekId)
                         } else if needsRearm {
@@ -426,10 +425,6 @@ public final class ChunkMediaPlayerV2 {
         self.playerNode?.hasSentFramesToDisplay?()
     }
 
-    private static func sampleBufferForImmediateDisplay(_ sampleBuffer: AnyObject) -> AnyObject? {
-        sampleBuffers?.sampleForImmediateDisplay(sampleBuffer)
-    }
-
     static func isPreroll(_ sample: AnyObject, before minimumTimestamp: Double?, seekingVideo: Bool) -> Bool {
         sampleBuffers?.isVideoPreroll(sample, before: minimumTimestamp, seekingVideo: seekingVideo) ?? false
     }
@@ -437,10 +432,6 @@ public final class ChunkMediaPlayerV2 {
     static func audioAfterSeek(_ sample: AnyObject, from minimumTimestamp: Double?) -> AnyObject? {
         guard let buffers = sampleBuffers else { return minimumTimestamp == nil ? sample : nil }
         return buffers.audioSampleAfterSeek(sample, from: minimumTimestamp)
-    }
-
-    private static func presentationDimensions(_ sample: AnyObject) -> CGSize {
-        sampleBuffers?.videoPresentationDimensions(sample) ?? .zero
     }
 
     private static func fillRendererBuffer(bufferTarget: any PlatformSampleQueue, loadedPartsMediaData: LoadedPartsMediaData, isVideo: Bool, videoSeekTimestamp: Double?, generation: Atomic<Int>, expectedGeneration: Int, reportsDimensions: Bool = false) -> (bufferIsReadyForMoreData: Bool, didEnqueue: Bool, seekFrame: AnyObject?, failed: Bool, dimensions: CGSize?) {
@@ -476,7 +467,7 @@ public final class ChunkMediaPlayerV2 {
             guard let (reader, offset) = selected else {
                 if isVideo, videoSeekTimestamp != nil, hasFinishedMedia {
                     if let last = loadedPartsMediaData.lastVideoSeekFrame {
-                        result.seekFrame = sampleBufferForImmediateDisplay(last)
+                        result.seekFrame = sampleBuffers?.sampleForImmediateDisplay(last)
                     }
                     loadedPartsMediaData.lastVideoSeekFrame = nil
                 }
@@ -500,10 +491,10 @@ public final class ChunkMediaPlayerV2 {
                     }
                 }
                 if reportsDimensions, !isPreroll, result.dimensions == nil {
-                    result.dimensions = Self.presentationDimensions(sample)
+                    result.dimensions = sampleBuffers?.videoPresentationDimensions(sample) ?? .zero
                 }
                 if isVideo, videoSeekTimestamp != nil, !isPreroll {
-                    result.seekFrame = sampleBufferForImmediateDisplay(sample)
+                    result.seekFrame = sampleBuffers?.sampleForImmediateDisplay(sample)
                     loadedPartsMediaData.lastVideoSeekFrame = nil
                     return result
                 }

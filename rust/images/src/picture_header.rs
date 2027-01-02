@@ -30,12 +30,62 @@ pub struct FileHeader {
     pub is_animated: bool,
     pub frame_durations: Vec<f64>,
     pub largest_frame_bytes: i64,
+    playing_seconds: f64,
     pub end: Option<usize>,
     exif_blocks: Vec<usize>,
     profile_blocks: Vec<usize>,
 }
 
+const GIF_FRAME_BYTES: i64 = 32 * 1024 * 1024;
+
+pub fn retained_animation_bytes(
+    width: i64, height: i64, count: i64, webp: bool, input: i64, overhead: i64, limit: i64, convert_side: i64,
+) -> Option<i64> {
+    if !valid_source(width, height) || !(1..=MAXIMUM_FRAMES as i64).contains(&count) || input < 0 || overhead < 0 {
+        return None;
+    }
+    let pixels = width * height;
+    let frames = pixels * 4 * count;
+    let keep = count <= 600 && frames <= 256 * 1024 * 1024;
+    if webp && !keep {
+        return None;
+    }
+    let copies = input.checked_mul(2)?;
+    let opening = copies.checked_add(overhead)?;
+    let retained = (65536 + pixels * 8 + if webp { 0 } else { GIF_FRAME_BYTES }
+        + if keep { pixels * 8 + frames } else { 0 }).checked_add(copies)?;
+    let working = input.checked_add(65536 + pixels * 12)?.checked_add(retained)?;
+    if working.checked_add(opening)? > limit {
+        return None;
+    }
+    if convert_side != 0 {
+        let ratio = (convert_side as f64 / width.max(height) as f64).min(1.0);
+        let output = (pixels as f64 * ratio * ratio) as i64;
+        if convert_side < 0 || working.checked_add(output.checked_mul(16)?)? > limit {
+            return None;
+        }
+    }
+    Some(retained)
+}
+
 impl FileHeader {
+    pub fn animation_overhead(&self) -> Option<i64> {
+        if !self.is_animated || !valid_source(self.width, self.height) {
+            return None;
+        }
+        let pixels = self.width * self.height;
+        if self.kind == Kind::Gif {
+            return Some(pixels * 4 + GIF_FRAME_BYTES);
+        }
+        if self.frame_durations.is_empty() || self.frame_durations.len() > 600 {
+            return None;
+        }
+        if self.playing_seconds > 300.0 {
+            return None;
+        }
+        Some((pixels * 20).max(self.largest_frame_bytes.saturating_mul(200).min((1 << 24) * 20)))
+    }
+
     fn new(kind: Kind) -> Self {
         Self {
             kind,
@@ -46,6 +96,7 @@ impl FileHeader {
             is_animated: false,
             frame_durations: Vec::new(),
             largest_frame_bytes: 0,
+            playing_seconds: 0.0,
             end: None,
             exif_blocks: Vec::new(),
             profile_blocks: Vec::new(),
@@ -216,7 +267,9 @@ impl FileHeader {
                         if frame.skip(12)
                             && let Some(milliseconds) = frame.little(3)
                         {
-                            header.frame_durations.push(milliseconds as f64 / 1000.0);
+                            let duration = milliseconds as f64 / 1000.0;
+                            header.playing_seconds += if duration < 0.011 { 0.1 } else { duration };
+                            header.frame_durations.push(duration);
                         }
                         header.largest_frame_bytes = header.largest_frame_bytes.max(length);
                     }

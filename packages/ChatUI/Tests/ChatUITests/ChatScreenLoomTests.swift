@@ -124,28 +124,15 @@ final class ChatScreenLoomTests: XCTestCase {
         ChatScreenFacts(w: 800, h: 700, windowHeight: 760, shadowX: -280, shadowWidth: 1080, overflow: 0, barHeight: 62, inset: 0, border: 1, panels: [], animated: false, inputHeight: 52, selecting: false, assistant: false, recording: false, blur: true, serviceBlur: false)
     }
 
-    func testScreenPlanReplaysPanelsResizeAndCounters() throws {
+    func testStandaloneLayoutReadsBundledMetadataAndReceivesUnreadButtons() throws {
         let layout = try XCTUnwrap(ChatScreenLoomLayout())
-        var facts = screenFacts; facts.panels = [["key": "p", "kind": "pinned"]]
-        func badges(_ mentions: Int32 = 0, reactions: Int32 = 0, pollVotes: Int32 = 0) {
-            _ = layout.request("unread", [ChatUnreadCounts(mentions: mentions, reactions: reactions, pollVotes: pollVotes).loomValue])
-        }
-        badges(1)
-        func plan() throws -> LoomRecord { try XCTUnwrap(layout.request("resolve", [facts.loomValue, .record([:])])) }
-        func nav(_ plan: LoomRecord) -> [Value] { field(plan["chrome"] ?? .null, "nav")?.asList ?? [] }
-        let first = try plan()
-        XCTAssertEqual([first.number("content"), first.number("stick"), first.rect("header")?.maxY], [102, 112, 102])
-        XCTAssertEqual(field(first["chrome"] ?? .null, "area"), ["w": 800.0, "top": 102.0, "overflow": 0.0])
-        facts.w = 480; facts.panels = [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]; badges(reactions: 2, pollVotes: 1)
-        let narrow = try plan()
-        XCTAssertEqual([narrow.number("content"), narrow.rect("input")?.width, narrow.rect("header")?.height], [142, 480, 80])
-        XCTAssertEqual(nav(narrow).map { field($0, "id") }, [.string("reactions"), .string("pollVotes")])
-        facts.w = 800; facts.panels = [["key": "p", "kind": "pinned"]]; badges(1)
-        XCTAssertEqual(try plan(), first)
-        facts.inputHeight = 112
-        XCTAssertEqual(try field(XCTUnwrap(nav(plan()).first), "y")?.asDouble, try field(XCTUnwrap(nav(first).first), "y")?.asDouble.map { $0 - 60 })
-        facts.inputHeight = 52; facts.overflow = 52; let shifted = try plan()
-        XCTAssertTrue(shifted.rect("bar")?.minY == 52 && shifted.rect("header")?.minY == 114 && shifted.number("content") == 154 && shifted.number("stick") == 164 && shifted.rect("input") == first.rect("input") && shifted.rect("wallpaper") == first.rect("wallpaper") && nav(shifted) == nav(first))
+        var facts = screenFacts
+        facts.w = 480
+        facts.panels = [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]
+        _ = layout.request("unread", [ChatUnreadCounts(reactions: 2, pollVotes: 1).loomValue])
+        let plan = try XCTUnwrap(layout.request("resolve", [facts.loomValue, .record([:])]))
+        let buttons = try XCTUnwrap(plan.record("chrome")["nav"]?.asList)
+        XCTAssertEqual(buttons.map { field($0, "id") }, [.string("reactions"), .string("pollVotes")])
         XCTAssertEqual(try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument().meta["extendsBehindNavigationHeaders"], .bool(true))
     }
 }

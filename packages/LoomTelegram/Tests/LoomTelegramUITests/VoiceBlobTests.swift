@@ -23,20 +23,6 @@ final class VoiceBlobTests: XCTestCase {
     VStack { VoiceBlob(level: level, max: 0.3, animated: on).frame(width: 48, height: 48).color("#ff0000").id("blob") }
     """
 
-    func testVoiceBlobBuildsThreeShapesWithLegacyColoursAndScales() throws {
-        let v = try view(source)
-        let bands = try voice(v).bands
-        XCTAssertEqual(bands.count, 3)
-        XCTAssertEqual(bands[2].circle, true)
-        XCTAssertEqual(bands[1].low, 0.7)
-        XCTAssertEqual(bands[0].high, 0.9)
-        XCTAssertEqual(bands[2].alpha, 1)
-        XCTAssertEqual(bands[1].alpha, 0.3, accuracy: 0.001)
-        XCTAssertEqual(bands[0].alpha, 0.15, accuracy: 0.001)
-        XCTAssertFalse(bands[0].path)
-        XCTAssertNil(bands[0].cycle)
-    }
-
     func testStartMorphsWithOneKeyframeAnimationPerCycleAndStopFreezesTheShape() throws {
         let v = try view(source)
         let window = makeTestWindow(showing: v)

@@ -42,7 +42,7 @@ final class SuspiciousRevokeFlowTests: XCTestCase {
             "NewSessionReview.Modal.Text": "We have terminated the login attempt from %1$@, %2$@.",
         ])
         var runtime: LoomRustSession? = LoomRustSession(document: document, environment: environment,
-                                                initialState: ["location": .string("Berlin, Germany"), "device": .string("Telegram Desktop")],
+                                                initialState: ["elapsed": 0, "location": .string("Berlin, Germany"), "device": .string("Telegram Desktop")],
                                                 libraries: libraries, trust: .app)
         runtime?.activateSources()
         func tap(elapsed: Int, label: String, enabled: Bool, opacity: CGFloat) throws {

@@ -70,7 +70,10 @@ final class ChannelAdminFlowTests: XCTestCase {
         XCTAssertEqual(document.meta["presentation"], .string("modal"))
         XCTAssertEqual(document.meta["analytics"], .string("peer_info.admins.rights"))
         let rankValue: Value = rank.map { .string($0) } ?? .null
-        let runtime = LoomRustSession(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? "")], libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: [
+            "info": document.state[try XCTUnwrap(document.slot(named: "info"))].initial, "admins": .null, "unsaved": false,
+            "peerId": "10", "adminId": "77", "participant": participant, "rank": rankValue, "initialRank": rankValue, "rankText": .string(rank ?? ""),
+        ], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime

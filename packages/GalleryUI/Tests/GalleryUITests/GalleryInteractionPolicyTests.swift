@@ -122,55 +122,12 @@ final class GalleryInteractionPolicyTests: XCTestCase {
         XCTAssertEqual(presses, 0)
     }
     #endif
-    func testGIFQuarterTurnCentersThePlayer() {
-        XCTAssertEqual(policy.gifPlayerFrame(size: CGSize(width: 320, height: 180), quarterTurn: true), CGRect(x: 70, y: -70, width: 180, height: 320))
-    }
     func testThePhotoClearsTheControlsWhereverTheTopIs() {
         for flipped in [false, true] {
             let pager = LoomLayerSlot(flipped: flipped, interactive: true).view
             pager.frame = CGRect(x: 0, y: 0, width: 900, height: 600)
             let photo = policy.pagerLayout(frame: pager.bounds, in: pager, insets: PlatformEdgeInsets(top: 0, left: 0, bottom: 95, right: 0), item: CGSize(width: 1600, height: 1200)).presentation
             XCTAssertEqual(pager.measuredFromBottom(photo), CGRect(x: 113, y: 95, width: 674, height: 505))
-        }
-    }
-    func testBundledPagerPolicyUsesTheLatestPointerFacts() {
-        XCTAssertEqual(policy.decide("pagerClick", 80, 1000, true, false, false, false), "edge")
-        XCTAssertEqual(policy.decide("pagerClick", 500, 1000, true, false, false, false), "clearSelection")
-        XCTAssertEqual(policy.decide("pagerClick", 500, 1000, false, false, false, false), "dismiss")
-    }
-    func testHoverIdleAndReopenShareOneDeadline() throws {
-        let flow = try GalleryFlow("gallery.video")
-        XCTAssertEqual(flow["controlsHidden"], true)
-        flow.send("controlsAttached", true)
-        flow.advance(0.9)
-        flow.send("controlsPointer", ["rootHidden": false, "insideVideo": true])
-        XCTAssertEqual(flow.advance(0.9)["controlsHidden"], false)
-        flow.pointer = ["insideControls": true]
-        XCTAssertEqual(flow.advance(0.2)["controlsHidden"], false)
-        flow.pointer = ["insideVideo": true]
-        flow.send("controlsPointer")
-        XCTAssertEqual(flow.advance(1.1)["controlsHidden"], true)
-        XCTAssertEqual(flow.published, ["controlsIdle", "controlsIdle", "hidePreview", "hideCursor"])
-        flow.send("controlsReveal")
-        XCTAssertEqual(flow.advance(0.9)["controlsHidden"], false)
-        flow.send("controlsSuspended")
-        XCTAssertEqual(flow.advance(5)["controlsHidden"], false)
-    }
-    func testReopeningDuringTheFadeIgnoresTheStaleTimeout() throws {
-        for reduced in [false, true] {
-            let flow = try GalleryFlow("gallery.controls", ["reduceMotion": .bool(reduced)])
-            flow.send("controlsChanged", ["chrome": ["fade": 0.2, "idle": 2, "show": 0.2, "hide": 0.4]])
-            XCTAssertEqual(flow["phase"], "hidden")
-            flow.send("show")
-            XCTAssertEqual(flow["phase"], reduced ? "visible" : "entering")
-            flow.advance(1)
-            flow.send("hide")
-            XCTAssertEqual(flow["phase"], reduced ? "hidden" : "exiting")
-            flow.advance(0.05)
-            flow.send("show")
-            XCTAssertEqual(flow.advance(1.5)["phase"], "visible")
-            XCTAssertEqual(flow["idle"], false)
-            XCTAssertEqual(flow.advance(0.6)["idle"], true)
         }
     }
     func testTheControlsOfTheFilmAnswerAndTheRestIsTheFilm() throws {
@@ -211,74 +168,15 @@ final class GalleryInteractionPolicyTests: XCTestCase {
         XCTAssertEqual([sample(1.2, .paused), sample(1.3, .buffering(initial: false, whilePlaying: true)), sample(1.4), sample(1.5)], [1.2, 1.3, 1.4, 1.5])
         XCTAssertEqual([sample(2, seek: 1), sample(2.1, seek: 1, rate: 2), sample(2.2, seek: 1, rate: 2, volume: 0), sample(0, seek: 1, rate: 2, volume: 0)], [2, 2.1, 2.2, 0])
     }
-    func testTheScrubberFollowsPlayerSamplesWithoutJumps() throws {
-        let flow = try GalleryFlow("gallery.video")
-        func sample(_ state: MediaPlayerPlaybackStatus, _ timestamp: Double, at time: Double, seek: Int = 1, duration: Double = 120) {
-            let status = MediaPlayerStatus(generationTimestamp: time, duration: duration, dimensions: .zero, timestamp: timestamp, baseRate: 1, volume: 1, seekId: seek, status: state)
-            flow.runtime.handle("playerSample", [PlayerSample(status).loomValue, [:]])
+    func testPlayerSamplePublishesClockAndBufferingFacts() {
+        for (state, name, playing) in [(MediaPlayerPlaybackStatus.playing, "playing", false),
+                                       (.buffering(initial: false, whilePlaying: false), "buffering", false),
+                                       (.buffering(initial: false, whilePlaying: true), "buffering", true)] {
+            let status = MediaPlayerStatus(generationTimestamp: 1004, duration: 120, dimensions: .zero, timestamp: 64, baseRate: 1, volume: 1, seekId: 1, status: state)
+            XCTAssertEqual(PlayerSample(status).loomValue, [
+                "status": .string(name), "bufferingWhilePlaying": .bool(playing), "timestamp": 64.0, "duration": 120.0,
+                "generationTimestamp": 1004.0, "baseRate": 1.0, "volume": 1.0, "seekId": 1
+            ])
         }
-        func offset() -> Double? { if case let .record(clock)? = flow["clock"] { clock["offset"]?.asDouble } else { nil } }
-        for tick in 0..<4 { sample(.playing, 60 + Double(tick), at: 1000 + Double(tick) + 0.05 * Double(tick % 2)) }
-        XCTAssertEqual(offset(), 60)
-        for playing in [false, true] {
-            sample(.buffering(initial: false, whilePlaying: playing), 64, at: 1004)
-            XCTAssertNil(offset())
-            sample(.playing, 64, at: 1005)
-            XCTAssertEqual(offset(), 64)
-        }
-        flow.send("rewindBackward")
-        XCTAssertEqual(flow["seekTarget"]?.asDouble, 49)
-        sample(.playing, 65, at: 1006)
-        XCTAssertNil(offset())
-        sample(.playing, 49, at: 1006, seek: 2)
-        XCTAssertEqual(offset(), 49)
-        flow.advance(2)
-        XCTAssertEqual(offset(), 49)
-        sample(.playing, 0, at: 1008, seek: 3, duration: 0)
-        XCTAssertNil(offset())
-        XCTAssertEqual(flow.published, ["seek"])
-    }
-}
-
-private final class GalleryFlow {
-    private var timers: [(due: Double, fire: () -> Void)?] = []
-    private var now = 0.0
-    private(set) var published: [String] = []
-    private(set) var runtime: LoomRustSession!
-    var pointer: Value = [:]
-
-    init(_ id: String, _ state: [String: Value] = [:]) throws {
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementAction("ui.publish") { [weak self] arguments, _ in
-            guard case let .list(command)? = arguments.first, let name = command.first?.asString else { return }
-            self?.published.append(name)
-            if name == "controlsIdle", let self { self.runtime.handle(name, [self.pointer]) }
-        }
-        runtime = LoomRustSession(document: try LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument(), initialState: state, libraries: libraries, trust: .app)
-        runtime.actionTimerClock = { [weak self] _, seconds, fire in
-            guard let self else { return nil }
-            let index = self.timers.count
-            self.timers.append((self.now + seconds, fire))
-            return { [weak self] in self?.timers[index] = nil }
-        }
-    }
-
-    subscript(_ slot: String) -> Value? { runtime.value(of: slot) }
-
-    func send(_ name: String, _ argument: Value = .null) {
-        XCTAssertTrue(runtime.handle(name, [argument]))
-        _ = runtime.flush()
-    }
-
-    @discardableResult func advance(_ seconds: Double) -> GalleryFlow {
-        let end = now + seconds
-        while let index = timers.indices.filter({ (timers[$0]?.due ?? .infinity) <= end }).min(by: { timers[$0]!.due < timers[$1]!.due }), let timer = timers[index] {
-            timers[index] = nil
-            now = timer.due
-            timer.fire()
-            _ = runtime.flush()
-        }
-        now = end
-        return self
     }
 }

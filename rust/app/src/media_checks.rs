@@ -1,6 +1,10 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
-use telegram_media_checks::{MediaDecodePlane, SurfaceBudgetCore, valid_planes};
+use telegram_frame_pixels::{Format, Frame};
+use telegram_media_checks::{
+    Conversion, FrameFormat, FramePlan, MediaDecodePlane, Size, StreamBudget, SurfaceBudgetCore,
+    valid_dimensions, valid_plane, valid_planes,
+};
 
 type KeptSurface = Mutex<SurfaceBudgetCore>;
 
@@ -14,6 +18,12 @@ fn words<const N: usize>(input: &[u8]) -> Option<[i64; N]> {
 }
 
 fn surface_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    if id == 1 {
+        return keep(|_| 0, || {
+            let [maximum, reserved] = words(input)?;
+            Some(StreamBudget::new(maximum, reserved))
+        });
+    }
     keep(|_| 0, || {
         if id != 0 {
             return None;
@@ -30,6 +40,18 @@ fn surface_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
 }
 
 fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if let ([operation, audio @ 0..=1], [result]) = (input, &mut *output) {
+        let Some(budget) = find::<StreamBudget>(id) else { return false };
+        *result = match operation {
+            0 => u8::from(budget.reserve(*audio == 1)),
+            1 => {
+                budget.release(*audio == 1);
+                1
+            }
+            _ => return false,
+        };
+        return true;
+    }
     let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
         return false;
     };
@@ -89,9 +111,81 @@ fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn check_planes(count: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if count == 0 {
+        if let [valid] = output {
+            let Some([width, height]) = words(input) else { return false };
+            *valid = u8::from(valid_dimensions(width, height));
+            return true;
+        }
+        if let Ok(bytes) = <&mut [u8; 8]>::try_from(&mut *output) {
+            if input.len() >= 64 {
+                let (fields, []) = input.as_chunks::<8>() else { return false };
+                let Some(rate) = telegram_media_checks::stream_frame_rate(fields) else { return false };
+                *bytes = rate.to_le_bytes();
+                return true;
+            }
+            let Some([code, width, height]) = words(input) else { return false };
+            let Some(format) = u32::try_from(code).ok().and_then(Format::from_code) else { return false };
+            let (Ok(w), Ok(h)) = (usize::try_from(width), usize::try_from(height)) else { return false };
+            let Some(count) = Frame::byte_count(format, w, h) else { return false };
+            *bytes = (count as i64).to_le_bytes();
+            return true;
+        }
+        let Some((result, [])) = output.split_first_chunk_mut::<24>() else {
+            return false;
+        };
+        let (chunks, []) = input.as_chunks::<8>() else {
+            return false;
+        };
+        let number = |word: &[u8; 8]| f64::from_le_bytes(*word);
+        let (size, mode) = match chunks {
+            [w, h, max_w, max_h] => {
+                let Some((scale, size)) = FramePlan::fit(
+                    Size::new(number(w), number(h)),
+                    Size::new(number(max_w), number(max_h)),
+                ) else {
+                    return false;
+                };
+                (size, scale)
+            }
+            [width, height, w, h, a, b, c, d, format] => {
+                let format = match u64::from_le_bytes(*format) {
+                    0x4247_5241 => FrameFormat::Bgra,
+                    0x3432_3076 => FrameFormat::VideoRangeNV12,
+                    _ => FrameFormat::Other,
+                };
+                let Some(plan) = FramePlan::new(
+                    i64::from_le_bytes(*width), i64::from_le_bytes(*height), Size::new(number(w), number(h)),
+                    format, number(a), number(b), number(c), number(d),
+                ) else {
+                    return false;
+                };
+                let mode = match plan.conversion {
+                    Conversion::Bgra => 0.0,
+                    Conversion::Transfer => 1.0,
+                    Conversion::OrientedNV12 { resample: false, .. } => 2.0,
+                    Conversion::OrientedNV12 { resample: true, rotated: false } => 3.0,
+                    Conversion::OrientedNV12 { resample: true, rotated: true } => 4.0,
+                };
+                (plan.transfer_size, mode)
+            }
+            _ => return false,
+        };
+        result[..8].copy_from_slice(&size.width.to_le_bytes());
+        result[8..16].copy_from_slice(&size.height.to_le_bytes());
+        result[16..].copy_from_slice(&mode.to_le_bytes());
+        return true;
+    }
     let Ok(place) = <&mut [u8; 1]>::try_from(output) else {
         return false;
     };
+    if count == 1 {
+        let Some([w, h, width, height, row, element, offset, allocation]) = words(input) else {
+            return false;
+        };
+        place[0] = u8::from(valid_dimensions(w, h) && valid_plane(width, height, row, element, offset, allocation));
+        return true;
+    }
     let (chunks, []) = input.as_chunks::<8>() else {
         return false;
     };
@@ -152,6 +246,59 @@ mod tests {
 
     fn pack(values: &[i64]) -> Vec<u8> {
         values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn stream_budget_reserves_audio_and_releases_video() {
+        let streams = id(surface_open(1, &pack(&[2, 1]))).unwrap();
+        let mut result = [0];
+        assert!(!surface_op(streams, &[0, 2], &mut result));
+        assert!(!surface_op(streams, &[0, 0], &mut [0; 8]));
+        for (op, audio, expected) in [(0, 0, 1), (0, 0, 0), (0, 1, 1), (0, 1, 0), (1, 0, 1), (0, 0, 1)] {
+            assert!(surface_op(streams, &[op, audio], &mut result));
+            assert_eq!(result, [expected]);
+        }
+        assert!(loom_bridge::loom_bridge_free(streams));
+    }
+
+    #[test]
+    fn packed_sizes_reject_invalid_frames_before_allocation() {
+        let mut bytes = [0; 8];
+        for (code, count) in [(0x42475241, 60), (0x34323076, 27), (0x34323066, 27), (0x76306138, 42)] {
+            assert!(check_planes(0, &pack(&[code, 3, 5]), &mut bytes));
+            assert_eq!(i64::from_le_bytes(bytes), count);
+        }
+        let mut valid = [0];
+        for (w, h, ok) in [(8192, 2048, 1), (8192, 2049, 0), (8193, 1, 0), (i64::MAX, i64::MAX, 0), (1, -1, 0)] {
+            assert!(check_planes(0, &pack(&[w, h]), &mut valid));
+            assert_eq!(valid[0], ok);
+            assert_eq!(check_planes(0, &pack(&[0x42475241, w, h]), &mut bytes), ok == 1);
+            assert!(check_planes(1, &pack(&[w, h, 3, 5, 12, 4, 0, 60]), &mut valid));
+            assert_eq!(valid[0], ok);
+        }
+    }
+
+    #[test]
+    fn frame_geometry_and_packed_plane() {
+        let mut result = [0; 24];
+        let bounds = [1280.0_f64, 720.0, 640.0, 360.0].map(|v| v.to_bits() as i64);
+        assert!(check_planes(0, &pack(&bounds), &mut result));
+        assert_eq!(result.as_chunks::<8>().0, &[640.0_f64, 359.0, 0.5].map(f64::to_le_bytes));
+        let mut request = [0_i64; 9];
+        request[..2].copy_from_slice(&[640, 360]);
+        request[2..8].copy_from_slice(&[360.0_f64, 640.0, 0.0, -1.0, 1.0, 0.0].map(|v| v.to_bits() as i64));
+        for (format, mode) in [(0x3432_3076, 4.0), (0x4247_5241, 0.0), (0, 1.0)] {
+            request[8] = format;
+            assert!(check_planes(0, &pack(&request), &mut result));
+            assert_eq!(result.as_chunks::<8>().0, &[640.0_f64, 360.0, mode].map(f64::to_le_bytes));
+        }
+        assert!(!check_planes(0, &pack(&request), &mut result[..23]));
+        assert!(!check_planes(0, &pack(&request[..8]), &mut result));
+        for (row, valid) in [(7680, 1), (64, 0), (i64::MAX, 0)] {
+            let mut ok = [2];
+            assert!(check_planes(1, &pack(&[1920, 1080, 1920, 1080, row, 4, 0, 8294400]), &mut ok));
+            assert_eq!(ok, [valid]);
+        }
     }
 
     #[test]

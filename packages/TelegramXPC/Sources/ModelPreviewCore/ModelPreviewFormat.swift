@@ -2,34 +2,12 @@ import Foundation
 import PlatformServices
 
 public enum ModelPreviewFormat {
-    private static let mimeTypes: [String: String] = [
-        "model/vnd.usdz+zip": "usdz",
-        "model/vnd.pixar.usd": "usd",
-        "model/usd": "usd",
-        "model/obj": "obj",
-        "model/stl": "stl",
-        "model/x.stl-binary": "stl",
-        "model/x.stl-ascii": "stl",
-        "application/sla": "stl",
-        "application/vnd.ms-pki.stl": "stl",
-        "model/ply": "ply",
-        "application/ply": "ply",
-    ]
-
     public static func fileExtension(fileName: String?, mimeType: String?) -> String? {
-        if let fileName = fileName {
-            let ext = fileName.pathWithSingleSlashes.pathExtension.lowercased()
-            if ModelPreviewTrust.standard.allows(ext), !ModelPreviewTrust.gltfFormats.contains(ext) {
-                return ext
-            }
-            if !ext.isEmpty {
-                return nil
-            }
+        if let ext = fileName?.pathWithSingleSlashes.pathExtension.lowercased(), !ext.isEmpty {
+            return ModelPreviewRules.ask(62, ext.utf8) == [1] ? ext : nil
         }
-        if let mimeType = mimeType?.lowercased(), let ext = mimeTypes[mimeType] {
-            return ext
-        }
-        return nil
+        guard let mimeType else { return nil }
+        return ModelPreviewRules.ask(63, mimeType.lowercased().utf8).map { String(decoding: $0, as: UTF8.self) }
     }
 
     public static func canPreview(fileName: String?, mimeType: String?) -> Bool {

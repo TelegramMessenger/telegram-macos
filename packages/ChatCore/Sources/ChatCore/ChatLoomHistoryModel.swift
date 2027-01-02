@@ -151,7 +151,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public static let duration: Double = 0.2
     static let bottomPinTolerance: CGFloat = 0.01
 
-    public static let defaultViewportFrame = NSRect(x: 0, y: 0, width: 100, height: 100)
     private static let viewportOwners = NSMapTable<AnyObject, ChatLoomHistoryModel>.weakToWeakObjects()
     private var mountedViewport: (any LoomPageView)?
     private var standbyViewport: LoomApplicationPage?
@@ -291,11 +290,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public weak var delegate: ChatHistoryGroupResolver?
     public var instantRowGeometry = false
 
-    public convenience init() {
-        self.init(frame: Self.defaultViewportFrame)
-    }
-
-    public init(frame: NSRect) {
+    public init(frame: NSRect = NSRect(x: 0, y: 0, width: 100, height: 100)) {
         initialViewportFrame = frame
     }
 
@@ -337,8 +332,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if let index = item._index, index < list.count, list[index] === item {
             return index
         }
-        guard let current = listhash[item.stableId], let index = current._index else { return nil }
-        return index
+        return listhash[item.stableId]?._index
     }
 
     func findItem(_ stableId: AnyHashable) -> HostedRowItem? {
@@ -542,13 +536,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         applyingSurface += 1
         positionBridge.reconcile(decision)
         applyingSurface -= 1
-        syncClipFromSurface()
+        presentClip()
         positionBridge.perform(decision)
         clipDidChange()
-    }
-
-    public func presentClip() {
-        syncClipFromSurface()
     }
 
     public func surfaceDidScroll() {
@@ -587,7 +577,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         applyingSurface += 1
         if let surface {
             surface.surfaceShow(distance: max(0, constrain(point.y) - minimumY), position: nil)
-            syncClipFromSurface()
+            presentClip()
         } else {
             clipY = constrain(point.y)
         }
@@ -764,30 +754,24 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public func noteHeightOfRow(_ row: Int, _ animated: Bool = true) {
         guard row >= 0, row < count else { return }
         withMotion(animated && !instantRowGeometry, ChatLoomHistoryMotion(slides: true, resizes: true)) {
-            applyNoteHeight(row: row, animated: animated)
+            applyNoteHeight(animated: animated)
         }
     }
 
-    private func startsWithSentPrompt(_ transition: ChatHistoryTransition) -> Bool {
-        guard case .none(liveUpdate: true) = transition.state else { return false }
-        return liftsSentPrompts && promptRole != nil && transition.animated
-    }
-
     public func noteStructuralHeight(of item: HostedRowItem, redraw: () -> Void) {
-        guard let row = index(of: item) else {
+        guard index(of: item) != nil else {
             redraw()
             return
         }
         withMotion(!liveScrolling, ChatLoomHistoryMotion(slides: true, resizes: true, clips: [item.stableId])) {
-            applyNoteHeight(row: row, animated: true)
+            applyNoteHeight(animated: true)
             redraw()
         }
     }
 
-    private func applyNoteHeight(row: Int, animated: Bool) {
+    private func applyNoteHeight(animated: Bool) {
         invalidateGeometry()
-        let item = self.item(at: row)
-        presentEngine(cause: .history, animated: animated, locations: [item.stableId: .end])
+        presentEngine(cause: .history, animated: animated)
     }
 
     public func noteHeightOfRowWithVerticalAnimation(_ row: Int) {
@@ -911,9 +895,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let preSnapshot = bridge.snapshot()
         let oldEmpty = isEmpty
         let visibleRange = visibleRows()
-        let opensHistory = !bridge.hasRows && !startsWithSentPrompt(transition)
-        let animatesRows = !first && opening == nil && !transition.isPartOfTransition && !opensHistory
         let isLiveUpdate = transition.state == .none(liveUpdate: true)
+        let opensHistory = !bridge.hasRows && !(isLiveUpdate && liftsSentPrompts && promptRole != nil && transition.animated)
+        let animatesRows = !first && opening == nil && !transition.isPartOfTransition && !opensHistory
         let rowsAnimate = animatesRows && !instantRowGeometry && (transition.animated || isLiveUpdate)
         let previousChangeRows = changeCache.sync(list)
         let visibleBefore = visibleStableIds(in: visibleRange)
@@ -1051,7 +1035,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let engineAnimates = rowsAnimate || arrivalsAnimate
         let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder,
                                        snapshot: preSnapshot, changes: hasPendingMeasurement || isLiveResizing ? nil : transition, removed: removed)
-        let navigates = ChatLoomHistoryModel.movesContent(decision)
+        let navigates = switch decision.navigation {
+        case .start, .retarget: true
+        case .none, .cancel: false
+        }
         if navigates {
             instantFades.removeAll()
         }
@@ -1104,15 +1091,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         Set(list.indices.clamped(to: range.min ..< range.max).map { list[$0].stableId })
     }
 
-    static func movesContent(_ decision: Decision) -> Bool {
-        switch decision.navigation {
-        case .start, .retarget:
-            return true
-        case .none, .cancel:
-            return false
-        }
-    }
-
     private func presentForEngine(_ decision: Decision?, hold: ChatHistoryRowPosition?, anchored: Bool = false, inserted: Set<AnyHashable> = [], morphing: Set<AnyHashable> = []) {
         if anchored, let hold {
             motionAnchor = hold.item.stableId
@@ -1122,7 +1100,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if let decision {
             positionBridge.reconcile(decision)
         }
-        syncClipFromSurface()
+        presentClip()
         applyingSurface -= 1
         #if DEBUG
         if ChatHistoryTrace.enabled {
@@ -1132,7 +1110,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         publishViewportChange()
     }
 
-    private func syncClipFromSurface() {
+    public func presentClip() {
         if let distance = surface?.surfaceDistance {
             clipY = minimumY + distance
         } else if positionBridge.hasRows {
@@ -1184,7 +1162,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         } else {
             surface.surfaceShow(distance: distance, position: position)
         }
-        syncClipFromSurface()
+        presentClip()
         applyingSurface -= 1
         clipDidChange()
     }
@@ -1192,14 +1170,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     func freezeEngineScroll() {
         applyingSurface += 1
         surface?.surfaceFreezeScroll()
-        syncClipFromSurface()
+        presentClip()
         applyingSurface -= 1
     }
 
     func engineGlideStopped() {
         guard destinationY != nil else { return }
         destinationY = nil
-        syncClipFromSurface()
+        presentClip()
         clipDidChange()
     }
 
@@ -1219,10 +1197,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         pending?()
     }
 
-    func playEngineFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?, action: (() -> Void)?) {
+    func playEngineFocus(_ item: HostedRowItem, focus: TableScrollFocus?) {
         if defersFocusUntilAppear, !hasAppeared {
             focusAfterAppear = { [weak self] in
-                self?.playEngineFocus(item, innerId: innerId, text: text, range: range, action: action)
+                self?.playEngineFocus(item, focus: focus)
             }
             ChatHistoryTrace.log("engine.focus \(item.stableId) waits for the chat to appear")
             return
@@ -1233,10 +1211,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let started = PlatformClock.now
         func attempt(_ number: Int) {
             guard token == engineFocusToken, let current = self.item(stableId: stableId) else { return }
-            let played = surface?.surfacePlayFocus(current, innerId: innerId, text: text, range: range) == true
+            let played = surface?.surfacePlayFocus(current, innerId: focus?.innerId, text: focus?.string, range: focus?.range) == true
             ChatHistoryTrace.log("engine.focus \(stableId) attempt=\(number) played=\(played)")
             if played || PlatformClock.now - started >= 1.5 {
-                action?()
+                focus?.action?()
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0) { attempt(number + 1) }
             }
@@ -1251,8 +1229,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    private func submitEngine(_ intent: Intent?) {
-        guard let intent else { return }
+    private func submitEngine(_ intent: Intent) {
         let bridge = positionBridge
         let before = bridge.engine.offsetPx
         let decision = bridge.transact(intents: [intent], cause: .history, animated: true)

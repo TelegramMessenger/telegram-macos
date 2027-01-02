@@ -446,12 +446,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         return channelBoosts != nil
     }
     
-    public var effectiveInputContext: ChatPresentationInputQuery {
-        let current = inputContext
-        guard case .contextRequest = current else { return current }
-        return inputContextQueryForChatPresentationIntefaceState(self, includeContext: false)
-    }
-    
     public var canPinMessageInPeer: Bool {
         return PinnedMessagesPanel.canUnpin(in: actionPeer, allowedInDialog: canPinMessage)
     }

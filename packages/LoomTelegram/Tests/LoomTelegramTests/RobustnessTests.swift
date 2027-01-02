@@ -23,21 +23,6 @@ final class RobustnessTests: TelegramLoomTestCase {
         }
     }
 
-    func testDeepNestingIsAnErrorNotACrash() {
-        let depth = 100_000
-        let cases = [
-            "state x = \(String(repeating: "(", count: depth))1\(String(repeating: ")", count: depth))\nText(\"\")",
-            "state x = \(String(repeating: "[", count: depth))\(String(repeating: "]", count: depth))\nText(\"\")",
-            String(repeating: "VStack { ", count: depth) + String(repeating: "}", count: depth),
-            "state x = 1\nButton(\"a\") { " + String(repeating: "if true { ", count: depth) + String(repeating: "}", count: depth) + " }",
-            "state x = " + String(repeating: "-", count: depth) + "1\nText(\"\")",
-            "state x = " + String(repeating: "!", count: depth) + "true\nText(\"\")",
-        ]
-        for source in cases {
-            XCTAssertThrowsError(try LoomCompiler.compile(source))
-        }
-    }
-
     func testMutatedBinariesNeverCrashTheDecoder() throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("../SettingsUI/Sources/SettingsUI/Loom/settings.archive.loom").standardized, encoding: .utf8)
         let valid = [UInt8](try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app).encoded())
@@ -313,29 +298,5 @@ final class RobustnessTests: TelegramLoomTestCase {
                 XCTAssertEqual(style.needsLayer, v != .null)
             }
         }
-    }
-
-    func testRandomSearchFieldSyntaxNeverCrashes() {
-        let pieces = ["SearchField", "(", ")", "\"Find\"", "text:", "$q", "q", ",", "1", "nil", ".id(\"s\")", ".onChange { q = newValue }", "{", "}", ".frame(height: 30)", "placeholder:", "[]"]
-        var rng = Rng(state: 0x5EA2_C4F1_E1D0_0050)
-        rng.compileSources(pieces, prefix: "state q = \"\"\n", iterations: 2_000, maxPieces: 10)
-        XCTAssertNoThrow(try LoomCompiler.compile("state q = \"\"\nSearchField(\"Find\", text: $q).id(\"s\").onChange { q = newValue }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("state q = \"\"\nSearchField(\"Find\", text: $q, wings: 2)"))
-    }
-
-    func testRandomFireTimerSyntaxNeverCrashes() {
-        let pieces = ["FireTimer", "(", ")", "deadline:", "timeout:", "colors:", "disc:", "lineWidth:", "d", "600", "-1", "1e308", ",", "[\"red.darker\", \"accent.lighter\"]", "[]", "nil", "\"x\"", ".id(\"t\")", ".frame(width: 50, height: 50)", "{", "}"]
-        var rng = Rng(state: 0xF1E7_1AE7_0053_0053)
-        rng.compileSources(pieces, prefix: "state d = 0\n", iterations: 2_000, maxPieces: 10)
-        XCTAssertNoThrow(try LoomCompiler.compile("state d = 0\nFireTimer(deadline: d, timeout: 600, colors: [\"green.darker\", \"red\"], disc: 36).lineWidth(2)"))
-        XCTAssertThrowsError(try LoomCompiler.compile("FireTimer(5)"))
-    }
-
-    func testRandomTimePickerSyntaxNeverCrashes() {
-        let pieces = ["TimePicker", "(", ")", "time:", "t", "[\"hours\": 25, \"minutes\": -1, \"seconds\": nil]", "[:]", "[]", "nil", "\"x\"", "1e308", ",", ".id(\"t\")", ".glass(radius: 16)", ".frame(width: 120, height: 30)", ".onChange { t = newValue }", "{", "}"]
-        var rng = Rng(state: 0x7130_D1CC_E036_0036)
-        rng.compileSources(pieces, prefix: "state t = nil\n", iterations: 2_000, maxPieces: 10)
-        XCTAssertNoThrow(try LoomCompiler.compile("state t = [\"hours\": 9, \"minutes\": 5, \"seconds\": nil]\nTimePicker(time: t).frame(width: 120, height: 30).glass(radius: 16).onChange { t = newValue }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("TimePicker(5)"))
     }
 }

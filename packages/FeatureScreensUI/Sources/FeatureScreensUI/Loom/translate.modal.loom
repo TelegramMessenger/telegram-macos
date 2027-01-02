@@ -298,9 +298,10 @@ on restore(mode, language, emoji, reference) {
     request()
 }
 
-on protection(allowed, kind) {
+on protection(allowed, user, group, supergroup) {
     data["canCopy"] = allowed
-    data["copyRestrictionKind"] = kind
+    data["copyRestrictionKind"] = allowed ? "" : user == nil || user == true ? "chat"
+        : group || supergroup ? "group" : "channel"
 }
 
 on stylesLoaded(styles) {

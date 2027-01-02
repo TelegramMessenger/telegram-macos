@@ -49,6 +49,7 @@ test "A switch-inline button returns to the chat it came from with the bot menti
 test "Scheduled chats say inline buttons wake up once the message is sent" {
     handle("format", args: [["kind": "scheduledButton"]])
     expect(output == "The buttons will become active as soon as the message is sent.")
+    expect(output == l10n("Chat.Scheduled.InlineButton.Error"))
 }
 
 test "Back protects the recording and prompts only for an edited link" {

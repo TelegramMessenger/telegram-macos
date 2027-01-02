@@ -1,5 +1,4 @@
 import AppKit
-import CoreServices
 import XCTest
 import LoomCompiler
 import LoomUI
@@ -71,11 +70,11 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { Platform.current.glass.loomSurface($0, palette: { self }) }
         let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
-        view.updateNow()
-        let host = try XCTUnwrap(view.hostedGlassView(id: "button") as? MacGlassSurface)
+        let host = try XCTUnwrap(view.subviews.compactMap { $0 as? MacGlassSurface }.first { $0.bounds.size == view.pageRect(id: "button")?.size })
         XCTAssertTrue(host.superview === view); XCTAssertEqual(host.subviews, [try XCTUnwrap(host.effectView)]); XCTAssertEqual(host.effectView.frame, host.bounds); XCTAssertNil(host.hitTest(.zero))
         for hidden in [true, false] { host.isHidden = hidden; XCTAssertEqual(host.effectView.isHidden, hidden) }
         background = darkBackground; appearance = .dark; isDark = true; view.replaceTheme(.dark)
+        view.updateNow()
         XCTAssertEqual(host.forceAppearance, .forceDark); XCTAssertEqual(host.effectView.appearance?.glassAppearance, .forceDark)
         if let visual = host.effectView as? NSVisualEffectView { XCTAssertEqual(visual.material, .hudWindow) }
         host.forceAppearance = .forceLight
@@ -89,6 +88,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         XCTAssertEqual(host.effectView.appearance?.glassAppearance, .forceDark)
         Platform.current.glass.blurEnabled = false
         view.replaceTheme(.dark)
+        view.updateNow()
         XCTAssertFalse(host.effectView is NSVisualEffectView)
     }
 
@@ -149,6 +149,20 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let platform = MacPlatform(), screens = platform.screens, accessibility = platform.accessibility
         XCTAssertEqual(screens.all.map { $0.frame }, NSScreen.screens.map { $0.frame }); XCTAssertEqual(screens.main?.backingScaleFactor, NSScreen.main?.backingScaleFactor); XCTAssertEqual(screens.main?.visibleFrame, NSScreen.main?.visibleFrame)
         XCTAssertEqual(accessibility.reduceMotion, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion); XCTAssertEqual(accessibility.reduceTransparency, NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency); XCTAssertEqual(accessibility.voiceOverEnabled, NSWorkspace.shared.isVoiceOverEnabled)
+    }
+    func testReadingOrderUsesNativeFramesAndKeepsHeadersBeforeTheirPane() {
+        let accessibility = MacPlatform().accessibility
+        let pane = NSAccessibilityElement(), title = NSAccessibilityElement(), menu = NSAccessibilityElement()
+        pane.setAccessibilityRole(.list)
+        pane.setAccessibilityFrame(CGRect(x: 0, y: 0, width: 300, height: 250))
+        title.setAccessibilityFrame(CGRect(x: 10, y: 220, width: 80, height: 20))
+        menu.setAccessibilityFrame(CGRect(x: 250, y: 220, width: 30, height: 20))
+        XCTAssertEqual(accessibility.readingOrder([pane, title], header: nil) as? [NSAccessibilityElement], [title, pane])
+        let header = (items: [menu] as [Any], frame: CGRect(x: 0, y: 210, width: 300, height: 40))
+        XCTAssertEqual(accessibility.readingOrder([pane, title], header: header) as? [NSAccessibilityElement], [title, menu, pane])
+        pane.setAccessibilityRole(.button)
+        pane.setAccessibilityFrame(CGRect(x: 0, y: 0, width: 300, height: 100))
+        XCTAssertEqual(accessibility.readingOrder([pane, menu, title], header: nil) as? [NSAccessibilityElement], [title, menu, pane])
     }
     func testColorsAndDisplayProfilesRoundTrip() throws {
         let colors: [NSColor] = [.clear, NSColor(srgbRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4), NSColor(displayP3Red: 1, green: 0, blue: 0.5, alpha: 0.25),

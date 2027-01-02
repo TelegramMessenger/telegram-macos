@@ -1,9 +1,18 @@
+use telegram_images::heif;
+use telegram_tiff_pictures::{PhotoshopPicture, TiffPicture, WindowsBitmap};
 use telegram_plain_pictures::{NetpbmPicture, Plan, RadiancePicture, Size};
 
 const MOST_OUTPUT_SIDE: usize = 8192;
 const MOST_INPUT_BYTES: usize = 1 << 30;
 const KIND_NETPBM: u8 = 1;
 const KIND_RADIANCE: u8 = 2;
+const KIND_ICNS: u8 = 3;
+const KIND_ICO: u8 = 4;
+const KIND_BITMAP: u8 = 5;
+const KIND_PHOTOSHOP: u8 = 6;
+const KIND_PDF: u8 = 7;
+const KIND_TIFF: u8 = 8;
+const KIND_HEIF: u8 = 9;
 
 enum Picture<'a> {
     Netpbm(NetpbmPicture<'a>),
@@ -90,7 +99,30 @@ fn shrink(input: &[u8], from: Size, output: &mut [u8], to: Size) -> bool {
     true
 }
 
-pub fn header(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+pub fn header(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if id == 1 {
+        let [slot] = output else { return false };
+        *slot = if input.starts_with(b"icns") {
+            KIND_ICNS
+        } else if input.starts_with(b"\0\0\x01\0") {
+            KIND_ICO
+        } else if WindowsBitmap::matches(input) {
+            KIND_BITMAP
+        } else if PhotoshopPicture::matches(input) {
+            KIND_PHOTOSHOP
+        } else if input.starts_with(b"%PDF-") {
+            KIND_PDF
+        } else if let Some(kind) = Picture::kind(input) {
+            kind
+        } else if TiffPicture::matches(input) {
+            KIND_TIFF
+        } else if heif::has_header(input) {
+            KIND_HEIF
+        } else {
+            0
+        };
+        return true;
+    }
     let ([slot], Some(kind)) = (output, Picture::kind(input)) else {
         return false;
     };
@@ -168,6 +200,40 @@ mod tests {
 
     fn number(bytes: &[u8]) -> u64 {
         u64::from_le_bytes(bytes.try_into().unwrap())
+    }
+
+    #[test]
+    fn portable_picture_prefixes() {
+        let bitmap = [
+            0x42, 0x4d, 34, 0, 0, 0, 0, 0, 0, 0, 26, 0, 0, 0, 12, 0, 0, 0,
+            2, 0, 1, 0, 1, 0, 24, 0, 10, 20, 30, 40, 50, 60, 0, 0,
+        ];
+        for (prefix, kind) in [
+            (&bitmap[..], KIND_BITMAP),
+            (b"BN", 0),
+            (b"icnsftyp1234", KIND_ICNS),
+            (b"\0\0\x01\0", KIND_ICO),
+            (b"8BPS\0\x01", KIND_PHOTOSHOP),
+            (b"8BPS\0\x02", 0),
+            (b"%PDF-", KIND_PDF),
+            (b"P6 2 1 255\n", KIND_NETPBM),
+            (b"#?RADIANCE\n", KIND_RADIANCE),
+            (b"II*\0ftyp1234", KIND_TIFF),
+            (b"MM\0*", KIND_TIFF),
+            (b"II+\0\x08\0\0\0", KIND_TIFF),
+            (b"MM\0+\0\x08\0\0", KIND_TIFF),
+            (b"MM\0+\0\x08\0", 0),
+            (b"1234ftypavif", KIND_HEIF),
+            (b"1234ftypavi", 0),
+            (b"", 0),
+        ] {
+            let mut out = [255];
+            assert!(header(1, prefix, &mut out));
+            assert_eq!(out, [kind], "{prefix:?}");
+            assert!(header(1, &prefix[..prefix.len().min(12)], &mut out));
+            assert_eq!(out, [kind]);
+        }
+        assert!(!header(1, b"BM", &mut []));
     }
 
     #[test]

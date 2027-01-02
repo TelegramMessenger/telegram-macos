@@ -202,3 +202,51 @@ fn link_and_command_prefixes_keep_the_last_character_whole() {
     let prefix = String::from("\r\n") + &"x".repeat(1023);
     check(&format!("{prefix}z"), &prefix);
 }
+
+#[test]
+fn update_source_repository_and_folder() {
+    let repo = updates::repository("https://github.com/example/plugins").unwrap();
+    assert_eq!(repo, updates::Repository { owner: "example", name: "plugins" });
+    for invalid in [
+        "http://github.com/example/plugins",
+        "https://gitlab.com/example/plugins",
+        "https://github.com/example",
+        "https://github.com/example/plugins/",
+        "https://github.com/example/plugins.git",
+        "https://github.com/-example/plugins",
+        "https://github.com/example/plugins?x=1",
+        "https://github.com/example/../plugins",
+        "https://user@github.com/example/plugins",
+        "https://github.com:8443/example/plugins",
+        "https://github.com/exa mple/plugins",
+    ] {
+        assert_eq!(updates::repository(invalid), None, "{invalid}");
+    }
+    assert!(updates::folder("plugins/terminal"));
+    for path in ["../x", "a//b", "/a", "a/", "a/./b", "a b", "a/a/a/a/a/a/a/a/a"] {
+        assert!(!updates::folder(path), "{path}");
+    }
+}
+
+#[test]
+fn update_source_release_assets_match_the_repository() {
+    let repo = updates::repository("https://github.com/example/plugins").unwrap();
+    for url in [
+        "https://github.com/example/plugins/releases/download/v1.0.1/x-1.0.1.loomplugin",
+        "https://github.com/Example/Plugins/releases/download/v1/x.loomplugin",
+    ] {
+        assert!(updates::release_asset(url, Some(&repo)), "{url}");
+    }
+    for url in [
+        "https://github.com/other/plugins/releases/download/v1/x.loomplugin",
+        "https://github.com/example/plugins/releases/download/v1/x.zip",
+        "https://github.com/example/plugins/releases/download/v1/x.loomplugin?token=1",
+        "https://github.com/example/plugins/releases/download/../x.loomplugin",
+        "https://github.com/example/plugins/raw/main/x.loomplugin",
+        "http://github.com/example/plugins/releases/download/v1/x.loomplugin",
+        "https://evil.example/example/plugins/releases/download/v1/x.loomplugin",
+        "file:///tmp/x.loomplugin",
+    ] {
+        assert!(!updates::release_asset(url, Some(&repo)), "{url}");
+    }
+}

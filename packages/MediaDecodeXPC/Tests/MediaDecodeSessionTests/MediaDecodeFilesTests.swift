@@ -50,7 +50,7 @@ final class MediaDecodeFilesTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(video.duration, 4)
         XCTAssertEqual(video.size, CGSize(width: 320, height: 180))
         XCTAssertTrue(video.hasAudio)
-        let frame = try XCTUnwrap(files.firstFrame(path: movie, maximumSize: CGSize(width: 160.5, height: 160))), fitted = try XCTUnwrap(MediaDecodeFramePlan.fit(video.size, within: CGSize(width: 160, height: 160))).size
+        let frame = try XCTUnwrap(files.firstFrame(path: movie, maximumSize: CGSize(width: 160.5, height: 160))), fitted = try XCTUnwrap(MediaDecodeLimits.fit(video.size, within: CGSize(width: 160, height: 160))).size
         XCTAssertEqual(CGSize(width: frame.width, height: frame.height), fitted)
         XCTAssertGreaterThan(Set(try XCTUnwrap(frame.pixels).premultipliedRGBA).count, 16)
         for size in [CGSize.zero, CGSize(width: -1, height: CGFloat.nan), CGSize(width: CGFloat.infinity, height: 5000)] {

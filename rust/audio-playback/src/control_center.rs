@@ -175,10 +175,6 @@ impl ControlCenter {
         self.is_locked
     }
 
-    pub fn active_owner(&self) -> u64 {
-        self.active.unwrap_or(0)
-    }
-
     pub fn allocate_owner(&mut self) -> (u64, u64) {
         let id = self.next_owner;
         self.next_owner = self.next_owner.wrapping_add(1).max(1);

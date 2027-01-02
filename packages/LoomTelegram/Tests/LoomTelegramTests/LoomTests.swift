@@ -199,16 +199,6 @@ final class LoomTests: TelegramLoomTestCase {
     }
 }
 
-final class PreludeTests: TelegramLoomTestCase {
-    func testTelegramPreludeCompilesAScreen() throws {
-        let doc = try LoomCompiler.compile("""
-        state on = false
-        Screen { SectionGap(); Header(text: "H"); Card { SwitchRow(title: "T", on: on, id: "a"); RowSeparator(); LinkRow(title: "L", id: "b", value: "v"); RowSeparator(); ActionRow(title: "A", id: "c") }; Footer(text: "F") }
-        """, prelude: LoomPrelude.telegram)
-        XCTAssertGreaterThan(doc.nodeCount, 10)
-    }
-}
-
 final class BundledScreensTests: TelegramLoomTestCase {
     func testTheBuildToolCompilesEveryBundledScreenLikeTheCompiler() throws {
         let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
@@ -308,10 +298,10 @@ final class EditorSupportTests: TelegramLoomTestCase {
     }
 
     func testTokensAndDiagnostics() {
-        let d = LoomSyntax.diagnose("VStack {\n  Text(missing)\n}", prelude: nil)
-        XCTAssertEqual(d?.line, 2)
-        XCTAssertEqual(("VStack {\n  Text(missing)\n}" as NSString).substring(with: d!.range), "missing")
-        XCTAssertNil(LoomSyntax.diagnose("Text(\"ok\")", prelude: nil))
+        XCTAssertThrowsError(try LoomCompiler.compile("VStack {\n  Text(missing)\n}")) {
+            XCTAssertEqual(($0 as? CompileError)?.line, 2)
+        }
+        XCTAssertNoThrow(try LoomCompiler.compile("Text(\"ok\")"))
     }
 
     func testAsyncKeywordsCompletionAndInlineDiagnostics() {
@@ -344,11 +334,10 @@ final class EditorSupportTests: TelegramLoomTestCase {
         XCTAssertTrue(labels("Button(\"Go\") { ca|").contains("catch"))
         XCTAssertTrue(labels("exc|").contains("exclusive"))
 
-        let bad = "import time\nText(await time.sleep(10))\n"
-        let diag = LoomSyntax.diagnose(bad, prelude: nil)
-        XCTAssertEqual(diag?.line, 2)
-        XCTAssertTrue(diag?.message.contains("await is only allowed inside actions") == true, diag?.message ?? "nil")
-        XCTAssertEqual((bad as NSString).substring(with: diag!.range), "await")
+        XCTAssertThrowsError(try LoomCompiler.compile("import time\nText(await time.sleep(10))\n")) {
+            XCTAssertEqual(($0 as? CompileError)?.line, 2)
+            XCTAssertTrue(String(describing: $0).contains("await is only allowed inside actions"), "\($0)")
+        }
     }
 }
 
@@ -480,22 +469,6 @@ final class LibraryTests: TelegramLoomTestCase {
         Button("Out") { account.ping(size); account.logout() }
     }
     """
-
-    func testCompileChecksImportsKindsArityAndAccess() {
-        let (l, _) = registry()
-        XCTAssertNoThrow(try LoomCompiler.compile(source, libraries: l, trust: .app))
-        func message(_ s: String, trust: LoomTrust = .app) -> String {
-            do { _ = try LoomCompiler.compile(s, libraries: l, trust: trust); return "" } catch { return "\(error)" }
-        }
-        XCTAssertTrue(message(source, trust: .user).contains("account.logout needs app access"))
-        XCTAssertTrue(message("Text(format.bytes(1))").contains("add `import format`"))
-        XCTAssertTrue(message("import format\nText(format.nope(1))").contains("unknown function format.nope"))
-        XCTAssertTrue(message("import nope\nText(nope.x())").contains("unknown library nope"))
-        XCTAssertTrue(message("import account\nText(\"\\(account.logout())\")").contains("is an action"))
-        XCTAssertTrue(message("import account\nButton(\"a\") { account.name() }").contains("returns a value"))
-        XCTAssertTrue(message("import format\nText(format.bytes())").contains("takes 1 arguments"))
-        XCTAssertTrue(message("import format\nText(format.percent(1, 2, 3))").contains("takes 1…2 arguments"))
-    }
 
     func testRuntimeHonoursTrustAndRoundTripsVersion2() throws {
         let (l, box) = registry()

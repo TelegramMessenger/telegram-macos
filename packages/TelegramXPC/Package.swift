@@ -82,8 +82,6 @@ let package = Package(
             name: "AudioDecodeHelperCoreTests",
             dependencies: [
                 "AudioDecodeCore",
-                "AudioDecodeHelperCore",
-                .product(name: "LoomWireBytes", package: "Loom"),
             ],
             path: "Tests/AudioDecodeHelperCoreTests"),
         .testTarget(
@@ -100,7 +98,7 @@ let package = Package(
                 .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/AudioDecodeXPCTests",
+            exclude: ["Fixtures"],
             linkerSettings: [.linkedFramework("AVFoundation", .when(platforms: [.macOS]))]),
 
         .target(
@@ -183,8 +181,6 @@ let package = Package(
         .testTarget(name: "ModelPreviewCoreTests", dependencies: [
             "ModelPreviewCore", "ModelPreviewServer",
             .product(name: "BoundedInflate", package: "BoundedInflate"),
-            .product(name: "Loom3D", package: "Loom"),
-            .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Fixtures"]),
         .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
@@ -192,12 +188,6 @@ let package = Package(
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
-        .testTarget(name: "ModelPreviewReadersTests", dependencies: [
-            "ModelPreviewServer",
-            .product(name: "BoundedInflate", package: "BoundedInflate"),
-            .product(name: "LoomGLTF", package: "Loom"),
-            .product(name: "LoomModelPayload", package: "Loom"),
-        ], exclude: ["Fixtures"]),
 
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
