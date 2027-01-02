@@ -28,6 +28,16 @@ test "Proxy promo asks before opening proxy settings" {
     expectEvent("openPromo", args: [""], count: 1)
 }
 
+test "a second press on the promo while its explanation is open does not show it again" {
+    scenario("slowAnswer")
+    tap("open")
+    advance(25)
+    tap("open")
+    advance(300)
+    expectCall("ui.ask", count: 1)
+    expectEvent("openPromo", count: 1)
+}
+
 test "A cancelled proxy question opens nothing" {
     scenario("cancelled")
     tap("open")

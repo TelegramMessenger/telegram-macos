@@ -90,6 +90,16 @@ test "the settings menu asks before it revokes the bot's access" {
     expectEvent("botSettingsManage", count: 0)
 }
 
+test "a second press on settings while the removal question is open does not ask or remove again" {
+    scenario("revoke")
+    tap("setup")
+    advance(25)
+    tap("setup")
+    advance(400)
+    expectCall("ui.ask", count: 1)
+    expectCall("chats.removeManagingBot", count: 0)
+}
+
 test "closing the settings menu does nothing" {
     scenario("closed")
     tap("setup")

@@ -232,7 +232,7 @@ component HeaderPromo(p, width, ns) {
         .pressOpacity(1)
         .id(ns + "open")
         .accessibility(promoLabel(data), role: "groupWithChildren")
-        .onTap {
+        .onTap(exclusive: true) {
             if data.promo == "proxy" {
                 let answer = await ui.ask(["title": l10n("Chat.ProxySponsored.AlertHeader"), "text": l10n("Chat.ProxySponsored.AlertText"), "third": l10n("Chat.ProxySponsored.AlertSettings")])
                 if answer.button == "third" { emit("openPromo", ns) }
@@ -309,7 +309,7 @@ component HeaderBotManager(p, width, ns) {
             .pressScale(1.03)
             .id(ns + "setup").onPress {}
             .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
-            .onTap {
+            .onTap(exclusive: true) {
                 let picked = await ui.menu(botSettingsMenuItems())
                 if picked == "manage" { emit("botSettingsManage", ns) } else if picked == "revoke" && (await ui.ask(botRevokeQuestion())).ok { chats.removeManagingBot(p.chatId) }
             }
