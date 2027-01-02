@@ -71,6 +71,10 @@ fn initials(word: &str) -> bool {
     })
 }
 
+fn capital_initial(word: &str) -> bool {
+    word.strip_prefix(char::is_uppercase) == Some(".")
+}
+
 fn greek(text: &str) -> bool {
     text.chars().any(|character| {
         matches!(character, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
@@ -78,8 +82,25 @@ fn greek(text: &str) -> bool {
     })
 }
 
+fn german_date(day: &str, month: &str) -> bool {
+    let Some(digits) = day.strip_suffix('.') else { return false };
+    if digits.len() > 2 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    let last = match month.trim_end_matches(['.', ',', ':', ';', '!', '?']) {
+        "Februar" => 29,
+        "April" | "Juni" | "September" | "November" => 30,
+        "Januar" | "März" | "Mai" | "Juli" | "August" | "Oktober" | "Dezember" => 31,
+        _ => return false,
+    };
+    digits.parse::<u8>().is_ok_and(|day| (1..=last).contains(&day))
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
+    if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) {
+        return Mark::None;
+    }
     let article = index > 0
         && ["the", "a"]
             .iter()
@@ -87,11 +108,19 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     if ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].contains(&word) && !article {
         return Mark::None;
     }
+    let spanish_title = matches!(word, "Sra." | "Srta." | "Dra.")
+        || (word == "Sr." && index > 0 && matches!(bare(words[index - 1].text), "el" | "al" | "del"));
+    if spanish_title && words.get(index + 1).is_some_and(|next| bare(next.text).starts_with(char::is_uppercase)) {
+        return Mark::None;
+    }
     let continued = initials(word)
         && words.get(index + 1).is_some_and(|next| {
             let next = bare(next.text);
+            let after_initial = index > 0 && capital_initial(bare(words[index - 1].text));
             next.starts_with(char::is_lowercase)
                 || (word.starts_with(char::is_lowercase) && initials(next))
+                || (capital_initial(word) && next.starts_with(char::is_uppercase)
+                    && (after_initial || capital_initial(next)))
         });
     if continued {
         return Mark::None;
@@ -474,6 +503,34 @@ mod tests {
         );
         assert_eq!(phrases("Das gilt z. B. wenn es regnet."), [0..7]);
         assert_eq!(phrases("Это так, т. е. они правы."), [0..6]);
+    }
+
+    #[test]
+    fn consecutive_initials_stay_with_the_surname() {
+        assert_eq!(phrases("I read J. R. R. Tolkien last night."), [0..8]);
+        assert_eq!(phrases("We discussed J. K. Rowling in class."), [0..7]);
+        assert_eq!(phrases("Our choice was A. Then we voted."), [0..4, 4..7]);
+        assert_eq!(phrases("We visited the U.S. Then we left."), [0..4, 4..7]);
+    }
+
+    #[test]
+    fn a_spanish_title_stays_with_the_name() {
+        assert_eq!(phrases("Hablamos con el Sr. García Márquez ayer."), [0..7]);
+        assert_eq!(phrases("Nos recibió la Dra. María Neira ayer."), [0..7]);
+        assert_eq!(phrases("Hablamos con la Sra. López esta mañana."), [0..7]);
+        assert_eq!(phrases("Nos recibió la Srta. López esta mañana."), [0..7]);
+        assert_eq!(phrases("I met John Smith Sr. Then we left."), [0..5, 5..8]);
+    }
+
+    #[test]
+    fn a_german_day_number_stays_with_its_month() {
+        assert_eq!(phrases("Wir treffen uns am 3. Oktober in Berlin."), [0..8]);
+        assert_eq!(phrases("Wir kommen am 31. März nach Berlin."), [0..7]);
+        assert_eq!(phrases("Wir kommen am 1. Mai nach Berlin."), [0..7]);
+        assert_eq!(phrases("Wir kommen am 29. Februar, gegen Mittag."), [0..7]);
+        assert_eq!(phrases("Das war Nummer 30. Februar und März folgen."), [0..4, 4..8]);
+        assert_eq!(phrases("Das war Nummer 32. Mai und Juni folgen."), [0..4, 4..8]);
+        assert_eq!(phrases("Das war Nummer 3. Danach kam Nummer vier."), [0..4, 4..8]);
     }
 
     #[test]
