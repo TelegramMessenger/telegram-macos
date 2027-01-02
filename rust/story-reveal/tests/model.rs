@@ -346,3 +346,80 @@ fn a_snap_stays_in_bounds_and_stops() {
     assert!(m.is_settled_revealed());
     assert!(!m.advance(c.0 + 1.));
 }
+
+#[test]
+fn boundary_states_wheel_and_stop_glide() {
+    let mut c = Clock::new();
+    let mut m = model();
+    assert_eq!(m.presentation(), Presentation::Concealed);
+    assert_eq!(m.fraction(), 0.0);
+    assert!(!m.is_animating());
+    assert!(!m.is_settled_revealed());
+    assert_eq!(c.event(&mut m, Phase::Began, 0.0, 0.0), Consumed);
+    assert_eq!(m.axis(), Axis::Undecided);
+    assert_eq!(c.send(&mut m, Phase::Changed, 15.0, 4.0, Momentum::None, true, DT, 0.0), Consumed);
+    assert_eq!(m.axis(), Axis::Vertical);
+    assert_eq!(c.event(&mut m, Phase::Stationary, 0.0, 0.0), Consumed);
+    assert!(m.is_tracking());
+    assert_eq!(m.presentation(), Presentation::Moving { fraction: 0.2, opening: false, tracking: true });
+    assert_eq!(c.event(&mut m, Phase::Changed, 60.0, 0.0), Consumed);
+    assert_eq!(m.presentation(), Presentation::Moving { fraction: 1.0, opening: true, tracking: true });
+    assert_eq!(c.event(&mut m, Phase::Ended, 0.0, 0.0), Consumed);
+    assert!(!m.is_tracking());
+    assert!(m.is_settled_revealed());
+    assert_eq!(m.presentation(), Presentation::Revealed);
+
+    let mut horiz = model();
+    assert_eq!(c.send(&mut horiz, Phase::Began, 1.0, 8.0, Momentum::None, true, DT, 0.0), PassThrough);
+    assert_eq!(horiz.axis(), Axis::Horizontal);
+    assert_eq!(horiz.fraction(), 0.0);
+
+    let mut wheel = model();
+    assert_eq!(c.send(&mut wheel, Phase::None, 4.0, 0.0, Momentum::None, false, DT, 40.0), PassThrough);
+    assert_eq!(c.send(&mut wheel, Phase::None, 4.0, 0.0, Momentum::None, false, DT, 0.0), Consumed);
+    assert!(wheel.is_animating());
+    assert_eq!(wheel.spring().map(|s| s.target), Some(1.0));
+    near(wheel.spring().map_or(0.0, |s| s.start), c.0, 1e-9);
+    assert_eq!(c.send(&mut wheel, Phase::None, 4.0, 0.0, Momentum::Changed, true, DT, 0.0), Consumed);
+    assert!(wheel.advance(c.0 + 1.0));
+    assert!(!wheel.advance(c.0 + 2.0));
+    assert_eq!(wheel.presentation(), Presentation::Revealed);
+    wheel.table_did_scroll(40.0, c.0 + 2.0);
+    assert_eq!(wheel.spring().map(|s| s.target), Some(0.0));
+    near(wheel.spring().map_or(0.0, |s| s.start), c.0 + 2.0, 1e-9);
+    wheel.set_revealed(true, false, c.0 + 3.0);
+    assert_eq!(wheel.presentation(), Presentation::Revealed);
+    wheel.set_enabled(false);
+    assert_eq!(c.event(&mut wheel, Phase::Began, -10.0, 0.0), PassThrough);
+
+    let mut g = revealed();
+    assert_eq!(g.presentation(), Presentation::Revealed);
+    assert_eq!(g.fraction(), 1.0);
+    assert!(g.is_settled_revealed());
+    assert_eq!(c.drag(&mut g, &[-6.0, -8.0, -10.0], 0.0, DT, true).last(), Some(&Consumed));
+    assert!(g.spring().is_none());
+    let glide = g.glide().expect("a flick up glides");
+    near(glide.from_fraction, 1.0 - 24.0 / SPAN, 1e-9);
+    assert!(glide.speed > 350.0);
+    assert!(g.is_animating());
+    assert_eq!(c.send(&mut g, Phase::None, -12.0, 0.0, Momentum::Began, true, DT, 0.0), Consumed);
+    c.0 += 0.3;
+    g.advance(c.0);
+    let before = g.presentation();
+    assert!(g.take_table_delta().is_some_and(|delta| delta > 0.0));
+    assert_eq!(g.presentation(), before);
+    assert!(g.take_table_delta().is_none());
+    assert_eq!(g.presentation(), before);
+    assert_eq!(c.event(&mut g, Phase::MayBegin, 0.0, 50.0), PassThrough);
+    assert!(g.glide().is_none());
+    let _ = c.event(&mut g, Phase::Cancelled, 0.0, 0.0);
+
+    let mut stopped = revealed();
+    let _ = c.drag(&mut stopped, &[-6.0, -8.0, -10.0], 0.0, DT, true);
+    assert_eq!(c.send(&mut stopped, Phase::None, -2.0, 0.0, Momentum::Ended, true, DT, 0.0), Consumed);
+    stopped.stop_glide();
+    assert!(stopped.glide().is_none());
+    assert!(stopped.take_table_delta().is_none());
+    stopped.finish_if_partial(c.0);
+    assert!(stopped.spring().is_some());
+}

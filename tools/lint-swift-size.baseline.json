@@ -41,7 +41,7 @@
   "packages/ChatInputPanel:sources": 10244,
   "packages/ChatInputPanel:tests": 809,
   "packages/ChatListUI:sources": 17388,
-  "packages/ChatListUI:tests": 4292,
+  "packages/ChatListUI:tests": 4221,
   "packages/ChatMessageContent:sources": 6076,
   "packages/ChatMessageContent:tests": 1343,
   "packages/ChatModeTypes:sources": 7230,
