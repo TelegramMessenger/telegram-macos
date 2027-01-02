@@ -202,8 +202,8 @@ impl Typesetter<'_> {
             Content::Underline(list) => self.underline(list, line),
             Content::Boxed(list) => self.boxed(list, line),
             Content::Rule { width, height, raise } => self.bar([width, height, raise], atom.scaled_size),
-            Content::Accent { mark, list } => match mark.arrow() {
-                Some(arrow) => self.spanned(list, arrow, true, line),
+            Content::Accent { mark, list } => match mark.stretched() {
+                Some(sign) => self.spanned(list, sign, true, line),
                 None => self.accent(index, mark, list, line),
             },
             Content::Brace { list, is_above } => {
@@ -288,7 +288,7 @@ impl Typesetter<'_> {
             Some(before) => self.nodes[before].next,
             None => row.chain.first,
         };
-        let is_arrow = matches!(atom.content, Content::Accent { mark, .. } if mark.arrow().is_some());
+        let is_arrow = matches!(atom.content, Content::Accent { mark, .. } if mark.stretched().is_some());
         let shifts = self.shifts(base.filter(|_| !is_arrow), scripts, row);
         let x = row.x + base_width.unwrap_or(0.0);
         let places = [Point { x: x + shifts.correction, y: shifts.up }, Point { x, y: -shifts.down }];

@@ -157,6 +157,7 @@ pub enum Mark {
     LeftArrow,
     RightArrow,
     BothArrow,
+    Arc,
 }
 
 impl Mark {
@@ -177,14 +178,16 @@ impl Mark {
             Mark::Vector | Mark::RightArrow => '\u{20D7}',
             Mark::LeftArrow => '\u{20D6}',
             Mark::BothArrow => '\u{20E1}',
+            Mark::Arc => '\u{311}',
         }
     }
 
-    pub(crate) fn arrow(self) -> Option<char> {
+    pub(crate) fn stretched(self) -> Option<char> {
         match self {
             Mark::LeftArrow => Some('\u{2190}'),
             Mark::RightArrow => Some('\u{2192}'),
             Mark::BothArrow => Some('\u{2194}'),
+            Mark::Arc => Some('\u{23DC}'),
             _ => None,
         }
     }

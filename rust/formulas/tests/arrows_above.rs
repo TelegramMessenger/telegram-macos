@@ -36,6 +36,17 @@ fn an_arrow_wider_than_its_letter_has_room_on_both_sides() {
 }
 
 #[test]
+fn an_arc_is_stretched_over_its_letters() {
+    for arc in [r"\overparen", r"\wideparen", r"\overarc"] {
+        for letters in ["M", "AB", "ABCDEF"] {
+            let latex = format!("{arc}{{{letters}}}");
+            assert!((width(letters)..=width(letters) + 10.1).contains(&width(&latex)), "{latex}");
+            assert!(starts(&latex).iter().any(|(drawn, _)| *drawn == '\u{2192}'), "{latex}");
+        }
+    }
+}
+
+#[test]
 fn an_exponent_stands_beside_the_arrow() {
     assert_eq!(starts(r"\overrightarrow{v}_1^2"), [('𝑣', 5.15), ('→', 0.0), ('2', 20.0), ('1', 20.0)]);
 }
