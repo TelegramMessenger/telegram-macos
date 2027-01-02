@@ -111,3 +111,12 @@ test "a page without visible channels leads to the next page" {
     handle("change", args: ["page"])
     expect(!loading && nextOffset == "n1" && element("hiddenEmpty").text == "Couldn't load posts")
 }
+
+test "Escape clears a search among hidden channels before it closes the page" {
+    set(query: "harbour")
+    handle("key", args: ["escape", [], false])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("ui.pass", count: 1)
+}
