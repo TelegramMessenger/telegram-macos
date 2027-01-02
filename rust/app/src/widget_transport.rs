@@ -1,6 +1,7 @@
 use telegram_widget_render_wire::{
-    ClientFrame, ClientFrames, Geometry, Header, Input, Kind, Request, ServiceFrame, acceptable_dimensions,
-    acceptable_surface, ascii_menu_title_wire, encode_decode_header, encode_page_header, menu_reply,
+    ClientFrame, ClientFrames, DiagGate, Geometry, Header, InboundRate, Input, Kind, MainBudgetState, Request,
+    ServiceFrame, acceptable_dimensions, acceptable_surface, admitted_message_cost, allows_inbound_message,
+    ascii_menu_title_wire, bounded_text_window, encode_decode_header, encode_page_header, menu_reply,
     open_reply_header, pixel_size, snapshot_rows, valid_page_reply_header, valid_payload_length,
 };
 
@@ -25,6 +26,14 @@ enum RuleOp {
     DecodeClientChannel = 17,
     DecodeOpenReply = 18,
     DecodeMenuReply = 19,
+    InboundRateAllows = 20,
+    MainBudgetTake = 21,
+    MainBudgetGive = 22,
+    DiagGateAdmit = 23,
+    DiagGateFinish = 24,
+    InboundMessageAllows = 25,
+    InboundMessageCost = 26,
+    BoundedTextLen = 27,
 }
 
 impl RuleOp {
@@ -49,6 +58,14 @@ impl RuleOp {
             17 => Some(Self::DecodeClientChannel),
             18 => Some(Self::DecodeOpenReply),
             19 => Some(Self::DecodeMenuReply),
+            20 => Some(Self::InboundRateAllows),
+            21 => Some(Self::MainBudgetTake),
+            22 => Some(Self::MainBudgetGive),
+            23 => Some(Self::DiagGateAdmit),
+            24 => Some(Self::DiagGateFinish),
+            25 => Some(Self::InboundMessageAllows),
+            26 => Some(Self::InboundMessageCost),
+            27 => Some(Self::BoundedTextLen),
             _ => None,
         }
     }
@@ -524,6 +541,110 @@ fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
             w.i32(choice)?;
             Some(w.done())
         }
+        RuleOp::InboundRateAllows => {
+            let mut rate = InboundRate::from_raw(r.i64()?, r.i64()?, r.f64()?, r.u64()?, r.u64()?)?;
+            let size = r.i64()?;
+            let now = r.f64()?;
+            if !r.done() || w.data.len() != 41 {
+                return None;
+            }
+            let Ok(size) = usize::try_from(size) else {
+                return Some(false);
+            };
+            let allowed = rate.allows(size, now);
+            let (max_m, max_b, start, messages, bytes) = rate.to_raw();
+            w.i64(max_m)?;
+            w.i64(max_b)?;
+            w.f64(start)?;
+            w.u64(messages)?;
+            w.u64(bytes)?;
+            w.u8(u8::from(allowed))?;
+            Some(w.done())
+        }
+        RuleOp::MainBudgetTake | RuleOp::MainBudgetGive => {
+            let mut budget = MainBudgetState::from_raw(r.i64()?, r.i64()?, r.u8()?)?;
+            let size = r.i64()?;
+            if !r.done() || w.data.len() != 18 {
+                return None;
+            }
+            let ok = match usize::try_from(size) {
+                Ok(size) if matches!(op, RuleOp::MainBudgetTake) => budget.take(size),
+                Ok(size) => budget.give(size),
+                Err(_) => {
+                    budget.trip();
+                    false
+                }
+            };
+            let (blocks, bytes, tripped) = budget.to_raw();
+            w.i64(blocks)?;
+            w.i64(bytes)?;
+            w.u8(tripped)?;
+            w.u8(u8::from(ok))?;
+            Some(w.done())
+        }
+        RuleOp::DiagGateAdmit => {
+            let mut gate = DiagGate::from_raw(r.f64()?, r.u64()?, r.u64()?)?;
+            let now = r.f64()?;
+            if !r.done() || w.data.len() != 25 {
+                return None;
+            }
+            let allowed = gate.admit(now);
+            let (start, messages, pending) = gate.to_raw();
+            w.f64(start)?;
+            w.u64(messages)?;
+            w.u64(pending)?;
+            w.u8(u8::from(allowed))?;
+            Some(w.done())
+        }
+        RuleOp::DiagGateFinish => {
+            let mut gate = DiagGate::from_raw(r.f64()?, r.u64()?, r.u64()?)?;
+            if !r.done() || w.data.len() != 24 {
+                return None;
+            }
+            if !gate.finish() {
+                return Some(false);
+            }
+            let (start, messages, pending) = gate.to_raw();
+            w.f64(start)?;
+            w.u64(messages)?;
+            w.u64(pending)?;
+            Some(w.done())
+        }
+        RuleOp::InboundMessageAllows => {
+            let size = r.i64()?;
+            let is_input = r.u8()?;
+            let kind = r.rest();
+            if is_input > 1 || kind.len() > 16 || !w.done() {
+                return None;
+            }
+            let Ok(size) = usize::try_from(size) else {
+                return Some(false);
+            };
+            Some(allows_inbound_message(kind, is_input != 0, size))
+        }
+        RuleOp::InboundMessageCost => {
+            let (src, payload, nodes, min_src) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+            if !r.done() || w.data.len() != 8 {
+                return None;
+            }
+            let (Ok(src), Ok(payload), Ok(nodes), Ok(min_src)) =
+                (usize::try_from(src), usize::try_from(payload), usize::try_from(nodes), usize::try_from(min_src))
+            else {
+                return Some(false);
+            };
+            let cost = admitted_message_cost(src, payload, nodes, min_src)?;
+            w.i64(i64::try_from(cost).ok()?)?;
+            Some(w.done())
+        }
+        RuleOp::BoundedTextLen => {
+            let (limit, start) = (r.i64()?, r.i64()?);
+            if w.data.len() != 8 {
+                return None;
+            }
+            let len = bounded_text_window(limit, start, r.rest())?;
+            w.i64(i64::try_from(len).ok()?)?;
+            Some(w.done())
+        }
     }
 }
 
@@ -536,7 +657,10 @@ loom_bridge::border! { fill telegram_widget_render_rule = widget_render_rule; }
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telegram_widget_render_wire::{Client, PAYLOAD, Request, Service, encode_open_reply};
+    use telegram_widget_render_wire::{
+        Client, MAX_EVENT_BYTES, MAX_MAIN_BYTES, MAX_PLAIN_MESSAGE_BYTES, MAX_RESULT_MESSAGE_BYTES, PAYLOAD, Request,
+        Service, encode_open_reply,
+    };
 
     #[test]
     fn payload_header_rule_agrees_with_full_wire_contract() {
@@ -631,5 +755,83 @@ mod tests {
         assert!(widget_render_rule(RuleOp::DecodeClientChannel as u64, &cli_in, &mut cli_out));
         assert_eq!(i64::from_le_bytes(cli_out[0..8].try_into().unwrap()), 999);
         assert_eq!(u32::from_le_bytes(cli_out[8..12].try_into().unwrap()), 1024);
+    }
+
+    #[test]
+    fn admission_rate_budget_diag_and_text_rules_round_trip() {
+        let mut rate_state = Vec::new();
+        rate_state.extend_from_slice(&2i64.to_le_bytes());
+        rate_state.extend_from_slice(&10i64.to_le_bytes());
+        rate_state.extend_from_slice(&0.0f64.to_le_bytes());
+        rate_state.extend_from_slice(&0u64.to_le_bytes());
+        rate_state.extend_from_slice(&0u64.to_le_bytes());
+
+        let mut rate_in = rate_state.clone();
+        rate_in.extend_from_slice(&10i64.to_le_bytes());
+        rate_in.extend_from_slice(&5.0f64.to_le_bytes());
+        let mut rate_out = [0u8; 41];
+        assert!(widget_render_rule(RuleOp::InboundRateAllows as u64, &rate_in, &mut rate_out));
+        assert_eq!(rate_out[40], 1);
+        assert!(!widget_render_rule(RuleOp::InboundRateAllows as u64, &rate_in, &mut [0u8; 40]));
+
+        let mut bad_rate = rate_state.clone();
+        bad_rate.extend_from_slice(&(-1i64).to_le_bytes());
+        bad_rate.extend_from_slice(&5.0f64.to_le_bytes());
+        assert!(!widget_render_rule(RuleOp::InboundRateAllows as u64, &bad_rate, &mut rate_out));
+
+        let mut budget_in = vec![0u8; 17];
+        budget_in.extend_from_slice(&(MAX_MAIN_BYTES as i64).to_le_bytes());
+        let mut budget_out = [0u8; 18];
+        assert!(widget_render_rule(RuleOp::MainBudgetTake as u64, &budget_in, &mut budget_out));
+        assert_eq!(budget_out[17], 1);
+        assert_eq!(budget_out[16], 0);
+        let mut neg_take = budget_out[..17].to_vec();
+        neg_take.extend_from_slice(&(-1i64).to_le_bytes());
+        assert!(widget_render_rule(RuleOp::MainBudgetTake as u64, &neg_take, &mut budget_out));
+        assert_eq!(budget_out[17], 0);
+        assert_eq!(budget_out[16], 1);
+
+        let mut diag_in = vec![0u8; 24];
+        diag_in.extend_from_slice(&10.0f64.to_le_bytes());
+        let mut diag_out = [0u8; 25];
+        assert!(widget_render_rule(RuleOp::DiagGateAdmit as u64, &diag_in, &mut diag_out));
+        assert_eq!(diag_out[24], 1);
+        let mut finished = [0u8; 24];
+        assert!(widget_render_rule(RuleOp::DiagGateFinish as u64, &diag_out[..24], &mut finished));
+        assert!(!widget_render_rule(RuleOp::DiagGateFinish as u64, &finished, &mut [0u8; 24]));
+
+        let check_msg = |size: i64, is_input: u8, kind: &[u8]| {
+            let mut inp = Vec::new();
+            inp.extend_from_slice(&size.to_le_bytes());
+            inp.push(is_input);
+            inp.extend_from_slice(kind);
+            widget_render_rule(RuleOp::InboundMessageAllows as u64, &inp, &mut [])
+        };
+        assert!(check_msg(MAX_EVENT_BYTES as i64, 0, b"event"));
+        assert!(!check_msg((MAX_EVENT_BYTES + 1) as i64, 0, b"event"));
+        assert!(check_msg(MAX_PLAIN_MESSAGE_BYTES as i64, 1, b"event"));
+        assert!(!check_msg((MAX_PLAIN_MESSAGE_BYTES + 1) as i64, 1, b"event"));
+        assert!(check_msg(MAX_RESULT_MESSAGE_BYTES as i64, 0, b"result"));
+        assert!(!check_msg((MAX_RESULT_MESSAGE_BYTES + 1) as i64, 0, b"result"));
+        assert!(!check_msg(0, 0, b"result"));
+        assert!(!check_msg(-1, 0, b"result"));
+
+        let mut cost_in = Vec::new();
+        cost_in.extend_from_slice(&100i64.to_le_bytes());
+        cost_in.extend_from_slice(&200i64.to_le_bytes());
+        cost_in.extend_from_slice(&10i64.to_le_bytes());
+        cost_in.extend_from_slice(&100i64.to_le_bytes());
+        let mut cost_out = [0u8; 8];
+        assert!(widget_render_rule(RuleOp::InboundMessageCost as u64, &cost_in, &mut cost_out));
+        assert_eq!(i64::from_le_bytes(cost_out), 200 * 4 + 10 * 64);
+
+        let sample = "é🎁!".as_bytes();
+        let mut text_in = Vec::new();
+        text_in.extend_from_slice(&5i64.to_le_bytes());
+        text_in.extend_from_slice(&2i64.to_le_bytes());
+        text_in.extend_from_slice(&sample[2..6]);
+        let mut text_out = [0u8; 8];
+        assert!(widget_render_rule(RuleOp::BoundedTextLen as u64, &text_in, &mut text_out));
+        assert_eq!(i64::from_le_bytes(text_out), 2);
     }
 }

@@ -13,7 +13,9 @@ public final class WidgetHostedSurfaces<Surface> {
                       position: (Surface, CGRect) -> Void, layout: (String, CGSize, Bool) -> Void) -> [WidgetRemoteSurface] {
         let wanted = Set(surfaces.map(\.token))
         for (token, surface) in placed where !wanted.contains(token) {
-            remove(surface); placed[token] = nil; layout(token, CGSize(), false)
+            remove(surface)
+            placed[token] = nil
+            layout(token, CGSize(), false)
         }
         return surfaces.compactMap { surface in
             let token = surface.token
@@ -30,7 +32,9 @@ public final class WidgetHostedSurfaces<Surface> {
 public struct WidgetSnapshotLayout {
     public static let maxPixels = 4 << 20
     public let size: CGSize
-    public let width: Int, rows: Int, bytesPerRow: Int
+    public let width: Int
+    public let rows: Int
+    public let bytesPerRow: Int
     public var byteCount: Int { bytesPerRow * rows }
 
     public init?(_ allocation: WidgetSurfaceAllocation, geometry: WidgetFrameGeometry) {
@@ -39,10 +43,11 @@ public struct WidgetSnapshotLayout {
             Double(geometry.shownSize.width).bitPattern, Double(geometry.shownSize.height).bitPattern,
             Double(geometry.top).bitPattern, Double(geometry.height).bitPattern, Double(geometry.scale).bitPattern,
         ])
-        guard let out = WidgetRustRule.call(.snapshotRows, w, 8) else { return nil }
-        var r = TelegramRustReader(out)
-        guard let rows = r.i64(), r.offset == out.count else { return nil }
-        size = geometry.shownSize; width = allocation.width; self.rows = rows; bytesPerRow = allocation.bytesPerRow
+        guard let rows = WidgetRustRule.i64(.snapshotRows, w) else { return nil }
+        size = geometry.shownSize
+        width = allocation.width
+        self.rows = rows
+        bytesPerRow = allocation.bytesPerRow
     }
 }
 
