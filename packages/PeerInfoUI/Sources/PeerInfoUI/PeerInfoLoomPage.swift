@@ -12,7 +12,6 @@ import LoomTelegram
 import LoomTelegramAPI
 import TelegramTheme
 import TelegramUtils
-import InlineStickerLayer
 import InputTextView
 import InputView
 import Localization

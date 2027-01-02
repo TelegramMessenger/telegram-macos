@@ -28,14 +28,14 @@ package = Package(
         .package(path: "../EmojiCatalog"), .package(path: "../Loom"), .package(path: "../LoomTelegram"), .package(path: "../LoomTelegramAPI"),
         .package(path: "../AppAnalytics"), .package(path: "../SharedCore"), .package(path: "../TelegramTheme"),
         .package(path: "../TelegramContext"), .package(path: "../TelegramUtils"), .package(path: "../LottiePlayer"),
-        .package(path: "../TelegramMedia"), .package(path: "../InlineStickerLayer"), .package(path: "../InputDataUI"),
+        .package(path: "../TelegramMedia"), .package(path: "../InputDataUI"),
         .package(path: "../FeatureNavigation"), .package(path: "../ChatModeTypes"), .package(path: "../TelegramHelpers"),
         .package(name: "InputView", path: "../InputView"),
     ] + (portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]),
     targets: pickerTargets + [
         .target(name: "EntertainmentUI", dependencies: [
             .product(name: "EmojiCatalog", package: "EmojiCatalog"), "GifPickerState", "PickerHitTest", "PickerLifecycle", "LoomTelegram", "LoomTelegramAPI", "AppAnalytics", "SharedCore", "TelegramTheme",
-            "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InlineStickerLayer", "InputDataUI",
+            "TelegramContext", "TelegramUtils", "LottiePlayer", "TelegramMedia", "InputDataUI",
             "FeatureNavigation", "ChatModeTypes", "TelegramHelpers", .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LoomApp", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),

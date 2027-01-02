@@ -8,6 +8,33 @@ test "picking a slot enables reassign and applies it" {
     expectCall("ui.done", count: 1)
 }
 
+test "only unexpired boosts are reassigned at the server clock boundary" {
+    set(mine: [...mine, "timeDifference": 10])
+    handle("change", args: ["mine"])
+    set(now: 1799740789)
+    tap("boost.1")
+    tap("boost.4")
+    expect(count(selected) == 2)
+    set(now: 1799740790)
+    handle("change", args: ["now"])
+    handle("pick", args: ["boost.1"])
+    expect(!element("boost.1").exists && selected == ["boost.4"])
+    handle("primary")
+    expectCall("boosts.apply", args: ["100", [4]], count: 1)
+}
+
+test "a timed out reassignment cannot retry an expired boost" {
+    scenario("silent")
+    tap("boost.1")
+    handle("primary")
+    set(now: 1799740800)
+    handle("change", args: ["now"])
+    advance(30000)
+    expect(!canReassign && count(selected) == 0)
+    handle("primary")
+    expectCall("boosts.apply", count: 1)
+}
+
 test "a slot cooling down cannot be picked" {
     tap("boost.2")
     expect(state("canReassign") == false)

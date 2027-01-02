@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import LoomCore
 import LoomUI
 

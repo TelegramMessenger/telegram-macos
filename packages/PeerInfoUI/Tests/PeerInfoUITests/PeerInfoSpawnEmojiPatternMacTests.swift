@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import LoomApp
-@testable import InlineStickerLayer
+@testable import PeerInfoUI
 
 final class PeerInfoSpawnEmojiPatternMacTests: XCTestCase {
     func testPatternSpawnsFromTheAvatarCentreOnTheDocumentSpring() throws {

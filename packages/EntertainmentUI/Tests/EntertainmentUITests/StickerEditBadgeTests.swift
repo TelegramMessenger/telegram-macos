@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
 import XCTest
-@testable import InlineStickerLayer
+@testable import EntertainmentUI
 
 final class StickerEditBadgeTests: XCTestCase {
     func testBadgeSampleSendsNormalizedColorChannelsToLoom() throws {

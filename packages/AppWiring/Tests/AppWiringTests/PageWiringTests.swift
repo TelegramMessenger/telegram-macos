@@ -13,7 +13,6 @@ import Foundation
 import CallsUI
 import InputTextView
 import HiddenChats
-import InlineStickerLayer
 @testable import InputDataUI
 import InstantPageRendering
 import InstantPageUI
@@ -1208,10 +1207,11 @@ final class PageWiringTests: WiringTestCase {
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
-        let content = CustomReactionEffect.inlineStickerContent(context: reactionContext, fileId: 777, file: emojiFile)
-        let layer = content.make?(CGSize(width: 32, height: 32)) as? InlineStickerItemLayer
-        XCTAssertNotNil(layer)
-        XCTAssertEqual(layer?.isPlayable, true)
+        var artwork: LoomFrameEmoji?
+        let content = CustomReactionEffect.inlineStickerContent(context: reactionContext, fileId: 777, file: emojiFile) { artwork = $0 }
+        let layer = try XCTUnwrap(content.make?(CGSize(width: 32, height: 32)))
+        XCTAssertTrue(layer === artwork?.nativeContent)
+        XCTAssertEqual(artwork?.isPlayable, true)
 
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
