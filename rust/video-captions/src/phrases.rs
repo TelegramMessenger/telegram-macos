@@ -96,6 +96,12 @@ fn german_date(day: &str, month: &str) -> bool {
     digits.parse::<u8>().is_ok_and(|day| (1..=last).contains(&day))
 }
 
+fn day_number(word: &str) -> bool {
+    let Some(digits) = word.strip_suffix('.') else { return false };
+    let is_digits = digits.len() <= 2 && digits.bytes().all(|byte| byte.is_ascii_digit());
+    is_digits && digits.parse::<u8>().is_ok_and(|day| (1..=31).contains(&day))
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
     if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) {
@@ -123,6 +129,10 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
                     && (after_initial || capital_initial(next)))
         });
     if continued {
+        return Mark::None;
+    }
+    let lower_next = words.get(index + 1).is_some_and(|next| bare(next.text).starts_with(char::is_lowercase));
+    if day_number(word) && lower_next {
         return Mark::None;
     }
     let question = words[index]
@@ -531,6 +541,18 @@ mod tests {
         assert_eq!(phrases("Das war Nummer 30. Februar und März folgen."), [0..4, 4..8]);
         assert_eq!(phrases("Das war Nummer 32. Mai und Juni folgen."), [0..4, 4..8]);
         assert_eq!(phrases("Das war Nummer 3. Danach kam Nummer vier."), [0..4, 4..8]);
+    }
+
+    #[test]
+    fn a_day_number_before_a_lower_case_word_stays_with_it() {
+        assert_eq!(phrases("Wir sind vom 3. bis 5. Oktober bei euch."), [0..9]);
+        assert_eq!(phrases("Wir sind am 3. und 4. Oktober bei euch."), [0..9]);
+        assert_eq!(phrases("Jeg kommer alltid hjem den 3. oktober med bussen."), [0..9]);
+        assert_eq!(phrases("Přijedu domů vždy 3. října s vlakem."), [0..7]);
+        assert_eq!(phrases("Tulen kotiin aina 3. lokakuuta junalla."), [0..6]);
+        assert_eq!(phrases("Das war doch Nummer 32. und dann kam es anders."), [0..5, 5..10]);
+        assert_eq!(phrases("Das war doch Nummer 3. Danach kam es anders."), [0..5, 5..9]);
+        assert_eq!(phrases("Das war doch Nummer 0. und dann kam es anders."), [0..5, 5..10]);
     }
 
     #[test]
