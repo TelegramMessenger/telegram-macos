@@ -32,7 +32,6 @@ state animating = [:] from assistantSidebar.animating()
 state loadedAvatars = [:]
 state drag = nil
 state naming = nil
-state confirmation = nil
 
 func text(key) = l10n("AIAssistant.SidebarController." + key)
 func sectionTitle(key) = text(key == "tasks" ? "BackgroundTasks" : key == "results" ? "Results" : key == "pinned" ? "Pinned" : key == "projects" ? "Projects" : key == "groups" ? "Groups" : key == "recents" ? "Recents" : key == "agents" ? "Agents" : key == "automations" ? "Automations" : "Hooks")
@@ -183,14 +182,7 @@ on projectAdded(project, start) {
 }
 
 on confirm(operation, item, title, message, button) {
-    confirmation = ["operation": operation, "item": item]
-    ui.confirm("confirmed", title, message, button)
-}
-
-on confirmed() {
-    let intent = confirmation
-    confirmation = nil
-    if intent != nil { assistantSidebar.request(intent.operation, intent.item) }
+    if await ui.confirm(title, message, button) { assistantSidebar.request(operation, item) }
 }
 
 on removalInfo(item, info) {
