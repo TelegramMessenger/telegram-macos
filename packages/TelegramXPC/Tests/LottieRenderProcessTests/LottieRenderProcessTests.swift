@@ -352,13 +352,18 @@ final class LottieRenderProcessTests: XCTestCase {
 
     #if os(Linux)
     func testTheProgramRunsLockedDownWithLimits() throws {
+        var stack = rlimit()
+        XCTAssertEqual(getrlimit(RLIMIT_STACK, &stack), 0)
+        var large = rlimit(rlim_cur: min(64 << 20, stack.rlim_max), rlim_max: stack.rlim_max)
+        XCTAssertEqual(setrlimit(RLIMIT_STACK, &large), 0)
+        defer { setrlimit(RLIMIT_STACK, &stack) }
         let service = service(), own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         XCTAssertNotNil(make(pool(service), data: try file("menu_bookmark")))
         let process = try XCTUnwrap(running().first), status = try HelperProcesses.status("\(process)")
         XCTAssertEqual([status["NoNewPrivs"], status["Seccomp"]], ["1", "2"])
         XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
         let limits = try String(contentsOfFile: "/proc/\(process)/limits", encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
-        for limit in [["Max", "address", "space", "1073741824", "1073741824"], ["Max", "file", "size", "0", "0"], ["Max", "open", "files", "32", "32"]] {
+        for limit in [["Max", "address", "space", "1073741824", "1073741824"], ["Max", "stack", "size", "8388608", "8388608"], ["Max", "file", "size", "0", "0"], ["Max", "open", "files", "32", "32"]] {
             XCTAssertTrue(limits.contains { $0.starts(with: limit) }, limit.joined(separator: " "))
         }
     }
