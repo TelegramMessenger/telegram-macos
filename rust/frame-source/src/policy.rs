@@ -1,4 +1,5 @@
 use crate::limits::{LONGEST_RENDER_SECONDS, SLOW_FRAME_SECONDS};
+use crate::source::FailureReason;
 use std::collections::{HashMap, HashSet};
 
 pub const FAILURES_BEFORE_POISONED: i32 = 3;
@@ -256,6 +257,28 @@ impl RenderPolicy {
     }
 }
 
+pub fn error_outcome(code: u8, open: bool, live: bool, terminal: bool) -> Option<(FailureReason, bool, bool)> {
+    use FailureReason::{HelperLost, InvalidReply, InvalidRequest, LoadFailed};
+    let (mut reason, mut retryable, mut drop) = match code {
+        1 | 2 if open => (HelperLost, true, true),
+        4 if !open && !live => (HelperLost, true, true),
+        1..=3 => (HelperLost, false, true),
+        11 | 15 if !open => (HelperLost, false, true),
+        5 => (InvalidReply, false, true),
+        6 | 13 if !open => (HelperLost, false, false),
+        4 | 12 if !open => (InvalidRequest, false, false),
+        0 | 4 | 6 | 11..=15 => (LoadFailed, false, false),
+        _ => return None,
+    };
+    if terminal {
+        if reason == HelperLost || (!open && reason == InvalidReply) {
+            reason = LoadFailed;
+        }
+        (retryable, drop) = (false, true);
+    }
+    Some((reason, retryable, drop))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,5 +348,35 @@ mod tests {
         assert_eq!(policy.failure_count(1, now), 0);
         assert!(policy.record_slow_render(1, SLOW_FRAME_SECONDS * 2.0 + 0.01, 2, now).is_some());
         assert_eq!(policy.failure_count(1, now), 1);
+    }
+
+    #[test]
+    fn helper_errors_map_to_reason_retry_and_drop() {
+        use FailureReason::{HelperLost as Lost, InvalidReply as Reply, InvalidRequest as Request, LoadFailed as Load};
+        let table: [(u8, [(FailureReason, bool, bool); 3]); 12] = [
+            (0, [(Load, false, false), (Load, false, false), (Load, false, false)]),
+            (1, [(Lost, true, true), (Lost, false, true), (Lost, false, true)]),
+            (2, [(Lost, true, true), (Lost, false, true), (Lost, false, true)]),
+            (3, [(Lost, false, true), (Lost, false, true), (Lost, false, true)]),
+            (4, [(Load, false, false), (Request, false, false), (Lost, true, true)]),
+            (5, [(Reply, false, true), (Reply, false, true), (Reply, false, true)]),
+            (6, [(Load, false, false), (Lost, false, false), (Lost, false, false)]),
+            (11, [(Load, false, false), (Lost, false, true), (Lost, false, true)]),
+            (12, [(Load, false, false), (Request, false, false), (Request, false, false)]),
+            (13, [(Load, false, false), (Lost, false, false), (Lost, false, false)]),
+            (14, [(Load, false, false), (Load, false, false), (Load, false, false)]),
+            (15, [(Load, false, false), (Lost, false, true), (Lost, false, true)]),
+        ];
+        for (code, [opening, live, dead]) in table {
+            for (open, is_live, expected) in [(true, true, opening), (false, true, live), (false, false, dead)] {
+                assert_eq!(error_outcome(code, open, is_live, false), Some(expected), "{code} {open} {is_live}");
+                let (reason, ..) = expected;
+                let reason = if reason == Lost || (!open && reason == Reply) { Load } else { reason };
+                assert_eq!(error_outcome(code, open, is_live, true), Some((reason, false, true)), "{code} {open}");
+            }
+        }
+        for code in [7, 10, 16, 255] {
+            assert_eq!(error_outcome(code, false, true, false), None, "{code}");
+        }
     }
 }
