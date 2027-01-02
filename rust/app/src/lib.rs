@@ -275,7 +275,6 @@ loom_bridge::border! {
     fill telegram_jpeg_photo_add = jpeg_writer::photo_add;
     fill telegram_document_records_units = document_records::units;
     fill telegram_document_records_safe_link = document_records::safe_link;
-    fill telegram_html_preview_has_markup = html_preview::markup;
 
     fill telegram_pixel_rows = pixel::rows;
     fill telegram_pixel_mirror = pixel::mirror;
