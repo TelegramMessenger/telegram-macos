@@ -620,6 +620,13 @@ impl Player {
     fn seek(&mut self, position: f64) {
         self.position = position;
         self.retry = None;
+        if let Some(level) = self.manual {
+            let keys = self.buffer.remove(|part| part.end > position && part.key.level != level);
+            if !keys.is_empty() {
+                self.order(Order::Remove { keys });
+                self.show();
+            }
+        }
         let run = self.buffer.run_at(position);
         for key in self.loads.iter().map(|load| load.request.key).collect::<Vec<_>>() {
             let Some(load) = self.load(key) else { continue };
