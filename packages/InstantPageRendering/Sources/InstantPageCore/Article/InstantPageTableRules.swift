@@ -21,7 +21,7 @@ package struct InstantPageTablePlacement {
 }
 
 package final class InstantPagePlacedTable {
-    private let handle: UInt64
+    package let handle: UInt64
     package let columnCount: Int
     package let cells: [InstantPageTablePlacement]
 

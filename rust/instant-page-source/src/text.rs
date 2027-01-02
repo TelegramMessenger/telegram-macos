@@ -6,6 +6,7 @@ pub enum Text<'a> {
     #[default]
     Empty,
     Plain(&'a str),
+    Indexed(u32, Box<Text<'a>>),
     Parts(Vec<Text<'a>>),
     Styled(Style, Box<Text<'a>>),
     Link(Link<'a>, Box<Text<'a>>),
@@ -22,7 +23,7 @@ impl Text<'_> {
             Self::Empty | Self::Image(_) => (),
             Self::Plain(text) | Self::Emoji(_, text) | Self::Formula(text) => out.push_str(text),
             Self::Parts(parts) => parts.iter().for_each(|part| part.write_plain(out)),
-            Self::Styled(_, inner) | Self::Link(_, inner) | Self::Anchor(_, inner) | Self::Button(inner) => {
+            Self::Indexed(_, inner) | Self::Styled(_, inner) | Self::Link(_, inner) | Self::Anchor(_, inner) | Self::Button(inner) => {
                 inner.write_plain(out);
             }
         }
@@ -125,7 +126,7 @@ fn shifts(text: &Text<'_>, raised: bool, depth: usize) -> bool {
             Text::Plain(text) => shifted(text, raised).is_some(),
             Text::Parts(parts) => parts.iter().all(|part| shifts(part, raised, depth + 1)),
             Text::Styled(Style::Subscript | Style::Superscript, _) => false,
-            Text::Styled(_, inner) | Text::Link(_, inner) | Text::Anchor(_, inner) | Text::Button(inner) => {
+            Text::Indexed(_, inner) | Text::Styled(_, inner) | Text::Link(_, inner) | Text::Anchor(_, inner) | Text::Button(inner) => {
                 shifts(inner, raised, depth + 1)
             }
             Text::Emoji(..) | Text::Formula(_) | Text::Image(_) => false,
@@ -139,6 +140,7 @@ pub struct Runs<'a> {
     pub misnamed: BTreeMap<Cow<'a, str>, &'a str>,
     pub anchors: Vec<(&'a str, bool)>,
     pub partial: bool,
+    pub(crate) unsupported_link: bool,
     last: Option<Attributes<'a>>,
 }
 
@@ -170,6 +172,7 @@ impl<'a> Runs<'a> {
         check_depth(depth)?;
         match text {
             Text::Empty => (),
+            Text::Indexed(_, inner) => self.walk(inner, style, depth + 1)?,
             Text::Plain(text) => match style.raised.and_then(|raised| shifted(text, raised)) {
                 Some(shifted) => self.append(shifted, style),
                 None => self.append(*text, style),
@@ -209,6 +212,7 @@ impl<'a> Runs<'a> {
                     self.misnamed.entry(canonical(link.target)).or_insert(link.target);
                 }
                 self.partial |= link.partial;
+                self.unsupported_link |= link.partial;
                 style.format.contact |= link.contact;
                 style.link = Some(link.target);
                 self.walk(inner, style, depth + 1)?;

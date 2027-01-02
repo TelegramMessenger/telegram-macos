@@ -1,4 +1,5 @@
 import Foundation
+import InstantPageRendering; import InstantPageUI
 import LoomUI
 import TelegramCore
 import TelegramTheme
@@ -8,6 +9,9 @@ import XCTest
 final class ChatRichDraftScrollTests: XCTestCase {
     func testTheReadOnlyDraftScrollsBetweenItsInsets() throws {
         UITestBootstrap.install()
+        let surface = InstantPageInlineHooks.makeSurface
+        InstantPageInlineHooks.makeSurface = { InstantPageInlineView(account: $0) }
+        defer { InstantPageInlineHooks.makeSurface = surface }
         let preview = try XCTUnwrap(ChatReadOnlyRichDraftMount()), root = preview.screen.platformView
         func update(_ count: Int) -> CGFloat {
             let blocks = (1 ... count).map { InstantPageBlock.paragraph(.plain("Paragraph \($0)")) }

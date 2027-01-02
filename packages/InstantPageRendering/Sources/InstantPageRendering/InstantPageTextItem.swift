@@ -24,23 +24,15 @@ public struct InstantPageTextEmojiItem {
     public let textColor: PlatformColor?
 }
 
-public struct InstantPageTextImageItem {
+public struct InstantPageTextAttachment<Content> {
     public fileprivate(set) var frame: CGRect
     public let range: NSRange
-    public let id: EngineMedia.Id
+    public let attachment: Content
 }
-
-public struct InstantPageTextFormulaItem {
-    public fileprivate(set) var frame: CGRect
-    public let range: NSRange
-    public let attachment: InstantPageMathAttachment
-}
-
-public struct InstantPageTextButtonItem {
-    public fileprivate(set) var frame: CGRect
-    public let range: NSRange
-    public let attachment: InstantPageInlineButtonAttachment
-}
+public typealias InstantPageTextImageItem = InstantPageTextAttachment<EngineMedia.Id>
+public typealias InstantPageTextFormulaItem = InstantPageTextAttachment<InstantPageMathAttachment>
+public typealias InstantPageTextButtonItem = InstantPageTextAttachment<InstantPageInlineButtonAttachment>
+public extension InstantPageTextAttachment where Content == EngineMedia.Id { var id: EngineMedia.Id { attachment } }
 
 public final class InstantPageTextLine {
     public let line: LoomShapedLine
@@ -107,24 +99,20 @@ public final class InstantPageTextItem {
     }
 
     public func visualLineFrame(_ line: InstantPageTextLine) -> CGRect {
-        let lineFrame = self.alignedLineFrame(line)
-        var result = lineFrame
-        for button in line.buttonItems {
-            result = result.union(button.frame.offsetBy(dx: lineFrame.minX, dy: 0.0))
-        }
-        return result
+        let frame = alignedLineFrame(line)
+        return line.buttonItems.reduce(frame) { $0.union($1.frame.offsetBy(dx: frame.minX, dy: 0)) }
     }
 
     public func effectiveWidth() -> CGFloat {
-        var width: CGFloat = 0.0
-        for line in self.lines {
-            width = max(width, line.frame.width)
-        }
-        return ceil(width)
+        ceil(lines.reduce(CGFloat.zero) { max($0, $1.frame.width) })
     }
 }
 
 public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleStack, url: InstantPageUrlItem? = nil, boundingWidth: CGFloat? = nil, inlineButtonMaxWidth: CGFloat? = nil, isInsideTableCell: Bool = false) -> InstantPageText {
+    func renderFormula(_ span: InstantPageSpan, using render: (CGFloat, PlatformColor) -> InstantPageMathAttachment?) -> InstantPageText {
+        guard let attachment = render(span.font?.pointSize ?? 16, span.color ?? .black) else { return InstantPageText(span) }
+        return formulaText(attachment, styleStack: styleStack, url: url)
+    }
     func renderChild(_ text: RichText, url: InstantPageUrlItem?) -> InstantPageText {
         return instantPageText(text, styleStack: styleStack, url: url, inlineButtonMaxWidth: inlineButtonMaxWidth, isInsideTableCell: isInsideTableCell)
     }
@@ -191,30 +179,15 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
         return styled(isEmpty ? .plain("\u{200b}") : inner, .anchor(name, isEmpty))
     case let .atom(.image(id, dimensions)):
         if case let .custom(custom)? = styleStack.media[id], let formula = custom as? InstantPageFormulaMedia {
-            let span = styleStack.span(formula.latex)
-            let color = span.color ?? .black
-            let size = span.font?.pointSize ?? 16
-            guard let attachment = formula.attachment(fontSize: size, textColor: color) else {
-                return InstantPageText(span)
-            }
-            return formulaText(attachment, styleStack: styleStack, url: url)
+            return renderFormula(styleStack.span(formula.latex), using: formula.attachment(fontSize:textColor:))
         }
-        var dimensions = dimensions.size
-        if let boundingWidth = boundingWidth {
-            dimensions = dimensions.fittedToWidthOrSmaller(boundingWidth)
-        }
+        let dimensions = boundingWidth.map { dimensions.size.fittedToWidthOrSmaller($0) } ?? dimensions.size
         var span = InstantPageSpan(face: .init(" ", font: nil))
         span.face.spacer = .init(width: dimensions.width, ascent: 0.0, descent: 0.0)
         span.image = (id.id, dimensions)
         return InstantPageText(span)
     case let .atom(.formula(latex)):
-        let span = styleStack.span(latex, url: url)
-        let textColor = span.color ?? .black
-        let fontSize = span.font?.pointSize ?? 16.0
-        guard let attachment = instantPageMathAttachment(latex: latex, fontSize: fontSize, textColor: textColor, mode: .inline) else {
-            return InstantPageText(span)
-        }
-        return formulaText(attachment, styleStack: styleStack, url: url)
+        return renderFormula(styleStack.span(latex, url: url)) { instantPageMathAttachment(latex: latex, fontSize: $0, textColor: $1, mode: .inline) }
     case let .atom(.customEmoji(fileId, alt)):
         var span = styleStack.span(" ", url: url)
         let font = span.font ?? LoomFont.systemFont(ofSize: 17.0)
@@ -256,34 +229,22 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     }
 }
 
-struct InstantPageScriptLineMetrics: Equatable {
-    var extraAscent: CGFloat
-    var extraDescent: CGFloat
-    var extraLineSpacing: CGFloat
+public struct InstantPageScriptLineMetrics: Equatable {
+    public let extraAscent, extraDescent, extraLineSpacing: CGFloat
 
     static let none = InstantPageScriptLineMetrics(extraAscent: 0, extraDescent: 0, extraLineSpacing: 0)
 }
 
 private let instantPageArabicScriptCharacters: CharacterSet = {
-    var characters = CharacterSet()
-    let ranges: [ClosedRange<UInt32>] = [0x0600 ... 0x06FF, 0x0750 ... 0x077F, 0x0870 ... 0x089F, 0x08A0 ... 0x08FF, 0xFB50 ... 0xFDFF, 0xFE70 ... 0xFEFF]
-    for range in ranges {
-        if let lower = Unicode.Scalar(range.lowerBound), let upper = Unicode.Scalar(range.upperBound) {
-            characters.insert(charactersIn: lower ... upper)
-        }
-    }
-    return characters
+    let ranges: [ClosedRange<Unicode.Scalar>] = ["\u{0600}" ... "\u{06FF}", "\u{0750}" ... "\u{077F}", "\u{0870}" ... "\u{08FF}",
+                                                  "\u{FB50}" ... "\u{FDFF}", "\u{FE70}" ... "\u{FEFF}"]
+    return ranges.reduce(into: CharacterSet()) { $0.insert(charactersIn: $1) }
 }()
 
-func instantPageArabicScriptLineMetrics(_ string: String, font: LoomFont?, lineAdvance: CGFloat, ascent: CGFloat, descent: CGFloat) -> InstantPageScriptLineMetrics {
-    guard let font, lineAdvance > 0.0 else {
-        return .none
-    }
-    let text = string as NSString
-    let found = text.rangeOfCharacter(from: instantPageArabicScriptCharacters)
-    guard found.location != NSNotFound else {
-        return .none
-    }
+public func instantPageArabicScriptLineMetrics(_ string: String, font: LoomFont?, lineAdvance: CGFloat, ascent: CGFloat, descent: CGFloat) -> InstantPageScriptLineMetrics {
+    guard let font, lineAdvance > 0.0 else { return .none }
+    let found = (string as NSString).rangeOfCharacter(from: instantPageArabicScriptCharacters)
+    guard found.location != NSNotFound else { return .none }
     let (scriptAscent, scriptDescent) = font.scriptMetrics(of: string, range: found)
     let scriptLineHeight = scriptAscent + scriptDescent
     let extraLineSpacing = max(0.0, ceil(scriptLineHeight * instantPageArabicScriptLineHeightFactor) - lineAdvance)
@@ -303,9 +264,7 @@ struct InstantPageTextLineMetrics {
 
     init?(styleStack: InstantPageTextStyleStack) {
         let span = styleStack.span("")
-        guard let font = span.font else {
-            return nil
-        }
+        guard let font = span.font else { return nil }
         self.font = font
         self.lineSpacingFactor = span.spacing.map { CGFloat(Float($0)) } ?? 1.12
     }
@@ -483,14 +442,10 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                     }
 
                     if let (id, dimensions) = span.image {
-                        var imageFrame = CGRect(origin: CGPoint(), size: dimensions)
-
-                        let xOffset = line.offset(at: run.stringRange.location)
-                        let yOffset = fontLineHeight.isZero ? 0.0 : floorToScreenPixels(System.backingScale, (fontLineHeight - imageFrame.size.height) / 2.0)
-                        imageFrame.origin = imageFrame.origin.offsetBy(dx: workingLineOrigin.x + xOffset, dy: workingLineOrigin.y + yOffset)
-
-                        imageFrame = positionAttachment(imageFrame)
-                        lineImageItems.append(InstantPageTextImageItem(frame: imageFrame, range: range, id: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id)))
+                        let dx = line.offset(at: run.stringRange.location)
+                        let dy = fontLineHeight.isZero ? 0 : floorToScreenPixels(System.backingScale, (fontLineHeight - dimensions.height) / 2)
+                        let frame = positionAttachment(CGRect(origin: workingLineOrigin.offsetBy(dx: dx, dy: dy), size: dimensions))
+                        lineImageItems.append(.init(frame: frame, range: range, attachment: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id)))
                     } else if let attachment = span.formula {
                         if trueLineBox {
                             let formulaAscent = attachment.rendered.size.height - attachment.rendered.descent
@@ -511,17 +466,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         let upperX = line.offset(at: NSMaxRange(range))
                         let runFont = span.font ?? metricFont ?? LoomFont.systemFont(ofSize: 17.0)
                         let itemSize = runFont.ascender - runFont.descender + 4.0 * runFont.pointSize / 17.0
-                        emojiItems.append(InstantPageTextEmojiItem(
-                            frame: CGRect(
-                                x: workingLineOrigin.x + min(lowerX, upperX),
-                                y: 0.0,
-                                width: itemSize,
-                                height: itemSize
-                            ),
-                            range: range,
-                            emoji: emoji,
-                            textColor: span.color
-                        ))
+                        let frame = CGRect(x: workingLineOrigin.x + min(lowerX, upperX), y: 0, width: itemSize, height: itemSize)
+                        emojiItems.append(.init(frame: frame, range: range, emoji: emoji, textColor: span.color))
                     }
                 }
             }
@@ -536,15 +482,12 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
             if trueLineBox {
                 if !lineBaselineOffset.isZero {
-                    for index in lineImageItems.indices {
-                        lineImageItems[index].frame = lineImageItems[index].frame.offsetBy(dx: 0.0, dy: lineBaselineOffset)
+                    func align<T>(_ items: inout [InstantPageTextAttachment<T>]) {
+                        for i in items.indices { items[i].frame.origin.y += lineBaselineOffset }
                     }
-                    for index in lineFormulaItems.indices {
-                        lineFormulaItems[index].frame = lineFormulaItems[index].frame.offsetBy(dx: 0.0, dy: lineBaselineOffset)
-                    }
-                    for index in lineButtonItems.indices {
-                        lineButtonItems[index].frame = lineButtonItems[index].frame.offsetBy(dx: 0.0, dy: lineBaselineOffset)
-                    }
+                    align(&lineImageItems)
+                    align(&lineFormulaItems)
+                    align(&lineButtonItems)
                 }
 
                 extraDescent = max(0.0, lineDescent - baselineToNextTopSlack)
@@ -554,9 +497,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                 }
             }
 
-            let hasVariableHeightAttachment = !lineImageItems.isEmpty
-                || !lineFormulaItems.isEmpty
-                || !lineButtonItems.isEmpty
+            let hasVariableHeightAttachment = !lineImageItems.isEmpty || !lineFormulaItems.isEmpty || !lineButtonItems.isEmpty
             if !trueLineBox && hasVariableHeightAttachment,
                text.substring(with: lineRange).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 extraDescent += max(6.0, fontLineSpacing / 2.0)
@@ -579,11 +520,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
             
             if !minimizeWidth && !hadIndexOffset && lineCharacterCount > 1 && lineWidth > currentMaxWidth + 5.0 {
-                if let imageItem = lineImageItems.last {
-                    indexOffset = -(lastIndex + lineCharacterCount - imageItem.range.lowerBound)
-                    continue
-                } else if let formulaItem = lineFormulaItems.last, formulaItem.range.lowerBound > lastIndex {
-                    indexOffset = -(lastIndex + lineCharacterCount - formulaItem.range.lowerBound)
+                if let start = lineImageItems.last?.range.location ?? lineFormulaItems.last?.range.location,
+                   !lineImageItems.isEmpty || start > lastIndex {
+                    indexOffset = start - lastIndex - lineCharacterCount
                     continue
                 }
             }
@@ -641,12 +580,8 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         rects[index] = CGRect(x: frame.minX - workingLineOrigin.x, y: 0, width: frame.width, height: frame.height)
                     }
                 }
-                for emoji in emojiItems {
-                    recordAttachment(frame: emoji.frame, range: emoji.range)
-                }
-                for image in lineImageItems {
-                    recordAttachment(frame: image.frame, range: image.range)
-                }
+                for emoji in emojiItems { recordAttachment(frame: emoji.frame, range: emoji.range) }
+                for image in lineImageItems { recordAttachment(frame: image.frame, range: image.range) }
                 lineCharacterRects = rects
             }
 

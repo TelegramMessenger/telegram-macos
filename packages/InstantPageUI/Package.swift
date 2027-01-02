@@ -50,7 +50,7 @@ let pageUses: [Target.Dependency] = [
     .product(name: "TelegramMediaImages", package: "TelegramMediaImages", condition: nil),
     .product(name: "LockdownMode", package: "LockdownMode", condition: nil),
     .product(name: "LockdownDialogs", package: "LockdownMode"),
-    .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil), .product(name: "MessageTypes", package: "ChatModeTypes"), .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
 ] + ["SharedCore", "InputDataUI", "LoomTelegram", "LoomTelegramAPI", "InstantPageRendering", "TelegramMedia"].map { .product(name: $0, package: $0) }
 let testUses: [Target.Dependency] = [

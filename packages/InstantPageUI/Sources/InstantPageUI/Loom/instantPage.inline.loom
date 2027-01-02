@@ -1,18 +1,38 @@
+import app
+import time
 import ui
+import text
 import "telegram:articleFlow"
+import "telegram:articleActions"
+import "./instantPage.inline.media.loom"
 
 meta background = "clear"
 meta structuralAnimation = 0
 meta widthState = "width"
 
 state width = 320
+state horizontalInset = 0
 state page = ["rtl": false, "partial": false, "colors": [:], "fonts": [:], "blocks": [], "lists": []]
 state expanded = [:]
 state canCopy = false
+state thinkingAttached = false
+state cutHeight = nil
+state tableRequests = []
+state revealed = [:]
+state appLocale = ["language": "en"] from app.locale()
+state mediaRevision = 0
 
 func textAlign() = page.rtl ? "trailing" : "leading"
 
-func inlineSpans(runs, f) = styled(runs, f, page.colors, false)
+func inlineSpans(runs, f) = styled(page.uncovered == true ? forced(runs, ["spoiler": false]) : runs, f, page.colors, false)
+
+func inlineCodeSpans(b) {
+    let source = forced(inlineSpans(b.runs, page.fonts.mono), ["mono": true])
+    let tokens = b.syntax ?? []
+    let plain = count(b.runs) == 1 && count(keys(b.runs[0])) == 1 && b.runs[0].text == b.code
+    let colored = plain && count(tokens) > 0 && count(tokens) <= 512 ? syntaxSpans(b, page.fonts.paragraph.color, page.colors) : nil
+    return colored != nil && fitsFlow(colored) && plainOf(colored) == b.code ? colored : source
+}
 
 func padding(type) = type == "anchor" ? 0 : (type == "heading" ? 8 : 4)
 
@@ -20,15 +40,16 @@ func blockGap(upper, lower) {
     let above = padding(upper)
     let below = padding(lower)
     let pair = "\(upper)>\(lower)"
+    if upper == "unsupported" || lower == "unsupported" { return 4 }
     return upper == "" && lower == ""
         ? 0
         : (upper == ""
-            ? (lower == "paragraph" ? below + 2 : (lower == "anchor" ? 0 : below))
+            ? (lower == "paragraph" || lower == "thinking" ? below + 2 : (lower == "anchor" ? 0 : below))
             : (lower == ""
-                ? (upper == "paragraph" ? above + 2 : (upper == "anchor" ? 0 : above))
+                ? (upper == "paragraph" || upper == "thinking" ? above + 2 : (upper == "anchor" ? 0 : above))
                 : (pair == "heading>heading"
                     ? above
-                    : (pair == "buttonRow>buttonRow" || pair == "list>list" || pair == "list>paragraph" || pair == "paragraph>list" || pair == "heading>paragraph" || pair == "heading>list" || pair == "details>details"
+                    : (pair == "buttonRow>buttonRow" || pair == "list>list" || pair == "list>paragraph" || pair == "paragraph>list" || pair == "heading>paragraph" || pair == "heading>thinking" || pair == "heading>list" || pair == "details>details"
                         ? above + below
                         : (pair == "paragraph>paragraph"
                             ? 1
@@ -37,14 +58,206 @@ func blockGap(upper, lower) {
 
 func nestedQuote(b) = b.kind == "quote" && b.collapsed == true && count(b.path) == 1 && b.path[0].kind == "quote" && b.path[0].disclosure != nil && b.disclosure != nil
 func rowEnd(b) = !nestedQuote(b) && count(b.path) > 0 && b.index == b.count - 1 ? blockGap(b.block, "") : 0
-func isInline(b) = contains(["text", "divider", "anchor", "item", "code", "quote", "pullQuote", "details"], b.kind)
-    && count(b.path) <= (b.kind == "details" ? 0 : 1) && (nestedQuote(b) || all(b.path, p => p.kind == "details"))
-    && fitsFlow(b.runs) && fitsFlow(b.caption) && all(b.parts ?? [], runs => fitsFlow(runs))
-func shown(b) = all(b.path, p => p.kind != "details" || isOpen(expanded, p.disclosure ?? p.details, p.expanded))
-func rows() = page.partial || !all(page.blocks, b => isInline(b)) ? [] : filter(page.blocks, b => shown(b) && (b.kind != "item" || b.item == 0))
+func validFormula(b) {
+    let image = page.formulas[b.formula]
+    return b.formula >= 0 && b.formula < count(page.formulas) && b.latex != nil
+        && (image == nil || (image.w > 0 && image.h > 0 && startsWith(image.image, "articleFormula:")))
+}
+func validButtons(b) = page.actions == true && count(b.buttons) > 0 && b.height > 0
+    && all(b.buttons, t => t.w > 0 && t.h > 0 && fitsFlow(t.runs) && hasText(t.runs))
+func needsShape(b) = first(b.runs ?? [])?.needsShape == true
+func validShape(b) = !needsShape(b) || (b.shape.w > 0 && b.shape.h > 0 && count(b.shape.ends) > 0 && first(b.shape.spans)?.host != nil
+    && all(b.shape.atoms, a => a.w > 0 && a.h > 0 && a.key != "" && contains(["button", "image", "formula"], a.kind)))
+func validGrid(grid) = grid != nil && grid.width > 0 && grid.height > 0 && count(grid.cells) > 0
+    && all(grid.cells, c => c.w > 0 && c.h > 0 && c.tw >= 0 && validShape(c) && fitsFlow(c.runs) && contains(["leading", "center", "trailing"], c.align))
+func isInline(b) = hiddenRow(b) || (contains(["text", "divider", "anchor", "item", "list", "code", "quote", "pullQuote", "details"], b.kind) || isInlineMedia(b.kind)
+    || (b.kind == "table" && validGrid(b.grid)) || (b.kind == "formula" && validFormula(b))
+    || (b.kind == "buttonRow" && validButtons(b)) || (b.kind == "unsupported" && b.known == true))
+    && (nestedQuote(b) || all(b.path, p => p.kind == "details"))
+    && (validShape(b) || (b.kind == "item" && b.shape?.imageOverflow == true && b.shape.h > 0)) && validShape(["runs": b.caption, "shape": b.captionShape])
+    && validShape(["runs": b.credit, "shape": b.creditShape]) && (fitsFlow(b.runs) || count(b.flowParts ?? []) > 0) && fitsFlow(b.caption) && fitsMedia(b) && all(b.parts ?? [], runs => fitsFlow(runs))
+func validTree(b, depth) = depth <= 32 && isInline(b) && (b.children == nil || all(b.children, child => validTree(child, depth + 1)))
+func shown(b) = (b.kind != "unsupported" || page.band != nil) && all(b.path, p => p.kind != "details" || isOpen(expanded, p.disclosure ?? p.details, p.expanded))
+func childWidth(b, available) = available - (b.kind == "item" ? 30 : b.kind == "quote" ? (b.collapsed ? 35 : 25) : 0)
+func gridRequests(blocks, available, depth, inset) = depth > 32 || available <= 0 ? [] : reduce(blocks, [], (result, b) =>
+    b.kind == "table" ? result + [["id": b.id, "width": available + 2 * inset]] + shapeRequest("\(b.id)_title", available + 2 * inset, b.runs, "tableTitle")
+    : result + textRequests(b, childWidth(b, available)) + (b.children == nil ? [] : gridRequests(b.children, childWidth(b, available), depth + 1, b.kind == "details" ? inset : 0)))
+func shapeRequest(id, width, runs, face) = first(runs ?? [])?.needsShape == true
+    ? [["id": id, "width": width, "paragraph": runs[0].source, "face": face]] : []
+func textRequests(b, w) = b.kind == "item" || b.kind == "text" || b.kind == "authorDate" ? shapeRequest(b.id, w, b.runs, "")
+    : b.kind == "details" ? shapeRequest(b.id, w - 32, b.runs, "title")
+    : b.kind == "quote" ? shapeRequest("\(b.id)_caption", w, b.caption, "byline") + (b.collapsed && b.quoteSource != nil
+        ? [["id": b.id, "width": w, "paragraph": b.quoteSource, "face": "summary"]] : [])
+    : b.kind == "pullQuote" ? map(shapeRequest(b.id, w - 2 * pullMetric(30), b.runs, "quote"), r => mergeRecord(r, ["padding": 2 * pullMetric(30)]))
+        + map(shapeRequest("\(b.id)_caption", needsShape(b) ? w - 2 * pullMetric(30) : pullWidth(b, w), b.caption, "quoteCaption"), r => mergeRecord(r, ["body": b.id]))
+    : isInlineMedia(b.kind) ? shapeRequest("\(b.id)_caption", w, b.caption, "") + shapeRequest("\(b.id)_credit", w, b.credit, "credit")
+    : []
+on prepareTables(blocks, available) {
+    tableRequests = gridRequests(blocks, available, 0, horizontalInset)
+}
+func articleDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
+func authorRow(b) = mergeRecord(b, ["kind": "text", "style": "caption",
+    "runs": composeAuthorDateSpans(b.runs, articleDate(b.date), "%1$@ • %2$@")])
+func splitRow(b, available) = fitsFlow(b.runs) || (b.kind != "text" && b.kind != "item") ? b
+    : mergeRecord(b, ["flowParts": flowParts(b.runs, b.kind == "item" ? page.fonts.paragraph : page.fonts[textStyle(b.style, b.level)], page.colors, childWidth(b, available))])
+func flowRow(b, available, depth, inset) = depth > 32 || available <= 0 ? ["kind": "invalid"]
+    : b.children != nil ? mergeRecord(b, ["children": map(b.children, child => flowRow(child, childWidth(b, available), depth + 1, b.kind == "details" ? inset : 0)),
+        "shape": (page.tables ?? [:])[b.id], "captionShape": (page.tables ?? [:])["\(b.id)_caption"]])
+    : b.kind == "table" ? mergeRecord(b, ["grid": (page.tables ?? [:])[b.id], "shape": (page.tables ?? [:])["\(b.id)_title"], "leadingInset": 0, "trailingInset": 0, "outerInset": inset])
+    : b.kind == "pullQuote" ? mergeRecord(b, ["shape": (page.tables ?? [:])[b.id], "captionShape": (page.tables ?? [:])["\(b.id)_caption"]])
+    : isInlineMedia(b.kind) ? mergeRecord(b, ["outerInset": inset, "captionShape": (page.tables ?? [:])["\(b.id)_caption"], "creditShape": (page.tables ?? [:])["\(b.id)_credit"]])
+    : needsShape(b) ? mergeRecord(b.kind == "authorDate" ? mergeRecord(b, ["kind": "text", "style": "caption"]) : b,
+        ["shape": (page.tables ?? [:])[b.id]])
+    : splitRow(b.kind == "authorDate" ? authorRow(b) : b, available)
+func rows() {
+    let blocks = map(page.blocks, b => flowRow(b, width, 0, horizontalInset))
+    let incomplete = page.partial && (page.cut != false || first(blocks)?.inlineComplete != true)
+    return incomplete || !all(blocks, b => validTree(b, 0)) ? [] : filter(blocks, b => shown(b) && !hiddenRow(b) && (b.kind != "item" || b.item == 0))
+}
+
+func listItems(b) = b.children ?? filter(page.blocks, x => x.kind == "item" && x.list == b.list)
+func cutItem(state, item, limit) {
+    let top = state.top + (item.item == 0 ? 0 : 4)
+    return !state.valid || top >= limit ? state : flowCut(mergeRecord(item, ["style": "paragraph"]),
+        page.fonts, page.colors, width - 30, top, limit, state.bottom)
+}
+func wholeCut(previous, top, height, limit) {
+    let end = top + (height ?? 0)
+    return ["top": end, "bottom": height != nil && end <= limit ? end : previous, "valid": height != nil && height > 0]
+}
+func codeHeight(b, available) {
+    let f = page.fonts.mono
+    let box = lineBox(f, fontMetrics(f, true))
+    let body = measuredFlowHeight(inlineCodeSpans(b), f, available - 18, true, nil)
+    return body == nil ? nil : (trim(b.language) == "" ? 0 : 22) + max(0, 6 - box.overTop) + body + max(0, 6 - box.overBottom)
+}
+func headerHeight(b, available) {
+    let f = mergeRecord(page.fonts.paragraph, ["weight": "semibold"])
+    let body = b.shape != nil ? b.shape.h : measuredFlowHeight(inlineSpans(b.runs, f), f, available - 32, false, nil)
+    return body == nil ? nil : max(36, 15 + body)
+}
+func foldedCut(b, top, limit, previous) {
+    let cut = shapeCut(b.shape, top + max(0, 6 - b.shape.overTop), limit, previous)
+    let end = max(top + 24, cut.top + max(0, 6 - b.shape.overBottom))
+    return ["top": end, "bottom": end <= limit ? end : cut.bottom, "valid": true]
+}
+func quoteCut(b, top, limit, previous, available) {
+    let f = page.fonts.paragraph
+    let box = lineBox(f, fontMetrics(f, false))
+    let open = !b.collapsed || isOpen(expanded, b.disclosure ?? b.id, false)
+    let w = available - (b.collapsed ? 35 : 25)
+    let single = !open || (count(b.parts) == 1 && b.partStyles == nil)
+    let start = top + (single ? max(0, 6 - box.overTop) : 6)
+    let parts = open ? b.parts : [[["text": b.summary ?? plainOf(joinedRuns(b.parts))]]]
+    let body = reduce(parts, ["top": start, "bottom": previous, "valid": true, "i": 0], (s, part) =>
+        !s.valid || s.top >= limit ? s : mergeRecord(flowCut(["style": "part", "runs": part, "lineLimit": open ? nil : 3],
+            ["part": open ? quoteFont(b, s.i) : f], page.colors, w, s.top + (s.i == 0 ? 0 : 10), limit, s.bottom), ["i": s.i + 1]))
+    let caption = open && count(b.caption) > 0
+    let tail = caption && body.valid && body.top < limit ? flowCut(["style": "part", "runs": forced(b.caption, ["bold": true])],
+        ["part": mergeRecord(f, ["weight": "bold"])], page.colors, w, body.top + 3, limit, body.bottom) : body
+    let end = max(top + (b.collapsed ? 24 : 0), tail.top + (single || caption ? max(0, 6 - box.overBottom) : 6))
+    return ["top": end, "valid": tail.valid, "bottom": end <= limit ? end : tail.bottom]
+}
+func pullMetric(value) = floor(value * 15 / 17 * (page.scale ?? 2)) / (page.scale ?? 2)
+func pullWidth(b, available) = max(b.shape != nil ? b.shape.w : pullTextWidth(b, available), b.captionShape?.w ?? 0)
+func pullTextWidth(b, available) {
+    let f = page.fonts.pullQuote
+    let room = max(1, available - 2 * pullMetric(30))
+    let spans = forced(inlineSpans(b.runs, f), ["italic": true])
+    let size = text.size(spans, ["size": f.size, "weight": f.weight, "design": fontDesign(f, false), "rendered": true], room)
+    return min(room, max(1, size[0] ?? room))
+}
+func pullCut(b, top, limit, previous, available) {
+    let f = page.fonts.pullQuote
+    let box = flowBox(f, b.runs, false)
+    let w = pullWidth(b, available)
+    let body = b.shape != nil ? shapeCut(b.shape, top + max(0, pullMetric(12) - (b.shape.overTop ?? 0)), limit, previous)
+        : flowCut(["style": "part", "runs": forced(b.runs, ["italic": true])], ["part": f], page.colors, w,
+            top + max(0, pullMetric(12) - box.overTop), limit, previous)
+    let region = body.top + max(0, pullMetric(12) - (b.shape?.overBottom ?? box.overBottom))
+    let mark = max(body.bottom, region - 6 <= limit ? region - 6 : (top + 16 <= limit ? top + 16 : previous))
+    let caption = count(b.caption) > 0 && body.valid && body.top < limit
+    let tail = !caption ? mergeRecord(body, ["bottom": mark])
+        : b.captionShape != nil ? shapeCut(b.captionShape, body.top + pullMetric(3), limit, mark)
+        : flowCut(["style": "part", "runs": forced(b.caption, ["bold": true, "italic": true])],
+            ["part": mergeRecord(f, ["weight": "bold"])], page.colors, w, body.top + pullMetric(3), limit, mark)
+    let end = tail.top + max(0, pullMetric(12) - (b.captionShape?.overBottom ?? b.shape?.overBottom ?? box.overBottom))
+    return ["top": end, "bottom": end <= limit ? end : tail.bottom, "valid": tail.valid]
+}
+func gridReserve(b, available) = b.grid.width - available - 4 * (b.outerInset ?? 0) > 1 / max(1, page.scale ?? 2) ? 20 : 0
+func gridTitleHeight(b, available) {
+    let f = page.fonts.paragraph
+    let title = b.shape != nil ? b.shape.h : hasText(b.runs) ? measuredFlowHeight(inlineSpans(b.runs, f), f, available + 2 * (b.outerInset ?? 0), false, nil) : 0
+    return title == nil ? nil : (title == 0 ? 0 : ceil(title) + 6)
+}
+func gridHeight(b, available) {
+    let title = gridTitleHeight(b, available)
+    return title == nil ? nil : title + b.grid.height + gridReserve(b, available)
+}
+func markerHeight(item) = item.checked != nil ? 18 : (item.ordered ? 20 : 4)
+func markerExtent(item) {
+    let h = markerHeight(item)
+    let y = item.localY ?? 0
+    let line = item.shape?.mid ?? first(item.children ?? [])?.shape?.mid
+    return line == nil ? h : floor(y + line - h / 2) - y + h
+}
+func markerReservesHeight(item) = (item.checked != nil || (item.ordered && item.item + 1 == item.items)) && count(item.children ?? []) <= 1
+func cutLeaf(state, b, limit) {
+    let top = state.top + b.box.top
+    let available = width - b.box.leading - b.box.trailing
+    let body = !state.valid || top >= limit || b.kind == "anchor" ? mergeRecord(state, ["top": top])
+        : b.shape?.imageOverflow == true ? mergeRecord(state, ["top": top + b.shape.h])
+        : (b.kind == "text" || b.kind == "item") && b.shape != nil ? shapeCut(b.shape, top, limit, state.bottom)
+        : b.kind == "text" ? flowCut(b, page.fonts, page.colors, available, top, limit, state.bottom)
+        : b.kind == "item" ? reduce(listItems(b), mergeRecord(state, ["top": top]), (s, item) => cutItem(s, item, limit))
+        : b.kind == "divider" ? wholeCut(state.bottom, top, 0.5, limit)
+        : b.kind == "buttonRow" ? wholeCut(state.bottom, top, b.height, limit)
+        : b.kind == "unsupported" ? wholeCut(state.bottom, top, page.band.h, limit)
+        : b.kind == "code" ? wholeCut(state.bottom, top, codeHeight(b, available), limit)
+        : b.kind == "table" ? wholeCut(state.bottom, top, gridHeight(b, available), limit)
+        : b.kind == "formula" ? wholeCut(state.bottom, top, page.formulas[b.formula].h, limit)
+        : b.kind == "details" ? wholeCut(state.bottom, top, headerHeight(b, available), limit)
+        : b.kind == "quote" && b.shape != nil && b.collapsed && !isOpen(expanded, b.disclosure, false) ? foldedCut(b, top, limit, state.bottom)
+        : b.kind == "quote" && !nestedQuote(b) ? quoteCut(b, top, limit, state.bottom, available)
+        : isInlineMedia(b.kind) ? cutMedia(mergeRecord(state, ["top": top]), b, page.fonts, page.colors, available, limit)
+        : b.kind == "pullQuote" ? pullCut(b, top, limit, state.bottom, available)
+        : b.kind == "byline" ? flowCut(["style": "paragraph", "runs": forced(b.runs, ["bold": true])], page.fonts, page.colors, available, top, limit, state.bottom)
+        : ["valid": false, "top": limit, "bottom": 0]
+    let markerEnd = reduce(b.box.markers, body.bottom, (previous, marker) => state.top + marker.top + markerExtent(marker.item) > limit ? previous : max(previous, state.top + marker.top + markerExtent(marker.item)))
+    let next = reduce(b.box.markers, body.top, (y, marker) => !markerReservesHeight(marker.item) ? y : max(y, state.top + marker.top + markerExtent(marker.item)))
+    return mergeRecord(body, ["top": next + b.box.bottom, "bottom": markerEnd])
+}
+func cutRow(state, b, limit) {
+    let cut = reduce(projected([b]), state, (s, leaf) => cutLeaf(s, leaf, limit))
+    let atomic = b.kind == "details" && b.children != nil
+    return atomic ? mergeRecord(cut, ["bottom": cut.top <= limit ? cut.top : state.bottom])
+        : b.kind == "quote" && cut.top <= limit ? mergeRecord(cut, ["bottom": max(cut.bottom, cut.top)]) : cut
+}
+
+on measureCut(limit) {
+    let visible = rows()
+    let cut = reduce(visible, ["valid": true, "top": 0, "bottom": 0], (state, b) => cutRow(state, b, limit))
+    cutHeight = count(visible) > 0 && cut.valid && limit > 0 ? (cut.bottom > 0 ? cut.bottom + 2 : limit) : nil
+}
 
 on link(target) {
     if target != "" { emit("openUrl", target, page.links[target] ?? "") }
+}
+
+on visitTarget(key, url, confirm) {
+    let hint = startsWith(url, "#") ? trim((page.anchorText ?? [:])[substring(url, 1, count(url))] ?? "") : ""
+    if hint != "" { emit("anchorHint", key, hint) } else { emit("openTarget", key, confirm) }
+}
+
+on uncoverText() {
+    if page.uncovered != true {
+        page = mergeRecord(page, ["uncovered": true])
+        emit("revealText")
+    }
+}
+
+on reveal(key) {
+    revealed[key] = true
 }
 
 on toggle(index, initial) {
@@ -53,33 +266,33 @@ on toggle(index, initial) {
 }
 
 component BodyText(spans, f, color, align, selectable = true) {
-    let box = flowBox(f, fontMetrics(f, false), spans)
+    let box = flowBox(f, spans, false)
     ArticleFlowText(spans: inlineSpans(spans, f), font: f, ink: color, align: align, box: box,
         selectable: selectable && canCopy, design: fontDesign(f, false))
 }
 
-component ListBlock(b) {
+component ListBlock(b, rtl) {
     let numbers = listNumbers(page.lists[b.list])
     VStack(spacing: 4, alignment: .leading) {
-        for item in filter(page.blocks, x => x.kind == "item" && x.list == b.list) key item.id {
+        for item in listItems(b) key item.id {
             ArticleFlowListItem(item: item, number: b.ordered ? numbers[item.item] : "", font: page.fonts.paragraph,
-                colors: page.colors, rtl: page.rtl, selectable: canCopy)
+                colors: page.colors, rtl: rtl, selectable: canCopy)
         }
     }.fillWidth()
 }
 
 component CodeBlock(b) {
     let f = page.fonts.mono
-    let box = lineBox(f, fontMetrics(f, true))
+    let box = flowBox(f, b.runs, true)
     let accent = page.colors.accent
     ArticleCodeFrame(accent: accent) {
         VStack(spacing: 0, alignment: .leading) {
             if trim(b.language) != "" {
                 ArticleCodeHeader(language: trim(b.language), accent: accent)
                     .id("\(b.id)_copy")
-                    .onTap { if canCopy { ui.copy(plainOf(b.runs), l10n("Share.Link.Copied")) } }
+                    .onTap { if canCopy { ui.copy(plainOf(b.runs), l10n("Share.Link.Copied")) } else { emit("pass") } }
             }
-            ArticleCodeListing(spans: forced(inlineSpans(b.runs, f), ["mono": true]), size: f.size,
+            ArticleCodeListing(spans: inlineCodeSpans(b), size: f.size,
                 ink: page.fonts.paragraph.color, box: box)
                 .selectable(canCopy)
                 .onLink { emit("link", url) }
@@ -87,30 +300,37 @@ component CodeBlock(b) {
     }
 }
 
+func quoteFont(b, i) = b.partStyles == nil ? page.fonts.paragraph : page.fonts[textStyle(b.partStyles[i].style, b.partStyles[i].level)]
+
 component QuoteShell(b) {
     let f = page.fonts.paragraph
     let box = lineBox(f, fontMetrics(f, false))
     let accent = page.colors.accent
     let collapsible = b.collapsed
     let open = !collapsible || isOpen(expanded, b.disclosure ?? b.id, false)
-    let rtl = containsRTL(plainOf(joinedRuns(b.parts)))
+    let summary = b.summary ?? plainOf(joinedRuns(b.parts))
+    let rtl = containsRTL(summary)
     let captionFont = mergeRecord(page.fonts.caption, ["size": f.size, "weight": "bold", "serif": f.serif, "ascender": f.ascender, "descender": f.descender, "capHeight": f.capHeight])
     let hasCaption = open && count(b.caption) > 0
     ArticleQuoteFrame(accent: accent, rtl: rtl, collapsible: collapsible) {
         VStack(spacing: 0, alignment: .leading) {
-            if !open {
-                ArticleQuoteSummary(text: plainOf(joinedRuns(b.parts)),
+            if !open && b.shape != nil {
+                ArticleShapedText(p: b.shape, colors: page.colors, selectable: canCopy, revision: mediaRevision)
+                    .margin(top: max(0, 6 - b.shape.overTop), bottom: max(0, 6 - b.shape.overBottom))
+            } else if !open {
+                ArticleQuoteSummary(text: summary,
                     size: f.size, weight: f.weight, design: fontDesign(f, false), ink: f.color, box: box, rtl: rtl)
             } else if b.outer == true {
                 content
-            } else if count(b.parts) == 1 {
+            } else if count(b.parts) == 1 && b.partStyles == nil {
                 VStack(spacing: 0, alignment: .leading) {
                     BodyText(spans: b.parts[0], f: f, color: f.color, align: rtl ? "trailing" : "leading")
                 }.fillWidth().padding(top: max(0, 6 - box.overTop), bottom: hasCaption ? 0 : max(0, 6 - box.overBottom))
             } else {
                 VStack(spacing: 10, alignment: .leading) {
                     for p, i in b.parts key "\(b.id)_\(i)" {
-                        BodyText(spans: p, f: f, color: f.color, align: rtl ? "trailing" : "leading")
+                        let partFont = quoteFont(b, i)
+                        BodyText(spans: p, f: partFont, color: partFont.color, align: rtl ? "trailing" : "leading")
                     }
                 }.fillWidth().padding(top: 6, bottom: hasCaption ? 0 : 6)
             }
@@ -152,49 +372,132 @@ component QuoteBlock(b) {
     }
 }
 
-component PullQuoteBlock(b) {
+component PullQuoteBlock(b, available) {
     let f = page.fonts.pullQuote
-    let box = lineBox(f, fontMetrics(f, false))
+    let box = flowBox(f, b.runs, false)
     let accent = page.colors.accent
     let captionFont = mergeRecord(f, ["weight": "bold"])
+    let captionBox = flowBox(captionFont, b.caption, false)
     HStack(spacing: 0) {
         Spacer()
         ArticlePullQuote(accent: accent) {
             VStack(spacing: 0, alignment: .center) {
-                ArticleRichParagraph(spans: forced(inlineSpans(b.runs, f), ["italic": true]),
-                    size: f.size, weight: "regular", design: fontDesign(f, false), lineHeight: box.height,
-                    ink: page.fonts.paragraph.color, align: "center")
-                    .selectable(canCopy)
-                    .margin(top: box.top + max(0, 10.5 - box.overTop), bottom: box.bottom + (count(b.caption) > 0 ? 0 : max(0, 10.5 - box.overBottom)))
-                    .onLink { emit("link", url) }
-                if count(b.caption) > 0 {
+                if b.shape != nil {
+                    ArticleShapedText(p: b.shape, colors: page.colors, selectable: canCopy, revision: mediaRevision)
+                        .margin(top: max(0, pullMetric(12) - (b.shape.overTop ?? 0)), bottom: count(b.caption) > 0 ? 0 : max(0, pullMetric(12) - (b.shape.overBottom ?? 0)))
+                } else {
+                    ArticleRichParagraph(spans: forced(inlineSpans(b.runs, f), ["italic": true]),
+                        size: f.size, weight: "regular", design: fontDesign(f, false), lineHeight: box.height,
+                        ink: page.fonts.paragraph.color, align: "center")
+                        .selectable(canCopy)
+                        .margin(top: box.top + max(0, pullMetric(12) - box.overTop), bottom: box.bottom + (count(b.caption) > 0 ? 0 : max(0, pullMetric(12) - box.overBottom)))
+                        .onLink { emit("link", url) }
+                }
+                if b.captionShape != nil {
+                    ArticleShapedText(p: b.captionShape, colors: page.colors, selectable: canCopy, revision: mediaRevision)
+                        .margin(top: pullMetric(3), bottom: max(0, pullMetric(12) - (b.captionShape.overBottom ?? 0)))
+                } else if count(b.caption) > 0 {
                     ArticleRichParagraph(spans: forced(inlineSpans(b.caption, captionFont), ["italic": true, "weight": "bold", "color": accent]),
-                        size: f.size, weight: "bold", design: fontDesign(f, false), lineHeight: box.height,
+                        size: f.size, weight: "bold", design: fontDesign(f, false), lineHeight: captionBox.height,
                         ink: accent, align: "center")
                         .selectable(canCopy).onLink { emit("link", url) }
-                        .margin(top: box.top + 2.5, bottom: box.bottom + max(0, 10.5 - box.overBottom))
+                        .margin(top: captionBox.top + pullMetric(3), bottom: captionBox.bottom + max(0, pullMetric(12) - captionBox.overBottom))
                 }
-            }.padding(leading: 26, trailing: 26)
+            }.padding(leading: pullMetric(30), trailing: pullMetric(30)).frame(width: pullWidth(b, available) + 2 * pullMetric(30))
         }
         Spacer()
     }.fillWidth().id(b.id)
 }
 
-component InlineBlock(b) {
-    if b.kind == "text" {
-        ArticleFlowBlock(b: b, fonts: page.fonts, colors: page.colors, rtl: page.rtl, selectable: canCopy)
+func inlinePalette(c) = ["fill": c.tableHeader, "ink": c.panelPrimary, "link": c.link, "primaryFill": c.checkboxFill,
+    "primaryInk": c.checkboxForeground, "danger": c.danger, "success": c.success]
+
+component InlineButtons(b) {
+    let palette = inlinePalette(page.colors)
+    let font = mergeRecord(page.fonts.paragraph, ["size": 14, "weight": "semibold"])
+    ZStack(alignment: .topLeading) {
+        for t, i in b.buttons key "\(b.id)_\(i)" {
+            let ink = buttonInk(t, palette)
+            let fill = buttonFill(t, palette)
+            PlainButton {
+                ZStack(alignment: .center) {
+                    if fill != nil { ColorFill(color: fill, shape: .capsule).frame(width: t.w, height: t.h) }
+                    Text(spans: inlineSpans(t.runs, font)).font(size: 14, weight: "semibold", design: fontDesign(font, false))
+                        .color(t.enabled ? ink : color(ink, 0.4)).lineLimit(1).frame(maxWidth: max(0, t.w - t.pad * 2))
+                    if t.enabled && t.iconWidth > 0 {
+                        TemplateIcon(name: "articleAction.\(t.icon)", ink: ink, width: t.iconWidth, height: t.iconHeight)
+                            .offset(x: (t.w - t.iconWidth) / 2 - 10, y: 6 - (t.h - t.iconHeight) / 2)
+                    }
+                }.frame(width: t.w, height: t.h).clip()
+            }.frame(width: t.w, height: t.h).margin(leading: t.x, top: t.y).disabled(!t.enabled).pressOpacity(0.8)
+                .id("\(b.id)_\(i)").accessibility(plainOf(t.runs), role: "button")
+                .tooltip(articleTip((page.buttonTips ?? [:])["\(t.source ?? b.index)_\(i)"]))
+                .onTap { if t.enabled { emit("button", t.source ?? b.index, i) } }
+        }
+    }.fillWidth().frame(height: b.height).id(b.id)
+}
+
+component InlineBlock(b, available, rtl) {
+    if b.shape?.imageOverflow == true {
+        Spacer().frame(height: b.shape.h)
+    } else if (b.kind == "text" || b.kind == "item") && b.shape != nil {
+        ArticleShapedText(p: b.shape, colors: page.colors, selectable: canCopy, revision: mediaRevision)
+            .mask(articleThinkingMask(b.block == "thinking" && thinkingAttached)).id(b.id)
+    } else if b.kind == "text" && b.block == "thinking" {
+        VStack(spacing: 0, alignment: .leading) {
+            ArticleFlowBlock(b: b, fonts: page.fonts, colors: page.colors, rtl: rtl, selectable: canCopy)
+        }.fillWidth().mask(articleThinkingMask(thinkingAttached)).id("\(b.id)/shimmer")
+    } else if b.kind == "text" {
+        ArticleFlowBlock(b: b, fonts: page.fonts, colors: page.colors, rtl: rtl || containsRTL(b.previous ?? ""), selectable: canCopy)
+    } else if isInlineMedia(b.kind) {
+        InlineMediaBlock(b: b, width: available, fonts: page.fonts, colors: page.colors, rtl: rtl, selectable: canCopy,
+            revealed: revealed, revision: mediaRevision)
+    } else if b.kind == "buttonRow" {
+        InlineButtons(b: b)
+    } else if b.kind == "unsupported" {
+        let band = mergeRecord(page.band, ["id": b.id])
+        ArticleBand(p: band, scale: page.scale ?? 2) {
+            HitArea(width: band.pill.w, height: band.pill.h).offset(x: band.pill.x, y: band.pill.y).id("\(b.id)_update")
+                .accessibility(l10n("Chat.Unsupported.Update"), role: "button").onTap { emit("unsupported") }
+        }
+    } else if b.kind == "formula" {
+        let image = page.formulas[b.formula]
+        if image.w > available {
+            ScrollView(.horizontal, wheel: "horizontal") {
+                Picture(name: image.image).contentMode("stretch").frame(width: image.w, height: image.h).id("\(b.id)_image")
+            }.fillWidth().frame(height: image.h).id(b.id)
+        } else {
+            HStack(spacing: 0) {
+                Spacer()
+                Picture(name: image.image).contentMode("stretch").frame(width: image.w, height: image.h).id("\(b.id)_image")
+                Spacer()
+            }.fillWidth().id(b.id)
+        }
+    } else if b.kind == "table" {
+        let f = page.fonts.paragraph
+        VStack(spacing: 0, alignment: .leading) {
+            if b.shape != nil {
+                ArticleShapedText(p: b.shape, colors: page.colors, selectable: canCopy, revision: mediaRevision)
+                    .padding(bottom: 6).frame(height: gridTitleHeight(b, available))
+            } else if hasText(b.runs) {
+                VStack(spacing: 0, alignment: .center) {
+                    BodyText(spans: b.runs, f: f, color: f.color, align: "center")
+                }.padding(bottom: 6).frame(height: gridTitleHeight(b, available))
+            }
+            ArticleGrid(b: mergeRecord(b, ["selectable": canCopy, "revision": mediaRevision]), rtl: rtl, font: f, colors: page.colors, inline: true)
+        }.fillWidth().padding(bottom: gridReserve(b, available)).id(b.id)
     } else if b.kind == "divider" {
-        ArticleDivider(available: width, separator: page.colors.separator).id(b.id)
+        ArticleDivider(available: available, separator: page.colors.separator).id(b.id)
     } else if b.kind == "anchor" {
         InkRect(ink: "clear").frame(height: 0).fillWidth().id(b.id)
-    } else if b.kind == "item" {
-        ListBlock(b: b).id("list_\(b.list)")
+    } else if b.kind == "item" || b.kind == "list" {
+        ListBlock(b: b, rtl: rtl).id("list_\(b.list)")
     } else if b.kind == "code" {
         CodeBlock(b: b).id(b.id)
     } else if b.kind == "quote" {
         QuoteBlock(b: b)
     } else if b.kind == "pullQuote" {
-        PullQuoteBlock(b: b)
+        PullQuoteBlock(b: b, available: available)
     }
 }
 
@@ -206,31 +509,135 @@ component DetailsHeader(b) {
     ArticlePressButton {
         ZStack(alignment: rtl ? .trailing : .leading) {
             VStack(spacing: 0, alignment: .leading) {
-                BodyText(spans: b.runs, f: f, color: f.color, align: textAlign(), selectable: false)
-            }.fillWidth().padding(leading: rtl ? 32 : 23, top: 7.5, trailing: rtl ? 23 : 32, bottom: 7.5)
+                if b.shape != nil {
+                    ArticleShapedText(p: b.shape, colors: page.colors, selectable: false, revision: mediaRevision)
+                } else {
+                    BodyText(spans: b.runs, f: f, color: f.color, align: textAlign(), selectable: false)
+                }
+            }.fillWidth().padding(leading: rtl ? 9 : 23, top: 7.5, trailing: rtl ? 23 : 9, bottom: 7.5)
             ArticleDisclosureGlyph(open: open, color: f.color)
         }
             .frame(minHeight: 36)
             .fillWidth()
     }
-        .accessibility(plainOf(b.runs), role: "button", value: open ? "1" : "0")
+        .accessibility(plainOf(b.shape?.spans ?? b.runs), role: "button", value: open ? "1" : "0")
         .id("details_toggle_\(index)")
         .onTap { emit("toggle", index, b.expanded) }
 }
 
-VStack(spacing: 0, alignment: .leading) {
-    for b in rows() key b.id {
-        VStack(spacing: 0, alignment: .leading) {
-            if b.kind == "details" {
-                VStack(spacing: 0, alignment: .leading) {
-                    DetailsHeader(b: b)
-                }.fillWidth().id(b.id)
-            } else {
-                InlineBlock(b: b)
-            }
-        }.fillWidth().padding(top: blockGap(nestedQuote(b) ? b.path[0].after : b.after, b.block), bottom: rowEnd(b))
-    }
+func sequenceGap(b, context) = b.credited != nil ? 7 : b.captioned != nil ? (b.captioned ? 10 : 7)
+    : context == "quote" ? (b.index == 0 ? 0 : 10)
+    : context == "item" ? (b.itemGap ?? (b.index == 0 ? 0 : padding(b.after) + padding(b.block)))
+    : page.band == nil && b.gap != nil ? b.gap : blockGap(nestedQuote(b) ? b.path[0].after : b.after, b.block)
+
+func itemBody(b) = b.children ?? [mergeRecord(b, ["kind": "text", "style": "paragraph", "index": 0, "count": 1, "itemGap": 0])]
+func branchFrame(frame, i, n, gap, end) = mergeRecord(frame, [
+    "top": (i == 0 ? frame.top : 0) + gap, "bottom": i == n - 1 ? frame.bottom + end : 0,
+    "markers": i == 0 ? frame.markers : [],
+    "bands": map(frame.bands, band => mergeRecord(band, ["first": band.first && i == 0, "last": band.last && i == n - 1]))])
+func projectDetails(b, frame) {
+        let n = count(b.children)
+        let head = [mergeRecord(b, ["box": branchFrame(frame, 0, n + 1, 0, 0)])]
+        return reduce(b.children, head, (out, child) => out + project(child, branchFrame(mergeRecord(frame, ["section": true]), child.index + 1, n + 1,
+            sequenceGap(child, "details"), child.trailing ?? blockGap(child.block, ""))))
 }
-    .fillWidth()
+func projectList(b, frame) {
+        let numbers = listNumbers(page.lists[b.list])
+        return reduce(b.children, ["rows": [], "y": 0], (s, item) => listStep(s, item, frame, count(b.children), b.ordered ? numbers[item.item] : "")).rows
+}
+func listStep(s, item, frame, n, number) {
+        let gap = item.item == 0 ? 0 : 4
+        let rows = project(mergeRecord(item, ["number": number, "localY": s.y + gap]), branchFrame(frame, item.item, n, gap, 0))
+        let size = reduce(rows, ["top": 0, "bottom": 0, "valid": true], (state, row) => cutLeaf(state, row, 100000000))
+        return ["rows": s.rows + rows, "y": s.y + size.top - (item.item == 0 ? frame.top : 0)]
+}
+func projectItem(b, frame) {
+        let right = listRTL(b, frame.rtl)
+        let mark = ["item": b, "right": right, "offset": right ? frame.trailing : frame.leading, "top": frame.top]
+        let inner = mergeRecord(frame, ["rtl": right, "leading": frame.leading + (right ? 0 : 30),
+            "trailing": frame.trailing + (right ? 30 : 0), "markers": frame.markers + [mark]])
+        let children = filter(itemBody(b), child => child.kind != "anchor" && (child.kind != "unsupported" || page.band != nil) && !hiddenRow(child))
+        return reduce(children, [], (out, child) => out + project(child, branchFrame(inner, child.index - first(children).index, count(children), sequenceGap(child, "item"), 0)))
+}
+func projectQuote(b, frame) {
+        let right = containsRTL(b.summary)
+        let side = b.collapsed ? 26 : 16
+        let band = ["id": b.id, "right": right, "leading": frame.leading, "trailing": frame.trailing,
+            "first": true, "last": true, "top": frame.top, "bottom": frame.bottom, "disclosure": b.disclosure]
+        let single = count(b.children) == 1 && b.children[0].block == "paragraph" ? b.children[0].shape : nil
+        let inner = mergeRecord(frame, ["leading": frame.leading + (right ? side : 9), "trailing": frame.trailing + (right ? 9 : side),
+            "bands": frame.bands + [band], "top": frame.top + max(0, 6 - (single?.overTop ?? 0)),
+            "bottom": frame.bottom + max(0, 6 - (single == nil ? 0 : (b.captionShape?.overBottom ?? single.overBottom)))])
+        let caption = count(b.caption) > 0
+        let children = caption && count(b.children) == 1 && b.children[0].kind == "anchor" ? [] : filter(b.children, child => !hiddenRow(child))
+        let n = count(children) + (caption ? 1 : 0)
+        let body = reduce(children, [], (out, child) => out + project(child, branchFrame(inner, child.index - first(children).index, n, sequenceGap(child, "quote"), 0)))
+        return !caption ? body : body + [["kind": b.captionShape != nil ? "text" : "byline", "shape": b.captionShape, "id": "\(b.id)_caption", "runs": b.caption, "rtl": right, "box": branchFrame(inner, n - 1, n, 3, 0)]]
+}
+func project(b, frame) {
+    if hiddenRow(b) { return [] }
+    if b.kind == "unsupported" && page.band == nil { return [] }
+    if b.kind == "formula" && page.formulas[b.formula] == nil {
+        return [mergeRecord(b, ["kind": "text", "style": "paragraph", "runs": [["text": b.latex]], "box": frame])]
+    }
+    if b.kind == "details" && b.children != nil && isOpen(expanded, b.disclosure, b.expanded) { return projectDetails(b, frame) }
+    if b.kind == "list" { return projectList(b, frame) }
+    if b.kind == "item" && b.number != nil { return projectItem(b, frame) }
+    if b.kind == "quote" && b.children != nil && (!b.collapsed || isOpen(expanded, b.disclosure, false)) { return projectQuote(b, frame) }
+    return [mergeRecord(b, ["box": frame])]
+}
+func projected(blocks) = reduce(blocks, [], (out, b) => out + project(b, ["top": sequenceGap(b, "page"), "bottom": rowEnd(b),
+    "leading": 0, "trailing": 0, "markers": [], "bands": [], "rtl": page.rtl]))
+
+component QuoteSlice(band) {
+    let accent = page.colors.accent
+    let top = band.first ? 6 : 0
+    let bottom = band.last ? 6 : 0
+    ZStack(alignment: band.right ? .topTrailing : .topLeading) {
+        Rect().fill(accent).frame(width: 3).fillHeight()
+        if band.first {
+            HStack(spacing: 0) {
+                if !band.right { Spacer() }
+                if band.disclosure != nil {
+                    PlainButton { ArticleDisclosureGlyph(open: true, color: accent).frame(width: 22, height: 22) }
+                        .frame(width: 22, height: 22).id("\(band.id)_toggle")
+                        .accessibility(l10n("VoiceOver.Common.Collapse"), role: "button")
+                        .onTap { emit("toggle", band.disclosure, false) }
+                } else { Icon(name: "Icon_Quote").color(accent) }
+                if band.right { Spacer() }
+            }.fillWidth().padding(leading: 2, top: 1, trailing: 2)
+        }
+    }.fillWidth().fillHeight().background(color(accent, opacity: 0.1))
+        .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: bottom, bottomTrailing: bottom).clip()
+        .padding(leading: band.leading, top: band.first ? band.top : 0, trailing: band.trailing, bottom: band.last ? band.bottom : 0)
+}
+
+VStack(spacing: 0, alignment: .leading) {
+    for b in projected(rows()) key b.id {
+        let box = b.box
+        ZStack(alignment: .topLeading) {
+            for band in box.bands key band.id { QuoteSlice(band: band) }
+            for marker in box.markers key marker.item.id {
+                let f = page.fonts.paragraph
+                let m = fontMetrics(f, false)
+                FlowMarker(item: marker.item, number: marker.item.number, font: f, colors: page.colors, m: m, box: lineBox(f, m))
+                    .frame(height: markerReservesHeight(marker.item) ? markerExtent(marker.item) : min(markerExtent(marker.item), marker.item.shape?.h ?? 0), alignment: .topLeading)
+                    .margin(leading: marker.right ? width - 30 - marker.offset : marker.offset, top: marker.top)
+            }
+            VStack(spacing: 0, alignment: .leading) {
+                if b.kind == "details" {
+                    VStack(spacing: 0, alignment: .leading) { DetailsHeader(b: b) }.fillWidth().id(b.id)
+                } else if b.kind == "byline" {
+                    BodyText(spans: forced(b.runs, ["bold": true]), f: mergeRecord(page.fonts.paragraph, ["weight": "bold"]),
+                        color: page.colors.accent, align: b.rtl ? "trailing" : "leading")
+                } else {
+                    InlineBlock(b: b, available: width - box.leading - box.trailing, rtl: box.rtl)
+                }
+            }.fillWidth().padding(leading: box.leading, top: box.top, trailing: box.trailing, bottom: box.bottom)
+        }.fillWidth().layoutDirection(.leftToRight).id("row_\(b.id)")
+            .tapOnPress().onTap { if box.section != true { emit("pass") } }
+    }
+}.fillWidth()
     .layoutDirection(page.rtl ? .rightToLeft : .leftToRight)
     .id("instantPageInline")
+    .accessibility(role: "none").tapOnPress().onTap { emit("pass") }

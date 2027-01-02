@@ -138,8 +138,71 @@ fn run_column_widths(input: &[u8], output: &mut [u8]) -> Option<()> {
     Some(())
 }
 
-pub fn column_widths(_: u64, input: &[u8], output: &mut [u8]) -> bool {
-    run_column_widths(input, output).is_some()
+fn placed_widths(table: &Table, input: &[u8], output: &mut [u8]) -> Option<()> {
+    let count = table.column_count();
+    if input.len() != 24 + table.cells().len() * 16 || output.len() != (count + 1) * 8 {
+        return None;
+    }
+    let width = read_f64(&input[..8]);
+    let border = read_f64(&input[8..16]);
+    let empty = read_f64(&input[16..24]);
+    if !(0.0..=1.0).contains(&border) || border.fract() != 0.0 || !(0.0..=4294967296.0).contains(&width) {
+        return None;
+    }
+    let mut cols = vec![0.0; count];
+    let mut single = Vec::new();
+    let mut spans: Vec<(Range<usize>, Width)> = Vec::new();
+    let mut indices = std::collections::BTreeMap::new();
+    let mut rich = Vec::new();
+    for (p, pair) in table.cells().iter().zip(input[24..].chunks_exact(16)) {
+        let minimum = read_f64(&pair[..8]);
+        let preferred = read_f64(&pair[8..]);
+        if !(0.0..=preferred).contains(&minimum) || !preferred.is_finite() {
+            return None;
+        }
+        if empty != 0.0 {
+            if minimum != 0.0 {
+                rich.push(telegram_rich_rows::TableCell {
+                    row: p.rows.start,
+                    columns: p.columns.clone(),
+                    minimum: i64::try_from(f64_to_usize(minimum)?).ok()?,
+                    preferred: i64::try_from(f64_to_usize(preferred)?).ok()?,
+                });
+            }
+        } else if p.columns.len() > 1 {
+            let index = *indices.entry((p.columns.start, p.columns.end)).or_insert_with(|| {
+                spans.push((p.columns.clone(), Width { minimum, preferred }));
+                spans.len() - 1
+            });
+            let w = &mut spans[index].1;
+            w.minimum = w.minimum.max(minimum);
+            w.preferred = w.preferred.max(preferred);
+        } else {
+            single.push((p.columns.start, Width { minimum, preferred }));
+        }
+    }
+    let total = if empty == 0.0 {
+        reader_column_widths(&mut cols, &single, &spans, width, border)?
+    } else {
+        let empty = i64::try_from(f64_to_usize(empty)?).ok()?;
+        let widths = telegram_rich_rows::column_widths(&rich, count, empty, width.floor() as i64, border as i64)?;
+        for (col, value) in cols.iter_mut().zip(widths) {
+            *col = value as f64 + border;
+        }
+        border + cols.iter().sum::<f64>()
+    };
+    for (out, value) in output.chunks_exact_mut(8).zip(std::iter::once(total).chain(cols)) {
+        write_f64(out, value);
+    }
+    Some(())
+}
+
+pub fn column_widths(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if id == 0 {
+        run_column_widths(input, output).is_some()
+    } else {
+        find::<Table>(id).is_some_and(|table| placed_widths(&table, input, output).is_some())
+    }
 }
 
 fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
@@ -185,17 +248,24 @@ fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
         }
         return Some(());
     }
-    if mode_raw != 2.0 || input.len() < 40 {
+    let insets = match mode_raw {
+        2.0 | 5.0 => None,
+        3.0 => Some((12.0, 14.0)),
+        4.0 => Some((6.0, 7.0)),
+        _ => return None,
+    };
+    if input.len() < 40 || width_count != table.column_count() {
         return None;
     }
     let total_width = read_f64(&input[24..32]);
     let rtl = read_f64(&input[32..40]) != 0.0;
     let widths_end = 40usize.checked_add(width_count.checked_mul(8)?)?;
-    let specs_end = widths_end.checked_add(cell_count.checked_mul(72)?)?;
+    let stride = if mode_raw == 2.0 { 72 } else { 80 };
+    let specs_end = widths_end.checked_add(cell_count.checked_mul(stride)?)?;
     if input.len() < specs_end {
         return None;
     }
-    let out_needed = 8usize.checked_add(cell_count.checked_mul(72)?)?;
+    let out_needed = 8usize.checked_add(cell_count.checked_mul(stride)?)?;
     if output.len() < out_needed {
         return None;
     }
@@ -203,7 +273,9 @@ fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
     let images: Vec<f64> = input[specs_end..].chunks_exact(8).map(read_f64).collect();
     let mut heights = Vec::with_capacity(cell_count);
     let mut cell_texts = Vec::with_capacity(cell_count);
-    for chunk in input[widths_end..specs_end].chunks_exact(72) {
+    let mut flags = Vec::new();
+    let mode = if insets.is_some() { Mode::RichMessage } else { Mode::Reader };
+    for (index, chunk) in input[widths_end..specs_end].chunks_exact(stride).enumerate() {
         let has_text = read_f64(&chunk[0..8]) != 0.0;
         let text_y = read_f64(&chunk[8..16]);
         let text_h = read_f64(&chunk[16..24]);
@@ -224,7 +296,27 @@ fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
         let img_count = f64_to_usize(read_f64(&chunk[64..72]))?;
         let img_end = img_start.checked_add(img_count)?;
         let img_slice = images.get(img_start..img_end)?;
-        heights.push(cell_height(has_text.then_some(text_h), img_slice));
+        if stride == 80 {
+            let filled = match read_f64(&chunk[72..80]) {
+                0.0 => false,
+                1.0 => true,
+                2.0 => table.cells()[index].rows.start.is_multiple_of(2),
+                _ => return None,
+            };
+            flags.push(if mode == Mode::Reader && !has_text && img_slice.is_empty() {
+                -1.0
+            } else {
+                f64::from(table.sides(index, rtl && mode == Mode::Reader, mode)? | (u8::from(filled) << 4))
+            });
+        }
+        heights.push(if let Some((_, vertical)) = insets {
+            if !img_slice.is_empty() || !text_h.is_finite() || text_h < 0.0 {
+                return None;
+            }
+            has_text.then(|| text_h.ceil() + 2.0 * vertical)
+        } else {
+            cell_height(has_text.then_some(text_h), img_slice)
+        });
         cell_texts.push(has_text.then_some(CellText {
             y: text_y,
             height: text_h,
@@ -234,14 +326,31 @@ fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
             spacing_factor,
         }));
     }
-    let laid = table.layout(&widths, &heights, border, Mode::Reader)?;
+    let laid = table.layout(&widths, &heights, border, mode)?;
     if laid.frames.len() != cell_count {
         return None;
     }
     write_f64(&mut output[0..8], laid.height);
     for (i, frame) in laid.frames.iter().enumerate() {
-        let aligned = align(frame, total_width, rtl, cell_texts[frame.cell].as_ref());
-        let base = 8 + i * 72;
+        let text = cell_texts[frame.cell].as_ref();
+        let mut aligned = align(frame, total_width, rtl, text);
+        if let Some((horizontal, vertical)) = insets {
+            aligned.frame.x = frame.x;
+            aligned.text_width = (frame.width - border - 2.0 * horizontal).max(0.0);
+            aligned.baseline_shift = 0.0;
+            if let Some(text) = text {
+                let space = frame.height - text.height;
+                aligned.text_y = match text.alignment {
+                    Vertical::Top => vertical,
+                    Vertical::Middle => vertical.max(space / 2.0),
+                    Vertical::Bottom => vertical.max(space - vertical),
+                };
+            }
+        }
+        let base = 8 + i * stride;
+        if stride == 80 {
+            write_f64(&mut output[base + 72..base + 80], flags[frame.cell]);
+        }
         write_f64(&mut output[base..base + 8], frame.cell as f64);
         write_f64(&mut output[base + 8..base + 16], aligned.frame.x);
         write_f64(&mut output[base + 16..base + 24], aligned.frame.y);
@@ -285,6 +394,46 @@ mod tests {
             out.extend_from_slice(&v.to_le_bytes());
         }
         out
+    }
+
+    #[test]
+    fn preview_columns_scroll_and_span_and_align_without_losing_the_reader_widths() {
+        let req = pack_i32(&[2, 1, 2, 2, 1, 1, 1, 1, 1]);
+        let id = answer_id(place(0, &req)).unwrap();
+        let mut output = [0; 24];
+        let widths = pack_f64(&[120., 1., 18., 84., 120., 96., 120., 96., 160.]);
+        assert!(column_widths(id, &widths, &mut output));
+        let sizes = output.chunks_exact(8).map(read_f64).collect::<Vec<_>>();
+        assert_eq!(sizes, [195., 97., 97.]);
+        for end in 0..widths.len() {
+            assert!(!column_widths(id, &widths[..end], &mut output));
+        }
+        let mut input = vec![4., 1., 2., sizes[0], 0., sizes[1], sizes[2]];
+        for (height, alignment) in [(16., 0.), (40., 1.), (10., 2.)] {
+            input.extend([1., 0., height, alignment, 12., -3., 1., 0., 0., 2.]);
+        }
+        let mut layout_bytes = [0; 8 + 3 * 80];
+        assert!(layout(id, &pack_f64(&input), &mut layout_bytes));
+        let fields = layout_bytes.chunks_exact(8).map(read_f64).collect::<Vec<_>>();
+        assert_eq!(fields[4], 194.);
+        assert_eq!(fields[6], 181.);
+        assert_eq!(fields[7], 7.);
+        assert_eq!(fields[10], 23.);
+        assert_eq!(fields[20], 10.);
+        assert_eq!(fields[27], fields[25] - 17.);
+        assert_eq!(fields[30], 12.);
+        input[0] = 5.;
+        input[4] = 1.;
+        assert!(layout(id, &pack_f64(&input), &mut layout_bytes));
+        let fields = layout_bytes.chunks_exact(8).map(read_f64).collect::<Vec<_>>();
+        assert_eq!(fields[20], 12.);
+        assert_eq!(fields[30], 10.);
+        let reader = pack_f64(&[220., 1., 0., 84., 120., 96., 120., 96., 160.]);
+        assert!(column_widths(id, &reader, &mut output));
+        let mut legacy = [0; 24];
+        let request = pack_f64(&[2., 220., 1., 2., 1., 0., 96., 120., 1., 96., 160., 0., 2., 84., 120.]);
+        assert!(column_widths(0, &request, &mut legacy));
+        assert_eq!(output, legacy);
     }
 
     #[test]

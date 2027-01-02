@@ -1,0 +1,150 @@
+import ui
+import "telegram:articleFlow"
+
+export func isInlineMedia(kind) = contains(["media", "post", "relatedHeader", "relatedArticle", "collage", "slideshow", "audio", "banner"], kind)
+
+export func hiddenRow(b) = b.kind == "relatedHeader" || (b.kind == "relatedArticle" && b.item != 0)
+    || count(filter(b.path ?? [], p => p.kind == "post")) > 0
+
+export func fitsMedia(b) = fitsFlow(b.credit)
+
+export func mediaFit(dims, width) {
+    let s = min(1, width / dims[0])
+    let limit = min(1000, width)
+    let scale = floor(dims[1] * s) > limit ? min(s, limit / dims[1]) : s
+    return [floor(dims[0] * scale), floor(dims[1] * scale)]
+}
+
+export func slideHeight(size, width) = size == nil ? 0
+    : min(size[0] > width ? ceil(size[1] * width / size[0]) : size[1], min(1000, width))
+
+export func collageGrid(n, width) {
+    let perRow = max(1, min(round(width / 150), n))
+    let side = floor((width - 2 * (perRow - 1)) / perRow)
+    let rowCount = ceil(n / perRow)
+    return ["perRow": perRow, "side": side, "rows": rowCount, "height": rowCount * side + (rowCount - 1) * 2]
+}
+
+func sizedBox(w, h, radius) = ["w": w, "h": h, "radius": radius]
+
+func hostedBox(b, width) {
+    let fit = b.tile.kind == "map" ? [width, floor(width * 1500 / 4000)] : mediaFit(b.size, width)
+    return sizedBox(fit[0], fit[1], 8)
+}
+
+func placeholder(b, width, height, radius) = sizedBox(width, floor(height * (width / (width + 2 * (b.outerInset ?? 0)))), radius)
+
+export func mediaBox(b, width) = b.kind == "audio" ? sizedBox(width, b.document == true ? 48 : 40, 0)
+    : b.kind == "banner" ? placeholder(b, width, 60, 0)
+    : b.kind == "post" ? placeholder(b, width, 140, 8)
+    : b.kind == "relatedArticle" ? placeholder(b, width, min(max(b.items * 80, 80), 320), 0)
+    : b.kind == "slideshow" ? sizedBox(width, reduce(b.slides, 0, (m, s) => max(m, slideHeight(s.size, width))) || 240, 8)
+    : b.kind == "collage" ? sizedBox(width, collageGrid(count(b.tiles), width).height, 0)
+    : b.embed != nil ? placeholder(b, width, b.size == nil ? 240 : b.size[1], 0)
+    : hostedBox(b, width)
+
+export func captionRows(b) = filter([
+    ["id": "\(b.id)_caption", "style": "caption", "runs": b.caption ?? [], "shape": b.captionShape, "gap": 7],
+    ["id": "\(b.id)_credit", "style": "credit", "runs": b.credit ?? [], "shape": b.creditShape, "gap": hasText(b.caption ?? []) ? 10 : 7]
+], r => hasText(r.runs))
+
+export func shapeCut(s, top, limit, previous) = ["valid": true, "top": top + s.h,
+    "bottom": reduce(s.ends, previous, (end, y) => top + y <= limit ? max(end, top + y) : end)]
+
+export func coverGap(b) = b.cover == true && count(captionRows(b)) > 0 ? 14 : 0
+
+export func collageBottom(b, width, top, limit, previous) {
+    let g = collageGrid(count(b.tiles), width)
+    let full = min(g.rows, floor((limit - top + 2) / (g.side + 2)))
+    return full > 0 ? top + full * g.side + (full - 1) * 2 : previous
+}
+
+export func cutMedia(state, b, fonts, colors, width, limit) {
+    let h = mediaBox(b, width).h
+    let end = state.top + h
+    let bottom = b.kind == "collage" ? collageBottom(b, width, state.top, limit, state.bottom)
+        : (end <= limit && h > 0 ? end : state.bottom)
+    let boxed = ["top": end, "valid": true, "bottom": bottom]
+    let captioned = reduce(captionRows(b), boxed, (s, r) => !s.valid || s.top + r.gap >= limit ? s
+        : r.shape != nil ? shapeCut(r.shape, s.top + r.gap, limit, s.bottom)
+        : flowCut(r, fonts, colors, width, s.top + r.gap, limit, s.bottom))
+    return mergeRecord(captioned, ["top": captioned.top + coverGap(b)])
+}
+
+func isSpoilerShut(t, revealed) = t.spoiler == true && !(revealed[t.key] ?? false)
+
+component InlineSpoilerCover(key, w, h) {
+    HitArea(width: w, height: h)
+        .id("\(key)_spoiler")
+        .accessibility(l10n("TextView.Transform.Spoiler"), role: "button")
+        .aboveNatives().tapOnPress().onTap { emit("reveal", key) }
+}
+
+component InlineTile(key, index, shut, w, h, radius, fill, revision, mode = "inline") {
+    ZStack(alignment: .topLeading) {
+        ColorFill(color: fill).frame(width: w, height: h).cornerRadius(radius)
+        Media("articleMedia:\(mode):\(revision):\(shut ? 1 : 0):\(radius <= 0 ? 1 : 0):\(index)")
+            .frame(width: w, height: h)
+        if shut {
+            InlineSpoilerCover(key: key, w: w, h: h)
+        }
+    }.frame(width: w, height: h).id(key)
+}
+
+component InlineCollage(b, width, fill, revealed, revision) {
+    let g = collageGrid(count(b.tiles), width)
+    VStack(spacing: 2, alignment: .leading) {
+        for row in range(g.rows) {
+            HStack(spacing: 2) {
+                for t in slice(b.tiles, row * g.perRow, min(count(b.tiles), (row + 1) * g.perRow)) key t.key {
+                    InlineTile(key: t.key, index: t.index, shut: isSpoilerShut(t, revealed), w: g.side, h: g.side, radius: 0,
+                        fill: fill, revision: revision)
+                }
+            }
+        }
+    }.frame(width: width, height: g.height, alignment: .topLeading).layoutDirection(.leftToRight)
+}
+
+component InlineSlides(b, w, h, revealed, revision) {
+    let shut = count(filter(b.slides, s => s.tile.spoiler == true)) > 0 && !(revealed[b.id] ?? false)
+    ZStack(alignment: .topLeading) {
+        if shut {
+            InlineSpoilerCover(key: b.id, w: w, h: h)
+        } else {
+            Media("articleMedia:slides:\(revision):0:0:\(join(map(b.slides, s => "\(s.tile.index)"), ","))")
+                .frame(width: w, height: h)
+        }
+    }.frame(width: w, height: h).id("\(b.id)_slides")
+}
+
+component InlineMediaBox(b, width, colors, revealed, revision) {
+    let box = mediaBox(b, width)
+    if b.kind == "collage" {
+        InlineCollage(b: b, width: width, fill: colors.code, revealed: revealed, revision: revision)
+    } else if b.kind == "slideshow" {
+        InlineSlides(b: b, w: box.w, h: box.h, revealed: revealed, revision: revision)
+    } else if b.kind == "audio" {
+        InlineTile(key: b.id, index: b.audio, shut: false, w: box.w, h: box.h, radius: 0, fill: "clear", revision: revision,
+            mode: b.document == true ? "file" : "inline")
+    } else if b.kind == "media" && b.embed == nil {
+        InlineTile(key: b.tile.key, index: b.tile.index ?? b.tile.key, shut: isSpoilerShut(b.tile, revealed),
+            w: box.w, h: box.h, radius: box.radius, fill: colors.code, revision: revision)
+    } else {
+        ColorFill(color: colors.code).frame(width: box.w, height: box.h).cornerRadius(box.radius).id("\(b.id)_box")
+    }
+}
+
+component InlineMediaBlock(b, width, fonts, colors, rtl, selectable, revealed, revision) {
+    VStack(spacing: 0, alignment: .center) {
+        InlineMediaBox(b: b, width: width, colors: colors, revealed: revealed, revision: revision)
+        for r in captionRows(b) key r.id {
+            VStack(spacing: 0, alignment: .leading) {
+                if r.shape != nil {
+                    ArticleShapedText(p: r.shape, colors: colors, selectable: selectable, revision: revision)
+                } else {
+                    ArticleFlowBlock(b: r, fonts: fonts, colors: colors, rtl: rtl, selectable: selectable)
+                }
+            }.fillWidth().padding(top: r.gap)
+        }
+    }.fillWidth().padding(bottom: coverGap(b)).id(b.id)
+}

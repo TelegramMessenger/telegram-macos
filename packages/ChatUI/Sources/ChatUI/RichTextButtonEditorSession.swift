@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import PlatformServices
 import InputDataUI
@@ -89,7 +90,6 @@ final class RichTextButtonPreview: LoomHostedControl {
 private final class ButtonPreviewMeasurement {
     let previewText = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private let initialButton: ButtonRef
-    private var preview = RichTextPreviewLayoutCache<RichTextButtonPreview.Spec>()
     private var metrics: (key: RichTextButtonPreview.Spec, width: CGFloat, appearance: ObjectIdentifier, value: Value)?
 
     init(button: ButtonRef) {
@@ -102,35 +102,31 @@ private final class ButtonPreviewMeasurement {
         if let metrics, metrics.key == spec, metrics.width == width, metrics.appearance == appearance {
             return metrics.value
         }
-        let laidOut = layout(spec: spec, width: width)
-        guard case let .buttonRow(row)? = laidOut.layout?.items.first, let entry = row.buttons.first else { return .null }
-        let value = previewValue(entry.attachment, size: entry.frame.size, palette: laidOut.theme)
+        let palette = ChatInstantPageTheme.buildInstantPageTheme(for: theme, isIncoming: true, isBubbled: false)
+        let (attachment, extra) = instantPageBlockButtonMeasureV2(button: button(spec: spec), pillWidth: width, theme: palette)
+        let size = CGSize(width: min(width, attachment.size.width + 2 * extra), height: instantPageBlockButtonHeightV2)
+        let value = previewValue(attachment, size: size, palette: palette)
         metrics = (spec, width, appearance, value)
         return value
     }
 
-    private func layout(spec: RichTextButtonPreview.Spec, width: CGFloat) -> ArticlePreviewLayout {
-        preview.layout(key: spec, width: width) {
-            let action: ButtonAction
-            switch spec.actionKind {
-            case "url": action = .url("")
-            case "copyText": action = .copyText("")
-            case "userProfile": action = .userProfile(peerId: 0)
-            case "disabled": action = .disabled
-            default: action = initialButton.action
-            }
-            let isLink = spec.style == "link"
-            let color = isLink ? initialButton.color : RichTextButtonPreview.colors[spec.style]
-            return InstantPage(
-                blocks: [.buttonRow(alignment: .center, buttons: [InstantPageButton(
-                    text: .plain(spec.label),
-                    action: replyMarkupButtonAction(from: action),
-                    color: replyMarkupColor(from: color),
-                    isLink: isLink
-                )])],
-                media: [:], isComplete: true, rtl: false, url: "", views: nil
-            )
+    private func button(spec: RichTextButtonPreview.Spec) -> InstantPageButton {
+        let action: ButtonAction
+        switch spec.actionKind {
+        case "url": action = .url("")
+        case "copyText": action = .copyText("")
+        case "userProfile": action = .userProfile(peerId: 0)
+        case "disabled": action = .disabled
+        default: action = initialButton.action
         }
+        let isLink = spec.style == "link"
+        let color = isLink ? initialButton.color : RichTextButtonPreview.colors[spec.style]
+        return InstantPageButton(
+            text: .plain(spec.label),
+            action: replyMarkupButtonAction(from: action),
+            color: replyMarkupColor(from: color),
+            isLink: isLink
+        )
     }
 
     private func previewValue(_ attachment: InstantPageInlineButtonAttachment, size: CGSize, palette: InstantPageTheme) -> Value {

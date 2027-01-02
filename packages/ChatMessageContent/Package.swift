@@ -42,7 +42,6 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "SceneEffects", path: "../SceneEffects"), .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "TelegramLinks", path: "../TelegramLinks"), .package(name: "TelegramMedia", path: "../TelegramMedia"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"), .package(name: "TelegramUtils", path: "../TelegramUtils"),
-        .package(name: "InputView", path: "../InputView"),
     ],
     targets: moduleTargets + (standalone ? [] : [
         .target(
@@ -65,7 +64,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext"), .product(name: "TelegramLinks", package: "TelegramLinks"),
                 .product(name: "TelegramMedia", package: "TelegramMedia"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
-                .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "ChatInputText", package: "InputView"),
+                .product(name: "TelegramUtils", package: "TelegramUtils"),
             ],
             path: "Sources/ChatMessageContent",
             exclude: ["Loom"],
@@ -76,9 +75,8 @@ let package = Package(
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "InputDataUI", package: "InputDataUI"),
             .product(name: "LoomUI", package: "Loom"),
-            .product(name: "InstantPageRendering", package: "InstantPageRendering"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "TelegramUtils", package: "TelegramUtils"), .product(name: "UITestSupport", package: "TelegramUtils"),
-        ], exclude: portableOnly ? ["InstantPageOverlayTests.swift"] : []),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
+        ]),
     ])
 )

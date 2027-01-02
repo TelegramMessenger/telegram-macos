@@ -35,14 +35,20 @@ impl<'a> Builder<'a> {
         let mut fields = Fields::from([("index", Int(self.gallery.len() as i64))]);
         let key;
         let (kind, drawing, picture, dimensions) = match block {
-            Block::Image { drawing, picture, size, url, webpage_id, .. } => {
+            Block::Image { drawing, picture, size, url, webpage_id, spoiler, .. } => {
                 key = self.key(prefix);
+                if *spoiler {
+                    fields.insert("spoiler", Bool(true));
+                }
                 fields.insert("url", url.map_or(Null, string));
                 fields.insert("webpageId", string(*webpage_id));
                 ("photo", *drawing, *picture, Some(*size))
             }
-            Block::Video { drawing, picture, size, file, autoplay, .. } => {
+            Block::Video { drawing, picture, size, file, autoplay, spoiler, .. } => {
                 key = self.key(prefix);
+                if *spoiler {
+                    fields.insert("spoiler", Bool(true));
+                }
                 fields.insert("url", Null);
                 fields.insert("webpageId", string(""));
                 if *autoplay {
@@ -87,15 +93,18 @@ impl<'a> Builder<'a> {
                 }
                 self.captioned("slideshow", caption, place, Fields::from([("slides", List(slides))]))
             }
-            Block::Audio { picture, file, music, title, performer, caption } => {
+            Block::Audio { picture, file, music, title, performer, caption, document } => {
                 self.audio.insert(file, self.gallery.len());
                 self.gallery.push(Int((*picture).into()));
-                let fields = Fields::from([
+                let mut fields = Fields::from([
                     ("audio", string(*file)),
                     ("music", Bool(*music)),
                     ("title", string(*title)),
                     ("performer", string(*performer)),
                 ]);
+                if *document {
+                    fields.insert("document", Bool(true));
+                }
                 self.captioned("audio", caption, place, fields)
             }
             Block::Map { drawing, latitude, longitude, size: dimensions, caption } => {

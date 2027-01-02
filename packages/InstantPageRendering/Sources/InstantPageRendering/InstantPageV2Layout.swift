@@ -789,15 +789,18 @@ private func layoutStyledTextV2(
     return [.text(InstantPageV2TextItem(frame: item.frame, textItem: item, isThinking: isThinking))]
 }
 
-private let instantPageBlockButtonHeightV2: CGFloat = 32.0
+public let instantPageBlockButtonHeightV2: CGFloat = 32.0
 private let instantPageBlockButtonMinimumHorizontalPaddingV2: CGFloat = 6.0
 
-private func instantPageBlockButtonMeasureV2(
+public func instantPageBlockButtonMeasureV2(
     button: InstantPageButton,
     pillWidth: CGFloat,
-    context: LayoutContextV2
+    theme: InstantPageTheme,
+    buttonsEnabled: Bool = true,
+    media: [EngineMedia.Id: EngineMedia] = [:]
 ) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
-    let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
+    let stack = InstantPageTextStyleStack(buttonsEnabled: buttonsEnabled, media: media)
+    setupInstantPageTextStyle(stack, theme: theme, attributes: theme.textCategories.paragraph)
     stack.push(.fontSize(instantPageBlockButtonFontSize))
     stack.push(.semibold)
     let labelString = instantPageText(button.text, styleStack: stack)
@@ -810,7 +813,7 @@ private func instantPageBlockButtonMeasureV2(
             labelString: labelString,
             maxWidth: max(0.0, pillWidth - extra * 2.0),
             horizontalPadding: padding,
-            isEnabled: context.buttonsEnabled
+            isEnabled: buttonsEnabled
         )
         return (attachment, extra)
     }
@@ -852,7 +855,7 @@ private func layoutButtonRowV2(
         input.reserveCapacity(4 + buttons.count)
         measured = buttons.map { button in
             let (attachment, extraInset) = instantPageBlockButtonMeasureV2(
-                button: button, pillWidth: availableWidth, context: context)
+                button: button, pillWidth: availableWidth, theme: context.theme, buttonsEnabled: context.buttonsEnabled, media: context.media)
             input.append(Double(attachment.size.width + extraInset * 2.0))
             return attachment
         }
@@ -868,7 +871,7 @@ private func layoutButtonRowV2(
         let base = 1 + index * 4
         let frame = CGRect(x: output[base], y: output[base + 1], width: output[base + 2], height: output[base + 3])
         let attachment = measured?[index] ?? instantPageBlockButtonMeasureV2(
-            button: buttons[index], pillWidth: frame.width, context: context).attachment
+            button: buttons[index], pillWidth: frame.width, theme: context.theme, buttonsEnabled: context.buttonsEnabled, media: context.media).attachment
         return (attachment, frame)
     }
     return [.buttonRow(InstantPageV2ButtonRowItem(

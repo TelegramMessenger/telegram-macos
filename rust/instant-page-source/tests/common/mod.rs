@@ -54,12 +54,12 @@ pub fn make(seed: usize, page: usize) -> Block<'static> {
     let p = || Text(Paragraph::Body, t());
     let picture = (n * 3) as u32;
     let photo = |drawing| match flag {
-        true => Image { drawing, picture, size: SIZE, url: Some("url"), webpage_id: "9:1", caption: c() },
+        true => Image { drawing, picture, size: SIZE, url: Some("url"), webpage_id: "9:1", caption: c(), spoiler: false },
         false => Unsupported,
     };
     let size = (page & 8 != 0).then_some(SIZE);
     let video = || match alt {
-        true => Video { drawing: 1, picture: picture + 1, size, file: 2, autoplay: flag, caption: c() },
+        true => Video { drawing: 1, picture: picture + 1, size, file: 2, autoplay: flag, caption: c(), spoiler: false },
         false => Unsupported,
     };
     let item = |number, checked, body| Item { number, checked, body };
@@ -129,6 +129,7 @@ pub fn make(seed: usize, page: usize) -> Block<'static> {
             title: if page & 16 != 0 { "song" } else { "" },
             performer: if page & 16 != 0 { "artist" } else { "" },
             caption: c(),
+            document: false,
         },
         23 => Map {
             drawing: 2,
@@ -193,7 +194,7 @@ fn wire(v: &Value, out: &mut String) {
 }
 fn record<'a>(fields: impl Iterator<Item = (&'a str, &'a Value<'a>)>, out: &mut String) {
     out.push('{');
-    let swift_fields = fields.filter(|(key, _)| *key != "listRTL");
+    let swift_fields = fields.filter(|(key, _)| !matches!(*key, "listRTL" | "partStyles" | "inlineComplete"));
     for (i, (key, v)) in swift_fields.enumerate() {
         if i > 0 {
             out.push(',')

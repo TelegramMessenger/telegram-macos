@@ -18,26 +18,20 @@ struct RichTextPreviewLayoutCache<Key: Equatable> {
 }
 
 final class RichTextPreviewControl: LoomHostedControl {
-    static func slot(_ element: LoomMediaSlot) -> (id: Int, inline: Bool)? {
-        let name = element.image
-        for (prefix, inline) in [("richTextCompose.preview:", false), ("richTextCompose.inline:", true)] where name.hasPrefix(prefix) {
-            return Int(name.dropFirst(prefix.count)).map { ($0, inline) }
-        }
-        return nil
+    static func slot(_ element: LoomMediaSlot) -> Int? {
+        let prefix = "richTextCompose.preview:", name = element.image
+        return name.hasPrefix(prefix) ? Int(name.dropFirst(prefix.count)) : nil
     }
 
     private let surface: ArticlePreview
     private let preview: (CGFloat) -> ArticlePreviewLayout?
     private weak var applied: ArticlePreviewLayout?
 
-    init?(context: (any AccountContextProtocol)?, key: Int, inline: Bool, previewLayout: @escaping (Int, CGFloat) -> ArticlePreviewLayout?) {
+    init?(context: (any AccountContextProtocol)?, key: Int, previewLayout: @escaping (Int, CGFloat) -> ArticlePreviewLayout?) {
         guard let surface = ArticlePreview() else { return nil }
         surface.context = context
         self.surface = surface
-        preview = { width in
-            guard let page = previewLayout(key, width), inline == (page.layout == nil) else { return nil }
-            return page
-        }
+        preview = { previewLayout(key, $0) }
         super.init(surface.view)
     }
 

@@ -1,3 +1,16 @@
+test "selecting slide three centers the middle dot and replacement drops the pager" {
+    set(w: 320)
+    set(h: 180)
+    expect(!canPage)
+    handle("configure", args: [[8, 3, 9], []])
+    handle("select", args: [3])
+    expect(canPage && page == 1 && element("dot.1").exists)
+    expect(indicatorOrigin(w, h, count(slides), page) == [157, 165])
+    expect(element("dot.1").frame.width == 6 && element("dot.1").frame.height == 6)
+    handle("configure", args: [[8], []])
+    expect(page == 0 && !canPage && !element("dot.0").exists)
+}
+
 test "an empty album has no pager and a single slide has no indicators" {
     expect(!canPage && !element("slides").exists)
     handle("configure", args: [[4], [4]])

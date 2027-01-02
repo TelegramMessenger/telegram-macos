@@ -49,11 +49,11 @@ public final class RichMessageDraft: LoomScreenLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak self] element, _ in
             guard let self, let slot = RichTextPreviewControl.slot(element) else { return nil }
-            return RichTextPreviewControl(context: context, key: slot.id, inline: slot.inline) { [weak self] in self?.preview($0, $1) }
+            return RichTextPreviewControl(context: context, key: slot) { [weak self] in self?.preview($0, $1) }
         }
         screen.mediaMeasure = { [weak self] element, width in
-            guard let slot = RichTextPreviewControl.slot(element), let layout = self?.preview(slot.id, width) else { return nil }
-            return CGSize(width: width, height: slot.inline == (layout.layout == nil) ? ceil(layout.bottom) : 0)
+            guard let slot = RichTextPreviewControl.slot(element), let layout = self?.preview(slot, width) else { return nil }
+            return CGSize(width: width, height: ceil(layout.bottom))
         }
     }
 

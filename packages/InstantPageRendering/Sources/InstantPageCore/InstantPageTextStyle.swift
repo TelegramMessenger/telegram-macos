@@ -6,7 +6,7 @@ public enum InstantPageFontStyle {
 }
 
 public struct InstantPageFont {
-    public enum Weight {
+    public enum Weight: String {
         case regular
         case medium
         case semibold

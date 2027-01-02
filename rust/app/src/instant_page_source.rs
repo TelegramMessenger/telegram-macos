@@ -22,6 +22,8 @@ const STYLES: [Style; 10] = [
 struct Reader<'a> {
     rest: &'a [u8],
     depth: usize,
+    remaining: usize,
+    inline: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -75,7 +77,8 @@ impl<'a> Reader<'a> {
         if count > self.rest.len() {
             return None;
         }
-        let mut items = Vec::with_capacity(count);
+        self.remaining = self.remaining.checked_sub(count)?;
+        let mut items = Vec::with_capacity(count.min(1024));
         for _ in 0..count {
             items.push(read(self)?);
         }
@@ -120,6 +123,7 @@ impl<'a> Reader<'a> {
             6 => Text::Emoji(self.i64()?, self.str()?),
             7 => Text::Formula(self.str()?),
             8 => Text::Image(self.str()?),
+            9 if self.inline => Text::Indexed(self.u32()?, self.inner()?),
             kind => Text::Styled(*STYLES.get(usize::from(kind).checked_sub(10)?)?, self.inner()?),
         })
     }
@@ -164,6 +168,71 @@ impl<'a> Reader<'a> {
         self.deeper(|reader| reader.list(Self::block))
     }
 
+    fn buttons(&mut self, source: Option<u32>) -> Option<Block<'a>> {
+        use telegram_rich_rows::{Alignment, hugging_buttons, justified_buttons};
+        use Value::{Bool, Double, String as Name};
+        let alignment = match self.i32()? {
+            0 => Alignment::Justify,
+            1 => Alignment::Left,
+            2 => Alignment::Center,
+            3 => Alignment::Right,
+            _ => return None,
+        };
+        let width = self.f64()?;
+        let rtl = self.bool()?;
+        let count = self.u32()? as usize;
+        if !(1..=256).contains(&count) || !(1.0..=65536.0).contains(&width) {
+            return None;
+        }
+        self.remaining = self.remaining.checked_sub(count)?;
+        let mut buttons = Vec::with_capacity(count);
+        let mut widths = Vec::with_capacity(count);
+        for _ in 0..count {
+            let text = self.text()?;
+            let style = match self.i32()? {
+                -1 => "default",
+                0 => "primary",
+                1 => "danger",
+                2 => "success",
+                _ => return None,
+            };
+            let link = self.bool()?;
+            let enabled = self.bool()?;
+            let icon = self.str()?;
+            if !matches!(icon, "" | "url" | "share" | "profile" | "web" | "copy" | "payment") {
+                return None;
+            }
+            let label = self.f64()?;
+            let icon_width = self.f64()?;
+            let icon_height = self.f64()?;
+            if !(0.0..=16777216.0).contains(&label) || !(0.0..=256.0).contains(&icon_width)
+                || !(0.0..=256.0).contains(&icon_height) {
+                return None;
+            }
+            let allowance = if icon_width > 0.0 { icon_width + 20.0 } else { 0.0 };
+            let pad = allowance.max(if link { 0.0 } else { 7.0 });
+            widths.push(label + 2.0 * pad);
+            let mut fields = Fields::from([
+                ("style", Name(style.into())), ("link", Bool(link)), ("enabled", Bool(enabled)),
+                ("icon", Name(icon.into())), ("iconWidth", Double(icon_width)), ("iconHeight", Double(icon_height)),
+                ("pad", Double(pad)),
+            ]);
+            if let Some(index) = source {
+                fields.0.push(("source", Value::Int(i64::from(index))));
+            }
+            buttons.push(Button { text, fields });
+        }
+        let row = match alignment {
+            Alignment::Justify => justified_buttons(count, width, 0.0, rtl),
+            _ => hugging_buttons(&widths, alignment, width, 0.0, rtl),
+        };
+        for (button, frame) in buttons.iter_mut().zip(row.frames) {
+            button.fields.0.extend([("x", Double(frame.x)), ("y", Double(frame.y)),
+                ("w", Double(frame.width)), ("h", Double(frame.height))]);
+        }
+        Some(Block::ButtonRow(buttons, row.height))
+    }
+
     fn block(&mut self) -> Option<Block<'a>> {
         Some(match self.u8()? {
             0 => Block::Unsupported,
@@ -203,6 +272,7 @@ impl<'a> Reader<'a> {
                 url: self.optional(Self::str)?,
                 webpage_id: self.str()?,
                 caption: self.caption()?,
+                spoiler: self.bool()?,
             },
             21 => Block::Video {
                 drawing: self.u32()?,
@@ -211,6 +281,7 @@ impl<'a> Reader<'a> {
                 file: self.i64()?,
                 autoplay: self.bool()?,
                 caption: self.caption()?,
+                spoiler: self.bool()?,
             },
             22 => Block::Collage(self.blocks()?, self.caption()?),
             23 => Block::Slideshow(self.blocks()?, self.caption()?),
@@ -221,6 +292,7 @@ impl<'a> Reader<'a> {
                 title: self.str()?,
                 performer: self.str()?,
                 caption: self.caption()?,
+                document: self.bool()?,
             },
             25 => Block::Map {
                 drawing: self.u32()?,
@@ -239,6 +311,15 @@ impl<'a> Reader<'a> {
                 caption: self.caption()?,
             },
             27 => Block::Table { table: self.u32()?, title: self.text()?, cells: self.list(Self::text)? },
+            28 => Block::Text(Paragraph::Thinking, self.text()?),
+            29 => Block::Formula(self.u32()?, self.str()?),
+            30 => self.buttons(None)?,
+            33 if self.inline => {
+                let index = self.u32()?;
+                self.buttons(Some(index))?
+            }
+            31 => Block::UnsupportedBand,
+            32 => Block::Banner(self.bool()?),
             _ => return None,
         })
     }
@@ -301,16 +382,94 @@ fn write_value(value: &mut Value, out: &mut String) {
     };
 }
 
-fn source(_: u64, input: &[u8]) -> LoomBridgeAnswer {
+fn inline_gaps(items: &mut [Value<'_>]) {
+    use telegram_rich_rows::{Block as Gap, item_spacing, spacing};
+    let mut above = None;
+    let mut item_above = None;
+    for item in items {
+        let Value::Record(fields) = item else { continue };
+        let mut block = Gap::Other;
+        let mut hidden = false;
+        let (mut kind, mut credit, mut map, mut embed, mut item) = (String::new(), false, false, false, 0);
+        for (key, value) in &mut fields.0 {
+            match (*key, value) {
+                ("children", Value::List(children)) => inline_gaps(children),
+                ("block", Value::String(name)) => {
+                    block = match name.as_ref() {
+                        "heading" => Gap::Heading,
+                        "paragraph" => Gap::Paragraph,
+                        "thinking" => Gap::Thinking,
+                        "details" => Gap::Details,
+                        "list" => Gap::List,
+                        "buttonRow" => Gap::ButtonRow,
+                        "anchor" => Gap::Anchor,
+                        "unsupported" => Gap::Unsupported,
+                        "cover" => Gap::Cover,
+                        _ => Gap::Other,
+                    };
+                }
+                ("kind", Value::String(name)) => kind = name.to_string(),
+                ("credit", Value::List(runs)) => credit = !runs.is_empty(),
+                ("tile", Value::Record(tile)) => {
+                    map = tile.0.iter().any(|(k, v)| *k == "kind" && matches!(v, Value::String(name) if name == "map"));
+                }
+                ("embed", _) => embed = true,
+                ("item", Value::Int(index)) => item = *index,
+                ("path", Value::List(path)) => {
+                    hidden |= path.iter().any(|place| {
+                        matches!(place, Value::Record(place) if place.0.iter().any(|(k, v)| {
+                            *k == "kind" && matches!(v, Value::String(name) if name == "post")
+                        }))
+                    });
+                }
+                _ => {}
+            }
+        }
+        block = match kind.as_str() {
+            "audio" => Gap::File { credit },
+            "banner" => Gap::ChannelBanner,
+            _ if block == Gap::Cover => block,
+            "collage" | "slideshow" => Gap::Media { credit },
+            "media" if map => Gap::Map { credit },
+            "media" if !embed => Gap::Media { credit },
+            "relatedHeader" | "relatedArticle" => Gap::RelatedArticles,
+            _ => block,
+        };
+        hidden |= matches!(kind.as_str(), "unsupported" | "relatedHeader") || kind == "relatedArticle" && item != 0;
+        fields.0.push(("gap", Value::Double(spacing(above, Some(block)))));
+        fields.0.push(("itemGap", Value::Double(item_spacing(item_above, Some(block)))));
+        if !hidden || block == Gap::Unsupported {
+            item_above = Some(block);
+        }
+        if !hidden && (block != Gap::Anchor || above.is_some()) {
+            above = Some(block);
+        }
+        fields.0.push(("trailing", Value::Double(spacing(above, None))));
+    }
+}
+
+fn source(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let mut reader = Reader { rest: input, depth: 0 };
+        if input.len() > MAXIMUM_BYTES {
+            return None;
+        }
+        let mut reader = Reader { rest: input, depth: 0, inline: mode == 1, remaining: if mode == 1 { 65_536 } else { input.len() } };
         let blocks = reader.blocks()?;
         if !reader.rest.is_empty() {
             return None;
         }
-        let Value::Record(page) = document(&blocks).ok()? else {
+        let result = match mode {
+            0 => document(&blocks),
+            1 => inline_document(&blocks),
+            _ => return None,
+        };
+        let Value::Record(mut page) = result.ok()? else {
             return None;
         };
+        if mode == 1 {
+            let (_, Value::List(items)) = page.0.iter_mut().find(|(key, _)| *key == "blocks")? else { return None };
+            inline_gaps(items);
+        }
         let parts = page.0.into_iter().map(|(_, part)| part).collect();
         let mut out = String::new();
         write_value(&mut Value::List(parts), &mut out);
@@ -324,7 +483,11 @@ mod tests {
     use loom_bridge::find;
 
     fn given(input: &[u8]) -> Option<String> {
-        let text = format!("{:?}", source(0, input));
+        answer(0, input)
+    }
+
+    fn answer(mode: u64, input: &[u8]) -> Option<String> {
+        let text = format!("{:?}", source(mode, input));
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         find::<Vec<u8>>(id).map(|bytes| String::from_utf8(bytes.to_vec()).unwrap())
     }
@@ -395,9 +558,9 @@ mod tests {
             url: "d",
             webpage_id: "1:2",
         };
-        let video = |size, autoplay| Block::Video { drawing: 1, picture: 2, size, file: -7, autoplay, caption: read() };
+        let video = |size, autoplay| Block::Video { drawing: 1, picture: 2, size, file: -7, autoplay, caption: read(), spoiler: autoplay };
         let audio =
-            |music| Block::Audio { picture: 2, file: "1:7", music, title: "a", performer: "b", caption: read() };
+            |music| Block::Audio { picture: 2, file: "1:7", music, title: "a", performer: "b", caption: read(), document: false };
         let embed = |cover, url, size, stretch| Block::Embed {
             embed: 1,
             cover,
@@ -407,8 +570,10 @@ mod tests {
             blocked: !stretch,
             caption: read(),
         };
-        let image =
-            |url| Block::Image { drawing: 1, picture: 2, size: (3, -4), url, webpage_id: "1:2", caption: read() };
+        let image = |url: Option<&'static str>| {
+            let spoiler = url.is_some();
+            Block::Image { drawing: 1, picture: 2, size: (3, -4), url, webpage_id: "1:2", caption: read(), spoiler }
+        };
         let code = |tokens| Block::Code { text: Text::Plain("a"), language: "swift", tokens };
         let post =
             |avatar| Block::Post { avatar, author: "a", date: -5, children: vec![Block::Divider], caption: read() };
@@ -465,17 +630,18 @@ mod tests {
             ),
             (kind(19, &[some(n(4)), s("a"), n(-5), inner(), caption()]), post(Some(4))),
             (kind(19, &[vec![0], s("a"), n(-5), inner(), caption()]), post(None)),
-            (kind(20, &[some(n(1)), n(2), n(3), n(-4), some(s("to")), s("1:2"), caption()]), image(Some("to"))),
-            (kind(20, &[some(n(1)), n(2), n(3), n(-4), vec![0], s("1:2"), caption()]), image(None)),
+            (kind(20, &[some(n(1)), n(2), n(3), n(-4), some(s("to")), s("1:2"), caption(), vec![1]]), image(Some("to"))),
+            (kind(20, &[some(n(1)), n(2), n(3), n(-4), vec![0], s("1:2"), caption(), vec![0]]), image(None)),
             (
-                kind(21, &[n(1), n(2), some(n(3)), n(-4), (-7i64).to_le_bytes().into(), vec![1], caption()]),
+                kind(21, &[n(1), n(2), some(n(3)), n(-4), (-7i64).to_le_bytes().into(), vec![1], caption(), vec![1]]),
                 video(Some((3, -4)), true),
             ),
-            (kind(21, &[n(1), n(2), vec![0], (-7i64).to_le_bytes().into(), vec![0], caption()]), video(None, false)),
+            (kind(21, &[n(1), n(2), vec![0], (-7i64).to_le_bytes().into(), vec![0], caption(), vec![0]]), video(None, false)),
             (kind(22, &[inner(), caption()]), Block::Collage(vec![Block::Divider], read())),
             (kind(23, &[inner(), caption()]), Block::Slideshow(vec![Block::Divider], read())),
-            (kind(24, &[n(2), s("1:7"), vec![1], s("a"), s("b"), caption()]), audio(true)),
-            (kind(24, &[n(2), s("1:7"), vec![0], s("a"), s("b"), caption()]), audio(false)),
+            (kind(24, &[n(2), s("1:7"), vec![1], s("a"), s("b"), caption(), vec![0]]), audio(true)),
+            (kind(24, &[n(2), s("1:7"), vec![0], s("a"), s("b"), caption(), vec![0]]), audio(false)),
+            (kind(32, &[vec![1]]), Block::Banner(true)),
             (
                 kind(
                     25,
@@ -494,6 +660,7 @@ mod tests {
             ),
         ];
         let paragraphs = [Title, Subtitle, Kicker, Header, Subheader, Body, Footer];
+        blocks.push((kind(28, &[t("hm")]), Block::Text(Thinking, Text::Plain("hm"))));
         blocks.extend(
             (2..)
                 .zip(paragraphs)
@@ -514,9 +681,101 @@ mod tests {
     }
 
     #[test]
+    fn nested_runs_share_one_preview_budget() {
+        let body = kind(2, &[n(32768), vec![0; 32768]]);
+        let input = [n(2), kind(7, std::slice::from_ref(&body)), kind(7, &[body])].concat();
+        assert!(answer(1, &input).is_none());
+        assert!(given(&input).is_some());
+    }
+
+    #[test]
+    fn indexed_inline_text_preserves_the_original_shape_key_and_is_not_a_reader_tag() {
+        let input = [n(1), kind(7, &[kind(9, &[n(17), kind(5, &[t("button")])])])].concat();
+        let result = answer(1, &input).unwrap();
+        assert!(result.contains(r#""source":17"#));
+        assert!(result.contains(r#""needsShape":true"#));
+        assert!(answer(0, &input).is_none());
+        assert!(answer(1, &input[..input.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn preview_gaps_keep_the_bottom_separate_from_the_last_visible_item() {
+        let input = [n(3), kind(7, &[t("a")]), kind(28, &[t("b")]), vec![31]].concat();
+        let result = answer(1, &input).unwrap();
+        assert_eq!(result.matches(r#""trailing":6.0"#).count(), 3);
+        let only = answer(1, &[n(1), kind(13, &[s("only")])].concat()).unwrap();
+        assert!(only.contains(r#""gap":0.0"#));
+        assert!(only.contains(r#""trailing":0.0"#));
+        let first = answer(1, &[n(2), kind(13, &[s("first")]), kind(7, &[t("a")])].concat()).unwrap();
+        assert!(first.contains(r#""gap":6.0"#));
+        assert!(result.contains(r#""gap":16.0"#));
+        assert!(result.contains(r#""itemGap":8.0"#));
+        assert!(!given(&[n(1), kind(7, &[t("a")])].concat()).unwrap().contains("trailing"));
+    }
+
+    #[test]
+    fn preview_gaps_classify_a_picture_with_and_without_a_credit() {
+        let photo = |credit: Vec<u8>| {
+            let parts = [some(n(1)), n(2), n(3), n(4), vec![0], s("1:2"), vec![0], credit, vec![0]];
+            kind(20, &parts)
+        };
+        let gaps = |credit: Vec<u8>| {
+            let input = [n(3), kind(7, &[t("a")]), photo(credit), kind(7, &[t("b")])].concat();
+            answer(1, &input).unwrap()
+        };
+        let bare = gaps(vec![0]);
+        assert_eq!(bare.matches(r#""gap":9.0"#).count(), 2);
+        let credited = gaps(t("c"));
+        assert!(credited.contains(r#""gap":16.0"#));
+        assert!(credited.contains(r#""gap":18.0"#));
+        let cover = answer(1, &[n(1), vec![1], photo(vec![0])].concat()).unwrap();
+        assert!(cover.contains(r#""trailing":4.0"#));
+    }
+
+    #[test]
+    fn button_frames_mirror_in_source_order_and_invalid_rows_refuse_the_document() {
+        let mut input = [n(2), vec![31, 30], n(0), 200f64.to_le_bytes().to_vec(), vec![1], n(2)].concat();
+        for label in ["Open", "Next"] {
+            input.extend([t(label), n(0), vec![0, 1], s("url")].concat());
+            for size in [32f64, 10., 10.] {
+                input.extend(size.to_le_bytes());
+            }
+        }
+        let result = answer(1, &input).unwrap();
+        assert!(result.contains(r#""kind":"unsupported""#));
+        assert!(result.contains(r#""kind":"buttonRow""#));
+        assert!(result.find("Open").unwrap() < result.find("Next").unwrap());
+        assert!(result.find(r#""x":103.0"#).unwrap() < result.find(r#""x":0.0"#).unwrap());
+        assert!(given(&input).is_none());
+        for end in 0..input.len() {
+            assert!(answer(1, &input[..end]).is_none());
+        }
+        let nested = [n(1), vec![17], t("Actions"), n(1), vec![33], n(17), input[6..].to_vec(), vec![1]].concat();
+        let result = answer(1, &nested).unwrap();
+        assert_eq!(result.matches(r#""source":17"#).count(), 2);
+        assert!(given(&nested).is_none());
+        input[10..18].copy_from_slice(&f64::NAN.to_le_bytes());
+        assert!(answer(1, &input).is_none());
+    }
+
+    #[test]
+    fn block_formula_carries_the_image_index_and_fallback_only_in_the_preview() {
+        let input = [n(1), kind(29, &[n(0), s("x^2")])].concat();
+        let result = answer(1, &input).unwrap();
+        assert!(result.contains(r#""formula":0"#));
+        assert!(result.contains(r#""latex":"x^2""#));
+        assert!(given(&input).is_none());
+        assert!(answer(2, &input).is_none());
+        assert!(answer(1, &[n(1), kind(29, &[n(1), s("x")])].concat()).is_none());
+        for end in 0..input.len() {
+            assert!(answer(1, &input[..end]).is_none());
+        }
+    }
+
+    #[test]
     fn every_field_of_every_kind_is_read_in_its_place() {
         for (bytes, block) in blocks() {
-            let mut reader = Reader { rest: &bytes, depth: 0 };
+            let mut reader = Reader { rest: &bytes, depth: 0, inline: false, remaining: bytes.len() };
             assert_eq!(reader.block().as_ref(), Some(&block), "{bytes:?}");
             assert!(reader.rest.is_empty(), "{bytes:?}");
         }
@@ -533,6 +792,7 @@ mod tests {
         assert_eq!(given(&[&page[..], &[0]].concat()), None);
         for bad in [
             vec![28],
+            vec![33],
             vec![7, 9],
             vec![7, 20],
             vec![7, 255],
