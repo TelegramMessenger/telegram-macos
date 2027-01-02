@@ -111,7 +111,7 @@ impl Viewer {
         self.orders.is_empty()
             && self.answer.is_none()
             && self.report.is_none()
-            && !(self.is_stopped && !self.films.is_empty())
+            && (!self.is_stopped || self.films.is_empty())
             && self.player.is_done()
     }
 
