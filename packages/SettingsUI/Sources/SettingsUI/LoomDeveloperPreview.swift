@@ -70,7 +70,7 @@ extension LoomDeveloperWorkspace {
         }
         let tree = pane.treeRows.prefix(240).map { row -> Value in
             let frame = [row.frame.minX, row.frame.minY, row.frame.width, row.frame.height].map { Value.double(Double($0)) }
-            return .record(["index": .int(row.index), "depth": .int(row.depth), "kind": .string(row.kind), "id": .string(row.identifier), "frame": .list(frame), "layers": .int(row.layers), "flags": .string(row.flags)])
+            return .record(["index": .int(row.index), "depth": .int(row.depth), "kind": .string(row.kind), "id": .string(row.identifier), "frame": .list(frame), "flags": .string(row.flags)])
         }
         return .record(["available": .bool(true), "error": .string(pane.error ?? ""), "blocked": .string(pane.blocked?.title ?? ""), "state": .list(state), "events": .list(events), "tree": .list(tree)])
     }
