@@ -129,6 +129,7 @@ SUITES = [
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "rust_bridge": True, "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "ImageCanvasUI", "suite": "ImageCanvasUITests", "rust_bridge": True, "submodules": []},
+    {"crate": "avatar-video", "suite": "telegram-avatar-video", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "PollDraftRulesTests", "submodules": []},
