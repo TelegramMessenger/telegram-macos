@@ -542,7 +542,11 @@ component HeaderGroupCall(p, width, ns, dim = false, motion = nil, audio = nil) 
     }.frame(width: width, height: 40)
 }
 
-component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
+func pinnedPanel(panels, key) = key == nil ? panels : panels[key]
+func pinnedMenuCurrent(shown, current) = count(current.items) > 0 && current.pinRevision == shown.pinRevision && current.unpins == shown.unpins
+
+component HeaderPinned(panels, width, ns, panelKey = nil, flat = false, textSize = 0, inset = 24) {
+    let p = pinnedPanel(panels, panelKey)
     let showDismiss = pinnedShowDismiss(p)
     let buttonTitle = pinnedButtonTitle(p)
     ZStack(alignment: .topLeading) {
@@ -596,11 +600,13 @@ component HeaderPinned(p, width, ns, flat = false, textSize = 0, inset = 24) {
         .accessibility(pinnedBannerLabel(p), role: showDismiss || buttonTitle != "" ? "groupWithChildren" : "button")
         .onTap { emit("openPinned", ns) }
         .onMenu {
-            let picked = await ui.menu(pinnedMenuItems(p))
-            if picked == "hide" { emit("hidePinned", ns) }
+            let shown = p
+            let picked = await ui.menu(pinnedMenuItems(shown))
+            if picked == "hide" && pinnedMenuCurrent(shown, pinnedPanel(panels, panelKey)) { emit("hidePinned", ns) }
         }
         .onLongPress {
-            let picked = await ui.menu(pinnedMenuItems(p))
-            if picked == "hide" { emit("hidePinned", ns) }
+            let shown = p
+            let picked = await ui.menu(pinnedMenuItems(shown))
+            if picked == "hide" && pinnedMenuCurrent(shown, pinnedPanel(panels, panelKey)) { emit("hidePinned", ns) }
         }
 }

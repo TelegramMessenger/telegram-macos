@@ -2,6 +2,10 @@ scenario "default" {
     library("ui.menu", ["value": "hide"])
 }
 
+scenario "slow" {
+    library("ui.menu", ["value": "hide", "delayMs": 200])
+}
+
 scenario "closed" {
     library("ui.menu", ["value": nil])
 }

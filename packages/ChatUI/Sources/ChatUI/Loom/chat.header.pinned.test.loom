@@ -445,6 +445,41 @@ test "A pending unpin shows the spinner over the dismiss control and ignores tap
     expectEvent("openPinned", args: [""])
 }
 
+test "Unpin does not follow a replacement message in the same slot" {
+    scenario("slow")
+    set(panel: ["pinRevision": 1, "unpins": true, "items": [["key": "1", "messageLabel": "First"]]])
+    menu("open")
+    advance(10)
+    expectCall("ui.menu", count: 1)
+    set(panel: ["pinRevision": 2, "unpins": true, "items": [["key": "1", "messageLabel": "Second"]]])
+    advance(200)
+    expectEvent("hidePinned", count: 0)
+    menu("open")
+    advance(210)
+    expectEvent("hidePinned", args: [""], count: 1)
+}
+
+test "Hide cannot turn into Unpin or act on a cleared pin" {
+    scenario("slow")
+    set(panel: ["pinRevision": 1, "unpins": false, "items": [["key": "1"]]])
+    menu("open")
+    advance(10)
+    set(panel: ["pinRevision": 1, "unpins": true, "items": [["key": "1"]]])
+    advance(200)
+    expectEvent("hidePinned", count: 0)
+    menu("open")
+    advance(10)
+    set(panel: ["items": []])
+    advance(200)
+    expectCall("ui.menu", count: 2)
+    expectEvent("hidePinned", count: 0)
+}
+
+test "A message change advances the menu revision even without a slide" {
+    expect(pinnedChange(["previous": ["key": 1, "pinRevision": 2], "total": 2, "index": 1, "changedMessage": true, "animated": false]).pinRevision == 3)
+    expect(pinnedChange(["previous": ["key": 1, "pinRevision": 2], "total": 2, "index": 1, "changedMessage": false, "animated": true]).pinRevision == 2)
+}
+
 test "Closing the pinned menu without a pick hides nothing" {
     scenario("closed")
     set(width: 380, panel: [
