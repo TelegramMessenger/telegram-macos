@@ -78,6 +78,16 @@ public extension TestWindow {
         sendEvent(mouseEvent(kind, at: point, clicks: clicks, modifiers: modifiers))
     }
 
+    func press(_ kind: PlatformEventKind, at point: CGPoint, of view: LoomPlatformView, modifiers: PlatformModifierFlags = []) {
+        let event = mouseEvent(kind, at: view.convert(point, to: nil), modifiers: modifiers)
+        #if canImport(AppKit) && !LOOM_PORTABLE
+        view.deliver(event)
+        #else
+        guard let view = view as? LoomView, let event = event.loomEvent, view.onHostPrimaryPointer?(event, point) != true, kind == .mouseUp else { return }
+        view.click(at: point)
+        #endif
+    }
+
     func wrongPressesOnSearchCross(in view: any LoomPageView) -> [String] {
         func press(_ name: String, clears: Bool, loading: Bool = false, _ places: (CGRect, CGFloat) -> (from: CGFloat, to: CGFloat)) -> String? {
             for (state, value) in ["loading": .bool(loading), "query": "note", "open": true] as [String: Value] { view.publish(state, value) }

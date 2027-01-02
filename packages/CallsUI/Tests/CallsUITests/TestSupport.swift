@@ -56,21 +56,9 @@ class PeerCallTestCase: XCTestCase {
 
 enum TestStrings {
     static let loaded: Bool = {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let url = root.appendingPathComponent("Telegram-Mac/en.lproj/Localizable.strings")
-        guard let dict = NSDictionary(contentsOf: url) as? [String: String] else {
-            return false
-        }
-        let entries = dict.map { LocalizationEntry.string(key: $0.key, value: $0.value) }
-        let localization = TelegramCore.Localization(version: 0, entries: entries)
-        let component = LocalizationComponent(languageCode: "en", localizedName: "English", localization: localization, customPluralizationCode: nil)
-        applyUILocalization(LocalizationSettings(primaryComponent: component, secondaryComponent: nil))
-        return true
+        let strings = macEnglishStrings()
+        applyMacEnglishStrings(strings)
+        return !strings.isEmpty
     }()
 }
 

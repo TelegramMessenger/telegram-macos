@@ -130,9 +130,7 @@ final class DragSurfaceTests: XCTestCase {
 
     private func press(_ page: LoomApplicationPage, _ steps: [(PlatformEventKind, CGFloat)], _ modifiers: PlatformModifierFlags = []) throws {
         let view = try XCTUnwrap(page.platformView), frame = try XCTUnwrap(view.pageRect(id: "avatar")), window = try XCTUnwrap(window)
-        for (kind, offset) in steps {
-            view.deliver(window.mouseEvent(kind, at: view.convert(CGPoint(x: frame.midX + offset, y: frame.midY), to: nil), modifiers: modifiers))
-        }
+        for (kind, offset) in steps { window.press(kind, at: CGPoint(x: frame.midX + offset, y: frame.midY), of: view, modifiers: modifiers) }
     }
 
     private func draggable() throws -> (LoomApplicationPage, ChatListFolderLoomPointer, () -> (starts: Int, cancels: Int), (Bool) -> Void) {

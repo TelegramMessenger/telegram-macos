@@ -204,7 +204,7 @@ final class OpenChat {
         var last = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y), since = ProcessInfo.processInfo.systemUptime
         reach {
             let now = (ids, shown, history.documentOffset.y, scroll.scrollOffset.y)
-            if now != last { (last, since) = (now, ProcessInfo.processInfo.systemUptime) }
+            if now != last || history.isAnimateScrolling { (last, since) = (now, ProcessInfo.processInfo.systemUptime) }
             return ProcessInfo.processInfo.systemUptime - since > 0.25
         }
     }

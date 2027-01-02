@@ -57,13 +57,13 @@ final class GalleryRecognitionTests: XCTestCase {
 
     private func press(_ id: String, in page: GalleryRecognition, _ kinds: [PlatformEventKind] = [.mouseDown, .mouseUp]) throws {
         page.view.updateNow()
-        let area = try XCTUnwrap(page.view.pageRect(id: id)), point = page.view.convert(CGPoint(x: area.midX, y: area.midY), to: nil)
-        for event in kinds.map({ window.mouseEvent($0, at: point) }) {
-            #if os(macOS)
-            if kinds == [.rightMouseDown], let event = event as? NSEvent { page.view.rightMouseDown(with: event) }
-            #endif
-            page.view.deliver(event)
-        }
+        let area = try XCTUnwrap(page.view.pageRect(id: id)), point = CGPoint(x: area.midX, y: area.midY)
+        guard kinds == [.rightMouseDown] else { return kinds.forEach { window.press($0, at: point, of: page.view) } }
+        let event = window.mouseEvent(.rightMouseDown, at: page.view.convert(point, to: nil))
+        #if os(macOS)
+        if let event = event as? NSEvent { page.view.rightMouseDown(with: event) }
+        #endif
+        page.view.deliver(event)
     }
 
     private func page(allowsTranslation: Bool = true) throws -> GalleryRecognition {

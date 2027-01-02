@@ -142,13 +142,18 @@ final class GalleryInteractionPolicyTests: XCTestCase {
             playback.setStatus(MediaPlayerStatus(generationTimestamp: 100, duration: 10, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .paused))
             film.updateNow()
             func center(_ id: String) throws -> CGPoint { try XCTUnwrap(film.pageRect(id: id).map { CGPoint(x: $0.midX, y: $0.midY) }, id) }
-            func press(_ point: CGPoint) { [.mouseDown, .mouseUp].forEach { film.deliver(window.mouseEvent($0, at: film.convert(point, to: nil))) } }
+            func press(_ point: CGPoint) { [.mouseDown, .mouseUp].forEach { window.press($0, at: point, of: film) } }
             let buttons = floats ? ["pipPlayOrPause", "pipClose", "pipExpand", "pipVolumeToggle"] : ["playOrPause", "volumeToggle", "togglePip"]
             for id in buttons + [floats ? "pipVolumeSlider" : "volumeSlider"] { XCTAssertEqual(film.interactiveRegion(at: try center(id))?.id, id) }
             XCTAssertNil(film.interactiveRegion(at: CGPoint(x: 40, y: 70)))
             press(try center(buttons[0]))
             XCTAssertEqual(calls.last, ["playOrPause"])
-            press(try center(floats ? "pipProgress" : "progress"))
+            let middle = try center(floats ? "pipProgress" : "progress")
+            press(middle)
+            #if !canImport(AppKit)
+            let bar = try XCTUnwrap(film.interactiveRegion(at: middle))
+            film.dispatch("sliderChange", [.string(bar.id), .double(Double((middle.x - bar.frame.minX) / bar.frame.width))])
+            #endif
             XCTAssertEqual(calls.last(where: { $0.first == "seek" })?.last?.asDouble ?? 0, 5, accuracy: 0.5)
         }
     }
