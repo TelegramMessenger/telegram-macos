@@ -352,6 +352,18 @@ test "the profile switch changes only when the server confirms, one change at a 
     expect(profileShown(["giftSlug": "c", "displayedOnProfile": nil], [["slug": "a", "shown": false]]) == nil)
 }
 
+test "a profile item of the More menu does not act the other way round after the profile changed" {
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "giftSlug": "a", "displayedOnProfile": true, "scale": 2])
+    tap("collectible_menu")
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe", "giftSlug": "a", "displayedOnProfile": false, "scale": 2])
+    handle("menuPicked", args: ["toggleProfile"])
+    expectCall("gifts.displayOnProfile", count: 0)
+    tap("collectible_menu")
+    set(data: ["ready": true, "kind": "gift", "address": "EQone", "name": "Plush Pepe II", "giftSlug": "a", "displayedOnProfile": false, "scale": 2])
+    handle("menuPicked", args: ["toggleProfile"])
+    expectCall("gifts.displayOnProfile", args: ["a", true, "profileToggled"], count: 1)
+}
+
 test "collectible attributes and rarities are worded and coloured here" {
     expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 0]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "<0.1%")
     expect(traitRow("model", ["giftTraits": ["model": ["name": "M", "rarity": 15]], "attributes": [], "availability": nil, "hasNftGift": false]).badgeText == "1.5%")
