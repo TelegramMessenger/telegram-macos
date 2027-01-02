@@ -192,6 +192,20 @@ class WiringTestCase: XCTestCase {
 
     func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2)) }
 
+    func configure(_ context: WiredAccount, _ values: [String: JSON]) {
+        let entry = EnginePreferencesEntry(AppConfiguration(data: .dictionary(values), hash: 0))
+        _ = context.engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: entry) }.start()
+    }
+
+    func values<T, E>(of signal: Signal<T, E>, timeout: TimeInterval = 5) -> [T] {
+        var values: [T] = []
+        let done = expectation(description: "The signal completes")
+        let disposable = (signal |> deliverOnMainQueue).start(next: { values.append($0) }, completed: { done.fulfill() })
+        wait(for: [done], timeout: timeout)
+        disposable.dispose()
+        return values
+    }
+
     func picture(width: Int = 2, height: Int = 1) throws -> LoomPixelImage {
         try XCTUnwrap(LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 255, count: width * height * 4)))
     }

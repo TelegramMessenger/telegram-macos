@@ -426,7 +426,7 @@ final class LibraryWiringTests: WiringTestCase {
         follow(.business(focus: "toggle_ads"))
         XCTAssertEqual(opened, [])
         XCTAssertEqual(toasts.count, 2)
-        _ = context.engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(AppConfiguration(data: .dictionary(["premium_purchase_blocked": false]), hash: 0))) }.start()
+        configure(context, ["premium_purchase_blocked": false])
         waitUntil("Purchases are allowed") { !context.premiumIsBlocked }
         follow(.business(focus: "toggle_ads"))
         XCTAssertEqual(opened, ["premium.boarding"])
