@@ -11,6 +11,7 @@ pub const MAXIMUM_READ_BYTES: usize = 1 << 24;
 pub struct Names {
     pub family: Vec<String>,
     pub style: Vec<String>,
+    pub full_style: Option<String>,
     pub post_script: Vec<String>,
 }
 
@@ -182,7 +183,9 @@ pub fn parse_names(file: &[u8]) -> Names {
             continue;
         }
         let Some(id) = uint(file, at + 6, 2) else { continue };
-        if !matches!(id, 1 | 2 | 6) {
+        let language = uint(file, at + 4, 2);
+        let is_english = encoding >= 0x3_0000 && language.is_some_and(|language| language & 0x3FF == 9);
+        if !matches!(id, 1 | 2 | 6) && (id != 17 || !is_english && language != Some(0)) {
             continue;
         }
         let Some(size) = uint(file, at + 8, 2) else { continue };
@@ -203,18 +206,18 @@ pub fn parse_names(file: &[u8]) -> Names {
         };
         match id {
             1 => names.family.push(text),
-            2 if encoding >= 0x3_0000 && uint(file, at + 4, 2).is_some_and(|language| language & 0x3FF == 9) => {
+            2 if is_english => {
                 names.style.insert(foreign_style.take().unwrap_or(names.style.len()), text);
             }
             2 => {
-                let localized_mac = encoding == 0x1_0000 && matches!(uint(file, at + 4, 2), Some(1..=94 | 128..=150));
+                let localized_mac = encoding == 0x1_0000 && matches!(language, Some(1..=94 | 128..=150));
                 if encoding >= 0x3_0000 || localized_mac {
                     foreign_style.get_or_insert(names.style.len());
                 }
                 names.style.push(text);
             }
             6 => names.post_script.push(text),
-            _ => {}
+            _ => names.full_style = names.full_style.or(Some(text)),
         }
     }
     names

@@ -198,14 +198,17 @@ impl<'a> Catalog<'a> {
         style: Style,
         mut covers: impl FnMut(usize, char) -> bool,
     ) -> Option<usize> {
-        for styled in [true, false] {
+        let upright = Style { italic: false, ..style };
+        let rank = |face: &Printable| match face.style {
+            found if found == style => usize::from(!face.plain),
+            found if found == upright => 2 + usize::from(!face.plain),
+            found if found == Style::default() && face.plain => 4,
+            _ => 5,
+        };
+        (0..6).find_map(|wanted| {
             let preferred = families.iter().flat_map(|name| self.family(name));
-            for face in preferred.chain(self.printable.iter().copied()) {
-                if (face.style == style) == styled && covers(face.index, scalar) {
-                    return Some(face.index);
-                }
-            }
-        }
-        None
+            let mut faces = preferred.chain(self.printable.iter().copied());
+            faces.find(|face| rank(face) == wanted && covers(face.index, scalar)).map(|face| face.index)
+        })
     }
 }
