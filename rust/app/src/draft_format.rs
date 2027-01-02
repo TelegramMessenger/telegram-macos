@@ -104,7 +104,11 @@ pub fn format(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             0 => Command::Toggle(kind(reader.u8()?)?),
             1 => {
                 let style = reader.u8()?;
-                Command::Clear(if style == 255 { None } else { Some(kind(style)?) })
+                Command::Clear(if style == 255 {
+                    None
+                } else {
+                    Some(kind(style)?)
+                })
             }
             2 => {
                 let start = reader.isize()?;
@@ -131,7 +135,12 @@ pub fn format(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             let start = reader.isize()?;
             let end = reader.isize()?;
             let payload = reader.len()?;
-            marks.push(Mark { kind: k, start, end, payload });
+            marks.push(Mark {
+                kind: k,
+                start,
+                end,
+                payload,
+            });
         }
         if !reader.rest.is_empty() {
             return None;
@@ -177,10 +186,15 @@ pub fn refresh(unit_count: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
     let mut quotes = Vec::with_capacity(quote_count);
     for _ in 0..quote_count {
-        let (Some(start), Some(end), Some(identity)) = (reader.len32(), reader.len32(), reader.len32()) else {
+        let (Some(start), Some(end), Some(identity)) =
+            (reader.len32(), reader.len32(), reader.len32())
+        else {
             return false;
         };
-        quotes.push(Span { range: start..end, identity });
+        quotes.push(Span {
+            range: start..end,
+            identity,
+        });
     }
     let Some(mention_count) = reader.len32() else {
         return false;
@@ -190,10 +204,15 @@ pub fn refresh(unit_count: u64, input: &[u8], output: &mut [u8]) -> bool {
     }
     let mut mentions = Vec::with_capacity(mention_count);
     for _ in 0..mention_count {
-        let (Some(start), Some(end), Some(identity)) = (reader.len32(), reader.len32(), reader.len32()) else {
+        let (Some(start), Some(end), Some(identity)) =
+            (reader.len32(), reader.len32(), reader.len32())
+        else {
             return false;
         };
-        mentions.push(Span { range: start..end, identity });
+        mentions.push(Span {
+            range: start..end,
+            identity,
+        });
     }
     let Some(peer_count) = reader.len32() else {
         return false;
@@ -336,7 +355,12 @@ mod tests {
 
     type Plain = (u8, isize, isize, usize);
 
-    fn formatted(op: &[u8], selection: (i64, i64), text: &str, marks: &[Plain]) -> (String, (i64, i64), Vec<Plain>) {
+    fn formatted(
+        op: &[u8],
+        selection: (i64, i64),
+        text: &str,
+        marks: &[Plain],
+    ) -> (String, (i64, i64), Vec<Plain>) {
         let mut request = op.to_vec();
         push_i64(&mut request, selection.0);
         push_i64(&mut request, selection.1);
@@ -354,7 +378,14 @@ mod tests {
         let text = reader.str().unwrap().to_owned();
         let selection = (reader.i64().unwrap(), reader.i64().unwrap());
         let marks = (0..reader.len().unwrap())
-            .map(|_| (reader.u8().unwrap(), reader.isize().unwrap(), reader.isize().unwrap(), reader.len().unwrap()))
+            .map(|_| {
+                (
+                    reader.u8().unwrap(),
+                    reader.isize().unwrap(),
+                    reader.isize().unwrap(),
+                    reader.len().unwrap(),
+                )
+            })
             .collect();
         assert!(reader.rest.is_empty());
         (text, selection, marks)
@@ -364,7 +395,14 @@ mod tests {
     fn clear_formatting_only_changes_selected_text() {
         let marks = [(0, 0, 8, 0), (9, 3, 5, 1), (12, 0, 8, 0)];
         let result = formatted(&[1, 255], (1, 7), "abc\u{1f600}def", &marks);
-        assert_eq!(result, ("abc\u{1f600}def".to_owned(), (1, 7), vec![(0, 0, 1, 0), (0, 7, 8, 0), (9, 3, 5, 1), (12, 0, 8, 0)]));
+        assert_eq!(
+            result,
+            (
+                "abc\u{1f600}def".to_owned(),
+                (1, 7),
+                vec![(0, 0, 1, 0), (0, 7, 8, 0), (9, 3, 5, 1), (12, 0, 8, 0)]
+            )
+        );
     }
 
     #[test]
@@ -386,7 +424,16 @@ mod tests {
             let result = formatted(&op, (6, 6), text, &marks);
             assert_eq!(result.0, text);
             assert_eq!(result.1, if keep { (6, 6) } else { (1, length as i64 - 1) });
-            assert_eq!(result.2, [(0, 0, 6, 0), (1, 7, 11, 0), (11, 0, 1, 0), (11, 1, length - 1, 1), (11, length - 1, length, 0)]);
+            assert_eq!(
+                result.2,
+                [
+                    (0, 0, 6, 0),
+                    (1, 7, 11, 0),
+                    (11, 0, 1, 0),
+                    (11, 1, length - 1, 1),
+                    (11, length - 1, length, 0)
+                ]
+            );
         }
     }
 }

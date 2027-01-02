@@ -8,7 +8,14 @@ use telegram_draft_blocks::{Block, Draft, Format, Mark, Style, convert as make_b
 use telegram_formulas::article_formulas;
 
 const PARAGRAPH: &str = r#""style":"body","paragraph":{"alignment":"natural","firstLineIndent":0,"headIndent":0,"paragraphSpacingBefore":0,"paragraphSpacingAfter":0,"lineHeightMultiple":1}"#;
-const STYLES: [&str; 6] = ["bold", "italic", "underline", "strikethrough", "inlineCode", "spoiler"];
+const STYLES: [&str; 6] = [
+    "bold",
+    "italic",
+    "underline",
+    "strikethrough",
+    "inlineCode",
+    "spoiler",
+];
 
 pub fn convert(task: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| match task {
@@ -19,12 +26,19 @@ pub fn convert(task: u64, input: &[u8]) -> LoomBridgeAnswer {
 }
 
 fn field<'a>(value: &'a mut Json, key: &str) -> Option<&'a mut Json> {
-    let Json::Object(pairs) = value else { return None };
-    pairs.iter_mut().find(|pair| pair.0 == key).map(|pair| &mut pair.1)
+    let Json::Object(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter_mut()
+        .find(|pair| pair.0 == key)
+        .map(|pair| &mut pair.1)
 }
 
 fn list(value: Option<&mut Json>) -> Option<&mut Vec<Json>> {
-    let Json::Array(items) = value? else { return None };
+    let Json::Array(items) = value? else {
+        return None;
+    };
     Some(items)
 }
 
@@ -60,7 +74,11 @@ fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
         let kept = attributes.get("formula").is_some()
             || attributes.get("emoji").is_some()
             || attributes.get("inlineCode").and_then(Json::boolean) == Some(true);
-        let found = if kept { Vec::new() } else { article_formulas(&[text]) };
+        let found = if kept {
+            Vec::new()
+        } else {
+            article_formulas(&[text])
+        };
         if found.is_empty() {
             runs.push(run);
             continue;
@@ -68,11 +86,16 @@ fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
         let attributes = attributes.written();
         let part = |text: &str, formula: Option<&str>| {
             let mut copy = parse(attributes.as_bytes())?;
-            let Json::Object(pairs) = &mut copy else { return None };
+            let Json::Object(pairs) = &mut copy else {
+                return None;
+            };
             if let Some(formula) = formula {
                 pairs.push(("formula".to_owned(), Json::String(formula.to_owned())));
             }
-            Some(Json::Object(vec![("text".to_owned(), Json::String(text.to_owned())), ("attributes".to_owned(), copy)]))
+            Some(Json::Object(vec![
+                ("text".to_owned(), Json::String(text.to_owned())),
+                ("attributes".to_owned(), copy),
+            ]))
         };
         let mut done = 0;
         for found in found {
@@ -91,7 +114,9 @@ fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
 
 fn formulas(input: &[u8]) -> Option<Vec<u8>> {
     let mut blocks = parse(input)?;
-    let Json::Array(list) = &mut blocks else { return None };
+    let Json::Array(list) = &mut blocks else {
+        return None;
+    };
     extract_blocks(list)?;
     Some(blocks.written().into_bytes())
 }
@@ -99,7 +124,11 @@ fn formulas(input: &[u8]) -> Option<Vec<u8>> {
 fn whole(value: Option<&Json>) -> Option<i64> {
     match value?.number()? {
         Number::Signed(value) => Some(value),
-        Number::Decimal { negative, mantissa, exponent } => {
+        Number::Decimal {
+            negative,
+            mantissa,
+            exponent,
+        } => {
             let scale = 10u128.checked_pow(exponent.try_into().ok()?)?;
             let value = i128::try_from(mantissa.checked_mul(scale)?).ok()?;
             i64::try_from(if negative { -value } else { value }).ok()
@@ -118,7 +147,8 @@ fn link(kind: i64, entity: &Json) -> Option<Option<String>> {
         }
         19 => {
             let date = whole(entity.get("date"))?;
-            let format = whole(entity.get("format")).map_or_else(String::new, |format| format!("&f={format}"));
+            let format = whole(entity.get("format"))
+                .map_or_else(String::new, |format| format!("&f={format}"));
             Some(format!("tg://timestamp?t={date}{format}"))
         }
         _ => None,
@@ -147,7 +177,10 @@ impl Writer<'_> {
 
     fn id(&mut self) -> String {
         self.ids += 1;
-        let (high, low) = (self.random.hash_one(self.ids), self.random.hash_one(!self.ids));
+        let (high, low) = (
+            self.random.hash_one(self.ids),
+            self.random.hash_one(!self.ids),
+        );
         format!(
             "\"{:08X}-{:04X}-4{:03X}-{:04X}-{:012X}\"",
             high >> 32,
@@ -176,7 +209,10 @@ impl Writer<'_> {
                 if !self.emoji.contains_key(&key) {
                     let file = whole(self.entities.get(found.mark)?.get("f"))?;
                     let alt = self.text(found.alt_text.clone());
-                    let reference = format!("\"emoji\":{{\"id\":\"{file}\",\"instanceID\":{},\"altText\":{alt}}}", self.id());
+                    let reference = format!(
+                        "\"emoji\":{{\"id\":\"{file}\",\"instanceID\":{},\"altText\":{alt}}}",
+                        self.id()
+                    );
                     self.emoji.insert(key, reference);
                 }
                 attributes.push(self.emoji[&key].clone());
@@ -184,13 +220,17 @@ impl Writer<'_> {
             }
             None => self.text(run.text.clone()),
         };
-        self.out += &format!("{{\"text\":{text},\"attributes\":{{{}}}}}", attributes.join(","));
+        self.out += &format!(
+            "{{\"text\":{text},\"attributes\":{{{}}}}}",
+            attributes.join(",")
+        );
         Some(())
     }
 
     fn paragraph(&mut self, runs: Range<usize>) -> Option<()> {
         let id = self.id();
-        self.out += &format!("{{\"type\":\"paragraph\",\"value\":{{\"id\":{id},{PARAGRAPH},\"runs\":[");
+        self.out +=
+            &format!("{{\"type\":\"paragraph\",\"value\":{{\"id\":{id},{PARAGRAPH},\"runs\":[");
         for at in runs.clone() {
             if at > runs.start {
                 self.out.push(',');
@@ -209,19 +249,30 @@ impl Writer<'_> {
             }
             let draft = self.draft;
             match &draft.blocks[at] {
-                &Block::Quote { mark, ref children, .. } => {
-                    let collapsed = self.entities.get(mark).and_then(|entity| entity.get("cl")?.boolean());
+                &Block::Quote {
+                    mark, ref children, ..
+                } => {
+                    let collapsed = self
+                        .entities
+                        .get(mark)
+                        .and_then(|entity| entity.get("cl")?.boolean());
                     let id = self.id();
-                    self.out += &format!("{{\"type\":\"blockQuote\",\"value\":{{\"id\":{id},\"children\":[");
+                    self.out += &format!(
+                        "{{\"type\":\"blockQuote\",\"value\":{{\"id\":{id},\"children\":["
+                    );
                     self.blocks(children.clone())?;
                     self.out += &format!("],\"collapsed\":{}}}}}", collapsed == Some(true));
                     at = children.end;
                     continue;
                 }
                 &Block::Code { ref text, mark } => {
-                    let language = self.entities.get(mark).and_then(|entity| entity.get("language")?.string());
+                    let language = self
+                        .entities
+                        .get(mark)
+                        .and_then(|entity| entity.get("language")?.string());
                     let language = language.filter(|name| !name.is_empty()).map(quoted);
-                    let language = language.map_or_else(String::new, |name| format!("\"language\":{name},"));
+                    let language =
+                        language.map_or_else(String::new, |name| format!("\"language\":{name},"));
                     let (id, text) = (self.id(), self.text(text.clone()));
                     self.out += &format!(
                         "{{\"type\":\"code\",\"value\":{{\"id\":{id},{language}\"runs\":[{{\"text\":{text},\"attributes\":{{}}}}]}}}}"
@@ -238,7 +289,9 @@ impl Writer<'_> {
 fn document(input: &[u8]) -> Option<Vec<u8>> {
     let input = parse(input)?;
     let units: Vec<u16> = input.get("text")?.string()?.encode_utf16().collect();
-    let Json::Array(entities) = input.get("entities")? else { return None };
+    let Json::Array(entities) = input.get("entities")? else {
+        return None;
+    };
     let mut keys: HashMap<String, usize> = HashMap::new();
     let mut links = Vec::with_capacity(entities.len());
     let mut marks = Vec::with_capacity(entities.len());
@@ -248,7 +301,9 @@ fn document(input: &[u8]) -> Option<Vec<u8>> {
         let format = match (kind, &link) {
             (_, Some(url)) => {
                 let next = keys.len();
-                Format::Link { equality_key: *keys.entry(canonical(url).into_owned()).or_insert(next) }
+                Format::Link {
+                    equality_key: *keys.entry(canonical(url).into_owned()).or_insert(next),
+                }
             }
             (6, _) => Format::Style(Style::Bold),
             (7, _) => Format::Style(Style::Italic),
@@ -263,13 +318,25 @@ fn document(input: &[u8]) -> Option<Vec<u8>> {
         };
         let start = isize::try_from(whole(entity.get("start"))?).ok()?;
         let end = isize::try_from(whole(entity.get("end"))?).ok()?;
-        marks.push(Mark { range: start..end, format });
+        marks.push(Mark {
+            range: start..end,
+            format,
+        });
         links.push(link);
     }
     let draft = make_blocks(&units, &marks);
     let count = draft.blocks.len();
     let random = RandomState::new();
-    let mut writer = Writer { units, entities, links, draft: &draft, emoji: HashMap::new(), random, ids: 0, out: "[".to_owned() };
+    let mut writer = Writer {
+        units,
+        entities,
+        links,
+        draft: &draft,
+        emoji: HashMap::new(),
+        random,
+        ids: 0,
+        out: "[".to_owned(),
+    };
     if count == 0 {
         writer.paragraph(0..0)?;
     } else {
@@ -298,8 +365,14 @@ mod tests {
     fn document_answers_blocks_and_refuses_broken_input() {
         let input = r#"{"text":"ab\nc","entities":[{"_rawValue":14,"start":3,"end":4,"cl":true},{"_rawValue":11,"start":0,"end":1,"peerId":34359738375},{"_rawValue":9,"start":1,"end":2,"language":""}]}"#;
         let text = String::from_utf8(answer(0, input.as_bytes()).unwrap()).unwrap();
-        assert!(text.contains(r#""link":"tg:\/\/user?id=4294967303""#), "{text}");
-        assert!(text.contains(r#""type":"blockQuote","value":{"id":""#), "{text}");
+        assert!(
+            text.contains(r#""link":"tg:\/\/user?id=4294967303""#),
+            "{text}"
+        );
+        assert!(
+            text.contains(r#""type":"blockQuote","value":{"id":""#),
+            "{text}"
+        );
         assert!(text.contains(r#""collapsed":true"#), "{text}");
         assert!(answer(0, &input.as_bytes()[..input.len() - 1]).is_none());
         assert!(answer(0, br#"{"text":"a","entities":[{"start":0,"end":1}]}"#).is_none());
@@ -307,18 +380,30 @@ mod tests {
     }
 
     fn paragraph(text: &str, attributes: &str) -> String {
-        format!(r#"{{"type":"paragraph","value":{{"runs":[{{"attributes":{{{attributes}}},"text":{}}}]}}}}"#, quoted(text))
+        format!(
+            r#"{{"type":"paragraph","value":{{"runs":[{{"attributes":{{{attributes}}},"text":{}}}]}}}}"#,
+            quoted(text)
+        )
     }
 
     fn runs(block: &str) -> Vec<(String, Option<String>, bool)> {
         let out = parse(&answer(1, format!("[{block}]").as_bytes()).unwrap()).unwrap();
         let Json::Array(blocks) = out else { panic!() };
-        let Some(Json::Array(runs)) = blocks[0].get("value").unwrap().get("runs") else { panic!() };
+        let Some(Json::Array(runs)) = blocks[0].get("value").unwrap().get("runs") else {
+            panic!()
+        };
         runs.iter()
             .map(|run| {
                 let attributes = run.get("attributes").unwrap();
-                let formula = attributes.get("formula").and_then(Json::string).map(str::to_owned);
-                (run.get("text").unwrap().string().unwrap().to_owned(), formula, attributes.get("bold").is_some())
+                let formula = attributes
+                    .get("formula")
+                    .and_then(Json::string)
+                    .map(str::to_owned);
+                (
+                    run.get("text").unwrap().string().unwrap().to_owned(),
+                    formula,
+                    attributes.get("bold").is_some(),
+                )
             })
             .collect()
     }
@@ -338,9 +423,19 @@ mod tests {
         ];
         for (text, formulas) in cases {
             let result = runs(&paragraph(text, ""));
-            assert_eq!(result.iter().filter_map(|run| run.1.as_deref()).collect::<Vec<_>>(), formulas, "{text}");
+            assert_eq!(
+                result
+                    .iter()
+                    .filter_map(|run| run.1.as_deref())
+                    .collect::<Vec<_>>(),
+                formulas,
+                "{text}"
+            );
             if formulas.is_empty() {
-                assert_eq!(result.iter().map(|run| run.0.as_str()).collect::<String>(), text);
+                assert_eq!(
+                    result.iter().map(|run| run.0.as_str()).collect::<String>(),
+                    text
+                );
             }
         }
     }
@@ -348,10 +443,26 @@ mod tests {
     #[test]
     fn formulas_split_runs_in_every_container_and_keep_the_rest() {
         let bold = runs(&paragraph("\u{e9} $x^2$ and $$ y $$", r#""bold":true"#));
-        let expected = [("\u{e9} ", None), ("\u{fffc}", Some("x^2")), (" and ", None), ("\u{fffc}", Some("y"))];
-        assert_eq!(bold, expected.map(|(text, formula)| (text.to_owned(), formula.map(str::to_owned), true)));
-        for attributes in [r#""inlineCode":true"#, r#""formula":"z""#, r#""emoji":{"id":"1"}"#] {
-            assert_eq!(runs(&paragraph("$x$", attributes))[0].0, "$x$", "{attributes}");
+        let expected = [
+            ("\u{e9} ", None),
+            ("\u{fffc}", Some("x^2")),
+            (" and ", None),
+            ("\u{fffc}", Some("y")),
+        ];
+        assert_eq!(
+            bold,
+            expected.map(|(text, formula)| (text.to_owned(), formula.map(str::to_owned), true))
+        );
+        for attributes in [
+            r#""inlineCode":true"#,
+            r#""formula":"z""#,
+            r#""emoji":{"id":"1"}"#,
+        ] {
+            assert_eq!(
+                runs(&paragraph("$x$", attributes))[0].0,
+                "$x$",
+                "{attributes}"
+            );
         }
         let inner = paragraph("$x$", "");
         let run = r#"{"attributes":{},"text":"$x$"}"#;

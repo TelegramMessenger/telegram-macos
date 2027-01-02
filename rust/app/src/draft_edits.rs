@@ -1,6 +1,9 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes, fix_undefined_emoji, Replacement, replace_selection};
+use telegram_draft_edits::{
+    Draft, Kind, Mark, Replacement, Shortcuts, expand_shortcuts, fence_for_attributes,
+    fix_undefined_emoji, replace_selection,
+};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -64,7 +67,12 @@ impl<'a> Reader<'a> {
             let start = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let end = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let payload = self.len()?;
-            marks.push(Mark { kind, start, end, payload });
+            marks.push(Mark {
+                kind,
+                start,
+                end,
+                payload,
+            });
         }
         Some(marks)
     }
@@ -165,7 +173,12 @@ pub fn expand(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         if !reader.rest.is_empty() {
             return None;
         }
-        Some(encode_draft(expand_shortcuts(text, &marks, sel_start..sel_end, &table)))
+        Some(encode_draft(expand_shortcuts(
+            text,
+            &marks,
+            sel_start..sel_end,
+            &table,
+        )))
     })
 }
 
@@ -209,10 +222,20 @@ fn replace(input: &[u8]) -> Option<Vec<u8>> {
         0 => Replacement::Selection(&incoming),
         1 => Replacement::Characters,
         2 => Replacement::Insertion(&incoming),
-        3 => Replacement::Inheriting { marks: &incoming, at, allowed: &allowed },
+        3 => Replacement::Inheriting {
+            marks: &incoming,
+            at,
+            allowed: &allowed,
+        },
         _ => return None,
     };
-    Some(encode_draft(replace_selection(text, &marks, range, fragment, replacement)))
+    Some(encode_draft(replace_selection(
+        text,
+        &marks,
+        range,
+        fragment,
+        replacement,
+    )))
 }
 
 pub fn fence(id: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -255,9 +278,9 @@ pub fn message_parts(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         if marks.iter().any(|m| match m.kind {
             Kind::Pre => m.payload >= languages.len(),
-            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => {
-                marks.get(m.payload).is_none_or(|source| source.kind != m.kind)
-            }
+            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => marks
+                .get(m.payload)
+                .is_none_or(|source| source.kind != m.kind),
             _ => false,
         }) {
             return None;
@@ -366,7 +389,15 @@ mod tests {
         let mut reader = Reader { rest: &data };
         assert_eq!(reader.str(), Some("a\u{fffd}xybc"));
         assert_eq!((reader.u64(), reader.u64()), (Some(4), Some(4)));
-        assert_eq!(reader.marks(), Some(vec![Mark { kind: Kind::Bold, start: 4, end: 6, payload: 0 }]));
+        assert_eq!(
+            reader.marks(),
+            Some(vec![Mark {
+                kind: Kind::Bold,
+                start: 4,
+                end: 6,
+                payload: 0
+            }])
+        );
         assert!(answer_id(fence(2, &input[..input.len() - 1])).is_none());
         input.push(0);
         assert!(answer_id(fence(2, &input)).is_none());
@@ -423,7 +454,10 @@ mod tests {
         assert_eq!(r.len32(), Some(1));
         assert_eq!(r.len32(), Some(text.len()));
         let text_len = r.len32().unwrap();
-        assert_eq!(str::from_utf8(r.take(text_len).unwrap()), Ok("bold and code"));
+        assert_eq!(
+            str::from_utf8(r.take(text_len).unwrap()),
+            Ok("bold and code")
+        );
         assert_eq!(r.len32(), Some(2));
         assert!(answer_id(message_parts(0, &req[..req.len() - 1])).is_none());
 
