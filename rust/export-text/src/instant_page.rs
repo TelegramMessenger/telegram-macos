@@ -1,6 +1,5 @@
 use crate::bodies::allowed;
-use crate::{Marks, escape};
-use std::borrow::Cow;
+use crate::Marks;
 use telegram_characters::{extends_the_last, joins_the_last, shifted};
 
 pub enum RichText<'a> {
@@ -34,18 +33,18 @@ pub enum TextStyle {
 }
 
 impl TextStyle {
-    fn tags(self) -> (&'static str, &'static str) {
+    fn tags(self) -> (&'static [u8], &'static [u8]) {
         match self {
-            Self::Bold => ("<strong>", "</strong>"),
-            Self::Italic => ("<em>", "</em>"),
-            Self::Underline => ("<u>", "</u>"),
-            Self::Strikethrough => ("<s>", "</s>"),
-            Self::Fixed => ("<code>", "</code>"),
-            Self::Subscript => ("<sub>", "</sub>"),
-            Self::Superscript => ("<sup>", "</sup>"),
-            Self::Marked => ("<mark>", "</mark>"),
-            Self::Spoiler => ("<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span>", "</span></span>"),
-            Self::Unmarked => ("", ""),
+            Self::Bold => (b"<strong>", b"</strong>"),
+            Self::Italic => (b"<em>", b"</em>"),
+            Self::Underline => (b"<u>", b"</u>"),
+            Self::Strikethrough => (b"<s>", b"</s>"),
+            Self::Fixed => (b"<code>", b"</code>"),
+            Self::Subscript => (b"<sub>", b"</sub>"),
+            Self::Superscript => (b"<sup>", b"</sup>"),
+            Self::Marked => (b"<mark>", b"</mark>"),
+            Self::Spoiler => (b"<span class=\"spoiler hidden\" onclick=\"ShowSpoiler(this)\"><span>", b"</span></span>"),
+            Self::Unmarked => (b"", b""),
         }
     }
 }
@@ -104,131 +103,261 @@ pub enum Block<'a> {
     Other,
 }
 
+const HEADINGS: [(&[u8], &[u8]); 6] = [
+    (b"<h1>", b"</h1>\n"),
+    (b"<h2>", b"</h2>\n"),
+    (b"<h3>", b"</h3>\n"),
+    (b"<h4>", b"</h4>\n"),
+    (b"<h5>", b"</h5>\n"),
+    (b"<h6>", b"</h6>\n"),
+];
+
 pub fn instant_page_html<'a>(
     blocks: &[Block<'a>],
     is_complete: bool,
     mut media: impl FnMut(&Block<'a>) -> String,
 ) -> String {
-    let mut out = String::new();
-    blocks_html(blocks, &mut media, &mut out);
+    let mut out = Vec::with_capacity(blocks.len().saturating_mul(64));
+    let mut pool = Vec::new();
+    blocks_html(blocks, &mut media, &mut out, &mut pool);
     if !is_complete {
-        out.push_str("<p class=\"details\">The app has only the beginning of this message.</p>\n");
+        out.extend_from_slice(b"<p class=\"details\">The app has only the beginning of this message.</p>\n");
     }
-    out
+    String::from_utf8(out).unwrap_or_default()
 }
 
 pub fn instant_page_text(blocks: &[Block<'_>]) -> String {
-    let mut out = String::new();
-    blocks_text(blocks, &mut out);
+    let mut out = String::with_capacity(blocks.len().saturating_mul(32));
+    let mut pool = Vec::new();
+    blocks_text(blocks, &mut out, &mut pool);
     out
 }
 
-fn put(out: &mut String, text: &str, marks: Marks) {
-    let bytes = escape(text, marks);
-    out.push_str(std::str::from_utf8(&bytes).unwrap_or_default());
+#[inline]
+fn take_buf(pool: &mut Vec<String>) -> String {
+    let mut buf = pool.pop().unwrap_or_default();
+    buf.clear();
+    buf
 }
 
-fn lines(text: &str) -> impl Iterator<Item = &str> {
-    let mut start = Some(0);
-    let mut breaks =
-        text.match_indices('\n').filter(|&(at, _)| !text[at + 1..].chars().next().is_some_and(extends_the_last));
-    std::iter::from_fn(move || {
-        let from = start?;
-        let end = breaks.next().map(|(at, _)| at);
-        start = end.map(|at| at + 1);
-        Some(&text[from..end.unwrap_or(text.len())])
-    })
+#[inline]
+fn push_i32(out: &mut Vec<u8>, value: i32) {
+    let mut buf = [0u8; 11];
+    let mut pos = buf.len();
+    let negative = value < 0;
+    let mut n = value.unsigned_abs();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if negative {
+        pos -= 1;
+        buf[pos] = b'-';
+    }
+    out.extend_from_slice(&buf[pos..]);
 }
 
+#[inline]
+fn push_usize(out: &mut String, mut n: usize) {
+    let mut buf = [0u8; 20];
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    for &byte in &buf[pos..] {
+        out.push(byte as char);
+    }
+}
+
+#[inline]
+fn put(out: &mut Vec<u8>, text: &str, marks: Marks) {
+    let bytes = text.as_bytes();
+    if bytes.len() < 32 {
+        let dirty = match marks {
+            Marks::Rich => bytes.iter().fold(0u8, |a, &b| a | u8::from((b == b'&') | (b == b'<') | (b == b'>'))),
+            Marks::Page => {
+                bytes.iter().fold(0u8, |a, &b| a | u8::from((b == b'&') | (b == b'<') | (b == b'>') | (b == b'"')))
+            }
+            _ => 1,
+        };
+        if dirty == 0 {
+            out.extend_from_slice(bytes);
+            return;
+        }
+    }
+    marks.write(text, out);
+}
+
+#[inline]
+fn for_each_line(text: &str, mut f: impl FnMut(bool, &str)) {
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    let mut first = true;
+    let mut offset = 0;
+    while let Some(rel) = bytes[offset..].iter().position(|&b| b == b'\n') {
+        let at = offset + rel;
+        let next = at + 1;
+        let joined = next < bytes.len()
+            && !bytes[next].is_ascii()
+            && text[next..].chars().next().is_some_and(extends_the_last);
+        if !joined {
+            f(!first, &text[start..at]);
+            first = false;
+            start = next;
+        }
+        offset = next;
+    }
+    f(!first, &text[start..]);
+}
+
+#[inline]
 fn push_joined(out: &mut String, text: &str, between: &str) {
-    for (at, line) in lines(text).enumerate() {
-        if at > 0 {
+    if !text.as_bytes().contains(&b'\n') {
+        out.push_str(text);
+        return;
+    }
+    for_each_line(text, |sep, line| {
+        if sep {
             out.push_str(between);
         }
         out.push_str(line);
-    }
-}
-
-fn normalized(url: &str) -> Cow<'_, str> {
-    let ends_a_character = |at: usize| !url[at..].chars().next().is_some_and(joins_the_last);
-    let is_prefix = |prefix: &str| {
-        let start = url.as_bytes().get(..prefix.len());
-        start.is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes())) && ends_a_character(prefix.len())
-    };
-    let scheme = url.match_indices("://").find(|&(at, _)| !url[at + 3..].chars().next().is_some_and(extends_the_last));
-    let has_scheme = scheme.is_some_and(|(at, _)| {
-        url.as_bytes()[0].is_ascii_alphabetic()
-            && url.as_bytes()[..at].iter().all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
     });
-    if has_scheme || is_prefix("mailto:") || is_prefix("tel:") {
-        Cow::Borrowed(url)
-    } else {
-        Cow::Owned(format!("http://{url}"))
-    }
 }
 
-fn rich_html(text: &RichText<'_>, out: &mut String) {
+fn needs_http(url: &str) -> bool {
+    let bytes = url.as_bytes();
+    if let Some(&first) = bytes.first() {
+        let mut offset = 0;
+        while let Some(rel) = url[offset..].find("://") {
+            let at = offset + rel;
+            let after = at + 3;
+            let extended = after < bytes.len()
+                && !bytes[after].is_ascii()
+                && url[after..].chars().next().is_some_and(extends_the_last);
+            if !extended {
+                let has_scheme = first.is_ascii_alphabetic()
+                    && bytes[..at].iter().all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'));
+                if has_scheme {
+                    return false;
+                }
+                break;
+            }
+            offset = after;
+        }
+    }
+    let is_prefix = |prefix: &[u8]| {
+        bytes.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+            && (prefix.len() >= bytes.len()
+                || bytes[prefix.len()].is_ascii()
+                || !url[prefix.len()..].chars().next().is_some_and(joins_the_last))
+    };
+    !(is_prefix(b"mailto:") || is_prefix(b"tel:"))
+}
+
+fn rich_html(text: &RichText<'_>, out: &mut Vec<u8>, pool: &mut Vec<String>) {
     match text {
         RichText::Empty | RichText::Image => {}
         RichText::Plain(string) => {
-            for (at, line) in lines(string).enumerate() {
-                if at > 0 {
-                    out.push_str("<br>");
-                }
-                put(out, line, Marks::Rich);
+            if !string.as_bytes().contains(&b'\n') {
+                put(out, string, Marks::Rich);
+            } else {
+                for_each_line(string, |br, line| {
+                    if br {
+                        out.extend_from_slice(b"<br>");
+                    }
+                    put(out, line, Marks::Rich);
+                });
             }
         }
         RichText::Styled(style, inner) => {
             let (open, close) = style.tags();
-            out.push_str(open);
-            rich_html(inner, out);
-            out.push_str(close);
+            out.extend_from_slice(open);
+            rich_html(inner, out, pool);
+            out.extend_from_slice(close);
         }
-        RichText::Url { text, url } => link(allowed(url).then_some(url), text, out),
-        RichText::AutoUrl(inner) => {
-            let plain = plain_text(inner);
-            let url = normalized(&plain);
-            link(allowed(&url).then_some(&url), inner, out);
+        RichText::Url { text, url } => {
+            if allowed(url) {
+                link_prefixed(b"", url, text, out, pool);
+            } else {
+                rich_html(text, out, pool);
+            }
         }
-        RichText::Email { text, email } => link(Some(&format!("mailto:{email}")), text, out),
-        RichText::AutoEmail(inner) => link(Some(&format!("mailto:{}", plain_text(inner))), inner, out),
-        RichText::Phone { text, phone } => link(Some(&format!("tel:{phone}")), text, out),
-        RichText::AutoPhone(inner) => link(Some(&format!("tel:{}", plain_text(inner))), inner, out),
-        RichText::Concat(parts) => parts.iter().for_each(|part| rich_html(part, out)),
+        RichText::AutoUrl(inner) => with_plain(inner, pool, |plain, pool| {
+            if needs_http(plain) {
+                link_prefixed(b"http://", plain, inner, out, pool);
+            } else if allowed(plain) {
+                link_prefixed(b"", plain, inner, out, pool);
+            } else {
+                rich_html(inner, out, pool);
+            }
+        }),
+        RichText::Email { text, email } => link_prefixed(b"mailto:", email, text, out, pool),
+        RichText::AutoEmail(inner) => with_plain(inner, pool, |plain, pool| {
+            link_prefixed(b"mailto:", plain, inner, out, pool);
+        }),
+        RichText::Phone { text, phone } => link_prefixed(b"tel:", phone, text, out, pool),
+        RichText::AutoPhone(inner) => with_plain(inner, pool, |plain, pool| {
+            link_prefixed(b"tel:", plain, inner, out, pool);
+        }),
+        RichText::Concat(parts) => parts.iter().for_each(|part| rich_html(part, out, pool)),
         RichText::Formula(latex) => {
-            out.push_str("<code>");
+            out.extend_from_slice(b"<code>");
             put(out, latex, Marks::Rich);
-            out.push_str("</code>");
+            out.extend_from_slice(b"</code>");
         }
         RichText::CustomEmoji(alt) => put(out, alt, Marks::Rich),
     }
 }
 
-fn link(href: Option<&str>, inner: &RichText<'_>, out: &mut String) {
-    let Some(href) = href else { return rich_html(inner, out) };
-    out.push_str("<a href=\"");
+#[inline]
+fn link_prefixed(prefix: &[u8], href: &str, inner: &RichText<'_>, out: &mut Vec<u8>, pool: &mut Vec<String>) {
+    out.extend_from_slice(b"<a href=\"");
+    out.extend_from_slice(prefix);
     put(out, href, Marks::Page);
-    out.push_str("\">");
-    rich_html(inner, out);
-    out.push_str("</a>");
+    out.extend_from_slice(b"\">");
+    rich_html(inner, out, pool);
+    out.extend_from_slice(b"</a>");
 }
 
 pub fn plain_text(text: &RichText<'_>) -> String {
     let mut out = String::new();
-    add_plain(text, &mut out);
+    let mut pool = Vec::new();
+    add_plain(text, &mut out, &mut pool);
     out
 }
 
-fn add_plain(text: &RichText<'_>, out: &mut String) {
+#[inline]
+fn with_plain(text: &RichText<'_>, pool: &mut Vec<String>, f: impl FnOnce(&str, &mut Vec<String>)) {
+    match text {
+        RichText::Empty | RichText::Image => f("", pool),
+        RichText::Plain(string) | RichText::Formula(string) | RichText::CustomEmoji(string) => f(string, pool),
+        _ => {
+            let mut plain = take_buf(pool);
+            add_plain(text, &mut plain, pool);
+            f(&plain, pool);
+            pool.push(plain);
+        }
+    }
+}
+
+fn add_plain(text: &RichText<'_>, out: &mut String, pool: &mut Vec<String>) {
     match text {
         RichText::Empty | RichText::Image => {}
         RichText::Plain(string) | RichText::Formula(string) | RichText::CustomEmoji(string) => out.push_str(string),
         RichText::Styled(style @ (TextStyle::Subscript | TextStyle::Superscript), inner) => {
-            let plain = plain_text(inner);
-            match shifted(&plain, *style == TextStyle::Superscript) {
+            with_plain(inner, pool, |plain, _| match shifted(plain, *style == TextStyle::Superscript) {
                 Some(shifted) => out.push_str(&shifted),
-                None => out.push_str(&plain),
-            }
+                None => out.push_str(plain),
+            });
         }
         RichText::Styled(_, inner)
         | RichText::Url { text: inner, .. }
@@ -236,189 +365,212 @@ fn add_plain(text: &RichText<'_>, out: &mut String) {
         | RichText::Email { text: inner, .. }
         | RichText::AutoEmail(inner)
         | RichText::Phone { text: inner, .. }
-        | RichText::AutoPhone(inner) => add_plain(inner, out),
-        RichText::Concat(parts) => parts.iter().for_each(|part| add_plain(part, out)),
+        | RichText::AutoPhone(inner) => add_plain(inner, out, pool),
+        RichText::Concat(parts) => parts.iter().for_each(|part| add_plain(part, out, pool)),
     }
 }
 
-fn wrapped(out: &mut String, open: &str, text: &RichText<'_>, close: &str) {
-    out.push_str(open);
-    rich_html(text, out);
-    out.push_str(close);
+#[inline]
+fn wrapped(out: &mut Vec<u8>, open: &[u8], text: &RichText<'_>, close: &[u8], pool: &mut Vec<String>) {
+    out.extend_from_slice(open);
+    rich_html(text, out, pool);
+    out.extend_from_slice(close);
 }
 
-fn filled(out: &mut String, open: &str, text: &RichText<'_>, close: &str) {
+#[inline]
+fn filled(out: &mut Vec<u8>, open: &[u8], text: &RichText<'_>, close: &[u8], pool: &mut Vec<String>) {
     let start = out.len();
-    out.push_str(open);
+    out.extend_from_slice(open);
     let inside = out.len();
-    rich_html(text, out);
+    rich_html(text, out, pool);
     if out.len() == inside {
         out.truncate(start);
     } else {
-        out.push_str(close);
+        out.extend_from_slice(close);
     }
 }
 
-fn caption_html(caption: &Caption<'_>, out: &mut String) {
-    filled(out, "<p class=\"details\">", &caption.text, "</p>\n");
-    filled(out, "<p class=\"details\">", &caption.credit, "</p>\n");
+#[inline]
+fn caption_html(caption: &Caption<'_>, out: &mut Vec<u8>, pool: &mut Vec<String>) {
+    filled(out, b"<p class=\"details\">", &caption.text, b"</p>\n", pool);
+    filled(out, b"<p class=\"details\">", &caption.credit, b"</p>\n", pool);
 }
 
-fn link_html(url: &str, title: Option<&str>, out: &mut String) {
+fn link_html(url: &str, title: Option<&str>, out: &mut Vec<u8>) {
     let text = title.filter(|title| !title.is_empty()).unwrap_or(url);
     let is_allowed = allowed(url);
     if is_allowed {
-        out.push_str("<a href=\"");
+        out.extend_from_slice(b"<a href=\"");
         put(out, url, Marks::Page);
-        out.push_str("\">");
+        out.extend_from_slice(b"\">");
     }
     put(out, text, Marks::Rich);
     if is_allowed {
-        out.push_str("</a>");
+        out.extend_from_slice(b"</a>");
     }
 }
 
-fn check_box(checked: Option<bool>) -> &'static str {
+fn check_box(checked: Option<bool>) -> &'static [u8] {
     match checked {
-        None => "",
-        Some(true) => "&#9745; ",
-        Some(false) => "&#9744; ",
+        None => b"",
+        Some(true) => b"&#9745; ",
+        Some(false) => b"&#9744; ",
     }
 }
 
-fn blocks_html<'a>(blocks: &[Block<'a>], media: &mut dyn FnMut(&Block<'a>) -> String, out: &mut String) {
-    blocks.iter().for_each(|block| block_html(block, media, out));
+fn blocks_html<'a>(
+    blocks: &[Block<'a>],
+    media: &mut dyn FnMut(&Block<'a>) -> String,
+    out: &mut Vec<u8>,
+    pool: &mut Vec<String>,
+) {
+    blocks.iter().for_each(|block| block_html(block, media, out, pool));
 }
 
-fn block_html<'a>(block: &Block<'a>, media: &mut dyn FnMut(&Block<'a>) -> String, out: &mut String) {
+fn block_html<'a>(
+    block: &Block<'a>,
+    media: &mut dyn FnMut(&Block<'a>) -> String,
+    out: &mut Vec<u8>,
+    pool: &mut Vec<String>,
+) {
     match block {
-        Block::Title(text) => wrapped(out, "<h1>", text, "</h1>\n"),
-        Block::Header(text) => wrapped(out, "<h2>", text, "</h2>\n"),
-        Block::Subheader(text) => wrapped(out, "<h3>", text, "</h3>\n"),
-        Block::Kicker(text) => wrapped(out, "<h4>", text, "</h4>\n"),
+        Block::Title(text) => wrapped(out, b"<h1>", text, b"</h1>\n", pool),
+        Block::Header(text) => wrapped(out, b"<h2>", text, b"</h2>\n", pool),
+        Block::Subheader(text) => wrapped(out, b"<h3>", text, b"</h3>\n", pool),
+        Block::Kicker(text) => wrapped(out, b"<h4>", text, b"</h4>\n", pool),
         Block::Heading(text, level) => {
-            let level = level.clamp(&1, &6);
-            wrapped(out, &format!("<h{level}>"), text, &format!("</h{level}>\n"));
+            let (open, close) = HEADINGS[(*level).clamp(1, 6) as usize - 1];
+            wrapped(out, open, text, close, pool);
         }
-        Block::Paragraph(text) => filled(out, "<p>", text, "</p>\n"),
-        Block::Note(text) => filled(out, "<p class=\"details\">", text, "</p>\n"),
-        Block::Preformatted(text) => {
-            out.push_str("<pre>");
-            put(out, &plain_text(text), Marks::Rich);
-            out.push_str("</pre>\n");
-        }
+        Block::Paragraph(text) => filled(out, b"<p>", text, b"</p>\n", pool),
+        Block::Note(text) => filled(out, b"<p class=\"details\">", text, b"</p>\n", pool),
+        Block::Preformatted(text) => with_plain(text, pool, |plain, _| {
+            out.extend_from_slice(b"<pre>");
+            put(out, plain, Marks::Rich);
+            out.extend_from_slice(b"</pre>\n");
+        }),
         Block::Formula(latex) => {
-            out.push_str("<pre>");
+            out.extend_from_slice(b"<pre>");
             put(out, latex, Marks::Rich);
-            out.push_str("</pre>\n");
+            out.extend_from_slice(b"</pre>\n");
         }
-        Block::Divider => out.push_str("<hr>\n"),
+        Block::Divider => out.extend_from_slice(b"<hr>\n"),
         Block::List { items, is_ordered } => {
-            let tag = if *is_ordered { "ol" } else { "ul" };
-            out.extend(["<", tag, ">\n"]);
+            let (open, close) = if *is_ordered { (&b"<ol>\n"[..], &b"</ol>\n"[..]) } else { (&b"<ul>\n"[..], &b"</ul>\n"[..]) };
+            out.extend_from_slice(open);
             for item in items {
                 if matches!(item.body, ItemBody::Unknown) {
                     continue;
                 }
-                out.push_str("<li");
+                out.extend_from_slice(b"<li");
                 if let Some(value) = item.number.filter(|_| *is_ordered).and_then(|n| n.parse::<i32>().ok()) {
-                    out.push_str(&format!(" value=\"{value}\""));
+                    out.extend_from_slice(b" value=\"");
+                    push_i32(out, value);
+                    out.push(b'"');
                 }
-                out.push('>');
-                out.push_str(check_box(item.checked));
+                out.push(b'>');
+                out.extend_from_slice(check_box(item.checked));
                 match &item.body {
-                    ItemBody::Text(text) => rich_html(text, out),
-                    ItemBody::Blocks(blocks) => blocks_html(blocks, media, out),
+                    ItemBody::Text(text) => rich_html(text, out, pool),
+                    ItemBody::Blocks(blocks) => blocks_html(blocks, media, out, pool),
                     ItemBody::Unknown => {}
                 }
-                out.push_str("</li>\n");
+                out.extend_from_slice(b"</li>\n");
             }
-            out.extend(["</", tag, ">\n"]);
+            out.extend_from_slice(close);
         }
         Block::BlockQuote { blocks, caption } => {
-            out.push_str("<blockquote>\n");
-            blocks_html(blocks, media, out);
-            filled(out, "<p class=\"details\">", caption, "</p>\n");
-            out.push_str("</blockquote>\n");
+            out.extend_from_slice(b"<blockquote>\n");
+            blocks_html(blocks, media, out, pool);
+            filled(out, b"<p class=\"details\">", caption, b"</p>\n", pool);
+            out.extend_from_slice(b"</blockquote>\n");
         }
         Block::PullQuote { text, caption } => {
-            out.push_str("<blockquote>\n");
-            wrapped(out, "<p>", text, "</p>\n");
-            filled(out, "<p class=\"details\">", caption, "</p>\n");
-            out.push_str("</blockquote>\n");
+            out.extend_from_slice(b"<blockquote>\n");
+            wrapped(out, b"<p>", text, b"</p>\n", pool);
+            filled(out, b"<p class=\"details\">", caption, b"</p>\n", pool);
+            out.extend_from_slice(b"</blockquote>\n");
         }
         Block::Table { title, rows } => {
-            filled(out, "<h4>", title, "</h4>\n");
-            out.push_str("<table>\n");
+            filled(out, b"<h4>", title, b"</h4>\n", pool);
+            out.extend_from_slice(b"<table>\n");
             for row in rows {
-                out.push_str("<tr>\n");
+                out.extend_from_slice(b"<tr>\n");
                 for cell in row {
-                    let tag = if cell.is_header { "th" } else { "td" };
-                    out.extend(["<", tag]);
+                    let (open, close) =
+                        if cell.is_header { (&b"<th"[..], &b"</th>\n"[..]) } else { (&b"<td"[..], &b"</td>\n"[..]) };
+                    out.extend_from_slice(open);
                     if cell.colspan > 1 {
-                        out.push_str(&format!(" colspan=\"{}\"", cell.colspan));
+                        out.extend_from_slice(b" colspan=\"");
+                        push_i32(out, cell.colspan);
+                        out.push(b'"');
                     }
                     if cell.rowspan > 1 {
-                        out.push_str(&format!(" rowspan=\"{}\"", cell.rowspan));
+                        out.extend_from_slice(b" rowspan=\"");
+                        push_i32(out, cell.rowspan);
+                        out.push(b'"');
                     }
-                    out.push('>');
+                    out.push(b'>');
                     if let Some(text) = &cell.text {
-                        rich_html(text, out);
+                        rich_html(text, out, pool);
                     }
-                    out.extend(["</", tag, ">\n"]);
+                    out.extend_from_slice(close);
                 }
-                out.push_str("</tr>\n");
+                out.extend_from_slice(b"</tr>\n");
             }
-            out.push_str("</table>\n");
+            out.extend_from_slice(b"</table>\n");
         }
         Block::Expandable { title, blocks, is_expanded } => {
-            out.push_str(if *is_expanded { "<details open>\n" } else { "<details>\n" });
-            wrapped(out, "<summary>", title, "</summary>\n");
-            blocks_html(blocks, media, out);
-            out.push_str("</details>\n");
+            out.extend_from_slice(if *is_expanded { b"<details open>\n" } else { b"<details>\n" });
+            wrapped(out, b"<summary>", title, b"</summary>\n", pool);
+            blocks_html(blocks, media, out, pool);
+            out.extend_from_slice(b"</details>\n");
         }
-        Block::Cover(inner) => block_html(inner, media, out),
+        Block::Cover(inner) => block_html(inner, media, out, pool),
         Block::Media(caption) => {
             let html = media(block);
             if !html.is_empty() {
-                out.extend(["<div class=\"clearfix\">\n", &html, "</div>\n"]);
+                out.extend_from_slice(b"<div class=\"clearfix\">\n");
+                out.extend_from_slice(html.as_bytes());
+                out.extend_from_slice(b"</div>\n");
             }
-            caption_html(caption, out);
+            caption_html(caption, out, pool);
         }
         Block::Collage { items, caption } => {
-            blocks_html(items, media, out);
-            caption_html(caption, out);
+            blocks_html(items, media, out, pool);
+            caption_html(caption, out, pool);
         }
         Block::WebEmbed { url, caption } => {
             if let Some(url) = url {
-                out.push_str("<p>");
+                out.extend_from_slice(b"<p>");
                 link_html(url, None, out);
-                out.push_str("</p>\n");
+                out.extend_from_slice(b"</p>\n");
             }
-            caption_html(caption, out);
+            caption_html(caption, out, pool);
         }
         Block::PostEmbed { url, author, blocks, caption } => {
-            out.push_str("<blockquote>\n<p>");
+            out.extend_from_slice(b"<blockquote>\n<p>");
             link_html(url, Some(author), out);
-            out.push_str("</p>\n");
-            blocks_html(blocks, media, out);
-            caption_html(caption, out);
-            out.push_str("</blockquote>\n");
+            out.extend_from_slice(b"</p>\n");
+            blocks_html(blocks, media, out, pool);
+            caption_html(caption, out, pool);
+            out.extend_from_slice(b"</blockquote>\n");
         }
         Block::RelatedArticles { title, articles } => {
-            filled(out, "<h4>", title, "</h4>\n");
-            out.push_str("<ul>\n");
+            filled(out, b"<h4>", title, b"</h4>\n", pool);
+            out.extend_from_slice(b"<ul>\n");
             for article in articles {
-                out.push_str("<li>");
+                out.extend_from_slice(b"<li>");
                 link_html(article.url, article.title, out);
-                out.push_str("</li>\n");
+                out.extend_from_slice(b"</li>\n");
             }
-            out.push_str("</ul>\n");
+            out.extend_from_slice(b"</ul>\n");
         }
         Block::Other => {}
     }
 }
 
+#[inline]
 fn line(out: &mut String, start: usize, write: impl FnOnce(&mut String)) {
     let before = out.len();
     if before > start {
@@ -431,20 +583,21 @@ fn line(out: &mut String, start: usize, write: impl FnOnce(&mut String)) {
     }
 }
 
-fn blocks_text(blocks: &[Block<'_>], out: &mut String) {
+fn blocks_text(blocks: &[Block<'_>], out: &mut String, pool: &mut Vec<String>) {
     let start = out.len();
     for block in blocks {
-        line(out, start, |out| block_text(block, out));
+        line(out, start, |out| block_text(block, out, pool));
     }
 }
 
-fn caption_text(caption: &Caption<'_>, out: &mut String) {
+#[inline]
+fn caption_text(caption: &Caption<'_>, out: &mut String, pool: &mut Vec<String>) {
     let start = out.len();
-    line(out, start, |out| add_plain(&caption.text, out));
-    line(out, start, |out| add_plain(&caption.credit, out));
+    line(out, start, |out| add_plain(&caption.text, out, pool));
+    line(out, start, |out| add_plain(&caption.credit, out, pool));
 }
 
-fn block_text(block: &Block<'_>, out: &mut String) {
+fn block_text(block: &Block<'_>, out: &mut String, pool: &mut Vec<String>) {
     let start = out.len();
     match block {
         Block::Title(text)
@@ -454,47 +607,54 @@ fn block_text(block: &Block<'_>, out: &mut String) {
         | Block::Heading(text, _)
         | Block::Paragraph(text)
         | Block::Note(text)
-        | Block::Preformatted(text) => add_plain(text, out),
+        | Block::Preformatted(text) => add_plain(text, out, pool),
         Block::Formula(latex) => out.push_str(latex),
         Block::List { items, is_ordered } => {
             for (index, item) in items.iter().enumerate() {
-                let body = match &item.body {
-                    ItemBody::Unknown => continue,
-                    ItemBody::Text(text) => plain_text(text),
-                    ItemBody::Blocks(blocks) => instant_page_text(blocks),
-                };
-                if body.is_empty() {
-                    continue;
-                }
-                line(out, start, |out| {
-                    if *is_ordered {
-                        match item.number.filter(|number| !number.is_empty()) {
-                            Some(number) => out.push_str(number),
-                            None => out.push_str(&(index + 1).to_string()),
-                        }
-                        out.push_str(". ");
-                    } else {
-                        out.push_str("- ");
+                let write_item = |body: &str, out: &mut String| {
+                    if body.is_empty() {
+                        return;
                     }
-                    out.push_str(match item.checked {
-                        None => "",
-                        Some(true) => "☑ ",
-                        Some(false) => "☐ ",
+                    line(out, start, |out| {
+                        if *is_ordered {
+                            match item.number.filter(|number| !number.is_empty()) {
+                                Some(number) => out.push_str(number),
+                                None => push_usize(out, index + 1),
+                            }
+                            out.push_str(". ");
+                        } else {
+                            out.push_str("- ");
+                        }
+                        out.push_str(match item.checked {
+                            None => "",
+                            Some(true) => "☑ ",
+                            Some(false) => "☐ ",
+                        });
+                        push_joined(out, body, "\n  ");
                     });
-                    push_joined(out, &body, "\n  ");
-                });
+                };
+                match &item.body {
+                    ItemBody::Unknown => {}
+                    ItemBody::Text(text) => with_plain(text, pool, |body, _| write_item(body, out)),
+                    ItemBody::Blocks(blocks) => {
+                        let mut body = take_buf(pool);
+                        blocks_text(blocks, &mut body, pool);
+                        write_item(&body, out);
+                        pool.push(body);
+                    }
+                }
             }
         }
         Block::BlockQuote { blocks, caption } => {
-            line(out, start, |out| blocks_text(blocks, out));
-            line(out, start, |out| add_plain(caption, out));
+            line(out, start, |out| blocks_text(blocks, out, pool));
+            line(out, start, |out| add_plain(caption, out, pool));
         }
         Block::PullQuote { text, caption } => {
-            line(out, start, |out| add_plain(text, out));
-            line(out, start, |out| add_plain(caption, out));
+            line(out, start, |out| add_plain(text, out, pool));
+            line(out, start, |out| add_plain(caption, out, pool));
         }
         Block::Table { title, rows } => {
-            line(out, start, |out| add_plain(title, out));
+            line(out, start, |out| add_plain(title, out, pool));
             for row in rows {
                 line(out, start, |out| {
                     for (at, cell) in row.iter().enumerate() {
@@ -502,34 +662,34 @@ fn block_text(block: &Block<'_>, out: &mut String) {
                             out.push('\t');
                         }
                         if let Some(text) = &cell.text {
-                            push_joined(out, &plain_text(text), " ");
+                            with_plain(text, pool, |plain, _| push_joined(out, plain, " "));
                         }
                     }
                 });
             }
         }
         Block::Expandable { title, blocks, .. } => {
-            line(out, start, |out| add_plain(title, out));
-            line(out, start, |out| blocks_text(blocks, out));
+            line(out, start, |out| add_plain(title, out, pool));
+            line(out, start, |out| blocks_text(blocks, out, pool));
         }
-        Block::Cover(inner) => block_text(inner, out),
-        Block::Media(caption) => caption_text(caption, out),
+        Block::Cover(inner) => block_text(inner, out, pool),
+        Block::Media(caption) => caption_text(caption, out, pool),
         Block::Collage { items, caption } => {
-            line(out, start, |out| blocks_text(items, out));
-            line(out, start, |out| caption_text(caption, out));
+            line(out, start, |out| blocks_text(items, out, pool));
+            line(out, start, |out| caption_text(caption, out, pool));
         }
         Block::WebEmbed { url, caption } => {
             line(out, start, |out| out.push_str(url.unwrap_or_default()));
-            line(out, start, |out| caption_text(caption, out));
+            line(out, start, |out| caption_text(caption, out, pool));
         }
         Block::PostEmbed { url, author, blocks, caption } => {
             line(out, start, |out| out.push_str(author));
             line(out, start, |out| out.push_str(url));
-            line(out, start, |out| blocks_text(blocks, out));
-            line(out, start, |out| caption_text(caption, out));
+            line(out, start, |out| blocks_text(blocks, out, pool));
+            line(out, start, |out| caption_text(caption, out, pool));
         }
         Block::RelatedArticles { title, articles } => {
-            line(out, start, |out| add_plain(title, out));
+            line(out, start, |out| add_plain(title, out, pool));
             for article in articles {
                 line(out, start, |out| out.push_str(article.title.unwrap_or_default()));
                 line(out, start, |out| out.push_str(article.url));
