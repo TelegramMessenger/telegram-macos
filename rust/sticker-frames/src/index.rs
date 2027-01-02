@@ -30,11 +30,12 @@ impl Index {
         let [frames, numbers @ ..] = list.fields(list.top, INDEX)?;
         let [fps, start_frame, end_frame] = numbers.map(|object| list.number(object)?.try_into().ok());
         let mut index = Self { fps: fps?, start_frame: start_frame?, end_frame: end_frame?, frames: BTreeMap::new() };
+        let max_length = i64::try_from(frame_size).ok()?;
         for (key, value) in list.pairs(frames)? {
-            let frame = str::from_utf8(list.text(key)?).ok()?.parse().ok()?;
+            let frame = parse_i64(list.text(key)?)?;
             let [offset, length, finished] = list.fields(value, ENTRY)?;
             let (offset, length) = (list.number(offset)?, list.number(length)?);
-            if offset < 0 || length <= 0 || length > i64::try_from(frame_size).ok()? {
+            if offset < 0 || length <= 0 || length > max_length {
                 return None;
             }
             offset.checked_add(length)?;
@@ -47,14 +48,21 @@ impl Index {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut out =
-            Output { bytes: HEADER.to_vec(), offsets: Vec::new(), reference: width(self.frames.len() * 4 + 14) };
+        let count = self.frames.len();
+        let reference = width(count * 4 + 14);
+        let mut out = Output {
+            bytes: Vec::with_capacity(128 + count * (20 + reference * 8)),
+            offsets: Vec::with_capacity(count * 4 + 14),
+            reference,
+        };
+        out.bytes.extend_from_slice(HEADER);
         let index = INDEX.map(|name| out.text(name));
         let entry = ENTRY.map(|name| out.text(name));
         let flags = [FALSE, TRUE].map(|flag| out.object(&[flag]));
-        let (mut keys, mut values) = (Vec::new(), Vec::new());
+        let (mut keys, mut values) = (Vec::with_capacity(count), Vec::with_capacity(count));
+        let mut buf = [0u8; 20];
         for (frame, Entry { offset, length, finished }) in &self.frames {
-            keys.push(out.text(frame.to_string().as_bytes()));
+            keys.push(out.text(format_i64(*frame, &mut buf)));
             let fields = [out.number(*offset), out.number(*length), flags[usize::from(*finished)]];
             values.push(out.dictionary(&entry, &fields));
         }
@@ -63,6 +71,43 @@ impl Index {
         let top = out.dictionary(&index, &[frames, fps, start, end]);
         out.finish(top)
     }
+}
+
+#[inline(always)]
+fn format_i64(value: i64, buf: &mut [u8; 20]) -> &[u8] {
+    let mut mag = value.unsigned_abs();
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (mag % 10) as u8;
+        mag /= 10;
+        if mag == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        pos -= 1;
+        buf[pos] = b'-';
+    }
+    &buf[pos..]
+}
+
+fn parse_i64(bytes: &[u8]) -> Option<i64> {
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes[0] == b'-' || bytes[0] == b'+' {
+        return str::from_utf8(bytes).ok()?.parse().ok();
+    }
+    let mut value = 0i64;
+    for &b in bytes {
+        let digit = b.wrapping_sub(b'0');
+        if digit >= 10 {
+            return None;
+        }
+        value = value.checked_mul(10)?.checked_add(i64::from(digit))?;
+    }
+    Some(value)
 }
 
 struct List<'a> {
@@ -99,6 +144,7 @@ impl<'a> List<'a> {
         Some((marker, rest))
     }
 
+    #[inline(always)]
     fn number(&self, object: usize) -> Option<i64> {
         let (marker, rest) = self.object(object)?;
         integer(marker, rest).map(|(value, _)| value)
@@ -112,6 +158,7 @@ impl<'a> List<'a> {
         }
     }
 
+    #[inline(always)]
     fn sized(&self, object: usize, kind: u8) -> Option<(usize, &'a [u8])> {
         let (marker, rest) = self.object(object)?;
         match marker.checked_sub(kind)? {
@@ -125,6 +172,7 @@ impl<'a> List<'a> {
         }
     }
 
+    #[inline(always)]
     fn text(&self, object: usize) -> Option<&'a [u8]> {
         let (size, rest) = self.sized(object, TEXT)?;
         rest.get(..size)
@@ -180,40 +228,75 @@ impl Output {
         self.offsets.len() - 1
     }
 
+    #[inline(always)]
     fn integer(&mut self, value: i64) {
         let size = if value < 0 { 8 } else { width(value as usize) };
         self.bytes.push(NUMBER | size.trailing_zeros() as u8);
         self.unsigned(value as usize, size);
     }
 
+    #[inline(always)]
     fn unsigned(&mut self, value: usize, size: usize) {
-        self.bytes.extend_from_slice(&(value as u64).to_be_bytes()[8 - size..]);
+        match size {
+            1 => self.bytes.push(value as u8),
+            2 => self.bytes.extend_from_slice(&(value as u16).to_be_bytes()),
+            4 => self.bytes.extend_from_slice(&(value as u32).to_be_bytes()),
+            _ => self.bytes.extend_from_slice(&(value as u64).to_be_bytes()),
+        }
     }
 
+    #[inline(always)]
     fn number(&mut self, value: i64) -> usize {
-        let object = self.object(&[]);
+        let id = self.offsets.len();
+        self.offsets.push(self.bytes.len());
         self.integer(value);
-        object
+        id
     }
 
+    #[inline(always)]
     fn sized(&mut self, kind: u8, size: usize) -> usize {
-        let object = self.object(&[kind | size.min(15) as u8]);
+        let id = self.offsets.len();
+        self.offsets.push(self.bytes.len());
+        self.bytes.push(kind | size.min(15) as u8);
         if size >= 15 {
             self.integer(size as i64);
         }
-        object
+        id
     }
 
+    #[inline(always)]
     fn text(&mut self, text: &[u8]) -> usize {
         let object = self.sized(TEXT, text.len());
         self.bytes.extend_from_slice(text);
         object
     }
 
+    #[inline(always)]
     fn dictionary(&mut self, keys: &[usize], values: &[usize]) -> usize {
         let object = self.sized(DICTIONARY, keys.len());
-        for &reference in keys.iter().chain(values) {
-            self.unsigned(reference, self.reference);
+        let total = (keys.len() + values.len()) * self.reference;
+        self.bytes.reserve(total);
+        match self.reference {
+            1 => {
+                for &reference in keys.iter().chain(values) {
+                    self.bytes.push(reference as u8);
+                }
+            }
+            2 => {
+                for &reference in keys.iter().chain(values) {
+                    self.bytes.extend_from_slice(&(reference as u16).to_be_bytes());
+                }
+            }
+            4 => {
+                for &reference in keys.iter().chain(values) {
+                    self.bytes.extend_from_slice(&(reference as u32).to_be_bytes());
+                }
+            }
+            _ => {
+                for &reference in keys.iter().chain(values) {
+                    self.bytes.extend_from_slice(&(reference as u64).to_be_bytes());
+                }
+            }
         }
         object
     }
@@ -221,12 +304,33 @@ impl Output {
     fn finish(mut self, top: usize) -> Vec<u8> {
         let (table, count) = (self.bytes.len(), self.offsets.len());
         let offset = width(table);
-        for place in std::mem::take(&mut self.offsets) {
-            self.unsigned(place, offset);
+        self.bytes.reserve(count * offset + 32);
+        let offsets = std::mem::take(&mut self.offsets);
+        match offset {
+            1 => {
+                for place in offsets {
+                    self.bytes.push(place as u8);
+                }
+            }
+            2 => {
+                for place in offsets {
+                    self.bytes.extend_from_slice(&(place as u16).to_be_bytes());
+                }
+            }
+            4 => {
+                for place in offsets {
+                    self.bytes.extend_from_slice(&(place as u32).to_be_bytes());
+                }
+            }
+            _ => {
+                for place in offsets {
+                    self.bytes.extend_from_slice(&(place as u64).to_be_bytes());
+                }
+            }
         }
         self.bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, offset as u8, self.reference as u8]);
         for value in [count, top, table] {
-            self.unsigned(value, 8);
+            self.bytes.extend_from_slice(&(value as u64).to_be_bytes());
         }
         self.bytes
     }

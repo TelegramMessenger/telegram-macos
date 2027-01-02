@@ -1,5 +1,8 @@
 #[inline(always)]
 pub fn scaled(color: u32, alpha: u32) -> u32 {
+    if alpha == 255 {
+        return color;
+    }
     let pair = |channels: u32| {
         let product = (channels & 0x00FF_00FF).wrapping_mul(alpha).wrapping_add(0x0080_0080);
         (product.wrapping_add(product >> 8 & 0x00FF_00FF)) >> 8 & 0x00FF_00FF
@@ -28,14 +31,22 @@ fn shift(left: u32, pixel: u32) -> Option<u32> {
 
 #[inline(always)]
 pub fn classify(pixel: u32, left: u32, opaque: &mut u32) -> (usize, u32) {
-    if scaled(*opaque, pixel >> 24) == pixel {
-        return (0, pixel >> 24);
+    let alpha = pixel >> 24;
+    if alpha == 255 {
+        if *opaque == pixel {
+            return (0, 255);
+        }
+        if let Some(code) = shift(left, pixel) {
+            return (1, code);
+        }
+        *opaque = pixel;
+        return (if left >> 24 == 255 { 2 } else { 3 }, pixel);
+    }
+    if scaled(*opaque, alpha) == pixel {
+        return (0, alpha);
     }
     if let Some(code) = shift(left, pixel) {
         return (1, code);
     }
-    if pixel >> 24 == 255 {
-        *opaque = pixel;
-    }
-    (if pixel >> 24 == left >> 24 { 2 } else { 3 }, pixel)
+    (if alpha == left >> 24 { 2 } else { 3 }, pixel)
 }
