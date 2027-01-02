@@ -180,11 +180,28 @@ fn retries_reuse_ids_without_refreshing_the_creation_date() {
     assert_eq!(ids.get(key(1), 131., || 130), Ok(130));
     ids.forget(&key(1));
     assert_eq!(ids.get(key(1), 132., || 131), Ok(131));
-    let mut tied = RequestIds::default();
-    for i in 1..=128 {
-        tied.get(key(i), 0., || i).unwrap();
+}
+
+#[test]
+fn a_full_offer_table_drops_exactly_one_of_the_oldest() {
+    let key = |n| Intent::new(1, "gift", n, 100);
+    for (stored, oldest, dropped) in
+        [(127, &[5, 9][..], &[][..]), (128, &[5, 9], &[5]), (128, &[], &[1]), (129, &[], &[1, 2])]
+    {
+        let mut ids = RequestIds::default();
+        for i in 1..=stored {
+            let date = if oldest.is_empty() || oldest.contains(&i) { 0. } else { 1. };
+            assert_eq!(ids.get(key(i), date, || i), Ok(i));
+        }
+        assert_eq!(ids.get(key(200), 2., || 200), Ok(200));
+        for i in (1..=stored).filter(|i| !dropped.contains(i)) {
+            assert_eq!(ids.get(key(i), 3., || unreachable!()), Ok(i));
+        }
+        assert_eq!(ids.get(key(200), 3., || unreachable!()), Ok(200));
+        if let Some(&gone) = dropped.last() {
+            assert_eq!(ids.get(key(gone), 3., || 300), Ok(300));
+        }
     }
-    assert_eq!(tied.get(key(129), 1., || 129), Err(Refusal::AmbiguousOldest));
 }
 
 #[test]
