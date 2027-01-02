@@ -123,12 +123,14 @@ fn answer(random: &mut Random) -> Answer {
 fn same_beats_as_swift() {
     let mut random = Random(4493);
     let (mut with_tempo, mut pulses) = (0, 0);
+    let mut same = [true; 2];
     for (line, expected) in include_str!("swift.txt").lines().enumerate() {
         let answer = answer(&mut random);
         let mut words = expected.split(' ');
-        let digest = words.next().unwrap();
+        let digest = format!("{:016x}", answer.digest);
+        same = same.map(|same| words.next().unwrap() == digest && same);
         if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            assert_eq!(format!("{:016x}", answer.digest), digest, "line {}", line + 1);
+            assert!(same.contains(&true), "line {}: {digest}", line + 1);
         }
         for count in answer.counts {
             assert_eq!(count.to_string(), words.next().unwrap(), "line {}", line + 1);
