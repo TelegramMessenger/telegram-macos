@@ -104,3 +104,12 @@ test "a comment made only of spaces is not an edit of an empty one" {
     tap("public")
     expect(!hasDraft())
 }
+
+test "holding Return closes the comment once" {
+    type("comment", "Dinner")
+    handle("key", args: ["return", [], false])
+    handle("key", args: ["return", [], true])
+    handle("key", args: ["return", [], true])
+    expectCall("ui.done", args: [["comment": "Dinner", "isPublic": false]], count: 1)
+    expectCall("ui.done", count: 1)
+}
