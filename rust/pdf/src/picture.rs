@@ -417,7 +417,23 @@ fn add_line(sums: &mut [f32], line: &[u8], width: usize, across: usize, levels: 
             }
         }
         _ if levels.len() == 256 && line.len() == width => {
-            for (sum, part) in sums.iter_mut().zip(line.chunks(across)) {
+            // Four whole parts at a time: each sum still adds its samples in order, but the four
+            // chains overlap instead of each add waiting for the one before it.
+            let quads = (line.len() / across).min(sums.len()) / 4;
+            let (head, tail) = sums.split_at_mut(quads * 4);
+            for (sums, block) in head.chunks_exact_mut(4).zip(line.chunks_exact(across * 4)) {
+                let (first, second) = block.split_at(across * 2);
+                let ((a, b), (c, d)) = (first.split_at(across), second.split_at(across));
+                let mut at = [sums[0], sums[1], sums[2], sums[3]];
+                for (((&a, &b), &c), &d) in a.iter().zip(b).zip(c).zip(d) {
+                    at[0] += levels[usize::from(a)];
+                    at[1] += levels[usize::from(b)];
+                    at[2] += levels[usize::from(c)];
+                    at[3] += levels[usize::from(d)];
+                }
+                sums.copy_from_slice(&at);
+            }
+            for (sum, part) in tail.iter_mut().zip(line[quads * 4 * across..].chunks(across)) {
                 *sum = part.iter().fold(*sum, |sum, &sample| sum + levels[usize::from(sample)]);
             }
         }
