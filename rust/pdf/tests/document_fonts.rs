@@ -64,6 +64,17 @@ fn true_type_font_is_drawn() {
 }
 
 #[test]
+fn letters_unknown_to_a_true_type_font_show_its_first_shape() {
+    let mut program = base64_bytes(TRUE_TYPE);
+    assert_eq!(program[304..310], [0, 0, 0, 0, 0, 17]);
+    program[307] = 17;
+    for encoding in ["/Encoding/WinAnsiEncoding", ""] {
+        let font = format!("/Subtype/TrueType{encoding}/FirstChar 66/LastChar 66/Widths[1000]");
+        check_font(&font, "2", "(BB)", &program, &[]);
+    }
+}
+
+#[test]
 fn true_type_font_with_keys_is_drawn() {
     let program = base64_bytes(TRUE_TYPE);
     check_font("/Subtype/CIDFontType2/CIDToGIDMap/Identity", "2", "<00010001>", &program, &[]);
