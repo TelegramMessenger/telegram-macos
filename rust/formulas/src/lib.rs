@@ -2,6 +2,7 @@
 
 mod article;
 mod builtin;
+mod chemistry;
 mod clusters;
 mod commands;
 mod font;

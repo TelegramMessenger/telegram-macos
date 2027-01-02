@@ -20,7 +20,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 #[rustfmt::skip]
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
-    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV",
+    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -65,7 +65,7 @@ fn ends_in_control_word(text: &str) -> bool {
 }
 
 /// The control sequence at the start of `text`: a backslash with letters or with one other character.
-fn control_sequence(text: &str) -> (&str, usize) {
+pub(crate) fn control_sequence(text: &str) -> (&str, usize) {
     let Some(after) = text.strip_prefix('\\') else { return ("", 0) };
     let letters = after.bytes().take_while(u8::is_ascii_alphabetic).count();
     let length = if letters > 0 { 1 + letters } else { 1 + after.chars().next().map_or(0, char::len_utf8) };
@@ -73,7 +73,7 @@ fn control_sequence(text: &str) -> (&str, usize) {
 }
 
 /// The inside of the braces at the start of `text` and the bytes up to after the closing brace.
-fn group(text: &str) -> Option<(&str, usize)> {
+pub(crate) fn group(text: &str) -> Option<(&str, usize)> {
     let inside = text.strip_prefix('{')?;
     let mut depth = 0usize;
     let mut characters = inside.char_indices();
@@ -273,6 +273,7 @@ impl Expander {
             "laplacian" => "\\nabla^2 ".to_owned(),
             "divergence" => "\\nabla\\cdot ".to_owned(),
             "tr" | "Tr" | "rank" | "erf" | "Res" | "PV" => format!("\\operatorname{{{name}}}"),
+            "ce" => crate::chemistry::formula(arguments.required()?),
             _ => return Ok(None),
         };
         Ok(Some(body))
@@ -280,7 +281,7 @@ impl Expander {
 }
 
 /// The length of the text before the delimiter `close` that closes a delimiter `open` which was just taken.
-fn closing(text: &str, open: char, close: char) -> Option<usize> {
+pub(crate) fn closing(text: &str, open: char, close: char) -> Option<usize> {
     let mut depth = 0usize;
     let mut braces = 0usize;
     let mut characters = text.char_indices();
