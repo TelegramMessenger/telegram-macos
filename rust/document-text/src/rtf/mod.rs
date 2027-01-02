@@ -652,7 +652,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
             | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
             | b"nonshppict" | b"sp" | b"falt" | b"panose" | b"xe" | b"tc" | b"ftnsep" | b"ftnsepc" | b"ftncn"
-            | b"aftnsep" | b"aftnsepc" | b"aftncn" => self.enter(Destination::Skip),
+            | b"aftnsep" | b"aftnsepc" | b"aftncn" | b"nonesttables" => self.enter(Destination::Skip),
             b"NeXTGraphic" => {
                 self.enter(Destination::Skip);
                 self.state.picture = true
