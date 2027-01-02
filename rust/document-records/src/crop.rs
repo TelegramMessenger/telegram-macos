@@ -6,6 +6,9 @@ const LEAST_ALPHA: u8 = 8;
 const REPLY_HEADER: usize = 40;
 const BYTES_FOR_A_THREAD: usize = 2 << 20;
 const MOST_THREADS: usize = 4;
+const ALPHA_LO: u64 = 0x0000_00FF_0000_00FF;
+const ALPHA_ADD: u64 = 0x0000_0077_0000_0077;
+const ALPHA_HI: u64 = 0x0000_0080_0000_0080;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Subject {
@@ -65,8 +68,69 @@ fn is_seen(pixel: &[u8; 4]) -> bool {
     pixel[3] > LEAST_ALPHA
 }
 
+#[inline]
+fn alpha_over_8(word: u64) -> u64 {
+    let alpha = (word >> 24) & ALPHA_LO;
+    (alpha.wrapping_add(ALPHA_ADD) | alpha) & ALPHA_HI
+}
+
+#[inline]
+fn block_has_seen(block: &[u8; 32]) -> bool {
+    let (words, _) = block.as_chunks::<8>();
+    (alpha_over_8(u64::from_le_bytes(words[0]))
+        | alpha_over_8(u64::from_le_bytes(words[1]))
+        | alpha_over_8(u64::from_le_bytes(words[2]))
+        | alpha_over_8(u64::from_le_bytes(words[3])))
+        != 0
+}
+
+#[inline]
+fn swap_rb_pair(word: u64) -> u64 {
+    (word & 0xFF00_FF00_FF00_FF00)
+        | ((word & 0x00FF_0000_00FF_0000) >> 16)
+        | ((word & 0x0000_00FF_0000_00FF) << 16)
+}
+
 fn has_seen(row: &[u8]) -> bool {
-    row.chunks(256).any(|part| part.as_chunks::<4>().0.iter().fold(0, |most, pixel| most.max(pixel[3])) > LEAST_ALPHA)
+    let (wide, rest) = row.as_chunks::<64>();
+    for chunk in wide {
+        let (blocks, _) = chunk.as_chunks::<32>();
+        if block_has_seen(&blocks[0]) || block_has_seen(&blocks[1]) {
+            return true;
+        }
+    }
+    let (blocks, tail) = rest.as_chunks::<32>();
+    for block in blocks {
+        if block_has_seen(block) {
+            return true;
+        }
+    }
+    tail.as_chunks::<4>().0.iter().any(is_seen)
+}
+
+fn first_seen(row: &[u8]) -> Option<usize> {
+    let (blocks, tail) = row.as_chunks::<32>();
+    for (index, block) in blocks.iter().enumerate() {
+        if block_has_seen(block) {
+            let offset = block.as_chunks::<4>().0.iter().position(is_seen)?;
+            return Some(index * 8 + offset);
+        }
+    }
+    tail.as_chunks::<4>().0.iter().position(is_seen).map(|offset| blocks.len() * 8 + offset)
+}
+
+fn last_seen(row: &[u8]) -> Option<usize> {
+    let (blocks, tail) = row.as_chunks::<32>();
+    if let Some(offset) = tail.as_chunks::<4>().0.iter().rposition(is_seen) {
+        return Some(blocks.len() * 8 + offset);
+    }
+    for (index, block) in blocks.iter().enumerate().rev() {
+        if block_has_seen(block) {
+            let offset = block.as_chunks::<4>().0.iter().rposition(is_seen)?;
+            return Some(index * 8 + offset);
+        }
+    }
+    None
 }
 
 struct Cut<'a> {
@@ -86,10 +150,25 @@ impl Cut<'_> {
         let stride = self.subject.width as usize * 4;
         for (index, target) in target.chunks_exact_mut(stride).enumerate() {
             let source = &self.bgra[(self.top + first + index) * self.bytes_per_row + self.left * 4..][..stride];
-            for (target, &[blue, green, red, alpha]) in
-                target.as_chunks_mut::<4>().0.iter_mut().zip(source.as_chunks::<4>().0)
+            let (dst_wide, dst_rem) = target.as_chunks_mut::<32>();
+            let (src_wide, src_rem) = source.as_chunks::<32>();
+            for (dst, src) in dst_wide.iter_mut().zip(src_wide) {
+                let (dst_w, _) = dst.as_chunks_mut::<8>();
+                let (src_w, _) = src.as_chunks::<8>();
+                dst_w[0] = swap_rb_pair(u64::from_le_bytes(src_w[0])).to_le_bytes();
+                dst_w[1] = swap_rb_pair(u64::from_le_bytes(src_w[1])).to_le_bytes();
+                dst_w[2] = swap_rb_pair(u64::from_le_bytes(src_w[2])).to_le_bytes();
+                dst_w[3] = swap_rb_pair(u64::from_le_bytes(src_w[3])).to_le_bytes();
+            }
+            let (dst_blocks, dst_tail) = dst_rem.as_chunks_mut::<8>();
+            let (src_blocks, src_tail) = src_rem.as_chunks::<8>();
+            for (dst, src) in dst_blocks.iter_mut().zip(src_blocks) {
+                *dst = swap_rb_pair(u64::from_le_bytes(*src)).to_le_bytes();
+            }
+            for (dst, &[blue, green, red, alpha]) in
+                dst_tail.as_chunks_mut::<4>().0.iter_mut().zip(src_tail.as_chunks::<4>().0)
             {
-                *target = [red, green, blue, alpha];
+                *dst = [red, green, blue, alpha];
             }
         }
     }
@@ -137,11 +216,18 @@ fn cut(bgra: &[u8], width: u32, height: u32, bytes_per_row: usize) -> Option<Cut
     let (mut left, mut right) = (columns, 0);
     for index in top..bottom {
         let row = row(index);
-        if has_seen(&row[..left * 4]) {
-            left = row.as_chunks().0.iter().position(is_seen)?;
+        if left > 0
+            && let Some(pos) = first_seen(&row[..left * 4])
+        {
+            left = pos;
         }
-        if has_seen(&row[right * 4..]) {
-            right = row.as_chunks().0.iter().rposition(is_seen)? + 1;
+        if right < columns
+            && let Some(pos) = last_seen(&row[right * 4..])
+        {
+            right += pos + 1;
+        }
+        if left == 0 && right == columns {
+            break;
         }
     }
     let (crop_width, crop_height) = (right - left, bottom - top);
@@ -189,6 +275,65 @@ mod tests {
             let mut shared = vec![0; cut.bytes()];
             cut.fill(&mut shared, threads);
             assert_eq!(shared, alone, "{threads}");
+        }
+    }
+
+    #[test]
+    fn swar_alpha_scan_and_channel_swap_match_scalar() {
+        for alpha in 0u8..=255 {
+            let pixel = [17, 42, 99, alpha];
+            let expected = alpha > LEAST_ALPHA;
+            assert_eq!(has_seen(&pixel), expected, "{alpha}");
+            assert_eq!(first_seen(&pixel), expected.then_some(0), "{alpha}");
+            assert_eq!(last_seen(&pixel), expected.then_some(0), "{alpha}");
+        }
+        for width in 1usize..=33 {
+            let pad = (width * 3) % 7;
+            let row_len = width * 4 + pad;
+            let mut bgra = vec![0u8; 5 * row_len];
+            for (idx, byte) in bgra.iter_mut().enumerate() {
+                *byte = ((idx * 13 + width * 7) % 251) as u8;
+            }
+            for y in 0..5 {
+                for x in 0..width {
+                    bgra[y * row_len + x * 4 + 3] = if (x + y) % 11 == 0 { 9 + (x as u8 % 20) } else { x as u8 % 9 };
+                }
+            }
+            let result = crop(&bgra, width as u32, 5, row_len).unwrap();
+            let mut min_x = width;
+            let mut max_x = 0;
+            let mut min_y = 5;
+            let mut max_y = 0;
+            for y in 0..5 {
+                for x in 0..width {
+                    if bgra[y * row_len + x * 4 + 3] > LEAST_ALPHA {
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x + 1);
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y + 1);
+                    }
+                }
+            }
+            assert_eq!(result.subject.width as usize, max_x - min_x);
+            assert_eq!(result.subject.height as usize, max_y - min_y);
+            for y in min_y..max_y {
+                for x in min_x..max_x {
+                    let s = y * row_len + x * 4;
+                    let d = ((y - min_y) * (max_x - min_x) + (x - min_x)) * 4;
+                    assert_eq!(&result.rgba[d..d + 4], &[bgra[s + 2], bgra[s + 1], bgra[s], bgra[s + 3]]);
+                }
+            }
+            for pos in [0, width - 1, width / 2] {
+                let mut row = vec![0u8; width * 4];
+                row[pos * 4 + 3] = LEAST_ALPHA + 1;
+                assert!(has_seen(&row));
+                assert_eq!(first_seen(&row), Some(pos));
+                assert_eq!(last_seen(&row), Some(pos));
+                row[pos * 4 + 3] = LEAST_ALPHA;
+                assert!(!has_seen(&row));
+                assert_eq!(first_seen(&row), None);
+                assert_eq!(last_seen(&row), None);
+            }
         }
     }
 }
