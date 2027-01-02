@@ -43,6 +43,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\celsius`, `\ohm`, `\micro`, `\perthousand` and `\euro` draw their sign, as `\degree` does.
 - `\href`, `\class`, `\cssId`, `\style` and `\htmlClass` of MathJax and KaTeX draw only their last group. The first argument, a link or a style, is skipped up to its closing brace.
 - Commands of the physics package that only stand for other commands are written out before the formula is read: `\abs`, `\norm`, `\qty` with `()`, `[]` or `||`, `\order`, `\expval`, `\comm`, `\acomm`, `\ketbra`, `\mel`, `\grad`, `\curl`, `\laplacian`, `\divergence`, and `\tr`, `\Tr`, `\rank`, `\erf`, `\Res` and `\PV` as operator names. A star after `\abs`, `\norm` and `\order` keeps the plain size. The rewriting is limited to 4,096 uses, 16 levels of nesting and 1 MiB of text.
+- `\Bra`, `\Ket`, `\Braket`, `\set` and `\Set` of the braket package are written out the same way, as KaTeX defines them. In `\set` and `\Set` the first bar that is in no braces of its own separates the two parts, in `\Braket` every such bar does.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
