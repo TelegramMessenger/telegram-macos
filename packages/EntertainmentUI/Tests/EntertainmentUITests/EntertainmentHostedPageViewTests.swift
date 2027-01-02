@@ -12,19 +12,16 @@ import XCTest
 @testable import EntertainmentUI
 
 final class EntertainmentHostedPageViewTests: XCTestCase {
-    func directPage(_ id: String, _ nodes: [Node], frame: NSRect = .zero, media: LoomNativeControlFactory? = nil) -> LoomApplicationPage {
-        let app = LoomApplicationPage(id: id, document: Document(nodes: nodes), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, media: media, trust: .app)
+    func directPage(_ id: String, _ source: String, frame: NSRect = .zero, media: LoomNativeControlFactory? = nil) -> LoomApplicationPage {
+        let app = LoomApplicationPage(id: id, document: try! LoomCompiler.compile(source), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, media: media, trust: .app)
         app.startSources()
         app.platformView.updateNow()
         return app
     }
 
     func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomApplicationPage {
-        directPage("entertainment.panel", [Node(kind: .media, props: [
-            Prop(.image, .constant(.string("entertainment.page:stickers"))),
-            Prop(.maxWidth, .constant(.string("infinity"))),
-            Prop(.maxHeight, .constant(.string("infinity"))),
-        ])], frame: NSRect(origin: .zero, size: size), media: { _, _ in page })
+        directPage("entertainment.panel", "Media(\"entertainment.page:stickers\").frame(maxWidth: .infinity, maxHeight: .infinity)",
+                   frame: NSRect(origin: .zero, size: size), media: { _, _ in page })
     }
 
     func testHostsTheExistingViewDirectlyAtTheFullPageSize() {
@@ -49,7 +46,7 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
 
     func testAxisLockKeepsHorizontalEventsOutOfTheHost() throws {
         let hosted = LoomPlatformView(frame: .zero)
-        let childPage = directPage("entertainment.stickers", [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), child = childPage.platformView!
+        let childPage = directPage("entertainment.stickers", "Text(\"Page\")"), child = childPage.platformView!
         hosted.addSubview(child)
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: child)
         let host = pageHost(page), root = host.platformView!
@@ -77,7 +74,7 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
     }
 
     func testAxisLockFollowsTheMountedPageToAnotherHost() throws {
-        let hostedPage = directPage("entertainment.stickers", [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), hosted = hostedPage.platformView!
+        let hostedPage = directPage("entertainment.stickers", "Text(\"Page\")"), hosted = hostedPage.platformView!
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: hosted)
         let previousHost = pageHost(page), previous = previousHost.platformView!
         let currentHost = pageHost(page), current = currentHost.platformView!
