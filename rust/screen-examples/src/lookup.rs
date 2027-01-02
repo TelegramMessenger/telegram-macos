@@ -1,7 +1,53 @@
 use std::borrow::{Borrow, Cow};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::{Bound, Range};
 use std::sync::Arc;
+
+/// Multiply-rotate hasher over eight-byte words for the screen-name sets of one search.
+#[derive(Default)]
+struct ScreenHasher(u64);
+
+impl ScreenHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for ScreenHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, tail) = bytes.as_chunks::<8>();
+        for &word in words {
+            self.add(u64::from_le_bytes(word));
+        }
+        if !tail.is_empty() {
+            let word = if let Some(last) = bytes.last_chunk::<8>() {
+                u64::from_le_bytes(*last)
+            } else if let Some(low) = tail.first_chunk::<4>() {
+                let high = tail.last_chunk::<4>().unwrap_or(low);
+                u64::from(u32::from_le_bytes(*low)) | u64::from(u32::from_le_bytes(*high)) << 32
+            } else {
+                let (first, middle, last) = (tail[0], tail[tail.len() / 2], tail[tail.len() - 1]);
+                u64::from(first) | u64::from(middle) << 8 | u64::from(last) << 16
+            };
+            self.add(word);
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
+
+type ScreenSet<'a> = HashSet<&'a str, BuildHasherDefault<ScreenHasher>>;
 
 pub struct File<'a> {
     pub screens: &'a [&'a str],
@@ -406,7 +452,7 @@ impl<'a> Index<'a> {
                 suggestions,
             });
         }
-        let mut seen = HashSet::new();
+        let mut seen = ScreenSet::default();
         let mut unique = Vec::new();
         for key in &keys {
             if let Some(entry) = self.keys.get(*key) {
@@ -441,7 +487,7 @@ impl<'a> Index<'a> {
             }
             seen.len()
         } else {
-            let shown_set: Option<HashSet<&str>> = (examples.len() > 8)
+            let shown_set: Option<ScreenSet> = (examples.len() > 8)
                 .then(|| examples.iter().map(|example| example.screen).collect());
             seen.clear();
             for key in &keys {
