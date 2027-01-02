@@ -755,3 +755,161 @@ fn a_frame_is_taken_up_to_256_mib() {
     assert!(FrameBatch::new(0, 1, 1, 16384, 4096, 65536).is_some());
     assert!(FrameBatch::new(0, 1, 1, 16384, 4097, 65536).is_none());
 }
+
+fn drive(helper: &Helper, operation: u32, body: &[u8]) -> Result<Vec<u8>, u8> {
+    let mut next = start(helper, operation, body, false);
+    loop {
+        next = match next {
+            Answer::Done(reply) => return Ok(reply),
+            Answer::Refused(code) => return Err(code),
+            Answer::Again(token, wait) => {
+                if wait {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                resume(helper, token, false)
+            }
+        }
+    }
+}
+
+fn padded(spaces: usize) -> String {
+    let mut input = sticker();
+    input.push_str(&" ".repeat(spaces));
+    input
+}
+
+fn square(helper: &Helper, id: i64, side: i32, colors: Vec<Color<'static>>) -> Result<Vec<u8>, u8> {
+    let batch = FrameBatch::new(5, 1, 1, side, side, side * 4).unwrap();
+    let body = Request::Render { id, batch, colors }.encode().unwrap();
+    drive(helper, 3, &body).map(|reply| reply[..reply.len() - TIMING_BYTES].to_vec())
+}
+
+#[test]
+fn parallel_openings_keep_the_file_limit_and_return_their_bytes() {
+    let helper = helper(Limits { files: 4 * MIB, ..Limits::default() });
+    let large = padded(MIB);
+    let body = |input: &[u8]| Request::Open { input, options: OPTIONS.as_bytes() }.encode().unwrap();
+    let (good, blank) = (body(large.as_bytes()), body(&vec![b' '; MIB]));
+    let mut results: Vec<Result<Vec<u8>, u8>> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..32)
+            .map(|index| {
+                let (helper, body) = (&helper, if index % 4 == 0 { &blank } else { &good });
+                scope.spawn(move || drive(helper, 1, body))
+            })
+            .collect();
+        threads.into_iter().map(|thread| thread.join().unwrap()).collect()
+    });
+    loop {
+        let result = drive(&helper, 1, &good);
+        let full = result.is_err();
+        results.push(result);
+        if full {
+            break;
+        }
+    }
+    let ids: Vec<i64> = results.iter().flatten().map(|reply| OpenReply::decode(reply).unwrap().id).collect();
+    assert_eq!(ids.len(), 3);
+    for refused in results.iter().filter_map(|result| result.as_ref().err()) {
+        assert!([code(Failure::ResourceLimit), code(Failure::MalformedInput)].contains(refused), "{refused}");
+    }
+    assert_eq!(helper.usage().1, 3 * large.len());
+    for id in ids {
+        close(&helper, id).unwrap();
+    }
+    assert_eq!(helper.usage(), (0, 0, 0));
+}
+
+#[test]
+fn a_file_that_grows_with_its_colors_keeps_the_file_limit() {
+    let limit = 8 * MIB;
+    let helper = helper(Limits { files: limit, ..Limits::default() });
+    let ids: Vec<i64> = (0..3).map(|_| open(&helper, &padded(2 * MIB)).unwrap().id).collect();
+    let before = helper.usage().1;
+    let fills = vec![r#"{"k":[0,0,0,1]}"#; 60_000].join(",");
+    let mut input = sticker();
+    input.pop();
+    input.push_str(&format!(r#","x":[{fills}]}}"#));
+    assert!(before + input.len() < limit);
+    let third = 1.0 / 3.0;
+    let options = format!(r#"{{"color":[{third},{third},{third}],"maximumOutputSize":8388608}}"#);
+    let grown = || open_with(&helper, input.as_bytes(), &options);
+    assert_eq!(grown(), Err(code(Failure::ResourceLimit)));
+    assert_eq!(helper.usage().1, before);
+    for &id in &ids {
+        assert!(square(&helper, id, 128, vec![]).is_ok());
+    }
+    for &id in &ids[1..] {
+        close(&helper, id).unwrap();
+    }
+    let grown = grown().unwrap().id;
+    assert!(helper.usage().1 > before / 3 + 3 * input.len());
+    assert!(helper.usage().1 <= limit);
+    for id in [ids[0], grown] {
+        assert!(square(&helper, id, 128, vec![]).is_ok());
+        close(&helper, id).unwrap();
+    }
+    assert_eq!(helper.usage(), (0, 0, 0));
+}
+
+#[test]
+fn a_large_frame_gets_through_while_small_ones_keep_coming() {
+    let helper = helper(Limits { memory: 120 * MIB, ..Limits::default() });
+    let ids: Vec<i64> = (0..9).map(|_| open(&helper, &sticker()).unwrap().id).collect();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let is_done = || done.load(std::sync::atomic::Ordering::Relaxed);
+    let slowest = std::thread::scope(|scope| {
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        for &id in &ids[1..] {
+            let helper = &helper;
+            scope.spawn(move || {
+                while !is_done() && std::time::Instant::now() < limit {
+                    assert!(square(helper, id, 512, vec![]).is_ok());
+                }
+            });
+        }
+        let slowest = (0..10)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                assert!(square(&helper, ids[0], 2048, vec![]).is_ok());
+                start.elapsed()
+            })
+            .max();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        slowest.unwrap()
+    });
+    assert!(slowest < std::time::Duration::from_secs(4), "{slowest:?}");
+}
+
+#[test]
+fn large_frames_wait_for_each_other() {
+    let helper = helper(Limits { memory: 120 * MIB, ..Limits::default() });
+    let ids: Vec<i64> = (0..8).map(|_| open(&helper, &sticker()).unwrap().id).collect();
+    let small = square(&helper, ids[0], 1024, vec![]).unwrap();
+    let large = square(&helper, ids[0], 2048, vec![]).unwrap();
+    std::thread::scope(|scope| {
+        for &id in &ids {
+            let (helper, small, large) = (&helper, &small, &large);
+            scope.spawn(move || {
+                for turn in 0..3 {
+                    assert!(square(helper, id, 1024, vec![]).unwrap() == *small, "{turn}");
+                    assert!(square(helper, id, 2048, vec![]).unwrap() == *large, "{turn}");
+                }
+            });
+        }
+    });
+    assert!(helper.usage().0 < ids.len());
+}
+
+#[test]
+fn a_large_file_draws_and_takes_new_colors_alone() {
+    let limited = helper(Limits { memory: 100 * MIB, ..Limits::default() });
+    let free = plain();
+    let id = open(&limited, &padded(7 * MIB)).unwrap().id;
+    let local = open(&free, &sticker()).unwrap().id;
+    for colors in [vec![], vec![color("**", 0.25, 0.0)], vec![color("**", 1.0, 0.0)]] {
+        let expected = square(&free, local, 512, colors.clone()).unwrap();
+        assert!(square(&limited, id, 512, colors).unwrap() == expected);
+    }
+    assert_eq!(square(&limited, id, 4000, vec![]), Err(code(Failure::UnsupportedInput)));
+    assert!(square(&limited, id, 512, vec![]).is_ok());
+}

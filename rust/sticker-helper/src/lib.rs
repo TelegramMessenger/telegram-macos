@@ -8,8 +8,8 @@ mod pool;
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Instant;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use telegram_frame_source::detect_media_kind;
 use telegram_lottie_request::{
@@ -27,6 +27,8 @@ pub const MEMORY_LIMIT: usize = 512 << 20;
 pub const FILES_LIMIT: usize = 256 << 20;
 pub const OPENING_BYTES: usize = 64 << 20;
 pub const MAXIMUM_PACKED_SIZE: usize = 16 << 20;
+
+const LONGEST_WAIT: Duration = Duration::from_millis(50);
 
 const DONE: u8 = 0;
 const REFUSED: u8 = 1;
@@ -120,6 +122,7 @@ type Step = Result<Outcome, Failure>;
 
 pub struct Helper {
     state: Mutex<(State, Gate)>,
+    changed: Condvar,
     limits: Limits,
     inflate: Inflate,
     clock: Box<dyn Fn() -> f64 + Send + Sync>,
@@ -146,7 +149,8 @@ impl Helper {
 
     pub fn with(limits: Limits, inflate: Inflate, clock: Box<dyn Fn() -> f64 + Send + Sync>) -> Self {
         let state = Mutex::new((State::default(), Gate::new(limits.memory, limits.files)));
-        Self { state, limits, inflate, clock, random: RandomState::new(), pool: OnceLock::new() }
+        let (changed, random, pool) = (Condvar::new(), RandomState::new(), OnceLock::new());
+        Self { state, changed, limits, inflate, clock, random, pool }
     }
 
     fn lock(&self) -> MutexGuard<'_, (State, Gate)> {
@@ -222,6 +226,7 @@ impl Helper {
                     instance.closed = true;
                 }
                 forget_closed(state, gate, key);
+                self.changed.notify_all();
                 Ok(Simple::Answer(Vec::new()))
             }
             Request::WarmUp => Ok(Simple::Answer(Vec::new())),
@@ -235,14 +240,21 @@ impl Helper {
     }
 
     fn advance(&self, token: u64, mut pending: Pending, cancelled: bool) -> Vec<u8> {
+        let seen = self.lock().1.changes();
         let step = match &mut pending.work {
             Work::Open(open) => self.open(token, &mut pending.claim, open, cancelled),
             Work::Render(render) => self.render(token, &mut pending.claim, render, cancelled),
         };
-        match step {
+        let answer = match step {
             Ok(Outcome::Again { wait }) => {
-                self.lock().0.pending.insert(token, pending);
-                [&[AGAIN][..], &token.to_be_bytes(), &[u8::from(wait)]].concat()
+                let mut held = self.lock();
+                held.0.pending.insert(token, pending);
+                self.changed.notify_all();
+                if wait {
+                    let unchanged = |held: &mut (State, Gate)| held.1.changes() == seen;
+                    drop(self.changed.wait_timeout_while(held, LONGEST_WAIT, unchanged));
+                }
+                return [&[AGAIN][..], &token.to_be_bytes(), &[u8::from(wait)]].concat();
             }
             Ok(Outcome::Done(reply)) => {
                 self.finish(token, pending);
@@ -252,7 +264,9 @@ impl Helper {
                 self.finish(token, pending);
                 vec![REFUSED, failure as u8]
             }
-        }
+        };
+        self.changed.notify_all();
+        answer
     }
 
     fn finish(&self, token: u64, mut pending: Pending) {

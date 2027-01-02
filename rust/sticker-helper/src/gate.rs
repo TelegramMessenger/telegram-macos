@@ -34,6 +34,7 @@ pub(crate) struct Gate {
     active: usize,
     queue: VecDeque<u64>,
     uses: u64,
+    changes: u64,
     drawings: HashMap<u64, Drawing>,
 }
 
@@ -51,12 +52,17 @@ impl Gate {
             active: 0,
             queue: VecDeque::new(),
             uses: 0,
+            changes: 0,
             drawings: HashMap::new(),
         }
     }
 
     pub fn usage(&self) -> (usize, usize, usize) {
         (self.drawings.values().filter(|drawing| drawing.held > 0).count(), self.file_bytes, self.used)
+    }
+
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     pub fn opens(
@@ -155,6 +161,7 @@ impl Gate {
     }
 
     pub fn leave(&mut self, token: u64) {
+        self.changes += 1;
         self.queue.retain(|&waiting| waiting != token);
     }
 
@@ -163,6 +170,7 @@ impl Gate {
         if claim.bytes == 0 {
             return;
         }
+        self.changes += 1;
         if let Some(drawing) = claim.drawing.and_then(|key| self.drawings.get_mut(&key)) {
             drawing.users -= 1;
         }
@@ -183,6 +191,7 @@ impl Gate {
         if !self.drawings.contains_key(&key) {
             return;
         }
+        self.changes += 1;
         self.release(key);
         if let Some(drawing) = self.drawings.remove(&key) {
             self.file_bytes -= drawing.file_bytes;
