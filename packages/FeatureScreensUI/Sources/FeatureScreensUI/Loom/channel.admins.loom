@@ -16,6 +16,7 @@ import "./channel.admin.errors.loom"
 state peerId = ""
 state data = ["kind": nil, "broadcast": false, "canDelete": false, "memberCount": nil, "antispamMinSize": 0, "antispamOn": false, "canAdd": false, "canChangeInfo": false, "creator": false, "accountId": "", "signed": false, "showProfile": false, "admins": []] from channelAdmins.state(peerId)
 state editing = false
+state asking = false
 state localSign = nil
 state localShow = nil
 state signBusy = false
@@ -109,8 +110,12 @@ on toggle(id) {
     if id == "show" { await saveSignatures(signed(), !showOn(localShow, data.showProfile)) }
 }
 on remove(id) {
-    let answer = await ui.ask(removals.admin())
-    if answer.ok && any(data.admins, a => a.id == id) { channelAdmins.remove(peerId, "adminRemoved", id) }
+    if asking { return }
+    asking = true
+    var answer = nil
+    try { answer = await ui.ask(removals.admin()) } catch _ {}
+    asking = false
+    if answer != nil && answer.ok && any(data.admins, a => a.id == id) { channelAdmins.remove(peerId, "adminRemoved", id) }
 }
 on adminRemoved(e) { if e != "" { ui.info(adminRightsError(e, isGroup(data))) } }
 
