@@ -141,3 +141,19 @@ test "keys that the language search does not use go to the page" {
     expect(query == "ger")
     expectCall("ui.pass", count: 1)
 }
+
+test "an exception save that gets no answer says so after 30 seconds and a late answer still counts" {
+    scenario("silent")
+    tap("lang_es")
+    expect(chosen() == ["de", "es"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(chosen() == ["de", "es"])
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(chosen() == ["de"])
+    advance(15100)
+    expect(chosen() == ["de", "es"])
+    expectCall("ui.info", count: 1)
+    expectCall("newsSettings.setTranslation", count: 1)
+}

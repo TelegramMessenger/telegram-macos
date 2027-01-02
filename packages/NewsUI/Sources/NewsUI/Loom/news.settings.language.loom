@@ -6,6 +6,7 @@ import names from "telegram:names"
 import searchField from "telegram:searchfield"
 import newsSettings
 import ui
+import "telegram:refusals"
 import "./news.settings.parts.loom"
 
 state selected = []
@@ -52,10 +53,18 @@ on save(codes) {
     let request = revision
     let next = filter(codes, code => !contains(excluded, code))
     picked = next
+    let limit = after(saveReplyTimeout / 1000) {
+        if request == revision && picked != nil {
+            picked = nil
+            ui.info(refusal("timeout"))
+        }
+    }
     try {
         await newsSettings.setTranslation(target, next)
+        limit.cancel()
         if request == revision { selected = next }
     } catch err {
+        limit.cancel()
         if request == revision && err != "cancelled" { ui.info(l10n("UnknownError")) }
     }
     if request == revision { picked = nil }
