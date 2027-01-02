@@ -4,7 +4,6 @@ import ChatInputText
 import LoomCore
 import PlatformServices; import FoundationUtils
 import LoomUI
-import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -46,7 +45,9 @@ extension ChatTextSpans {
         var emojis: [Emoji] = []
         var inks: [String: PlatformColor] = [:]
         for mark in preview.marks {
-            let offsets = PreviewEdits.offsets(location: mark.location, length: mark.length).clamped(to: 0..<length)
+            let lower = max(0, min(mark.location, length))
+            let (end, overflow) = mark.location.addingReportingOverflow(max(0, mark.length))
+            let offsets = lower..<(overflow ? length : max(lower, min(end, length)))
             guard !offsets.isEmpty else { continue }
             let range = NSRange(offsets)
             switch mark.style {
@@ -123,12 +124,11 @@ extension ChatTextSpans {
     }
 
     public func deleting(_ removed: [NSRange]) -> ChatTextSpans {
-        func offsets(_ range: NSRange) -> Range<Int> {
-            PreviewEdits.offsets(location: range.location, length: range.length)
-        }
-        var text = string
-        guard let edits = PreviewEdits.remove(removed.map(offsets), from: &text) else { return self }
-        return remapped(to: text) { edits.remap(offsets($0)).map(NSRange.init) }
+        var ranges: [NSRange] = []
+        _ = remapped(to: string) { ranges.append($0); return nil }
+        guard let edited = PreviewEdits.delete(string, removed, ranges: ranges) else { return self }
+        var moved = edited.ranges.makeIterator()
+        return remapped(to: edited.text) { _ in moved.next() ?? nil }
     }
 
     public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: PlatformColor) -> ChatTextSpans? {

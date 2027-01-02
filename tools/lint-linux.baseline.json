@@ -117,7 +117,7 @@
     "ChatInputPanel": ["ChatDictation", "ChatInputPanel"],
     "ChatListUI": ["ChatListRules", "ChatListUI"],
     "ChatMessageContent": ["ChatMessageContent", "ChatWalletTransferMotion", "EmojiAnimations", "LinkPreviewLayout"],
-    "ChatModeTypes": ["ChatModeTypes", "ChatPermissions", "MessageTypes", "PreviewRanges"],
+    "ChatModeTypes": ["ChatModeTypes", "ChatPermissions", "MessageTypes"],
     "ChatUI": ["ChatPeerRules", "ChatPollRules", "ChatUI"],
     "ColorPalette": ["ColorPalette"],
     "CurrencyFormat": ["CurrencyFormat"],

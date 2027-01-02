@@ -1171,6 +1171,7 @@ dependencies = [
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
+ "telegram-preview-ranges",
  "telegram-qr-placement",
  "telegram-qr-reader",
  "telegram-qr-writer",

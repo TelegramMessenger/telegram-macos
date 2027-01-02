@@ -1163,7 +1163,7 @@ class TgdocsCommandTests(unittest.TestCase):
         self.assertEqual(value["id"], "START_HERE/9-common-bugs-and-how-to-avoid-them")
 
     def test_swift_testing_targets_without_xctest_classes(self):
-        for package, target in [("TelegramMediaImages", "VideoThumbnailTimingTests"), ("ChatModeTypes", "PreviewRangesTests")]:
+        for package, target in [("TelegramMediaImages", "VideoThumbnailTimingTests")]:
             with self.subTest(package=package):
                 tests = {test["target"]: test for test in self.run_json("module", package)["tests"]}
                 self.assertIn(target, tests)
