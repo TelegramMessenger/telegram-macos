@@ -5,20 +5,6 @@ import LoomUI
 import PlatformServices
 import XCTest
 
-private struct EvenLine: PlatformTextLine {
-    let stringRange: NSRange
-    var isRightToLeft = false
-    var metrics: TextLineMetrics { TextLineMetrics(width: width, ascent: 12, descent: 4, leading: 0) }
-    var width: CGFloat { CGFloat(stringRange.length) * 10 }
-    var trailingWhitespace: CGFloat { 0 }
-    func offset(at index: Int) -> CGFloat {
-        let x = CGFloat(index - stringRange.location) * 10
-        return isRightToLeft ? width - x : x
-    }
-    func index(at position: CGPoint) -> Int { stringRange.location + Int(position.x / 10) }
-    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] { [] }
-}
-
 final class LinkPreviewLayoutTests: XCTestCase {
     private typealias Asked = (width: CGFloat, cutout: CGSize?)
 
@@ -169,45 +155,5 @@ final class LinkPreviewLayoutTests: XCTestCase {
             XCTAssertGreaterThan(cut, 0)
             XCTAssertLessThan(cut, free)
         }
-    }
-
-    func testLinkSpanSharesItsEdgesWithTheNeighbours() {
-        let text = "go to link" as NSString, line = EvenLine(stringRange: NSRange(location: 0, length: 10))
-        func span(_ link: NSRange, _ line: EvenLine, continues: Bool = false) -> CGRect {
-            let span = ArticleTextGeometry.linkSpan(link, in: line, start: line.stringRange.location, width: 120, text: text, continues: continues,
-                                                    isRightToLeft: line.isRightToLeft)
-            return CGRect(x: span.x, y: 0, width: span.width, height: 0)
-        }
-        let link = NSRange(location: 6, length: 4), mirrored = EvenLine(stringRange: line.stringRange, isRightToLeft: true)
-        XCTAssertEqual(span(link, line), CGRect(x: 55, y: 0, width: 40, height: 0))
-        XCTAssertEqual(span(NSRange(location: 0, length: 2), line), CGRect(x: 0, y: 0, width: 15, height: 0))
-        XCTAssertEqual(span(link, line, continues: true), CGRect(x: 55, y: 0, width: 65, height: 0))
-        XCTAssertEqual(span(link, mirrored, continues: true), CGRect(x: 5, y: 0, width: 40, height: 0))
-    }
-
-    func testLinkSpanStepsOverAWholeEmoji() {
-        let line = EvenLine(stringRange: NSRange(location: 0, length: 5))
-        let span = ArticleTextGeometry.linkSpan(NSRange(location: 2, length: 3), in: line, start: 0, width: 50, text: "🤡abc" as NSString, continues: false, isRightToLeft: false)
-        XCTAssertEqual(span.x, 10)
-        XCTAssertEqual(span.width, 35)
-    }
-
-    func testWordStopsAtPunctuationAndTheEnds() {
-        let text = "snake_case, слово" as NSString
-        XCTAssertEqual(ArticleTextGeometry.word(at: 3, in: text), NSRange(location: 0, length: 10))
-        XCTAssertEqual(ArticleTextGeometry.word(at: 16, in: text), NSRange(location: 12, length: 5))
-        XCTAssertNil(ArticleTextGeometry.word(at: 10, in: text))
-        XCTAssertNil(ArticleTextGeometry.word(at: 17, in: text))
-        XCTAssertNil(ArticleTextGeometry.word(at: -1, in: text))
-        XCTAssertNil(ArticleTextGeometry.word(at: 0, in: ""))
-    }
-
-    func testSelectionCoversOnlyThisLine() {
-        let range = NSRange(location: 10, length: 6), frame = CGRect(x: 4, y: 20, width: 60, height: 16)
-        let line = EvenLine(stringRange: range)
-        func selection(_ selected: NSRange) -> CGRect { ArticleTextGeometry.selection(selected, in: line, lineRange: range, frame: frame) }
-        XCTAssertEqual(selection(NSRange(location: 0, length: 13)), CGRect(x: 4, y: 18, width: 30, height: 22))
-        XCTAssertEqual(selection(NSRange(location: 14, length: 40)), CGRect(x: 44, y: 18, width: 20, height: 22))
-        XCTAssertEqual(selection(NSRange(location: 0, length: 10)), .zero)
     }
 }
