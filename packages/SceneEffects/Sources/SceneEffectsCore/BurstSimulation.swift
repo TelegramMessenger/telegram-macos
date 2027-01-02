@@ -24,10 +24,10 @@ public struct BurstSimulation {
     }
 
     private var handle: Handle
-    private var status: SIMD4<UInt32>
-    private var count: Int { Int(status[2]) }
-    public var hidden: Bool { status[1] != 0 }
-    public var firstStep: Double? { status[3] != 0 ? 1.0 / 60 : nil }
+    private var raw: [UInt64]
+    private var count: Int { Int(UInt32(truncatingIfNeeded: raw[1])) }
+    public var hidden: Bool { raw[0] >> 32 != 0 }
+    public var firstStep: Double? { raw[1] >> 32 != 0 ? 1.0 / 60 : nil }
 
     public var particles: [Particle] {
         guard !hidden, count > 0 else { return [] }
@@ -40,11 +40,8 @@ public struct BurstSimulation {
     @inline(__always)
     package func forEachParticle(_ visit: (Int, Particle) -> Void) {
         guard !hidden, count > 0 else { return }
-        var raw = [UInt64](repeating: 0, count: count * 9)
-        var empty: UInt8 = 0
-        guard telegram_particles_burst_read(handle.id, &empty, 0, &raw, count * 72) == TELEGRAM_RUST_DONE else { return }
         for index in 0 ..< count {
-            let base = index * 9
+            let base = 2 + index * 9
             let w5 = raw[base + 5], w6 = raw[base + 6], w7 = raw[base + 7], w8 = raw[base + 8]
             visit(index, Particle(
                 sprite: Int(UInt32(truncatingIfNeeded: w5)),
@@ -65,7 +62,10 @@ public struct BurstSimulation {
         var args = SIMD4<UInt64>(flags, Double(size.width).bitPattern, Double(size.height).bitPattern, seed)
         let answer = telegram_particles_burst_open(0, &args, 32)
         handle = Handle(answer.object ?? 0)
-        status = SIMD4(0, UInt32(answer.length & 1), UInt32(answer.length >> 2), UInt32((answer.length >> 1) & 1))
+        raw = [UInt64](repeating: 0, count: 2 + Int(answer.length >> 2) * 9)
+        raw[0] = UInt64(answer.length & 1) << 32
+        raw[1] = UInt64(answer.length >> 2) | (UInt64((answer.length >> 1) & 1) << 32)
+        if count > 0 { _ = advance(0, reduceMotion: false) }
     }
 
     public mutating func advance(_ duration: Double, reduceMotion: Bool) -> Bool {
@@ -75,9 +75,9 @@ public struct BurstSimulation {
             handle = Handle(copy)
         }
         var args = SIMD2<UInt64>(duration.bitPattern, reduceMotion ? 1 : 0)
-        var next = SIMD4<UInt32>()
-        guard telegram_particles_burst_advance(handle.id, &args, 16, &next, 16) == TELEGRAM_RUST_DONE else { return true }
-        status = next
-        return status[0] != 0
+        let words = raw.count
+        guard telegram_particles_burst_advance(handle.id, &args, 16, &raw, words * 8) == TELEGRAM_RUST_DONE else { return true }
+        if count == 0 && words > 2 { raw.removeLast(words - 2) }
+        return UInt32(truncatingIfNeeded: raw[0]) != 0
     }
 }
