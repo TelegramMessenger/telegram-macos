@@ -102,6 +102,26 @@ fn formatted_right_to_left_text_moves_the_quote_mark_to_the_right() {
 }
 
 #[test]
+fn a_quote_of_a_list_or_of_a_quote_has_its_mark_on_their_side() {
+    let quote = |child| Block::Quote { children: vec![child], caption: Text::Empty, collapsed: false };
+    let list = |word| Block::List {
+        ordered: false,
+        items: vec![Item { number: "", checked: None, body: ItemBody::Text(Text::Plain(word)) }],
+    };
+    let text = |word| Block::Text(Paragraph::Body, Text::Plain(word));
+    for (child, side) in [
+        (list("שלום"), [26.0, 1.0]),
+        (quote(text("שלום")), [26.0, 1.0]),
+        (quote(list("שלום")), [26.0, 1.0]),
+        (list("one"), [19.0, 0.0]),
+        (quote(text("one")), [19.0, 0.0]),
+    ] {
+        let plan = column().request(&quote(child)).unwrap();
+        assert_eq!([plan[1], plan[4]], side);
+    }
+}
+
+#[test]
 fn pull_quote_refits_after_shaping_then_places_the_caption_outside_the_mark() {
     let plan = column().request(&Block::PullQuote(Text::Plain("a"), Text::Plain("b"))).unwrap();
     assert_eq!(&plan[..7], &[9.0, 36.0, 249.0, 26.0, 301.0, 10.5, 2.5]);
