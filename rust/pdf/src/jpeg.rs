@@ -415,6 +415,10 @@ impl Scan {
         dc: Option<&Codes>,
         ac: Option<&Codes>,
     ) -> Option<()> {
+        if !self.progressive && !self.refine && self.first == 0 && self.last == 63 && self.shift == 0 {
+            reader.read_baseline_block(dc?, ac?, prediction, block, &ORDER);
+            return Some(());
+        }
         if self.first == 0 {
             if !self.refine {
                 let size = reader.symbol(dc?).min(15);
