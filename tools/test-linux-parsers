@@ -143,6 +143,7 @@ SUITES = [
     {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "AudioFeatureExtractionTests", "rust_bridge": True, "submodules": []},
+    {"crate": "music-beats", "suite": "telegram-music-beats", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
