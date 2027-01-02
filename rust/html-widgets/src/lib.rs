@@ -3,12 +3,14 @@
 pub mod cache;
 pub mod feed;
 pub mod files;
+pub mod guard;
 pub mod heights;
 pub mod links;
 pub mod markup;
 pub mod policy;
 pub mod recovery;
 pub mod stops;
+pub mod store;
 pub mod values;
 pub mod wheel;
 
@@ -17,7 +19,6 @@ pub enum Fallback {
     SwiftText,
     UrlComponents,
     Width,
-    LayoutOrder,
 }
 
 fn ascii(text: &str) -> Result<&str, Fallback> {
