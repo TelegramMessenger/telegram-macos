@@ -36,7 +36,8 @@ pub struct Style {
 impl Style {
     fn select(name: &str, flags: i64) -> Self {
         let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
-        let family = if flags & 1 != 0 || has(&["courier", "mono", "consol", "typewriter"]) {
+        let fixed = flags & 1 != 0 && !has(&["arial", "helvetica", "times"]);
+        let family = if fixed || has(&["courier", "mono", "consol", "typewriter"]) {
             Family::Mono
         } else if has(&["arial", "helvetica", "sans", "verdana", "calibri", "tahoma"]) {
             Family::Sans

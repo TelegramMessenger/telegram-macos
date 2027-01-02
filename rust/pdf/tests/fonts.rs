@@ -45,6 +45,24 @@ fn replacements_are_shared_and_width_scales_only_x() {
 }
 
 #[test]
+fn a_well_known_face_keeps_its_family_when_marked_as_fixed_pitch() {
+    struct Seen(Cell<Option<Family>>);
+    impl FontSource for Seen {
+        fn replacements(&self, style: Style) -> Vec<&[u8]> {
+            self.0.set(Some(style.family));
+            vec![]
+        }
+    }
+    for (name, family) in [("Helvetica", Family::Sans), ("Times-Roman", Family::Serif), ("Other", Family::Mono)] {
+        let source = Seen(Cell::new(None));
+        let mut file = File::open(PDF).unwrap();
+        let data = format!("<</BaseFont/{name}/FontDescriptor<</Flags 33>>>>");
+        assert!(font(data.as_bytes(), &mut file, &mut Fonts::new(&source)).is_some());
+        assert_eq!(source.0.get(), Some(family), "{name}");
+    }
+}
+
+#[test]
 fn vertical_ranges_origins_and_cache_work() {
     let mut file = File::open(PDF).unwrap();
     let data=b"<</Subtype/Type0/Encoding/Identity-V/DescendantFonts[<</W[5 7 750 8[300]]/W2[6[-999 50 100]]/DW2[900 -777]>>]>>";
