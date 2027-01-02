@@ -25,10 +25,21 @@ final class AIDuckWireTests: XCTestCase {
         let expected = Array(repeating: messages, count: 5).flatMap { $0 }
         let stream = expected.reduce(Data()) { $0 + DuckWire.encode($1) }
         XCTAssertGreaterThan(stream.count, 512)
+        let first = DuckWire.encode(messages[0])
+        let second = DuckWire.encode(messages[1])
         var framer = DuckWire.Framer()
-        framer.feed(stream.prefix(3))
+        framer.feed(first.prefix(3))
         XCTAssertNil(framer.next())
-        framer.feed(stream.dropFirst(3))
+        framer.feed(first.dropFirst(3) + second.dropLast(1))
+        XCTAssertEqual(framer.next(), messages[0])
+        XCTAssertNil(framer.next())
+        framer.feed(second.suffix(1) + DuckWire.encode(messages[2]))
+        XCTAssertEqual(framer.next(), messages[1])
+        framer.feed(DuckWire.encode(messages[3]))
+        XCTAssertEqual(framer.next(), messages[2])
+        XCTAssertEqual(framer.next(), messages[3])
+        XCTAssertNil(framer.next())
+        framer.feed(stream)
         var decoded: [DuckWire.Message] = []
         drain(&framer, into: &decoded)
         XCTAssertEqual(decoded, expected)
