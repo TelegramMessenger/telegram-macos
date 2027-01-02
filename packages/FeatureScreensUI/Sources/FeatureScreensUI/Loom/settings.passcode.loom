@@ -117,7 +117,7 @@ on checked(newEmpty, againEmpty, different, matchesDefaultKey, walletResetConfir
         if newEmpty || againEmpty || mismatch || reserved {
             newError = reserved ? invalidCode() : ""
             repeatError = mismatch ? l10n("PasscodeController.Error.Different") : ""
-            if newEmpty { ui.focus("new") } else { if againEmpty { ui.focus("again") } }
+            if newEmpty || reserved { ui.focus("new") } else if againEmpty || mismatch { ui.focus("again") }
             if newEmpty || mismatch || reserved { ui.shake("new") }
             if againEmpty || mismatch { ui.shake("again") }
         } else {

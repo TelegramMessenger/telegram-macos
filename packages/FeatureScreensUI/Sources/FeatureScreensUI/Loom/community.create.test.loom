@@ -90,3 +90,9 @@ test "a community that fails after the message frees the button and can be sent 
     handle("primary")
     expectCall("peers.createCommunity", count: 2)
 }
+
+test "an empty title moves the keyboard to the title" {
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+}

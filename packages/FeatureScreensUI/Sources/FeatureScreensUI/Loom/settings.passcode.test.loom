@@ -63,3 +63,16 @@ test "applied saves once and ignores duplicate or post-completion callbacks" {
     expectCall("ui.info", count: 0)
     expectCall("passcodeSettings.checkNew", count: 1)
 }
+
+test "a refused new passcode moves the keyboard to the field it refuses" {
+    set(interactive: true)
+    handle("appear")
+    handle("done")
+    handle("done")
+    handle("checked", args: [false, false, true, false, false])
+    expectCall("ui.focus", args: ["again"], count: 1)
+    handle("done")
+    handle("checked", args: [false, false, false, true, false])
+    expectCall("ui.focus", args: ["new"], count: 1)
+    expectCall("passcodeSettings.apply", count: 0)
+}

@@ -189,6 +189,7 @@ on primary() {
     if setup.ready && !buying {
         if additionalPrizes && mode != "specific" && trim(prize) == "" {
             ui.shake("prize")
+            ui.focus("prize")
         } else {
             if mode == "prepaid" {
                 if dateExpired() { emit("expiredDate"); return }
