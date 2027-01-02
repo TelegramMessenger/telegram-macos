@@ -11,19 +11,19 @@ let portableOnly = true
 
 let deps: [(String, String)] = [
     ("PeerInfoUI", "../PeerInfoUI"),
-    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("AuthUI", "../AuthUI"), ("BusinessUI", "../BusinessUI"), ("ChannelSettingsUI", "../ChannelSettingsUI"), ("ChatCore", "../ChatCore"),
+    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("AuthUI", "../AuthUI"), ("ChannelSettingsUI", "../ChannelSettingsUI"), ("ChatCore", "../ChatCore"),
     ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatInputPanel", "../ChatInputPanel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("ChatUI", "../ChatUI"),
-    ("DataUsageUI", "../DataUsageUI"), ("FeatureScreensUI", "../FeatureScreensUI"), ("GalleryUI", "../GalleryUI"), ("HostedRows", "../HostedRows"), ("HTMLBubbles", "../HTMLBubbles"), ("ImageCanvasUI", "../ImageCanvasUI"), ("InputTextView", "../InputTextView"), ("InstantPageRendering", "../InstantPageRendering"),
+    ("FeatureScreensUI", "../FeatureScreensUI"), ("GalleryUI", "../GalleryUI"), ("HostedRows", "../HostedRows"), ("HTMLBubbles", "../HTMLBubbles"), ("ImageCanvasUI", "../ImageCanvasUI"), ("InputTextView", "../InputTextView"), ("InstantPageRendering", "../InstantPageRendering"),
     ("InstantPageUI", "../InstantPageUI"), ("PreviewSenderUI", "../PreviewSenderUI"), ("StoriesUI", "../StoriesUI"), ("TelegramLinks", "../TelegramLinks"), ("WebAppUI", "../WebAppUI"),
-    ("TelegramCallsCore", "../TelegramCallsCore"), ("GroupCallScreenUI", "../GroupCallScreenUI"), ("CallsUI", "../CallsUI"), ("CallVideoLayer", "../CallVideoLayer"), ("PrivateCallScreen", "../PrivateCallScreen"),
+    ("TelegramCallsCore", "../TelegramCallsCore"), ("CallsUI", "../CallsUI"), ("CallVideoLayer", "../CallVideoLayer"),
     ("LottiePlayer", "../LottiePlayer"), ("LocalAnimations", "../LocalAnimations"),
-    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InputDataUI", "../InputDataUI"), ("PollResultsUI", "../PollResultsUI"),
+    ("EntertainmentUI", "../EntertainmentUI"), ("FeatureNavigation", "../FeatureNavigation"), ("HiddenChats", "../HiddenChats"), ("InputDataUI", "../InputDataUI"),
     ("LoomPlugins", "../LoomPlugins"), ("LoomStore", "../LoomStore"), ("LoomTelegram", "../LoomTelegram"), ("LoomTelegramAPI", "../LoomTelegramAPI"), ("MediaRecorder", "../MediaRecorder"), ("NewsUI", "../NewsUI"), ("PeerMediaUI", "../PeerMediaUI"), ("PeerModerationUI", "../PeerModerationUI"), ("PlatformServices", "../PlatformServices"),
-    ("PremiumUI", "../PremiumUI"), ("SceneEffects", "../SceneEffects"), ("SettingsUI", "../SettingsUI"), ("SharedCore", "../SharedCore"), ("StarsUI", "../StarsUI"), ("StatisticsUI", "../StatisticsUI"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("PremiumUI", "../PremiumUI"), ("SceneEffects", "../SceneEffects"), ("SettingsUI", "../SettingsUI"), ("SharedCore", "../SharedCore"), ("StarsUI", "../StarsUI"), ("TelegramContext", "../TelegramContext"), ("TelegramHelpers", "../TelegramHelpers"), ("TelegramMedia", "../TelegramMedia"), ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramTheme", "../TelegramTheme"), ("TelegramUtils", "../TelegramUtils"),
 ]
 
-let testDependencies: [Target.Dependency] = ["AppAnalytics", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "DataUsageUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "GroupCallScreenUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "InstantPageUI", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaRecorder", "OnDeviceSpeech", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PollResultsUI", "PreviewSenderUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
+let testDependencies: [Target.Dependency] = ["AppAnalytics", "CallsUI", "ChatCore", "ChatExportUI", "ChatHistoryModel", "ChatListUI", "ChatModeTypes", "ChatUI", "EntertainmentUI", "FeatureNavigation", "FeatureScreensUI", "HiddenChats", "ImageCanvasUI", "InlineStickerLayer", "InputDataUI", "InputTextView", "InstantPageRendering", "InstantPageUI", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "LottiePlayer", "MediaRecorder", "OnDeviceSpeech", "PeerInfoUI", "PeerMediaUI", "PlatformServices", "PreviewSenderUI", "SceneEffects", "SettingsUI", "SharedCore", "StarsUI", "StoriesUI", "TelegramCallsCore", "TelegramContext", "TelegramHelpers", "TelegramMedia", "TelegramTheme", "TelegramUtils", "WebAppUI"].map { .product(name: $0, package: $0) }
 
 let package = Package(
     name: "AppWiring",

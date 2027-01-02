@@ -220,10 +220,8 @@ extension ChatListLoomRows {
 
     static func presenceOfflineAt(_ presence: TelegramUserPresence?, timeDifference: TimeInterval, now: Double) -> Double? {
         guard let presence else { return nil }
-        if case let .online(at: until) = relativeUserPresenceStatus(presence, timeDifference: timeDifference, relativeTo: Int32(clamping: Int64(now))) {
-            return Double(until) + 1
-        }
-        return nil
+        let reading = readUserPresence(presence, timeDifference: timeDifference, relativeTo: Int32(clamping: Int64(now)))
+        return reading.isOnline ? Double(reading.at) + 1 : nil
     }
 
     private static func presenceExpiry(for entry: UIChatListEntry, context: any AccountContextProtocol, now: Double) -> Double? {

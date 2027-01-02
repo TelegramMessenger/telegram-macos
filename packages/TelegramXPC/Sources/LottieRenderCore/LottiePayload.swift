@@ -139,7 +139,7 @@ package enum LottiePayload: Equatable {
     }
     package func acceptsReply(_ body: Data) -> Bool {
         switch self {
-        case .open: return LottieOpenReply(body) != nil
+        case .open: return LottieIsolatedAnimation(body) != nil
         case let .render(_, batch, _): return LottieRenderReply.duration(body, frameBytes: batch.byteCount) != nil
         case .close, .warmUp: return body.isEmpty
         case .identify: return body.count == 1 && body.first.map { $0 < FrameSourceKind.auto.rawValue } == true
@@ -150,16 +150,17 @@ package enum LottiePayload: Equatable {
     }
 }
 
-package struct LottieOpenReply: Equatable {
+public struct LottieIsolatedAnimation: Hashable {
     package static let byteCount = 28
-    package let id: Int64
-    package let start: Int32
-    package let end: Int32
-    package let fps: Int32
-    package let width: Int32
-    package let height: Int32
+    public let id: Int64
+    public let start: Int32
+    public let end: Int32
+    public let fps: Int32
+    public let width: Int32
+    public let height: Int32
+    package let key: Int
 
-    package init?(id: Int64, start: Int32, end: Int32, fps: Int32, width: Int32, height: Int32) {
+    package init?(id: Int64, start: Int32, end: Int32, fps: Int32, width: Int32, height: Int32, key: Int = 0) {
         guard id > 0, LottieRenderLimits.isValidTiming(start: start, end: end, fps: fps),
               LottieRenderLimits.isValidDimensions(width: width, height: height) else { return nil }
         self.id = id
@@ -168,12 +169,13 @@ package struct LottieOpenReply: Equatable {
         self.fps = fps
         self.width = width
         self.height = height
+        self.key = key
     }
 
-    package init?(_ body: Data) {
+    package init?(_ body: Data, key: Int = 0) {
         guard body.count == Self.byteCount, let reply = IsolatedReader.read(body, { body in
-            LottieOpenReply(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer(),
-                            width: try body.integer(), height: try body.integer())
+            Self(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer(),
+                 width: try body.integer(), height: try body.integer(), key: key)
         }) ?? nil else { return nil }
         self = reply
     }

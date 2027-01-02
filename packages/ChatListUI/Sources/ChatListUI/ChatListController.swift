@@ -17,6 +17,7 @@ import LoomApp
 import LoomNavigation; import LoomUI
 import AppAnalytics
 import TelegramMediaImages
+import LocalAnimations
 
 import LockdownDialogs
 
@@ -348,13 +349,13 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func canHighlight(_ item: ChatListRow) -> Bool {
         if let row = item as? ChatListRowItem { return row.groupId == .root && row.peer?.isCommunity != true }
-        return item.stableId != AnyHashable(UIChatListEntryId.systemDeprecated) && item.stableId != AnyHashable(UIChatListEntryId.suspicious)
+        return item.entryId != .systemDeprecated && item.entryId != .suspicious
     }
 
     private func selectRow(_ key: String, byClick: Bool, retry: Bool? = nil) -> (() -> Void)? {
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) else { return nil }
         guard let row = item as? ChatListRowItem else {
-            if item.stableId == AnyHashable(UIChatListEntryId.auction) { loomRows.select(key) }
+            if item.entryId == .auction { loomRows.select(key) }
             return canHighlight(item) ? {} : nil
         }
         if row.groupId == .root, let id = row.peerId, let owner = AppActions.perform(.featureExternalContext, context, id) ?? nil, owner !== context {
@@ -433,14 +434,45 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem), let event = event ?? Platform.current.input.currentEvent else {
             return
         }
-        if let row = item as? ChatListRowItem, !(row is ChatListCustomMenuRow) {
-            loomMenuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] menu in
-                guard let self, let loomRows, let menu, let loomView = loomRows.screen.platformView else { return }
-                let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
-                loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
-                    _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
+        if let row = item as? ChatListRowItem {
+            var items: [ContextMenuItem]
+            switch row.entryId {
+            case .aiAssistant:
+                items = AppActions.perform(.chatListAIAssistantMenuItems, context, ()) ?? []
+            case let .aiChat(id):
+                let context = self.context
+                let pinned = row.isPinned
+                items = [
+                    ContextMenuItem(L.aiChatList.rowItemProfile, handler: {
+                        AppActions.perform(.chatListOpenAIChatProfile, context, id)
+                    }, itemImage: MenuAnimation.menu_open_profile.rawValue),
+                    ContextMenuItem(pinned ? L.chatList.contextUnpin : L.chatList.contextPin, handler: {
+                        AppActions.perform(.chatListPinAIChat, context, (id, !pinned))
+                    }, itemImage: pinned ? MenuAnimation.menu_unpin.rawValue : MenuAnimation.menu_pin.rawValue)
+                ]
+                if (row.readState?.count ?? 0) > 0 {
+                    items.append(ContextMenuItem(L.chatList.contextMaskAsRead, handler: {
+                        AppActions.perform(.chatListMarkAIChatRead, context, id)
+                    }, itemImage: MenuAnimation.menu_read.rawValue))
                 }
-            }))
+                items.append(ContextMenuItem(L.aiChatList.rowItemHideFromChatList, handler: {
+                    AppActions.perform(.chatListHideAIChat, context, id)
+                }, itemImage: MenuAnimation.menu_hide.rawValue))
+            default:
+                loomMenuDisposable.set((row.loomMenu() |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] menu in
+                    guard let self, let loomRows, let menu, let loomView = loomRows.screen.platformView else { return }
+                    let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
+                    loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
+                        _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
+                    }
+                }))
+                return
+            }
+            loomMenuDisposable.set(nil)
+            guard let loomView = loomRows.screen.platformView, !items.isEmpty, !LoomMenuPresenter.isShown else { return }
+            let menu = LoomMenuHost(options: menuOptions(loomRows, view: loomView, key: key, event: event))
+            menu.items = items
+            LoomMenuHost.present(menu, event: event, for: menu.options.anchor ?? loomView)
             return
         }
         if case let .birthdays(birthdays)? = loomRows.entries[key]?.entry, !birthdays.isEmpty, let view = loomRows.screen.platformView {
@@ -461,13 +493,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             }
             return
         }
-        let menus = item.menuItems()
-        loomMenuDisposable.set((menus |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak loomRows] items in
-            guard let self, let loomRows, let loomView = loomRows.screen.platformView, !items.isEmpty, !LoomMenuPresenter.isShown else { return }
-            let menu = LoomMenuHost(options: self.menuOptions(loomRows, view: loomView, key: key, event: event))
-            menu.items = items
-            LoomMenuHost.present(menu, event: event, for: menu.options.anchor ?? loomView)
-        }))
+        loomMenuDisposable.set(nil)
     }
 
     private func activateList(_ loomRows: ChatListLoomBody, filter: ChatListFilter) {

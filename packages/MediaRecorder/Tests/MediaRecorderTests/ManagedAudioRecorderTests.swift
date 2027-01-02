@@ -7,29 +7,17 @@ import XCTest
 @testable import VoiceRecording
 
 final class ManagedAudioRecorderTests: MediaRecorderTestCase {
-    #if MEDIA_RECORDER_OPUS_PACKETS
     private var previousCodec: OpusPacketCodec?
-    #endif
 
     override func setUp() {
         super.setUp()
-        #if !canImport(OpusBinding)
-        #if MEDIA_RECORDER_OPUS_PACKETS
         previousCodec = VoicePackets.codec
-        #endif
         VoicePackets.codec = PlainPackets()
-        #endif
     }
 
     override func tearDown() {
-        #if !canImport(OpusBinding)
-        #if MEDIA_RECORDER_OPUS_PACKETS
         VoicePackets.codec = previousCodec
         previousCodec = nil
-        #else
-        VoicePackets.codec = nil
-        #endif
-        #endif
         super.tearDown()
     }
 
@@ -66,31 +54,29 @@ final class ManagedAudioRecorderTests: MediaRecorderTestCase {
         let path = temporaryPath("voice")
         let recorder = started(path)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        recorder.perform { $0.pause() }
-        XCTAssertFalse(first(recorder.query(false) { $0.applyTrim(0 ..< 2) }))
-        XCTAssertFalse(first(recorder.query(false) { $0.applyTrim(0.5 ..< 0.5) }))
-        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
-        let preview = first(recorder.previewData())
+        recorder.pause()
+        XCTAssertFalse(first(recorder.performTrim(0 ..< 2)))
+        XCTAssertFalse(first(recorder.performTrim(0.5 ..< 0.5)))
+        XCTAssertTrue(first(recorder.performTrim(0.25 ..< 0.75)))
+        let preview = first(recorder.previewData)
         XCTAssertEqual(try XCTUnwrap(preview?.duration), 0.5, accuracy: 0.001)
         let voice = first(recorder.takenRecordedData(notStored: { _, _ in }))
         XCTAssertEqual(try XCTUnwrap(voice?.duration), 0.5, accuracy: 0.001)
         XCTAssertEqual(samples(in: path).count, 24000)
     }
 
-    #if !canImport(OpusBinding)
     func testWithoutACodecNothingIsRecordedOrSentAndTheChatHearsOfIt() {
         VoicePackets.codec = nil
         let path = temporaryPath("voice")
         let recorder = started(path)
-        var states: [AudioRecordingState] = []
-        recorder.recordingState.start(next: { states.append($0) }).dispose()
+        var states: [ChatRecordingStatus] = []
+        recorder.status.start(next: { states.append($0) }).dispose()
         XCTAssertEqual(states, [.interrupted(.failure, duration: 0)])
         XCTAssertEqual(devices.opened.count, 0)
         XCTAssertNil(first(recorder.takenRecordedData(notStored: { _, _ in })))
         XCTAssertNil(RecordedOpusReader(path: path))
         XCTAssertFalse(trimOpusFile(path, to: temporaryPath("out"), start: 0, end: 0.5))
     }
-    #endif
 
     func testTrimKeepsOnlyTheSelectedRange() {
         let output = temporaryPath("trim-output")

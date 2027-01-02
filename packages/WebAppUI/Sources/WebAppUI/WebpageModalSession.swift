@@ -66,23 +66,6 @@ private func webAppSecuredEventProxySource(trustedOrigin: String) -> String {
     """
 }
 
-final class WebpageModalImages: LoomLayeredImageSource {
-    let fallback: LoomImageSource?
-    private let placeholderData: Data?
-    init(placeholderData: Data? = nil, fallback: LoomImageSource? = nil) {
-        self.placeholderData = placeholderData
-        self.fallback = fallback
-    }
-
-    func owns(_ name: String) -> Bool { name == "webpage:placeholder" && placeholderData != nil }
-
-    func loadOwn(_ name: String, size: CGSize, scale: CGFloat, options: LoomImageOptions, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-        guard let placeholderData else { return nil }
-        let task = ImageDecodeClient.shared.stickerThumbnail(placeholderData, size: CGSize(width: 50, height: 50), scale: scale) { update($0, false) }
-        return LoomImageRequest(cancel: task.cancel)
-    }
-}
-
 struct WebpageBackend {
     var biometry: (EnginePeer.Id) -> Signal<TelegramBotBiometricsState?, NoError>
     var read: (EnginePeer.Id, String) -> Signal<String?, NoError>
@@ -100,23 +83,6 @@ extension WebpageBackend {
         share = { context.engine.shareBotContact($0, unblock: $1, blocked: { [weak context] in context?.blockedPeersContext }) }
         invoke = { context.engine.messages.invokeBotCustomMethod(botId: $0, method: $1, params: $2) }
         send = { context.engine.messages.sendWebViewData(botId: $0, buttonText: $1, data: $2) }
-    }
-}
-
-enum WebpageSurface {
-    struct Capabilities {
-        let key: String
-        let media: LoomNativeControlFactory
-        let images: LoomImageSource
-        let page: WebpageModalSession
-        let attach: (LoomScreenController) -> Void
-    }
-
-    static func make(context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore, backend: WebpageBackend? = nil) -> Capabilities? {
-        guard let webViews = Platform.current.webViews else { return nil }
-        let session = WebpageModalSession(backend: backend ?? WebpageBackend(context), webViews: webViews, store: store, context: context, url: url, title: title, requestData: requestData, thumbFile: thumbFile, fromMenu: fromMenu, hasSettings: hasSettings, browser: browser, settings: settings)
-        let images = WebpageModalImages(placeholderData: settings?.placeholderData, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        return Capabilities(key: session.sessionKey, media: session.mediaFactory, images: images, page: session, attach: { session.attach(controller: $0) })
     }
 }
 
@@ -218,8 +184,11 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
     private let webViews: PlatformWebViews
     private let store: () -> PlatformWebStore
 
-    init(backend: WebpageBackend, webViews: PlatformWebViews, store: @escaping () -> PlatformWebStore, context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData?, thumbFile: TelegramMediaFile?, fromMenu: Bool?, hasSettings: Bool, browser: BrowserLinkManager, settings: BotAppSettings?) {
-        self.backend = backend; self.webViews = webViews; self.store = store
+    init?(context: any AccountContextProtocol, url: String, title: String, requestData: WebpageModalRequestData? = nil, thumbFile: TelegramMediaFile? = nil, fromMenu: Bool? = nil, hasSettings: Bool = false, browser: BrowserLinkManager, settings: BotAppSettings? = nil, store: @escaping () -> PlatformWebStore, backend: WebpageBackend? = nil) {
+        guard let webViews = Platform.current.webViews else { return nil }
+        self.backend = backend ?? WebpageBackend(context)
+        self.webViews = webViews
+        self.store = store
         self.url = url; self.requestData = requestData; self.fromMenu = fromMenu ?? false; self.browser = browser
         self.context = context; self.title = title
         self.thumbFile = thumbFile; self.settings = settings
@@ -487,6 +456,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
             "headerColorKey": state.headerColorKey.map(Value.string) ?? .null,
             "bottomBarColor": hex(state.bottomBarColor),
             "isBackButton": .bool(state.isBackButton),
+            "backingScale": .double(Double(window?.backingScaleFactor ?? System.backingScale)),
             "inProgress": .bool(inProgress),
             "hasPlaceholder": .bool(settings?.placeholderData != nil),
             "preloadSticker": .string(thumbFile.map { LoomStickerFiles.name($0) + ":tint" } ?? ""),

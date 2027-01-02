@@ -2,11 +2,8 @@ import AppKit
 import XCTest
 import LoomCompiler
 import LoomCore
-import PlatformMac
-@_spi(LoomTools) import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 @testable import LoomWidgets
-
-extension LoomView: @retroactive MacWidgetSurface {}
 
 private final class CaptureWindow: NSWindow {
     override var isKeyWindow: Bool { true }
@@ -30,7 +27,7 @@ final class WidgetInputCaptureTests: XCTestCase {
         LoomView.appIsActive = { true }
     }
 
-    private func makeHost(_ source: String, theme: LoomTheme = .light) throws -> (LoomWidgetHostView, LoomView, NSWindow, NSTextView) {
+    private func makeHost(_ source: String, theme: LoomTheme = .light) throws -> (LoomWidgetHostView, any LoomPageView, NSWindow, NSTextView) {
         let window = CaptureWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 220), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         addTeardownBlock { window.close() }
@@ -47,13 +44,14 @@ final class WidgetInputCaptureTests: XCTestCase {
         host.display(view)
         host.setPlayable(true)
         XCTAssertTrue(LoomWidgetHostView.router(for: view) === host)
+        addTeardownBlock { withExtendedLifetime(session) {} }
         host.returnToInput = { window.makeFirstResponder(draft) }
         window.makeFirstResponder(draft)
         view.updateNow()
         return (host, view, window, draft)
     }
 
-    private func click(_ view: LoomView, _ p: CGPoint = CGPoint(x: 180, y: 80)) throws {
+    private func click(_ view: any LoomPageView, _ p: CGPoint = CGPoint(x: 180, y: 80)) throws {
         let window = try XCTUnwrap(view.window)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0,
@@ -123,7 +121,7 @@ final class WidgetInputCaptureTests: XCTestCase {
 
         XCTAssertTrue(host.route(try move(5, 2)))
         XCTAssertTrue(host.route(try move(1, 0)))
-        view.flushPointerLook()
+        try XCTUnwrap(view as? LoomPointerLockHost).lockFlushPointerLook()
         XCTAssertEqual(try XCTUnwrap(view.runtime.value(of: "yaw")?.asDouble), 6, accuracy: 0.001)
 
         XCTAssertTrue(host.route(try scroll(-3, phase: 1, over: view, at: CGPoint(x: 180, y: 80))))
@@ -174,7 +172,7 @@ final class WidgetInputCaptureTests: XCTestCase {
         }
     }
 
-    private func gestureHost() throws -> (LoomWidgetHostView, LoomView) {
+    private func gestureHost() throws -> (LoomWidgetHostView, any LoomPageView) {
         let (host, view, window, _) = try makeHost("""
         state wheel = 0.0
         state pinches = 0

@@ -1,3 +1,4 @@
+import AIAssistantUI
 import AppWiring
 import ImageDecodeXPC
 import FFMpegBinding
@@ -135,6 +136,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private(set) weak var currentContext: AccountContext?
+    private static let assistantMediaRegistration: Void = engineDeclareEncodable(AIAssistantMediaResource.self, f: AIAssistantMediaResource.init(decoder:))
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         #if DEBUG
@@ -200,7 +202,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         AppHooks.installTexts()
         FFMpegGlobals.initializeGlobals()
-        telegramUIDeclareEncodables()
+        _ = Self.assistantMediaRegistration
         Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         LaunchTimeline.mark("app.launchInterface")
         scheduleLaunchWindowReveal()
@@ -884,8 +886,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
-            checkUpdates()
-            services.resetUpdater()
+        LoomScreens.present("settings.appupdate", environment: telegramLoomUI, for: window, native: ["modal": true])
+        services.resetUpdater()
         #endif
     }
 
@@ -925,12 +927,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         menu.insertItem(servicesItem, at: index)
         menu.insertItem(.separator(), at: index + 1)
         Platform.current.application.nativeServicesMenu = servicesMenu
-    }
-
-    @objc func checkUpdates() {
-        #if !APP_STORE
-        LoomScreens.present("settings.appupdate", environment: telegramLoomUI, for: window, native: ["modal": true])
-        #endif
     }
 
     private func setupLogger(containerPath: String) {
@@ -1026,10 +1022,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
-    }
-
-    func applicationDidChangeScreenParameters(_ notification: Notification) {
-        updateDisplayColorSpace()
     }
 
     private func updateDisplayColorSpace() {

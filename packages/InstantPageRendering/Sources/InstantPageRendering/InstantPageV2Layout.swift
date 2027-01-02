@@ -35,9 +35,8 @@ public struct InstantPageV2Layout {
         var result: [InstantPageMedia] = []
         self.visitItems { item in
             switch item {
-            case let .mediaImage(item): result.append(item.media)
-            case let .mediaVideo(item): result.append(item.media)
-            case let .mediaMap(item): result.append(item.media)
+            case let .mediaImage(item), let .mediaVideo(item), let .mediaMap(item):
+                result.append(item.media)
             case let .mediaPlaceholder(item): result.append(contentsOf: item.slideshowMedias)
             default: break
             }
@@ -75,9 +74,9 @@ public enum InstantPageV2LaidOutItem {
     case details(InstantPageV2DetailsItem)
     case table(InstantPageV2TableItem)
     case anchor(InstantPageV2AnchorItem)
-    case mediaImage(InstantPageV2MediaImageItem)
-    case mediaVideo(InstantPageV2MediaVideoItem)
-    case mediaMap(InstantPageV2MediaMapItem)
+    case mediaImage(InstantPageV2MediaItem)
+    case mediaVideo(InstantPageV2MediaItem)
+    case mediaMap(InstantPageV2MediaItem)
     case formula(InstantPageV2FormulaItem)
     case buttonRow(InstantPageV2ButtonRowItem)
     case unsupported(InstantPageV2UnsupportedItem)
@@ -100,9 +99,8 @@ public enum InstantPageV2LaidOutItem {
         case let .details(item):                return item.frame
         case let .table(item):                  return item.frame
         case let .anchor(item):                 return item.frame
-        case let .mediaImage(item):             return item.frame
-        case let .mediaVideo(item):             return item.frame
-        case let .mediaMap(item):               return item.frame
+        case let .mediaImage(item), let .mediaVideo(item), let .mediaMap(item):
+            return item.frame
         case let .formula(item):                return item.frame
         case let .buttonRow(item):              return item.frame
         case let .unsupported(item):            return item.frame
@@ -224,25 +222,12 @@ public struct InstantPageV2MediaPlaceholderItem {
     public var slideshowMedias: [InstantPageMedia] = []
 }
 
-public struct InstantPageV2MediaImageItem {
-    public var frame: CGRect
-    public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
-    public var spoiler: Bool = false
-}
-
-public struct InstantPageV2MediaVideoItem {
+public struct InstantPageV2MediaItem {
     public var frame: CGRect
     public let cornerRadius: CGFloat
     public let media: InstantPageMedia
     public let isFile: Bool
-    public var spoiler: Bool = false
-}
-
-public struct InstantPageV2MediaMapItem {
-    public var frame: CGRect
-    public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
+    public let spoiler: Bool
 }
 
 public struct InstantPageV2DetailsItem {
@@ -692,7 +677,7 @@ private func layoutBlockV2(
 
     case let .buttonRow(alignment, buttons):
         return layoutButtonRowV2(buttons, alignment: alignment, boundingWidth: boundingWidth,
-                                 horizontalInset: horizontalInset, context: &context)
+                                 horizontalInset: horizontalInset, context: context)
 
     case let .image(id, _, _, _, _):
         if case let .custom(custom)? = context.media[id], let formula = custom as? InstantPageStoredFormula {
@@ -721,7 +706,7 @@ private func layoutBlockV2(
         )
         let media = context.appendMedia(.geo(map), caption: caption)
         return layoutTypedMediaWithCaptionV2(
-            produceItem: { .mediaMap(InstantPageV2MediaMapItem(frame: $0, cornerRadius: $1, media: media)) },
+            produceItem: { .mediaMap(.init(frame: $0, cornerRadius: $1, media: media, isFile: false, spoiler: false)) },
             naturalSize: naturalSize, caption: caption, isCover: false, cornerRadius: 8.0,
             boundingWidth: boundingWidth, horizontalInset: horizontalInset, bleed: true, context: &context)
 
@@ -731,7 +716,7 @@ private func layoutBlockV2(
             if case .document = block { isFile = true } else { isFile = false }
             let media = context.appendMedia(.file(file), caption: caption)
             return layoutTypedMediaWithCaptionV2(
-                produceItem: { .mediaVideo(InstantPageV2MediaVideoItem(frame: $0, cornerRadius: $1, media: media, isFile: isFile)) },
+                produceItem: { .mediaVideo(.init(frame: $0, cornerRadius: $1, media: media, isFile: isFile, spoiler: false)) },
                 naturalSize: CGSize(width: boundingWidth - horizontalInset * 2.0, height: isFile ? 48.0 : 40.0),
                 caption: caption, isCover: false, cornerRadius: 0.0,
                 boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
@@ -787,10 +772,13 @@ private let instantPageBlockButtonMinimumHorizontalPaddingV2: CGFloat = 6.0
 
 private func instantPageBlockButtonMeasureV2(
     button: InstantPageButton,
-    labelString: InstantPageText,
     pillWidth: CGFloat,
-    buttonsEnabled: Bool
+    context: LayoutContextV2
 ) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
+    let stack = context.textStyleStack(category: .paragraph)
+    stack.push(.fontSize(instantPageBlockButtonFontSize))
+    stack.push(.semibold)
+    let labelString = instantPageText(button.text, styleStack: stack)
     let iconAllowance = instantPageButtonIconAllowance(button, pillHeight: instantPageBlockButtonHeightV2)
     func measure(padding: CGFloat) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
         let extra = max(0.0, iconAllowance - padding)
@@ -800,7 +788,7 @@ private func instantPageBlockButtonMeasureV2(
             labelString: labelString,
             maxWidth: max(0.0, pillWidth - extra * 2.0),
             horizontalPadding: padding,
-            isEnabled: buttonsEnabled
+            isEnabled: context.buttonsEnabled
         )
         return (attachment, extra)
     }
@@ -818,110 +806,53 @@ private func layoutButtonRowV2(
     alignment: InstantPageButtonRowAlignment,
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
-    context: inout LayoutContextV2
+    context: LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
     let availableWidth = boundingWidth - horizontalInset * 2.0
     guard !buttons.isEmpty, availableWidth > 0.0 else {
         return []
     }
 
-    let labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)] = buttons.map { button in
-        let labelStyleStack = context.textStyleStack(category: .paragraph)
-        labelStyleStack.push(.fontSize(instantPageBlockButtonFontSize))
-        labelStyleStack.push(.semibold)
-        return (button, instantPageText(button.text, styleStack: labelStyleStack))
+    var output = [Double](repeating: 0, count: 1 + buttons.count * 4)
+    let outputSize = output.count * MemoryLayout<Double>.stride
+    let measured: [InstantPageInlineButtonAttachment]?
+    if alignment == .justify {
+        var input = (Double(buttons.count), Double(availableWidth), Double(horizontalInset), context.rtl ? 1.0 : 0.0)
+        guard telegram_rich_rows_justified_buttons(
+            0, &input, MemoryLayout.stride(ofValue: input),
+            &output, outputSize
+        ) == TELEGRAM_RUST_DONE else {
+            return []
+        }
+        measured = nil
+    } else {
+        var input = [Double(alignment.rawValue), Double(availableWidth), Double(horizontalInset), context.rtl ? 1.0 : 0.0]
+        input.reserveCapacity(4 + buttons.count)
+        measured = buttons.map { button in
+            let (attachment, extraInset) = instantPageBlockButtonMeasureV2(
+                button: button, pillWidth: availableWidth, context: context)
+            input.append(Double(attachment.size.width + extraInset * 2.0))
+            return attachment
+        }
+        guard telegram_rich_rows_hugging_buttons(
+            0, input, input.count * MemoryLayout<Double>.stride,
+            &output, outputSize
+        ) == TELEGRAM_RUST_DONE else {
+            return []
+        }
     }
 
-    let layout: (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat)
-    switch alignment {
-    case .justify:
-        layout = layoutJustifiedButtonRowV2(
-            labelledButtons,
-            availableWidth: availableWidth,
-            horizontalInset: horizontalInset,
-            rtl: context.rtl,
-            buttonsEnabled: context.buttonsEnabled
-        )
-    case .left, .center, .right:
-        layout = layoutHuggingButtonRowV2(
-            labelledButtons,
-            alignment: alignment,
-            availableWidth: availableWidth,
-            horizontalInset: horizontalInset,
-            rtl: context.rtl,
-            buttonsEnabled: context.buttonsEnabled
-        )
-    }
-
-    guard !layout.entries.isEmpty else {
-        return []
+    let entries = buttons.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
+        let base = 1 + index * 4
+        let frame = CGRect(x: output[base], y: output[base + 1], width: output[base + 2], height: output[base + 3])
+        let attachment = measured?[index] ?? instantPageBlockButtonMeasureV2(
+            button: buttons[index], pillWidth: frame.width, context: context).attachment
+        return (attachment, frame)
     }
     return [.buttonRow(InstantPageV2ButtonRowItem(
-        frame: CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: layout.totalHeight),
-        buttons: layout.entries
+        frame: CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: output[0]),
+        buttons: entries
     ))]
-}
-
-private func layoutJustifiedButtonRowV2(
-    _ labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)],
-    availableWidth: CGFloat,
-    horizontalInset: CGFloat,
-    rtl: Bool,
-    buttonsEnabled: Bool
-) -> (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat) {
-    var input = (Double(labelledButtons.count), Double(availableWidth), Double(horizontalInset), rtl ? 1.0 : 0.0)
-    var output = [Double](repeating: 0, count: 1 + labelledButtons.count * 4)
-    guard telegram_rich_rows_justified_buttons(
-        0, &input, MemoryLayout.stride(ofValue: input),
-        &output, output.count * MemoryLayout<Double>.stride
-    ) == TELEGRAM_RUST_DONE else {
-        return ([], 0)
-    }
-    let entries = labelledButtons.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
-        let base = 1 + index * 4
-        let width = CGFloat(output[base + 2])
-        let entry = labelledButtons[index]
-        let (attachment, _) = instantPageBlockButtonMeasureV2(button: entry.button, labelString: entry.labelString, pillWidth: width, buttonsEnabled: buttonsEnabled)
-        return (attachment, CGRect(x: output[base], y: output[base + 1], width: width, height: output[base + 3]))
-    }
-    return (entries, CGFloat(output[0]))
-}
-
-private func layoutHuggingButtonRowV2(
-    _ labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)],
-    alignment: InstantPageButtonRowAlignment,
-    availableWidth: CGFloat,
-    horizontalInset: CGFloat,
-    rtl: Bool,
-    buttonsEnabled: Bool
-) -> (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat) {
-    let alignCode: Double
-    switch alignment {
-    case .justify: alignCode = 0
-    case .left: alignCode = 1
-    case .center: alignCode = 2
-    case .right: alignCode = 3
-    }
-    var input: [Double] = [alignCode, Double(availableWidth), Double(horizontalInset), rtl ? 1.0 : 0.0]
-    input.reserveCapacity(4 + labelledButtons.count)
-    let attachments: [InstantPageInlineButtonAttachment] = labelledButtons.map { entry in
-        let (attachment, extraInset) = instantPageBlockButtonMeasureV2(
-            button: entry.button, labelString: entry.labelString, pillWidth: availableWidth, buttonsEnabled: buttonsEnabled)
-        input.append(Double(attachment.size.width + extraInset * 2.0))
-        return attachment
-    }
-    var output = [Double](repeating: 0, count: 1 + attachments.count * 4)
-    guard telegram_rich_rows_hugging_buttons(
-        0, input, input.count * MemoryLayout<Double>.stride,
-        &output, output.count * MemoryLayout<Double>.stride
-    ) == TELEGRAM_RUST_DONE else {
-        return ([], 0)
-    }
-    let entries = attachments.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
-        let base = 1 + index * 4
-        return (attachments[index], CGRect(x: output[base], y: output[base + 1], width: output[base + 2], height: output[base + 3]))
-    }
-    return (entries, CGFloat(output[0]))
 }
 
 private func layoutAuthorDateV2(
@@ -2222,10 +2153,8 @@ private struct VisualMediaBlock {
     }
 
     func item(frame: CGRect, cornerRadius: CGFloat, media: InstantPageMedia) -> InstantPageV2LaidOutItem {
-        if isVideo {
-            return .mediaVideo(.init(frame: frame, cornerRadius: cornerRadius, media: media, isFile: false, spoiler: spoiler))
-        }
-        return .mediaImage(.init(frame: frame, cornerRadius: cornerRadius, media: media, spoiler: spoiler))
+        let item = InstantPageV2MediaItem(frame: frame, cornerRadius: cornerRadius, media: media, isFile: false, spoiler: spoiler)
+        return isVideo ? .mediaVideo(item) : .mediaImage(item)
     }
 }
 

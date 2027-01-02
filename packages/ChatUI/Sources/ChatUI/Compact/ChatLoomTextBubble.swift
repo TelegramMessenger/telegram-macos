@@ -1157,6 +1157,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     var rowItem: ((Int) -> HostedRowItem?)?
     lazy var visual = ChatLoomVisualStore(owner: self)
     lazy var cardState = ChatLoomDrawnCardState()
+    weak var audio: ChatLoomDrawnAudioLive?
     let actionsState = ChatLoomDrawnRowActionsState()
     var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
     private let measures: Bool

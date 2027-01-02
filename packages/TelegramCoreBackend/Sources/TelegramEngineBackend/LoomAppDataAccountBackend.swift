@@ -344,7 +344,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)
             if read == .pollTimeline { return visible(peer, pollTimeline(id)) }
-            return visible(peer, engine.data.subscribe(EngineItem.Messages.Message(id: id)) |> map { LoomAppDataUpdate($0.map(records.message) ?? .null) })
+            return visible(peer, engine.data.subscribe(EngineItem.Messages.Message(id: id)) |> map { LoomAppDataUpdate($0.map { records.message($0._asMessage()) } ?? .null) })
         case .history(let inputPeerId, let inputLimit, let inputCursor):
             guard let id = peerId(inputPeerId), let limit = inputLimit else { return nil }
             let before = inputCursor.flatMap(TelegramReadMessageCursor.init).map(messageIndex)
@@ -739,13 +739,13 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
     private func history(_ id: EnginePeer.Id, limit: Int, before: EngineMessage.Index?, _ records: LoomAppDataRecords) -> AppDataSignal {
         engine.loomReadHistoryView(.peer(peerId: id, threadId: nil), anchor: before.map(EngineMessageHistoryAnchorIndex.message) ?? .upperBound, count: limit + 2)
-        |> map { view, _, _ in
-            let messages = view.entries.reversed().lazy.map(\.message).filter { message in
+        |> map { history in
+            let messages = history.view.entries.reversed().lazy.map(\.message).filter { message in
                 message.id.peerId == id && message.id.namespace == Namespaces.Message.Cloud && (before.map { message.index < $0 } ?? true)
             }
-            let page = Array(messages.prefix(limit + 1)), items = page.prefix(limit), more = page.count > limit || view.earlierId != nil || view.holeEarlier
+            let page = Array(messages.prefix(limit + 1)), items = page.prefix(limit), more = page.count > limit || history.hasEarlier || history.holeEarlier
             let cursor = more ? items.last.flatMap(makeMessageCursor)?.string : nil
-            return LoomAppDataUpdate(.record(["items": .list(items.map { records.message(EngineMessage($0)) }), "nextCursor": .optionalString(cursor)]))
+            return LoomAppDataUpdate(.record(["items": .list(items.map(records.message)), "nextCursor": .optionalString(cursor)]))
         }
     }
     private func chats(folder: Int32, limit: Int, before: EngineChatListIndex?, paged: Bool, _ records: LoomAppDataRecords) -> AppDataSignal {

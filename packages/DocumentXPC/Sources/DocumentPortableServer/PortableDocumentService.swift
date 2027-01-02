@@ -5,7 +5,6 @@ import DocumentTextCore
 import DocumentXPC
 import Foundation
 import PlatformServices
-import Svg
 
 public enum PortableDocumentService {
     public static func prepare() {
@@ -62,8 +61,7 @@ public enum PortableDocumentService {
             return PortableDocumentPicture.renderer(failure: setFailure).page(page, of: bytes, includeText: includeText).flatMap(PortableDocumentPicture.encoded)
         }
         previews.boundedImage = { PortableDocumentPicture.renderer(failure: setFailure).bounded($0).flatMap(PortableDocumentPicture.encoded) }
-        previews.favicon = { PortableDocumentPicture.icon($0, fitting: $1, failure: setFailure) }
-        previews.preparedSVG = (validate: { validatePreparedSvg($0) { $0 <= 4096 && $1 <= 4096 } }, render: { PortableDocumentPicture.renderPreparedSVG($0, failure: setFailure) })
+        previews.favicon = { PortableDocumentPicture.icon($0, failure: setFailure) }
         previews.wallpaper = { PortableDocumentWallpaper.render($0, failure: setFailure) }
         previews.liftSubject = { surface, space, point, register in
             guard DocumentSubjectWire.decode(space) != nil,

@@ -79,7 +79,7 @@ final class PluginEmptyChatTests: XCTestCase {
         XCTAssertNil(page.surface.floatingChrome?.buttons["back"])
         let composer = try XCTUnwrap(page.surface.composer)
         XCTAssertNil(composer.target)
-        let button = try XCTUnwrap(page.surface.pluginView.element(id: "alice"))
+        let button = try XCTUnwrap(page.surface.pluginView.element(withId: "alice"))
         page.surface.pluginView.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, directInput: true)
         XCTAssertEqual(composer.target?.id, "peer:0:7")
         page.close()

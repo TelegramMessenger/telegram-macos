@@ -53,7 +53,7 @@ public final class BroadcastPlaybackController {
 
     class PartLoad {
         let request: BroadcastPartRequest
-        var info: BroadcastPartInfo?
+        var isDone = false
         var bytes: Int64 = 0
         var task: BroadcastCancellable?
         var retry: BroadcastCancellable?
@@ -67,10 +67,6 @@ public final class BroadcastPlaybackController {
 
         init(_ request: BroadcastPartRequest) {
             self.request = request
-        }
-
-        var isDone: Bool {
-            return self.info != nil
         }
 
         var isInFlight: Bool {
@@ -90,6 +86,7 @@ public final class BroadcastPlaybackController {
     final class Segment {
         var timestampMs: Int64 { primary.request.timestampMs }
         var primary: PartLoad
+        var audioDurationMs: Int?
         // Endpoint → video part.
         var video: [String: PartLoad] = [:]
         // The channels the segment was requested for.
@@ -114,7 +111,7 @@ public final class BroadcastPlaybackController {
         }
 
         var value: BroadcastSegment {
-            BroadcastSegment(timestampMs: timestampMs, primary: primary.request, video: video.mapValues(\.request), info: primary.info ?? BroadcastPartInfo())
+            BroadcastSegment(primary: primary.request, video: video.mapValues(\.request))
         }
     }
 
@@ -167,13 +164,10 @@ public final class BroadcastPlaybackController {
     private var timelineWake: BroadcastCancellable?
     private var abandonTimer: BroadcastCancellable?
     private var isRejoining = false
-    // The first play has happened (listener: the clock's; unified: the player's).
-    private var hasStartedPlaying = false
 
     // Unified: the player's position as it last reported it, the position (start or jump) waiting for its start
     // buffer, segments complete but not yet handed to the player, and those it holds.
     private var playerPositionMs: Int64?
-    private var playerIsPlaying = false
     private var pendingUnified: BroadcastLivePosition?
     private var isHoldingAfterStall = false
     private var isAwaitingResyncEdge = false
@@ -209,18 +203,14 @@ public final class BroadcastPlaybackController {
         self.playerPositionMs = positionMs
         self.unifiedDelivered.removeAll(where: { $0.timestampMs + BroadcastPlaybackController.partDurationMs <= positionMs })
         if isPlaying {
-            if !self.hasStartedPlaying {
-                self.hasStartedPlaying = true
-            }
             self.isHoldingAfterStall = false
             self.state = .playing
             self.startAbandonTimerIfNeeded()
-        } else if self.hasStartedPlaying && self.playerIsPlaying {
+        } else if self.state == .playing {
             self.stallCount += 1
             self.isHoldingAfterStall = true
             self.state = .stalled
         }
-        self.playerIsPlaying = isPlaying
         self.releaseUnified()
         self.requestSegmentsIfNeeded()
     }
@@ -512,11 +502,9 @@ public final class BroadcastPlaybackController {
             return lhs.endpointId < rhs.endpointId
         })
         let bitsPerSecond = self.videoBitsPerSecond
-        let inputs = ordered.map { channel in
-            BroadcastChannelLevelInput(floor: min(channel.minQuality, channel.maxQuality), ceiling: channel.maxQuality, lastChosen: self.lastChosen[channel.endpointId], bitsPerSecond: bitsPerSecond)
-        }
         let fixed = self.format == .listener ? self.timeline.bitsPerSecond(level: BroadcastPartKind.audio.level) : 0.0
-        let chosen = BroadcastQualityChooser.choose(inputs, fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
+        let chosen = BroadcastQualityChooser.choose(ordered, lastChosen: self.lastChosen, bitsPerSecond: bitsPerSecond,
+                                                    fixedBitsPerSecond: fixed, estimate: estimator.estimate, bufferStarvationDelay: self.bufferedAheadSeconds, ttfbSeconds: self.ttfb.estimateMs / 1000.0)
         for (channel, quality) in zip(ordered, chosen) {
             result[channel.endpointId] = quality
             self.lastChosen[channel.endpointId] = quality
@@ -602,9 +590,10 @@ public final class BroadcastPlaybackController {
         self.account(outcome, load: load)
         switch outcome {
         case let .data(bytes, _, info):
-            load.info = info
+            load.isDone = true
             load.bytes = bytes
             if load === segment.primary && self.format == .listener {
+                segment.audioDurationMs = info.audioDurationMs
                 self.applyMapping(info.videoChannels, of: segment)
             }
             if segment.isComplete && !segment.isSampled {
@@ -808,7 +797,7 @@ public final class BroadcastPlaybackController {
     // MARK: Abandon
 
     private func startAbandonTimerIfNeeded() {
-        if self.abandonTimer != nil || !self.hasStartedPlaying || self.state == .stopped {
+        guard self.abandonTimer == nil, self.state == .playing || self.state == .stalled else {
             return
         }
         self.abandonTimer = self.environment.schedule(after: self.configuration.abandonPollInterval, { [weak self] in
@@ -827,7 +816,7 @@ public final class BroadcastPlaybackController {
     // A load is watched from when the segment before it landed (until then it waits behind that segment's bytes). Audio
     // is never abandoned.
     private func checkAbandon() {
-        guard self.hasStartedPlaying, self.state != .stopped, self.bandwidthStore.estimator(for: self.networkClass) != nil else {
+        guard self.state != .stopped, self.bandwidthStore.estimator(for: self.networkClass) != nil else {
             return
         }
         let now = self.environment.now
@@ -897,7 +886,7 @@ public final class BroadcastPlaybackController {
             case .listener:
                 self.delivered[first.timestampMs] = value
                 self.environment.deliver(value)
-                self.timeline.append(timestampMs: first.timestampMs, audioDurationMs: value.info.audioDurationMs, hasVideo: !value.video.isEmpty, readyTime: now)
+                self.timeline.append(timestampMs: first.timestampMs, audioDurationMs: first.audioDurationMs, hasVideo: !value.video.isEmpty, readyTime: now)
             case .unified:
                 self.held.append(value)
             }
@@ -964,7 +953,6 @@ public final class BroadcastPlaybackController {
                 if !announced {
                     self.environment.play(segmentTimestampMs: timestampMs, at: hostTime, offsetMs: offsetMs)
                 }
-                self.hasStartedPlaying = true
                 self.forgetPlayedSegments(before: timestampMs)
                 self.dropRefetches(where: { $0.request.timestampMs <= timestampMs })
                 self.state = .playing

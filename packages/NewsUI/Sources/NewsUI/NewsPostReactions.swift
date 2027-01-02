@@ -130,7 +130,6 @@ struct NewsPostReactionsLayout: Equatable {
 
 final class NewsReactionAccessCache {
     private static var sharedAvailable: [AccountRecordId: AvailableReactions] = [:]
-    private(set) static var iconFiles: [Int64: TelegramMediaFile] = [:]
     private var allowed: [EnginePeer.Id: PeerAllowedReactions] = [:]
     private var pending = Set<EnginePeer.Id>()
     private var available: AvailableReactions?
@@ -158,61 +157,22 @@ final class NewsReactionAccessCache {
         return false
     }
 
-    private var customFiles: [Int64: TelegramMediaFile] = [:]
-    private var resolving = Set<Int64>()
-    private var queuedCustom = Set<Int64>()
     private var fetchedIcons = Set<EngineMedia.Id>()
 
     func iconFile(_ reaction: MessageReaction.Reaction, message: EngineMessage, engine: TelegramEngine) -> TelegramMediaFile? {
-        let file: TelegramMediaFile?
         switch reaction {
         case .builtin:
-            file = available?.reactions.first { $0.value == reaction }?.staticIcon._parse()
-        case let .custom(fileId):
-            if let known = customFiles[fileId] ?? NewsReactionAccessCache.iconFiles[fileId] {
-                customFiles[fileId] = known
-                file = known
-            } else if let attached = message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile {
-                customFiles[fileId] = attached
-                file = attached
-            } else {
-                resolve(fileId, engine: engine)
-                file = nil
+            guard let file = available?.reactions.first(where: { $0.value == reaction })?.staticIcon._parse() else { return nil }
+            if fetchedIcons.insert(file.fileId).inserted {
+                let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
+                disposables.add(engine.resources.fetch(reference: reference, userLocation: .other, userContentType: .sticker).startStrict())
             }
+            return file
+        case let .custom(fileId):
+            return message.associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
         case .stars:
-            file = nil
+            return nil
         }
-        if let file {
-            NewsReactionAccessCache.iconFiles[file.fileId.id] = file
-            prefetch(file, engine: engine)
-        }
-        return file
-    }
-
-    private func resolve(_ fileId: Int64, engine: TelegramEngine) {
-        guard !resolving.contains(fileId), queuedCustom.insert(fileId).inserted, queuedCustom.count == 1 else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let ids = Array(self.queuedCustom)
-            self.queuedCustom.removeAll()
-            self.resolving.formUnion(ids)
-            self.disposables.add((engine.stickers.resolveInlineStickers(fileIds: ids) |> deliverOnMainQueue).startStrict(next: { [weak self] files in
-                guard let self else { return }
-                self.resolving.subtract(ids)
-                guard !files.isEmpty else { return }
-                for (id, file) in files {
-                    self.customFiles[id] = file
-                    self.prefetch(file, engine: engine)
-                }
-                self.loaded()
-            }))
-        }
-    }
-
-    private func prefetch(_ file: TelegramMediaFile, engine: TelegramEngine) {
-        guard fetchedIcons.insert(file.fileId).inserted else { return }
-        let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
-        disposables.add(engine.resources.fetch(reference: reference, userLocation: .other, userContentType: .sticker).startStrict())
     }
 
     func contextReactions(message: EngineMessage, peerId: EnginePeer.Id) -> [ContextReaction] {

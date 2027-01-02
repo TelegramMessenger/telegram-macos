@@ -99,7 +99,6 @@ extension GiftResaleAssets {
         case .resaleCollections(let items):
             let selected = items.compactMap { $0.text.hasPrefix("collection:") ? Int64($0.text.dropFirst(11)) : nil }
             guard gift == nil, collectionIds.isSuperset(of: selected) else { break }
-            selectedCollections = selected
             resale.updateGiftIds(selected)
         case .resaleAttributes(let items):
             let existing = resale.currentState?.filterAttributes ?? []
@@ -189,7 +188,7 @@ extension GiftResaleAssets {
         let collections: [Value] = catalog.map { item in
             let key = "collection:" + String(item.id)
             files[key] = item.file
-            return ["id": .string(key), "image": .string(image(item.file, key)), "name": .string(item.title ?? "-"),
+            return ["id": .string(key), "image": .string(MarketplaceAttributeImages.prefix + key), "name": .string(item.title ?? "-"),
                     "count": .integer(item.availability?.resale ?? 0), "floorStars": .optionalInt(item.availability?.minResaleStars)]
         }
         artwork(files)
@@ -227,7 +226,7 @@ extension GiftResaleAssets {
         return .record(format.merging([
             "ready": true, "market": .bool(gift == nil), "title": .optionalString(gift?.title), "query": .string(state?.query ?? ""),
             "sortDescending": .bool(state?.sorting == .valueDescending), "collections": .list(collections),
-            "selectedCollections": .list(selectedCollections.map { .string("collection:" + String($0)) }),
+            "selectedCollections": .list((state?.giftIds ?? []).map { .string("collection:" + String($0)) }),
             "unlistedCount": .optionalInt(state?.unlistedCount), "listingCount": .optionalInt(state?.count), "collectionListingCount": .optionalInt(gift?.availability?.resale),
             "hasListingState": .bool(state != nil), "loading": .bool(loading), "canLoadMore": .bool(canLoadMore), "sorting": .string(sorting),
             "attributes": .list(options), "selected": .list((state?.filterAttributes ?? []).map { .string(Self.attributeID($0)) }),

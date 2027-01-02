@@ -166,12 +166,12 @@ enum DevInspector {
         if hiddenChatOnScreen() { throw DevInspectorError.hiddenChat }
     }
 
-    static func recordingView(_ id: String) throws -> LoomView? {
+    static func recordingView(_ id: String) throws -> (any LoomPageView)? {
         try refuseHidden()
         guard DeveloperLoomTools.recordingEnabled, UserDefaults.standard.bool(forKey: enabledKey),
               appDelegate?.lock?.state.isLocked == false,
               context != nil else { return nil }
-        return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
+        return LoomScreenController.visible.first(where: { $0.screenId == id })?.platformView
     }
 
     private static func screens() -> [String: Any] {
@@ -617,7 +617,7 @@ private final class DevInspectorScrollSampler {
         let environment = ProcessInfo.processInfo.environment
         stress = DevInspector.stressEnabled && probe?.hasPrefix("stress-") == true
         let views = DevInspectorTree.loomViews(in: contentView).filter { $0.convert($0.bounds, to: nil).contains(location) }
-        let scrolling = views.last { ($0 as? LoomView)?.firstScroll() != nil }
+        let scrolling = views.last { $0.pageScroll != nil }
         let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.pageScroll != nil } : nil
         guard let view = history ?? scrolling else { return nil }
         let old = view as? LoomView, scroll = old?.firstScroll()

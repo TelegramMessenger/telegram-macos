@@ -22,7 +22,7 @@ Every chart type and behaviour previously hosted via `GraphUI` (`ChartView` / `C
 | `.twoAxisHourlyStep` | `TwoAxisStepBarsChartController(hourly: true)` | Dual-axis stepped lines with UTC `HH:mm` X-axis labels | Message (Interactions, `delta == 3600`) |
 | `.twoAxis5MinStep` | `TwoAxisStepBarsChartController(min5: true)` | Dual-axis stepped lines with 5-minute UTC `HH:mm` X-axis labels | Message (Interactions, `delta == 300`) |
 
-Note: `channel.booststats.loom` contains no charts; `DataUsageUI` uses the existing Loom-drawn `PieChart` element (`packages/Loom/Sources/LoomUI/PieChart.swift`), which remains unchanged for ring/donut storage breakdowns.
+Note: `channel.booststats.loom` contains no charts; `SettingsUI` uses the existing Loom-drawn `PieChart` element (`packages/Loom/Sources/LoomUI/PieChart.swift`), which remains unchanged for ring/donut storage breakdowns.
 
 ## 2. Element API
 

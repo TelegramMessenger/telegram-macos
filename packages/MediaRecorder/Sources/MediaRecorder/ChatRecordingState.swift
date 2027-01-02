@@ -7,27 +7,24 @@ import TelegramUtils
 import OnDeviceSpeech
 import ChatModeTypes
 import InputDataUI
-import VideoMessageRules
 import VoiceRecording
 public typealias ChatRecordingProblem = VoiceRecordingProblem
+public typealias ChatRecordingStatus = AudioRecordingState
 
-public enum ChatRecordingStatus : Equatable {
-    case paused(duration: Double)
-    case recording(duration: Double)
-    case interrupted(ChatRecordingProblem, duration: Double)
+extension PreUploadManager: VoiceUpload {}
 
+extension ChatRecordingStatus {
     static let shortestVoice = 0.5
 
-    init(_ voice: AudioRecordingState) {
-        switch voice {
-        case let .paused(duration): self = .paused(duration: duration)
-        case let .recording(duration, _): self = .recording(duration: duration)
-        case let .interrupted(problem, duration): self = .interrupted(problem, duration: duration > Self.shortestVoice ? duration : 0)
+    var offered: Self {
+        if case let .interrupted(problem, duration) = self {
+            return .interrupted(problem, duration: duration > Self.shortestVoice ? duration : 0)
         }
+        return self
     }
 }
 
-private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<VideoMessageMachine.Take?, NoError> {
+private func trimmedVideoFile(_ path: String, trimRange: Range<Double>) -> Signal<VideoTake?, NoError> {
     joinedVideo([path], range: trimRange, to: temporaryMediaPath("video_message_part", "mp4")) |> deliverOnMainQueue |> map { output in
         if output != nil { removeFile(at: path) }
         return output
@@ -232,7 +229,7 @@ open class ChatRecordingState : ValueEquatable {
             }
         }
     }
-    private func trim(_ range: Range<Double>) -> Signal<Bool, NoError> { performTrim(range) |> then(.single(false)) |> take(1) }
+    fileprivate func trim(_ range: Range<Double>) -> Signal<Bool, NoError> { performTrim(range) |> then(.single(false)) |> take(1) }
     private func accept(_ success: Bool, _ range: Range<Double>, of sourceDuration: Double?) -> Bool {
         guard success, pendingTrimRange == range, trimSourceDuration == sourceDuration else { return false }
         updateTrimRange(nil)
@@ -397,32 +394,44 @@ public final class ChatRecordingVideoState : ChatRecordingState {
 }
 
 public final class ChatRecordingAudioState : ChatRecordingState {
-    private let recorder:ManagedAudioRecorder
+    private let queue = Queue()
+    private var context: VoiceRecorder?
+    private let micLevelValue = ValuePromise<Float>(0.0)
+    private let recordingStateValue = ValuePromise<AudioRecordingState>(.paused(duration: 0.0))
     private let path: String
     private let upload: PreUploadManager?
-    private let context: any AccountContextProtocol
+    private let onNotStored: (Double?) -> Void
     public var startsDictation: Bool = false
 
-    public override var micLevel: Signal<Float, NoError> { recorder.micLevel }
-    
-    public override var status: Signal<ChatRecordingStatus, NoError> { recorder.recordingState |> map { ChatRecordingStatus($0) } }
-    
+    public override var micLevel: Signal<Float, NoError> { micLevelValue.get() }
+    public override var status: Signal<ChatRecordingStatus, NoError> { recordingStateValue.get() |> map(\.offered) }
     public override var canPause: Bool { true }
-    
+
     public override var previewData: Signal<ChatRecordingPreviewData?, NoError> {
-        return recorder.previewData() |> map { value in
-            guard let value, value.duration > 0 else { return nil }
-            let waveform = value.displayWaveform ?? value.waveform.map { AudioWaveform(bitstream: $0, bitsPerSample: 5) }
-            return ChatRecordingPreviewData(path: value.path, duration: value.duration, waveform: waveform, thumb: nil)
+        query(nil) { $0.takePreviewData() } |> map { voice in
+            guard let voice, voice.duration > 0 else { return nil }
+            let wave = (voice.displayWaveform ?? voice.waveform).map { AudioWaveform(samples: $0.samples, peak: $0.peak) }
+            return ChatRecordingPreviewData(path: voice.path, duration: voice.duration, waveform: wave, thumb: nil)
         }
     }
-    
+
+    func takenRecordedData(notStored: @escaping (_ duration: Double, _ kept: Double) -> Void) -> Signal<RecordedAudioData?, NoError> {
+        query(nil) { recorder in
+            let voice = recorder.takeData()
+            if let duration = recorder.unstoredDuration { notStored(duration, voice?.duration ?? 0) }
+            return voice.map { voice in
+                let wave = { (w: VoiceWaveform) in AudioWaveform(samples: w.samples, peak: w.peak) }
+                return RecordedAudioData(duration: voice.duration, waveform: voice.waveform.map { wave($0).makeBitstream() }, displayWaveform: voice.displayWaveform.map(wave), id: voice.uploadId, path: voice.path)
+            }
+        }
+    }
+
     public override var data: Signal<[MediaSenderContainer], NoError> {
         let shortest = ChatRecordingStatus.shortestVoice
-        let ready = pendingTrimRange.map { performTrim($0) |> then(.single(false)) |> take(1) } ?? .single(true)
-        return ready |> mapToSignal { [isOneTime, recorder, path, upload, context] ready in
+        let ready = pendingTrimRange.map(trim) ?? .single(true)
+        return ready |> mapToSignal { [isOneTime, path, upload, onNotStored] ready in
             guard ready else { return .single([]) }
-            return recorder.takenRecordedData(notStored: { if $0 > shortest { MediaRecorderHooks.recordingNotStored(context, $1 > shortest ? $1 : nil) } }) |> map { value in
+            return self.takenRecordedData(notStored: { if $0 > shortest { onNotStored($1 > shortest ? $1 : nil) } }) |> map { value in
                 guard let value, value.duration > shortest else {
                     removeFile(at: path)
                     return []
@@ -431,42 +440,64 @@ public final class ChatRecordingAudioState : ChatRecordingState {
             }
         }
     }
-    
-    public init(context: (any AccountContextProtocol), liveUpload: Bool, autohold: Bool) {
-        path = temporaryMediaPath("voice_message", "ogg")
-        self.context = context
-        upload = liveUpload ? PreUploadManager(path, engine: context.engine, id: arc4random64()) : nil
-        recorder = ManagedAudioRecorder(liveUploading: upload, path: path)
+
+    public convenience init(context: (any AccountContextProtocol), liveUpload: Bool, autohold: Bool) {
+        let path = temporaryMediaPath("voice_message", "ogg")
+        let upload = liveUpload ? PreUploadManager(path, engine: context.engine, id: arc4random64()) : nil
+        self.init(path: path, upload: upload, autohold: autohold) { MediaRecorderHooks.recordingNotStored(context, $0) }
+    }
+
+    init(path: String, upload: PreUploadManager?, autohold: Bool, onNotStored: @escaping (Double?) -> Void = { _ in }) {
+        (self.path, self.upload, self.onNotStored) = (path, upload, onNotStored)
         super.init(autohold: autohold)
+        let (level, state, queue) = (micLevelValue, recordingStateValue, self.queue)
+        queue.async {
+            self.context = VoiceRecorder(path: path, queue: queue.queue, codec: OggOpusVoiceCodec(packets: VoicePackets.codec), devices: Platform.current.captureDevices, upload: upload,
+                                         reportLevel: { level.set($0) }, reportState: { state.set($0) })
+        }
+    }
+
+    private func perform(_ f: @escaping (VoiceRecorder) -> Void) { queue.async { _ = self.context.map(f) } }
+
+    private func query<T>(_ fallback: T, _ f: @escaping (VoiceRecorder) -> T) -> Signal<T, NoError> {
+        Signal { subscriber in
+            self.queue.async {
+                subscriber.putNext(self.context.map(f) ?? fallback)
+                subscriber.putCompletion()
+            }
+            return EmptyDisposable
+        }
     }
 
     fileprivate convenience init(_ voice: Data, context: any AccountContextProtocol, restored: @escaping () -> Void) {
         self.init(context: context, liveUpload: false, autohold: true)
-        restoration = { [recorder] in recorder.perform { if $0.restore(voice) { restored() } } }
+        restoration = { [weak self] in self?.perform { if $0.restore(voice) { restored() } } }
     }
 
     override func takeDraft(_ reply: @escaping (ChatRecordingState.Draft?) -> Void) {
-        recorder.perform { [kind = isOneTime ? Self.voiceOnce : Self.voice, range = pendingTrimRange, startsDictation, hasSubmitted] in
+        perform { [kind = isOneTime ? Self.voiceOnce : Self.voice, range = pendingTrimRange, startsDictation, hasSubmitted] in
             let voice = startsDictation ? nil : $0.finished(range)
             if !hasSubmitted { $0.discard() }
             reply(voice.map { (kind, $0) })
         }
     }
 
-    public override func start() { recorder.perform { $0.start() } }
-    public override func stop() { recorder.perform { $0.stop() } }
-    public override func pause() { recorder.perform { $0.pause() } }
-    public override func resume() { isResting = false; recorder.perform { $0.resume() } }
-    public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> { recorder.query(false) { $0.applyTrim(range) } }
-    public func compressedSnapshot() -> Signal<Data?, NoError> { recorder.query(nil) { $0.compressedSnapshot() } }
+    public override func start() { perform { $0.start() } }
+    public override func stop() { perform { $0.stop() } }
+    public override func pause() { perform { $0.pause() } }
+    public override func resume() { isResting = false; perform { $0.resume() } }
+    public override func performTrim(_ range: Range<Double>) -> Signal<Bool, NoError> { query(false) { $0.applyTrim(range) } }
+    public func compressedSnapshot() -> Signal<Data?, NoError> { query(nil) { $0.compressedSnapshot() } }
+    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> { query(nil) { $0.beginPCMTap(id: id, tap) } }
+    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> { query(Data()) { $0.endPCMTap(id: id) } }
+    public func endPCMTap(id: UUID) { perform { _ = $0.endPCMTap(id: id) } }
+    public override func dispose() { perform { $0.discard() } }
 
-    public func beginPCMTap(id: UUID, _ tap: @escaping (Data) -> Void) -> Signal<Data?, NoError> {
-        return recorder.query(nil) { $0.beginPCMTap(id: id, tap) }
+    deinit {
+        let context = Atomic(value: self.context)
+        self.context = nil
+        queue.async {
+            context.swap(nil)?.stop()
+        }
     }
-
-    public func finishPCMTap(id: UUID) -> Signal<Data, NoError> { recorder.query(Data()) { $0.endPCMTap(id: id) } }
-    public func endPCMTap(id: UUID) { recorder.perform { _ = $0.endPCMTap(id: id) } }
-    
-    public override func dispose() { recorder.perform { $0.discard() } }
-    deinit { recorder.perform { $0.stop() } }
 }

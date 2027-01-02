@@ -85,15 +85,15 @@ final class PluginSurfaceTests: XCTestCase {
         let panel = try runtime.open(try item(runtime, .floatingPanel), context: .floatingPanel(nil))
         defer { panel.cancel() }
         let view = try XCTUnwrap(panel.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 300)))
-        XCTAssertTrue(view.handle("openModalNow"))
-        let button = try XCTUnwrap(view.element(id: "open-modal"))
+        XCTAssertTrue(view.dispatch("openModalNow"))
+        let button = try XCTUnwrap(view.element(withId: "open-modal"))
         XCTAssertTrue(view.automationTap(button))
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         XCTAssertTrue(requests.isEmpty)
         XCTAssertTrue(runtime.registry.journal(pluginID).contains { $0.operation == "open.modal" && !$0.allowed })
 
         view.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, directInput: true)
-        let pageButton = try XCTUnwrap(view.element(id: "open-page"))
+        let pageButton = try XCTUnwrap(view.element(withId: "open-page"))
         view.runtime.perform(action: try XCTUnwrap(pageButton.style.onTap), on: pageButton, directInput: true)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         XCTAssertEqual(requests.map(\.0.point), [.modal, .page])
@@ -110,7 +110,7 @@ final class PluginSurfaceTests: XCTestCase {
 
         try runtime.grantFromSettings("ui.modal", record: try XCTUnwrap(registry.record(pluginID)))
         weak var session: LoomPluginSession?
-        weak var content: LoomView?
+        weak var content: (any LoomPageView)?
         autoreleasepool {
             ui.present(try! item(runtime, .modal), context: .modal(nil))
             session = runtime.sessions(plugin: pluginID).first

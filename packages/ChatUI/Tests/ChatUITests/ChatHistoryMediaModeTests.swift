@@ -476,7 +476,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     func isLite(_ key: LiteModeKey) -> Bool { false }
     func beginNewAuth(testingEnvironment: Bool) {}
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
-    func dropCrossCall() {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(false) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(false) }
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}

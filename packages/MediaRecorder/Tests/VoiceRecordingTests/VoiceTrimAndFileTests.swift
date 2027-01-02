@@ -20,7 +20,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
             voice.consumePCM(bytes(Array(ramp(count).dropFirst())))
             let recorded = try XCTUnwrap(voice.takeData())
             XCTAssertEqual(recorded.duration, Double(count) / 48000, accuracy: 1e-8)
-            XCTAssertEqual(codec.samples(recorded.path), ramp(count))
+            XCTAssertEqual(decodedSamples(recorded.path), ramp(count))
             XCTAssertEqual(tapped, recorderPCM16Data(ramp(count)))
             XCTAssertTrue(voice.endPCMTap(id: id).isEmpty)
         }
@@ -40,7 +40,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertTrue(voice.applyTrim(0.01 ..< 0.03))
         XCTAssertEqual(states, [.paused(duration: 0.02)])
         voice.consumePCM(bytes([-5]))
-        XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), Array(ramp(4800)[480 ..< 1440]) + [-5])
+        XCTAssertEqual(decodedSamples(try XCTUnwrap(voice.takeData()).path), Array(ramp(4800)[480 ..< 1440]) + [-5])
     }
 
     func testAKeptRecordingGoesOnWhereItStopped() throws {
@@ -53,7 +53,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertTrue(next.restore(try XCTUnwrap(voice.finished(0.05 ..< 0.2))))
         XCTAssertEqual(states.last, .paused(duration: 0.15))
         next.consumePCM(bytes([-5]))
-        XCTAssertEqual(codec.samples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
+        XCTAssertEqual(decodedSamples(try XCTUnwrap(next.takeData()).path), [Int16](repeating: 100, count: 2400) + [Int16](repeating: 9000, count: 4800) + [-5])
         XCTAssertNotNil(next.finished(nil))
         XCTAssertNil(recorder("empty").finished(nil))
     }
@@ -62,10 +62,10 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         let voice = recorder("refused")
         voice.consumePCM(bytes(ramp(5000)))
         for range in [0 ..< 1.0, -0.01 ..< 0.02, 0 ..< Double.infinity] { XCTAssertFalse(voice.applyTrim(range)) }
-        codec.accepts = false
+        packets.accepts = false
         XCTAssertFalse(voice.applyTrim(0 ..< 0.02))
         XCTAssertEqual(states, [])
-        XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), ramp(5000))
+        XCTAssertEqual(decodedSamples(try XCTUnwrap(voice.takeData()).path), ramp(5000))
     }
 
     func testTheWaveformFollowsTheTrim() throws {
@@ -77,8 +77,10 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
     }
 
     func testTrimRejectsEmptyReversedAndOutOfFileRanges() throws {
-        let source = path("source")
-        XCTAssertTrue(VoiceFile(path: source).replace(with: Data("V".utf8) + recorderPCM16Data(ramp(24000))))
+        let source = path("source"), file = VoiceFile(path: source)
+        let encoder = try XCTUnwrap(codec.encoder(into: file))
+        XCTAssertTrue(encoder.write(bytes(ramp(24000))))
+        XCTAssertTrue(encoder.finish())
         for (start, end) in [(0.3, 0.3), (0.4, 0.1), (-0.1, 0.2), (0.1, 5.0), (Double.nan, 0.2)] {
             XCTAssertFalse(trimVoice(source, to: path("output"), start: start, end: end, codec: codec))
             XCTAssertFalse(FileManager.default.fileExists(atPath: path("output")))
@@ -88,7 +90,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertFalse(trimVoice(source, to: path("taken"), start: 0, end: 0.1, codec: codec))
         XCTAssertEqual(FileManager.default.contents(atPath: path("taken")), Data([1, 2, 3]))
         XCTAssertTrue(trimVoice(source, to: path("output"), start: 0.1, end: 0.35, codec: codec))
-        XCTAssertEqual(codec.samples(path("output")), Array(ramp(24000)[4800 ..< 16800]))
+        XCTAssertEqual(decodedSamples(path("output")), Array(ramp(24000)[4800 ..< 16800]))
     }
 
     func testTheUploadFollowsTheFileUntilDictationTakesOver() throws {
@@ -102,7 +104,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
     }
 
     func testAnEncoderThatCannotStartGivesNoVoice() {
-        codec.accepts = false
+        packets.accepts = false
         let voice = recorder("silent")
         voice.consumePCM(bytes(ramp(960)))
         XCTAssertNil(voice.takePreviewData())
@@ -148,7 +150,7 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         XCTAssertEqual(voice.unstoredDuration, 0.1)
         XCTAssertFalse(upload.events.contains("complete"))
         try FileManager.default.removeItem(atPath: path("full"))
-        XCTAssertEqual(codec.samples(try XCTUnwrap(voice.takeData()).path), ramp(4800))
+        XCTAssertEqual(decodedSamples(try XCTUnwrap(voice.takeData()).path), ramp(4800))
         XCTAssertNil(voice.unstoredDuration)
         XCTAssertEqual(upload.events.last, "complete")
     }

@@ -23,18 +23,10 @@ public struct InstantPageTextSpoilerItem {
 }
 
 public struct InstantPageTextEmojiItem {
-    public let frame: CGRect
+    public fileprivate(set) var frame: CGRect
     public let range: NSRange
     public let emoji: TextInputTextCustomEmojiAttribute
     public let textColor: PlatformColor?
-}
-
-private struct PendingInstantPageTextEmojiItem {
-    let xOffset: CGFloat
-    let range: NSRange
-    let emoji: TextInputTextCustomEmojiAttribute
-    let size: CGFloat
-    let textColor: PlatformColor?
 }
 
 public struct InstantPageTextImageItem {
@@ -470,7 +462,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             var lineImageItems: [InstantPageTextImageItem] = []
             var lineFormulaItems: [InstantPageTextFormulaItem] = []
             var lineButtonItems: [InstantPageTextButtonItem] = []
-            var pendingEmojiItems: [PendingInstantPageTextEmojiItem] = []
+            var emojiItems: [InstantPageTextEmojiItem] = []
             let glyphRuns = line.runs
             let isRTL = glyphRuns.first?.isRightToLeft ?? false
             var appliedLineOffset: CGFloat = 0.0
@@ -531,11 +523,15 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         let upperX = line.offset(at: NSMaxRange(range))
                         let runFont = span.font ?? metricFont ?? LoomFont.systemFont(ofSize: 17.0)
                         let itemSize = runFont.ascender - runFont.descender + 4.0 * runFont.pointSize / 17.0
-                        pendingEmojiItems.append(PendingInstantPageTextEmojiItem(
-                            xOffset: min(lowerX, upperX),
+                        emojiItems.append(InstantPageTextEmojiItem(
+                            frame: CGRect(
+                                x: workingLineOrigin.x + min(lowerX, upperX),
+                                y: 0.0,
+                                width: itemSize,
+                                height: itemSize
+                            ),
                             range: range,
                             emoji: emoji,
-                            size: itemSize,
                             textColor: span.color
                         ))
                     }
@@ -544,17 +540,10 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
 
             let lineBaselineOffset = trueLineBox ? max(0.0, lineAscent - fontLineHeight) : 0.0
             let baselineY = workingLineOrigin.y + fontLineHeight + lineBaselineOffset
-            let lineEmojiItems = pendingEmojiItems.map { item in
-                InstantPageTextEmojiItem(
-                    frame: CGRect(
-                        x: workingLineOrigin.x + item.xOffset,
-                        y: floorToScreenPixels(System.backingScale, baselineY - fontLineHeight / 2.0 - item.size / 2.0),
-                        width: item.size,
-                        height: item.size
-                    ),
-                    range: item.range,
-                    emoji: item.emoji,
-                    textColor: item.textColor
+            for index in emojiItems.indices {
+                let size = emojiItems[index].frame.size.height
+                emojiItems[index].frame.origin.y = floorToScreenPixels(
+                    System.backingScale, baselineY - fontLineHeight / 2.0 - size / 2.0
                 )
             }
             if trueLineBox {
@@ -615,7 +604,6 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             var markedItems: [InstantPageTextMarkedItem] = []
             var anchorItems: [InstantPageTextAnchorItem] = []
             var spoilerItems: [InstantPageTextSpoilerItem] = []
-            let emojiItems = lineEmojiItems
 
             var spoilerFrameHeight = fontLineHeight
             if trueLineBox {

@@ -9,19 +9,12 @@ import LoomTools
 import SettingsUI
 
 enum Mockups {
-    private final class Holder {
-        weak var screen: LoomScreenController?
-    }
-
     private final class Open {
         let name: String
-        let holder: Holder
         weak var screen: LoomScreenController?
 
-        init(name: String, screen: LoomScreenController, holder: Holder) {
+        init(name: String) {
             self.name = name
-            self.screen = screen
-            self.holder = holder
         }
     }
 
@@ -42,9 +35,10 @@ enum Mockups {
 
     static func list() -> [[String: Any]] {
         guard let folder else { return [] }
+        let current = live()
         return folder.list().map { mockup in
             var item: [String: Any] = ["name": mockup.name, "path": mockup.source.path, "data": mockup.data != nil]
-            item["open"] = live().contains { $0.name == mockup.name }
+            item["open"] = current.contains { $0.name == mockup.name }
             return item
         }
     }
@@ -78,16 +72,14 @@ enum Mockups {
         let document = try compile(name, folder: folder)
         let presentation = LoomMockupPresentation.resolve(flag: flag, meta: document.meta)
         let meta: [String: Value] = ["presentation": .string(presentation.screenPresentation)]
-        let holder = Holder()
+        let target = Open(name: name)
         let state = try data(name, folder: folder)
-        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(name, state: state, holder: holder), media: LoomMediaControl.menuFactory(nil), images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta) else {
+        guard let controller = LoomScreens.make(.binary(document.encoded()), environment: telegramLoomUI, account: nil, state: state, libraries: libraries(target, state: state), media: LoomMediaControl.menuFactory(nil), images: LoomMockupImages(folder: folder, fallback: nil, decode: LoomEditorTools.decodeImage), meta: meta),
+              let screen = (controller as? LoomScreenModal)?.screen ?? controller as? LoomScreenController else {
             throw DevInspectorError("mockup_failed", "The mockup could not be created.")
         }
-        guard let screen = (controller as? LoomScreenModal)?.screen ?? controller as? LoomScreenController else {
-            throw DevInspectorError("mockup_failed", "The mockup could not be created.")
-        }
-        holder.screen = screen
-        opened.append(Open(name: name, screen: screen, holder: holder))
+        target.screen = screen
+        opened.append(target)
         startWatching(folder)
         if let modal = controller as? LoomScreenModal {
             LoomScreens.present(modal, for: context.window)
@@ -106,7 +98,7 @@ enum Mockups {
         let state = try data(name, folder: folder)
         for target in targets {
             guard let screen = target.screen else { continue }
-            screen.libraries = libraries(name, state: state, holder: target.holder)
+            screen.libraries = libraries(target, state: state)
             screen.replaceDocument(document)
         }
         return targets.count
@@ -130,14 +122,14 @@ enum Mockups {
         }
     }
 
-    private static func libraries(_ name: String, state: [String: Value], holder: Holder) -> LoomLibraries {
-        return LoomMockupLibrary.make(state: state, toast: { [weak holder] text in
-            guard let window: PlatformWindow = holder?.screen?.view.window else { return }
+    private static func libraries(_ target: Open, state: [String: Value]) -> LoomLibraries {
+        return LoomMockupLibrary.make(state: state, toast: { [weak target] text in
+            guard let window: PlatformWindow = target?.screen?.view.window else { return }
             LoomAppUI.toast(text, for: window)
-        }, log: { text in
+        }, log: { [name = target.name] text in
             NSLog("Mockup %@: %@", name, text)
-        }, close: { [weak holder] in
-            guard let screen = holder?.screen else { return }
+        }, close: { [weak target] in
+            guard let screen = target?.screen else { return }
             if let modal = screen.hostModal {
                 modal.close()
             } else {

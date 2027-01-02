@@ -31,7 +31,7 @@ final class CanvasImageEditTests: AppKitTestCase {
         XCTAssertEqual(vg.head, vg.boxes[1].textStart + 2)
         umGap.undo(); XCTAssertEqual(vg.boxes.count, 3)
 
-        caret(vg, vg.boxes[1].nodeStart); vg.insertNewline(nil)
+        caret(vg, vg.boxes[1].nodeStart); vg.insertNewline()
         XCTAssertEqual(vg.boxes.count, 4)
         XCTAssertEqual((vg.boxes[1] as! BlockBox).currentParagraph().text, "")
         XCTAssertEqual(vg.head, vg.boxes[1].textStart)

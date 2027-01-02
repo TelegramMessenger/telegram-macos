@@ -118,7 +118,7 @@ struct ChatLoomDrawnService {
         guard let background = ChatLoomDrawnSeparatorLayout.frame(layout?["background"]), ChatLoomDrawnRecord.validRect(background),
               let animation = ChatLoomDrawnSeparatorLayout.frame(layout?["icon"]), ChatLoomDrawnRecord.validRect(animation),
               let chevron = ChatLoomDrawnSeparatorLayout.frame(layout?["chevron"]), ChatLoomDrawnRecord.validRect(chevron),
-              let text = ChatLoomDrawnSeparatorLayout.point(layout?["text"]),
+              let text = ChatScreenLoomLayout.point(layout?["text"]),
               let style = layout?["style"]?.asString, let material = layout?["material"]?.asString,
               let line = ChatLoomDrawnSeparatorLayout.frame(layout?["line"]) else { return nil }
         return TopicFrames(style: style, material: material, background: background, animation: animation, text: text, chevron: chevron, line: line)

@@ -83,17 +83,14 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     weak var richInputControl: LoomRichInputControl?
     static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
 
-    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> LoomView? {
+    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> (any LoomPageView)? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
-        let editor = scrollView
-        let control = nativeControl ?? LoomHostedControl(editor)
-        let surface = LoomView(document: document, theme: .light, initialState: [
+        let editor = scrollView, control = nativeControl ?? LoomHostedControl(editor)
+        let surface = LoomView.openPage(id: "input.rich.surface", document: document, initialState: [
             "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
         ], frame: editor.frame, media: { _, _ in control }, trust: .app, rendersInitially: false)
-        surface.backgroundToken = "clear"
-        surface.acceptsFocus = false
-        surface.usesAppKitAccessibility = true
-        surface.structuralAnimation = 0
+        (surface.backgroundToken, surface.acceptsFocus) = ("clear", false)
+        (surface.usesAppKitAccessibility, surface.structuralAnimation) = (true, 0)
         surface.layer?.masksToBounds = true
         if #available(macOS 14.0, *) { surface.clipsToBounds = false }
         surface.updateNow()

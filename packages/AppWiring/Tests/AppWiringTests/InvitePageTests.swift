@@ -1,7 +1,7 @@
 import AppWiring
 import InputDataUI
 import LoomCore
-import LoomTelegramAPI
+@testable import LoomTelegramAPI
 @testable import PeerInfoUI
 import SwiftSignalKit
 import TelegramContext
@@ -37,21 +37,20 @@ final class InvitePageTests: WiringTestCase {
         func watch(_ name: String, _ read: LoomAppDataRead, _ values: [Value]) throws -> () -> Void {
             page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call: call) { answers[name] = $0 }
         }
-        func field(_ name: String, _ key: String) -> Value? { if case let .record(record)? = answers[name] { record[key] } else { nil } }
         let stops = [try watch("link", .inviteLink, [id]), try watch("links", .inviteLinks, [id, ""]), try watch("details", .inviteLinkDetails, [id, "https://t.me/+8"]),
                      try watch("missing", .inviteLinkDetails, [id, "https://t.me/+404"]), try watch("requests", .joinRequests, [id, "bo"])]
-        waitUntil("Every question is answered") { answers.count == 5 && field("links", "ready") == true && answers["link"] == "https://t.me/+8" && field("requests", "hasChat") == true }
-        XCTAssertEqual(["isAdmin", "isChannel", "revoked", "creators", "username", "moreActive", "moreRevoked"].map { field("links", $0) }, [false, false, [], [], .null, false, false])
-        XCTAssertEqual(["invite", "joined"].map { field("details", $0) }, [InvitePage.record(permanent), []])
+        waitUntil("Every question is answered") { answers.count == 5 && answers["links"]?.recordField("ready") == true && answers["link"] == "https://t.me/+8" && answers["requests"]?.recordField("hasChat") == true }
+        XCTAssertEqual(["isAdmin", "isChannel", "revoked", "creators", "username", "moreActive", "moreRevoked"].map { answers["links"]?.recordField($0) }, [false, false, [], [], .null, false, false])
+        XCTAssertEqual(["invite", "joined"].map { answers["details"]?.recordField($0) }, [InvitePage.record(permanent), []])
         XCTAssertEqual(answers["missing"], .null)
-        XCTAssertEqual(["query", "broadcast", "requests"].map { field("requests", $0) }, ["bo", false, []])
+        XCTAssertEqual(["query", "broadcast", "requests"].map { answers["requests"]?.recordField($0) }, ["bo", false, []])
         stops.forEach { $0() }
     }
 
     func testTheCalendarOfAChatAsksItsOwnPage() throws {
         let context = try account(), owner = Value.string("\(context.peerId.toInt64())")
         AppHooks.install { nil }
-        let user = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let user = wiringUser(context.peerId, "Ada")
         _ = context.account.postbox.transaction { $0.updatePeersInternal([user], update: { $1 }) }.start()
         let page = try XCTUnwrap(LoomScreens.modal("calendar.modal", context: context, state: ["peerId": owner])).screen
         var calendar: LoomRecord = [:]

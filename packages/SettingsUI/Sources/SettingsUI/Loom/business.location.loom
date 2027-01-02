@@ -1,0 +1,129 @@
+title "Business.Location.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "changed"
+meta doneState = "saving"
+meta ready = "loc"
+meta analytics = "settings.business.location"
+meta priority = "medium"
+meta host = "SettingsUI.BusinessPage"
+requires account
+
+import app
+import ui
+import business
+import time
+import theme
+import "./business.shared.loom"
+
+state loc = nil from business.location()
+state address = ""
+state automaticAddress = false
+state addressLoaded = false
+state editedPoint = nil
+state changed = false
+state saving = nil
+state unsaved = false from ui.unsaved(changed)
+state themeKey = 0 from theme.key()
+
+func mapped(text, point) = (text ?? "") == "" && point.lat == nil ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
+func savedAddress() = loc != nil && loc.enabled ? loc.address : nil
+func currentPoint() = editedPoint ?? loc ?? ["lat": nil, "lon": nil]
+func onMap() {
+    let point = currentPoint()
+    return point.lat != nil && point.lon != nil
+}
+on change(name) {
+    if name == "loc" && loc != nil && saving?.loading != true {
+        if changed { emit("edited") }
+        if changed { return }
+        time.cancelAwaits()
+        editedPoint = nil
+        automaticAddress = false
+        if addressLoaded || address == "" { address = savedAddress() ?? "" }
+        addressLoaded = true
+    }
+}
+on edited() {
+    changed = mapped(address, currentPoint()) != mapped(savedAddress(), loc ?? ["lat": nil, "lon": nil])
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": changed] }
+}
+on input(id, text) {
+    time.cancelAwaits()
+    automaticAddress = false
+    emit("edited")
+}
+on picked(lat, lon) {
+    time.cancelAwaits()
+    editedPoint = ["lat": lat, "lon": lon]
+    if automaticAddress { address = "" }
+    emit("edited")
+    if address == "" {
+        automaticAddress = true
+        let street = await app.geocode(lat, lon)
+        if address == "" {
+            address = street ?? ""
+            emit("edited")
+        }
+    }
+}
+on removeMap() {
+    time.cancelAwaits()
+    automaticAddress = false
+    editedPoint = ["lat": nil, "lon": nil]
+    emit("edited")
+}
+on done() {
+    if trim(address) == "" && (address != "" || onMap()) {
+        ui.shake("address")
+    } else if changed && saving?.loading != true {
+        let point = currentPoint()
+        saving = ["loading": true]
+        var failure = nil
+        try {
+            if (await race(business.setLocation(trim(address), point.lat, point.lon), time.sleep(businessSaveTimeout))) == true {
+                failure = "timeout"
+            } else {
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            }
+        } catch error {
+            failure = error
+        }
+        saving = ["loading": false, "enabled": changed]
+        if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+    }
+}
+
+on pickLocation() {
+    let point = currentPoint()
+    ui.pickLocation("picked", point.lat, point.lon)
+}
+on toggle(id) {
+    if id == "map" {
+        if onMap() {
+            emit("removeMap")
+        } else {
+            emit("pickLocation")
+        }
+    }
+}
+on open(id) {
+    if id == "remove" {
+        address = ""
+        emit("removeMap")
+    }
+}
+
+SettingsPage(sections: [
+    ["id": "header"],
+    ["rows": [["kind": "input", "id": "address", "value": $address, "placeholder": l10n("Business.Location.EnterAddress"), "limit": 96, "multiline": true]]],
+    ["trailing": onMap() ? 0 : 1, "rows": [
+        ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap(), "controlled": true],
+        ["kind": "map", "id": "preview", "hidden": !onMap()]]],
+    ["hidden": !onMap() && address == "", "rows": [["kind": "action", "id": "remove", "title": l10n("Business.Location.Remove"), "color": "red"]]]
+]) {
+    slot section(s) { StickerHeader(source: "frames:app.business_location:once", text: l10n("Business.Location.Header")) }
+    slot row(r) {
+        MapPreview(source: "map:\(currentPoint().lat),\(currentPoint().lon):\(themeKey)").frame(height: 200).fillWidth().id("map-preview").accessibility(l10n("VoiceOver.Common.Location"), role: "image").onTap { emit("pickLocation") }
+    }
+}.busy(saving?.loading == true)

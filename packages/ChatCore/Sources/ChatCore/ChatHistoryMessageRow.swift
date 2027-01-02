@@ -9,7 +9,6 @@ import TelegramContext
 public protocol ChatHistoryMessageRow: ChatHistoryEntryRow {
     var peer: EngineRawPeer? { get }
     var chatInteraction: ChatInteraction { get }
-    var entry: ChatHistoryEntry { get }
     var message: EngineRawMessage? { get }
     var messages: [EngineRawMessage] { get }
     var firstMessage: EngineRawMessage? { get }

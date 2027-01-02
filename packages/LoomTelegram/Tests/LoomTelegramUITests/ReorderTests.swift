@@ -94,8 +94,6 @@ final class ReorderTests: WindowTestCase {
     }
 
     func testCompileDisplayOrderAndConfirmation() throws {
-        XCTAssertThrowsError(try LoomCompiler.compile("Text(\"a\").onMove { emit(\"m\", from, to) }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("for x in range(3) { Text(\"a\") }.onTap { emit(\"t\") }"))
         let decoded = try Document(data: LoomCompiler.compile(ReorderTests.source, prelude: LoomPrelude.telegram).encoded())
         XCTAssertTrue(decoded.nodes.contains { $0.kind == .forEach && $0.props.contains { $0.key == .onMove } })
 

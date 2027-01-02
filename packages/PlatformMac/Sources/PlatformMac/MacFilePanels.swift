@@ -2,15 +2,9 @@ import AppKit
 import UniformTypeIdentifiers
 import PlatformServices
 
-final class MacPanel: PlatformPanel {
-    let panel: NSSavePanel
-
-    init(_ panel: NSSavePanel) {
-        self.panel = panel
-    }
-
-    func cancel() {
-        panel.cancel(nil)
+extension NSSavePanel: @retroactive PlatformPanel {
+    public func cancel() {
+        cancel(nil)
     }
 }
 
@@ -76,10 +70,9 @@ final class MacFilePanels: PlatformFilePanels {
     private static func show<Value>(_ panel: NSSavePanel, canCreateDirectories: Bool?, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,
                                     value: @escaping () -> Value?, completion: @escaping (PlatformPanelResult<Value>) -> Void) -> PlatformPanel {
         if let canCreateDirectories { panel.canCreateDirectories = canCreateDirectories }
-        let handle = MacPanel(panel)
-        willPresent?(handle)
+        willPresent?(panel)
         present(panel, host: host) { completion(result($0, value)) }
-        return handle
+        return panel
     }
 
     func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?,

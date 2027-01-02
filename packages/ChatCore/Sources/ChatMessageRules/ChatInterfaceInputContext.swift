@@ -5,10 +5,6 @@ import TelegramRust
 public struct PossibleContextQueryTypes: OptionSet {
     public var rawValue: Int32
 
-    public init() {
-        self.rawValue = 0
-    }
-
     public init(rawValue: Int32) {
         self.rawValue = rawValue
     }

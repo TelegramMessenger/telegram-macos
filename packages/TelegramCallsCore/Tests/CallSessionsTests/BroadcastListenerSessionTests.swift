@@ -103,18 +103,22 @@ final class BroadcastListenerSessionTests: XCTestCase {
         let session = BroadcastListenerSession(platform: platform)
         var states: [Bool] = []
         session.networkStateUpdated = { states.append($0.isConnected) }
-        session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .thumbnail, maxQuality: .full)])
+        session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .thumbnail, maxQuality: .thumbnail)])
         platform.run(1)
         XCTAssertEqual(platform.log, [])
         session.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        platform.run(8)
+        platform.run(4)
+        session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .full, maxQuality: .full)])
+        platform.run(4)
         XCTAssertEqual(platform.log.first, "start")
         XCTAssertEqual(states.last, true)
         let audio = platform.log.filter { $0.hasPrefix("audio") }
         XCTAssertGreaterThan(audio.count, 4)
         XCTAssertEqual(Set(audio).count, audio.count)
         XCTAssertTrue(audio.allSatisfy { $0.hasSuffix("true") })
-        XCTAssertGreaterThan(platform.log.filter { $0.hasPrefix("video one") }.count, 2)
+        let video = platform.log.filter { $0.hasPrefix("video one") }
+        XCTAssertGreaterThan(Set(video).count, 2)
+        XCTAssertGreaterThan(video.count, Set(video).count)
         XCTAssertGreaterThan(platform.log.filter { $0.hasPrefix("play") }.count, 3)
 
         platform.asksForRejoin = true
@@ -129,6 +133,8 @@ final class BroadcastListenerSessionTests: XCTestCase {
         session.stop()
         let count = platform.log.count
         session.stop()
+        session.setRtcConnected(true)
+        session.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
         platform.run(5)
         XCTAssertEqual(platform.log.last, "stop")
         XCTAssertEqual(platform.log.count, count)

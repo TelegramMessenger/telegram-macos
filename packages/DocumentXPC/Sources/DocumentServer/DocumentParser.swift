@@ -42,13 +42,7 @@ enum DocumentParser {
             return (page.metadata, page.surface, DocumentReceivedPDFWire.colorSpaceCount)
         }
         previews.naturalPDF = renderNaturalReply
-        previews.favicon = { renderFavicon($0, imageSize: $1) }
-        previews.preparedSVG = (validate: { data in
-            validatePreparedSvg(data) { $0 <= 4096 && $1 <= 4096 }
-        }, render: { input in
-            guard let raster = createPreparedSvgImage(input.data, input.size, .clear, input.scale) else { return nil }
-            return DocumentImagePreview(image: PlatformImage(raster), size: CGSize(width: raster.width, height: raster.height))
-        })
+        previews.favicon = { renderFavicon($0) }
         previews.wallpaper = wallpaperSVG
         previews.boundedImage = renderBoundedReply
         if #available(macOS 14.0, *) {
@@ -87,8 +81,8 @@ enum DocumentParser {
         pictures.page(page, of: data, includeText: includeText)
     }
 
-    static func renderFavicon(_ input: DocumentFaviconInput, imageSize: CGSize? = nil, bitmapOnly: Bool = false) -> DocumentImagePreview? {
-        pictures.icon(input, fitting: imageSize, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: $0.image, size: $0.size) }
+    static func renderFavicon(_ input: DocumentFaviconInput, bitmapOnly: Bool = false) -> DocumentImagePreview? {
+        pictures.icon(input, bitmapOnly: bitmapOnly, vector: renderFaviconSVG).flatMap { DocumentImagePreview(image: $0.image, size: $0.size) }
     }
 
     static func renderFaviconSVG(_ input: DocumentFaviconInput) -> MacDocumentPicture? {

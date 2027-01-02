@@ -87,7 +87,7 @@ public struct ChatMessageAccessibility {
 
     public var facts: Value {
         var record: [String: Value] = [
-            "kind": .record(LoomRecord(kindFacts)),
+            "kind": kindFacts,
             "incoming": .bool(isIncoming),
             "announceAuthor": .bool(announceAuthor),
             "untilOnline": .bool(untilOnline),
@@ -126,7 +126,7 @@ public struct ChatMessageAccessibility {
         return .record(LoomRecord(record))
     }
 
-    private var kindFacts: [String: Value] {
+    private var kindFacts: Value {
         func optional(_ text: String?) -> Value { text.map(Value.string) ?? .null }
         func seconds(_ duration: Int?) -> Value { duration.map { .int($0) } ?? .null }
         switch kind {
@@ -183,10 +183,10 @@ public extension ChatMessageAccessibility {
                     return isVoice ? .voice(duration: duration) : .music(title: title, performer: performer, duration: duration)
                 }
                 if file.isInstantVideo {
-                    return .roundVideo(duration: file.accessibilityDuration)
+                    return .roundVideo(duration: file.duration?.wholeSeconds)
                 }
                 if file.isVideo {
-                    return .video(duration: file.accessibilityDuration)
+                    return .video(duration: file.duration?.wholeSeconds)
                 }
                 return .file(name: file.fileName, size: file.size)
             }
@@ -244,13 +244,6 @@ public extension ChatMessageAccessibility {
 }
 
 private extension TelegramMediaFile {
-    var accessibilityDuration: Int? {
-        for case let .Video(duration, _, _, _, _, _, _) in attributes {
-            return duration.wholeSeconds
-        }
-        return nil
-    }
-
     var stickerDisplayText: String? {
         for case let .Sticker(displayText, _, _) in attributes {
             return displayText

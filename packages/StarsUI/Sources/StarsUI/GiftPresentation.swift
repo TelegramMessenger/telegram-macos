@@ -49,13 +49,12 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         var nextGift: ProfileGiftsContext.State.StarGift?
         var peerMap: [EnginePeer.Id: EnginePeer] = [:]
         var ignoreUpgradeGifts: Set<StarGiftReference> = []
-        var transaction: StarsContext.State.Transaction?
+        let transactionTitle: String?
         var converted: Bool = false
         var canUpgradeNext: Bool = false
         var author: EnginePeer?
         var purpose: Star_TransactionPurpose?
         var upgradeForm: BotPaymentForm?
-        var attributes: [StarGift.UniqueGift.Attribute]
         var savedToProfileOverride: Bool?
         var acceptsOnchainGift = false
         var isBuyingForAnotherPeer = false
@@ -109,9 +108,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             return details.nameHidden ? nil : details.sender
         }
 
-        mutating func show(_ gift: StarGift.UniqueGift) {
-            self.gift = .unique(gift)
-            attributes = gift.attributes
+        var attributes: [StarGift.UniqueGift.Attribute] {
+            gift.unique?.attributes ?? source.attributes
         }
     }
 
@@ -168,10 +166,9 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         self.state = State(
             source: source,
             gift: gift,
-            transaction: arguments.native("transaction"),
+            transactionTitle: arguments.native("transaction", as: StarsContext.State.Transaction.self)?.title,
             converted: source.isQuickLook,
             purpose: purpose,
-            attributes: source.attributes,
             acceptsOnchainGift: arguments.state["acceptsOnchainGift"]?.isTruthy == true,
             isBuyingForAnotherPeer: resolvedToPeerId != context.peerId,
             accountPeerId: context.peerId,
@@ -228,7 +225,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             if let unique = items.gifts.lazy.compactMap(\.gift.unique).first(where: { $0.slug == self.initialGiftSlug }),
                !opensManagedListing, current.gift.unique?.isMySale != true, case let .quickLook(peer, _) = current.source {
                 current.source = .quickLook(peer, unique)
-                current.show(unique)
+                current.gift = .unique(unique)
             }
         }
     }
@@ -363,7 +360,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             guard let crafted else { self?.closeModal(); return }
             self?.updateState { current in
                 current.source = .craftSuccess(crafted)
-                current.show(crafted)
+                current.gift = .unique(crafted)
             }
         }
     }
@@ -385,7 +382,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             case let .previewWear(peer, _): current.source = .previewWear(peer, gift)
             default: break
             }
-            current.show(gift)
+            current.gift = .unique(gift)
         }
     }
 
@@ -431,7 +428,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         updateState { current in
             current.gift = next.gift
             current.source = .upgrade(owner, attributes, reference)
-            current.attributes = attributes.attributes
             current.purpose = nil
             current.converted = false
             current.upgradeForm = form
@@ -505,7 +501,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
             current.ignoreUpgradeGifts.insert(reference)
             if case let .unique(uniqueGift) = converted.gift {
                 current.source = .quickLook(nil, uniqueGift)
-                current.attributes = uniqueGift.attributes
             }
         }
     }

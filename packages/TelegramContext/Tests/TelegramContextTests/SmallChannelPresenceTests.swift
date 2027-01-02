@@ -61,9 +61,9 @@ final class SmallChannelPresenceTests: XCTestCase {
                     let present = TelegramUserPresence(status: .present(until: expiry), lastActivity: 0)
                     let recent = TelegramUserPresence(status: .recently(isHidden: false), lastActivity: expiry - 30)
                     for presence in [present, recent] {
-                        let status = relativeUserPresenceStatus(presence, timeDifference: skew, relativeTo: Int32(local))
+                        let status = readUserPresence(presence, timeDifference: skew, relativeTo: Int32(local))
                         let count = SmallChannelPresence.onlineCount([EnginePeer.Id(1): presence], timestamp: local) { local + skew }
-                        if case let .online(until) = status, until > Int32(local) {
+                        if status.isOnline, status.at > Int32(local) {
                             XCTAssertEqual(count, 1)
                         } else {
                             XCTAssertEqual(count, 0)

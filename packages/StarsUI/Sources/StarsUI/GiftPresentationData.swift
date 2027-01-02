@@ -61,7 +61,7 @@ extension GiftPresentation {
         let restrictsResale = StarGift.UniqueGift.resaleOnlyForStars
         var data: LoomRecord = ["ready": true, "mode": .string(mode), "converted": .bool(state.converted),
             "analytics": .string(analytics.rawValue), "acceptsOnchainGift": .bool(state.acceptsOnchainGift), "isConfirmingOnchainSale": .bool(state.isConfirmingOnchainSale),
-            "transactionTitle": .optionalString(state.transaction?.title), "canManageOwner": .bool(state.canManageOwner),
+            "transactionTitle": .optionalString(state.transactionTitle), "canManageOwner": .bool(state.canManageOwner),
             "hasNextUpgrade": .bool(state.takeNextUpgradeGift != nil), "hasUpgradeForm": .bool(state.upgradeForm != nil), "profileSaved": (state.profileVisibility?.saved).map(Value.bool) ?? .null]
         var header = headerAssets
         header["linkPrefix"] = .string(context.meUrlPrefix)

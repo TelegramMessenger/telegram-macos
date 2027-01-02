@@ -87,10 +87,10 @@ final class PluginComposerCommandTests: XCTestCase {
         h.composer.embeddedView.updateNow()
         XCTAssertTrue(h.composer.isReadOnly)
         XCTAssertTrue(h.composer.ownsLine)
-        XCTAssertEqual(h.composer.embeddedView.element(id: "composer-title")?.style.text, "Muted Group ›", "the chat stays visible as context")
+        XCTAssertEqual(h.composer.embeddedView.element(withId: "composer-title")?.style.text, "Muted Group ›", "the chat stays visible as context")
         XCTAssertEqual(h.composer.embeddedView.runtime.value(of: "readOnly"), .bool(true))
         XCTAssertEqual(h.composer.embeddedView.runtime.value(of: "placeholder"), .string("Plugins.Composer.ReadOnlyCommands"))
-        XCTAssertEqual(h.composer.embeddedView.element(id: "composer-field")?.style.disabled, false, "commands can still be typed")
+        XCTAssertEqual(h.composer.embeddedView.element(withId: "composer-field")?.style.disabled, false, "commands can still be typed")
         type(h, "hello")
         XCTAssertEqual(list(h, "inputs"), ["hello"])
         XCTAssertTrue(h.composer.submit("hello"))
@@ -132,13 +132,13 @@ final class PluginComposerCommandTests: XCTestCase {
         let h = try harness()
         try openAlice(h)
         for refused in ["hello", "//evil", "/two\nlines"] {
-            XCTAssertTrue(h.plugin.handle("trySet", [.string(refused)]))
+            XCTAssertTrue(h.plugin.dispatch("trySet", [.string(refused)]))
             XCTAssertEqual(h.composer.currentText(), "", refused)
         }
-        XCTAssertTrue(h.plugin.handle("trySet", [.string("/ok")]))
+        XCTAssertTrue(h.plugin.dispatch("trySet", [.string("/ok")]))
         XCTAssertEqual(h.composer.currentText(), "/ok")
         type(h, "a message the user is typing")
-        XCTAssertTrue(h.plugin.handle("trySet", [.string("/clobber")]))
+        XCTAssertTrue(h.plugin.dispatch("trySet", [.string("/clobber")]))
         XCTAssertEqual(h.composer.currentText(), "a message the user is typing", "a message is never replaced")
         XCTAssertTrue(h.runtime.registry.journal(pluginID).contains { $0.operation == "composer.setText" && !$0.allowed })
     }
@@ -146,13 +146,13 @@ final class PluginComposerCommandTests: XCTestCase {
     func testPluginSetTextRoutesToThePluginAndRestartsTheGuard() throws {
         let h = try harness()
         try openAlice(h)
-        XCTAssertTrue(h.plugin.handle("trySet", [.string("/rm everything")]))
+        XCTAssertTrue(h.plugin.dispatch("trySet", [.string("/rm everything")]))
         XCTAssertTrue(h.composer.submit(h.composer.currentText()))
         XCTAssertEqual(list(h, "commands"), ["/rm everything"])
         XCTAssertTrue(backend.sent.isEmpty, "text the plugin set goes back to the plugin, not the chat")
 
         now += 1
-        XCTAssertTrue(h.plugin.handle("trySet", [.string("/x hello")]))
+        XCTAssertTrue(h.plugin.dispatch("trySet", [.string("/x hello")]))
         type(h, "x hello")
         XCTAssertFalse(h.composer.submit("x hello"), "the user just removed the prefix from plugin text")
         now += LoomPluginComposer.labelDelay + 0.01

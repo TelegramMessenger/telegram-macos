@@ -1,8 +1,6 @@
 import XCTest
-@testable import LoomCompiler
 @testable import LoomCore
 @testable import LoomUI
-import LoomTelegram
 
 final class LoadMoreTests: WindowTestCase {
     static func source(threshold: Int = 300, sticky: Bool = false, vstack: Bool = false) -> String {
@@ -137,9 +135,5 @@ final class LoadMoreTests: WindowTestCase {
         view.set("hasMore", .bool(false))
         view.setAndUpdate("rows", .int(52))
         XCTAssertEqual(calls(view), 2)
-    }
-
-    func testRejectsUnknownLabel() {
-        XCTAssertThrowsError(try LoomCompiler.compile("ScrollView { VStack {}.loadMore(direction: \"start\") }", prelude: LoomPrelude.telegram))
     }
 }

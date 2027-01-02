@@ -1,4 +1,28 @@
 import Foundation
+import TelegramRust
+
+public let voiceSampleRate = 48000
+public let voiceFrameSamples = 960
+
+func pcm16Samples(_ bytes: [UInt8]) -> [Int16] {
+    var output = [Int16](repeating: 0, count: bytes.count / 2)
+    return telegram_voice_pcm_samples(0, bytes, bytes.count, &output, output.count * 2) == TELEGRAM_RUST_DONE ? output : []
+}
+
+func recorderPCM16Data(_ samples: [Int16]) -> Data {
+    var output = [UInt8](repeating: 0, count: samples.count * 2)
+    return telegram_voice_pcm_bytes(0, samples, samples.count * 2, &output, output.count) == TELEGRAM_RUST_DONE ? Data(output) : Data()
+}
+
+func temporaryVoicePath(_ name: String) -> String {
+    NSTemporaryDirectory() + name + "_" + UUID().uuidString + ".ogg"
+}
+
+public protocol VoiceUpload: AnyObject {
+    var id: Int64 { get }
+    func fileDidChangedSize(_ complete: Bool)
+    func stopUpdates()
+}
 
 public protocol OpusPacketCodec {
     var version: String { get }
@@ -16,27 +40,26 @@ public protocol OpusPacketDecoder: AnyObject {
     func decode(_ packet: [UInt8]) -> [Int16]?
 }
 
-public struct OggOpusVoiceCodec: VoiceCodec {
-    private let packets: OpusPacketCodec
+public struct OggOpusVoiceCodec {
+    private let packets: OpusPacketCodec?
     private let serial: () -> UInt32
 
-    public init(packets: OpusPacketCodec) {
+    public init(packets: OpusPacketCodec?) {
         self.init(packets: packets, serial: { UInt32.random(in: .min ... .max) })
     }
 
-    init(packets: OpusPacketCodec, serial: @escaping () -> UInt32) {
-        self.packets = packets
-        self.serial = serial
+    init(packets: OpusPacketCodec?, serial: @escaping () -> UInt32) {
+        (self.packets, self.serial) = (packets, serial)
     }
 
-    public func encoder(into file: VoiceFile) -> VoiceEncoder? {
-        packets.makeEncoder().flatMap { OggOpusVoiceEncoder($0, version: packets.version, serial: serial(), file: file) }
+    public func encoder(into file: VoiceFile) -> OggOpusVoiceEncoder? {
+        packets.flatMap { codec in codec.makeEncoder().flatMap { OggOpusVoiceEncoder($0, version: codec.version, serial: serial(), file: file) } }
     }
 
-    public func encoder(continuing file: VoiceFile) -> VoiceEncoder? {
+    public func encoder(continuing file: VoiceFile) -> OggOpusVoiceEncoder? {
         if file.data.isEmpty { return encoder(into: file) }
-        guard let reader = OggOpusVoiceDecoder(file.data, packets: packets), let encoder = packets.makeEncoder(),
-            let writer = OggOpusVoiceEncoder(encoder, version: packets.version, serial: serial(), file: file, isReplacing: true) else { return nil }
+        guard let codec = packets, let reader = OggOpusVoiceDecoder(file.data, packets: codec), let encoder = codec.makeEncoder(),
+              let writer = OggOpusVoiceEncoder(encoder, version: codec.version, serial: serial(), file: file, isReplacing: true) else { return nil }
         while let samples = reader.next() {
             guard writer.write(samples) else { return nil }
         }
@@ -45,90 +68,40 @@ public struct OggOpusVoiceCodec: VoiceCodec {
         return writer
     }
 
-    public func decoder(path: String) -> VoiceDecoder? {
-        FileManager.default.contents(atPath: path).flatMap { OggOpusVoiceDecoder($0, packets: packets) }
+    public func decoder(path: String) -> OggOpusVoiceDecoder? {
+        packets.flatMap { codec in FileManager.default.contents(atPath: path).flatMap { OggOpusVoiceDecoder($0, packets: codec) } }
     }
 }
 
-private final class OggOpusVoiceEncoder: VoiceEncoder {
+public final class OggOpusVoiceEncoder {
     private let encoder: OpusPacketEncoder
     private let file: VoiceFile
-    private var pages: OggPageWriter
-    private let skipped: Int64
+    private let message: UInt64
     private var replacement: Data?
     private var isReplacementReady = false
-    private var samples: [Int16] = []
-    private var packet: [UInt8]?
-    private var (total, encoded) = (Int64(0), Int64(0))
-    private var (isFinished, isFailed) = (false, false)
+    public private(set) var duration: Double = 0
 
     init?(_ encoder: OpusPacketEncoder, version: String, serial: UInt32, file: VoiceFile, isReplacing: Bool = false) {
         guard let skipped = UInt16(exactly: encoder.lookahead) else { return nil }
-        self.encoder = encoder
-        self.file = file
-        self.skipped = Int64(skipped)
-        self.pages = OggPageWriter(serial: serial)
-        self.replacement = isReplacing ? Data() : nil
-        let version = Array(version.utf8)
-        var comments = Array("OpusTags".utf8) + littleEndian(UInt32(version.count)) + version + [0, 0, 0, 0]
-        comments += [UInt8](repeating: 0, count: (comments.count + 512 + 255) / 255 * 255 - 1 - comments.count)
-        pages.add(Array("OpusHead".utf8) + [1, 1] + littleEndian(skipped) + littleEndian(UInt32(voiceSampleRate)) + [0, 0, 0], position: 0)
-        writePages()
-        pages.add(comments, position: 0)
-        writePages()
+        var args: [UInt8] = []
+        args.append(littleEndian: serial)
+        args.append(littleEndian: skipped)
+        args.append(contentsOf: version.utf8)
+        guard let message = telegram_sound_pages_open(0, args, args.count).object else { return nil }
+        (self.encoder, self.file, self.message, self.replacement) = (encoder, file, message, isReplacing ? Data() : nil)
+        emit(telegram_sound_pages_next(message, [], 0).bytes ?? [])
     }
 
-    private init(_ encoder: OpusPacketEncoder, copying other: OggOpusVoiceEncoder, into file: VoiceFile) {
-        (self.encoder, self.file, pages, skipped, replacement) = (encoder, file, other.pages, other.skipped, nil)
-        (samples, packet) = (other.samples, other.packet)
-        (total, encoded) = (other.total, other.encoded)
+    private init?(_ encoder: OpusPacketEncoder, copying other: OggOpusVoiceEncoder, into file: VoiceFile) {
+        guard let message = telegram_sound_pages_open(other.message, [], 0).object else { return nil }
+        (self.encoder, self.file, self.message, self.duration) = (encoder, file, message, other.duration)
     }
 
-    var duration: Double { Double(total) / Double(voiceSampleRate) }
+    deinit { _ = loom_bridge_free(message) }
 
-    private func writePage() {
-        let page = Data(pages.nextPage())
-        if replacement == nil {
-            file.append(page)
-        } else {
-            replacement?.append(page)
-        }
-    }
-
-    private func writePages() {
-        while !pages.isEmpty { writePage() }
-    }
-
-    func write(_ packet: [UInt8]) -> Bool {
-        guard packet.count % 2 == 0 else { return false }
-        return write(pcm16Samples(packet))
-    }
-
-    func write(_ added: [Int16]) -> Bool {
-        guard !isFinished, !isFailed, replaceFile() else { return false }
-        total += Int64(added.count)
-        samples += added
-        while samples.count >= voiceFrameSamples {
-            guard encode(Array(samples.prefix(voiceFrameSamples))) else { return false }
-            samples.removeFirst(voiceFrameSamples)
-        }
-        return true
-    }
-
-    private func encode(_ frame: [Int16]) -> Bool {
-        submit(at: encoded)
-        packet = encoder.encode(frame)
-        encoded += Int64(voiceFrameSamples)
-        isFailed = packet == nil
-        return !isFailed
-    }
-
-    private func submit(at position: Int64, isLast: Bool = false) {
-        guard let packet else { return }
-        self.packet = nil
-        pages.add(packet, position: position, isLast: isLast)
-        if isLast || position - pages.position >= Int64(voiceSampleRate) { writePages() }
-        while pages.isPageFull { writePage() }
+    private func emit(_ bytes: [UInt8]) {
+        guard !bytes.isEmpty else { return }
+        if replacement == nil { file.append(Data(bytes)) } else { replacement?.append(contentsOf: bytes) }
     }
 
     private func replaceFile() -> Bool {
@@ -138,59 +111,81 @@ private final class OggOpusVoiceEncoder: VoiceEncoder {
         return true
     }
 
-    func flush() {
-        submit(at: encoded)
-        writePages()
-        if replacement != nil { isReplacementReady = true }
-    }
-
-    func pause() -> Bool {
-        guard !isFailed else { return false }
-        if !isFinished { flush() }
-        return true
-    }
-
-    func resume() -> Bool { !isFinished && !isFailed }
-
-    func finish() -> Bool {
-        if isFinished { return true }
-        guard !isFailed, replaceFile() else { return false }
-        let end = total + skipped
-        while encoded < end || !samples.isEmpty {
-            let frame = samples + [Int16](repeating: 0, count: voiceFrameSamples - samples.count)
-            samples = []
-            guard encode(frame) else { return false }
+    private func push(_ frames: ArraySlice<UInt8>, finishing: Bool) -> Bool {
+        var input: [UInt8] = [2, finishing ? 2 : 0], count: UInt32 = 0, packets: [UInt8] = []
+        for start in stride(from: frames.startIndex, to: frames.endIndex, by: voiceFrameSamples * 2) {
+            guard let encoded = encoder.encode(pcm16Samples(Array(frames[start ..< start + voiceFrameSamples * 2]))) else {
+                input[1] |= 1
+                break
+            }
+            packets.append(counted: encoded)
+            count += 1
         }
-        submit(at: end, isLast: true)
-        isFinished = true
+        input.append(littleEndian: count)
+        input.append(contentsOf: packets)
+        guard let reply = telegram_sound_pages_next(message, input, input.count).bytes, reply.count >= 9 else { return false }
+        var reader = TelegramRustReader(reply)
+        let ok = reader.u8() == 1
+        if let seconds = reader.f64() { duration = seconds }
+        emit(Array(reply.dropFirst(9)))
+        return ok
+    }
+
+    public func write(_ packet: [UInt8]) -> Bool {
+        guard replaceFile() else { return false }
+        var input: [UInt8] = [1]
+        input.append(contentsOf: packet)
+        guard let reply = telegram_sound_pages_next(message, input, input.count).bytes, reply.count >= 8 else { return false }
+        var reader = TelegramRustReader(reply)
+        if let seconds = reader.f64() { duration = seconds }
+        let frames = reply.dropFirst(8)
+        return frames.isEmpty || push(frames, finishing: false)
+    }
+
+    func write(_ samples: [Int16]) -> Bool { write([UInt8](recorderPCM16Data(samples))) }
+    public func flush() { _ = pause() }
+
+    public func pause() -> Bool {
+        guard let bytes = telegram_sound_pages_next(message, [3], 1).bytes else { return false }
+        emit(bytes)
+        if replacement != nil { isReplacementReady = true }
         return true
     }
 
-    func finishedCopy(at path: String) -> Bool {
+    public func resume() -> Bool { telegram_sound_pages_next(message, [5], 1).bytes?.first == 1 }
+
+    public func finish() -> Bool {
+        guard replaceFile(), let reply = telegram_sound_pages_next(message, [4], 1).bytes, let status = reply.first else { return false }
+        return status == 1 || (status == 2 && push(reply.dropFirst(1), finishing: true))
+    }
+
+    public func finishedCopy(at path: String) -> Bool {
         let copy = VoiceFile(path: path)
         guard copy.replace(with: replacement ?? file.data) else { return false }
-        if isFinished { return true }
-        return encoder.copy().map { OggOpusVoiceEncoder($0, copying: self, into: copy).finish() } ?? false
+        if telegram_sound_pages_next(message, [5], 1).bytes?.last == 1 { return true }
+        return encoder.copy().flatMap { OggOpusVoiceEncoder($0, copying: self, into: copy)?.finish() } ?? false
     }
 }
 
-final class OggOpusVoiceDecoder: VoiceDecoder {
+public final class OggOpusVoiceDecoder {
     private let decoder: OpusPacketDecoder
     private var packets: ArraySlice<[UInt8]>
-    private var skipped: Int
-    private var remaining: Int
+    private var skipped: Int, remaining: Int
     private var held: ArraySlice<Int16> = []
-    private var isFailed = false
+    private(set) var isFailed = false
 
     init?(_ data: Data, packets codec: OpusPacketCodec) {
-        guard let file = OggPackets([UInt8](data)), file.packets.count >= 2, let decoder = codec.makeDecoder() else { return nil }
-        let head = file.packets[0]
-        guard head.count == 19, head.starts(with: Array("OpusHead".utf8)), head[8] & 0xf0 == 0, head[9] == 1, head[18] == 0,
-            file.packets[1].starts(with: Array("OpusTags".utf8)) else { return nil }
-        self.decoder = decoder
-        self.packets = file.packets.dropFirst(2)
-        self.skipped = Int(head[10]) | Int(head[11]) << 8
-        self.remaining = max(0, Int(clamping: max(0, file.end)) - skipped)
+        guard let raw = telegram_sound_packets(1, [UInt8](data), data.count).bytes, let decoder = codec.makeDecoder() else { return nil }
+        var reader = TelegramRustReader(raw)
+        guard let skipped = reader.u32(), let remaining = reader.u64(), let count = reader.count() else { return nil }
+        var list: [[UInt8]] = []
+        list.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let slice = reader.slice() else { return nil }
+            list.append(Array(slice))
+        }
+        guard reader.offset == raw.count else { return nil }
+        (self.decoder, self.packets, self.skipped, self.remaining) = (decoder, list[...], Int(skipped), Int(clamping: remaining))
     }
 
     var isAtEnd: Bool { !isFailed && remaining == 0 }
@@ -211,12 +206,37 @@ final class OggOpusVoiceDecoder: VoiceDecoder {
         return Array(held)
     }
 
-    func read(into buffer: inout [UInt8], samples: Int) -> Int {
+    public func read(_ samples: inout [Int16]) -> Int {
         if held.isEmpty { held = next()?[...] ?? [] }
-        guard !isFailed, samples <= buffer.count / 2 else { return -1 }
-        let part = Array(held.prefix(samples))
-        buffer.replaceSubrange(0 ..< part.count * 2, with: recorderPCM16Data(part))
-        held = held.dropFirst(part.count)
-        return part.count
+        guard !isFailed else { return -1 }
+        let count = min(held.count, samples.count)
+        for index in 0 ..< count { samples[index] = held[held.startIndex + index] }
+        held = held.dropFirst(count)
+        return count
     }
+}
+
+public func trimVoice(_ path: String, to outputPath: String, start: Double, end: Double, codec: OggOpusVoiceCodec) -> Bool {
+    guard start.isFinite, end.isFinite, start >= 0, end > start,
+          let startSample = Int(exactly: (start * Double(voiceSampleRate)).rounded()),
+          let endSample = Int(exactly: (end * Double(voiceSampleRate)).rounded()),
+          endSample > startSample, let decoder = codec.decoder(path: path) else { return false }
+    let outputURL = URL(fileURLWithPath: outputPath)
+    guard (try? Data().write(to: outputURL, options: .withoutOverwriting)) != nil else { return false }
+    var succeeded = false
+    defer { if !succeeded { try? FileManager.default.removeItem(at: outputURL) } }
+    let file = VoiceFile(path: outputPath)
+    guard let encoder = codec.encoder(into: file) else { return false }
+    var cursor = 0, copied = 0
+    while cursor < endSample, let decoded = decoder.next() {
+        let first = max(0, startSample - cursor), last = min(decoded.count, endSample - cursor)
+        if first < last {
+            guard encoder.write(Array(decoded[first ..< last])) else { return false }
+            copied += last - first
+        }
+        cursor += decoded.count
+    }
+    guard !decoder.isFailed, copied == endSample - startSample, encoder.finish(), (try? Data(contentsOf: outputURL)) == file.data else { return false }
+    succeeded = true
+    return true
 }

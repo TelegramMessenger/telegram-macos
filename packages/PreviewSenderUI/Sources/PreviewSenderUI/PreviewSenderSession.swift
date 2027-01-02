@@ -229,8 +229,8 @@ private final class PreviewSenderRowControl: LoomSlotControl {
 final class PreviewSenderCaptionControl: LoomSlotControl {
     private static let document = try? LoomScreenSource.bundled(id: "media.preview_sender.caption", bundle: .module).bundledDocument()
 
-    private let textView: InputEditingSession
-    let nativeHost: LoomHost
+    private let textView: InputEditingSession, surface: any LoomPageView
+    var nativeHost: LoomHost { surface }
     fileprivate weak var session: PreviewSenderSession?
 
     init(textView: InputEditingSession) {
@@ -238,8 +238,7 @@ final class PreviewSenderCaptionControl: LoomSlotControl {
         guard let document = Self.document, let surface = textView.makeLoomSurface(document: document) else {
             preconditionFailure("Preview sender caption document is missing")
         }
-        nativeHost = surface
-        surface.onFrameSizeChange = { [weak surface] _, _ in surface?.needsLayout = true }
+        self.surface = surface
         surface.onHostLayout = { [weak self] in self?.layoutCaption() }
         surface.onWindowChange = { [weak self] change in
             guard let self, case let .attachment(window as HandlerWindow) = change else { return }
@@ -256,32 +255,24 @@ final class PreviewSenderCaptionControl: LoomSlotControl {
     }
 
     func requestCaretReveal() {
-        guard let surface = view as? LoomView else { return }
         surface.dispatch("requestCaretReveal", [])
         surface.needsLayout = true
     }
 
     private func layoutCaption() {
-        guard let surface = view as? LoomView else { return }
         let width = surface.bounds.width
         session?.captionWidthDidChange(width)
         let textHeight = textView.height(for: width)
-        surface.handle("placeEditor", [.double(Double(width)), .double(Double(surface.bounds.height)), .double(Double(textHeight))])
+        surface.dispatch("placeEditor", [.double(Double(width)), .double(Double(surface.bounds.height)), .double(Double(textHeight))])
         textView.view.updateLayout(size: textView.scrollView.frame.size, textHeight: textHeight)
         let selection = textView.selectedRange
-        surface.dispatch("finishLayout", [
-            .bool(selection.location != NSNotFound),
-            .int(selection.length),
-            .bool(textView.hasMarkedText),
-        ])
-        if surface.value(of: "revealCaret")?.isTruthy == true {
-            textView.reveal(selection)
-        }
+        surface.dispatch("finishLayout", [.bool(selection.location != NSNotFound), .int(selection.length), .bool(textView.hasMarkedText)])
+        if surface.value(of: "revealCaret")?.isTruthy == true { textView.reveal(selection) }
         session?.updateHelperLayout()
     }
 
     func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        (view as? LoomView)?.needsLayout = true
+        surface.needsLayout = true
     }
 }
 

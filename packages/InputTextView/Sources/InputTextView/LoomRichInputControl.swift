@@ -32,18 +32,10 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private let textView: InputEditingSession
-    private lazy var loomPage: LoomApplicationPage = {
-        guard let document = InputEditingSession.loomSurfaceDocument else {
+    private lazy var loomSurface: any LoomPageView = {
+        guard let surface = textView.makeLoomSurface() else {
             preconditionFailure("Rich input Loom surface is missing")
         }
-        let editor = textView.scrollView, control = LoomHostedControl(editor)
-        let page = LoomApplicationPage(id: "input.rich.surface", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [
-            "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
-        ], frame: editor.frame, media: { _, _ in control }, trust: .app)
-        let surface: any LoomPageView = page.platformView
-        page.startSources()
-        surface.backgroundToken = "clear"
-        surface.acceptsFocus = false
         surface.clipsContent(false)
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
         surface.onWindowChange = { [weak self] _ in self?.attachContext() }
@@ -52,10 +44,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             let frame = textView.scrollView.frame
             return point.y >= frame.maxY && textView.focus()
         }
-        surface.updateNow()
-        return page
+        return surface
     }()
-    private var loomSurface: any LoomPageView { loomPage.platformView }
     private let changed: (Value) -> Void
     private var applied: (text: String, entities: Value)?
     private var reported: (text: String, entities: Value)?

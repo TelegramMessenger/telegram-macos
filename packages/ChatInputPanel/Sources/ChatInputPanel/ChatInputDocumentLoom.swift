@@ -1,7 +1,6 @@
 import PlatformServices
 import FoundationUtils; import Colors
 import TelegramContext
-import TelegramTheme
 import InputDataUI
 import Foundation; import InputTextView
 import Localization
@@ -32,7 +31,6 @@ public final class ChatInputPartScreen {
     public let kind: String
     public fileprivate(set) var key = ""
     public fileprivate(set) var state: [String: Value]
-    fileprivate(set) var revision = 0 { didSet { cachedValue = nil } }
     private var cachedValue: Value?
     public var onRender: (() -> Void)?
     fileprivate var awaitsRender = false
@@ -95,9 +93,7 @@ public final class ChatInputPartScreen {
         guard document == nil, let screen = make?(state, standaloneFrame) else { return nil }
         embedded = screen
         screen.onEvent = onEvent
-        screen.platformView.onUpdate = { [weak self] _ in self?.onRender?() }
         awaitsRender = false
-        onRender?()
         return screen
     }
 
@@ -105,7 +101,7 @@ public final class ChatInputPartScreen {
     public func handle(_ name: String, _ arguments: [Value] = [], timing: ChatInputPartUpdateTiming = .layout) -> Bool {
         let changed = ChatInputDocumentKinds.apply(kind: kind, name: name, arguments: arguments, state: &state)
         if changed == true {
-            revision += 1
+            cachedValue = nil
             if embedded == nil {
                 awaitsRender = onRender != nil
                 document?.partChanged(self, timing: timing)
@@ -159,18 +155,13 @@ public final class ChatInputPartScreen {
         if let embedded { return (embedded.platformView, "") }
         return document.map { ($0.view, prefix) }
     }
-
-    public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
-        if let theme = document?.view.theme { changes(theme) }
-        else { materialize()?.performPresentationUpdate(appearance: appearance, changes) }
-    }
 }
 
 var composerNow: Value { .double(PlatformClock.now) }
 
 public final class ChatInputDocumentHost {
     public let view: any LoomPageView
-    public var fieldView: LoomView { fieldControl.surface }
+    public var fieldView: any LoomPageView { fieldControl.surface }
     private let fieldControl: ChatInputDocumentTextControl
     private let scene: ChatComposerScene
     private var registered: [ChatInputPartScreen] = []

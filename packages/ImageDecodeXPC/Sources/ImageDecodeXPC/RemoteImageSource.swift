@@ -84,17 +84,12 @@ public final class RemoteImageSource {
         let generation = self.generation
         var payloadKey = self.payloadKey
         lock.unlock()
-        let dictionary = options ?? [:]
-        var request = ImageDecodeOptions()
-        if let value = dictionary[RemoteImageOption.maxPixelSize] as? NSNumber {
+        let transform = thumbnail && (options?[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
+        var request = ImageDecodeOptions(frameIndex: index, thumbnail: thumbnail, transform: transform, incremental: incremental, probeOnly: probe)
+        if let value = options?[RemoteImageOption.maxPixelSize] as? NSNumber {
             guard value.doubleValue.isFinite, value.doubleValue >= 1, value.doubleValue <= Double(ImageDecodeLimits.maximumSide) else { return nil }
             request.maxPixelSize = value.intValue
         }
-        request.frameIndex = index
-        request.thumbnail = thumbnail
-        request.transform = thumbnail && (dictionary[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
-        request.incremental = incremental
-        request.probeOnly = probe
         request.sourceIdentity = sourceIdentity
         let outcome = client.decodeSynchronouslyWithStatus(data, options: request, payloadKey: &payloadKey)
         lock.lock()
@@ -152,9 +147,8 @@ public func remoteImageSourceGetType(_ source: RemoteImageSource) -> String? {
 }
 
 public func isolatedRaster(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false, sourceIdentity: String? = nil) -> PlatformImage? {
-    var options = ImageDecodeOptions()
+    var options = ImageDecodeOptions(maxPixelSize: maxPixelSize)
     options.sourceIdentity = sourceIdentity
-    options.maxPixelSize = maxPixelSize
     options.displayColorSpace = displayColorSpace
     options.preserveSourceColorSpace = preservingSourceColorSpace
     options.preserveSourceBitDepth = preservingSourceColorSpace && preservingSourceBitDepth
@@ -201,32 +195,22 @@ public final class RemoteWebPImageDecoder {
     }
     public let frameCount: UInt
 
-    private static var probeOptions: ImageDecodeOptions {
-        var options = ImageDecodeOptions()
-        options.format = .webP
-        options.probeOnly = true
-        options.webPSession = true
-        return options
-    }
-
-    public convenience init?(data: Data, client: ImageDecodeClient = .shared) {
+    public init?(data: Data, client: ImageDecodeClient = .shared) {
         let client = client.uncached()
-        guard let result = client.decodeSynchronouslyWithStatus(data, options: Self.probeOptions, timeout: 2, retryWhenBusy: false).result, result.frameCount > 0 else { return nil }
-        self.init(data: data, client: client, result: result)
-    }
-
-    private init(data: Data, client: ImageDecodeClient, result: ImageDecodeResult) {
+        var options = ImageDecodeOptions(probeOnly: true, format: .webP)
+        options.webPSession = true
+        var key: UInt64?
+        let outcome = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &key, timeout: 2, retryWhenBusy: false)
+        guard let result = outcome.result, result.frameCount > 0, let key else { return nil }
         self.client = client
         self.data = data
-        self.payloadKey = ImageDecodeSessionState.key(data)
+        self.payloadKey = key
         self.frameCount = UInt(result.frameCount)
     }
 
     public func frame(at index: UInt, decodeForDisplay _: Bool) -> RemoteWebPImageFrame? {
         guard index < frameCount, !hasTerminalFailure else { return nil }
-        var options = ImageDecodeOptions()
-        options.format = .webP
-        options.frameIndex = Int(index)
+        var options = ImageDecodeOptions(frameIndex: Int(index), format: .webP)
         options.webPSession = true
         var key: UInt64? = self.payloadKey
         let outcome = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &key, timeout: 2, retryWhenBusy: false)

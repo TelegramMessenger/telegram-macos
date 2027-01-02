@@ -43,9 +43,14 @@ public final class CallVideoPictures: CallVideo {
         if let backdrop { newestBackdrop.map(backdrop) }
         refresh()
         return { [weak self] in
-            self?.watchers[id] = nil
-            self?.refresh()
+            if self?.watchers.removeValue(forKey: id) != nil { self?.refresh() }
         }
+    }
+
+    public func stopWatching() {
+        guard !watchers.isEmpty else { return }
+        watchers.removeAll()
+        refresh()
     }
 
     public func observeMetrics(_ changed: @escaping () -> Void) -> () -> Void {

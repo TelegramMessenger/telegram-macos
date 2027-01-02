@@ -46,7 +46,7 @@ public final class NotificationListener {
         let engine = TelegramEngine(account: account)
         let reactions: Signal<[NotificationSource], NoError> = account.stateManager.reactionNotifications |> filter { !$0.isEmpty } |> mapToSignal { reactions in
             let fileIds = reactions.reduce(into: Set<Int64>()) { if case let .custom(id) = $1.reaction { $0.insert(id) } }
-            return engine.stickers.resolveInlineStickers(fileIds: Array(fileIds)) |> mapToSignal { files in
+            return EmojiFrames.files(for: engine).load(fileIds: Array(fileIds)) |> mapToSignal { files in
                 NotificationReadHooks.reactions(engine) { global, settings, isContact, peer, thread in
                     let reactionSettings = global.reactionSettings, mute = PeerMuteRules.Defaults(global), serverNow = PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
                     return reactions.compactMap { author, reaction, message, timestamp -> NotificationSource? in

@@ -54,7 +54,18 @@ final class LoomWidgetsTests: XCTestCase {
     """
 
     #if os(macOS)
-    private func click(_ view: LoomView, _ id: String) throws {
+    private func pluginView(_ document: Document, theme: LoomTheme = .light, frame: CGRect) -> LoomView {
+        let page = LoomApplicationPage(id: "widget", document: document, context: LoomWidgetSession.context(theme, "en"),
+                                       initialState: [:], frame: frame, trust: .untrusted, mountsPlatformView: false)
+        addTeardownBlock { withExtendedLifetime(page) {} }
+        let view = page.view!
+        view.routesKeys = true
+        view.setPlaybackActive(false)
+        view.updateNow()
+        return view
+    }
+
+    private func click(_ view: any LoomPageView, _ id: String) throws {
         let element = try XCTUnwrap(view.findTappable(id))
         let window = view.window ?? {
             let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -82,8 +93,8 @@ final class LoomWidgetsTests: XCTestCase {
 
     func testAWidgetThatBreaksItsRulesDoesNotOpen() throws {
         let document = try LoomCompiler.compile("Media(\"avatar:1\")")
-        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: .zero)
-        XCTAssertNotNil(view.limitExceeded)
+        let page = LoomWidgetSession.makePage(document: document, state: [:], theme: .light, locale: "en", frame: .zero)
+        XCTAssertNotNil(page.platformView.limitExceeded)
     }
 
     func testWidgetCannotCallAppOrAccountLibraries() throws {
@@ -128,11 +139,11 @@ final class LoomWidgetsTests: XCTestCase {
         let view = session.makeView(width: 320)
         view.frame = NSRect(x: 0, y: 0, width: 320, height: height)
         view.updateNow()
-        XCTAssertEqual(view.element(id: "city")?.style.text, "Berlin")
+        XCTAssertEqual(view.element(withId: "city")?.style.text, "Berlin")
 
         try click(view, "refresh")
         XCTAssertEqual(requests, ["refresh"])
-        XCTAssertEqual(view.element(id: "response")?.style.text, "Sunny")
+        XCTAssertEqual(view.element(withId: "response")?.style.text, "Sunny")
 
         try click(view, "ask")
         try click(view, "ask")
@@ -153,10 +164,9 @@ final class LoomWidgetsTests: XCTestCase {
             let source = try String(contentsOf: folder.appendingPathComponent(name + ".loom"))
             guard case let .ready(document) = compile(source) else { return XCTFail(name) }
             let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
-            let view = session.makeView(width: 360)
-            view.frame.size.height = session.height(for: 360, fixed: 0)
+            let view = pluginView(document, frame: CGRect(x: 0, y: 0, width: 360, height: session.height(for: 360, fixed: 0)))
             view.updateNow()
-            XCTAssertEqual(view.trust, .untrusted)
+            XCTAssertEqual(view.runtime.trust, .untrusted)
             if name == "beacon" {
                 let clock = view.frameClock ?? LoomFrameClock(view: view)
                 view.frameClock = clock
@@ -169,7 +179,7 @@ final class LoomWidgetsTests: XCTestCase {
             } else {
                 let physics = try XCTUnwrap(view.plugin(LoomPhysicsPlugin.self))
                 if name == "platformer" {
-                    let scout = try XCTUnwrap(view.element(id: "scout"))
+                    let scout = try XCTUnwrap(view.element(withId: "scout"))
                     let right = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "d", charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2))
                     let jump = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
                     for _ in 0..<15 { physics.tick(1.0 / 30) }
@@ -222,7 +232,8 @@ final class LoomWidgetsTests: XCTestCase {
     func testNestedGameObjectsRespectTheLiveElementCap() {
         let source = #"ScrollView { List { for i in range(100) key i { HStack { for j in range(100) key j { Circle() } } } } }"#
         guard case let .ready(document) = compile(source) else { return XCTFail("nested rows") }
-        let runtime = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180)).runtime
+        let page = LoomWidgetSession.makePage(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        let runtime = page.platformView.runtime
         XCTAssertNotNil(runtime.exceeded)
         XCTAssertLessThanOrEqual(runtime.liveElements, LoomWidgetProfile.maximumElements)
     }
@@ -236,7 +247,7 @@ final class LoomWidgetsTests: XCTestCase {
         ZStack { Scene3D(background: "#203040") { Mesh(.box).position([2, 0, 0]).id("box") }; Physics { Circle().body(.dynamic) }; Text(count) }
         """
         guard case let .ready(document) = compile(source) else { return XCTFail("mixed game") }
-        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        let view = pluginView(document, frame: NSRect(x: 0, y: 0, width: 320, height: 180))
         XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
         view.handle("inspect")
         XCTAssertEqual(view.runtime.value(of: "count")?.asDouble, 2)
@@ -343,9 +354,9 @@ final class LoomWidgetsTests: XCTestCase {
         let view = session.makeView(width: 360)
         view.frame.size.height = session.height(for: 360, fixed: 0)
         view.updateNow()
-        XCTAssertEqual(view.trust, .untrusted)
-        XCTAssertEqual(view.element(id: "score")?.style.text, "0 pts")
-        XCTAssertEqual(view.element(id: "left")?.style.text, "5 pearls left")
+        XCTAssertEqual(view.runtime.trust, .untrusted)
+        XCTAssertEqual(view.element(withId: "score")?.style.text, "0 pts")
+        XCTAssertEqual(view.element(withId: "left")?.style.text, "5 pearls left")
         XCTAssertEqual(Set(try XCTUnwrap(view.runtime.libraries).libraries.keys).intersection(["telegram", "store", "network", "plugin", "audio"]), [])
         session.handle("request", [.string("refresh")])
         XCTAssertEqual(view.runtime.value(of: LoomWidgetSession.responseErrorSlot), nil)
@@ -396,7 +407,7 @@ final class LoomWidgetsTests: XCTestCase {
         wait(for: [done], timeout: 5)
         #if os(macOS)
         let view = LoomWidgetSession(document: document, state: ["city": .string("Paris")], theme: .dark, locale: "en", canRequest: true, ask: { _ in }, request: { _, _ in }).makeView(width: 320)
-        XCTAssertEqual(view.element(id: "city")?.style.text, "Paris")
+        XCTAssertEqual(view.element(withId: "city")?.style.text, "Paris")
         #endif
     }
 
@@ -418,7 +429,7 @@ final class LoomWidgetsTests: XCTestCase {
                 let session = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
                 let height = session.height(for: 360, fixed: 0)
                 let png = try XCTUnwrap(LoomPlatformView.withSoftwareSnapshot { () -> Data? in
-                    let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: 360, height: height))
+                    let view = self.pluginView(document, theme: theme, frame: NSRect(x: 0, y: 0, width: 360, height: height))
                     view.setPlaybackActive(true)
                     if let physics = view.plugin(LoomPhysicsPlugin.self) { for _ in 0..<20 { physics.tick(1.0 / 30) } }
                     if document.uses(.scene3d) { for _ in 0..<20 { view.advancePageScene(by: 1.0 / 30) } }

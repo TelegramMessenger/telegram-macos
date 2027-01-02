@@ -1,6 +1,5 @@
 import CallsUI
 import ChannelSettingsUI
-import ChatCore
 import ChatExportUI
 import ChatHistoryModel
 import ChatUI
@@ -10,7 +9,6 @@ import FeatureScreensUI
 import Foundation
 import FoundationUtils
 import GalleryUI
-import GroupCallScreenUI
 import InAppSettings
 import InputDataUI
 import InstantPageUI
@@ -21,7 +19,6 @@ import LoomTelegramAPI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
-import PollResultsUI
 import PremiumUI
 import PreviewSenderUI
 import SettingsUI
@@ -80,8 +77,7 @@ public extension AppHooks {
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
-        PollResultsHooks.agentRewrite = { ChatAgentHooks.transformInAccount?($0, $1, .poll, $2) }
-        PollResultsHooks.agentGlow = { host, rect, radius in
+        PollScreen.agentGlow = { host, rect, radius in
             let glow = InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
             return { glow?.finish() }
         }

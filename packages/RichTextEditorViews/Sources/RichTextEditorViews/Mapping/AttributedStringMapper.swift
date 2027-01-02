@@ -1,5 +1,6 @@
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
+import Strings
 
 @available(macOS 12, *)
 public extension RichTextButtonMetrics {
@@ -172,7 +173,7 @@ public struct AttributedStringMapper {
             if !isBlockPill && !isPlainLink && !span.hasAttachment {
                 let smaller = runFont.resized(runFont.pointSize * 0.75)
                 var start = run.text.startIndex
-                for index in run.text.indices where richTextStringIsSingleEmoji(String(run.text[index])) {
+                for index in run.text.indices where String(run.text[index]).isSingleEmoji {
                     if start < index { spans.append(span.replacingText(String(run.text[start..<index]))) }
                     spans.append(span.replacingText(String(run.text[index]), font: smaller))
                     start = run.text.index(after: index)

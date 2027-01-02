@@ -7,13 +7,13 @@ final class ChatPollRulesTests: XCTestCase {
     private func id(_ index: Int) -> Data { Data([UInt8(index)]) }
 
     private func poll(_ votes: [Int32] = [3, 6, 2], quiz: Set<Int>? = nil, multiple: Bool = false, chosen: Set<Int> = [], isPublic: Bool = false, closed: Bool = false, total: Int32? = 11,
-                      hidden: Bool = false, shuffled: Bool = false, open: Bool = false, timeout: Int32? = nil, deadline: Int32? = nil, number: Int64 = 1, solution: String? = nil) -> TelegramMediaPoll {
+                      hidden: Bool = false, open: Bool = false, timeout: Int32? = nil, deadline: Int32? = nil, solution: String? = nil) -> TelegramMediaPoll {
         let voters = votes.enumerated().map { TelegramMediaPollOptionVoters(selected: chosen.contains($0), opaqueIdentifier: id($0), count: $1, isCorrect: quiz?.contains($0) == true) }
         let results = TelegramMediaPollResults(voters: voters, totalVoters: total, recentVoters: [], solution: solution.map { TelegramMediaPollResults.Solution(text: $0, entities: []) }, hasUnseenVotes: nil, canViewStats: false)
-        return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: number), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
+        return TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: isPublic ? .public : .anonymous, kind: quiz == nil ? .poll(multipleAnswers: multiple) : .quiz(multipleAnswers: multiple),
                                  text: "Question", textEntities: [], options: votes.indices.map { TelegramMediaPollOption(text: "Option", entities: [], opaqueIdentifier: id($0), date: nil, addedBy: nil) },
                                  correctAnswers: quiz.map { $0.map(id) }, results: results, isClosed: closed, deadlineTimeout: timeout, deadlineDate: deadline, pollHash: 0, openAnswers: open, revotingDisabled: false,
-                                 shuffleAnswers: shuffled, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
+                                 shuffleAnswers: false, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
     }
 
     func testResultsAppearWithTheVoteOrTheEnd() {
@@ -104,15 +104,5 @@ final class ChatPollRulesTests: XCTestCase {
         XCTAssertFalse(ChatPollRules(poll(open: true)).takesOptions(limit: 3))
         XCTAssertFalse(ChatPollRules(poll(closed: true, open: true)).takesOptions(limit: 10))
         XCTAssertFalse(ChatPollRules(poll()).takesOptions(limit: 10))
-    }
-
-    func testShuffledOptionsKeepTheirOrderAndVotes() {
-        let votes = Array(Int32(1) ... 8), orders = (1 ... 4).map { number in ChatPollRules(poll(votes, chosen: [0], total: 36, shuffled: true, number: number)).options }
-        XCTAssertEqual(orders[0].map(\.id), ChatPollRules(poll(votes, shuffled: true, number: 1)).options.map(\.id))
-        XCTAssertGreaterThan(Set(orders.map { $0.map(\.id) }).count, 1)
-        for options in orders {
-            XCTAssertEqual(Set(options.map(\.id)), Set(votes.indices.map(id)))
-            XCTAssertTrue(options.allSatisfy { $0.voteCount == Int32($0.id[0]) + 1 })
-        }
     }
 }

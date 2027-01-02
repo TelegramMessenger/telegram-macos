@@ -42,19 +42,14 @@ extension DocumentRequestKind {
             case .receivedPDF: return .receivedPDF
             case .naturalPDF: return .naturalPDF(page: Int(try reader.integer(Int32.self)), includeText: try reader.bool())
             case .text:
-                let format = try value(&reader, DocumentTextFormat.init)
+                let format = try reader.raw(DocumentTextFormat.self)
                 return .text(format, try reader.optional { reader in
                     DocumentMarkdownLockdown(imageWithAlt: try reader.string(maximum: maximumLabelBytes), image: try reader.string(maximum: maximumLabelBytes))
                 })
-            case .native: return .native(try value(&reader, DocumentNativeKind.init))
-            case .recognize: return .recognize(try value(&reader, DocumentRecognitionMode.init), reportsProgress: try reader.bool())
+            case .native: return .native(try reader.raw())
+            case .recognize: return .recognize(try reader.raw(), reportsProgress: try reader.bool())
             case .liftSubject: return .liftSubject(try reader.optional { CGPoint(x: try $0.double(), y: try $0.double()) })
             }
         }
-    }
-
-    private static func value<T>(_ reader: inout IsolatedReader, _ make: (Int32) -> T?) throws -> T {
-        guard let value = make(try reader.integer()) else { throw IsolatedFailureCode.malformedInput }
-        return value
     }
 }

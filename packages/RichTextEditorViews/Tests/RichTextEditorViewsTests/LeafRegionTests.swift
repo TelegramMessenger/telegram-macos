@@ -43,8 +43,8 @@ final class LeafRegionTests: AppKitTestCase {
                 XCTAssertEqual(view.isInsideTable(pos), boxes[5].leafRegions().contains(where: contains))
                 let pill = rows.first { pos > $0.nodeStart && pos < $0.nodeStart + $0.nodeSize - 1 }
                 let edge = rows.first { pos == $0.nodeStart || pos == $0.nodeStart + $0.nodeSize - 1 }
-                XCTAssertTrue(view.buttonRowBox(atBoundary: pos) === edge)
-                XCTAssertTrue(view.buttonRowBox(atAtom: pos) === pill)
+                XCTAssertTrue(view.buttonRow(containing: pos) === (edge ?? pill))
+                XCTAssertTrue(view.buttonRowPill(at: pos)?.box === pill)
                 XCTAssertEqual(view.buttonRowPill(at: pos)?.index, pill.map { pos - $0.nodeStart - 1 })
             }
         }

@@ -22,8 +22,7 @@ public enum DocumentMarkdownReader {
                 let text = String(decoding: key, as: UTF8.self)
                 if let url = URL(string: text)?.absoluteString {
                     second.append(DocumentTextPolicy.safeLink(url) != nil ? 2 : 1)
-                    let utf8 = Array(url.utf8)
-                    second.append(counted: utf8)
+                    second.append(counted: url.utf8)
                 } else {
                     second.append(0)
                 }

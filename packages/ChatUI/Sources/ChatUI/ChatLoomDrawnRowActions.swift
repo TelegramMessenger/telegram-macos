@@ -388,8 +388,6 @@ enum ChatLoomDrawnRowActions {
 }
 
 extension ChatLoomHistoryList {
-    var drawnOwner: ChatLoomDrawnRows? { drawnRows }
-
     func performDrawnService(_ region: ChatLoomDrawnService.Region, item: HostedRowItem) -> Bool {
         if region == .datePill { drawnRows.actionsState.dates.cancel() }
         return ChatLoomDrawnService.perform(region, item: item)
@@ -420,7 +418,6 @@ extension ChatLoomHistoryList {
     }
 
     func drawnDateHover(_ event: PlatformInputEvent, exposed: Bool? = nil) {
-        guard let root = loomView else { return }
         var key: Int?
         if let window = root.window, event.hostWindow === window, window.isKeyWindow,
            (exposed ?? (window.contentView?.hitTest(event.locationInWindow)?.isDescendant(of: root) == true)),
@@ -433,7 +430,7 @@ extension ChatLoomHistoryList {
     }
 
     func drawnInteractionRegion(for item: HostedRowItem, innerId: AnyHashable) -> InteractionContentAnchor.Region? {
-        guard let root = loomView, let target = drawnTarget(for: item) else { return nil }
+        guard let target = drawnTarget(for: item) else { return nil }
         let visible = target.row.intersection(root.bounds)
         guard !visible.isNull, !visible.isEmpty else { return nil }
         let media = (drawnRows.visual.regions[target.key] ?? []).filter { $0.kind == .media }

@@ -3,6 +3,7 @@ import Foundation
 import InAppSettings
 @testable import InputDataUI
 import LoomApp
+@testable import LoomTelegramAPI
 import LoomUI
 import PlatformServices
 import Strings
@@ -45,17 +46,13 @@ extension AccountMediaTests {
             chat.sendMedias = { media, caption, _, apart, _, _, _, _, _ in sent.append((media, (apart ?? caption).inputText)) }
             let modal = try XCTUnwrap(LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": true], native: ["urls": Array(photos.prefix(count)), "interaction": chat])), screen = modal.screen
             defer { LoomModals.sheets.forEach { $0.close() } }
-            func field(_ name: String, of value: Value?) -> Value? {
-                guard case let .record(fields)? = value else { return nil }
-                return fields[name]
-            }
-            func session(_ name: String) -> Value? { field(name, of: screen.loomView?.runtime.value(of: "session")) }
+            func session(_ name: String) -> Value? { screen.loomView?.runtime.value(of: "session")?.recordField(name) }
             func rowsWhenReady() -> [Value] {
                 XCTAssertTrue(AccountPageTestCase.wait { session("ready")?.isTruthy == true && session("isPreparing")?.isTruthy != true }, name)
                 XCTAssertEqual(session("rows")?.text.contains(isAlbum ? "photoSide: 2800" : "pixelWidth: 2800"), true, name)
                 return session("rows")?.asList ?? []
             }
-            let keys = rowsWhenReady().compactMap { field("key", of: $0) }, started = Date()
+            let keys = rowsWhenReady().compactMap { $0.recordField("key") }, started = Date()
             window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, characters: "z", charactersIgnoringModifiers: "z", keyPress: KeyboardKey.Z.rawValue, modifiers: .meta, location: .zero))
             for step in steps + (expected.isEmpty ? [] : ["send", "send"]) {
                 switch step {

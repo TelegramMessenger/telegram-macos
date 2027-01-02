@@ -25,9 +25,8 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     var owned: [String: OwnedGift] = [:]
     var unlisted: [String: StarGift.UniqueGift] = [:], listings: [String: StarGift.UniqueGift] = [:]
     var attributes: [String: StarGift.UniqueGift.Attribute] = [:]
-    var collectionIds: Set<Int64> = [], selectedCollections: [Int64] = []
+    var collectionIds: Set<Int64> = []
     var resale: ResaleGiftsContext?
-    private var collectionFiles: [String: TelegramMediaFile] = [:]
     private let purchases = DisposableSet()
     private var purchased: OwnedGift?
     private var accepted: (id: String, gift: OwnedGift)?
@@ -63,10 +62,9 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
          "decimalSeparator": .string(walletDecimalSeparator), "timeOffset": .int(Int(context.timestamp) - Int(Date().timeIntervalSince1970))]
     }
     func artwork(_ files: [String: TelegramMediaFile]) {
-        collectionFiles = files
+        images.collections = files
         cards.keep(Set(owned.keys).union(listings.keys).union(unlisted.keys))
     }
-    func image(_ file: TelegramMediaFile, _ id: String) -> String { images.register(file, id: id) }
     func card(_ unique: StarGift.UniqueGift, _ key: String, _ listed: Bool) -> Value? {
         guard unique.file != nil else { return nil }
         if listed {
@@ -81,21 +79,14 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     }
     func menu(_ event: String, _ menu: Value, _ call: LoomCall) {
         guard let screen = call.ownerScreen, let view = screen.platformView, let provider = context as? LoomUIContextProviding else { return }
-        let images = MarketplaceAttributeImages(context: context)
         let items = LoomMenuItem.parse(menu).map { item -> LoomMenuItem in
-            if !item.separator, let file = self.collectionFiles[item.reply.text] {
-                return LoomMenuItem(title: item.title, reply: item.reply, checked: item.checked, image: images.register(file, id: item.reply.text))
-            }
-            guard !item.separator, let attribute = self.attributes[item.reply.text] else { return item }
-            if let colors = MarketplaceAttributeImages.backdropColors(attribute) {
-                var row = item
-                row.display["drawable"] = .record(["gradient": .list(colors.map { .string(LoomColorHex.clampedSRGB($0)) }), "width": .int(18), "height": .int(18)])
-                return row
-            }
-            return LoomMenuItem(title: item.title, reply: item.reply, checked: item.checked, image: images.register(attribute, id: item.reply.text))
+            guard let colors = MarketplaceAttributeImages.backdropColors(attributes[item.reply.text]) else { return item }
+            var row = item
+            row.display["drawable"] = .record(["gradient": colors, "width": .int(18), "height": .int(18)])
+            return row
         }
         var options = LoomMenuOptions()
-        options.images = images.source()
+        options.images = images.source(attributes)
         view.withMenu(options) {
             _ = view.showMenu(items, context: provider.loomUI.context, media: provider.loomMedia, hasIcon: { _ in false }, placement: screen.slotValue("filterPlacement") ?? .null, pick: { call.send(event, [$0.reply]) })
         }
@@ -103,24 +94,16 @@ public final class GiftResaleAssets: LoomBoundLibrary, LoomPageBackend {
     func picker(_ event: String, _ request: LoomRecord, _ call: LoomCall) {
         guard let provider = context as? LoomUIContextProviding else { return }
         let kind = request["kind"]?.asString ?? ""
-        let images = MarketplaceAttributeImages(context: context)
-        var artwork: [String: Value] = [:], backdrops: [String: Value] = [:]
-        for item in request["items"]?.asList ?? [] {
-            guard case let .record(record) = item, let id = record["id"]?.asString else { continue }
-            if let file = collectionFiles[id] {
-                artwork[id] = .string(images.register(file, id: id))
-            } else if let attribute = attributes[id] {
-                if let colors = MarketplaceAttributeImages.backdropColors(attribute) {
-                    backdrops[id] = .list(colors.map { .string(LoomColorHex.clampedSRGB($0)) })
-                } else {
-                    artwork[id] = .string(images.register(attribute, id: id))
-                }
-            }
-        }
         var state = request.dictionary
-        state["artwork"] = .record(LoomRecord(artwork))
-        state["backdrops"] = .record(LoomRecord(backdrops))
-        LoomScreens.present("stars.marketplace.picker", context: context, state: state, native: ["images": images.source(fallback: provider.loomImages)], window: call.window(in: context), onResult: { result in
+        if kind == "backdrop" {
+            var backdrops: LoomRecord = [:]
+            for item in request["items"]?.asList ?? [] {
+                guard case let .record(record) = item, let id = record["id"]?.asString else { continue }
+                backdrops[id] = MarketplaceAttributeImages.backdropColors(attributes[id])
+            }
+            state["backdrops"] = .record(backdrops)
+        }
+        LoomScreens.present("stars.marketplace.picker", context: context, state: state, native: ["images": images.source(attributes, fallback: provider.loomImages)], window: call.window(in: context), onResult: { result in
             call.send(event, [.string(kind), result])
         })
     }

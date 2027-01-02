@@ -31,7 +31,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     private func open(_ runtime: LoomPluginRuntime, _ context: LoomPluginContext, entry: String? = "panel",
-                      size: CGSize = CGSize(width: 390, height: 900)) throws -> (LoomPluginSession, LoomView) {
+                      size: CGSize = CGSize(width: 390, height: 900)) throws -> (LoomPluginSession, any LoomPageView) {
         let item = try XCTUnwrap(runtime.contributions(context).first { entry == nil || $0.entryID == entry })
         let session = try runtime.open(item, context: context)
         return (session, try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(origin: .zero, size: size))))
@@ -59,9 +59,9 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
             XCTAssertTrue(waitFor {
                 view.updateNow()
-                return view.element(id: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
+                return view.element(withId: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
             }, id)
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id), id)), id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: id), id)), id)
             XCTAssertNotEqual(view.runtime.value(of: slot), .string("__loading__"), id)
         }
     }
@@ -75,7 +75,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("tab", "saved")
         func element(_ id: String) -> Element? {
             view.updateNow()
-            return view.element(id: id)
+            return view.element(withId: id)
         }
 
         for id in ["preset-specs", "preset-links", "preset-release"] {
@@ -161,7 +161,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("newSlug", "hello")
         func save() throws {
             view.updateNow()
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "save-template"))))
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "save-template"))))
         }
 
         try save()
@@ -200,8 +200,8 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.updateNow()
         view.publish("mentions", page(100))
         view.publish("replies", page(200))
-        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "mark-all-read") != nil })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "mark-all-read"))))
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(withId: "mark-all-read") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "mark-all-read"))))
         XCTAssertTrue(waitFor { readUpTo != nil })
         XCTAssertEqual(readUpTo, "message:2:42:0:200")
     }
@@ -214,14 +214,14 @@ final class SamplePluginTests: PluginArchiveTestCase {
             defer { session.cancel() }
             func shows(_ id: String) -> Bool {
                 view.updateNow()
-                return view.element(id: id) != nil
+                return view.element(withId: id) != nil
             }
 
             XCTAssertTrue(waitFor { shows("load-more") }, slug)
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "load-more"))), slug)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "load-more"))), slug)
             XCTAssertTrue(waitFor { shows(row + "message:2:42:0:1") }, slug)
-            let earlier = try XCTUnwrap(view.element(id: row + "message:2:42:0:2"), slug)
-            let later = try XCTUnwrap(view.element(id: row + "message:2:42:0:1"), slug)
+            let earlier = try XCTUnwrap(view.element(withId: row + "message:2:42:0:2"), slug)
+            let later = try XCTUnwrap(view.element(withId: row + "message:2:42:0:1"), slug)
             XCTAssertLessThan(view.absoluteFrame(earlier).minY, view.absoluteFrame(later).minY, slug)
         }
     }
@@ -235,7 +235,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("tab", "saved")
         func tap(_ id: String) throws {
             view.updateNow()
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id))))
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: id))))
         }
         func saved(_ id: String, _ key: String) -> Value? {
             guard case let .list(items)? = view.runtime.value(of: "storedSaved") else { return nil }
@@ -271,12 +271,12 @@ final class SamplePluginTests: PluginArchiveTestCase {
             })])
         }
         view.publish("chats", chats([("peer:0:7", "Alice")]))
-        XCTAssertTrue(view.handle("composerCommand", [.string("/open Alice")], directInput: true))
+        XCTAssertTrue(view.dispatch("composerCommand", [.string("/open Alice")], directInput: true))
         view.updateNow()
         XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
 
         view.publish("chats", chats([("peer:0:8", "Bob"), ("peer:0:7", "Alice")]))
-        XCTAssertTrue(view.handle("change", [.string("chats")]))
+        XCTAssertTrue(view.dispatch("change", [.string("chats")]))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "active"), .string("peer:0:7"))
         XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
@@ -293,8 +293,8 @@ final class SamplePluginTests: PluginArchiveTestCase {
         let (session, view) = try open(runtime, context, entry: "widget", size: CGSize(width: 320, height: 320))
         defer { session.cancel() }
 
-        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "wdone-rem-1") != nil })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "wdone-rem-1"))))
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(withId: "wdone-rem-1") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "wdone-rem-1"))))
         XCTAssertTrue(waitFor { registry.storeSession(id).get("reminders") != nil })
         XCTAssertTrue(registry.scheduledNotifications(plugin: id).isEmpty)
         XCTAssertEqual(confirmations, 1)
@@ -310,7 +310,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         defer { session.cancel() }
 
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(view.dispatch("recheck"))
         XCTAssertTrue(waitFor { backend.held.count == 1 })
         backend.held[0]()
         XCTAssertTrue(waitFor { view.runtime.value(of: "liveTranslation")?.asString?.isEmpty == false })
@@ -319,7 +319,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
 
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(view.dispatch("recheck"))
         XCTAssertTrue(waitFor { backend.held.count == 2 })
         session.reinvoke(first)
         backend.held[1]()
@@ -341,9 +341,9 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertTrue(waitFor { queries(days: 7) })
         XCTAssertTrue(waitFor {
             view.updateNow()
-            return view.element(id: "daily-chart") != nil
+            return view.element(withId: "daily-chart") != nil
         })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "range-day"))))
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "range-day"))))
         XCTAssertTrue(waitFor { queries(days: 2) })
     }
 }

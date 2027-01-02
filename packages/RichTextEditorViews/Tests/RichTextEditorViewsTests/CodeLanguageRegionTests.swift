@@ -77,7 +77,7 @@ final class CodeLanguageRegionTests: AppKitTestCase {
         XCTAssertEqual(v.boxes.count, 1)
 
         v.setCaret(global: box.nodeStart + 2)
-        v.insertNewline(nil)
+        v.insertNewline()
         XCTAssertEqual(v.head, box.textStart)
         XCTAssertEqual(box.currentCode().language, "sh")
 
@@ -182,7 +182,7 @@ final class CodeLanguageRegionTests: AppKitTestCase {
         let box = codeBox(v.boxes[0])
 
         v.selectedGlobalRange = (box.nodeStart + 2, box.nodeStart + 4)
-        v.copy(nil)
+        v.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "wi")
         v.cut()
         XCTAssertEqual(pb.string, "wi")
@@ -194,17 +194,17 @@ final class CodeLanguageRegionTests: AppKitTestCase {
         XCTAssertNil(box.currentCode().language)
         XCTAssertEqual(box.currentCode().text, "let x = 1")
         v.setCaret(global: box.nodeStart + 1)
-        v.paste(nil)
+        v.pasteFromPasteboard()
         XCTAssertEqual(box.currentCode().language, "sft")
 
         v.selectedGlobalRange = (box.nodeStart + 1, box.nodeStart + 4)
-        v.copy(nil)
+        v.copySelectionToPasteboard()
         v.setCaret(global: v.boxes[1].textStart + 1)
-        v.paste(nil)
+        v.pasteFromPasteboard()
         XCTAssertEqual(v.boxes[1].textLayout.attributedString.string, "asftb")
 
         v.selectedGlobalRange = (box.textStart, box.textStart + 3)
-        v.copy(nil)
+        v.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "let")
         XCTAssertNotNil(pb.richFragment)
     }

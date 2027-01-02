@@ -70,8 +70,8 @@ final class ChatListTopicDayTests: ChatListTestCase {
             let messages = [EngineMessage.Flags(), flags].map { item.messages[0]._asMessage().withUpdatedAuthor(nil).withUpdatedFlags($0) }
             let chat = EngineChatList.Item(id: item.id, index: item.index, messages: messages.map { EngineMessage($0) }, readCounters: nil, isMuted: false, draft: nil, threadData: item.threadData, renderedPeer: item.renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: false, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
             guard case let .record(fields)? = ChatListLoomRows.record(ChatListLoomBench.sampleEntry(chat, index: 0, mix: ""), key: "chat", groupId: .root, context: context, dates: ChatListLoomRows.DateCache()) else { return XCTFail("no row") }
-            let found = ChatListRowItem(CGSize(width: 320, height: 70), context: context, stableId: .empty, mode: .chat, messages: chat.messages, renderedPeer: item.renderedPeer)
-            XCTAssertEqual([fields["failed"], .bool(found.isFailed)], Array(repeating: .bool(flags == .Failed), count: 2))
+            let failed = ChatListRowItem.isFailed(messages, inFailedChat: chat.hasFailed)
+            XCTAssertEqual([fields["failed"], .bool(failed)], Array(repeating: .bool(flags == .Failed), count: 2))
         }
     }
 }

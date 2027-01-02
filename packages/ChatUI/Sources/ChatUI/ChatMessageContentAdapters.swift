@@ -13,35 +13,6 @@ func installChatMessageContentHooksIfNeeded() {
     _ = installChatMessageContentHooksOnce
 }
 
-extension ChatUnsupportedPapercutLayout {
-    func frostedPanels(in rect: CGRect, offsetBy offset: CGPoint) -> [ChatFrostedPanel] {
-        var result: [ChatFrostedPanel] = []
-        result.append(.init(
-            rect: self.panelRect(in: rect).offsetBy(dx: offset.x, dy: offset.y),
-            cornerRadius: self.panelCornerRadius,
-            blurTint: self.style.panelBlurTint,
-            flatColor: self.style.panelColor
-        ))
-        result.append(.init(
-            rect: self.iconRect(in: rect).offsetBy(dx: offset.x, dy: offset.y),
-            cornerRadius: 0,
-            blurTint: self.style.pillColor,
-            flatColor: self.style.pillColor,
-            mask: papercutIconMask()
-        ))
-        let pill = self.pillRect(in: rect)
-        if pill.width > 0, pill.height > 0 {
-            result.append(.init(
-                rect: pill.offsetBy(dx: offset.x, dy: offset.y),
-                cornerRadius: pill.height / 2.0,
-                blurTint: self.style.pillColor,
-                flatColor: self.style.pillColor
-            ))
-        }
-        return result
-    }
-}
-
 extension ChatLoomHistoryServiceItem {
     @available(macOS 10.15, *)
     func openWalletTransfer(decryptComment: Bool, morphRegion: @escaping () -> ModalMorphRegion?) {

@@ -5,7 +5,7 @@ import Metal
 import TelegramCallsCore
 import TelegramContext
 
-extension SharedAccountContext: PhoneCallScreenHost {}
+extension SharedAccountContext: CallScreenHost {}
 
 func installCallUIHooks() {
     installCalls()

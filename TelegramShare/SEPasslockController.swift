@@ -11,7 +11,7 @@ final class SEPasslockScreen {
     private static let bundle = Bundle(for: SEPasslockScreen.self)
     private static let document = ShareExtensionDocumentLoader.bundled("share.extension.passcode", in: bundle) ?? ShareExtensionDocumentLoader.empty
 
-    let view: LoomView
+    let view: any LoomPageView
     let value = ValuePromise<String>(ignoreRepeated: false)
     var cancelImpl: () -> Void = {}
     var retryImpl: () -> Void = {}
@@ -23,13 +23,13 @@ final class SEPasslockScreen {
     init() {
         let libraries = LoomLibraries([LoomTelegramLibraries.ui])
         libraries.implementAction("ui.shakeWhole") { args, call in
-            (call.origin as? LoomView)?.shakeWhole(id: args.first?.text ?? "")
+            (call.origin as? any LoomPageView)?.shakeWhole(id: args.first?.text ?? "")
         }
         let animation = self.animation
-        view = LoomView(
+        view = LoomView.openPage(id: "share.extension.passcode",
             document: Self.document,
             context: shareExtensionLoomContext(theme, libraries: libraries),
-            initialState: ["smoothText": .bool(LoomView.shareSmoothText)],
+            initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],
             frame: NSMakeRect(0, 0, 340, 310),
             media: { element, _ in
                 element.style.image == "shareExtension:passcodeAnimation" ? animation : nil
@@ -37,7 +37,7 @@ final class SEPasslockScreen {
             trust: .app
         )
         view.autoresizingMask = [.width, .height]
-        view.bindSecretField("share.passcode", secret)
+        (view as? any LoomSecretFieldHost)?.bindSecretField("share.passcode", secret)
         secret.onSubmit = { [weak self] passcode in
             self?.value.set(passcode)
         }
@@ -73,11 +73,11 @@ final class SEPasslockScreen {
 
     func leave() {
         leaving = self
-        view.handle("leave")
+        view.dispatch("leave")
     }
 
     func shake() {
-        _ = view.handle("rejected")
+        _ = view.dispatch("rejected")
     }
 
     func focusInput() {
@@ -114,7 +114,7 @@ final class SEPasslockController {
         start()
     }
 
-    var view: LoomView {
+    var view: any LoomPageView {
         return screen.view
     }
 

@@ -5,7 +5,7 @@ public extension PlatformScreen {
     var nativeScreen: NSScreen? { MacScreens.screen(for: self) }
 }
 
-final class MacScreens: PlatformScreens {
+final class MacScreens: PlatformScreens, PlatformWindowInspecting {
     var main: PlatformScreen? { NSScreen.main.map(MacScreens.describe) }
     var all: [PlatformScreen] { NSScreen.screens.map(MacScreens.describe) }
 
@@ -29,13 +29,15 @@ final class MacScreens: PlatformScreens {
         return windows.contains { $0[kCGWindowOwnerName as String] as? String == "Window Server" && $0[kCGWindowName as String] as? String == "StatusIndicator" }
     }
 
-    func windowDetails(_ id: CGWindowID) -> (pid: Int32, layer: Int, owner: String?, title: String?, topY: CGFloat,
-                                            bounds: (left: CGFloat, bottom: CGFloat, width: CGFloat, height: CGFloat))? {
-        guard let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,
+    func inspectWindow(number: Int) -> PlatformWindowInfo? {
+        guard number > 0, let id = CGWindowID(exactly: number),
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,
               let layer = info[kCGWindowLayer as String] as? Int, let pid = info[kCGWindowOwnerPID as String] as? pid_t,
               let bounds = info[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return nil }
-        return (pid, layer, info[kCGWindowOwnerName as String] as? String, info[kCGWindowName as String] as? String,
-                primary?.frame.height ?? 0, (rect.minX, rect.maxY, rect.width, rect.height))
+        let title = info[kCGWindowName as String] as? String
+        let frame = PlatformScreen.logicalFrame(left: rect.minX, bottom: rect.maxY, width: rect.width, height: rect.height, topY: primary?.frame.height ?? 0)
+        return PlatformWindowInfo(processIdentifier: pid, layer: layer, ownerName: info[kCGWindowOwnerName as String] as? String,
+                                  title: title.flatMap { $0.isEmpty ? nil : $0 }, frame: frame)
     }
 
     static func displayID(of screen: NSScreen) -> UInt32? {

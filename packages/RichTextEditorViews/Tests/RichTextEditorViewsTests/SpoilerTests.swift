@@ -258,7 +258,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         let updatesBefore = effect.updates
 
         view.setCaret(global: view.boxes[0].textStart)
-        view.insertNewline(nil)
+        view.insertNewline()
         view.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)

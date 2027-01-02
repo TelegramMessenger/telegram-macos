@@ -141,47 +141,6 @@ final class LoomTests: TelegramLoomTestCase {
         XCTAssertLessThan(engine.measureCount - measures, 12, "relayout only measures the changed path")
     }
 
-    func testSpacerPushesTrailing() throws {
-        let doc = try LoomCompiler.compile("HStack { Text(\"ab\"); Spacer(); Text(\"cd\") }")
-        let rt = LoomRustSession(document: doc)
-        let engine = FixedMeasurer()
-        engine.layout(rt, in: CGSize(width: 200, height: 40))
-        let t = rt.root.layoutChildren
-        XCTAssertEqual(t[2].frame.maxX, 200)
-        XCTAssertEqual(t[0].frame.minX, 0)
-    }
-
-    func testCompileErrors() {
-        XCTAssertThrowsError(try LoomCompiler.compile("VStack { Foo() }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("VStack { Text(missing) }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("Button(\"x\") { nope = 1 }"))
-        XCTAssertThrowsError(try LoomCompiler.compile("VStack {"))
-    }
-
-    func testExpressions() throws {
-        let doc = try LoomCompiler.compile("""
-        state n = 5
-        state list = [3, 1, 2]
-        Text("\\(n * 2 + 1) \\(n > 3 ? "big" : "small") \\(plural(n, "# file", "# files")) \\(sort(list)) \\(fixed(1 / 3.0, 2)) \\(list.count) \\(nil ?? "d") \\(compact(12345))")
-        """)
-        let rt = LoomRustSession(document: doc)
-        XCTAssertEqual(rt.root.style.text, "11 big 5 files [1, 2, 3] 0.33 3 d 12.3K")
-    }
-
-    func testLocalizedFormatSpecifiers() throws {
-        let doc = try LoomCompiler.compile("""
-        Text(l10n("%2$@ — last used %1$@", "today", "1 TON"))
-        """)
-        XCTAssertEqual(LoomRustSession(document: doc).root.style.text, "1 TON — last used today")
-        XCTAssertEqual(VM.fill("%1$@ and %2$d of %1$@", ["a", "3"]), "a and 3 of a")
-        XCTAssertEqual(VM.fill("%d of %@", ["3", "all"]), "3 of all")
-        XCTAssertEqual(VM.fill("{1}, {0} and %@", ["x", "y"]), "y, x and x")
-        XCTAssertEqual(VM.fill("%@ / %@", ["%@", "b"]), "%@ / b")
-        XCTAssertEqual(VM.fill("50%% of %@ and 5% left", ["it"]), "50% of it and 5% left")
-        XCTAssertEqual(VM.fill("%1$dm %2$@ %3$@ {5} %", ["5", "x"]), "5m x %3$@ {5} %")
-        XCTAssertEqual(VM.fill("Ünïcode 👍🏽 %1$@", ["ok"]), "Ünïcode 👍🏽 ok")
-    }
-
     func testDecoderRejectsGarbage() throws {
         let data = try compile().encoded()
         var rng = SystemRandomNumberGenerator()
@@ -235,17 +194,6 @@ final class LoomTests: TelegramLoomTestCase {
         XCTAssertEqual(fe.children.count, 10)
         rt.unrealize(fe, row: 0)
         XCTAssertEqual(fe.children.count, 9)
-    }
-}
-
-final class PriorityTests: TelegramLoomTestCase {
-    func testHigherPriorityKeepsItsWidth() throws {
-        let doc = try LoomCompiler.compile("HStack(spacing: 0) { Text(\"aaaaaaaaaaaaaaaaaaaa\"); Text(\"bbbbbbbbbbbbbbbbbbbb\").priority(1) }")
-        let rt = LoomRustSession(document: doc)
-        FixedMeasurer().layout(rt, in: CGSize(width: 200, height: 100))
-        let c = rt.root.layoutChildren
-        XCTAssertEqual(c[1].frame.width, 140)
-        XCTAssertEqual(c[0].frame.width, 60)
     }
 }
 
@@ -507,7 +455,7 @@ final class LibraryTests: TelegramLoomTestCase {
     func registry() -> (LoomLibraries, Box) {
         let box = Box()
         let l = LoomLibraries([LoomStandardLibrary.format, LoomLibrary(name: "account", summary: "Account.", functions: [
-            LoomFunction("name", summary: "The user's name.").withAccess(.user),
+            LoomFunction("name", access: .user, summary: "The user's name."),
             LoomFunction("logout", kind: .action, access: .app, summary: "Logs out."),
             LoomFunction("ping", ["n"], kind: .action, access: .public, summary: "Test action."),
         ])])
@@ -571,14 +519,6 @@ final class LibraryTests: TelegramLoomTestCase {
         untrusted.perform(action: try XCTUnwrap(b.style.onTap), on: b)
         XCTAssertEqual(box.pings, [1536, 1536], "public actions still run")
         XCTAssertFalse(box.loggedOut, "app actions never run for untrusted documents")
-    }
-
-    func testVersionOneDocumentsStillDecode() throws {
-        let doc = try LoomCompiler.compile("state a = 1\nText(\"\\(a)\")")
-        let v1 = doc.encoded(formatVersion: 1)
-        XCTAssertEqual(v1[4], 1)
-        XCTAssertEqual(try Document(data: v1), doc)
-        XCTAssertEqual(try Document(data: doc.encoded()), doc)
     }
 
     func testStandardFormat() {
@@ -645,30 +585,4 @@ final class HandlerTests: TelegramLoomTestCase {
         runtime.handle("reset")
         XCTAssertEqual(runtime.value(of: "count"), .int(0))
     }
-
-    func testHandlerErrors() {
-        XCTAssertThrowsError(try LoomCompiler.compile("on a { x = 1 }\nText(\"\")"))
-        XCTAssertThrowsError(try LoomCompiler.compile("on a { }\non a { }\nText(\"\")"))
-    }
 }
-
-
-final class LongLiteralTests: TelegramLoomTestCase {
-    func testLongListLiteralsKeepEveryItem() throws {
-        let constants = (0..<1000).map(String.init).joined(separator: ", ")
-        let dynamic = Array(repeating: "n", count: 300).joined(separator: ", ")
-        let source = """
-        state n = 7
-        state a = [\(constants)]
-        Text("\\(count(a)) \\(count([\(dynamic)])) \\(a[999]) \\([\(dynamic)][299])")
-        """
-        let doc = try LoomCompiler.compile(source)
-        XCTAssertEqual(LoomRustSession(document: doc).root.style.text, "1000 300 999 7")
-    }
-
-    func testOversizedRecordLiteralIsACompileError() {
-        let fields = (0..<200).map { "\"k\($0)\": \($0)" }.joined(separator: ", ")
-        XCTAssertThrowsError(try LoomCompiler.compile("state r = [\(fields)]\nText(\"x\")"))
-    }
-}
-

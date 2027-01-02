@@ -23,50 +23,20 @@ public enum InputMediaContextEntry : ValueEquatable, Hashable {
     }
 
     public func isValueEqual(to rhs: InputMediaContextEntry) -> Bool {
-        switch self {
-        case let .gif(lhsThumb, lhsFile):
-            if case let .gif(rhsThumb, rhsFile) = rhs {
-                if !lhsFile.media.isEqual(to: rhsFile.media) {
-                    return false
-                }
-                if (lhsThumb == nil) != (rhsThumb == nil) {
-                    return false
-                } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb.media != rhsThumb.media {
-                    return false
-                }
-                return true
-            } else {
-                return false
-            }
-        case let .sticker(lhsThumb, lhsFile):
-            if case let .sticker(rhsThumb, rhsFile) = rhs {
-                if !lhsFile.isEqual(to: rhsFile) {
-                    return false
-                }
-                if (lhsThumb == nil) != (rhsThumb == nil) {
-                    return false
-                } else if let lhsThumb = lhsThumb, let rhsThumb = rhsThumb, lhsThumb != rhsThumb {
-                    return false
-                }
-                return true
-            } else {
-                return false
-            }
-
-        case let .photo(lhsData):
-            if case let .photo(rhsData) = rhs {
-                if lhsData != rhsData {
-                    return false
-                }
-                return true
-            } else {
-                return false
-            }
+        switch (self, rhs) {
+        case let (.gif(leftThumb, leftFile), .gif(rightThumb, rightFile)):
+            return leftFile.media.isEqual(to: rightFile.media) && leftThumb?.media == rightThumb?.media
+        case let (.sticker(leftThumb, leftFile), .sticker(rightThumb, rightFile)):
+            return leftFile.isEqual(to: rightFile) && leftThumb == rightThumb
+        case let (.photo(left), .photo(right)):
+            return left == right
+        default:
+            return false
         }
     }
 }
 
-public struct InputMediaContextRow : ValueEquatable, Hashable {
+public struct InputMediaContextRow: Equatable {
     public let entries:[InputMediaContextEntry]
     public let results:[ChatContextResult]
     public let sizes:[NSSize]
@@ -76,21 +46,7 @@ public struct InputMediaContextRow : ValueEquatable, Hashable {
         self.results = results
         self.sizes = sizes
     }
-    
-    public func hash(into hasher: inout Hasher) {
-        for result in results {
-            hasher.combine(result.id)
-        }
-        for entry in entries {
-            hasher.combine(entry.hashValue)
-        }
-    }
-    
-    public func isValueEqual(to rhs: InputMediaContextRow) -> Bool {
-        return self.entries == rhs.entries && self.results == rhs.results && self.sizes == rhs.sizes
-    }
 }
-
 
 public struct InputMediaStickersRow : ValueEquatable {
     public let entries:[InputMediaContextEntry]

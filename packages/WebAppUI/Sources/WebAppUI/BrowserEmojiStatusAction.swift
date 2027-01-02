@@ -38,8 +38,7 @@ final class BrowserEmojiStatusAction {
             guard isCurrent(.loading), let window else { return }
             startStep(.loading, signal: {
                 let fileId = self.parameters.fileId
-                let signal = self.context.engine.stickers.resolveInlineStickers(fileIds: [fileId])
-                |> map { $0[fileId] }
+                let signal = EmojiFrames.file(id: fileId, context: self.context)
                 |> take(1)
                 |> deliverOnMainQueue
                 |> afterDisposed { [weak self] in

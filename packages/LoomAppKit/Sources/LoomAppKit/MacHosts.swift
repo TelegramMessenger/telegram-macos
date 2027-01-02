@@ -94,8 +94,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) { context.makeGlass = { Platform.current.glass.loomSurface($0, palette: palette) } }
     func removeSystemGlass(from context: inout LoomUIContext) { (context.makeGlass, context.makeGlassGroup) = (nil, nil) }
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
-    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
-    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
+    func routeFocusedEvents(_ route: @escaping (any LoomPageView) -> (LoomInputEvent) -> Bool) { LoomView.focusedEventRoute = route }
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {
         if let event = event as? NSEvent, let input = target as? NSTextView, input.accessibilitySubrole() == .searchField { input.keyDown(with: event) }
     }

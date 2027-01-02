@@ -1,6 +1,32 @@
 #![forbid(unsafe_code)]
 
-use telegram_html_preview::summarize;
+use telegram_html_preview::{has_markup, summarize};
+
+#[test]
+fn only_complete_tags_within_four_mib_count_as_markup() {
+    for text in [
+        "",
+        "<",
+        "plain",
+        "a < b > c",
+        "<3>",
+        "<div",
+        "<div class='widget'",
+        "</p",
+        "<!--",
+        "<!-->",
+        "&lt;b&gt;",
+        "<!--unfinished",
+    ] {
+        assert!(!has_markup(text.as_bytes()), "{text:?}");
+    }
+    for text in ["<b>", "</b>", "<br/>", "<!doctype html>", "<!---->", "<!--a-->", "1 < 2 <i>", "<div <b>"] {
+        assert!(has_markup(text.as_bytes()), "{text:?}");
+    }
+    let limit = 4 << 20;
+    assert!(has_markup(format!("{}<b>", "x".repeat(limit - 3)).as_bytes()));
+    assert!(!has_markup(format!("{}<b>", "x".repeat(limit - 2)).as_bytes()));
+}
 
 #[test]
 fn swift_examples() {

@@ -1,46 +1,22 @@
 public struct Decision {
     public var sequence: UInt64
     public var offsetPx: Px
-    public var anchor: DecisionAnchor
-    public var motion: Motion
-    public var navigation: NavigationCommand
-    public var ended: [NavigationEnd]
-    public var highlights: [HighlightCommand]
-    public var timers: [TimerRequest]
-    public var cancelledTimers: [TimerKind]
-    public var requests: [AdapterRequest]
+    public var anchor: DecisionAnchor = .none
+    public var motion: Motion = .instant
+    public var navigation: NavigationCommand = .none
+    public var ended: [NavigationEnd] = []
+    public var highlights: [HighlightCommand] = []
+    public var timers: [TimerRequest] = []
+    public var cancelledTimers: [TimerKind] = []
+    public var requests: [AdapterRequest] = []
     public var mode: ModeSummary
-    public var bottomSlackPx: Px
-    public var changesGeometry: Bool
+    public var bottomSlackPx: Px = 0
+    public var changesGeometry: Bool = false
     public var removedKeys: [RowKey] = []
-    public var appliedIntents: [IntentId]
+    public var appliedIntents: [IntentId] = []
     public var holdRelease: HoldRelease?
     public var instantReason: InstantReason?
     public var pinFollow: PinFollow?
-
-    public init(sequence: UInt64, offsetPx: Px, anchor: DecisionAnchor = .none, motion: Motion = .instant,
-                navigation: NavigationCommand = .none, ended: [NavigationEnd] = [], highlights: [HighlightCommand] = [],
-                timers: [TimerRequest] = [], cancelledTimers: [TimerKind] = [], requests: [AdapterRequest] = [],
-                mode: ModeSummary = .empty, bottomSlackPx: Px = 0, changesGeometry: Bool = false, appliedIntents: [IntentId] = [],
-                holdRelease: HoldRelease? = nil, instantReason: InstantReason? = nil, pinFollow: PinFollow? = nil) {
-        self.sequence = sequence
-        self.offsetPx = offsetPx
-        self.anchor = anchor
-        self.motion = motion
-        self.navigation = navigation
-        self.ended = ended
-        self.highlights = highlights
-        self.timers = timers
-        self.cancelledTimers = cancelledTimers
-        self.requests = requests
-        self.mode = mode
-        self.bottomSlackPx = bottomSlackPx
-        self.changesGeometry = changesGeometry
-        self.appliedIntents = appliedIntents
-        self.holdRelease = holdRelease
-        self.instantReason = instantReason
-        self.pinFollow = pinFollow
-    }
 }
 
 public struct PinFollow: Hashable {
@@ -50,15 +26,15 @@ public struct PinFollow: Hashable {
 }
 
 public enum HoldRelease: UInt8, Hashable, Codable {
-    case userInput
+    case userInput = 1
     case newerIntent
     case heldRowDeleted
-    case promptSlackExhausted = 7
+    case promptSlackExhausted
     case yieldAtNewestEdge
 }
 
 public enum InstantReason: UInt8, Hashable, Codable {
-    case openingFrameZero
+    case openingFrameZero = 1
     case instantPlacement
     case reflow
     case viewportHeight
@@ -91,14 +67,6 @@ public struct NavigationStart: Hashable {
     public var style: NavigationStyle
     public var curve: MotionCurve
     public var towardNewestEdge: Bool
-
-    public init(id: IntentId, targetOffsetPx: Px, style: NavigationStyle, curve: MotionCurve, towardNewestEdge: Bool) {
-        self.id = id
-        self.targetOffsetPx = targetOffsetPx
-        self.style = style
-        self.curve = curve
-        self.towardNewestEdge = towardNewestEdge
-    }
 }
 
 public enum NavigationStyle: UInt8, Hashable {
@@ -127,7 +95,7 @@ public enum NavigationEndReason: UInt8, Hashable {
     case targetDeleted
     case missing
     case cancelled
-    case dropped = 8
+    case dropped
 }
 
 public struct HighlightStart: Hashable {

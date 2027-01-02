@@ -278,7 +278,7 @@ final class RobustnessTests: TelegramLoomTestCase {
             style.apply(.panel3d, v)
             XCTAssertEqual(style.scene3d, v)
             XCTAssertEqual(style.node3d, v)
-            XCTAssertEqual(style.panel3d, v)
+            XCTAssertEqual(style.needsLayer, v != .null)
         }
     }
 
@@ -299,12 +299,11 @@ final class RobustnessTests: TelegramLoomTestCase {
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint { } }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic)" + String(repeating: ".joint()", count: 17) + " }"), "at most 16 joints per element")
         for v: Value in [.null, .int(3), .string("x"), .list([.int(1)]), .record(LoomRecord(["type": .int(4), "shape": .list([])]))] {
-            var style = Style()
-            style.apply(.body, v)
-            style.apply(.physics, v)
-            style.apply(.joint, v)
-            XCTAssertEqual(style.body, v)
-            XCTAssertEqual(style.joint, v)
+            for key: PropKey in [.body, .physics, .joint] {
+                var style = Style()
+                style.apply(key, v)
+                XCTAssertEqual(style.needsLayer, v != .null)
+            }
         }
     }
 

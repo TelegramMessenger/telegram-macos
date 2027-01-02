@@ -5,11 +5,12 @@ import LottiePlayer
 import OnDeviceSpeech
 import PlatformServices
 import SwiftSignalKit
+import TelegramRust
 import TelegramTheme
 import TelegramUtils
-import VideoMessageRules
 
 public typealias VideoCameraRecordingStatus = VideoRecordingStatus<LoomPixelImage>
+typealias VideoTake = (path: String, seconds: Double)
 
 func roundVideoDecoration(before deadline: Date) -> PlatformVideoMessageDecoration? {
     guard let watermark = TelegramVectorIcons.named("RoundVideoCorner")?.cgImage,
@@ -30,10 +31,10 @@ func roundVideoDecoration(before deadline: Date) -> PlatformVideoMessageDecorati
     }
 }
 
-func joinedVideo(_ paths: [String], range: Range<Double>?, to path: String) -> Signal<VideoMessageMachine.Take?, NoError> {
+func joinedVideo(_ paths: [String], range: Range<Double>?, to path: String) -> Signal<VideoTake?, NoError> {
     Signal { subscriber in
         let export = Platform.current.videoMessageMovies?.join(paths, range: range, to: path) { seconds in
-            subscriber.putNext(seconds.map { VideoMessageMachine.Take(path: path, seconds: $0) })
+            subscriber.putNext(seconds.map { (path, $0) })
             subscriber.putCompletion()
         }
         if export == nil {
@@ -46,7 +47,7 @@ func joinedVideo(_ paths: [String], range: Range<Double>?, to path: String) -> S
 
 public final class VideoRecorderPipeline {
     static let queue = Queue(name: "org.telegram.InstantVideoQueue")
-    public static let videoMessageMaxDuration = VideoMessageMachine.limit
+    public static let videoMessageMaxDuration = 60.0
 
     public let statePromise = ValuePromise<VideoCameraRecordingStatus>(.idle, ignoreRepeated: true)
     public let powerAndDuration = Promise<(Float, Double)>()
@@ -57,11 +58,15 @@ public final class VideoRecorderPipeline {
     public var encodedSide: Int { capture?.side ?? 0 }
     public var preview: AnyObject? { capture?.preview }
 
-    private var machine: VideoMessageMachine
+    private let machine: UInt64
+    private var phase: UInt8 = 0, flags: UInt8 = 1, completed = 0.0, result: VideoTake?
+    private var isOriginalTake: Bool { flags & 1 != 0 }
+    private var isEnding: Bool { flags & 2 != 0 }
+    private var isTrimming: Bool { flags & 4 != 0 }
     private var capture: PlatformVideoMessageCapture?
     public private(set) var thumbnail: LoomPixelImage?
     private(set) var liveUploading: PreUploadManager?
-    private var trimmed: ((Bool) -> Void)?, taken: (([VideoMessageMachine.Take]) -> Void)?
+    private var trimmed: ((Bool) -> Void)?, taken: (([VideoTake]) -> Void)?
     private var restored: (() -> Void)?
     var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()
@@ -75,77 +80,117 @@ public final class VideoRecorderPipeline {
     }
 
     init(path: String, liveUploading: PreUploadManager?, open: (DispatchQueue, @escaping (PlatformVideoMessageEvent) -> Void) -> PlatformVideoMessageCapture?) {
-        (machine, self.liveUploading) = (VideoMessageMachine(path: path), liveUploading)
+        let pathBytes = Array(path.utf8)
+        self.machine = telegram_video_message(0, pathBytes, pathBytes.count).object ?? 0
+        self.liveUploading = liveUploading
         capture = open(Self.queue.queue) { [weak self] in self?.receive($0) }
     }
 
     deinit {
         joining.dispose()
-        let (capture, files, sent) = (capture, machine.files, machine.phase == .finished ? machine.result?.path : nil)
+        let (capture, files) = (capture, Self.strings(machine, 15))
+        _ = loom_bridge_free(machine)
         Self.queue.async { capture?.stop() }
-        Self.queue.sync { files.filter { $0 != sent }.forEach(removeFile(at:)) }
+        Self.queue.sync { files.forEach(removeFile(at:)) }
     }
 
-    public func start() { send(.start) }
-    public func pause() { send(.pause) }
+    public func start() { send(0) }
+    public func pause() { send(7) }
 
     func restore(_ movies: [Data], seconds: [Double], then done: @escaping () -> Void) {
         Self.queue.async {
-            guard self.machine.phase == .idle else { return }
-            let paths = self.machine.files + movies.dropFirst().map { _ in temporaryMediaPath("video_message_part", "mp4") }
+            guard self.phase == 0 else { return }
+            let paths = Self.strings(self.machine, 14) + movies.dropFirst().map { _ in temporaryMediaPath("video_message_part", "mp4") }
             guard !movies.isEmpty, movies.count == seconds.count, seconds.allSatisfy({ $0 > 0 && $0 < Double(Int.max) }),
                   zip(movies, paths).allSatisfy({ !$0.isEmpty && (try? $0.write(to: URL(fileURLWithPath: $1))) != nil }) else {
                 paths.forEach(removeFile(at:))
-                return self.handle(.failure)
+                return self.step(13)
             }
             self.restored = done
-            self.handle(.restore(zip(paths, seconds).map { .init(path: $0, seconds: $1) }))
+            self.step(1) { input in
+                input.append(littleEndian: UInt32(paths.count))
+                for (path, duration) in zip(paths, seconds) {
+                    input.append(counted: path.utf8)
+                    input.append(littleEndian: duration.bitPattern)
+                }
+            }
         }
     }
 
-    func take(_ reply: @escaping ([VideoMessageMachine.Take]) -> Void) {
+    func take(_ reply: @escaping ([VideoTake]) -> Void) {
         Self.queue.async {
-            guard self.restored == nil, ![.stopped, .failed].contains(self.machine.phase) else { return reply([]) }
+            guard self.restored == nil, self.phase != 7, self.phase != 8 else { return reply([]) }
             self.taken = reply
-            self.handle(.pause)
+            self.step(7)
         }
     }
 
-    public func resume() { send(.resume(path: temporaryMediaPath("video_message_part", "mp4"))) }
-    public func stop() { send(.stop) }
-    public func dispose() { send(.cancel) }
-    public func stopCapture() { send(.deviceLost) }
+    public func resume() { send(8) { $0.append(counted: temporaryMediaPath("video_message_part", "mp4").utf8) } }
+    public func stop() { send(10) }
+    public func dispose() { send(11) }
+    public func stopCapture() { send(12) }
 
     public func applyTrim(_ range: Range<Double>) -> Signal<Bool, NoError> {
         Signal { subscriber in
             Self.queue.async {
                 self.finishTrim(false)
                 self.trimmed = { subscriber.putNext($0); subscriber.putCompletion() }
-                self.handle(.trim(range, path: temporaryMediaPath("video_message_part", "mp4")))
-                if !self.machine.isTrimming { self.finishTrim(false) }
+                self.step(9) {
+                    $0.append(littleEndian: range.lowerBound.bitPattern)
+                    $0.append(littleEndian: range.upperBound.bitPattern)
+                    $0.append(counted: temporaryMediaPath("video_message_part", "mp4").utf8)
+                }
+                if !self.isTrimming { self.finishTrim(false) }
             }
             return ActionDisposable { [weak self] in
-                Self.queue.async { if let self, self.machine.isTrimming { self.joining.set(nil) } }
+                Self.queue.async { if let self, self.isTrimming { self.joining.set(nil) } }
             }
         }
     }
 
-    private func send(_ event: VideoMessageMachine.Event) { Self.queue.async { self.handle(event) } }
+    private func send(_ op: UInt8, _ fill: @escaping (inout [UInt8]) -> Void = { _ in }) { Self.queue.async { self.step(op, fill) } }
+
+    private static func readList<T>(_ reader: inout TelegramRustReader, _ item: (inout TelegramRustReader) -> T?) -> [T]? {
+        guard let count = reader.count() else { return nil }
+        var out: [T] = []
+        out.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let value = item(&reader) else { return nil }
+            out.append(value)
+        }
+        return out
+    }
+
+    private static func readTake(_ reader: inout TelegramRustReader) -> VideoTake? {
+        reader.string().flatMap { path in reader.f64().map { (path, $0) } }
+    }
+
+    private static func strings(_ machine: UInt64, _ op: UInt8) -> [String] {
+        guard let bytes = telegram_video_message(machine, [op], 1).bytes else { return [] }
+        var reader = TelegramRustReader(bytes)
+        return readList(&reader) { $0.string() } ?? []
+    }
+
+    private func readyTakes() -> [VideoTake] {
+        guard let bytes = telegram_video_message(machine, [16], 1).bytes else { return [] }
+        var reader = TelegramRustReader(bytes)
+        return Self.readList(&reader, Self.readTake) ?? []
+    }
 
     private func receive(_ event: PlatformVideoMessageEvent) {
         switch event {
-        case .ready: handle(.ready)
-        case .prepared: handle(.prepared)
-        case let .ended(seconds): handle(.ended(seconds: seconds))
-        case let .failed(reason): handle(reason == .deviceRemoved ? .deviceLost : .failure, reason)
+        case .ready: step(2)
+        case .prepared: step(3)
+        case let .ended(seconds): step(5) { $0.append(littleEndian: seconds.bitPattern) }
+        case let .failed(reason): step(reason == .deviceRemoved ? 12 : 13, failure: reason)
         case let .thumbnail(image):
             thumbnail = image.cgImage
             if let thumbnail { statePromise.set(.madeThumbnail(thumbnail)) }
         case let .level(level, seconds):
             liveUploading?.fileDidChangedSize(false)
             let segment = seconds.isFinite ? seconds : 0
-            powerAndDuration.set(.single((level, machine.completed + segment)))
-            handle(.elapsed(segment))
+            powerAndDuration.set(.single((level, completed + segment)))
+            step(4) { $0.append(littleEndian: segment.bitPattern) }
         }
     }
 
@@ -155,55 +200,77 @@ public final class VideoRecorderPipeline {
         reply?(applied)
     }
 
-    private func handle(_ event: VideoMessageMachine.Event, _ failure: PlatformCameraFailure = .unavailable) {
-        let effects = machine.handle(event)
-        for effect in effects {
-            switch effect {
-            case .openCapture:
-                if let capture { capture.start() } else { handle(.failure) }
-            case .closeCapture: capture?.stop()
-            case let .begin(path): capture?.begin(path)
-            case .end: capture?.end()
-            case let .join(id, paths, range, path):
+    private func step(_ op: UInt8, failure: PlatformCameraFailure = .unavailable, _ fill: (inout [UInt8]) -> Void = { _ in }) {
+        var input = [op]
+        fill(&input)
+        guard let bytes = telegram_video_message(machine, input, input.count).bytes else { return }
+        var reader = TelegramRustReader(bytes)
+        guard let phase = reader.u8(), let flags = reader.u8(), let completed = reader.f64(), let hasResult = reader.u8() else { return }
+        let result = hasResult == 1 ? Self.readTake(&reader) : nil
+        guard let count = reader.count() else { return }
+        (self.phase, self.flags, self.completed, self.result) = (phase, flags, completed, result)
+        for _ in 0 ..< count {
+            switch reader.u8() {
+            case 0: if let capture { capture.start() } else { step(13) }
+            case 1: capture?.stop()
+            case 2: if let path = reader.string() { capture?.begin(path) }
+            case 3: capture?.end()
+            case 4:
+                guard let id = reader.word(Int64.self), let paths = Self.readList(&reader, { $0.string() }), let hasRange = reader.u8() else { break }
+                let range = hasRange == 1 ? reader.f64().flatMap { low in reader.f64().map { low ..< $0 } } : nil
+                guard let path = reader.string() else { break }
                 if taken != nil { continue }
                 joining.set((joinedVideo(paths, range: range, to: path) |> deliverOn(Self.queue)).start(next: { [weak self] take in
-                    self?.handle(.joined(id, take))
+                    self?.step(6) {
+                        $0.append(littleEndian: id)
+                        $0.append(take == nil ? 0 : 1)
+                        if let take {
+                            $0.append(counted: take.path.utf8)
+                            $0.append(littleEndian: take.seconds.bitPattern)
+                        }
+                    }
                     if range != nil { self?.finishTrim(take != nil) }
                 }))
-            case .abandonJoin:
+            case 5:
                 joining.set(nil)
                 finishTrim(false)
-            case let .remove(paths): paths.forEach(removeFile(at:))
-            case let .publish(phase): publish(phase, failure)
-            case let .notStored(seconds, isSent): notStored(seconds, isSent)
+            case 6: if let target = reader.u8() { publish(target, failure) }
+            case 7:
+                guard let hasSeconds = reader.u8() else { break }
+                let seconds = hasSeconds == 1 ? reader.f64() : nil
+                guard let sent = reader.u8() else { break }
+                notStored(seconds, sent != 0)
+            case 8: if let paths = Self.readList(&reader, { $0.string() }) { paths.forEach(removeFile(at:)) }
+            default: break
             }
         }
-        if !machine.isOriginalTake { liveUploading = nil }
-        guard !machine.isEnding, let taken else { return }
+        if !isOriginalTake { liveUploading = nil }
+        guard !isEnding, let taken else { return }
         self.taken = nil
-        taken(machine.completed < VideoMessageMachine.shortest ? [] : machine.result.map { [$0] } ?? machine.segments)
-        guard machine.phase != .finished else { return }
-        handle(.cancel)
-        machine.files.forEach(removeFile(at:))
+        taken(readyTakes())
+        guard self.phase != 6 else { return }
+        step(11)
+        Self.strings(machine, 14).forEach(removeFile(at:))
     }
 
-    private func publish(_ phase: VideoMessageMachine.Phase, _ failure: PlatformCameraFailure) {
+    private func publish(_ phase: UInt8, _ failure: PlatformCameraFailure) {
         switch phase {
-        case .idle, .pausing: break
-        case .starting: statePromise.set(.startingRecording)
-        case .recording: statePromise.set(.recording)
-        case .paused:
-            guard let take = machine.result else { return }
+        case 0, 3: break
+        case 1: statePromise.set(.startingRecording)
+        case 2: statePromise.set(.recording)
+        case 4:
+            guard let take = result else { return }
             powerAndDuration.set(.single((0, take.seconds)))
             statePromise.set(.paused(info: ChatRecordingPreviewData(path: take.path, duration: take.seconds, waveform: nil, thumb: thumbnail)))
-        case .stopping: statePromise.set(.stoppingRecording)
-        case .finished:
-            guard let take = machine.result else { return }
-            if machine.isOriginalTake { liveUploading?.fileDidChangedSize(true) }
-            statePromise.set(.finishRecording(path: take.path, duration: Int(take.seconds.rounded(.up)), id: machine.isOriginalTake ? liveUploading?.id : nil, thumb: thumbnail))
-        case .stopped: statePromise.set(.stopped(thumb: thumbnail))
-        case .failed: statePromise.set(.failed(failure))
+        case 5: statePromise.set(.stoppingRecording)
+        case 6:
+            guard let take = result else { return }
+            if isOriginalTake { liveUploading?.fileDidChangedSize(true) }
+            statePromise.set(.finishRecording(path: take.path, duration: Int(take.seconds.rounded(.up)), id: isOriginalTake ? liveUploading?.id : nil, thumb: thumbnail))
+        case 7: statePromise.set(.stopped(thumb: thumbnail))
+        case 8: statePromise.set(.failed(failure))
+        default: break
         }
-        if phase == .paused || phase == .finished || phase == .stopped { restored?(); restored = nil }
+        if phase == 4 || phase == 6 || phase == 7 { restored?(); restored = nil }
     }
 }

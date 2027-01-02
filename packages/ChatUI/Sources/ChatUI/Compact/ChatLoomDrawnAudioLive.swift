@@ -19,7 +19,6 @@ import Foundation; import Colors
 final class ChatLoomDrawnAudioLive: APDelegate {
     static let prefix = "chataudio:"
     static let tapEvent = "chatAudio", scrubEvent = "chatAudioScrub"
-    private static let owners = NSMapTable<AnyObject, ChatLoomDrawnAudioLive>.weakToWeakObjects()
 
     enum RoundDownloadProgress: Equatable {
         case absent, visible, completing(TimeInterval)
@@ -136,7 +135,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     static func install(on list: ChatLoomHistoryList, context: any AccountContextProtocol) {
         let live = ChatLoomDrawnAudioLive(root: list.root, owner: list.drawnRows, context: context)
         list.audio = live
-        owners.setObject(live, forKey: list.drawnRows)
+        list.drawnRows.audio = live
         live.previousEmit = list.onEmit
         list.onEmit = { [weak live] name, arguments in
             guard let live else { return }
@@ -145,7 +144,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         live.attachPlayer()
     }
 
-    static func live(for owner: ChatLoomDrawnRows) -> ChatLoomDrawnAudioLive? { owners.object(forKey: owner) }
+    static func live(for owner: ChatLoomDrawnRows) -> ChatLoomDrawnAudioLive? { owner.audio }
 
     func draggableAttachment(key: Int, at point: CGPoint) -> (EngineRawMedia, EngineRawMessage, CGRect)? {
         guard let registration = owner?.registration(for: key), registration.families.contains(.files),

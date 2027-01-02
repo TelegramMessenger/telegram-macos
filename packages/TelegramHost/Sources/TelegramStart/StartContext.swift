@@ -60,7 +60,7 @@ final class StartShared: AppShared, SharedAccountContextProtocol {
     }
 }
 
-extension StartShared: PhoneCallScreenHost {}
+extension StartShared: CallScreenHost {}
 
 final class StartContext: AppContext<StartShared>, AppAccountContext {
     private(set) static weak var current: StartContext?

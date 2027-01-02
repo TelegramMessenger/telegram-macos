@@ -2,6 +2,8 @@ import Foundation
 import LoomApp
 import TelegramCore
 
+let recentPresenceDuration: Int64 = 30
+
 public struct UserPresenceReading: Equatable {
     public enum Kind: String {
         case online, lastSeen, recently, lastWeek, lastMonth, longAgo
@@ -19,14 +21,22 @@ public struct UserPresenceReading: Equatable {
 }
 
 public func readUserPresence(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32) -> UserPresenceReading {
-    let hidden = UserPresenceFacts.isHidden(presence)
-    switch relativeUserPresenceStatus(presence, timeDifference: timeDifference, relativeTo: timestamp) {
-    case .offline: return UserPresenceReading(kind: .longAgo)
-    case let .online(until): return UserPresenceReading(kind: .online, at: until, isHidden: hidden)
-    case let .lastSeen(seen): return UserPresenceReading(kind: .lastSeen, at: seen)
-    case .recently: return UserPresenceReading(kind: .recently, isHidden: hidden)
-    case .lastWeek: return UserPresenceReading(kind: .lastWeek, isHidden: hidden)
-    case .lastMonth: return UserPresenceReading(kind: .lastMonth, isHidden: hidden)
+    switch presence.status {
+    case .none:
+        return UserPresenceReading(kind: .longAgo)
+    case let .present(until):
+        let expiry = Int32(clamping: Int64(until) - Int64(timeDifference))
+        return UserPresenceReading(kind: expiry >= timestamp ? .online : .lastSeen, at: expiry)
+    case let .recently(hidden):
+        let expiry = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + recentPresenceDuration)
+        if expiry >= timestamp {
+            return UserPresenceReading(kind: .online, at: expiry, isHidden: hidden)
+        }
+        return UserPresenceReading(kind: .recently, isHidden: hidden)
+    case let .lastWeek(hidden):
+        return UserPresenceReading(kind: .lastWeek, isHidden: hidden)
+    case let .lastMonth(hidden):
+        return UserPresenceReading(kind: .lastMonth, isHidden: hidden)
     }
 }
 

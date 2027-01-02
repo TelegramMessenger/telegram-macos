@@ -85,6 +85,66 @@ fn pdf_scan_finds_the_keyword_at_every_offset() {
     }
 }
 
+#[test]
+fn pdf_scan_xref_filter_forms() {
+    for (filter, expected) in [
+        ("", Filter::None),
+        ("/Filter /FlateDecode", Filter::Flate),
+        ("/Filter /Fl", Filter::Flate),
+        ("/Filter /DCTDecode", Filter::Other),
+        ("/Filter [/FlateDecode]", Filter::Flate),
+        ("/Filter [/FlateDecode /FlateDecode]", Filter::Other),
+        ("/Filter [/FlateDecode /DCTDecode]", Filter::Other),
+        ("/Filter 2 0 R", Filter::Other),
+        ("/Filter 2 0 R /Filter /FlateDecode", Filter::Other),
+    ] {
+        let text = format!("1 0 obj\n<< /Type /XRef {filter} >>\nstream\nabc\nendstream\nendobj\n");
+        let scan = PdfStreamScan::parse(text.as_bytes()).unwrap();
+        assert_eq!(scan.structures[0].filter, expected, "{filter}");
+    }
+}
+
+#[test]
+fn pdf_scan_object_stream_names_parameters_and_lengths() {
+    for (dictionary, filter, length) in [
+        ("/Type /ObjStm /Fi#6cter /FlateDecode", Filter::Other, None),
+        ("/Type /ObjStm /Filter << /FlateDecode >>", Filter::Other, None),
+        ("/Type /ObjStm /Filter /FlateDecode /DecodeParms 2 0 R", Filter::Other, None),
+        ("/Type /ObjStm /Filter /FlateDecode /DP << /Columns 513 >>", Filter::Other, None),
+        ("/Type /Obj#53tm /Length 3", Filter::None, Some(3)),
+        ("/Type /ObjStm /Note ( /Filter /DCTDecode ) /Filter /FlateDecode % /Filter /DCTDecode\n", Filter::Flate, None),
+        ("/Type /ObjStm /Length 12", Filter::None, Some(12)),
+        ("/Type /ObjStm /Length 2 0 R", Filter::None, None),
+        ("/Type /ObjStm /Length /Unknown", Filter::None, None),
+    ] {
+        let text = format!("1 0 obj\n<< {dictionary} >>\nstream\nabc\nendstream\nendobj\n");
+        let scan = PdfStreamScan::parse(text.as_bytes()).unwrap();
+        let first = &scan.structures[0];
+        assert_eq!((first.filter, first.length), (filter, length), "{dictionary}");
+    }
+}
+
+#[test]
+fn pdf_scan_distinguishes_malformed_objects_from_non_streams() {
+    for text in [
+        "<< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length 3 >>\nstream abc",
+        "1 0 obj\n<< /Length 3 >>\nstream\tabc",
+        "1 0 obj\n< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length (abc >>\nstream\nabc",
+    ] {
+        assert!(PdfStreamScan::parse(text.as_bytes()).is_none(), "{text:?}");
+    }
+    for text in [
+        "1 0 obj\n<< /Length 3 >>\nstream",
+        "1 0 obj\n<< /Length 3 >>\nstream\nabc",
+        "1 0 obj\n<< /Length 3 >\nstream\nabc",
+        "plain stream text",
+    ] {
+        assert!(PdfStreamScan::parse(text.as_bytes()).unwrap().structures.is_empty(), "{text:?}");
+    }
+}
+
 fn object(dictionary: &str, body: &str, line_ending: &str) -> Vec<u8> {
     format!("1 0 obj\n<< {dictionary} >>\nstream{line_ending}{body}\nendstream\nendobj\n").into_bytes()
 }

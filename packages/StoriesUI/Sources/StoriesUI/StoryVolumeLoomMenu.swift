@@ -33,9 +33,8 @@ public enum StoryVolumeLoomMenu {
         var context = environment.context
         context.theme.colors["storyVolumeTrack"] = menu.presentation.grayIcon.withAlphaComponent(0.14).darker(amount: 0.4).cgColor
         context.theme.colors["storyVolumeThumb"] = menu.presentation.text.cgColor
-        let presenter = LoomMenuPresenter(entries: [LoomMenuEntry(title: item.title, enabled: item.isEnabled)], style: LoomMenuDocument.style(menu.presentation)) { _ in
-            makeContent(document, context: context, value: Float(volume), media: media, changeEvent: changeEvent, keep: keep, change: change)
-        }
+        let page = makeContent(document, context: context, value: Float(volume), media: media, changeEvent: changeEvent, keep: keep, change: change)
+        let presenter = LoomMenuPresenter(entries: [LoomMenuEntry(title: item.title, enabled: item.isEnabled)], style: LoomMenuDocument.style(menu.presentation)) { _ in page.platformView }
         listen(presenter, changeEvent: changeEvent, keep: keep, change: change)
         presenter.name = name
         (presenter.blocksParentInput, presenter.announceAccessibility) = (menu.options.blocksParentInput, menu.options.announceAccessibility)
@@ -75,13 +74,14 @@ public enum StoryVolumeLoomMenu {
         }
     }
 
-    static func makeContent(_ document: Document, context: LoomUIContext, value: Float, media: LoomNativeControlFactory? = nil, changeEvent: String = "change", keep: @escaping (Float) -> Void = { _ in }, change: @escaping (Float) -> Void) -> LoomView {
-        let view = LoomView(document: document, context: context, initialState: [
+    static func makeContent(_ document: Document, context: LoomUIContext, value: Float, media: LoomNativeControlFactory? = nil, changeEvent: String = "change", keep: @escaping (Float) -> Void = { _ in }, change: @escaping (Float) -> Void) -> LoomApplicationPage {
+        let page = LoomApplicationPage(id: scope, document: document, context: context, initialState: [
             "volume": .double(Double(value)),
             "volumeLabel": .string(L.voiceOver.commonVolume),
             "menuIcons": LoomMenuDocument.iconSettings,
-        ], media: media, trust: .app)
-        view.onEmit = receiver(changeEvent, keep: keep, change: change)
-        return view
+        ], frame: .zero, media: media, trust: .app)
+        page.onEvent = receiver(changeEvent, keep: keep, change: change)
+        page.startSources()
+        return page
     }
 }

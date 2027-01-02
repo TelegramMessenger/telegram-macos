@@ -9,13 +9,6 @@ public struct Anchor: Hashable, Codable {
     public var pointPx: Px
     public var line: Line
     public var distancePx: Px
-
-    public init(key: RowKey, pointPx: Px, line: Line, distancePx: Px) {
-        self.key = key
-        self.pointPx = pointPx
-        self.line = line
-        self.distancePx = distancePx
-    }
 }
 
 public struct ScreenAnchor: Hashable, Codable {

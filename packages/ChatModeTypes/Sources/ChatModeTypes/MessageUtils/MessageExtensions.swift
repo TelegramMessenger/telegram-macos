@@ -92,17 +92,12 @@ public extension EngineRawMessage {
     }
     
     var file: TelegramMediaFile? {
-        if let file = self.anyMedia as? TelegramMediaFile {
+        let media = anyMedia
+        if let file = media as? TelegramMediaFile {
             return file
-        } else if let webpage = self.anyMedia as? TelegramMediaWebpage {
-            switch webpage.content {
-            case let .Loaded(content):
-                return content.file
-            default:
-                break
-            }
         }
-        return nil
+        guard let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return nil }
+        return content.file
     }
     
     var textEntities: TextEntitiesMessageAttribute? { textEntitiesAttribute }

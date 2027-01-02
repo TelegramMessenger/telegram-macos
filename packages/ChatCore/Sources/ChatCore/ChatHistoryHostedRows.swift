@@ -3,17 +3,12 @@ import HostedRows
 import LoomApp; import LoomUI
 
 open class ChatHistoryStickItem: HostedRowItem {
-    private let _stableId = Int64(UInt32.random(in: .min ... .max))
-    open override var stableId: AnyHashable {
-        return _stableId
-    }
-
     open override var height: CGFloat {
         return 30.0
     }
 
     public required override init(_ initialSize: NSSize) {
-        super.init(initialSize)
+        super.init(initialSize, stableId: Int64(UInt32.random(in: .min ... .max)))
     }
 
     open override func viewClass() -> AnyClass {

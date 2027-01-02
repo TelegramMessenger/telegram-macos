@@ -116,11 +116,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
 func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
-public protocol MacSnapshotWindow: PlatformWindow {
-    var frame: CGRect { get }
-}
-
-extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
+extension NSWindow: @retroactive PlatformWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }

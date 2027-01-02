@@ -3,37 +3,27 @@ import CoreServices
 import PlatformServices
 import QuickLookThumbnailing
 
-final class MacRunningApplication: PlatformRunningApplication {
-    let application: NSRunningApplication
+extension NSRunningApplication: @retroactive PlatformRunningApplication {
+    public var canActivate: Bool { activationPolicy != .prohibited }
+    public var isCurrent: Bool { self == NSRunningApplication.current }
 
-    init(_ application: NSRunningApplication) { self.application = application }
-
-    var localizedName: String? { application.localizedName }
-    var bundleIdentifier: String? { application.bundleIdentifier }
-    var bundleURL: URL? { application.bundleURL }
-    var canActivate: Bool { application.activationPolicy != .prohibited }
-
-    var isTerminated: Bool { application.isTerminated }
-    var isCurrent: Bool { application == NSRunningApplication.current }
-    func activate() {
+    public func activate() {
         if #available(macOS 14.0, *) {
-            application.activate(from: NSRunningApplication.current, options: [])
+            activate(from: NSRunningApplication.current, options: [])
         } else {
-            application.activate(options: [])
+            activate(options: [])
         }
     }
-
-    func terminate() -> Bool { application.terminate() }
 }
 
 final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
     func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? {
-        NSRunningApplication(processIdentifier: processIdentifier).map(MacRunningApplication.init)
+        NSRunningApplication(processIdentifier: processIdentifier)
     }
 
-    var frontmostApplication: PlatformRunningApplication? { workspace.frontmostApplication.map(MacRunningApplication.init) }
+    var frontmostApplication: PlatformRunningApplication? { workspace.frontmostApplication }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).map(MacRunningApplication.init)
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
     }
 
     private var workspace: NSWorkspace { NSWorkspace.shared }

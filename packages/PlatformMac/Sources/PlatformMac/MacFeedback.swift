@@ -144,15 +144,15 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
     }
 
     func sound(named name: String) -> PlatformSound? {
-        return (NSSound(named: NSSound.Name(name))?.copy() as? NSSound).map(MacSound.init)
+        return NSSound(named: NSSound.Name(name))?.copy() as? NSSound
     }
 
     func sound(contentsOf url: URL, byReference: Bool) -> PlatformSound? {
-        return NSSound(contentsOf: url, byReference: byReference).map(MacSound.init)
+        return NSSound(contentsOf: url, byReference: byReference)
     }
 
     func sound(data: Data) -> PlatformSound? {
-        return NSSound(data: data).map(MacSound.init)
+        return NSSound(data: data)
     }
 
     func repeatingSound(contentsOf url: URL, repeats: Int) -> PlatformSound? {
@@ -160,26 +160,7 @@ final class MacFeedback: PlatformCursor, PlatformHaptics, PlatformSounds {
     }
 }
 
-final class MacSound: PlatformSound {
-    let sound: NSSound
-
-    init(_ sound: NSSound) {
-        self.sound = sound
-    }
-
-    var volume: Float {
-        get { return sound.volume }
-        set { sound.volume = newValue }
-    }
-
-    func play() -> Bool {
-        return sound.play()
-    }
-
-    func stop() -> Bool {
-        return sound.stop()
-    }
-}
+extension NSSound: @retroactive PlatformSound {}
 
 final class MacRepeatingSound: PlatformSound {
     let player: AVAudioPlayer

@@ -37,8 +37,7 @@ public final class MessageReadMetricsManager {
 
     private struct MessageTrackingState {
         public let viewId: Int64
-        public let messageId: EngineMessage.Id
-        public var startTime: TimeInterval
+        public var startTime: TimeInterval?
         public var accumulatedTimeMs: Int
         public var accumulatedActiveTimeMs: Int
         public var lastTickTime: TimeInterval
@@ -47,7 +46,6 @@ public final class MessageReadMetricsManager {
         public var seenTop: CGFloat
         public var seenBottom: CGFloat
         let attribution: EngineFeedAttribution?
-        public var confirmed: Bool
         public var startGraceTimer: SwiftSignalKit.Timer?
         public var endGraceTimer: SwiftSignalKit.Timer?
     }
@@ -104,8 +102,10 @@ public final class MessageReadMetricsManager {
             }
         }
 
-        for (messageId, state) in trackingStates {
-            if !currentIds.contains(messageId) && state.endGraceTimer == nil {
+        for (messageId, state) in trackingStates where state.endGraceTimer == nil && !currentIds.contains(messageId) {
+            if state.startTime == nil {
+                finalizeTracking(messageId: messageId)
+            } else {
                 startEndGrace(for: messageId)
             }
         }
@@ -127,7 +127,7 @@ public final class MessageReadMetricsManager {
     }
 
     private func accumulateAll(until now: TimeInterval) {
-        for (id, var state) in trackingStates where state.confirmed {
+        for (id, var state) in trackingStates where state.startTime != nil {
             accumulate(&state, until: now)
             trackingStates[id] = state
         }
@@ -145,11 +145,9 @@ public final class MessageReadMetricsManager {
         guard isGloballyPaused else { return }
         isGloballyPaused = false
         let now = Date.timeIntervalSinceReferenceDate
-        for (id, var state) in trackingStates {
-            if state.confirmed {
-                state.lastTickTime = now
-                trackingStates[id] = state
-            }
+        for (id, var state) in trackingStates where state.startTime != nil {
+            state.lastTickTime = now
+            trackingStates[id] = state
         }
         scheduleFinalizeTimer()
     }
@@ -166,8 +164,6 @@ public final class MessageReadMetricsManager {
         let messageId = info.messageId
         var state = MessageTrackingState(
             viewId: Int64.random(in: Int64.min...Int64.max),
-            messageId: messageId,
-            startTime: 0,
             accumulatedTimeMs: 0,
             accumulatedActiveTimeMs: 0,
             lastTickTime: 0,
@@ -175,10 +171,7 @@ public final class MessageReadMetricsManager {
             viewportHeight: info.viewportHeight,
             seenTop: info.visibleRect.minY,
             seenBottom: info.visibleRect.maxY,
-            attribution: attribution,
-            confirmed: false,
-            startGraceTimer: nil,
-            endGraceTimer: nil
+            attribution: attribution
         )
 
         let timer = SwiftSignalKit.Timer(timeout: 0.3, repeat: false, completion: { [weak self] in
@@ -190,9 +183,8 @@ public final class MessageReadMetricsManager {
     }
 
     private func confirmTracking(messageId: EngineMessage.Id) {
-        guard var state = trackingStates[messageId], !state.confirmed else { return }
+        guard var state = trackingStates[messageId], state.startTime == nil else { return }
         let now = Date.timeIntervalSinceReferenceDate
-        state.confirmed = true
         state.startTime = now
         state.lastTickTime = now
         state.startGraceTimer = nil
@@ -202,12 +194,6 @@ public final class MessageReadMetricsManager {
 
     private func startEndGrace(for messageId: EngineMessage.Id) {
         guard var state = trackingStates[messageId] else { return }
-        if !state.confirmed {
-            state.startGraceTimer?.invalidate()
-            trackingStates.removeValue(forKey: messageId)
-            scheduleFinalizeTimer()
-            return
-        }
         let timer = SwiftSignalKit.Timer(timeout: 0.3, repeat: false, completion: { [weak self] in
             self?.finalizeTracking(messageId: messageId)
         }, queue: .mainQueue())
@@ -221,7 +207,7 @@ public final class MessageReadMetricsManager {
         state.startGraceTimer?.invalidate()
         state.endGraceTimer?.invalidate()
 
-        if state.confirmed {
+        if state.startTime != nil {
             if !isGloballyPaused {
                 accumulate(&state, until: Date.timeIntervalSinceReferenceDate)
             }
@@ -238,7 +224,7 @@ public final class MessageReadMetricsManager {
 
                 let metric = TelegramMessageReadMetric(
                     id: state.viewId,
-                    messageId: state.messageId,
+                    messageId: messageId,
                     timeInViewMs: state.accumulatedTimeMs,
                     activeTimeInViewMs: state.accumulatedActiveTimeMs,
                     heightToViewportRatio: heightToViewportRatio,
@@ -259,7 +245,10 @@ public final class MessageReadMetricsManager {
         finalizeTimer = nil
         guard !isGloballyPaused else { return }
         let now = Date.timeIntervalSinceReferenceDate
-        let expired = trackingStates.values.filter { $0.confirmed && now - $0.startTime >= trackingLimit }.map { $0.messageId }
+        let expired = trackingStates.compactMap { id, state -> EngineMessage.Id? in
+            guard let start = state.startTime, now - start >= trackingLimit else { return nil }
+            return id
+        }
         for id in expired {
             finalizeTracking(messageId: id)
         }
@@ -270,7 +259,8 @@ public final class MessageReadMetricsManager {
         finalizeTimer?.invalidate()
         finalizeTimer = nil
         guard !isGloballyPaused else { return }
-        guard let deadline = trackingStates.values.filter({ $0.confirmed }).map({ $0.startTime + trackingLimit }).min() else { return }
+        guard let earliest = trackingStates.values.lazy.compactMap(\.startTime).min() else { return }
+        let deadline = earliest + trackingLimit
         let timer = SwiftSignalKit.Timer(timeout: max(0, deadline - Date.timeIntervalSinceReferenceDate), repeat: false, completion: { [weak self] in
             self?.finalizeExpired()
         }, queue: .mainQueue())

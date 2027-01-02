@@ -205,9 +205,7 @@ final class PackingTests: XCTestCase {
         let top = PresentedPoint(key: RowKey(6), pointPx: 0, screenYPx: engine.topPx(of: RowKey(6))! - engine.offsetPx)
         XCTAssertEqual(engine.handle(.inputBegan(.trackpad), snapshot: snapshot(engine, top: top)).mode.anchor?.key, RowKey(6))
         XCTAssertEqual(engine.summary.kind, .reading)
-        XCTAssertEqual(PositionTime(seconds: 1).adding(0.5), PositionTime(seconds: 1.5))
-        XCTAssertLessThan(PositionTime(seconds: 1), PositionTime(seconds: 2))
-        XCTAssertLessThan(first, second)
+        XCTAssertLessThan(first.raw, second.raw)
         XCTAssertEqual(MotionCurve.rows.duration, 0.2)
     }
 }

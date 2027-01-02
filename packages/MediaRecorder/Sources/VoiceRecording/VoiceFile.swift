@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public final class VoiceFile {
     public let path: String
@@ -32,7 +33,10 @@ public final class VoiceFile {
 
     var storedDuration: Double {
         let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber
-        return Double(oggOpusSamples(inWholePagesOf: [UInt8](data.prefix(size?.intValue ?? 0)))) / Double(voiceSampleRate)
+        let bytes = [UInt8](data.prefix(size?.intValue ?? 0))
+        var samples: Int64 = 0
+        _ = telegram_sound_stored_samples(0, bytes, bytes.count, &samples, 8)
+        return Double(samples) / Double(voiceSampleRate)
     }
 
     private func writeMissing() -> Bool {

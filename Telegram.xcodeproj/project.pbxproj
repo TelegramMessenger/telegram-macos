@@ -360,7 +360,6 @@
 		B58EBD6DA965A53FF7BBD8F0 /* news_drop.tgs in Resources */ = {isa = PBXBuildFile; fileRef = CAC142BA20FDC59AA84E3C3B /* news_drop.tgs */; };
 		27BE52442D9B05D600F40837 /* libtde2e.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 278751582D91A8A50005D9F9 /* libtde2e.a */; };
 		27BE52462D9B0A8600F40837 /* libtdutils.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 27BE52452D9B0A8600F40837 /* libtdutils.a */; };
-		27C1FF512B74CD2A00B086E3 /* PrivateCallScreen in Frameworks */ = {isa = PBXBuildFile; productRef = 27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */; };
 		27CCE8322B839B7100F7C687 /* coin.png in Resources */ = {isa = PBXBuildFile; fileRef = 27CCE82E2B839B6F00F7C687 /* coin.png */; };
 		27CCE8332B839B7100F7C687 /* coin_anim.png in Resources */ = {isa = PBXBuildFile; fileRef = 27CCE82F2B839B7000F7C687 /* coin_anim.png */; };
 		27CCE8372B839C0000F7C687 /* diagonal_shine.png in Resources */ = {isa = PBXBuildFile; fileRef = 27CCE8352B839BFF00F7C687 /* diagonal_shine.png */; };
@@ -409,7 +408,6 @@
 		7C3E51D1A94B4F6E8D21B305 /* QrStudioNoGifts.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 7C3E51D0A94B4F6E8D21B305 /* QrStudioNoGifts.tgs */; };
 		30960C87A818B3C5EDE7F67F /* AppLinksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */; };
 		47B0DD3615C85A822EF78058 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5914C6317AE131771C31258C /* WalletUI */; };
-		49A4C19820630DE3402CCE37 /* BusinessUI in Frameworks */ = {isa = PBXBuildFile; productRef = 089EAF2CED6E1940E89E9C5F /* BusinessUI */; };
 		4CDB128F111A388E89A4C588 /* TelegramUtils in Frameworks */ = {isa = PBXBuildFile; productRef = FC2A95D165DA8A9214690823 /* TelegramUtils */; };
 		525C3C1C7AA1F28772CA3D2D /* Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622EFB547D10790F4F02F6D /* Exports.swift */; };
 		532033F7F48F391836787019 /* AccountContextConformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64BED76F5F0416925F8157C /* AccountContextConformance.swift */; };
@@ -543,7 +541,6 @@
 		97F0ADA7266F789C49FB6B30 /* ChannelSettingsUI in Frameworks */ = {isa = PBXBuildFile; productRef = 844E2D23302974E6AD2C1B2D /* ChannelSettingsUI */; };
 		21A6766A1C916274EDD557F6 /* PeerModerationUI in Frameworks */ = {isa = PBXBuildFile; productRef = 1130FAECD2F708C46E4B4DC2 /* PeerModerationUI */; };
 		E10374BEB2556D4255A18DC7 /* ChatListUI in Frameworks */ = {isa = PBXBuildFile; productRef = 7D374E0C9BCDACA7536635E1 /* ChatListUI */; };
-		EE706B5009E8B155A95BD55B /* GroupCallScreenUI in Frameworks */ = {isa = PBXBuildFile; productRef = EA784A0015C0288DA03EFBAA /* GroupCallScreenUI */; };
 		873C2A32F975E2C6F6686E0F /* PeerMediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = 90DEB345D5A18663D698D71E /* PeerMediaUI */; };
 		849F8A7EE8041BF98FBB8AAA /* EntertainmentUI in Frameworks */ = {isa = PBXBuildFile; productRef = DCAED028205C3E2E585FC212 /* EntertainmentUI */; };
 		E4DE6C9E47626A24B1A918AC /* PreviewSenderUI in Frameworks */ = {isa = PBXBuildFile; productRef = 66D10A3FB399F0E2A40A92C3 /* PreviewSenderUI */; };
@@ -577,17 +574,13 @@
 		A1A11A1A0000000000000001 /* AppAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1A11A1A0000000000000003 /* AppAnalytics */; };
 		30DECBEE8AA74A1A56AEF60F /* HTMLBubbles in Frameworks */ = {isa = PBXBuildFile; productRef = 589657F73B10CCEC8FF11AAC /* HTMLBubbles */; };
 		3BB55391663A45FAB170C65D /* LockdownMode in Frameworks */ = {isa = PBXBuildFile; productRef = 470AC9EF2F8640D086DF4818 /* LockdownMode */; };
-		5F6604A291A6471A8206E92E /* StatisticsUI in Frameworks */ = {isa = PBXBuildFile; productRef = A9BD06A78BF848C1B2CE8817 /* StatisticsUI */; };
-		071E416ECED049CF990D59DF /* DataUsageUI in Frameworks */ = {isa = PBXBuildFile; productRef = AD2C957E6CB64CD39B36AF2B /* DataUsageUI */; };
 		A991A1B1000000000000A001 /* AppWiring in Frameworks */ = {isa = PBXBuildFile; productRef = A991A1B1000000000000A002 /* AppWiring */; };
-		F4AB5D007D12469B89497570 /* PollResultsUI in Frameworks */ = {isa = PBXBuildFile; productRef = B8C149921E324ED8BF75B94B /* PollResultsUI */; };
 		440D4FCF2D61E243EFA4AB47 /* StoriesUI in Frameworks */ = {isa = PBXBuildFile; productRef = A98D4E6AB0807C52D9939D93 /* StoriesUI */; };
 		203539E61CF29A531AFDC6B6 /* CallsUI in Frameworks */ = {isa = PBXBuildFile; productRef = B8A8E44F7300232B017AAAB2 /* CallsUI */; };
 		29B9B2CF4D64B3C4CF4AEA48 /* SettingsUI in Frameworks */ = {isa = PBXBuildFile; productRef = F31F9758C68E1A13DB8606A5 /* SettingsUI */; };
 		4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */; };
 		07EF0922DAB1D45FDCF8AF9E /* InlineStickerLayer in Frameworks */ = {isa = PBXBuildFile; productRef = 4C61EB52D2B03822EFD5263F /* InlineStickerLayer */; };
 		0559C406EB7D21559190974E /* SkinWindowTitlebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */; };
-		BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */; };
 		0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */; };
 		E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
 		6826413903BCC0373C2104AA /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
@@ -1364,7 +1357,6 @@
 		27BC34532DEB3C0100598C60 /* direct_messages.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = direct_messages.tgs; sourceTree = "<group>"; };
 		27BCE4102A41C1090015E5EE /* menu_save_to_profile.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_save_to_profile.tgs; sourceTree = "<group>"; };
 		27BE52452D9B0A8600F40837 /* libtdutils.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libtdutils.a; path = "core-xprojects/tde2e/build/tde2e/lib/libtdutils.a"; sourceTree = "<group>"; };
-		27C1FF4F2B74C7B500B086E3 /* PrivateCallScreen */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = PrivateCallScreen; path = packages/PrivateCallScreen; sourceTree = "<group>"; };
 		27C50ADA2AC6F86D00FED2E4 /* premium_gift_3.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_gift_3.tgs; sourceTree = "<group>"; };
 		27C50ADB2AC6F86E00FED2E4 /* premium_gift_6.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_gift_6.tgs; sourceTree = "<group>"; };
 		27C50ADC2AC6F87000FED2E4 /* premium_gift_12.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = premium_gift_12.tgs; sourceTree = "<group>"; };
@@ -1611,7 +1603,6 @@
 		FA0FFF123456789A00000101 /* AccountTonConnect.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountTonConnect.swift; sourceTree = "<group>"; };
 		FA0FFF123456789A00000001 /* ApplicationServices.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ApplicationServices.swift; sourceTree = "<group>"; };
 		A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SkinWindowTitlebar.swift; sourceTree = "<group>"; };
-		DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DeclareEncodables.swift; sourceTree = "<group>"; };
 		C250B0321DB788B3004E9FBE /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		C250B0341DB78A0A004E9FBE /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
 		C250B0361DB7BB09004E9FBE /* mime-types.txt */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = "mime-types.txt"; sourceTree = "<group>"; };
@@ -1675,7 +1666,6 @@
 		D0A1B2C3D4E5F60000000302 /* wallet_diamond.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = wallet_diamond.tgs; sourceTree = "<group>"; };
 		D0D1391A2521F652005FCF35 /* discussion.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = discussion.tgs; sourceTree = "<group>"; };
 		D1EFE4428B52C940362DA386 /* TelegramTheme */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramTheme; path = packages/TelegramTheme; sourceTree = "<group>"; };
-		D5B08F4979BCB167ED5B75E4 /* BusinessUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = BusinessUI; path = packages/BusinessUI; sourceTree = "<group>"; };
 		AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MemoryPressureMonitor.swift; sourceTree = "<group>"; };
 		E64BED76F5F0416925F8157C /* AccountContextConformance.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountContextConformance.swift; sourceTree = "<group>"; };
 		FF4AC2C74FEF078584A9A354 /* AuthUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AuthUI; path = packages/AuthUI; sourceTree = "<group>"; };
@@ -1685,7 +1675,6 @@
 		54EE75FD336140938D292DB6 /* ChannelSettingsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChannelSettingsUI; path = packages/ChannelSettingsUI; sourceTree = "<group>"; };
 		0907EA32B48AC3D0DE763209 /* PeerModerationUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PeerModerationUI; path = packages/PeerModerationUI; sourceTree = "<group>"; };
 		C73675D5AE7DBB3C8C107BB2 /* ChatListUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatListUI; path = packages/ChatListUI; sourceTree = "<group>"; };
-		8D00025BA5DD3115C9B6613F /* GroupCallScreenUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = GroupCallScreenUI; path = packages/GroupCallScreenUI; sourceTree = "<group>"; };
 		5A3AB0A10420E32287DC0449 /* PeerMediaUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PeerMediaUI; path = packages/PeerMediaUI; sourceTree = "<group>"; };
 		20514DBA314A688B7E5F72FE /* EntertainmentUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = EntertainmentUI; path = packages/EntertainmentUI; sourceTree = "<group>"; };
 		53B4C1E57561BDE24CA0A1A5 /* PreviewSenderUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PreviewSenderUI; path = packages/PreviewSenderUI; sourceTree = "<group>"; };
@@ -1698,10 +1687,7 @@
 		5C94B84ADCF6712D513310F8 /* HTMLBubbles */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HTMLBubbles; path = packages/HTMLBubbles; sourceTree = "<group>"; };
 		CDDA54A8CE97AA908186682D /* twidget */ = {isa = PBXFileReference; lastKnownFileType = folder; name = twidget; path = "third-party/twidget"; sourceTree = "<group>"; };
 		1E4D056E09844276BC565047 /* LockdownMode */ = {isa = PBXFileReference; lastKnownFileType = folder; name = LockdownMode; path = packages/LockdownMode; sourceTree = "<group>"; };
-		46560A49C12C4555A5CA1C7B /* StatisticsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StatisticsUI; path = packages/StatisticsUI; sourceTree = "<group>"; };
-		A827B6990192459DB25F6F99 /* DataUsageUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DataUsageUI; path = packages/DataUsageUI; sourceTree = "<group>"; };
 		A991A1B1000000000000A003 /* AppWiring */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AppWiring; path = packages/AppWiring; sourceTree = "<group>"; };
-		A19BAAEB6EBF40FB959381C9 /* PollResultsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PollResultsUI; path = packages/PollResultsUI; sourceTree = "<group>"; };
 		2FD2BC3FF098C98F5A635E4E /* StoriesUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = StoriesUI; path = packages/StoriesUI; sourceTree = "<group>"; };
 		44F792B8755200C11C5F0E23 /* CallsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CallsUI; path = packages/CallsUI; sourceTree = "<group>"; };
 		E290D3695C428CE372E3F646 /* SettingsUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SettingsUI; path = packages/SettingsUI; sourceTree = "<group>"; };
@@ -1886,10 +1872,7 @@
 				57705980F57E5C049A51F5CE /* MediaDecodeXPC in Frameworks */,
 				179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */,
 				07EF0922DAB1D45FDCF8AF9E /* InlineStickerLayer in Frameworks */,
-				F4AB5D007D12469B89497570 /* PollResultsUI in Frameworks */,
-				071E416ECED049CF990D59DF /* DataUsageUI in Frameworks */,
 				A991A1B1000000000000A001 /* AppWiring in Frameworks */,
-				5F6604A291A6471A8206E92E /* StatisticsUI in Frameworks */,
 				1A5020AA2A29D601CE328725 /* HostedRows in Frameworks */,
 				07E195F08B8C18D68CE5D54E /* LoomUI in Frameworks */,
 				583578FCA4500010F3DEB861 /* LoomTools in Frameworks */,
@@ -1914,7 +1897,6 @@
 				97F0ADA7266F789C49FB6B30 /* ChannelSettingsUI in Frameworks */,
 				21A6766A1C916274EDD557F6 /* PeerModerationUI in Frameworks */,
 				E10374BEB2556D4255A18DC7 /* ChatListUI in Frameworks */,
-				EE706B5009E8B155A95BD55B /* GroupCallScreenUI in Frameworks */,
 				873C2A32F975E2C6F6686E0F /* PeerMediaUI in Frameworks */,
 				849F8A7EE8041BF98FBB8AAA /* EntertainmentUI in Frameworks */,
 				E4DE6C9E47626A24B1A918AC /* PreviewSenderUI in Frameworks */,
@@ -1927,7 +1909,6 @@
 				FDA4FC924BDA299C4503B404 /* GalleryUI in Frameworks */,
 				16B56FEBF587F29790202133 /* ChatHistoryModel in Frameworks */,
 				26D5FF85FC09466CBB96E878 /* MediaRecorder in Frameworks */,
-				49A4C19820630DE3402CCE37 /* BusinessUI in Frameworks */,
 				BD5ACD58E28E88F7076ED086 /* StarsUI in Frameworks */,
 				FEC28EF2562E0139C8135CDE /* PremiumUI in Frameworks */,
 				AD222865622A8F09AF07440F /* TelegramCallsCore in Frameworks */,
@@ -1954,7 +1935,6 @@
 				806699C5354386A72184AE84 /* SceneEffects in Frameworks */,
 				27BE52462D9B0A8600F40837 /* libtdutils.a in Frameworks */,
 				27BE52442D9B05D600F40837 /* libtde2e.a in Frameworks */,
-				27C1FF512B74CD2A00B086E3 /* PrivateCallScreen in Frameworks */,
 				2739A4B02CABC52A0065186B /* libopenh264.a in Frameworks */,
 				277335622ED48C0800E4BF4B /* AuthenticationServices.framework in Frameworks */,
 				27034076282CF79E00D0156C /* SceneKit.framework in Frameworks */,
@@ -2544,10 +2524,7 @@
 				FD784E303A88B94212763B13 /* MTProtoRustEngine */,
 				7EFAFFDDB86A365C817F7F0A /* PasscodeCore */,
 				8BFFFE1642893AF390E041DA /* InlineStickerLayer */,
-				A19BAAEB6EBF40FB959381C9 /* PollResultsUI */,
-				A827B6990192459DB25F6F99 /* DataUsageUI */,
 				A991A1B1000000000000A003 /* AppWiring */,
-				46560A49C12C4555A5CA1C7B /* StatisticsUI */,
 				3E68F7E747CA2DE3EB258E2D /* HostedRows */,
 				A462C7AA534090FE1208632D /* Loom */,
 				63AAAE4633BFCFCAA1FCE1E7 /* HiddenChats */,
@@ -2564,7 +2541,6 @@
 				54EE75FD336140938D292DB6 /* ChannelSettingsUI */,
 				0907EA32B48AC3D0DE763209 /* PeerModerationUI */,
 				C73675D5AE7DBB3C8C107BB2 /* ChatListUI */,
-				8D00025BA5DD3115C9B6613F /* GroupCallScreenUI */,
 				5A3AB0A10420E32287DC0449 /* PeerMediaUI */,
 				20514DBA314A688B7E5F72FE /* EntertainmentUI */,
 				53B4C1E57561BDE24CA0A1A5 /* PreviewSenderUI */,
@@ -2576,7 +2552,6 @@
 				4656FE28FC22380B7E577464 /* GalleryUI */,
 				170C7DFA984F778273587EA7 /* ChatHistoryModel */,
 				5AA21B49B2364D1D99C3268C /* MediaRecorder */,
-				D5B08F4979BCB167ED5B75E4 /* BusinessUI */,
 				264AD8A3D9AD3219E7E4D8A9 /* StarsUI */,
 				161B04EAF32DFAF90529A800 /* PremiumUI */,
 				BFC1FBA976950789AFDC11F8 /* TelegramCallsCore */,
@@ -2600,7 +2575,6 @@
 				C3F6EE5CA42EDA016F439B01 /* SceneEffects */,
 				27B10ED42FDA93A500788352 /* RichTextEditor */,
 				279737C32FA0E643006E25B4 /* SwiftMath */,
-				27C1FF4F2B74C7B500B086E3 /* PrivateCallScreen */,
 				27B6AFB22B555C03001D0983 /* CallVideoLayer */,
 				27F3BB752B48373A00BC37C2 /* TelegramMedia */,
 				275E851D2B20C61D007A72CA /* MetalEngine */,
@@ -2806,7 +2780,6 @@
 		C2CBCABE1D81526A00142EC0 /* utils */ = {
 			isa = PBXGroup;
 			children = (
-				DE86FB0F59E064B14FB93C24 /* DeclareEncodables.swift */,
 				A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */,
 				AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */,
 				2728991826CBC0D100F4D288 /* UNUserNotifications.swift */,
@@ -3534,10 +3507,7 @@
 				ADCBB96B64CE7D91A7F25C09 /* MediaDecodeXPC */,
 				65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */,
 				4C61EB52D2B03822EFD5263F /* InlineStickerLayer */,
-				B8C149921E324ED8BF75B94B /* PollResultsUI */,
-				AD2C957E6CB64CD39B36AF2B /* DataUsageUI */,
 				A991A1B1000000000000A002 /* AppWiring */,
-				A9BD06A78BF848C1B2CE8817 /* StatisticsUI */,
 				203CEE96C94DA8D9DB43739E /* HostedRows */,
 				7584E442167FCA79F55010D1 /* LoomUI */,
 				1FB4E13E96BD2C3AA9296C1E /* LoomTools */,
@@ -3562,7 +3532,6 @@
 				844E2D23302974E6AD2C1B2D /* ChannelSettingsUI */,
 				1130FAECD2F708C46E4B4DC2 /* PeerModerationUI */,
 				7D374E0C9BCDACA7536635E1 /* ChatListUI */,
-				EA784A0015C0288DA03EFBAA /* GroupCallScreenUI */,
 				90DEB345D5A18663D698D71E /* PeerMediaUI */,
 				DCAED028205C3E2E585FC212 /* EntertainmentUI */,
 				66D10A3FB399F0E2A40A92C3 /* PreviewSenderUI */,
@@ -3575,7 +3544,6 @@
 				8F57D417EDD4204FC90F62B7 /* GalleryUI */,
 				9650E759C3DDD8DCD577562F /* ChatHistoryModel */,
 				6A3F78D8BED243BCAD927466 /* MediaRecorder */,
-				089EAF2CED6E1940E89E9C5F /* BusinessUI */,
 				4E8355E827939C5A984998FD /* StarsUI */,
 				E3D50C47F0CC1126057A48C2 /* PremiumUI */,
 				7E5BFC7C71CF642C3D445C46 /* TelegramCallsCore */,
@@ -3609,7 +3577,6 @@
 				275E851E2B20C79E007A72CA /* MetalEngine */,
 				27F3BB762B48375800BC37C2 /* TelegramMedia */,
 				27B6AFB32B557BEE001D0983 /* CallVideoLayer */,
-				27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */,
 				279737C42FA0E651006E25B4 /* SwiftMath */,
 				C3D85E7A1B9F42608D7E5343 /* LoomAppKit */,
 				50A9F4F6C4D604961D7B4B92 /* SharedCore */,
@@ -4802,7 +4769,6 @@
 				4B9679F90FE2EF0F0FD21C7A /* PasscodeUIHooksInstall.swift in Sources */,
 				E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */,
 				0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */,
-				BD2936A2750E3FE6BCE9E2B3 /* DeclareEncodables.swift in Sources */,
 				0559C406EB7D21559190974E /* SkinWindowTitlebar.swift in Sources */,
 				CF3044E7BC85202D41532337 /* ChatUIHooksInstall.swift in Sources */,
 				ACADD392C53F9BCE3ADDF47E /* LoomDebugPreview.swift in Sources */,
@@ -7083,10 +7049,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = MTProtoRustEngine;
 		};
-		089EAF2CED6E1940E89E9C5F /* BusinessUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = BusinessUI;
-		};
 
 		19BF18CAA1E210A7A35B1223 /* ChatModeTypes */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7119,10 +7081,6 @@
 		27B6AFB32B557BEE001D0983 /* CallVideoLayer */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CallVideoLayer;
-		};
-		27C1FF502B74CD2A00B086E3 /* PrivateCallScreen */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = PrivateCallScreen;
 		};
 		27F3BB762B48375800BC37C2 /* TelegramMedia */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -7293,10 +7251,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = ChatListUI;
 		};
-		EA784A0015C0288DA03EFBAA /* GroupCallScreenUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = GroupCallScreenUI;
-		};
 		90DEB345D5A18663D698D71E /* PeerMediaUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PeerMediaUI;
@@ -7377,21 +7331,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LockdownMode;
 		};
-		A9BD06A78BF848C1B2CE8817 /* StatisticsUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = StatisticsUI;
-		};
-		AD2C957E6CB64CD39B36AF2B /* DataUsageUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = DataUsageUI;
-		};
 		A991A1B1000000000000A002 /* AppWiring */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AppWiring;
-		};
-		B8C149921E324ED8BF75B94B /* PollResultsUI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = PollResultsUI;
 		};
 		A98D4E6AB0807C52D9939D93 /* StoriesUI */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -17,7 +17,7 @@ import XCTest
 @testable import ChatUI
 
 private extension LoomPlatformView {
-    func descendant<T: LoomPlatformView>(of type: T.Type) -> T? {
+    func descendant<T>(of type: T.Type) -> T? {
         self as? T ?? subviews.lazy.compactMap { $0.descendant(of: type) }.first
     }
 }
@@ -154,7 +154,7 @@ extension ChatHistoryMediaModeTests {
         LoomAppMenu(menu: menu).show(event: window.mouseEvent(.rightMouseDown, at: NSPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
         #if canImport(AppKit)
-        let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: LoomView.self))
+        let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: (any LoomPageView).self))
         XCTAssertTrue(content.accessibilityChildren()?.contains { ($0 as? NSAccessibilityElement)?.accessibilityLabel()?.contains("Forum") == true } == true)
         #else
         let content = try XCTUnwrap(window.root.descendant(of: LoomView.self))

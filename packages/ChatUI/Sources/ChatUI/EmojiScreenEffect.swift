@@ -1,4 +1,3 @@
-import HostedRows
 import Foundation; import LoomApp; import LoomCore
 import SwiftSignalKit
 import TelegramCore
@@ -13,11 +12,6 @@ import Strings
 import TelegramTheme
 import TelegramUtils
 
-enum ChatScreenEffectMode {
-    case effect
-    case reaction(MessageReaction.Reaction)
-}
-
 private extension TelegramEngine.Resources {
     func wholeData(_ resource: TelegramMediaResource, attemptSynchronously: Bool = false) -> Signal<Data?, NoError> {
         data(resource: EngineMediaResource(resource), attemptSynchronously: attemptSynchronously) |> filter(\.isComplete) |> take(1) |> map { $0.read() }
@@ -30,14 +24,18 @@ private func effectAnimation(_ data: Data, key: String, size: NSSize, mirror: Bo
 
 public final class EmojiScreenEffect {
     fileprivate let context: any AccountContextProtocol
-    fileprivate let takeTableItem: (EngineMessage.Id) -> (any ChatHistoryMessageRow)?
+    var chat: (() -> ChatControllerView?)?
     public fileprivate(set) var scrollUpdater: TableScrollListener!
-    var screenEffectRect: ((any ChatHistoryMessageRow, ChatScreenEffectMode) -> NSRect?)?
-    var replaySticker: ((HostedRowItem) -> Void)?
 
-    private func drawnEffectRect(_ item: (any ChatHistoryMessageRow)?, mode: ChatScreenEffectMode) -> NSRect? {
-        guard let item, item.view == nil else { return nil }
-        return screenEffectRect?(item, mode)
+    private func drawnEffectRect(_ id: EngineMessage.Id, mode: Key.Mode) -> NSRect? {
+        guard let chat = chat?(), let item = chat.findItem(by: id) else { return nil }
+        let list = chat.loomHistoryList.list
+        switch mode {
+        case let .reaction(value), let .largeReaction(value, _, _), let .largeReactionCenter(value), let .reactionCenter(value):
+            return list.drawnReactionRect(for: item, value: value)
+        case .effect:
+            return list.drawnScreenEffectRect(for: item)
+        }
     }
 
     private var dataDisposable: DisposableDict<EngineMessage.Id> = DisposableDict()
@@ -58,15 +56,6 @@ public final class EmojiScreenEffect {
         let timestamp: TimeInterval
         let isIncoming: Bool
         let mode: Mode
-        
-        var screenMode: ChatScreenEffectMode {
-            switch self.mode {
-            case let .reaction(value), let .largeReaction(value, _, _), let .largeReactionCenter(value), let .reactionCenter(value):
-                return .reaction(value)
-            case .effect:
-                return .effect
-            }
-        }
     }
     
     struct Value {
@@ -90,14 +79,13 @@ public final class EmojiScreenEffect {
     
     
     
-    init(context: any AccountContextProtocol, takeHistoryItem: @escaping (EngineMessage.Id) -> (any ChatHistoryMessageRow)?) {
+    init(context: any AccountContextProtocol) {
         self.context = context
-        self.takeTableItem = takeHistoryItem
         self.scrollUpdater = .init(dispatchWhenVisibleRangeUpdated: false, { [weak self] _ in self?.updateScroll() })
     }
     
-    private func checkItem(_ item: HostedRowItem, _ messageId: EngineMessage.Id, with emoji: String) -> Bool {
-        guard let item = item as? ChatHistoryMessageRow, item.message?.text.withoutColorizer == emoji.withoutColorizer,
+    private func checkItem(_ item: ChatHistoryMessageRow, _ messageId: EngineMessage.Id, with emoji: String) -> Bool {
+        guard item.message?.text.withoutColorizer == emoji.withoutColorizer,
               messageId.peerId.namespace == Namespaces.Peer.CloudUser else { return false }
         return context.sharedContext.baseSettings.bigEmoji
     }
@@ -106,7 +94,7 @@ public final class EmojiScreenEffect {
         var outOfBounds: Set<Key> = Set()
         for (key, animation) in animations {
             let animationView = animation.effect
-            guard let rect = drawnEffectRect(takeTableItem(key.messageId), mode: key.screenMode) else {
+            guard let rect = drawnEffectRect(key.messageId, mode: key.mode) else {
                 outOfBounds.insert(key)
                 continue
             }
@@ -155,7 +143,7 @@ public final class EmojiScreenEffect {
             return
         }
         
-        if !isLimitExceed(messageId), let item = takeTableItem(messageId), checkItem(item, messageId, with: emoji) {
+        if !isLimitExceed(messageId), let item = chat?()?.findItem(by: messageId), checkItem(item, messageId, with: emoji) {
             let signal: Signal<LottieAnimation?, NoError> = context.diceCache.animationEffect(for: emoji.emojiUnmodified)
             |> map { value -> LottieAnimation? in
                 guard let random = value.randomElement(), let data = random.1 else { return nil }
@@ -180,10 +168,10 @@ public final class EmojiScreenEffect {
             return
         }
         
-        if !animations.keys.contains(where: { $0.messageId == messageId }), let item = takeTableItem(messageId) {
+        if !animations.keys.contains(where: { $0.messageId == messageId }), let item = chat?()?.findItem(by: messageId) {
             let signal: Signal<(LottieAnimation, String)?, NoError>
             let size = item.historyEffectContentSize
-            let messageEffect = item.historyMessageEffect
+            let messageEffect = item.entry.additionalData.messageEffect
             let animationSize = messageEffect != nil ? NSMakeSize(200, 200) : NSMakeSize(size.width * 1.5, size.height * 1.5)
             let resources = context.engine.resources
             let loadEffect: (TelegramMediaResource, TelegramMediaFile) -> Signal<(LottieAnimation, String)?, NoError> = { resource, file in
@@ -230,8 +218,7 @@ public final class EmojiScreenEffect {
         let mirror: Bool
         let animationSize: NSSize
         if isLarge, value != .stars {
-            let item = takeTableItem(messageId)
-            let reactionFrame = drawnEffectRect(item, mode: .reaction(value)).map { parentView.rect($0, fromHost: nil) }
+            let reactionFrame = drawnEffectRect(messageId, mode: .reaction(value)).map { parentView.rect($0, fromHost: nil) }
             mirror = (reactionFrame?.midX ?? 0) < parentView.bounds.width / 2
             mode = .largeReaction(value, mirror: mirror, centered: false)
             animationSize = NSMakeSize(initialAnimationSize.width * 4, initialAnimationSize.height * 4)
@@ -385,8 +372,9 @@ public final class EmojiScreenEffect {
     private func initAnimation(_ animation: EmojiAnimationEffect.Source, mode: EmojiScreenEffect.Key.Mode, emoji: String?, mirror: Bool, isIncoming: Bool, messageId: EngineMessage.Id, animationSize: NSSize, viewFrame: NSRect, parentView: PlatformHost, onRemove: (() -> Void)? = nil) {
         
         
-        let tableItem = takeTableItem(messageId)
-        if let tableItem { replaySticker?(tableItem) }
+        if let chat = chat?(), let item = chat.findItem(by: messageId) {
+            chat.loomHistoryList.list.replaySticker(item)
+        }
         
         let key: Key = .init(messageId: messageId, timestamp: Date().timeIntervalSince1970, isIncoming: isIncoming, mode: mode)
         
@@ -411,7 +399,7 @@ public final class EmojiScreenEffect {
         
         var value: Value = .init(effect: effect, index: 1, emoji: emoji, mirror: mirror, key: key, onRemove: onRemove)
 
-        if case let .largeReactionCenter(reactionValue) = mode, case let .builtin(lottie) = animation, let rect = drawnEffectRect(takeTableItem(messageId), mode: .reaction(reactionValue)) {
+        if case .largeReactionCenter = mode, case let .builtin(lottie) = animation, let rect = drawnEffectRect(messageId, mode: mode) {
             let iconScale = max(rect.width, 1) / animationSize.width
             effect.animateContentScale(from: iconScale, to: 1, duration: 0.35, spring: true)
             value.collapse = { [weak self, weak effect] in

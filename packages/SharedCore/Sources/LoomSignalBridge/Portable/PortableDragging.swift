@@ -11,7 +11,7 @@ final class PortableDrag {
     private let moved: (CGPoint) -> Void
     private var ended: ((CGPoint, CGRect?) -> Void)?
     private var picture: PortableFloatingPicture?
-    private weak var target: LoomView?
+    private weak var target: (any LoomPageView)?
     private var monitor: LoomEventMonitor?
 
     init?(_ token: String, from view: LoomPlatformView, at start: CGPoint, frame: CGRect, image: LoomPixelImage, size: CGSize,
@@ -31,7 +31,7 @@ final class PortableDrag {
         case .primaryDragged:
             picture?.place(place(at: screen))
             moved(screen)
-            let next = sequence(first: window.root.hitTest(point), next: { $0?.superview }).lazy.compactMap { $0 as? LoomView }.first
+            let next = sequence(first: window.root.hitTest(point), next: { $0?.superview }).lazy.compactMap { $0 as? any LoomPageView }.first
             if next !== target { target?.dragApp(token, to: nil) }
             target = next
             next?.dragApp(token, to: next?.convert(point, from: nil))

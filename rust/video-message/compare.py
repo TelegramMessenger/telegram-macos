@@ -3,7 +3,8 @@ from subprocess import check_call, check_output
 from tempfile import TemporaryDirectory
 
 here = Path(__file__).resolve().parent
-source = here.parents[1] / "packages/MediaRecorder/Sources/VideoMessageRules/VideoMessageMachine.swift"
+reference_revision = "a2f3d936899250dec11c95b74662848cf4fd59e2"
+reference_path = "packages/MediaRecorder/Sources/VideoMessageRules/VideoMessageMachine.swift"
 swift = r'''
 import Foundation
 typealias M = VideoMessageMachine
@@ -81,6 +82,8 @@ if CommandLine.arguments.count==1 {
 }
 '''
 with TemporaryDirectory() as tmp:
+    source = Path(tmp) / "VideoMessageMachine.swift"
+    source.write_text(check_output(["git", "show", f"{reference_revision}:{reference_path}"], cwd=here.parents[1], text=True))
     main = Path(tmp) / "main.swift"
     main.write_text(swift)
     exe = Path(tmp) / "reference"

@@ -27,6 +27,7 @@ pub struct Take {
 
 pub enum Event<'a> {
     Start,
+    Restore(Vec<Take>),
     Ready,
     Prepared,
     Elapsed(f64),
@@ -54,7 +55,7 @@ pub enum Effect {
     Remove(Vec<String>),
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Writer {
     None,
     Preparing,
@@ -63,12 +64,14 @@ enum Writer {
     Ending,
 }
 
+#[derive(Clone, Copy)]
 enum Join {
     None,
     Segments,
     Trim,
 }
 
+#[derive(Clone)]
 pub struct Machine {
     phase: Phase,
     result: Option<Take>,
@@ -81,6 +84,8 @@ pub struct Machine {
     join: Join,
     joins: i64,
     has_device: bool,
+    is_open: bool,
+    is_ready: bool,
     reached: bool,
     cut: bool,
 }
@@ -99,6 +104,8 @@ impl Machine {
             join: Join::None,
             joins: 0,
             has_device: true,
+            is_open: false,
+            is_ready: false,
             reached: false,
             cut: false,
         }
@@ -113,6 +120,9 @@ impl Machine {
     pub fn files(&self) -> &[String] {
         &self.files
     }
+    pub fn segments(&self) -> &[Take] {
+        &self.segments
+    }
     pub fn completed(&self) -> f64 {
         self.segments.iter().fold(0., |sum, t| sum + t.seconds)
     }
@@ -122,8 +132,24 @@ impl Machine {
     pub fn original_take(&self) -> bool {
         is_same(&self.original, &self.path) && self.result.as_ref().is_none_or(|t| is_same(&self.original, &t.path))
     }
+    pub fn is_ending(&self) -> bool {
+        self.writer != Writer::None && matches!(self.phase, Phase::Pausing | Phase::Stopping)
+    }
     pub fn trimming(&self) -> bool {
         matches!(self.join, Join::Trim)
+    }
+    pub fn unsent_files(&self) -> Vec<String> {
+        let sent = (self.phase == Phase::Finished).then(|| self.result.as_ref().map(|t| t.path.as_str())).flatten();
+        self.files.iter().filter(|path| sent.is_none_or(|sent| !is_same(path, sent))).cloned().collect()
+    }
+    pub fn ready_takes(&self) -> Vec<Take> {
+        if self.completed() < SHORTEST {
+            Vec::new()
+        } else if let Some(result) = &self.result {
+            vec![result.clone()]
+        } else {
+            self.segments.clone()
+        }
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
@@ -131,11 +157,29 @@ impl Machine {
         use Phase::*;
         let mut out = Vec::new();
         match (event, self.phase) {
-            (Start, Idle) => {
-                self.enter(Starting, &mut out);
-                out.push(Effect::OpenCapture)
+            (Start, Idle) => self.open(&mut out),
+            (Restore(takes), Idle) if !takes.is_empty() && takes.iter().all(|t| t.seconds.is_finite() && t.seconds > 0.) => {
+                self.phase = Pausing;
+                self.files = takes.iter().map(|t| t.path.clone()).collect();
+                self.segments = takes;
+                self.reached = self.completed() >= LIMIT;
+                self.compose(&mut out)
             }
-            (Ready, Starting) => self.begin(self.original.clone(), &mut out),
+            (Ready, Starting) => {
+                self.is_ready = true;
+                let path = self.path.clone();
+                self.begin(path, &mut out)
+            }
+            (Ready, Pausing | Paused) => self.is_ready = true,
+            (Pause, Starting) if !self.segments.is_empty() => {
+                self.phase = Pausing;
+                self.compose(&mut out)
+            }
+            (DeviceLost | Failure, Starting) if !self.segments.is_empty() => {
+                self.has_device = false;
+                self.phase = Pausing;
+                self.compose(&mut out)
+            }
             (Prepared, _) => match self.writer {
                 Writer::Preparing => self.writer = Writer::Running,
                 Writer::EndWhenPrepared => self.end(&mut out),
@@ -171,7 +215,12 @@ impl Machine {
                     self.files.retain(|p| !is_same(p, &take.path));
                     out.push(Effect::Remove(vec![take.path]));
                 }
-                self.begin(path.into(), &mut out)
+                if self.is_ready {
+                    self.begin(path.into(), &mut out)
+                } else {
+                    self.path = path.into();
+                    self.open(&mut out)
+                }
             }
             (Trim(range, path), Paused) => {
                 if let Some(t) = &self.result
@@ -207,6 +256,14 @@ impl Machine {
     fn enter(&mut self, phase: Phase, out: &mut Vec<Effect>) {
         self.phase = phase;
         out.push(Effect::Publish(phase))
+    }
+
+    fn open(&mut self, out: &mut Vec<Effect>) {
+        self.enter(Phase::Starting, out);
+        if !self.is_open {
+            out.push(Effect::OpenCapture)
+        }
+        self.is_open = true
     }
 
     fn begin(&mut self, path: String, out: &mut Vec<Effect>) {
@@ -260,7 +317,9 @@ impl Machine {
         match std::mem::replace(&mut self.join, Join::None) {
             Join::None => {}
             Join::Segments => {
-                if let Some(t) = valid {
+                if !self.is_open && valid.is_none() {
+                    self.discard(Phase::Failed, out)
+                } else if let Some(t) = valid {
                     self.settle(t, out)
                 } else {
                     let longest = self.segments.iter().reduce(|a, b| if a.seconds < b.seconds { b } else { a });
@@ -338,6 +397,7 @@ impl Machine {
         match old {
             Phase::Recording if self.total() >= SHORTEST => self.end(out),
             Phase::Pausing => {}
+            Phase::Starting if self.completed() >= SHORTEST => self.compose(out),
             Phase::Paused if self.completed() >= SHORTEST => {
                 out.push(Effect::AbandonJoin);
                 if let Some(t) = self.result.take() { self.settle(t, out) } else { self.discard(Phase::Failed, out) }

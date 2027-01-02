@@ -15,11 +15,6 @@ package struct HTMLPreview {
         plainText = String(decoding: (result ?? []).dropLast(), as: UTF8.self)
     }
 
-    package static func hasMarkup(_ text: String) -> Bool {
-        var none: [UInt8] = []
-        return telegram_html_preview_has_markup(0, text, min(text.utf8.count, 4 << 20), &none, 0) == TELEGRAM_RUST_DONE
-    }
-
     package func wrap(dark: Bool, outgoing: Bool, activeKeys: [String]) -> String {
         guard flags != nil else { return source }
         if containsBodyTag {

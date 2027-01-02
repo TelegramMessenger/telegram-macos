@@ -3,7 +3,6 @@ import ImageDecodeXPC
 import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
-import GroupCallScreenUI
 import TelegramCore
 import InputView
 import ChatUI
@@ -1312,7 +1311,7 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
 }
 
 private func aiAssistantGroupCallTarget(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ _: NSPoint) -> AIFloatingWindowTarget? {
-    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentHost else {
+    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentHost else {
         return nil
     }
     let title = aiAssistantGroupCallTitle ?? value.call.peer?.displayTitle ?? L.localAgent.hooksInstallGroupCall

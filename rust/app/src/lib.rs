@@ -114,6 +114,7 @@ mod skin_folder;
 mod subject_cutout;
 mod tiff;
 mod video_thumbnail;
+mod video_message;
 mod video_trim;
 mod video_captions;
 mod screen_updates;

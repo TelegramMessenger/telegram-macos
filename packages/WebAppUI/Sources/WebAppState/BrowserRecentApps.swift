@@ -8,31 +8,21 @@ public class WebappRecentlyUsed: ValueEquatable {
     public init(tabdata: BrowserTabData) { self.tabdata = tabdata }
 }
 
-public struct WebappsState: Equatable {
-    public var recentlyUsed: [WebappRecentlyUsed] = []
-    public init(recentlyUsed: [WebappRecentlyUsed] = []) { self.recentlyUsed = recentlyUsed }
-}
-
 public struct BrowserAppsState: Equatable {
-    public struct ResolvedRecently: Equatable {
-        public let tab: BrowserTabData
-        public init(tab: BrowserTabData) { self.tab = tab }
-    }
-
     public struct Recommended: Equatable {
         public let peer: EnginePeer
         public init(peer: EnginePeer) { self.peer = peer }
     }
 
     public let opened: [BrowserTabData]
-    public let state: WebappsState
-    public let recentlyMenu: [ResolvedRecently]
+    public let recentlyUsed: [WebappRecentlyUsed]
     public let recommended: [Recommended]
     public let recentUsedApps: [Recommended]
 
-    public init(opened: [BrowserTabData], state: WebappsState, recentlyMenu: [ResolvedRecently], recommended: [Recommended], recentUsedApps: [Recommended]) {
-        self.opened = opened; self.state = state; self.recentlyMenu = recentlyMenu
-        self.recommended = recommended; self.recentUsedApps = recentUsedApps
+    public var recentlyMenu: [BrowserTabData] {
+        recentlyUsed.compactMap { recent in
+            opened.contains(where: { $0.unique == recent.tabdata.unique }) ? nil : recent.tabdata
+        }
     }
 }
 
@@ -50,8 +40,8 @@ package struct BrowserAppSources {
 }
 
 package final class BrowserRecentApps {
-    private let statePromise = ValuePromise<WebappsState>(.init(), ignoreRepeated: true)
-    private let stateValue = Atomic<WebappsState>(value: .init())
+    private let statePromise = ValuePromise<[WebappRecentlyUsed]>(.init(), ignoreRepeated: true)
+    private let stateValue = Atomic<[WebappRecentlyUsed]>(value: .init())
 
     package init() {}
 
@@ -69,17 +59,14 @@ package final class BrowserRecentApps {
             let recentUsedApps = combineLatest(recommendedList(sources.recent() |> map(Optional.init)), sources.allowsActivity()) |> map { apps, allowsActivity in
                 Array(apps.filter { ($0.peer._asPeer() as? TelegramUser)?.botInfo?.flags.contains(.hasWebApp) == true && allowsActivity($0.peer.id) }.prefix(10))
             }
-            let combinedRecentApps: [BrowserAppsState.ResolvedRecently] = value.recentlyUsed.compactMap { recent in
-                browserState.contains(where: { $0.unique == recent.tabdata.unique }) ? nil : .init(tab: recent.tabdata)
-            }
             return combineLatest(recommendedApps, recentUsedApps) |> map { recommendedApps, recentUsedApps in
                 let recommended = recommendedApps.filter { rec in !recentUsedApps.contains(where: { $0.peer.id == rec.peer.id }) }
-                return BrowserAppsState(opened: browserState, state: value, recentlyMenu: combinedRecentApps, recommended: recommended, recentUsedApps: recentUsedApps)
+                return BrowserAppsState(opened: browserState, recentlyUsed: value, recommended: recommended, recentUsedApps: recentUsedApps)
             }
         }
     }
 
-    private func updateState(_ f: (inout WebappsState) -> Void) {
+    private func updateState(_ f: (inout [WebappRecentlyUsed]) -> Void) {
         statePromise.set(stateValue.modify { var current = $0; f(&current); return current })
     }
 
@@ -87,25 +74,25 @@ package final class BrowserRecentApps {
         guard recently.tabdata.peer?.addressName != verifyAgeBot(),
               recently.tabdata.data.canBeRecent else { return }
         updateState { current in
-            if let index = current.recentlyUsed.firstIndex(where: { $0.tabdata.unique == recently.tabdata.unique }) {
-                current.recentlyUsed.move(at: index, to: 0)
-                current.recentlyUsed[0] = recently
+            if let index = current.firstIndex(where: { $0.tabdata.unique == recently.tabdata.unique }) {
+                current.move(at: index, to: 0)
+                current[0] = recently
             } else {
-                current.recentlyUsed.insert(recently, at: 0)
+                current.insert(recently, at: 0)
             }
         }
     }
 
     package func setExternalState(_ unique: BrowserTabData.Unique, external: WebpageModalState) {
         updateState { current in
-            guard let index = current.recentlyUsed.firstIndex(where: { $0.tabdata.unique == unique }) else { return }
-            var tabdata = current.recentlyUsed[index].tabdata
+            guard let index = current.firstIndex(where: { $0.tabdata.unique == unique }) else { return }
+            var tabdata = current[index].tabdata
             tabdata.external = external
-            current.recentlyUsed[index] = WebappRecentlyUsed(tabdata: tabdata)
+            current[index] = WebappRecentlyUsed(tabdata: tabdata)
         }
     }
 
     package func getExternal(_ unique: BrowserTabData.Unique) -> WebpageModalState? {
-        stateValue.with { $0.recentlyUsed.first(where: { $0.tabdata.unique == unique })?.tabdata.external }
+        stateValue.with { $0.first(where: { $0.tabdata.unique == unique })?.tabdata.external }
     }
 }

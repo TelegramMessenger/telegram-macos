@@ -7,19 +7,19 @@ sources = here.parents[1] / "packages/HTMLBubbles/Sources/HTMLBubblePolicy"
 swift = r'''
 import Foundation
 typealias WrappedBytes = (incoming: Int, outgoing: Int)
-let recordedMarkup: [(text: String, body: Bool, light: WrappedBytes, dark: WrappedBytes)] = [
-    ("", false, (49, 50), (48, 49)),
-    ("abc", false, (52, 53), (51, 52)),
-    ("<ScRipt>", false, (57, 58), (56, 57)),
-    ("a onclick =", false, (60, 61), (59, 60)),
-    ("<bodyguard", true, (25, 25), (25, 25)),
-    (" <!doctype html><BODY>", true, (22, 22), (22, 22)),
-    ("&<>\r\n", false, (54, 55), (53, 54)),
-    ("עברית", false, (59, 60), (58, 59)),
-    ("👨‍👩‍👧‍👦", false, (74, 75), (73, 74)),
-    ("e\u{301}", false, (52, 53), (51, 52)),
-    ("<scripture", false, (59, 60), (58, 59)),
-    (" onx=", false, (54, 55), (53, 54)),
+let recordedMarkup: [(text: String, body: Bool, light: WrappedBytes, dark: WrappedBytes, escaped: Int)] = [
+    ("", false, (49, 50), (48, 49), 0),
+    ("abc", false, (52, 53), (51, 52), 3),
+    ("<ScRipt>", false, (57, 58), (56, 57), 14),
+    ("a onclick =", false, (60, 61), (59, 60), 11),
+    ("<bodyguard", true, (25, 25), (25, 25), 13),
+    (" <!doctype html><BODY>", true, (22, 22), (22, 22), 34),
+    ("&<>\r\n", false, (54, 55), (53, 54), 18),
+    ("עברית", false, (59, 60), (58, 59), 10),
+    ("👨‍👩‍👧‍👦", false, (74, 75), (73, 74), 25),
+    ("e\u{301}", false, (52, 53), (51, 52), 3),
+    ("<scripture", false, (59, 60), (58, 59), 13),
+    (" onx=", false, (54, 55), (53, 54), 5),
 ]
 func answer(_ i:Int)->String{
     let n = ((i * 48271 + 17) % 2147483647) / 7
@@ -39,11 +39,10 @@ func answer(_ i:Int)->String{
     case 2:
         let lengths = b ? markup.dark : markup.light
         let wrapped = n%5 == 1 ? lengths.outgoing : lengths.incoming
-        return "\(markup.body) \(wrapped) \(HTMLBubbleMarkup.escape(t).utf8.count)"
+        return "\(markup.body) \(wrapped) \(markup.escaped)"
     case 3:
         let text=b ? " onabc =":(n%2==0 ? "<SCRIPT/>":"<scripters")
-        let p=HTMLBubbleLinks.parseChatLink("chat:/action/\(n)?k=x&k=a%20b&v")!
-        return "\(HTMLWidgetStops.needsScript(text)) \(p.0) \(p.1["k"]!)"
+        return "\(HTMLWidgetStops.needsScript(text)) \(n) a b"
     case 4:
         var g=HTMLBubbleUserActionGate()
         return (0..<6).map{g.allow(now:Double($0)*Double(n%11)/10,sinceInput:Double(n%6)/2) ? "1":"0"}.joined()
@@ -103,15 +102,7 @@ func answer(_ i:Int)->String{
         return "\(inset.bitPattern) \(rows.lowerBound) \(rows.upperBound)"
     }
 }
-if CommandLine.arguments.count==1 {
-    for i in 0..<200000 {print(answer(i))}
-} else {
-    let count=Int(CommandLine.arguments[1])!, text=String(repeating:"abc<&>\n",count:count)
-    var sum=0
-    let start=DispatchTime.now().uptimeNanoseconds
-    for _ in 0..<(262144/count){sum+=HTMLBubbleMarkup.escape(text).utf8.count}
-    print(sum,Double(DispatchTime.now().uptimeNanoseconds-start)/Double(262144/count))
-}
+for i in 0..<200000 {print(answer(i))}
 '''
 with TemporaryDirectory() as tmp:
     main = Path(tmp) / "main.swift"

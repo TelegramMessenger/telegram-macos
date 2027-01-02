@@ -1,0 +1,32 @@
+import XCTest
+import ChatModeTypes
+import InputDataUI
+import LoomUI
+import SwiftSignalKit
+import Colors
+import TelegramContext
+import TelegramCore
+@testable import FeatureScreensUI
+final class MonetizationLoomScreensTests: XCTestCase {
+    func testPublicForwardsKeepTheirShareCount() {
+        for (attributes, shares) in [([ForwardCountMessageAttribute(count: 2)], 2), ([ForwardCountMessageAttribute(count: 0)], 0), ([], 0)] as [([EngineMessage.Attribute], Int)] {
+            let message = EngineMessage(stableId: 1, stableVersion: 0, id: EngineMessage.Id(peerId: EnginePeer.Id(7), namespace: 0, id: 1), globallyUniqueId: nil,
+                groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [],
+                forwardInfo: nil, author: nil, text: "Post", attributes: attributes, media: [], peers: [:], associatedMessages: [:],
+                associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+            guard case let .record(record) = StatisticsPage.forwardRecord(.message(message)).value else { return XCTFail("Missing forward") }
+            XCTAssertEqual(record["shares"], .int(shares))
+        }
+    }
+
+    override func tearDown() {
+        AppActions.unregister(.monetizationAdMenuItems)
+        super.tearDown()
+    }
+
+    func testMonetizationAppActionsRegisterByTypedKey() {
+        XCTAssertEqual(AppAction<(EngineMessage, any ChatInteractionProtocol), Signal<[ContextMenuItem], NoError>>.monetizationAdMenuItems.name, "monetization.adMenuItems")
+        AppActions.register(.monetizationAdMenuItems) { _, _ in .single([]) }
+        XCTAssertTrue(AppActions.isRegistered(.monetizationAdMenuItems))
+    }
+}

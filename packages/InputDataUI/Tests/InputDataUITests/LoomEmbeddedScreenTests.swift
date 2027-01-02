@@ -509,11 +509,12 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertTrue(screen.handle("report") && controller.handle("report"))
         XCTAssertEqual(seen, [[.int(1), .int(2)], [.int(1), .int(3)]])
     }
-    func testAnEmbeddedPageOpensDirectlyUnlessItIsListed() throws {
+    func testEntertainmentPagesOpenDirectly() throws {
         guard ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
-        let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")"), listed = root.appendingPathComponent("Listed.bundle")
-        let old = LoomScreenSource.bundled(id: "entertainment.stickers", bundle: try LoomTestFixtures.bundle(at: listed, id: "entertainment.stickers", binary: document.encoded(), source: bundledSource))
-        XCTAssertNotNil(LoomEmbeddedScreen(old, environment: makeEnvironment(direct: true), account: nil, frame: frame)?.legacyView)
+        let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")")
+        for id in ["entertainment.emojies", "entertainment.stickers"] {
+            XCTAssertNil(try embed(bundled(document, id: id), environment: makeEnvironment(direct: true)).legacyView, id)
+        }
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
         weak var released: LoomEmbeddedScreen?
         weak var view: LoomPlatformView?

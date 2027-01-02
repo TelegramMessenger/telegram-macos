@@ -89,15 +89,14 @@ extension DocumentEditor {
         }
     }
 
-    private func selectedCellRanges(in box: TableBlockBox) -> (rows: ClosedRange<Int>, columns: ClosedRange<Int>)? {
-        guard let lo = box.cellLocation(containing: selFrom),
-              let hi = box.cellLocation(containing: selTo) else { return nil }
-        return (min(lo.row, hi.row)...max(lo.row, hi.row), min(lo.column, hi.column)...max(lo.column, hi.column))
+    private func selectedCellRanges(in box: TableBlockBox, caret: (row: Int, column: Int)) -> (rows: ClosedRange<Int>, columns: ClosedRange<Int>) {
+        let other = hasSelection ? box.cellLocation(containing: anchor) ?? caret : caret
+        return (min(other.row, caret.row)...max(other.row, caret.row), min(other.column, caret.column)...max(other.column, caret.column))
     }
 
     public func setTableColumnAlignment(_ alignment: TextAlignment) {
         editTable { table, caret, box in
-            let columns = structuralColumnRange() ?? selectedCellRanges(in: box)?.columns ?? (caret.column...caret.column)
+            let columns = structuralColumnRange() ?? selectedCellRanges(in: box, caret: caret).columns
             table.editCells(rows: 0...max(table.rowCount - 1, 0), columns: columns) { $0.horizontalAlignment = alignment }
         }
     }
@@ -110,7 +109,7 @@ extension DocumentEditor {
             } else if let columns = structuralColumnRange() {
                 ranges = (0...max(table.rowCount - 1, 0), columns)
             } else {
-                ranges = selectedCellRanges(in: box) ?? (caret.row...caret.row, caret.column...caret.column)
+                ranges = selectedCellRanges(in: box, caret: caret)
             }
             table.editCells(rows: ranges.rows, columns: ranges.columns) { $0.background = color }
         }

@@ -3,7 +3,6 @@ import ChatListUI
 import InputDataUI
 import NetworkPrimitives
 import Foundation
-import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore

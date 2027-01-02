@@ -1132,3 +1132,18 @@ test "a search still waiting when the tab comes back runs out of time again" {
     advance(1)
     expect(searchTimedOut)
 }
+
+test "typing in the reaction picker search keeps the same field focused" {
+    scenario("reactions")
+    focus("searchField")
+    type("searchField", "s")
+    expect(query == "s" && inSearch())
+    expect(element("searchLoading").frame.y == element("searchBar").frame.height)
+    key("delete")
+    expect(query == "" && !inSearch())
+    type("searchField", "s")
+    type("searchField", "mile")
+    expect(query == "smile" && inSearch())
+    expectCall("ui.focus", count: 0)
+    expectCall("emojiPanel.focusMediaSearch", args: [false], count: 0)
+}

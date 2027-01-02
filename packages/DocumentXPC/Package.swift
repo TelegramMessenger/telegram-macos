@@ -81,7 +81,8 @@ package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .produ
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
-    "DocumentImportCore", "DocumentMessages", "DocumentPDF", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform, .product(name: "LoomWireBytes", package: "Loom")
+    .product(name: "TelegramRust", package: "TelegramRust"),
+    "DocumentImportCore", "DocumentMessages", "DocumentPDF", "DocumentRecords", "DocumentTextCore", "DocumentXPC", "Svg", "SwiftMath", platform
 ] + wallpaperDependencies))
 package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 package.products += services.map { .executable(name: $0, targets: [$0]) }

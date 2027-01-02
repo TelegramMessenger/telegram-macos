@@ -16,6 +16,8 @@ state session = ""
 state data = ["fullscreen": false, "blocksPages": false, "shakeId": "", "shakeSeq": 0, "tabs": []] from webApps.tabs(session)
 state pendingCloseId = ""
 state morePulse = 0
+state toolbarFullscreen = false
+state restingBack = false
 state findOpen = false
 state findQuery = ""
 state findFocused = false
@@ -119,10 +121,26 @@ on confirmClose() {
 }
 
 on change(slot) {
-    if slot == "data" && findOpen && (selectedTab() == nil || selectedTab().id != findTab || !canFind(selectedTab())) {
-        emit("closeFind")
+    if slot == "data" {
+        let tab = selectedTab()
+        let back = tab?.isBackButton == true
+        if toolbarFullscreen != (data.fullscreen == true) {
+            toolbarFullscreen = data.fullscreen == true
+            restingBack = back
+            morePulse = 0
+        } else if restingBack != nil && restingBack != back {
+            restingBack = nil
+        }
+        if findOpen && (tab == nil || tab.id != findTab || !canFind(tab)) { emit("closeFind") }
     }
 }
+
+func backMedia(back) {
+    let asset = back ? "frames:app.browser_close_to_back" : "frames:app.browser_back_to_close"
+    return asset + (restingBack != nil || env.reduceMotion ? ":still" : ":once") + ":end=last:tint:rate=60"
+}
+
+func moreMedia() = "frames:app.browser_more" + (morePulse == 0 || env.reduceMotion ? ":still" : ":once:play=" + str(morePulse)) + ":end=last:tint:rate=60"
 
 on openFind() {
     let tab = selectedTab()
@@ -305,11 +323,11 @@ BrowserFrame(framed: data.framed == true) {
                         }
                     }.frame(height: 50).fillWidth()
                 }.padding(leading: headerButtonInset, trailing: headerButtonInset).frame(height: 50).fillWidth().accessibility(role: "tabGroup")
-                BrowserButton(media: "webBrowser:backClose:" + (isBack ? "back" : "close"))
+                BrowserButton(media: backMedia(isBack))
                     .id("close")
                     .accessibility(l10n(isBack ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
                     .onTap { emit("closeButton") }
-                BrowserButton(media: "webBrowser:more:" + str(morePulse))
+                BrowserButton(media: moreMedia())
                     .alignSelf(.topTrailing)
                     .id("more")
                     .accessibility(l10n("VoiceOver.Common.More"))
@@ -352,12 +370,12 @@ BrowserFrame(framed: data.framed == true) {
     }.fillWidth().fillHeight()
     if data.fullscreen {
         HStack(spacing: 0) {
-            BrowserButton(media: "webBrowser:backClose:" + (isBack ? "back" : "close"), overlay: true)
+            BrowserButton(media: backMedia(isBack), overlay: true)
                 .id("fs-close")
                 .accessibility(l10n(isBack ? "VoiceOver.Common.Back" : "VoiceOver.Common.Close"))
                 .onTap { emit("closeButton") }
             Spacer()
-            BrowserButton(media: "webBrowser:more:" + str(morePulse), overlay: true)
+            BrowserButton(media: moreMedia(), overlay: true)
                 .id("fs-more")
                 .accessibility(l10n("VoiceOver.Common.More"))
                 .onTap { emit("openMenu") }

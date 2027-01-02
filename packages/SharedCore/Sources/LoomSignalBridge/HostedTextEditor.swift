@@ -15,7 +15,7 @@ open class HostedTextEditor {
     public init(_ text: LoomTextEditor, contents: NSMutableAttributedString) {
         self.text = text
         self.contents = contents
-        page = LoomApplicationPage(id: "input.editor", document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        page = LoomApplicationPage(id: "input.editor", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
         view = page.platformView
         page.startSources()
         view.backgroundToken = "clear"

@@ -1,12 +1,8 @@
-public struct IntentId: Hashable, Comparable, Codable {
+public struct IntentId: Hashable, Codable {
     public let raw: UInt64
 
     public init(raw: UInt64) {
         self.raw = raw
-    }
-
-    public static func < (a: IntentId, b: IntentId) -> Bool {
-        a.raw < b.raw
     }
 }
 

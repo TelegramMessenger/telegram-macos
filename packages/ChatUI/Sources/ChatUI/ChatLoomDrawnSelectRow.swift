@@ -42,84 +42,30 @@ extension ChatLoomDrawnRowChrome {
     }
 }
 
-final class ChatLoomDrawnSelectRow {
-    let target: ChatLoomDrawnRowTarget
-    private weak var root: (any LoomPageView)?
-
-    init(target: ChatLoomDrawnRowTarget, root: any LoomPageView) {
-        self.target = target
-        self.root = root
-    }
-
-    private func local(windowPoint: NSPoint) -> CGPoint? {
-        guard let root else { return nil }
-        return target.local(root.convert(windowPoint, from: nil))
-    }
-
-    func selectTextBubbleContains(windowPoint: NSPoint) -> Bool? {
-        guard let point = local(windowPoint: windowPoint) else { return nil }
-        return target.bubble.contains(point)
-    }
-
-    func isSelectInGroup(_ location: NSPoint) -> Bool {
-        let point = local(windowPoint: location)
-        let presentation = target.item.chatInteraction.presentation
-        if let files = target.item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {
-            if let message = point.flatMap(files.message(at:)) { return presentation.isSelectedMessageId(message.id) }
+extension ChatLoomDrawnRowTarget {
+    func isSelectInGroup(_ point: CGPoint) -> Bool {
+        let presentation = item.chatInteraction.presentation
+        if let files = item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {
+            if let message = files.message(at: point) { return presentation.isSelectedMessageId(message.id) }
             return files.isSelectedMessage
         }
-        if let fallback = target.item as? ChatHistoryContentFallbackItem {
+        if let fallback = item as? ChatHistoryContentFallbackItem {
             return fallback.isSelectedMessage
         }
-        let album = target.item as? ChatCompactMediaItem
-        let message = point.flatMap { album?.message(at: $0) } ?? target.item.message
+        let message = (item as? ChatCompactMediaItem)?.message(at: point) ?? item.message
         return message.map { presentation.isSelectedMessageId($0.id) } ?? false
     }
 
-    func toggleSelected(_ select: Bool, in point: NSPoint) {
-        if let message = target.item.message, !chatHistoryDragTakes(message, selecting: select) { return }
-        if let album = target.item as? ChatCompactMediaItem, album.messages.count > 1 {
-            album.select(at: local(windowPoint: point), selected: select)
-        } else if let files = target.item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {
-            files.select(at: local(windowPoint: point), selected: select)
-        } else if let fallback = target.item as? ChatHistoryContentFallbackItem {
+    func toggleSelected(_ select: Bool, at point: NSPoint, in root: any LoomPageView) {
+        if let message = item.message, !chatHistoryDragTakes(message, selecting: select) { return }
+        if let album = item as? ChatCompactMediaItem, album.messages.count > 1 {
+            album.select(at: local(root.convert(point, from: nil)), selected: select)
+        } else if let files = item as? ChatCompactGroupedAudioItem, files.messages.count > 1 {
+            files.select(at: local(root.convert(point, from: nil)), selected: select)
+        } else if let fallback = item as? ChatHistoryContentFallbackItem {
             fallback.select(selected: select)
         } else {
-            target.actions.selectMessage(in: target.item, selected: select)
-        }
-    }
-}
-
-extension ChatLoomDrawnTextSelection {
-    func select(range: NSRange, start: NSPoint, end: NSPoint, manager: SelectManager, header: ChatSelectionCopyHeader?, stableId: AnyHashable, index: Int) {
-        layout.selectedRange.range = range
-        layout.selectedRange.anchor = start.x > end.x ? range.max : range.min
-        manager.add(range: range, layout: layout, copyHeader: header, stableId: stableId, index: index)
-        changed()
-    }
-}
-
-extension ChatLoomHistoryList {
-    func selectionDrawnText(for item: HostedRowItem) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
-        guard let native = interaction.native, let target = drawnTarget(for: item) else { return nil }
-        let texts = native.textSelections(for: target)
-        guard !texts.isEmpty else { return nil }
-        return (.mixed(texts.map { .drawn($0) }), target.copyHeader)
-    }
-}
-
-extension ChatCompactCardGeometry {
-    static func poll(_ card: ChatCompactPollCard, rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, right: Row.Right, reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil) -> Self? {
-        Self(rowWidth: rowWidth, isIncoming: isIncoming, chrome: chrome, content: card.contentSize, right: right, captionHeight: 0, reply: reply, reactions: reactions) { content, right in
-            card.forceRightLine(content, right: right)
-        }
-    }
-}
-
-extension ChatCompactThinkingLine {
-    static func observe(_ item: ChatCompactTextItem, key: Int, owner: ChatLoomDrawnRows, list: ChatLoomHistoryList) {
-        observe(stableId: item.stableId, key: key, owner: owner, list: list) { [weak list] in
-            (list?.item(for: key) as? ChatCompactTextItem)?.thinkingTick()
+            actions.selectMessage(in: item, selected: select)
         }
     }
 }

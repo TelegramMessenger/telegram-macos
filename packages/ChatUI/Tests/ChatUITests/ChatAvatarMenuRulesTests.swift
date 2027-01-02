@@ -5,8 +5,7 @@ import ThemeTestSupport
 @testable import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
-final class ChatAvatarMenuRulesTests: XCTestCase {
-    override func setUp() { super.setUp(); UITestBootstrap.install(); applyMacEnglishStrings() }
+final class ChatAvatarMenuRulesTests: ChatEnglishUITestCase {
 
     func testRestrictComesOnlyFromTheModerationRule() {
         var facts: [String: Value] = [:]

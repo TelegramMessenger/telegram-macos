@@ -7,7 +7,6 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testRevealedLettersHideBehindSymbolsAndThenShowTheText() throws {
-        UITestBootstrap.install()
         let window = UITestBootstrap.window(size: CGSize(width: 300, height: 80), deferred: false)
         defer { window.close() }
         let editor = InputEditingSession(size: NSSize(width: 300, height: 80)), content = try XCTUnwrap(window.contentView)

@@ -77,7 +77,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         XCTAssertEqual(h.composer.embeddedView.frame.width, 400, accuracy: 0.5)
         XCTAssertEqual(h.composer.embeddedView.frame.height, 28, accuracy: 0.5)
         h.composer.embeddedView.updateNow()
-        XCTAssertEqual(h.composer.embeddedView.element(id: "composer-title")?.style.text, "Alice ›", "the host draws the chat as a prompt prefix")
+        XCTAssertEqual(h.composer.embeddedView.element(withId: "composer-title")?.style.text, "Alice ›", "the host draws the chat as a prompt prefix")
         XCTAssertEqual(h.runtime.composerFrames(in: h.window).count, 1, "plugin overlays are masked out of the embedded composer")
     }
 
@@ -187,7 +187,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         try tapComposer(h.plugin, "fake-send")
         XCTAssertTrue(backend.sent.isEmpty)
         XCTAssertFalse(h.plugin.runtime.slots.map { "\($0)" }.joined().contains("secret words"))
-        let field = try XCTUnwrap(h.composer.embeddedView.element(id: "composer-field"))
+        let field = try XCTUnwrap(h.composer.embeddedView.element(withId: "composer-field"))
         h.composer.embeddedView.runtime.perform(action: try XCTUnwrap(field.style.onTap), on: field, arguments: [.string("secret words")], directInput: true)
         XCTAssertEqual(backend.sent.map(\.text), ["secret words"])
         XCTAssertTrue(h.composer.embeddedView.handleTaking("fieldKey", [.string("escape"), .string("composer-field"), .bool(false), .list([])]))

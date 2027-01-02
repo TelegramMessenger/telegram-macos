@@ -10,13 +10,14 @@ public struct ApplicationSpecificEntityType {
     package static let Timecode: Int32 = 1
 }
 
-private func parseTimecodeCodeUnits<S: Sequence>(_ codeUnits: S) -> Double? where S.Element: FixedWidthInteger {
+public func parseTimecodeString(_ string: String?) -> Double? {
+    guard let string else { return nil }
     var prefix = 0
     var separators = 0
     var component = 0
     var hasDigits = false
 
-    for unit in codeUnits {
+    for unit in string.utf8 {
         if unit == 0x3A {
             guard hasDigits, separators < 2, separators == 0 || prefix < 48 else {
                 return nil
@@ -70,11 +71,4 @@ public func addTimecodeEntities(_ text: String, entities: [MessageTextEntity], m
         let at = 1 + i * 2
         return MessageTextEntity(range: Int(output[at]) ..< Int(output[at + 1]), type: .Custom(type: ApplicationSpecificEntityType.Timecode))
     }
-}
-
-public func parseTimecodeString(_ string: String?) -> Double? {
-    guard let string, !string.isEmpty else {
-        return nil
-    }
-    return parseTimecodeCodeUnits(string.utf8)
 }

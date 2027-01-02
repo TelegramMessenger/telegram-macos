@@ -81,7 +81,6 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             let input = DocumentFaviconInput(data: body, size: CGSize(width: width, height: height), scale: 1 + CGFloat(head.count % 2), allowSVG: head.count % 3 != 0)
             if input.isValid {
                 _ = DocumentParser.renderFavicon(input)
-                _ = DocumentParser.renderFavicon(input, imageSize: input.size)
             }
         case 15: _ = DocumentParser.importText(data: payload, format: .rtf)
         case 16: _ = DocumentParser.importText(data: payload, format: .rtfd)
@@ -94,7 +93,7 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 19: _ = DocumentImporter.contact(payload)
         case 20: break
         case 21:
-            let kinds: [DocumentNativeKind?] = [.contact, nil, .favicon, .wallpaper, .sizedImage, .preparedSVG, .boundedImage]
+            let kinds: [DocumentNativeKind?] = [.contact, nil, .favicon, .wallpaper, nil, nil, .boundedImage]
             let (head, body) = split(payload)
             switch kinds[Int(head.first ?? 0) % kinds.count] {
             case .contact: _ = DocumentImporter.contact(body).flatMap { DocumentWire.encode($0) }

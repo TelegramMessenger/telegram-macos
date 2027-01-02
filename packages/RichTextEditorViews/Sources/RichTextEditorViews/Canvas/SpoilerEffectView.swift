@@ -16,7 +16,7 @@ final class DefaultSpoilerEffect: SpoilerEffect {
     init(frame: CGRect) {
         page = LoomApplicationPage(id: "rich.editor.spoiler-cover", document: Self.document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
         (surface.backgroundToken, surface.acceptsFocus, surface.hostHitTest) = ("clear", false, { _, _ in nil })
-        (surface as? LoomView)?.hostAccessibilityHitTest = { _, _ in nil }
+        surface.hostAccessibilityHitTest = { _, _ in nil }
     }
 
     func update(size: CGSize, color: LoomColor, lineRects: [CGRect], wordRects: [CGRect]) {

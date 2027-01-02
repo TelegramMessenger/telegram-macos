@@ -396,22 +396,22 @@ final class BackgroundsTests: WindowTestCase {
 
     func testScreenCanvasIsLaidOutForTheViewAndClippedToTheElement() throws {
         let view = try makeView("VStack { ZStack { Wallpaper(canvas: \"screen\").id(\"w\") }.frame(width: 120, height: 60).cornerRadius(10).id(\"card\") }.padding(20)", theme: themed(.light, .gradient(hex(["#7FA381", "#FFF5C5"]), rotation: 0)))
-        let l = try layer(view, "w")
-        var w = try wallpaper(view, "w")
-        XCTAssertEqual(w.frame, CGRect(x: 0, y: 0, width: 300, height: 200))
-        XCTAssertEqual(w.cornerRadius, 0)
-        XCTAssertTrue(l.masksToBounds)
-        XCTAssertEqual(w.linear?.frame, CGRect(x: 0, y: 0, width: 300, height: 200))
-        view.setFrameSize(CGSize(width: 300, height: 400))
-        view.updateNow()
-        w = try wallpaper(view, "w")
-        XCTAssertEqual(w.frame, CGRect(x: 0, y: 0, width: 300, height: 400))
-        XCTAssertEqual(w.linear?.frame, CGRect(x: 0, y: 0, width: 300, height: 400))
+        for height: CGFloat in [200, 400] {
+            view.setFrameSize(CGSize(width: 300, height: height))
+            view.updateNow()
+            XCTAssertEqual(view.bounds.size, CGSize(width: 300, height: height))
+            let gradient = try renderedGradient(view, "w")
+            XCTAssertEqual(gradient.bounds, CGRect(x: 0, y: 0, width: 120, height: 60))
+            XCTAssertEqual(gradient.cornerRadius, 0)
+            XCTAssertEqual(gradient.startPoint.y * gradient.bounds.height, height, accuracy: 0.001)
+            XCTAssertEqual(gradient.endPoint.y, 0, accuracy: 0.001)
+        }
         let fixed = try makeView("VStack { Wallpaper(canvas: [400, 700]).frame(width: 100, height: 50).id(\"w\") }", theme: themed(.light, nil))
-        XCTAssertEqual(try wallpaper(fixed, "w").frame, CGRect(x: 0, y: 0, width: 400, height: 700))
+        XCTAssertEqual(try XCTUnwrap(paintLayers(fixed, "w").first { $0.backgroundColor != nil }).bounds, CGRect(x: 0, y: 0, width: 100, height: 50))
         let plain = try makeView("VStack { Wallpaper().frame(width: 100, height: 50).cornerRadius(8).id(\"w\") }", theme: themed(.light, nil))
-        XCTAssertEqual(try wallpaper(plain, "w").frame, CGRect(x: 0, y: 0, width: 100, height: 50))
-        XCTAssertEqual(try wallpaper(plain, "w").cornerRadius, 8)
+        let fill = try XCTUnwrap(paintLayers(plain, "w").first { $0.backgroundColor != nil })
+        XCTAssertEqual(fill.bounds, CGRect(x: 0, y: 0, width: 100, height: 50))
+        XCTAssertEqual(fill.cornerRadius, 8)
     }
 
     func testQueuedFlushAfterUpdateNowDoesNothing() throws {

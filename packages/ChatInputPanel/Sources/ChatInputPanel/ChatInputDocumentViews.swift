@@ -42,22 +42,16 @@ private final class ChatInputDocumentScrollControl: LoomHostedControl, LoomHostF
 
 final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
     let editor: InputEditingSession
-    let surface: LoomView
+    let surface: any LoomPageView
     var onSubmit: ((String) -> Void)?
     private var restoresFocus = false
 
     init?(editor: InputEditingSession) {
         let scrollControl = ChatInputDocumentScrollControl(editor.scrollView, opacity: true)
         guard let surface = editor.makeLoomSurface(nativeControl: scrollControl) else { return nil }
-        self.editor = editor
-        self.surface = surface
+        (self.editor, self.surface) = (editor, surface)
         super.init(surface)
         surface.passesThroughUnpainted = true
-        surface.keepsLayoutOnResize = true
-        #if os(macOS) && !LOOM_PORTABLE
-        surface.bypassesLoomParentResponder = true
-        #endif
-        surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
             guard let self, self.surface.hostWindow?.hasFocus(in: self.surface) == true else { return }
             self.restoresFocus = true

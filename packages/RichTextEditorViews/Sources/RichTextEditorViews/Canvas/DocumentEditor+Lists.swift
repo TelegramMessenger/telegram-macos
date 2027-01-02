@@ -63,23 +63,22 @@ extension DocumentEditor {
                     var lineStart = boxLo
                     var lines: [(runs: [TextRun], listed: Bool)] = []
                     for runs in splitRunsOnNewlines(paragraph.runs) {
-                        let length = runs.reduce(0) { $0 + ($1.text as NSString).length }
+                        let length = runs.reduce(0) { $0 + $1.utf16Count }
                         if length > 0 {
                             lines.append((runs, selectionTouchesRange(lo: lineStart, hi: lineStart + length)))
                         }
                         lineStart += length + 1
                     }
-                    if !lines.contains(where: { $0.listed }) {
-                        lines = lines.map { (runs: $0.runs, listed: true) }
-                    }
                     if lines.count > 1 {
+                        let listAll = !lines.contains(where: { $0.listed })
                         for line in lines {
+                            let listed = listAll || line.listed
                             let item = ParagraphBlock(id: BlockID.generate(), style: paragraph.style,
                                                       paragraph: paragraph.paragraph,
-                                                      list: line.listed ? membership : p.listMembership, runs: line.runs)
+                                                      list: listed ? membership : p.listMembership, runs: line.runs)
                             let itemBox = BlockBox(paragraph: item, mapper: p.mapper, width: effectiveWidth)
                             newBoxes.append(itemBox)
-                            if line.listed { lastCreated = itemBox }
+                            if listed { lastCreated = itemBox }
                         }
                         continue
                     }
@@ -99,9 +98,9 @@ extension DocumentEditor {
     }
 
     func restyle(_ box: BlockBox) {
+        guard box.layout.length > 0 else { return }
         let ps = box.mapper.styleSheet.paragraphStyle(for: box.style, attributes: box.paragraphAttributes,
                                                       list: box.listMembership)
-        guard box.layout.length > 0 else { return }
         box.layout.setParagraphStyle(ps, always: true)
     }
 }

@@ -13,7 +13,7 @@ final class LottiePortableTests: XCTestCase {
     }
 
     private func open(_ gate: LottieMemoryGate, spaces: Int = 0) throws -> Result<Int64, IsolatedFailureCode> {
-        try answer(gate, .open(input: Data((Self.json + String(repeating: " ", count: spaces)).utf8), options: JSONEncoder().encode(LottieRenderOptions()))).map { LottieOpenReply($0)?.id ?? 0 }
+        try answer(gate, .open(input: Data((Self.json + String(repeating: " ", count: spaces)).utf8), options: JSONEncoder().encode(LottieRenderOptions()))).map { LottieIsolatedAnimation($0)?.id ?? 0 }
     }
 
     private func render(_ id: Int64, frame: Int32 = 5, count: Int32 = 1, side: Int32 = 128, colors: [LottieColorValue] = []) throws -> LottiePayload {
@@ -94,7 +94,7 @@ final class LottiePortableTests: XCTestCase {
         XCTAssertEqual(gate.usage.files, before)
         for id in ids { XCTAssertNoThrow(try answer(gate, render(id)).get()) }
         for id in ids.dropFirst() { XCTAssertNoThrow(try answer(gate, .close(id: id)).get()) }
-        let grown = try XCTUnwrap(LottieOpenReply(answer(gate, growing).get())).id
+        let grown = try XCTUnwrap(LottieIsolatedAnimation(answer(gate, growing).get())).id
         XCTAssertGreaterThan(gate.usage.files, before / 3 + 3 * input.count)
         XCTAssertLessThanOrEqual(gate.usage.files, limit)
         for id in [ids[0], grown] { XCTAssertNoThrow(try answer(gate, render(id)).get()) }

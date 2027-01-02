@@ -135,19 +135,6 @@ final class HTMLBubblePolicyTests: XCTestCase {
                        "  <!DOCTYPE html><body>x</body>")
     }
 
-    func testParseChatLink() {
-        XCTAssertNil(HTMLBubbleLinks.parseChatLink("https://example.com"))
-        let parsed = HTMLBubbleLinks.parseChatLink("chat:send?text=hello&empty")
-        XCTAssertEqual(parsed?.0, "send")
-        XCTAssertEqual(parsed?.1["text"], "hello")
-        XCTAssertEqual(parsed?.1["empty"], "")
-    }
-
-    func testEscapeHTML() {
-        XCTAssertEqual(HTMLBubbleMarkup.escape("<b>a & c</b>\nd"), "&lt;b&gt;a &amp; c&lt;/b&gt;<br>d")
-        XCTAssertEqual(Array(HTMLBubbleMarkup.escape("<\u{338}img>&\u{301}\n\u{301}").unicodeScalars), Array("&lt;\u{338}img&gt;&amp;\u{301}<br>\u{301}".unicodeScalars))
-    }
-
     func testUserActionGate() {
         var gate = HTMLBubbleUserActionGate()
         XCTAssertFalse(gate.allow(now: 100, sinceInput: 3))

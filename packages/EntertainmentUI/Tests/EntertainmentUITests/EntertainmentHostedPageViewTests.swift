@@ -12,18 +12,26 @@ import XCTest
 @testable import EntertainmentUI
 
 final class EntertainmentHostedPageViewTests: XCTestCase {
-    func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomView {
-        let document = try! LoomCompiler.compile("Media(\"entertainment.page:emoji\").frame(maxWidth: .infinity, maxHeight: .infinity)")
-        let view = LoomView(document: document, frame: NSRect(origin: .zero, size: size), media: { _, _ in page }, trust: .app)
-        view.updateNow()
-        return view
+    func directPage(_ id: String, _ nodes: [Node], frame: NSRect = .zero, media: LoomNativeControlFactory? = nil) -> LoomApplicationPage {
+        let app = LoomApplicationPage(id: id, document: Document(nodes: nodes), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, media: media, trust: .app)
+        app.startSources()
+        app.platformView.updateNow()
+        return app
+    }
+
+    func pageHost(_ page: EntertainmentHostedPageControl, size: NSSize = NSSize(width: 350, height: 510)) -> LoomApplicationPage {
+        directPage("entertainment.panel", [Node(kind: .media, props: [
+            Prop(.image, .constant(.string("entertainment.page:stickers"))),
+            Prop(.maxWidth, .constant(.string("infinity"))),
+            Prop(.maxHeight, .constant(.string("infinity"))),
+        ])], frame: NSRect(origin: .zero, size: size), media: { _, _ in page })
     }
 
     func testHostsTheExistingViewDirectlyAtTheFullPageSize() {
         let hosted = LoomPlatformView(frame: NSRect(x: 20, y: 12, width: 310, height: 490))
         hosted.autoresizingMask = [.width, .height, .minXMargin]
         let page = EntertainmentHostedPageControl(hosting: hosted)
-        let root = pageHost(page)
+        let host = pageHost(page), root = host.platformView!
 
         XCTAssertIdentical(page.nativeHost.appKitView, hosted)
         XCTAssertIdentical(hosted.superview, root)
@@ -41,10 +49,10 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
 
     func testAxisLockKeepsHorizontalEventsOutOfTheHost() throws {
         let hosted = LoomPlatformView(frame: .zero)
-        let child = LoomView(document: try LoomCompiler.compile("Text(\"Page\")"), frame: .zero)
+        let childPage = directPage("entertainment.stickers", [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), child = childPage.platformView!
         hosted.addSubview(child)
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: child)
-        let root = pageHost(page)
+        let host = pageHost(page), root = host.platformView!
         var received: [LoomEventPhase] = []
         root.shouldScroll = { event in received.append(event.eventPhase); return false }
 
@@ -69,10 +77,10 @@ final class EntertainmentHostedPageViewTests: XCTestCase {
     }
 
     func testAxisLockFollowsTheMountedPageToAnotherHost() throws {
-        let hosted = LoomView(document: try LoomCompiler.compile("Text(\"Page\")"), frame: .zero)
+        let hostedPage = directPage("entertainment.stickers", [Node(kind: .text, props: [Prop(.text, .constant(.string("Page")))])]), hosted = hostedPage.platformView!
         let page = EntertainmentHostedPageControl(hosting: hosted, scroll: hosted)
-        let previous = pageHost(page)
-        let current = pageHost(page)
+        let previousHost = pageHost(page), previous = previousHost.platformView!
+        let currentHost = pageHost(page), current = currentHost.platformView!
         var previousEvents = 0
         var currentEvents = 0
         previous.shouldScroll = { _ in previousEvents += 1; return false }

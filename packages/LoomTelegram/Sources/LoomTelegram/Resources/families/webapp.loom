@@ -34,9 +34,11 @@ component MiniAppHeader(view) {
                     Image(view.backIcon)
                         .frame(width: view.backIconWidth, height: view.backIconHeight).flipsForRightToLeft()
                         .hardEdges(true)
-                    if view.backCaptionGeneration > 0 {
-                        Text(spans: [["text": backTitle, "host": view.backCaptionHost ?? "back", "gen": view.backCaptionGeneration]])
+                    if view.backLabelWidth > 0 {
+                        Text(backTitle)
                             .font(size: 14, weight: "regular")
+                            .color(view.headerTextColor)
+                            .lineLimit(1)
                             .frame(width: view.backLabelWidth, height: view.backLabelHeight)
                             .accessibility(role: "none")
                             .offsetY(-1)

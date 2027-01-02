@@ -18,8 +18,6 @@ final class DocumentPictureRendererTests: XCTestCase {
 
         func select(page: Int) { selected = page }
 
-        func fitted(to size: CGSize) -> Picture? { Picture(Double(size.width), Double(size.height), isBitmap: isBitmap, pages: pageCount) }
-
         func raster(scale: CGFloat?) -> (image: String, width: Int, height: Int)? {
             scales.append(scale)
             let (width, height) = pixels ?? (Int((size.width * (scale ?? 1)).rounded(.up)), Int((size.height * (scale ?? 1)).rounded(.up)))
@@ -101,8 +99,6 @@ final class DocumentPictureRendererTests: XCTestCase {
         XCTAssertEqual(renderer(Picture(5, 5)).icon(input(20, 20), bitmapOnly: true, vector: { _ in vector })?.size, vector.size)
         XCTAssertNil(renderer(nil).icon(input(20, 20, allowSVG: false), vector: { _ in XCTFail(); return vector }))
         XCTAssertNil(renderer(bitmap).icon(input(9000, 20), vector: { _ in vector }))
-        XCTAssertEqual(renderer(bitmap).icon(input(20, 20), fitting: CGSize(width: 60, height: 40), vector: { _ in nil })?.size, CGSize(width: 60, height: 40))
-        for target in [CGSize(width: 0.5, height: 10), CGSize(width: 10, height: 8193), CGSize(width: Double.nan, height: 10)] { XCTAssertNil(renderer(bitmap).icon(input(20, 20), fitting: target, vector: { _ in nil })) }
         for size in [(0.0, 1.0), (1, 8193), (.infinity, 1)] { XCTAssertNil(renderer(Picture(size.0, size.1)).icon(input(20, 20), vector: { _ in nil })) }
         XCTAssertNotNil(renderer(Picture(0.5, 0.5)).icon(input(20, 20), vector: { _ in nil }))
     }

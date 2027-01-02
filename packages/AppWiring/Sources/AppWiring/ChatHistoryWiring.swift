@@ -3,7 +3,6 @@ import ChatUI
 import EntertainmentUI
 import FeatureScreensUI
 import InputDataUI
-import StatisticsUI
 
 public extension AppHooks {
     internal static func connectHistory() {

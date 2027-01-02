@@ -1,4 +1,3 @@
-import ChatDrawnRules
 import Foundation
 import PlatformServices
 import XCTest

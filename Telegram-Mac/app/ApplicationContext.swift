@@ -12,9 +12,7 @@ import InputDataUI
 import SwiftSignalKit
 import TelegramCore
 import HiddenChats
-import StoriesUI
-import PrivateCallScreen
-import Strings
+import CallsUI
 import LocalAnimations
 import TelegramHelpers
 import AppKit
@@ -23,11 +21,7 @@ import TelegramContext
 import TelegramUtils
 import ChatUI
 import AuthUI
-import EntertainmentUI
 import GalleryUI
-
-import TelegramCallsCore
-import WebAppUI
 
 func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
     return HiddenChatsCoordinator.isEmptyPage(controller) || PluginMount.emptyPane(controller) != nil

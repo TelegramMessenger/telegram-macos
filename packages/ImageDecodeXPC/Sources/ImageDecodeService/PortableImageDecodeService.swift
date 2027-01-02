@@ -90,7 +90,7 @@ enum PortableImageDecodeService {
               let icon = PortableIcon(request.source), ImageDecodeLimits.validFrame(options.frameIndex, count: icon.count) else { return nil }
         let type = "com.microsoft.ico", pixelLimit = 256 * 256
         try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: type) + pixelLimit * 32)
-        guard let frame = icon.preview(fitting: nil, pixelLimit: pixelLimit, frameIndex: options.frameIndex), !isCancelled(),
+        guard let frame = icon.preview(pixelLimit: pixelLimit, frameIndex: options.frameIndex), !isCancelled(),
               let maximum = ImageDecodeLimits.thumbnailMaximum(width: frame.width, height: frame.height, requested: options.maxPixelSize) else { return nil }
         let reply = ImageDecodeReply.described(type: type, width: frame.width, height: frame.height, count: icon.count)
         if options.probeOnly { return reply }

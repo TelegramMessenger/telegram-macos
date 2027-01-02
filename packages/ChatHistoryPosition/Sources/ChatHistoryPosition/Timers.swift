@@ -8,9 +8,4 @@ public enum TimerKind: Hashable {
 public struct TimerRequest: Hashable {
     public var kind: TimerKind
     public var at: PositionTime
-
-    public init(kind: TimerKind, at: PositionTime) {
-        self.kind = kind
-        self.at = at
-    }
 }

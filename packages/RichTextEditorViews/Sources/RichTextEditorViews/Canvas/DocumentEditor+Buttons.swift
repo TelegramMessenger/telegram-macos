@@ -3,10 +3,6 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 extension DocumentEditor {
-    func buttonRowBox(atAtom pos: Int) -> ButtonRowBox? {
-        buttonRowPill(at: pos)?.box
-    }
-
     func buttonRow(containing pos: Int) -> ButtonRowBox? {
         var stack = root
         while let index = stack.lastNodeIndex(startingAtOrBefore: pos) {
@@ -33,11 +29,6 @@ extension DocumentEditor {
             if last >= max(lo, first) { result = (row, last - first) }
         }
         return result
-    }
-
-    func buttonRowBox(atBoundary pos: Int) -> ButtonRowBox? {
-        guard let row = buttonRow(containing: pos) else { return nil }
-        return pos == row.nodeStart || pos == row.nodeStart + row.nodeSize - 1 ? row : nil
     }
 
     func forEachButtonRow(_ visit: (ButtonRowBox) -> Void) {
@@ -70,7 +61,7 @@ extension DocumentEditor {
         let pill: (box: ButtonRowBox, index: Int)?
         if selFrom == selTo {
             pill = buttonRowPill(at: selTo)
-            if pill == nil, buttonRowBox(atBoundary: selTo) != nil {
+            if pill == nil, buttonRow(containing: selTo) != nil {
                 let caret = snapToRenderable(selTo, forward: false)
                 if caret != selTo { setCaret(global: caret) }
                 return true
@@ -93,8 +84,7 @@ extension DocumentEditor {
         editing(replacingSelection: true) {
             guard let active = activeStack(at: head), active.box is BlockBox else { return }
             let model = ButtonRowBlock(id: BlockID.generate(),
-                                       buttons: [button],
-                                       alignment: .justify)
+                                       buttons: [button])
             let rowBox = ButtonRowBox(row: model, mapper: mapper, width: effectiveWidth)
             insertBox(rowBox, in: active.stack, at: active.index, offset: active.local, replacingEmptyParagraph: true)
             placeCaret(rowBox.nodeStart + 1)
@@ -110,28 +100,20 @@ extension DocumentEditor {
     private func inlineButtonRange() -> (region: LeafTextRegion, start: Int, end: Int)? {
         guard let (region, start) = leafRegion(containingGlobal: selFrom) else { return nil }
         if case .code = region.ref { return nil }
-        let end = selFrom == selTo ? start : selTo - region.globalStart
-        guard end <= region.layout.attributedString.length else { return nil }
+        let end = selTo - region.globalStart
+        guard end <= region.length else { return nil }
         return (region, start, end)
     }
 
-    var canMakeSelectionInlineButton: Bool {
-        selFrom != selTo && inlineButtonRange() != nil && !selectedText().isEmpty
-    }
-
     public var canInsertInlineButton: Bool {
-        selFrom == selTo ? inlineButtonRange() != nil : canMakeSelectionInlineButton
+        inlineButtonRange() != nil && (!hasSelection || !selectedText().isEmpty)
     }
 
     public func insertInlineButton(with button: ButtonRef) {
-        guard !boxes.isEmpty, let (region, start, end) = inlineButtonRange() else { return }
+        guard let (region, start, end) = inlineButtonRange() else { return }
         editing {
             replaceInlineAtom(in: region, from: start, to: end, attributes: buttonAttributes(button))
         }
-    }
-
-    func makeSelectionInlineButton(with button: ButtonRef) {
-        if selFrom != selTo { insertInlineButton(with: button) }
     }
 
     func replaceInlineButton(at pos: Int, matching expected: ButtonRef? = nil, with button: ButtonRef?) {

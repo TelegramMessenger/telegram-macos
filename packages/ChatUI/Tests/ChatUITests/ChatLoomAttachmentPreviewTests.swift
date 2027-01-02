@@ -14,7 +14,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func withPreviewTheme(_ theme: LoomTheme? = .light, _ body: (AccountContextProtocol) throws -> Void) throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let previous = ChatLoomHistoryList.themeContext
         ChatLoomHistoryList.themeContext = { _ in theme.map { .init(theme: $0, localize: { $0 }) } }

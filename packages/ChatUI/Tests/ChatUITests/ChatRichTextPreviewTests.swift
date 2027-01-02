@@ -14,7 +14,6 @@ extension ChatHistoryMediaModeTests {
     }
     @available(macOS 12, *)
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext()
         ChatLoomScreens.register()
         let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor.ai_compose", context: context, native: ["draft": RichMessageDraft(context, nil)]))
@@ -53,7 +52,6 @@ extension ChatHistoryMediaModeTests {
 
     @available(macOS 12, *)
     func testLegacyInlineButtonPreviewMountsTheLoomPill() throws {
-        UITestBootstrap.install()
         let label = "Button title: enough text to truncate"
         let first = try previewElement("richTextButton.preview:url:primary:\(label)")
         let control = try XCTUnwrap(RichTextButtonPreview.control(first, button: .init(label: [], action: .url(""))))

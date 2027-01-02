@@ -871,10 +871,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         slots.updateCenter = { center.set("navigation", $0) }
         return slots
     }
-    static let pagesOnLoomView: Set<String> = [
-        "entertainment.emojies",
-        "entertainment.stickers",
-    ]
     open override func viewDidLoad() {
         super.viewDidLoad()
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
@@ -926,7 +922,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         mount.followPageScroll { [weak self] scroll in
             guard let self else { return }
-            if (scroll as? Element).map({ $0 === self.loomView?.firstScroll() }) != false { self.pageHost?.screenDidScroll(self) }
+            if self.loomView == nil || scroll === self.loomView?.pageScroll { self.pageHost?.screenDidScroll(self) }
             self.onScroll?(scroll.scrollOffset.y, scroll.frame.height)
             self.syncScrollState(scroll)
             self.checkScrollEnd(scroll)
@@ -1351,9 +1347,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
 }
 extension LoomScreenSource {
     func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
-        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText, mountsPlatformView: !LoomScreenController.pagesOnLoomView.contains(id ?? ""))
+        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText)
         guard page.platformView != nil, page.view != nil || page.page != nil else { return nil }
-        page.view?.hostedViewsFollowScroll = true
         return page
     }
 }

@@ -1,35 +1,22 @@
 import TelegramRust
 
-private final class PositionBox {
-    let id: UInt64
-
-    init(_ answer: TelegramRustAnswer) {
-        id = answer.object ?? 0
-    }
-
-    deinit {
-        if id != 0 { _ = loom_bridge_free(id) }
-    }
-}
-
 public final class PositionEngine {
-    private let box: PositionBox
+    private let id: UInt64
     public internal(set) var configuration: PositionConfiguration
-    private var currentLines: Lines
-    private var offset: Px = 0
-    private var count = 0
-    private var currentSummary: ModeSummary = .empty
-    private var inputBuffer: [UInt64] = []
+    public private(set) var lines: Lines
+    public private(set) var offsetPx: Px = 0
+    public private(set) var rowCount = 0
+    public private(set) var summary: ModeSummary = .empty
+    private var inputBuffer: [UInt64]
     private var outputBuffer = [UInt64](repeating: 0, count: 32)
     private var queryInput = [UInt64](repeating: 0, count: 5)
     private var queryOutput = [UInt64](repeating: 0, count: 25)
 
     public init(lines: Lines, configuration: PositionConfiguration = PositionConfiguration(), expectedRows: Int = 512) {
         self.configuration = configuration
-        self.currentLines = lines
-        inputBuffer.reserveCapacity(256)
+        self.lines = lines
         var words: [UInt64] = []
-        words.reserveCapacity(32)
+        words.reserveCapacity(256)
         PositionCodec.appendLines(lines, to: &words)
         PositionCodec.appendCurve(configuration.navigationCurve, to: &words)
         PositionCodec.appendCurve(configuration.rowCurve, to: &words)
@@ -44,31 +31,31 @@ public final class PositionEngine {
         words.append(configuration.progressDelay.bitPattern)
         words.append(UInt64(max(0, configuration.anchorScanLimit)))
         words.append(UInt64(max(0, expectedRows)))
-        self.box = PositionBox(telegram_chat_position_open(0, words, words.count * 8))
+        self.id = telegram_chat_position_open(0, words, words.count * 8).object ?? 0
+        inputBuffer = words
+    }
+
+    deinit {
+        if id != 0 { _ = loom_bridge_free(id) }
     }
 
     public func mintIntentId() -> IntentId {
         queryInput[0] = 0
-        _ = telegram_chat_position_engine_query(box.id, queryInput, 8, &queryOutput, 8)
+        _ = telegram_chat_position_engine_query(id, queryInput, 8, &queryOutput, 8)
         return IntentId(raw: queryOutput[0])
     }
-
-    public var summary: ModeSummary { currentSummary }
-    public var offsetPx: Px { offset }
-    public var lines: Lines { currentLines }
-    public var rowCount: Int { count }
 
     public func topPx(of key: RowKey) -> Px? {
         queryInput[0] = 1
         queryInput[1] = UInt64(bitPattern: key.raw)
-        guard telegram_chat_position_engine_query(box.id, queryInput, 16, &queryOutput, 16) == TELEGRAM_RUST_DONE, queryOutput[0] != 0 else { return nil }
+        guard telegram_chat_position_engine_query(id, queryInput, 16, &queryOutput, 16) == TELEGRAM_RUST_DONE, queryOutput[0] != 0 else { return nil }
         return Int64(bitPattern: queryOutput[1])
     }
 
     public func key(atScreenY y: Px) -> RowKey? {
         queryInput[0] = 2
         queryInput[1] = UInt64(bitPattern: y)
-        guard telegram_chat_position_engine_query(box.id, queryInput, 16, &queryOutput, 16) == TELEGRAM_RUST_DONE, queryOutput[0] != 0 else { return nil }
+        guard telegram_chat_position_engine_query(id, queryInput, 16, &queryOutput, 16) == TELEGRAM_RUST_DONE, queryOutput[0] != 0 else { return nil }
         return RowKey(Int64(bitPattern: queryOutput[1]))
     }
 
@@ -83,7 +70,7 @@ public final class PositionEngine {
         while true {
             queryInput[3] = hasCursor
             queryInput[4] = cursorKey
-            guard telegram_chat_position_engine_query(box.id, queryInput, 40, &queryOutput, queryOutput.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+            guard telegram_chat_position_engine_query(id, queryInput, 40, &queryOutput, queryOutput.count * 8) == TELEGRAM_RUST_DONE else { return nil }
             let fetched = Int(queryOutput[0])
             guard fetched > 0 else { return nil }
             for i in 0..<fetched {
@@ -103,7 +90,7 @@ public final class PositionEngine {
             inputBuffer.removeAll(keepingCapacity: true)
             PositionCodec.appendSnapshot(snapshot, to: &inputBuffer)
             PositionCodec.appendTransaction(tx, to: &inputBuffer)
-            return telegram_chat_position_apply(box.id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE
+            return telegram_chat_position_apply(id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE
         }
         if !send(transaction) {
             guard case .changes = transaction.rows, let retryWithWindow else { return unanswered() }
@@ -118,7 +105,7 @@ public final class PositionEngine {
         inputBuffer.removeAll(keepingCapacity: true)
         PositionCodec.appendSnapshot(s, to: &inputBuffer)
         PositionCodec.appendEvent(event, to: &inputBuffer)
-        guard telegram_chat_position_handle(box.id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE else {
+        guard telegram_chat_position_handle(id, inputBuffer, inputBuffer.count * 8, &outputBuffer, outputBuffer.count * 8) == TELEGRAM_RUST_DONE else {
             return unanswered()
         }
         return readDecision()
@@ -126,7 +113,7 @@ public final class PositionEngine {
 
     private func unanswered() -> Decision {
         assertionFailure("chat-position gave no answer")
-        return Decision(sequence: 0, offsetPx: offset, mode: currentSummary)
+        return Decision(sequence: 0, offsetPx: offsetPx, mode: summary)
     }
 
     private func readDecision() -> Decision {
@@ -136,7 +123,7 @@ public final class PositionEngine {
         }
         var full = [UInt64](repeating: 0, count: needed)
         let none: [UInt8] = []
-        guard telegram_chat_position_take(box.id, none, 0, &full, full.count * 8) == TELEGRAM_RUST_DONE else {
+        guard telegram_chat_position_take(id, none, 0, &full, full.count * 8) == TELEGRAM_RUST_DONE else {
             return unanswered()
         }
         return decodeAndCache(full, start: 0)
@@ -145,12 +132,12 @@ public final class PositionEngine {
     private func decodeAndCache(_ words: [UInt64], start: Int) -> Decision {
         var cursor = start
         let decoded = PositionCodec.decodeDecision(words, cursor: &cursor)
-        count = decoded.rowCount
-        offset = decoded.decision.offsetPx
-        currentSummary = decoded.decision.mode
+        rowCount = decoded.rowCount
+        offsetPx = decoded.decision.offsetPx
+        summary = decoded.decision.mode
         configuration.motion = decoded.motionPolicy
         if let lines = decoded.lines {
-            currentLines = lines
+            self.lines = lines
         }
         var decision = decoded.decision
         let end = start == 0 ? words.count : 1 + Int(words[0])
@@ -477,40 +464,15 @@ enum PositionCodec {
         cursor += 5
 
         let changesGeometry = (flags & 1) != 0
-        let holdRelease: HoldRelease? = switch (flags >> 1) & 7 {
-        case 1: .userInput
-        case 2: .newerIntent
-        case 3: .heldRowDeleted
-        case 4: .promptSlackExhausted
-        case 5: .yieldAtNewestEdge
-        default: nil
-        }
-        let instantReason: InstantReason? = switch (flags >> 4) & 15 {
-        case 1: .openingFrameZero
-        case 2: .instantPlacement
-        case 3: .reflow
-        case 4: .viewportHeight
-        case 5: .scale
-        case 6: .hidden
-        case 7: .reducedMotion
-        default: nil
-        }
+        let holdRelease = HoldRelease(rawValue: UInt8((flags >> 1) & 7))
+        let instantReason = InstantReason(rawValue: UInt8((flags >> 4) & 15))
         let anchorTag = (flags >> 8) & 3
         let motionAnimated = ((flags >> 10) & 1) != 0
         let navTag = (flags >> 11) & 3
         let hasPinFollow = ((flags >> 13) & 1) != 0
         let modeKind = ModeKind(rawValue: UInt8((flags >> 14) & 3)) ?? .empty
         let modeHasAnchor = ((flags >> 16) & 1) != 0
-        let modeHold: HoldKind? = switch (flags >> 17) & 15 {
-        case 1: .openingUnread
-        case 2: .openingSaved
-        case 3: .openingFocus
-        case 4: .openingAnchorOnly
-        case 5: .openingOldest
-        case 6: .jump
-        case 7: .prompt
-        default: nil
-        }
+        let modeHold = HoldKind(rawValue: UInt8((flags >> 17) & 15))
         let modeHasPin = ((flags >> 21) & 1) != 0
         let modeHasNavigating = ((flags >> 22) & 1) != 0
         let modeHasNavPlacement = ((flags >> 23) & 1) != 0
@@ -628,16 +590,7 @@ enum PositionCodec {
                     let packed = w[cursor + 1]
                     cursor += 2
                     let landed = (packed & 1) != 0
-                    let reason: NavigationEndReason = switch (packed >> 8) & 0xFF {
-                    case 0: .landed
-                    case 1: .noMotion
-                    case 2: .userInput
-                    case 3: .superseded
-                    case 4: .targetDeleted
-                    case 5: .missing
-                    case 6: .cancelled
-                    default: .dropped
-                    }
+                    let reason = NavigationEndReason(rawValue: UInt8((packed >> 8) & 0xFF)) ?? .dropped
                     ended.append(NavigationEnd(id: id, landed: landed, reason: reason))
                 }
             }

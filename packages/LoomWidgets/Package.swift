@@ -9,7 +9,6 @@ let portableOnly = true
 
 let loom2D: [Target.Dependency] = portableOnly ? [] : [.product(name: "Loom2D", package: "Loom")]
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : loom2D + [
-    .product(name: "PlatformMac", package: "PlatformMac"),
     .product(name: "Loom3D", package: "Loom"),
     .product(name: "LoomAssetCore", package: "Loom"),
 ]
@@ -25,7 +24,7 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
-    ] + (portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
+    ],
     targets: [
         .target(
             name: "LoomWidgets",
@@ -38,7 +37,6 @@ let package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "Loom3D", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
             ] + loom2D,
             path: "Sources/LoomWidgets"),
         .testTarget(

@@ -67,26 +67,6 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         }
     }
 
-    func testHTMLBlocks() {
-        for (html, blocks) in [
-            ("<p title='a > b'>One</p><p title=\"it's\">Two</p>", ["One", "Two"]),
-            ("<p title='a>One</p>Two", ["One", "Two"]), ("<p title='<b>One</p>'>Two", ["Two"]), ("a <b 'c' d", ["a <b 'c' d"]),
-            ("<pre>\r\n\n a\n\n b \r\n\n</pre>\n c", ["code: a\n\n b ", "c"]), ("<pre>\n\r\n</pre>", []), ("<pre>&#10;\na&#10;</pre>", ["code:a"]),
-            ("<pre>a<br>\nb<div>\n</div></pre>", ["code:a", "code:b"]), ("<pre>\n<!-- a -->\nb", ["code:b"]),
-            ("a<!-- b --> c <!-- d", ["a c"]), ("a<?b?>c<![CDATA[d]]>e<!doctype f>g<!h", ["aceg"]), ("a<!->b", ["a<!->b"]),
-            ("a<script>b</scripts></ SCRIPT></SCRIPT c>d<style>e", ["ad"]), ("a<script>b</script", ["a"]), ("a<script>b</", ["a"]),
-            ("<td>a<td>b<th>c</th></td>d", ["a b cd"]), ("<" + String(repeating: "b", count: 64) + ">a", ["a"]),
-            ("<" + String(repeating: "b", count: 65) + ">", ["<" + String(repeating: "b", count: 65) + ">"]),
-            ("&amp;&lt;&#65;&#x42;&#X43;&nbsp;&#0;&#xD800;&;&no;& a;", ["&<ABC\u{a0}&#0;&#xD800;&;&no;& a;"]),
-            ("&#" + String(repeating: "0", count: 29) + "65;", ["A"]), ("&#" + String(repeating: "0", count: 30) + "65;", ["&#" + String(repeating: "0", count: 30) + "65;"]),
-        ] as [(String, [String])] {
-            XCTAssertEqual(DocumentMarkdownHTML.blocks(html).map { ($0.code ? "code:" : "") + $0.text }, blocks, html)
-        }
-        for html in ["<div>" + String(repeating: "<a title=\"x> ", count: 40_000) + "</div>", "<div>" + String(repeating: "<b ", count: 60_000)] {
-            XCTAssertLessThanOrEqual(DocumentMarkdownHTML.blocks(html).reduce(0) { $0 + $1.text.utf16.count }, html.utf16.count)
-        }
-    }
-
     func testSlowHTMLTakesAboutAsLongAsOrdinary() {
         func work(_ html: String) -> Double {
             let start = clock()

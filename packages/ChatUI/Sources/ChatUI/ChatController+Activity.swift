@@ -77,7 +77,7 @@ extension ChatController {
     private func show(typing activities: [(EnginePeer, PeerInputActivity)]) {
         genericView.bubblesView.show(activities: activities)
         for case let (_, .interactingWithEmoji(emoji, messageId, interaction)) in activities {
-            guard let row = genericView.findItem(by: messageId) as? ChatHistoryMessageRow, let message = row.message else { continue }
+            guard let row = genericView.findItem(by: messageId), let message = row.message else { continue }
             let mirror = row.isIncoming && row.renderType == .bubble
             for animation in interaction?.animations ?? [] {
                 Queue.mainQueue().after(Double(animation.timeOffset)) { [weak self] in self?.chatInteraction.runEmojiScreenEffect(emoji, message, mirror, true) }

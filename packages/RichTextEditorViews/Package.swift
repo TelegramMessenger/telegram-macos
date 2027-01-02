@@ -14,7 +14,10 @@ let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDir
 let drawsPictures = portableOnly && ["libloom_gpui.so", "loom_gpui.lib"].contains { FileManager.default.fileExists(atPath: hostLibrary + "/" + $0) }
 let core: Target.Dependency = .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor")
 let colors: Target.Dependency = portableOnly ? .product(name: "Colors", package: "Strings") : .product(name: "SharedCore", package: "SharedCore")
-let bridge: [Target.Dependency] = portableOnly ? [.product(name: "LoomSignalBridge", package: "SharedCore")] : []
+let portableViews: [Target.Dependency] = [
+    .product(name: "LoomSignalBridge", package: "SharedCore"),
+    .product(name: "Strings", package: "Strings"),
+]
 let portablePackages: [Package.Dependency] = [
     .package(name: "TelegramEngine", path: engine), .package(name: "Strings", path: "../Strings"), .package(name: "SharedCore", path: "../SharedCore"),
 ]
@@ -69,7 +72,7 @@ let viewsTarget: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomTelegram", package: "LoomTelegram"),
         core,
-    ] + (portableOnly ? bridge : nativeViews),
+    ] + (portableOnly ? portableViews : nativeViews),
     exclude: ["Loom"],
     plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 

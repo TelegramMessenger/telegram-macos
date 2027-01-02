@@ -24,7 +24,6 @@ import giftrarity from "telegram:giftrarity"
 state kind = ""
 state title = ""
 state items = []
-state artwork = [:]
 state backdrops = [:]
 state checked = []
 state limit = 0
@@ -193,7 +192,7 @@ component PickerRow(item, last) {
     let on = useUnchecked ? !contains(unchecked, item.id) : contains(checked, item.id)
     let rarity = rarityText(item)
     let sale = item.owned ? "\(item.count)" : l10n("Gift.Market.OnSale", amounts.integer(item.count ?? 0, groupingSeparator))
-    let model = [...item, "image": artwork[item.id] ?? item.image, "backdrop": backdrops[item.id] ?? item.backdrop]
+    let model = [...item, "image": item.image ?? "marketplaceAttribute:" + item.id, "backdrop": backdrops[item.id] ?? item.backdrop]
     MarketPickerRow(item: model, last: last, on: on, rarity: rarity, sale: sale, marketInteger: collectionPrice(item.floorStars))
 }
 

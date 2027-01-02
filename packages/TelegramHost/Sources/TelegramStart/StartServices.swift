@@ -1,6 +1,5 @@
 #if os(Linux)
 import InAppSettings
-import LinuxServices
 import MediaDecodeXPC
 import PlatformServices
 #endif

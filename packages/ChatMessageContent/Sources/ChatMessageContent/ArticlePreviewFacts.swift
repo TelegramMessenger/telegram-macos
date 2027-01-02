@@ -47,28 +47,6 @@ struct ArticleEmojiInk {
     }
 }
 
-struct ArticleMedia {
-    let media: EngineMedia
-    let frame: CGRect
-    let index: Int
-    let cornerRadius: CGFloat
-    let spoiler: Bool
-    let isFile: Bool
-
-    init?(_ item: InstantPageV2LaidOutItem) {
-        switch item {
-        case let .mediaImage(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, m.spoiler, false)
-        case let .mediaVideo(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, m.spoiler, m.isFile)
-        case let .mediaMap(m):
-            (media, frame, index, cornerRadius, spoiler, isFile) = (EngineMedia(m.media.media), m.frame, m.media.index, m.cornerRadius, false, false)
-        default:
-            return nil
-        }
-    }
-}
-
 extension InstantPageTextLine {
     func pointerSpan(_ link: NSRange, in string: InstantPageText) -> (x: CGFloat, width: CGFloat) {
         let end = NSMaxRange(range)
@@ -142,11 +120,13 @@ extension InstantPageV2Layout {
         return found
     }
 
-    func blocks(theme: InstantPageTheme, formula: (InstantPageMathAttachment) -> String) -> (blocks: [Value], tables: [Value]) {
+    func blocks(theme: InstantPageTheme, formula: (InstantPageMathAttachment) -> String) -> (blocks: [Value], tables: [Value], attachments: [Value]) {
         var blocks: [Value] = []
         var tables: [Value] = []
+        var attachments: [Value] = []
         for (index, item) in items.enumerated() {
             let fields: [String: Value]
+            var media: (index: Int, radius: CGFloat, spoiler: Bool)?
             switch item {
             case let .codeBlock(b):
                 fields = ["kind": "code", "index": .int(index), "fill": b.backgroundColor.articleColor, "radius": .double(b.cornerRadius),
@@ -176,11 +156,19 @@ extension InstantPageV2Layout {
                           "expanded": .bool(b.isExpanded), "rtl": .bool(b.rtl), "ink": theme.textCategories.paragraph.color.articleColor]
             case let .mediaPlaceholder(b):
                 fields = ["kind": "media", "radius": .double(b.cornerRadius), "slides": .bool(!b.slideshowMedias.isEmpty)]
+                if let key = b.slideshowMedias.first?.index {
+                    attachments.append(b.frame.articleFrame(["key": .string("slides.\(key)"), "index": .int(index), "radius": .double(b.cornerRadius)]))
+                }
             case let .mediaVideo(b):
                 let file = b.media.media as? TelegramMediaFile
                 fields = ["kind": "media", "file": .bool(b.isFile), "music": .bool(file?.isMusicFile == true), "voice": .bool(file?.isVoice == true)]
-            case .mediaImage, .mediaMap:
+                media = (b.media.index, b.cornerRadius, b.spoiler)
+            case let .mediaImage(b):
                 fields = ["kind": "media"]
+                media = (b.media.index, b.cornerRadius, b.spoiler)
+            case let .mediaMap(b):
+                fields = ["kind": "media"]
+                media = (b.media.index, b.cornerRadius, false)
             case let .table(t):
                 let cells: [Value] = t.cells.map { $0.frame.articleFrame(["fill": $0.backgroundColor?.articleColor ?? .null]) }
                 let lines: [Value] = (t.horizontalLines + t.verticalLines).map { $0.articleFrame() }
@@ -199,20 +187,11 @@ extension InstantPageV2Layout {
             case .text, .unsupported, .buttonRow, .anchor: continue
             }
             blocks.append(item.frame.articleFrame(fields))
-        }
-        return (blocks, tables)
-    }
-
-    var attachments: [Value] {
-        var found: [Value] = []
-        for (index, item) in items.enumerated() {
-            if case let .mediaPlaceholder(b) = item, let key = b.slideshowMedias.first?.index {
-                found.append(b.frame.articleFrame(["key": .string("slides.\(key)"), "index": .int(index), "radius": .double(b.cornerRadius)]))
-            } else if let media = ArticleMedia(item) {
-                found.append(media.frame.articleFrame(["key": .string("media.\(media.index)"), "index": .int(index),
-                                                       "radius": .double(media.cornerRadius), "spoiler": .bool(media.spoiler)]))
+            if let media {
+                attachments.append(item.frame.articleFrame(["key": .string("media.\(media.index)"), "index": .int(index),
+                                                            "radius": .double(media.radius), "spoiler": .bool(media.spoiler)]))
             }
         }
-        return found
+        return (blocks, tables, attachments)
     }
 }

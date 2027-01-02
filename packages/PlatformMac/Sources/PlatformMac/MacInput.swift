@@ -40,32 +40,6 @@ public extension PlatformInputEvent {
     var nativeEvent: NSEvent? { self as? NSEvent }
 }
 
-public protocol MacWidgetSurface: PlatformWidgetSurface {
-    var window: NSWindow? { get }
-    var onWindowWillChange: ((NSWindow?) -> Void)? { get set }
-    func routeCapturedPointer(_ event: NSEvent) -> Bool
-    func capturesGesture(_ event: NSEvent) -> Bool
-    func deliverCapturedGesture(_ event: NSEvent)
-    func routeGameKey(_ event: NSEvent, down: Bool)
-}
-
-public extension MacWidgetSurface {
-    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool { window?.firstResponder === self && event.nativeEvent != nil }
-
-    func resignWidgetFocus() {
-        if window?.firstResponder === self { window?.makeFirstResponder(nil) }
-    }
-
-    func onWidgetWindowChange(_ leave: (() -> Void)?) {
-        onWindowWillChange = leave.map { action in { _ in action() } }
-    }
-
-    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool { event.nativeEvent.map(routeCapturedPointer) ?? false }
-    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool { event.nativeEvent.map(capturesGesture) ?? false }
-    func deliverWidgetGesture(_ event: PlatformInputEvent) { event.nativeEvent.map(deliverCapturedGesture) }
-    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool) { event.nativeEvent.map { routeGameKey($0, down: down) } }
-}
-
 private let eventKinds: [NSEvent.EventType: PlatformEventKind] = [
     .leftMouseDown: .mouseDown, .leftMouseDragged: .mouseDragged, .leftMouseUp: .mouseUp, .rightMouseDown: .rightMouseDown,
     .rightMouseDragged: .rightMouseDragged, .rightMouseUp: .rightMouseUp, .otherMouseDown: .otherMouseDown, .otherMouseDragged: .otherMouseDragged, .otherMouseUp: .otherMouseUp, .mouseMoved: .mouseMoved, .mouseEntered: .mouseEntered,
@@ -99,12 +73,6 @@ public extension PlatformInput {
         monitorLocal(mask: UInt64(mask.rawValue)) { event in
             guard let native = event as? NSEvent else { return event }
             return handler(native)
-        }
-    }
-
-    func monitorGlobal(matching mask: NSEvent.EventTypeMask, handler: @escaping (NSEvent) -> Void) -> PlatformObservation? {
-        monitorGlobal(mask: UInt64(mask.rawValue)) { event in
-            if let native = event as? NSEvent { handler(native) }
         }
     }
 }

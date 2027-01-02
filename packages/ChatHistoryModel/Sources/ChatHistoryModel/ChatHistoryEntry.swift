@@ -470,29 +470,22 @@ private func resolveMessageRank(for message: EngineRawMessage, ranks: CachedChan
 }
 
 private func resolveForwardType(for message: EngineRawMessage, itemType: inout ChatItemType, rank: String?, rankType: AdminBadgeType, renderType: ChatItemRenderType, prev: EngineRawMessageHistoryEntry?, next: EngineRawMessageHistoryEntry?) -> ForwardItemType? {
-    var fwdType: ForwardItemType?
     if case .Short = itemType {
-        if let prev {
-            if prev.message.forwardInfo != nil, Int64(message.timestamp) - Int64(prev.message.timestamp) < Int64(simpleDif) {
-                let isBottom = next.map {
-                    message.author?.id != $0.message.author?.id || Int64($0.message.timestamp) - Int64(message.timestamp) > Int64(simpleDif) || $0.message.forwardInfo == nil
-                } ?? true
-                fwdType = isBottom ? .Bottom : .Inside
-            } else {
-                fwdType = .ShortHeader
-            }
-        }
-    } else {
-        fwdType = .ShortHeader
-    }
-    if let forwardType = fwdType, forwardType == .ShortHeader || forwardType == .FullHeader, renderType != .bubble {
-        itemType = .Full(rank: rank, rankType: rankType, header: .normal)
-        if forwardType == .ShortHeader, let next, next.message.forwardInfo != nil,
-           message.author?.id == next.message.author?.id || Int64(next.message.timestamp) - Int64(message.timestamp) < Int64(simpleDif) {
-            fwdType = .FullHeader
+        guard let prev else { return nil }
+        if prev.message.forwardInfo != nil, Int64(message.timestamp) - Int64(prev.message.timestamp) < Int64(simpleDif) {
+            guard let next, message.author?.id == next.message.author?.id,
+                  Int64(next.message.timestamp) - Int64(message.timestamp) <= Int64(simpleDif),
+                  next.message.forwardInfo != nil else { return .Bottom }
+            return .Inside
         }
     }
-    return fwdType
+    guard renderType != .bubble else { return .ShortHeader }
+    itemType = .Full(rank: rank, rankType: rankType, header: .normal)
+    if let next, next.message.forwardInfo != nil,
+       message.author?.id == next.message.author?.id || Int64(next.message.timestamp) - Int64(message.timestamp) < Int64(simpleDif) {
+        return .FullHeader
+    }
+    return .ShortHeader
 }
 
 private func applyingChannelDiscussionReadState(_ readState: EngineMessage.Id, to message: EngineRawMessage) -> EngineRawMessage {
@@ -803,6 +796,8 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
             message = message.withUpdatedMedia([]).withUpdatedText(" ")
         }
 
+        let index = displayedIndex(message)
+        let dateId = dayGrouping ? days.id(for: index.timestamp) : 0
         if renderType == .list {
             if let prev,
                isSameListAuthor(upper: prev.message, lower: message, accountPeerId: accountPeerId),
@@ -813,7 +808,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
                !(maxReadIndex.map { $0 >= prev.message.index && $0 < message.index } ?? false),
                message.guestChatAttribute == nil,
                monoforumState == nil || topicSeparatorType(after: prev.message, before: message) == nil,
-               !dayGrouping || lastVisibleDay == days.id(for: displayedTimestamp(message.timestamp)) {
+               !dayGrouping || lastVisibleDay == dateId {
                 itemType = .Short(rank: rank, rankType: rankType, header: .normal)
             }
         } else {
@@ -836,7 +831,6 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
 
         let additionalData = resolveAdditionalData(for: message)
         let data = ChatHistoryEntryData(entry.location, additionalData, entryAutoplayMedia)
-        let timestamp = displayedTimestamp(message.timestamp)
         let isRead = customThreadOutgoingReadState.map { $0 >= message.id }
             ?? (entry.isRead || (i < lastIncoming && !message.flags.contains(.Incoming)))
 
@@ -844,8 +838,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
             message = applyingChannelDiscussionReadState(customChannelDiscussionReadState, to: message)
         }
 
-        let historyEntry: ChatHistoryEntry = .MessageEntry(message, EngineMessage.Index(id: message.id, timestamp: timestamp), isRead, renderType, itemType, fwdType, data)
-        let dateId = dayGrouping ? days.id(for: timestamp) : 0
+        let historyEntry: ChatHistoryEntry = .MessageEntry(message, index, isRead, renderType, itemType, fwdType, data)
         if dayGrouping, lastVisibleDay != dateId && pendingDateIndex == nil {
             entries.append(.DateEntry(dateIndex(for: dateId, peerId: message.id.peerId), renderType, chatTheme, .init(nil, additionalData)))
         }
@@ -878,7 +871,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
             }
         }
         if topMessageIndex == i {
-            entries.append(.commentsHeader(i == messagesEntries.count - 1, EngineMessage.Index(id: message.id, timestamp: timestamp).peerLocalSuccessor(), renderType))
+            entries.append(.commentsHeader(i == messagesEntries.count - 1, index.peerLocalSuccessor(), renderType))
         }
     }
 
@@ -900,10 +893,8 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
         insertEntryInOrder(.MessageEntry(joinMessage, displayedIndex(joinMessage), true, renderType, plainFull, nil, .init(nil, .init(recommendedChannels: recommendedChannels), autoplayMedia)))
     }
 
-    var hasUnread = false
     if let maxReadIndex {
         insertEntryInOrder(.UnreadEntry(maxReadIndex.withUpdatedTimestamp(displayedTimestamp(maxReadIndex.timestamp)), renderType, chatTheme, .init(nil, .init(chatTheme: chatTheme, monoforumState: monoforumState))))
-        hasUnread = true
     }
 
     flushGroupedPhotos()
@@ -945,7 +936,7 @@ public func messageEntries(_ messagesEntries: [EngineRawMessageHistoryEntry], lo
     }
 
     var sorted = sortedHistoryEntries(entries)
-    if hasUnread, sorted.count >= 2, case .bottom = sorted[sorted.count - 1], case .UnreadEntry = sorted[sorted.count - 2] {
+    if maxReadIndex != nil, sorted.count >= 2, case .bottom = sorted[sorted.count - 1], case .UnreadEntry = sorted[sorted.count - 2] {
         sorted.remove(at: sorted.count - 2)
     }
     return sorted

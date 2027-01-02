@@ -19,7 +19,6 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testClosingGroupSearchRemovesTheResultsPopup() throws {
-        UITestBootstrap.install()
         installChatHeaderPanelsHooksIfNeeded()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
         let container = LoomHostView(frame: bounds), window = UITestBootstrap.keyWindow(size: bounds.size); defer { window.close() }

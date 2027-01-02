@@ -69,7 +69,7 @@ final class FakeDocumentHelper {
         case .native(.contact): return bulk(DocumentWire.encode(contact()))
         case .native(.wallpaper): return bulk(DocumentWire.encode(DocumentWallpaperResult(image: nil, metadata: nil)))
         case .native(.boundedImage): return bulk(naturalPage())
-        case .native(.favicon), .native(.sizedImage), .native(.preparedSVG):
+        case .native(.favicon):
             return bulk(DocumentWire.encode(DocumentImagePreview(data: Data([255, 0, 0, 255]), width: 1, height: 1, size: CGSize(width: 1, height: 1))))
         case .recognize: return bulk(DocumentWire.encode([DocumentRecognition]()))
         }

@@ -148,7 +148,7 @@ Batches go in this order: the screens people see every session first, then by ho
 | 10 | Library values and imports, all packages | 954 values | `NSColor`/`NSFont`/`NSImage`/`NSAttributedString` in 152 library files (StarsUI 225, PeerInfoUI 101, ChatListUI 79, StoriesUI 76, WalletUI 74, FeatureScreensUI 74) become tokens, hex and ids. About 156 files import Cocoa or AppKit without using an AppKit type and switch to `import Foundation` |
 | 11 | `GalleryUI` | 31 | 12 views (the players stay), 16 animations |
 | 12 | `FeatureScreensUI` | 46 | sidebar, empty chat, file panels: 18 views, 2 controllers, 15 `generateImage` |
-| 13 | `SettingsUI`, `DataUsageUI` | 34 | 12 views, 2 controllers, 13 `generateImage` |
+| 13 | `SettingsUI` | 34 | 12 views, 2 controllers, 13 `generateImage` |
 | 14 | `InlineStickerLayer` (the players stay) | 27 | 11 views, 11 animations |
 | 15 | `WalletUI` | 63 | 26 views, 17 `generateImage`, 18 animations |
 | 16 | `StarsUI`, `PremiumUI`, the former gift background package | 48 | 20 `generateImage`, 19 animations |

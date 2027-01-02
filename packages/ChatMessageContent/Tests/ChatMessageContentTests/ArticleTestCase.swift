@@ -59,9 +59,9 @@ class ArticleTestCase: XCTestCase {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
         return ((view.view as? LoomView)?.tooltips ?? (view.view as? LoomMacPageView)?.tooltips)?.regions ?? []
         #else
-        var found: [LoomTooltipRegion] = []
-        (view.view as? LoomView)?.runtime.root.forEachDescendant { if !$0.style.tooltip.isEmpty { found.append(LoomTooltipRegion(rect: .zero, text: $0.style.tooltip)) } }
-        return found
+        return (view.view as? LoomView).flatMap {
+            $0.runtime.request(LoomTooltipRegion.question($0.bounds) + [.null, .double(0)], observing: true).flatMap(LoomTooltipRegion.read)
+        } ?? []
         #endif
     }
 

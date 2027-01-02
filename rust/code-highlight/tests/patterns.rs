@@ -96,6 +96,9 @@ fn large_choices_and_capture_numbers() {
 
 #[test]
 fn broken_patterns_and_grammars() {
+    let rules = |patterns| [vec![Rules { name: "keyword", patterns }]];
+    let names = [("javascript", 0), ("swift", 0)];
+    let bilingual = |pattern: &str| grammar(&[pattern.into()], &rules(vec![0]), &names);
     for pattern in [
         "/[/,,",
         "/a(/,,",
@@ -113,13 +116,14 @@ fn broken_patterns_and_grammars() {
         "/a/,,0",
     ] {
         assert_eq!(found(pattern, "ab"), None, "{pattern}");
+        assert_eq!(Tokenizer::new(bilingual(pattern)).and_then(|mut t| t.tokenize("javascript", "ab")), None, "{pattern}");
     }
-    assert_eq!(found(&format!("/{}a{}/,,", "(".repeat(300), ")".repeat(300)), "a"), None);
+    let deep = format!("/{}a{}/,,", "(".repeat(300), ")".repeat(300));
+    assert_eq!(found(&deep, "a"), None);
+    assert_eq!(Tokenizer::new(bilingual(&deep)).and_then(|mut t| t.tokenize("javascript", "a")), None);
     for pattern in ["/.+/,,0", "/[/,,"] {
         assert!(Tokenizer::new(single(pattern)).unwrap().tokenize("javascript", "value").is_none());
     }
-    let rules = |patterns| [vec![Rules { name: "keyword", patterns }]];
-    let names = [("javascript", 0), ("swift", 0)];
     let whole = grammar(&["/a/,,".into(), "/b/,x,0".into()], &rules(vec![0, 1]), &names);
     for cut in 0..whole.len() {
         assert!(Tokenizer::new(whole[..cut].to_vec()).is_none(), "{cut}");
@@ -127,7 +131,28 @@ fn broken_patterns_and_grammars() {
     assert!(Tokenizer::new(whole).is_some());
     assert!(Tokenizer::new(grammar(&["/a/,,".into()], &rules(vec![1]), &names)).is_none());
     assert!(Tokenizer::new(single("/a/,,7")).is_none());
+    assert!(Tokenizer::new(bilingual("/a/,,7")).is_none());
+    assert_eq!(Tokenizer::new(bilingual("/a/,,")).unwrap().tokenize("python", "a"), Some(vec![]));
     assert_eq!(Tokenizer::new(single("/a/,,")).unwrap().tokenize("python", "a"), Some(vec![]));
+}
+
+#[test]
+fn javascript_grammar_rejects_broken_rules_and_excessive_backtracking() {
+    let rules = [vec![Rules { name: "keyword", patterns: vec![0] }]];
+    let code = "a".repeat(65535) + "!";
+    for (pattern, text) in [
+        ("/.+/,,0", "value"),
+        ("/[/,,", "value"),
+        ("/^(a+)+$/,,", &code),
+        ("/^(a|aa)+$/,,", &code),
+        ("/^(a+a+)+$/,,", &code),
+        ("/^([a-zA-Z]+)*$/,,", &code),
+    ] {
+        let mut data = grammar(&[pattern.into()], &rules, &[("javascript", 0)]);
+        let title = data.len() - 12;
+        data[title..title + 10].copy_from_slice(b"JavaScript");
+        assert_eq!(Tokenizer::new(data).unwrap().tokenize("javascript", text), None, "{pattern}");
+    }
 }
 
 #[test]

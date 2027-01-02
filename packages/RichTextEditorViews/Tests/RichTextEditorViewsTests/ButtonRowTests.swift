@@ -84,6 +84,9 @@ final class ButtonRowTests: AppKitTestCase {
         for (label, action, expected) in [
             ("A", ButtonAction.url("https://x.y"), 28.0),
             ("G", .url("🎁"), 0.0),
+            ("G", .url("👩‍💻"), 0.0),
+            ("G", .url("🎁🎁"), 28.0),
+            ("G", .url("1"), 28.0),
             ("C", .copyText("s"), 28.0),
             ("Later", .disabled, 0.0),
             ("Open", .disabled, 28.0),
@@ -247,7 +250,7 @@ final class ButtonRowTests: AppKitTestCase {
         XCTAssertFalse(vCode.canInsertButtonRow); XCTAssertFalse(vCode.canInsertInlineButton)
         vCode.insertInlineButton(with: filled)
         vCode.selectedGlobalRange = (vCode.boxes[0].textStart + 4, vCode.boxes[0].textStart + 5)
-        XCTAssertFalse(vCode.canMakeSelectionInlineButton); vCode.makeSelectionInlineButton(with: filled)
+        XCTAssertFalse(vCode.canInsertInlineButton); vCode.insertInlineButton(with: filled)
         guard case .code(let code)? = vCode.currentBlocks().first else { return XCTFail() }
         XCTAssertEqual(code.runs.first?.text, "let x = 1")
 
@@ -258,7 +261,7 @@ final class ButtonRowTests: AppKitTestCase {
         let vInl = rowCanvas([para("p", "Click here please")])
         let start = vInl.boxes[0].textStart
         vInl.selectedGlobalRange = (start + 6, start + 10)
-        vInl.makeSelectionInlineButton(with: ButtonRef(label: [TextRun(text: "here")], action: .url("")))
+        vInl.insertInlineButton(with: ButtonRef(label: [TextRun(text: "here")], action: .url("")))
         XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().text, "Click \u{FFFC} please")
         let atomPos = vInl.head - 1
         var updated = ButtonRef(label: [TextRun(text: "there")], action: .url("https://t.me")); updated.color = .danger

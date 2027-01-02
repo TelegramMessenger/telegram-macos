@@ -11,6 +11,6 @@ final class ChatLiveRowsScene: LoomListHost {
     }
 
     static func document() throws -> Document {
-        try LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: ChatUIResources.bundle).bundledDocument()
+        try LoomScreenSource.bundled(id: "chat.history.list.drawn", bundle: LoomChatRows.bundle).bundledDocument()
     }
 }

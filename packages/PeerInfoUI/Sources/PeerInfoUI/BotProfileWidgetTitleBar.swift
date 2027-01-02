@@ -12,7 +12,7 @@ final class BotProfileWidgetTitleBar {
     private let screen: LoomScreenController
     let slot: LoomHostedControl
 
-    init?(context: any AccountContextProtocol, navigation: LoomView, openChat: @escaping () -> Void) {
+    init?(context: any AccountContextProtocol, navigation: any LoomPageView, openChat: @escaping () -> Void) {
         avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(12) })
         guard let screen = LoomScreens.controller("peer.info.pill", context: context, native: ["images": avatars], onResult: { _ in openChat() }) as? LoomScreenController else { return nil }
         self.screen = screen

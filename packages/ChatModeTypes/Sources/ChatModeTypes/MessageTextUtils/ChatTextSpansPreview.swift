@@ -67,9 +67,9 @@ extension ChatTextSpans {
                 emojis.append(Emoji(range: range, fileId: fileId, file: file, text: original))
                 styled.add(offsets, emoji: Int32(index))
             case let .icon(name):
-                let icon = ChatListPreviewText.iconEmoji(name)
+                let file = Self.iconFile(name, color: theme.chatList.grayTextColor)
                 let index = emojis.count
-                emojis.append(Emoji(range: range, fileId: icon.fileId, file: icon.file, text: source.substring(with: range)))
+                emojis.append(Emoji(range: range, fileId: file.fileId.id, file: file, text: source.substring(with: range)))
                 icons.append((offsets, Int32(index)))
             case .service, .peer, .draft, .italic, .mono:
                 continue
@@ -83,12 +83,15 @@ extension ChatTextSpans {
         self.emojis = emojis
     }
 
+    private static func iconFile(_ name: String, color: PlatformColor) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: .init(namespace: 0, id: arc4random64()), partialReference: nil,
+                          resource: LocalBundleResource(name: name, ext: "", color: color, resize: false), previewRepresentations: [],
+                          videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [],
+                          alternativeRepresentations: [])
+    }
+
     public static func icon(_ name: String, color: PlatformColor, font: LoomFont) -> ChatTextSpans {
-        let file = TelegramMediaFile(fileId: .init(namespace: 0, id: arc4random64()), partialReference: nil,
-                                     resource: LocalBundleResource(name: name, ext: "", color: color, resize: false), previewRepresentations: [],
-                                     videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [],
-                                     alternativeRepresentations: [])
-        return embedded(file, color: color, font: font)
+        embedded(iconFile(name, color: color), color: color, font: font)
     }
 
     public func replacingFirst(_ symbol: String, with replacement: ChatTextSpans) -> ChatTextSpans {

@@ -10,10 +10,6 @@ public final class MacLoomAppHostSurface: NSObject, NSApplicationDelegate, NSWin
 
     public private(set) var window: NSWindow?
 
-    public override init() {
-        super.init()
-    }
-
     public func applicationDidFinishLaunching(_ notification: Notification) {
         onFinishLaunching?()
     }

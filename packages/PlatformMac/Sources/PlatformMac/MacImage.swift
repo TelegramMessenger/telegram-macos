@@ -23,18 +23,6 @@ extension MacPlatform: PlatformBoxBlurring {
     }
 }
 
-struct MacBitmapRepresentation {
-    private let bitmap: NSBitmapImageRep
-
-    init?(_ image: PlatformImage) {
-        guard let native = image.cgImage else { return nil }
-        bitmap = NSBitmapImageRep(cgImage: native)
-    }
-
-    var png: Data? { bitmap.representation(using: .png, properties: [:]) }
-    var tiff: Data? { bitmap.tiffRepresentation }
-}
-
 public extension MacPlatform {
     func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.tiff") }
     func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.png") }
@@ -96,11 +84,6 @@ public extension PlatformImage {
     }
 
     internal var nsImageAtPixelSize: NSImage? { cgImage.map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) } }
-
-    init?(bitmapData data: Data) {
-        guard let bitmap = NSBitmapImageRep(data: data), let native = bitmap.cgImage, bitmap.size.width > 0 else { return nil }
-        self.init(native, scale: CGFloat(native.width) / bitmap.size.width)
-    }
 
     var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
 }

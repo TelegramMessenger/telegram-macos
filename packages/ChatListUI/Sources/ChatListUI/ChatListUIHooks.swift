@@ -49,6 +49,10 @@ public struct ChatListAIAssistantItem: Equatable {
     public let unreadPeers: Set<EnginePeer.Id>
     public let showsRow: Bool
 
+    var previewMessages: [EngineMessage] {
+        ChatListSyntheticPreview.messages(peer: peer._asPeer(), text: preview, timestamp: timestamp)
+    }
+
     public init(peer: EnginePeer, preview: String, timestamp: Int32, unread: Int = 0, unreadPeers: Set<EnginePeer.Id> = [], showsRow: Bool = true) {
         self.unreadPeers = unreadPeers
         self.showsRow = showsRow
@@ -67,6 +71,10 @@ public struct ChatListAIChatItem: Equatable {
     public let timestamp: Int32
     public let unread: Int
     public let pinned: Int32?
+
+    var previewMessages: [EngineMessage] {
+        ChatListSyntheticPreview.messages(peer: peer._asPeer(), text: preview, id: id + 1, timestamp: timestamp, allowEmpty: true)
+    }
 
     public init(id: Int32, peer: EnginePeer, title: String, preview: String, timestamp: Int32, unread: Int, pinned: Int32? = nil) {
         self.pinned = pinned

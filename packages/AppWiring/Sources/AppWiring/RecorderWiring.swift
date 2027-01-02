@@ -1,4 +1,4 @@
-import DataUsageUI
+import SettingsUI
 import MediaRecorder
 import SwiftSignalKit
 

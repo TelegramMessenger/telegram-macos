@@ -60,6 +60,7 @@ telegram-document-records = { path = "../document-records" }
 telegram-markdown-article = { path = "../markdown-article" }
 telegram-media-checks = { path = "../media-checks" }
 telegram-video-thumbnail = { path = "../video-thumbnail" }
+telegram-video-message = { path = "../video-message" }
 telegram-media-mix = { path = "../media-mix" }
 telegram-pdf = { path = "../pdf" }
 telegram-pdf-writer = { path = "../pdf-writer" }

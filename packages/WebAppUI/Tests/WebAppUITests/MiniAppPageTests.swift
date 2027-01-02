@@ -33,10 +33,10 @@ final class MiniAppPageTests: WebPageTestCase {
     private func open(sameOrigin: Bool = false, simple: Bool = false, store: PlatformWebStore = .shared, serve: Bool = true) throws {
         if context.offline == nil { try openAccount() }
         let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: sameOrigin)
-        let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }, backend: pageBackend))
-        page = surface.page
-        surface.page.connect { [unowned self] in states.append($0) }
-        disconnect = { surface.page.disconnect() }
+        let session = try XCTUnwrap(WebpageModalSession(context: context, url: launch, title: "Shop", requestData: simple ? .simple(url: launch, botdata: data, source: .generic) : .normal(url: launch, botdata: data), browser: link(), store: { store }, backend: pageBackend))
+        page = session
+        session.connect { [unowned self] in states.append($0) }
+        disconnect = { session.disconnect() }
         if serve { view.serve(); view.send(.window(window)) }
     }
 
@@ -396,10 +396,10 @@ final class MiniAppPageTests: WebPageTestCase {
         try openAccount()
         let backend = try XCTUnwrap(accountBackend), call = LoomCall(trust: .app) { _, _ in }
         let data = WebpageModalBotData(bot: .user(bot), buttonText: "", keepAliveSignal: nil, sameOrigin: false)
-        let surface = try XCTUnwrap(WebpageSurface.make(context: context, url: launch, title: "Shop", requestData: .normal(url: launch, botdata: data), browser: link(), store: { .shared }, backend: pageBackend))
-        XCTAssertNil(surface.page.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, ["other"])), call, backend) { _ in })
+        let session = try XCTUnwrap(WebpageModalSession(context: context, url: launch, title: "Shop", requestData: .normal(url: launch, botdata: data), browser: link(), store: { .shared }, backend: pageBackend))
+        XCTAssertNil(session.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, ["other"])), call, backend) { _ in })
         var emitted: Value?
-        let stop = try XCTUnwrap(surface.page.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, [.string(surface.key)])), call, backend) { emitted = $0.value })
+        let stop = try XCTUnwrap(session.observe(try XCTUnwrap(LoomReadRequest(.webAppPage, [.string(session.sessionKey)])), call, backend) { emitted = $0.value })
         if case let .record(fields)? = emitted {
             XCTAssertEqual(fields["title"], .string("Shop"))
             XCTAssertEqual(fields["inProgress"], .bool(true))

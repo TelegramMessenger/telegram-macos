@@ -14,7 +14,8 @@ public final class LoomAppHost {
     private var grants: Set<String> = []
     private var dark = false
     private var greeted = false
-    private var view: LoomView?
+    private var page: LoomApplicationPage?
+    private var view: (any LoomPageView)? { page?.platformView }
     private var notice: LoomApplicationPage?
     private var noticeText = ""
     private var libraries: LoomLibraries?
@@ -111,17 +112,21 @@ public final class LoomAppHost {
         }
         var context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
         context.libraries = libraries
+        context.sandboxHost = .miniApp
         documents += 1
         #if DEBUG
-        if let view {
-            view.reload(context: context, document: document)
+        if let page {
+            page.reload(context: context, document: document)
             hideNotice()
             return
         }
         #endif
-        let view = LoomView(document: document, context: context, frame: CGRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
+        let page = LoomApplicationPage(id: "miniapp", document: document, context: context, initialState: [:],
+                                       frame: CGRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
+        guard let view = page.platformView, view.limitExceeded == nil else { return show("The app could not be loaded.") }
+        self.page = page
+        page.startSources()
         view.autoresizingMask = [.width, .height]
-        self.view = view
         surface.show(view)
         hideNotice()
     }
@@ -148,14 +153,8 @@ public final class LoomAppHost {
             root: 0
         )
         let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
-        let notice = LoomApplicationPage(
-            id: "app.notice",
-            document: document,
-            context: context,
-            initialState: [:],
-            frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64),
-            trust: .app
-        )
+        let notice = LoomApplicationPage(id: "app.notice", document: document, context: context, initialState: [:],
+                                         frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64), trust: .app)
         notice.startSources()
         notice.platformView.autoresizingMask = [.width]
         self.notice = notice
@@ -192,7 +191,7 @@ public final class LoomAppHost {
 
     private func tap(_ id: String) {
         settle()
-        guard !id.isEmpty, let view, let element = view.elements(where: { $0.style.id == id }, limit: 1).first else { return }
+        guard !id.isEmpty, let view, let element = view.element(withId: id) else { return }
         _ = view.automationTap(element)
     }
 }

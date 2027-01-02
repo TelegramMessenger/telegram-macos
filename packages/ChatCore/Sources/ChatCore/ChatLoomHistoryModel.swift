@@ -20,14 +20,14 @@ public struct ChatLoomHistoryStableMap<Value> {
 
     public subscript(id: AnyHashable) -> Value? {
         get {
-            if case let .message(message)? = id.base as? ChatHistoryEntryId {
-                return messages[message.stableId]
+            if let key = ChatHistoryChangeEvents.messageKey(id) {
+                return messages[key]
             }
             return other[id]
         }
         set {
-            if case let .message(message)? = id.base as? ChatHistoryEntryId {
-                messages[message.stableId] = newValue
+            if let key = ChatHistoryChangeEvents.messageKey(id) {
+                messages[key] = newValue
             } else {
                 other[id] = newValue
             }
@@ -164,10 +164,11 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var container: any LoomPageView {
         if let mountedViewport { return mountedViewport }
-        let view = LoomView(document: Document(), frame: initialViewportFrame,
-                            trust: .app, startsSources: false, rendersInitially: false)
-        view.acceptsFocus = false
-        view.autoresizesSubviews = false
+        let page = LoomApplicationPage(id: "chat.history.standby", document: Document(),
+                                       context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: initialViewportFrame, trust: .app)
+        standbyViewport = page
+        let view = page.platformView!
+        (view.acceptsFocus, view.autoresizesSubviews) = (false, false)
         bindViewport(view, direct: false)
         return view
     }
@@ -262,11 +263,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     private let changeCache = ChatHistoryChangeCache()
     public private(set) lazy var positionBridge = ChatHistoryPositionBridge(model: self)
 
-    public var positionWindow: ChatHistoryPositionWindow = .whole {
-        didSet {
-            positionBridge.windowEdges = positionWindow.edges
-        }
-    }
+    public var positionWindow: ChatHistoryPositionWindow = .whole
 
     func resolvedStableId(_ stableId: AnyHashable) -> AnyHashable? {
         findItem(stableId)?.stableId

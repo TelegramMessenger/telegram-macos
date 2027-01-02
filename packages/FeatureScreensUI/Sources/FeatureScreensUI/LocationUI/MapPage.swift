@@ -11,13 +11,13 @@ enum MapCamera {
     private static let (head, cell, most) = (12, 4, 1024)
     private static let names = ["level", "column", "row", "x", "y", "left", "right", "top", "bottom", "smallest", "largest"]
 
-    private static func run(_ call: (UInt64, UnsafeRawPointer, Int, UnsafeMutableRawPointer, Int) -> UInt32, _ input: [Double], _ count: Int) -> [Double]? {
+    private static func run(_ input: [Double], _ count: Int, _ call: ([Double], inout [Double]) -> UInt32) -> [Double]? {
         var output = [Double](repeating: 0, count: count)
-        return call(0, input, input.count * 8, &output, count * 8) == TELEGRAM_RUST_DONE ? output : nil
+        return call(input, &output) == TELEGRAM_RUST_DONE ? output : nil
     }
 
     static func tiles(_ arguments: [Value]) -> Value {
-        guard let found = run(telegram_map_tiles, arguments.map { $0.asDouble ?? .nan }, head + cell * most) else { return .null }
+        guard let found = run(arguments.map { $0.asDouble ?? .nan }, head + cell * most, { telegram_map_tiles(0, $0, $0.count * 8, &$1, $1.count * 8) }) else { return .null }
         var answer = Dictionary(uniqueKeysWithValues: zip(names, found.prefix(names.count).map(Value.double)))
         answer["tiles"] = .list((0 ..< min(most, Int(found[head - 1]))).map { index in
             let tile = found[(head + index * cell)...].prefix(cell).map { $0 }
@@ -27,15 +27,15 @@ enum MapCamera {
     }
 
     static func focus(_ place: PlatformCoordinate, span: Double, in size: CGSize) -> [Double]? {
-        run(telegram_map_focus, [place.latitude, place.longitude, span, Double(size.width), Double(size.height)], 3)
+        run([place.latitude, place.longitude, span, Double(size.width), Double(size.height)], 3) { telegram_map_focus(0, $0, $0.count * 8, &$1, $1.count * 8) }
     }
 
     static func place(_ place: PlatformCoordinate, meters: Double = 0) -> [String: Value]? {
-        run(telegram_map_place, [place.latitude, place.longitude, meters], 3).map { ["x": .double($0[0]), "y": .double($0[1]), "length": .double($0[2])] }
+        run([place.latitude, place.longitude, meters], 3) { telegram_map_place(0, $0, $0.count * 8, &$1, $1.count * 8) }.map { ["x": .double($0[0]), "y": .double($0[1]), "length": .double($0[2])] }
     }
 
     static func coordinate(x: Double, y: Double) -> PlatformCoordinate? {
-        run(telegram_map_coordinate, [x, y], 2).flatMap { PlatformCoordinate(latitude: $0[0], longitude: $0[1]) }
+        run([x, y], 2) { telegram_map_coordinate(0, $0, $0.count * 8, &$1, $1.count * 8) }.flatMap { PlatformCoordinate(latitude: $0[0], longitude: $0[1]) }
     }
 }
 

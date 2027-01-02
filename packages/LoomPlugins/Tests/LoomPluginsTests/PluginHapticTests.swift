@@ -30,21 +30,22 @@ final class PluginHapticTests: XCTestCase {
         defer { session.cancel() }
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertEqual(view.hapticBudget, .plugin)
-        view.trust = .app
+        XCTAssertFalse(view is LoomView)
+        view.runtime.trust = .app
         XCTAssertEqual(view.hapticBudget, .plugin)
 
-        view.handle("levelUp")
+        view.dispatch("levelUp")
         XCTAssertEqual(performer.kinds, [])
-        view.handle("harvest", directInput: true)
-        view.handle("levelUp")
+        view.dispatch("harvest", directInput: true)
+        view.dispatch("levelUp")
         XCTAssertEqual(performer.kinds, [.generic, .levelChange])
         LoomHaptics.presentedOverride = false
-        view.handle("harvest", directInput: true)
+        view.dispatch("harvest", directInput: true)
         XCTAssertEqual(performer.kinds, [.generic, .levelChange])
         LoomHaptics.presentedOverride = true
-        view.handle("spam", directInput: true)
+        view.dispatch("spam", directInput: true)
         XCTAssertEqual(performer.kinds.count, 2 + LoomHapticBudget.plugin.callsPerAction)
-        for _ in 0..<10 { view.handle("harvest", directInput: true) }
+        for _ in 0..<10 { view.dispatch("harvest", directInput: true) }
         XCTAssertEqual(performer.kinds.count, LoomHapticBudget.plugin.tapsPerSecond)
     }
 }

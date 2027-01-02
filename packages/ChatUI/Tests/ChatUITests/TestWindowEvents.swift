@@ -56,10 +56,6 @@ extension TestWindow {
     }
 }
 
-extension LoomView {
-    var nativeSubviews: [LoomPlatformView] { subviews.filter { String(describing: type(of: $0)) != "LoomLayerView" } }
-}
-
 extension LoomPageView {
     func pressForScreenReader(_ label: String? = nil, isFirst: Bool = false) throws {
         #if canImport(AppKit)

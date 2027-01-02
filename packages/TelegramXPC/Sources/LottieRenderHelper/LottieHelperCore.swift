@@ -73,7 +73,7 @@ package final class LottieHelperCore {
             && size.map { LottieRenderLimits.isValidDimensions(width: $0.width, height: $0.height) } == true
         let id = lock.withLock { instances.finishOpen(isValid ? animation.map(Instance.init) : nil) }
         guard let id, let timing, let size,
-              let reply = LottieOpenReply(id: id, start: timing.start, end: timing.end, fps: timing.fps, width: size.width, height: size.height) else {
+              let reply = LottieIsolatedAnimation(id: id, start: timing.start, end: timing.end, fps: timing.fps, width: size.width, height: size.height) else {
             return .failure(animation == nil ? .malformedInput : .unsupportedInput)
         }
         return .success(reply.encode())

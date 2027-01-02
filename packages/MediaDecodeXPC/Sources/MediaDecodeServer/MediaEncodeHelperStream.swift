@@ -2,6 +2,7 @@ import Foundation
 import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
+import TelegramRust
 
 final class MediaEncodeHelperStreams {
     private let admission = MediaDecodeStreamBudget(maximum: 12)
@@ -61,8 +62,11 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
             guard let encoder else { return .init(.rejected) }
             budget.materializeWorking(owner: owner)
             guard case .pictures = format else { return .init(MediaDecodeReply(packets: [])) }
-            guard let header = H264Units(bytes(MDEncoderHeaderSize(encoder)) { MDEncoderCopyHeader(encoder, &$0, $0.count) }).decoderConfiguration else { return .init(.rejected) }
-            return .init(MediaDecodeReply(packets: [MediaEncodePacket(data: header)]))
+            let header = bytes(MDEncoderHeaderSize(encoder)) { MDEncoderCopyHeader(encoder, &$0, $0.count) }
+            guard !header.isEmpty, let configuration = telegram_h264_configuration(0, header, header.count).bytes else {
+                return .init(.rejected)
+            }
+            return .init(MediaDecodeReply(packets: [MediaEncodePacket(data: Data(configuration))]))
         }
     }
 
@@ -94,10 +98,10 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
         }
     }
 
-    private func bytes(_ count: Int32, _ copy: (inout [UInt8]) -> Bool) -> Data {
-        guard count > 0 else { return Data() }
+    private func bytes(_ count: Int32, _ copy: (inout [UInt8]) -> Bool) -> [UInt8] {
+        guard count > 0 else { return [] }
         var bytes = [UInt8](repeating: 0, count: Int(count))
-        return copy(&bytes) ? Data(bytes) : Data()
+        return copy(&bytes) ? bytes : []
     }
 
     private func packets(_ encoder: OpaquePointer) -> MediaDecodeAnswer {
@@ -106,11 +110,16 @@ final class MediaEncodeHelperStream: MediaDecodeManagedStream {
             let count = MDEncoderRead(encoder, &time, &isKeyFrame)
             guard count >= 0 else { return .init(.rejected) }
             guard count > 0 else { return .init(MediaDecodeReply(packets: packets)) }
-            let data = bytes(count) { MDEncoderCopyPacket(encoder, &$0, $0.count) }
+            var packet = bytes(count) { MDEncoderCopyPacket(encoder, &$0, $0.count) }
             if case .pictures = format {
-                guard let sample = H264Units(data).sample else { return .init(.rejected) }
-                packets.append(MediaEncodePacket(data: sample, time: time, isKeyFrame: isKeyFrame))
-            } else { packets.append(MediaEncodePacket(data: data, time: time)) }
+                if !packet.isEmpty {
+                    guard let sample = telegram_h264_sample(0, packet, packet.count).bytes else { return .init(.rejected) }
+                    packet = sample
+                }
+                packets.append(MediaEncodePacket(data: Data(packet), time: time, isKeyFrame: isKeyFrame))
+            } else {
+                packets.append(MediaEncodePacket(data: Data(packet), time: time))
+            }
         }
     }
 }

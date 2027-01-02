@@ -69,33 +69,31 @@ public class WPArticleLayout: WPLayout {
             let cover: EngineRawMedia? = (content.file as EngineRawMedia?) ?? content.image
             let start = cover == nil ? 0 : 1
             var instantMedias = instantPageMedias(for: webpage).suffix(10).enumerated().map { index, media in
-                media.withUpdatedIndex(index + start)
+                GalleryInstantMedia(index: index + start, media: media.media, webpage: media.webpage)
             }
             if let cover {
-                instantMedias.insert(InstantPageMedia(index: 0, media: cover, webpage: webpage, url: nil, caption: nil, credit: nil), at: 0)
+                instantMedias.insert(GalleryInstantMedia(index: 0, media: cover, webpage: webpage), at: 0)
             }
 
-            var messages:[EngineRawMessage] = []
             let groupingKey = arc4random64()
-            for i in 0 ..< instantMedias.count {
-                let media = instantMedias[i].media
-                let message = parent.withUpdatedMedia([media]).withUpdatedStableId(UInt32.random(in: .min ... .max)).withUpdatedId(EngineMessage.Id(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(i))).withUpdatedGroupingKey(groupingKey)
-                messages.append(message)
+            let messages = instantMedias.enumerated().map { i, item in
+                let id = EngineMessage.Id(peerId: chatInteraction.peerId, namespace: Namespaces.Message.Local, id: EngineMessage.Id.Id(i))
+                let message = parent.withUpdatedStableId(UInt32.random(in: .min ... .max), id: id, media: [item.media], groupingKey: groupingKey)
                 
                 weak var weakParameters:ChatMediaGalleryParameters?
                 
                 let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] _ in
                     guard let `self` = self else {return}
-//
-                    context.openGallery(.instant(instantMedias.map { .init(index: $0.index, media: $0.media, webpage: $0.webpage) }, index: i, stableId: ChatHistoryEntryId.message(parent), parent: parent), from: self.historyModel, interactions: weakParameters)
+                    context.openGallery(.instant(instantMedias, index: i, stableId: ChatHistoryEntryId.message(parent), parent: parent), from: self.historyModel, interactions: weakParameters)
                     
                 }, showMessage: { [weak chatInteraction] _ in
                     chatInteraction?.focusMessageId(nil, .init(messageId: parent.id, string: nil), .CenterEmpty)
-                }, presentation: .make(for: message, account: context.account, renderType: presentation.renderType, theme: theme), media: media, automaticDownload: downloadSettings.isDownloable(message), autoplayMedia: autoplayMedia)
+                }, presentation: .make(for: message, account: context.account, renderType: presentation.renderType, theme: theme), media: item.media, automaticDownload: downloadSettings.isDownloable(message), autoplayMedia: autoplayMedia)
                 
                 weakParameters = parameters
                 
                 self.parameters.append(parameters)
+                return message
             }
             groupLayout = GroupedLayout(messages)
         }

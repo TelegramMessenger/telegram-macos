@@ -1,10 +1,8 @@
 import AppWiring
 import Foundation
-import Glibc
 import InputDataUI
 import IsolatedProcess
 import IsolatedServiceChecks
-import LinuxServices
 import LocalAnimations
 import LoomCompiler
 import LoomApp
@@ -54,8 +52,8 @@ final class LottieHooksTests: XCTestCase {
 
     private var previousPlatform: PlatformServicing?
     private var previousRenderer: ((Data, PlatformColor?, Int32?) -> LottieRendererBridge?)?
-    private var backend = RecordingBackend(ProcessIsolatedBackend(directory: LottieHooksTests.programs))
-    private var earlier: Set<pid_t> = []
+    private let backend = RecordingBackend(ProcessIsolatedBackend(directory: LottieHooksTests.programs))
+    private var earlier: Set<HelperProcesses.ID> = []
     private var window: LoomViewWindow?
     private var view: LoomView?
     private let screenScale = SimpleLayer.screenScale
@@ -66,7 +64,7 @@ final class LottieHooksTests: XCTestCase {
         previousPlatform = Platform.current
         previousRenderer = makeLottieRenderer
         earlier = Set(helpers())
-        use(Self.programs)
+        use(backend)
     }
 
     override func tearDown() {
@@ -78,8 +76,7 @@ final class LottieHooksTests: XCTestCase {
         super.tearDown()
     }
 
-    private func use(_ directory: URL) {
-        backend = RecordingBackend(ProcessIsolatedBackend(directory: directory))
+    private func use(_ backend: RecordingBackend) {
         Platform.install(Platform.headless(isolatedHelpers: backend))
         LottieRemoteHooks.install()
     }
@@ -88,13 +85,11 @@ final class LottieHooksTests: XCTestCase {
 
     private func tgs(_ name: String) throws -> Data { try Data(contentsOf: file(name)) }
 
-    private func helpers() -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == String(IsolatedHelper.lottieRender.name.prefix(15)) + "\n" }
+    private func helpers() -> [HelperProcesses.ID] {
+        HelperProcesses.running(IsolatedHelper.lottieRender.name).filter { !earlier.contains($0) }
     }
 
-    private func residentMegabytes(_ process: pid_t) -> Int {
+    private func residentMegabytes(_ process: HelperProcesses.ID) -> Int {
         let status = (try? String(contentsOfFile: "/proc/\(process)/status", encoding: .utf8)) ?? ""
         let line = status.split(separator: "\n").first { $0.hasPrefix("VmRSS:") }
         return line.flatMap { Int($0.split(separator: " ").dropFirst().first ?? "") }.map { $0 / 1024 } ?? 0
@@ -249,7 +244,7 @@ final class LottieHooksTests: XCTestCase {
         try host([playing], side: 80)
         XCTAssertGreaterThan(shown(by: [playing], for: 1)[0].count, 5)
         let process = try XCTUnwrap(helpers().first)
-        XCTAssertEqual(kill(process, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(process))
         longestTurn = 0
         run(1.5)
         XCTAssertLessThan(longestTurn, 0.5)
@@ -264,7 +259,7 @@ final class LottieHooksTests: XCTestCase {
 
     func testADrawerThatIsMissingGivesNothingAndAFoundOneIsUsedAtTheNextTry() throws {
         let data = try tgs("menu_apps")
-        use(try newFolder())
+        use(RecordingBackend(ProcessIsolatedBackend(directory: try newFolder())))
         var made: LottieRendererBridge?
         let started = Date()
         off { made = makeLottieRenderer?(data, nil, nil) }
@@ -275,7 +270,7 @@ final class LottieHooksTests: XCTestCase {
         XCTAssertEqual(shown(by: [silent], for: 1.5)[0].count, 0)
         XCTAssertEqual(helpers().count, 0)
         view?.removeFromSuperview()
-        use(Self.programs)
+        use(backend)
         let found = sticker(data)
         try host([found], side: 80)
         XCTAssertGreaterThan(shown(by: [found], for: 3)[0].count, 5)

@@ -65,16 +65,16 @@ public func MetalVideoMakeSource(videoStreamSignal: Signal<CallPicture, NoError>
 }
 
 private let callVideoDocument: Document = {
-    guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else {
-        preconditionFailure("Missing call video document")
-    }
+    guard let document = try? LoomScreenSource.bundled(id: "call.video", bundle: .module).bundledDocument() else { preconditionFailure("Missing call video document") }
     return document
 }()
 
-public func MetalVideoMakeView(_ video: LoomHostedLayer) -> LoomView {
-    let view = LoomView(document: callVideoDocument, frame: CGRect(x: 0, y: 0, width: 300, height: 300), layers: { _ in video }, trust: .app, rendersInitially: false)
-    view.passesThroughNonInteractive = true
-    return view
+public func MetalVideoMakeView(_ video: LoomHostedLayer) -> LoomApplicationPage {
+    let page = LoomApplicationPage(id: "call.video", document: callVideoDocument, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 300, height: 300), layers: { _ in video }, trust: .app)
+    let view = page.platformView!
+    (view.passesThroughNonInteractive, view.onFrameSizeChange) = (true, { [weak view] _, _ in view?.updateNow() })
+    view.updateNow()
+    return page
 }
 
 public func MetalVideoMakeVideo(videoSource: VideoSource) -> MetalCallVideo {

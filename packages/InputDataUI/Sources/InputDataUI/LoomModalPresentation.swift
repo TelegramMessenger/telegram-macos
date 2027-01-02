@@ -168,7 +168,7 @@ public enum LoomModals {
         for modal in sheets {
             guard let controller = modal.content as? LoomNavigationHost, controller.hidesBarChromeAboveRoot,
                   let chrome = document(for: controller.chromeScreenId), chrome != currentDocument,
-                  let view = modal.view, view.pageDocument != chrome else { continue }
+                  let view = modal.view, view.runtime.document != chrome else { continue }
             modal.set(["titleSlide": .int(0), "dimMotion": .null])
             view.update(context: baseContext(controller), document: chrome)
             modal.set(chromeGeometry(controller, size: modal.size))
@@ -424,7 +424,7 @@ extension LoomDocumentModal {
 public final class LoomModalSheet: PageEvents {
     public let window: HandlerWindow, isOverlay: Bool
     public private(set) var content: ModalPresentable?
-    public private(set) weak var view: LoomView?
+    public private(set) weak var view: (any LoomPageView)?
     public private(set) var isClosing = false
     public private(set) var size: NSSize
     private(set) var overlayPresentation: ModalOverlay?
@@ -458,7 +458,7 @@ public final class LoomModalSheet: PageEvents {
         content.modalAttach(self)
         let state = LoomModals.chromeGeometry(content, size: size).merging(["full": .bool(isFull), "modal": .record(facts)]) { $1 }
         let destination = LoomView.destination(id: "modal.chrome", document: document, context: LoomModals.baseContext(content), frame: .zero, trust: .app, over: host, covering: parent, mount: mount)
-        let environment = LoomApp.Environment(direction: LoomView.interfaceRightToLeft ? .rightToLeft : .leftToRight, reducedMotion: Platform.current.accessibility.reduceMotion)
+        let environment = LoomApp.Environment(direction: LoomPlatformView.interfaceRightToLeft ? .rightToLeft : .leftToRight, reducedMotion: Platform.current.accessibility.reduceMotion)
         do { try opening(from: source) { _ = try LoomApp.open(document: "modal.chrome", in: destination, values: state, environment: environment, events: self) } } catch {
             content.modalAttach(nil)
             return nil
@@ -482,8 +482,8 @@ public final class LoomModalSheet: PageEvents {
         }
     }
 
-    private func mount(_ view: LoomView) {
-        guard let content else { return }
+    private func mount(_ host: LoomPlatformView) {
+        guard let content, let view = host as? any LoomPageView else { return }
         self.view = view
         view.media = { element, _ -> LoomNativeControl? in element.style.image.hasPrefix("modal:content") ? self.slot : self.card?.footer?.platformView.map { LoomHostedControl($0) } }
         view.onUpdate = { [weak self] _ in self?.layout() }
@@ -540,7 +540,7 @@ public final class LoomModalSheet: PageEvents {
         read = page
         let dim = content.background
         let look: LoomRecord = ["dim": .string(dim.loomSRGBHex), "dimAlpha": .double(Double(dim.alphaComponent)), "edgeBlur": .bool(Platform.current.glass.blurEnabled), "below": .bool(card?.isPassive == true)]
-        view.handle("read", [.record(page.merging(look))])
+        view.dispatch("read", [.record(page.merging(look))])
         guard case let .record(answer)? = value("chrome") else { return }
         let height = footer?["height"], recolored = answer["tokens"] != self.answer["tokens"] || answer["container"] != self.answer["container"]
         self.answer = answer
@@ -559,7 +559,7 @@ public final class LoomModalSheet: PageEvents {
         updateChrome()
         guard animated, content != nil, let view else { return }
         Platform.current.compositor.openImplicit()
-        view.handle("retitle", [.int(navigation?.stack.count ?? 1), .bool(Platform.current.accessibility.reduceMotion)])
+        view.dispatch("retitle", [.int(navigation?.stack.count ?? 1), .bool(Platform.current.accessibility.reduceMotion)])
         let style = LoomDocumentModal.metrics
         LoomKeyframePlayer.host.play("fade", [0, 1, style["resize"] ?? .null, style["resizeCurve"] ?? .null], ["modal.title", "modal.subtitle"].flatMap(view.attachmentLayers).map { .play("fade", on: $0) })
     }
@@ -575,7 +575,7 @@ public final class LoomModalSheet: PageEvents {
     }
 
     private func layout(resizing: Bool = false) {
-        if let asked, !isClosing { self.asked = nil; set(asked.values, curve: asked.curve) }
+        if let asked, !isClosing { self.asked = nil; set(asked.values, curve: asked.curve, deferred: true) }
         let size = frame(of: "modal.page").size
         guard !isClosing, let content, size != .zero, laid != size || resizing && content.view.frame.size != size else { return }
         laid = size
@@ -583,25 +583,25 @@ public final class LoomModalSheet: PageEvents {
         fitContent()
     }
 
-    func set(_ values: [String: Value], curve: LoomCurve? = nil) {
+    func set(_ values: [String: Value], curve: LoomCurve? = nil, deferred: Bool = false) {
         guard let view else { return }
-        if view.isUpdating { asked = ((asked?.values ?? [:]).merging(values) { $1 }, curve); return }
+        if view.isUpdating && !deferred { asked = ((asked?.values ?? [:]).merging(values) { $1 }, curve); return }
         let changed = values.filter { value($0.key) != $0.value }
         guard !changed.isEmpty else { return }
         Platform.current.compositor.openImplicit()
         for (key, value) in changed { view.runtime.set(key, value) }
         if let curve { view.runtime.animateNextFlush(curve.duration, curve: curve) }
         self.curve = curve
-        view.updateNow()
+        if !view.isUpdating { view.updateNow() }
         self.curve = nil
     }
 
     func fitContent() {
-        if let view, let element = view.element(id: "modal.content") { slot.update(element, theme: view.theme, animated: false) }
+        if let style = view?.visualStyle(ofElement: "modal.content") { slot.applySlot(style) }
     }
 
     var boxOrigin: CGPoint { frame(of: "modal.container").origin }
-    private func frame(of id: String) -> CGRect { view.flatMap { view in view.element(id: id).map(view.layoutFrame) } ?? .zero }
+    private func frame(of id: String) -> CGRect { view?.pageRect(id: id, layoutOnly: true) ?? .zero }
 
     private func fit(opening: Bool = false) {
         guard let size = view?.bounds.size else { return }
@@ -620,7 +620,11 @@ public final class LoomModalSheet: PageEvents {
             content.viewWillAppear(true)
             dimControls(true)
             fit(opening: true)
-        case "resized": if isShown { fit() }
+            layout(resizing: true)
+        case "resized":
+            guard isShown else { return }
+            if let view, !view.isUpdating, view.hasPendingUpdate { view.updateNow() }
+            fit()
         case "appeared": content.viewDidAppear(facts["animated"] == true)
         case "closes":
             isClosing = true

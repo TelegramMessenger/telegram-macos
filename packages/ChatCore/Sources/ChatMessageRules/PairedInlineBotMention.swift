@@ -6,10 +6,7 @@ package enum PairedInlineBotMention {
         if query.isEmpty || nameMatches {
             return true
         }
-        guard let username = username?.lowercased(), !username.isEmpty else {
-            return false
-        }
-        return username.hasPrefix(query)
+        return username?.lowercased().hasPrefix(query) == true
     }
 
     package static func merge<T, ID: Hashable>(paired: T?, recent: [T], participants: [T], query: String, id: (T) -> ID, username: (T) -> String?, nameMatches: (T) -> Bool) -> [T] {

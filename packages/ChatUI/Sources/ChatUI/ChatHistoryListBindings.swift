@@ -35,7 +35,6 @@ final class ChatLoomHistoryList {
     typealias Reference = (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)
     private(set) var drawnTheme: Reference? { didSet { drawnAssistantTheme = nil } }
     private var drawnAssistantTheme: Reference??
-    var loomView: (any LoomPageView)? { root }
     var isUpdating: Bool { root.isUpdating }
     var scope: String { "history.rows" }
     var onLiveScroll: ((Bool) -> Void)?
@@ -77,7 +76,7 @@ final class ChatLoomHistoryList {
                                               hostTextRegistry: owner.registry) else { return nil }
         self.init(attaching: screen.platformView, screen: screen, presentation: theme, owner: owner, context: context, embedded: false)
         root.media = { [weak self] element, _ in self?.mediaControl(element) }
-        (root as? LoomView)?.renderMargins = (0, 0)
+        root.renderMargins = (0, 0)
         (root as? LoomView)?.mediaFollowsScroll = Self.mediaFollowsScroll
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
@@ -329,7 +328,7 @@ final class ChatLoomHistoryList {
     private func startPrefetching() {
         guard !prefetching else { return }
         prefetching = true
-        (root as? LoomView)?.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
+        root.renderMargins = (Self.createMarginOverride ?? ChatHistoryPublicationPolicy.createMargin, Self.keepMarginOverride ?? ChatHistoryPublicationPolicy.keepMargin)
     }
 
     @discardableResult

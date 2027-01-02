@@ -88,7 +88,7 @@ final class LiveRegistryTests: XCTestCase {
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard)
         registry.register(id: id, bundledSource: bundled)
         let subscription = registry.revisions.subscribe(id: id) {
-            let side = registry.revisions.snapshot(for: self.id)?.document.meta["layout"]?.asString
+            let side = registry.revisions.snapshot(for: self.id)?.document?.meta["layout"]?.asString
             split.updateSidebarLayout(animated: true) { split.listTrails = side == "trailing" }
         }
         try write(layout("trailing"))

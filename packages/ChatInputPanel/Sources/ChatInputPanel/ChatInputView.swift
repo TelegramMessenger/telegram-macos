@@ -37,7 +37,7 @@ public final class ChatInputView {
     private var backingScaleFactor: CGFloat { view.backingScaleFactor }
 
     public func updateFrame(_ frame: NSRect, motion: Value) {
-        inDocumentBatch {
+        document.batch {
             document.composerFrame = frame
             applyLayout(size: frame.size, motion: motion)
         }
@@ -67,7 +67,7 @@ public final class ChatInputView {
         get { container.aiRewriteHeightFloor }
         set { container.aiRewriteHeightFloor = newValue }
     }
-    public var textFieldContainer: LoomView { document.fieldView }
+    public var textFieldContainer: any LoomPageView { document.fieldView }
     public var textView: InputEditingSession { container.textView }
     public var attachMorphRegion: ModalMorphRegion? { container.attach.morphRegion }
 
@@ -109,7 +109,7 @@ public final class ChatInputView {
     private var messageEffectPreviewGeneration = UUID()
 
     public let document: ChatInputDocumentHost
-    private var stateProvider: ChatInputStateProvider?
+    private let stateProvider: ChatInputStateProvider
     private var selectionProvider: ChatInputSelectionProvider?
     public weak var dictationEnhance: ChatDictationEnhanceLoom?
 
@@ -145,8 +145,6 @@ public final class ChatInputView {
         guard currentActionRegion != nil else { return }
         sendButton.screen.tooltip(text, at: sendButton.active.rawValue)
     }
-
-    private func inDocumentBatch(_ body: () -> Void) { document.batch(body) }
 
     private func refreshSendButton(presentation: ChatPresentationInterfaceState? = nil, hasRichDraft: Bool? = nil, animated: Bool) {
         guard !isTranscribing else { return }
@@ -185,18 +183,6 @@ public final class ChatInputView {
         }
     }
 
-    private func installDocument(_ document: ChatInputDocumentHost, composer: ChatInputDocumentComposer) {
-        document.onBoost = { [weak self] count in self?.chatInteraction.boostToUnrestrict(.unblockText(count)) }
-        document.enhance = { [weak self] in
-            guard let self, let enhance = dictationEnhance, enhance.isShown else { return .null }
-            return [enhance.anchor?(view).map { loomD($0) } ?? .null, loomD(backingScaleFactor)]
-        }
-        document.onEffectEnd = { [weak self] in self?.stopMessageEffect() }
-        composer.placeRecording = { [weak self] in self?.recordingPanel?.place($0, motion: $1) }
-        composer.bind(document: document, updatePlaceholder: { [weak self] in self?.updatePlaceholder() })
-        self.stateProvider = ChatInputStateProvider(chatInteraction: chatInteraction, document: document)
-    }
-
     public init(frame frameRect: NSRect, chatInteraction: ChatInteraction, scene: ChatComposerScene) {
         self.chatInteraction = chatInteraction
         textInteractions = TextView_Interactions()
@@ -208,7 +194,15 @@ public final class ChatInputView {
         }
         self.container = composer
         self.document = document
-        installDocument(document, composer: composer)
+        self.stateProvider = ChatInputStateProvider(chatInteraction: chatInteraction, document: document)
+        document.onBoost = { [weak self] count in self?.chatInteraction.boostToUnrestrict(.unblockText(count)) }
+        document.enhance = { [weak self] in
+            guard let self, let enhance = dictationEnhance, enhance.isShown else { return .null }
+            return [enhance.anchor?(view).map { loomD($0) } ?? .null, loomD(backingScaleFactor)]
+        }
+        document.onEffectEnd = { [weak self] in self?.stopMessageEffect() }
+        composer.placeRecording = { [weak self] in self?.recordingPanel?.place($0, motion: $1) }
+        composer.bind(document: document, updatePlaceholder: { [weak self] in self?.updatePlaceholder() })
         let willChangeWindow = view.onWindowWillChange
         view.onWindowWillChange = { [weak self] window in
             self?.willMove(to: window as? PlatformWindow)
@@ -431,7 +425,7 @@ public final class ChatInputView {
 
     public var responder: LoomFocusTarget? { container.richDraftPreview?.editorResponder as? LoomFocusTarget ?? textView.responder }
 
-    public func updateInterface(with interaction: ChatInteraction) { inDocumentBatch { applyInterface(interaction) } }
+    public func updateInterface(with interaction: ChatInteraction) { document.batch { applyInterface(interaction) } }
 
     private func applyInterface(_ interaction: ChatInteraction) {
         chatInteraction = interaction
@@ -446,7 +440,9 @@ public final class ChatInputView {
             let previous = previousPresentation
             previousPresentation = update.value
             guard let self, previous !== update.value else { return }
-            self.presentationDidChange(update.value, previous: previous, animated: update.animated)
+            self.document.batch {
+                self.applyPresentationUpdate(update.value, oldValue: previous, animated: update.animated)
+            }
         }))
         ready.set(accessory.nodeReady.get() |> map { _ in true } |> take(1))
         updateInput(interaction.presentation, prevState: ChatPresentationInterfaceState(chatLocation: interaction.chatLocation, chatMode: interaction.mode), animated: false)
@@ -497,7 +493,7 @@ public final class ChatInputView {
         document.scheduleSync()
         recordingPanel?.chatTheme = theme
         container.rootGlass.update(chatTheme: theme)
-        stateProvider?.chatTheme = theme
+        stateProvider.chatTheme = theme
         selectionProvider?.chatTheme = theme
         accessory.publish()
         container.actions.refresh()
@@ -509,10 +505,6 @@ public final class ChatInputView {
         textView.view.alignsCaretToText = editor["alignCaret"]?.isTruthy == true
         textView.inputTheme = theme.inputTheme.withUpdatedQuote(colors).withUpdatedPlaceholderColor(theme.colors[.init(stringValue: editor["placeholder"]?.asString ?? "") ?? .darkGrayText])
         updatePlaceholder()
-    }
-
-    private func presentationDidChange(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        inDocumentBatch { applyPresentationUpdate(value, oldValue: oldValue, animated: animated) }
     }
 
     private func applyPresentationUpdate(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
@@ -808,7 +800,7 @@ public final class ChatInputView {
     private var morphPanel: Value {
         if let panel = recordingPanel { return ["role": "recording", "key": .string(panel.screen.key)] }
         if let screen = selectionProvider?.screen { return ["role": "selection", "key": .string(screen.key), "st": screen.value] }
-        guard stateProvider?.content != nil, let screen = stateProvider?.panel else { return .null }
+        guard stateProvider.content != nil, let screen = stateProvider.panel else { return .null }
         return ["role": "state", "key": .string(screen.key), "st": screen.value]
     }
 
@@ -903,8 +895,8 @@ public final class ChatInputView {
             provider.detach(animated: animated)
         }
 
-        stateProvider?.update(plan["panel"] == .bool(true) ? state : nil, animated: animated)
-        stateProvider?.updateLayout(size: bounds.size)
+        stateProvider.update(plan["panel"] == .bool(true) ? state : nil, animated: animated)
+        stateProvider.updateLayout(size: bounds.size)
 
         if plan["recording"] == .bool(true) { inputDidUpdateLayout(animated: animated) }
         if ChatInputRootPlanner.shared.resolve("settleComposer", [morphPanel], document: document, cache: false)["morphs"] == .bool(true) {
@@ -993,19 +985,15 @@ public final class ChatInputView {
             container.sendAs?.setVisible(false, animated: animated)
         }
         if change || plan["updated"] == .bool(true) {
-            updateLayout(size: frame.size, motion: plan["motion"] ?? .null)
+            document.batch { applyLayout(size: frame.size, motion: plan["motion"] ?? .null) }
         }
-    }
-
-    public func updateLayout(size: NSSize, motion: Value) {
-        inDocumentBatch { applyLayout(size: size, motion: motion) }
     }
 
     private func applyLayout(size: NSSize, motion: Value) {
         if let keyboard = replyMarkupLoom, keyboard.isAttached {
             keyboard.resizeKeyboard(width: replyMarkupWidth(for: size.width), motion: motion)
         }
-        stateProvider?.updateLayout(size: size)
+        stateProvider.updateLayout(size: size)
         selectionProvider?.updateLayout(size: size, motion: motion)
         container.setSize(size)
         container.bottomHeight = bottomHeight

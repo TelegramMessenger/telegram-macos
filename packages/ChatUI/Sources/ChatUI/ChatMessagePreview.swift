@@ -782,7 +782,7 @@ final class ChatPreviewBody {
 }
 
 final class ChatPreviewShell {
-    let view: LoomView
+    let view: any LoomPageView
     private(set) var text: ChatDrawnSelectableText?
     private var links: [String: ChatLoomTextBubble.Link] = [:]
     private let hover = ChatTextLinkHover()
@@ -791,21 +791,35 @@ final class ChatPreviewShell {
 
     init?() {
         guard let document = try? LoomScreenSource.bundled(id: "chat.preview.shell", bundle: .module).bundledDocument() else { return nil }
-        ChatPreviewShellPointer.install()
-        view = LoomView(document: document, frame: .zero, trust: .app, rendersInitially: false)
+        view = LoomView.openPage(id: "chat.preview.shell", document: document, frame: .zero, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
-        (Hosts.current.pointerHandler(of: view) as? ChatPreviewShellPointer)?.linkTarget = { [weak self] in self?.target(at: $0) }
         view.hostAccessibilityChildren = { [weak self] defaults in
             guard let self, Platform.accessibilityTreeEnabled, view.window != nil else { return defaults() }
             return (defaults() ?? []) + spokenLinks.map(\.element)
         }
         view.allowsHitTest = { [weak self] in self?.target(at: $0) != nil }
         view.setPointerCursor { [weak self] in self?.cursor(at: $0).map { "\($0)" } }
+        view.onHostPrimaryPointer = { [weak self] event, point in
+            guard let self else { return false }
+            switch event.eventKind {
+            case .primaryDown:
+                guard target(at: point) != nil else { return false }
+                return view.dispatch("shellPointerDown", [.int(event.clickCount), LoomPlatformView.keyModifiers(event.eventModifiers)]) && view.value(of: "shellPointerArmed")?.isTruthy == true
+            case .primaryUp:
+                defer { view.dispatch("resetShellPointer") }
+                let hit = view.value(of: "shellPointerArmed")?.isTruthy == true ? target(at: point) : nil
+                guard view.dispatch("shellPointerUp", [hit.map(Value.string) ?? .null]),
+                      let activated = view.value(of: "shellReleaseTarget")?.asString else { return false }
+                return view.dispatchLink(activated, id: "shell")
+            default: return false
+            }
+        }
         view.onEmit = { [weak self] event, arguments in
             if event == "previewLink", let target = arguments.first?.asString { self?.open(target) }
         }
         view.onWindowChange = { [weak self] change in
             if case .attachment(nil) = change { self?.hover.cancel() }
+            self?.view.dispatch("resetShellPointer")
         }
     }
 
@@ -858,46 +872,13 @@ final class ChatPreviewShell {
     }
 }
 
-private final class ChatPreviewShellPointer: PointerHandler {
-    private static let registration: Void = {
-        LoomPlugins.register { _, document in
-            document.meta["previewShell"]?.isTruthy == true ? Hosts.current.pointerPlugin(ChatPreviewShellPointer()) : nil
-        }
-    }()
-
-    static func install() { _ = registration }
-
-    var linkTarget: ((CGPoint) -> String?)?
-
-    func detach(_ view: LoomView) { view.dispatch("resetShellPointer") }
-    func windowChanged(_ view: LoomView) { view.dispatch("resetShellPointer") }
-
-    func pressed(_ view: LoomView, at point: CGPoint, event: PlatformInputEvent) -> Bool {
-        guard linkTarget?(point) != nil else { return false }
-        return view.dispatch("shellPointerDown", [.int(event.clickCount), LoomView.keyModifiers(event.modifiers)]) && view.value(of: "shellPointerArmed")?.isTruthy == true
-    }
-
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
-        defer { view.dispatch("resetShellPointer") }
-        let target = view.value(of: "shellPointerArmed")?.isTruthy == true ? linkTarget?(point) : nil
-        guard view.dispatch("shellPointerUp", [target.map(Value.string) ?? .null]),
-              let activated = view.value(of: "shellReleaseTarget")?.asString,
-              let element = view.element(id: "shell") else { return false }
-        return view.dispatchLink(activated, on: element, directInput: true)
-    }
-}
-
 private final class ChatPreviewShellLink: PlatformAccessibilityNode {
     let label: String?
-    private weak var view: LoomView?
-    private let enabled: () -> Bool
-    private let activate: () -> Void
+    private weak var view: (any LoomPageView)?
+    private let enabled: () -> Bool, activate: () -> Void
 
-    init(label: String, view: LoomView, enabled: @escaping () -> Bool, activate: @escaping () -> Void) {
-        self.label = label
-        self.view = view
-        self.enabled = enabled
-        self.activate = activate
+    init(label: String, view: any LoomPageView, enabled: @escaping () -> Bool, activate: @escaping () -> Void) {
+        (self.label, self.view, self.enabled, self.activate) = (label, view, enabled, activate)
     }
 
     var role: PlatformAccessibilityRole { .link }

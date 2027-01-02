@@ -106,11 +106,11 @@ public final class LoomAppMenu {
         let images = self.images, fallback = LoomAppMenuHooks.media
         let media: LoomNativeControlFactory = { [weak self] element, changed in
             let source = element.style.image.split(separator: ":")
-            guard source.first == "menuview" else { return fallback?(element, changed) }
+            guard source.first == "menuview", source.count > 1 else { return fallback?(element, changed) }
             return Int(source[1]).flatMap { self?.items[$0].customImage }
         }
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), options: options, over: window, mode: appearMode, maxHeight: 600) { document, context, state in
-            LoomView(document: document, context: context, initialState: state, images: images, media: media, trust: .app)
+            LoomView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: images, media: media, trust: .app)
         }
         (presenter.name, presenter.rootSource) = (menu.name, menu)
         if options.announceAccessibility == nil { presenter.announceAccessibility = { $0.announceLayoutChange() } }
@@ -252,7 +252,7 @@ extension LoomMenuPresenter {
         Platform.current.cursor.set(.arrow)
         routeKeyboardThroughParent(window, entries)
         let motion = LoomMenuPanel.motion, morph = surface != nil && anchorRect != nil
-        weak var menuView: LoomView?
+        weak var menuView: (any LoomPageView)?
         if morph {
             onLevel = { [weak self, configure = onLevel] view, level in configure?(view, level); if level === self?.rootSource { menuView = view } }
             LoomMenuPanel.motion = LoomMenuMotion(show: 0, hide: motion?.hide)

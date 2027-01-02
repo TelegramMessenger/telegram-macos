@@ -40,7 +40,7 @@ final class DocumentRequestTests: XCTestCase {
     }
 
     func testNativeKindsKeepTheirNumbers() {
-        let kinds: [Int32: DocumentNativeKind] = [1: .contact, 4: .favicon, 5: .wallpaper, 6: .sizedImage, 8: .preparedSVG, 9: .boundedImage]
+        let kinds: [Int32: DocumentNativeKind] = [1: .contact, 4: .favicon, 5: .wallpaper, 9: .boundedImage]
         for number in Int32(-1) ... 16 { XCTAssertEqual(DocumentNativeKind(rawValue: number), kinds[number], "\(number)") }
     }
 

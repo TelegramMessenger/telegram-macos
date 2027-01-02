@@ -74,7 +74,7 @@ extension ChatLoomHistoryList: LoomListHost {
         #if os(macOS) && !LOOM_PORTABLE
         root.setPointerCursor(cursor)
         #else
-        (root as? LoomView)?.setPointerCursor(cursor)
+        root.setPointerCursor(cursor)
         #endif
         bindNative(interaction)
     }

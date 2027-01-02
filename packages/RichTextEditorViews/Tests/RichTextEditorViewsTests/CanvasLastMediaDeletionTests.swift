@@ -99,7 +99,7 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
             let canvas = canvas([.media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "asset"))])
             canvas.selectMediaBlock(id: BlockID("m"))
             try assertRemovalRoundTrip(canvas) {
-                if forward { $0.deleteForward(nil) } else { $0.performDeleteBackward() }
+                if forward { $0.performDeleteForward() } else { $0.performDeleteBackward() }
             }
         }
     }

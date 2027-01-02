@@ -20,7 +20,7 @@ final class LottieRenderFailureTests: XCTestCase {
                     nextID += 1
                     return nextID
                 }
-                answer(.reply(LottieOpenReply(id: id, start: 0, end: 30, fps: 30, width: 64, height: 64)!.encode()))
+                answer(.reply(LottieIsolatedAnimation(id: id, start: 0, end: 30, fps: 30, width: 64, height: 64)!.encode()))
             case .render:
                 if lock.withLock({ crashRender }) { return answer(.crash) }
                 answer(.reply(LottieRenderReply.encode(Data(count: 32 * 128), duration: 0.01)))

@@ -116,7 +116,7 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertEqual(first.text, "Bold")
         XCTAssertTrue(first.attributes.bold && first.attributes.italic && first.attributes.inlineCode)
         XCTAssertFalse(runs(canvas, "p")[1].attributes.bold)
-        for _ in 0 ..< 3 { canvas.effectiveUndoManager?.undo() }
+        for _ in 0 ..< 3 { canvas.undoManager?.undo() }
         XCTAssertEqual(runs(canvas, "p").map(\.text), ["Bold words"])
     }
 
@@ -166,7 +166,7 @@ final class PortableEditorTests: AppKitTestCase {
         canvas.selectedGlobalRange = (start + 6, start + 7)
         canvas.commitText("")
         XCTAssertEqual(runs(canvas, "p").map(\.text).joined(), "caf\u{E9} et")
-        canvas.effectiveUndoManager?.undo()
+        canvas.undoManager?.undo()
         XCTAssertTrue(runs(canvas, "p").map(\.text).joined().utf16.elementsEqual("caf\u{E9} e\u{301}t".utf16))
     }
 

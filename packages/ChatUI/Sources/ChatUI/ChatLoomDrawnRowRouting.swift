@@ -87,8 +87,10 @@ enum ChatLoomDrawnRegionActions {
         }
         if region == .share, let item = target.item as? ChatCompactMediaChromeRow { return item.shareCompactMedia() }
         if region == .comments || region == .commentsOverlay, let item = target.item as? ChatCompactMediaChromeRow, item.openCompactComments() { return true }
-        if region == .effect, target.item.historyMessageEffect != nil {
-            target.item.playHistoryMessageEffect()
+        if region == .effect, target.item.entry.additionalData.messageEffect != nil {
+            if let message = target.item.message {
+                target.item.chatInteraction.runPremiumScreenEffect(message, target.item.isBubbled && target.item.isIncoming, false)
+            }
             return true
         }
         if region == .avatar, let compact = target.item as? ChatCompactStickerLocationRow {

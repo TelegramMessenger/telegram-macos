@@ -9,7 +9,7 @@ import ChatModeTypes
 import TelegramCore
 
 enum ChatInputStagedFilesView {
-    static let height: CGFloat = 80, tile: CGFloat = 64
+    static let tile: CGFloat = 64
     static let icon: CGFloat = 40
 
     static func thumbnail(_ file: ChatCustomStagedFile, size: CGFloat, scale: CGFloat, completion: @escaping (LoomPixelImage?) -> Void) -> DocumentCancellation? {

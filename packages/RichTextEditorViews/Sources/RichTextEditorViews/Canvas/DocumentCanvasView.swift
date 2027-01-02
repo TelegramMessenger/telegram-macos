@@ -3,7 +3,8 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 public final class DocumentCanvasSession: DocumentEditor {
-    let view: LoomView
+    private let page: LoomApplicationPage
+    var view: any LoomPageView { page.platformView }
     private var projectedViewport = CGRect.null
 
     var bounds: NSRect { view.bounds }
@@ -74,8 +75,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     var mediaControlsViews: [String: HostedMediaControls] = [:]
     var mediaBlockCullMargin: CGFloat = 50
     private(set) var mediaSelectionSurface: CanvasMediaSelectionSurface?
-    private var _mediaBlockHost: LoomView? { mediaSelectionSurface?.view }
-    var mediaBlockHost: LoomView { ensureMediaSelectionSurface().view }
+    private var _mediaBlockHost: (any LoomPageView)? { mediaSelectionSurface?.view }
+    var mediaBlockHost: any LoomPageView { ensureMediaSelectionSurface().view }
 
     func ensureMediaSelectionSurface() -> CanvasMediaSelectionSurface {
         if let mediaSelectionSurface { return mediaSelectionSurface }
@@ -162,10 +163,9 @@ public final class DocumentCanvasSession: DocumentEditor {
     var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
 
     override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
-        view = LoomView(document: Self.canvasDocument, trust: .app, usesContextInk: true)
+        page = LoomApplicationPage(id: "rich.editor.canvas", document: Self.canvasDocument, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app, usesContextInk: true)
         super.init(mapper: mapper)
-        view.backgroundToken = "clear"
-        view.usesAppKitAccessibility = true
+        (view.backgroundToken, view.usesAppKitAccessibility) = ("clear", true)
         view.documentTextInput = self
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }

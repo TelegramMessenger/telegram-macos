@@ -116,7 +116,7 @@ extension ChatLoomHistoryList {
             }
             guard let layout = prepared else { return text.typingDraft || text.isThinking || text.isRevealAnimationActive ? .hosted : refused(item) }
             if layout.hidesBody, text.thinkingStatus != nil {
-                ChatCompactThinkingLine.observe(text, key: key, owner: drawnRows, list: self)
+                ChatCompactThinkingLine.observe(text.stableId, key: key, list: self)
             }
             return .bubble(layout)
         case let card as ChatCompactCardItem:
@@ -169,7 +169,7 @@ extension ChatLoomHistoryList {
     }
 
     func refreshRowViews() {
-        if !publishingDrawnRows { loomView?.updateNow() }
+        if !publishingDrawnRows { root.updateNow() }
     }
 
     func flightWillLaunch(_ id: String, media: EngineMedia.Id? = nil) {

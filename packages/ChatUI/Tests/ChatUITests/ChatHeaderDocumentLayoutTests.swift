@@ -70,7 +70,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func makeHeaderTitle(peerId: EnginePeer.Id? = nil) throws -> (ChatHeaderDocumentView, ChatHeaderTitleLoomView) {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(peerId ?? context.peerId), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 480, 60), chatTheme: theme, page: nil))
@@ -80,7 +79,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheShareStripSendsTheNumberOnlyFromItsLabel() throws {
-        UITestBootstrap.install()
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ChatUI/Loom/chat.header.actions.loomb")
         let document = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram), limits: .bundled)
         let icon: Value = .record(["width": .int(24), "height": .int(24), "scale": .int(2)])
@@ -105,7 +103,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testHeaderIsDrawnInTheChatSceneAndClaimsItsBubbles() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(1)), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 420, 170), chatTheme: theme, page: nil))

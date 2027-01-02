@@ -23,15 +23,14 @@ final class CanvasMediaSelectionSurface {
     private static let document = RichEditorLoom.requiredDocument("rich.editor.media-selection")
 
     private let page: LoomApplicationPage
-    let view: LoomView
+    var view: any LoomPageView { page.platformView }
     private var frames: [(key: String, frame: CGRect)] = []
     private var regions: [DocumentMediaSelection.Region] = []
     private var published = DocumentMediaSelection()
 
     init(select: @escaping (String, Int?) -> Void) {
-        page = LoomApplicationPage(id: nil, document: Self.document, context: .init(theme: .light, localize: { $0 }),
-                                   initialState: [:], frame: .zero, trust: .app, mountsPlatformView: false)
-        view = page.view
+        page = LoomApplicationPage(id: "rich.editor.media-selection", document: Self.document, context: .init(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: .zero, trust: .app)
         view.usesAppKitAccessibility = true
         view.hostHitTest = { [weak self] point, _ in
             guard let self else { return nil }
@@ -81,7 +80,7 @@ final class CanvasMediaSelectionSurface {
         guard next != published || colors != view.theme.colors else { return }
         published = next
         view.performPresentationUpdate {
-            if colors != view.theme.colors { view.theme = LoomTheme(colors: colors, isDark: false) }
+            if colors != view.theme.colors { view.replaceTheme(LoomTheme(colors: colors, isDark: false)) }
             view.set("facts", next.loomValue)
             view.updateNow()
         }

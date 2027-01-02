@@ -27,8 +27,8 @@ final class PluginComponentsTests: XCTestCase {
         defer { session.cancel() }
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 360, height: 400)))
         view.updateNow()
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "notify"))))
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "sound"))))
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "notify"))))
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "sound"))))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "notify"), .bool(false))
         XCTAssertEqual(view.runtime.value(of: "opened"), .string("sound"))

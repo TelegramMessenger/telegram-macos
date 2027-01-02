@@ -154,6 +154,15 @@ pub fn packets(bytes: &[u8]) -> Option<(Vec<Vec<u8>>, i64)> {
     Some((list, end))
 }
 
+pub fn voice_packets(bytes: &[u8]) -> Option<(usize, usize, Vec<Vec<u8>>)> {
+    let mut reader = Reader::open(bytes)?;
+    let mut list = Vec::new();
+    while let Some(packet) = reader.walk.packet(bytes) {
+        list.push(packet.to_vec());
+    }
+    Some((reader.skipped, reader.left, list))
+}
+
 pub fn stored_samples(bytes: &[u8]) -> i64 {
     if bytes.len() <= 47 || !bytes[28..].starts_with(b"OpusHead") {
         return 0;

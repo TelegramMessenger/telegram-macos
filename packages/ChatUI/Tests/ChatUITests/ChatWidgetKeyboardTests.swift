@@ -2,7 +2,7 @@ import AppKit
 @testable import ChatUI
 import LoomCompiler
 import LoomCore
-import LoomUI
+@testable import LoomUI
 import LoomWidgets
 import LoomAppKit; import FoundationUtils; import Colors
 import XCTest
@@ -13,15 +13,8 @@ private final class ChatWidgetTestWindow: Window {
     override var occlusionState: NSWindow.OcclusionState { [.visible] }
 }
 
-private final class ChatWidgetKeyboardHost: LoomNativePlaybackControl {
-    let host: LoomWidgetHostView
-    let game: LoomView
-    var view: NSView { game }
-    init(_ host: LoomWidgetHostView, _ game: LoomView) {
-        self.host = host
-        self.game = game
-    }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+private final class ChatWidgetKeyboardHost: LoomHostedControl, LoomNativePlaybackControl {
+    let host = LoomWidgetHostView()
     func setPlayable(_ playable: Bool) { host.setPlayable(playable) }
 }
 
@@ -43,14 +36,15 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         """, trust: .untrusted)
         let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
         let view = session.makeView(width: 360)
-        let host = LoomWidgetHostView()
+        defer { withExtendedLifetime(session) {} }
+        let control = ChatWidgetKeyboardHost(view)
+        let host = control.host
         host.display(view)
-        let control = ChatWidgetKeyboardHost(host, view)
         var focused = false
         host.focusMoved = { focused = $0 }
         let chrome = try LoomCompiler.compile("ZStack(alignment: .topLeading) { Media(\"surface\").frame(width: 360, height: 116).margin(top: 3) }", trust: .app)
-        let row = LoomView(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 41, width: 360, height: 122),
-                           media: { _, _ in control }, trust: .app, rendersInitially: false)
+        let row = LoomView.openPage(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 41, width: 360, height: 122),
+                                    media: { _, _ in control }, trust: .app, rendersInitially: false)
         row.acceptsFocus = false
         row.backgroundToken = "clear"
         content.addSubview(row)
@@ -97,9 +91,10 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         XCTAssertFalse(window.firstResponder === view)
         try click(CGPoint(x: 40, y: 95))
         window.sendEvent(try key(0, "a"))
+        let clock = try XCTUnwrap(Mirror(reflecting: view).descendant(view is LoomView ? "frameClock" : "storedFrameClock") as? LoomFrameClock)
         host.setPlayable(false)
         XCTAssertFalse(window.firstResponder === view)
-        XCTAssertFalse(view.frameClockRunning)
+        XCTAssertFalse(clock.isRunning)
         XCTAssertEqual(view.runtime.value(of: "held"), .bool(false))
         host.setPlayable(true)
         try click(CGPoint(x: 40, y: 95))
@@ -107,7 +102,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         window.active = false
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
         XCTAssertFalse(window.firstResponder === view)
-        XCTAssertFalse(view.frameClockRunning)
+        XCTAssertFalse(clock.isRunning)
         XCTAssertEqual(view.runtime.value(of: "held"), .bool(false))
     }
 }

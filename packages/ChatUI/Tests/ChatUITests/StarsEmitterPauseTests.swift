@@ -5,10 +5,11 @@ import InputDataUI
 import LoomCore
 @testable import LoomUI
 import XCTest
+import ChatUI
 
 final class StarsEmitterPauseTests: ChatUITestCase {
     func starChip() throws -> LoomView {
-        LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: ChatUIResources.bundle).bundledDocument(),
+        LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: LoomChatRows.bundle).bundledDocument(),
                  initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],
                  frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
     }

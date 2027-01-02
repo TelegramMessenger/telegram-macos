@@ -158,7 +158,7 @@ open class ChatMediaLayoutParameters : Equatable {
                 duration = Double(audioDuration)
             }
             
-            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, resource: media.resource, presentation: presentation, media: media, automaticDownload: automaticDownload)
+            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, presentation: presentation, media: media, automaticDownload: automaticDownload)
         } else if media.isMusic && !isFile {
             let (title, performer) = media.musicText
             let name = [title, performer].filter { !$0.isEmpty }.joined(separator: " - ")

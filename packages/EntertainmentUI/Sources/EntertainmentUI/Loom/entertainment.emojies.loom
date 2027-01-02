@@ -388,7 +388,7 @@ on visibleChanged(visible) {
 
 on searchFocus(focused, responder) {
     if focused && !searchFieldFocused { cursor = nil }
-    searchFieldFocused = focused && !inSearch()
+    searchFieldFocused = focused
     if focused || !inSearch() {
         setSearchWindowFocused(focused)
     }
@@ -403,9 +403,7 @@ on queryChanged(text) {
     let active = text != ""
     if searchFocused != active {
         searchFocused = active
-        searchFieldFocused = false
         if active { setSearchWindowFocused(true) }
-        ui.focus("searchField")
     }
 }
 
@@ -837,11 +835,10 @@ func hoverCell(id, over) {
 component UnicodeCell(item, isRecent, cellW) {
     let cellId = "u." + item.id
     let order = unicodeOrder(item.emoji, selection)
+    let selected = order != nil || cursor.item.id == item.id
     ZStack {
-        if order != nil || cursor.item.id == item.id {
-            PickerFill(tone: "selection").frame(width: 30, height: 30)
-        } else if hoveredCell == cellId {
-            PickerFill(tone: "tab").frame(width: 30, height: 30)
+        if selected || hoveredCell == cellId {
+            PickerFill(tone: selected ? "selection" : "tab").frame(width: 30, height: 30)
         }
         TintedLabel(text: item.emoji, font: 26).scale(order != nil ? 0.8 : 1)
         if order != nil {
@@ -960,15 +957,23 @@ component AnimatedSectionBlock(section, order) {
 component UnicodeSectionBlock(section) {
     let cols = unicodeColumns()
     let cellW = unicodeCellWidth()
-    LazyGrid(columns: 1, spacing: 0, cellHeight: emojiCellHeight) {
-        for row in range(ceil(count(section.items) / cols)) key row {
-            HStack(spacing: 0) {
-                for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
-                    UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
-                }
-            }.justify(.start).frame(height: emojiCellHeight).fillWidth()
-        }.rowHeight(emojiCellHeight)
-    }.padding(h: emojiGridInset).fillWidth().id(section.id)
+    if section.segmentId == nil {
+        LazyGrid(columns: cols, spacing: 0, cellHeight: emojiCellHeight) {
+            for item in section.items key item.id {
+                UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
+            }.rowHeight(emojiCellHeight)
+        }.padding(h: emojiGridInset).fillWidth().id(section.id)
+    } else {
+        VStack(spacing: 0) {
+            for row in range(ceil(count(section.items) / cols)) key row {
+                HStack(spacing: 0) {
+                    for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
+                        UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
+                    }
+                }.justify(.start).frame(height: emojiCellHeight).fillWidth()
+            }
+        }.padding(h: emojiGridInset).fillWidth().id(section.id)
+    }
 }
 
 component SearchStatusOverlay() {
@@ -985,19 +990,15 @@ component PickerBody(footer) {
         if !footer && !hideTabs() {
             TabsBar(footer: false, entries: entries)
         }
-        if inSearch() {
-            SearchBar()
-        }
         let sections = entrySections(entries)
         let edges = sectionEdges(sections)
-        ZStack {
+        ZStack(alignment: .topLeading) {
             ScrollView(offset: $offset) {
-                if !inSearch() {
-                    SearchBar()
-                }
                 List(spacing: 0) {
-                    for section, order in sections key section.id {
-                        if section.kind == "statusBanner" {
+                    for section, order in [["id": "searchBar", "pinned": inSearch()]] + sections key section.id {
+                        if section.id == "searchBar" {
+                            SearchBar().sticky(section.pinned)
+                        } else if section.kind == "statusBanner" {
                             let remaining = statusRemaining(section.expirationDate, section.timestamp)
                             HStack {
                                 Spacer()
@@ -1022,18 +1023,18 @@ component PickerBody(footer) {
                         } else if section.kind == "unicodeBlock" {
                             UnicodeSectionBlock(section: section)
                         } else if section.kind == "animatedBlock" {
-                            AnimatedSectionBlock(section: section, order: order)
+                            AnimatedSectionBlock(section: section, order: order - 1)
                         } else if section.kind == "spacer" {
                             ColorFill(color: "clear") {}.frame(height: section.height).fillWidth().id(section.id)
                         }
-                    }.rowHeight(sectionHeight(section))
+                    }.rowHeight(section.id == "searchBar" ? searchBarHeight() : sectionHeight(section))
                 }.loadMore(threshold: 200, hasMore: freshResults()?.more == true, loading: searchLoading(), token: count(freshResults()?.items ?? []))
                 ColorFill(color: "clear") {}.frame(height: footer ? 8 : 56 + data.bottomInset).fillWidth()
             }.id("pickerScroll").fillWidth().fillHeight().bendsBottom(popupMaterial != "")
                 .onChange(of: searchRequest()) { restartSearchDeadline() }
                 .onChange(of: visibleTab(edges, offset)) { emit("visibleChanged", newValue) }
             if searchActive() && !hasResults(sections) {
-                SearchStatusOverlay()
+                ZStack { SearchStatusOverlay() }.fillWidth().fillHeight().margin(top: searchBarHeight())
             }
         }.fillWidth().fillHeight()
         if footer && !hideTabs() {
