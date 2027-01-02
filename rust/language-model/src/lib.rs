@@ -12,11 +12,38 @@ pub use sentences::sentences;
 pub use words::{Sample, Script, Word, Words, prepare};
 
 use std::borrow::Cow;
+use std::sync::OnceLock;
 use telegram_characters::composed;
 
 include!(concat!(env!("OUT_DIR"), "/models.rs"));
 
 const MAX_MODEL_LANGUAGES: usize = 23;
+
+static LATIN_PROBS: OnceLock<Box<[f64]>> = OnceLock::new();
+static CYRILLIC_PROBS: OnceLock<Box<[f64]>> = OnceLock::new();
+static ARABIC_PROBS: OnceLock<Box<[f64]>> = OnceLock::new();
+static DEVANAGARI_PROBS: OnceLock<Box<[f64]>> = OnceLock::new();
+
+fn build_pair_probs(model: &Model) -> Box<[f64]> {
+    let n = model.languages.len();
+    let mut table = vec![0.0; model.pairs.len()];
+    for previous in 0..model.width {
+        let openings = &model.openings[previous * n..][..n];
+        for next in 0..model.width {
+            let row = model.rows[previous * model.width + next] as usize;
+            if row == 0 {
+                continue;
+            }
+            let counts = &model.pairs[row * n..][..n];
+            let prior = &model.letters[next * n..][..n];
+            let dst = &mut table[row * n..][..n];
+            for i in 0..n {
+                dst[i] = (f64::from(counts[i]) + prior[i]) / f64::from(openings[i]);
+            }
+        }
+    }
+    table.into_boxed_slice()
+}
 
 type Listing = (u32, u16, u8, f64);
 
@@ -64,13 +91,42 @@ fn composed_key(word: &str) -> Cow<'_, str> {
 }
 
 impl Model {
+    fn pair_probs(&self) -> Option<&[f64]> {
+        let slot = if std::ptr::eq(self, &LATIN) {
+            &LATIN_PROBS
+        } else if std::ptr::eq(self, &CYRILLIC) {
+            &CYRILLIC_PROBS
+        } else if std::ptr::eq(self, &ARABIC) {
+            &ARABIC_PROBS
+        } else if std::ptr::eq(self, &DEVANAGARI) {
+            &DEVANAGARI_PROBS
+        } else {
+            return None;
+        };
+        Some(slot.get_or_init(|| build_pair_probs(self)))
+    }
+
+    fn entries_for_key<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Listing> {
+        let key_bytes = key.as_bytes();
+        let key_len = key_bytes.len();
+        let bucket = index::bucket(key);
+        let start = usize::from(self.offsets[bucket]);
+        let end = usize::from(self.offsets[bucket + 1]);
+        let keys = self.keys.as_bytes();
+        self.listings[start..end].iter().filter(move |&&(offset, len, _, _)| {
+            len as usize == key_len && &keys[offset as usize..][..key_len] == key_bytes
+        })
+    }
+
     fn entries<'a>(&'a self, word: &'a str) -> impl Iterator<Item = &'a Listing> {
         let key = composed_key(word);
+        let key_len = key.len();
         let bucket = index::bucket(&key);
         let start = usize::from(self.offsets[bucket]);
         let end = usize::from(self.offsets[bucket + 1]);
-        self.listings[start..end].iter().filter(move |&&(start, len, _, _)| {
-            &self.keys.as_bytes()[start as usize..][..len as usize] == key.as_bytes()
+        let keys = self.keys.as_bytes();
+        self.listings[start..end].iter().filter(move |&&(offset, len, _, _)| {
+            len as usize == key_len && &keys[offset as usize..][..key_len] == key.as_bytes()
         })
     }
 
@@ -78,14 +134,151 @@ impl Model {
         self.entries(word).next().is_some()
     }
 
-    fn probabilities_into<'a>(&self, words: impl Iterator<Item = &'a str>, scores: &mut [f64]) {
+    fn step_transition(
+        &self,
+        pair_probs: Option<&[f64]>,
+        previous: usize,
+        next: usize,
+        n: usize,
+        likelihoods: &mut [f64],
+    ) {
+        let row = self.rows[previous * self.width + next] as usize;
+        if row != 0
+            && let Some(table) = pair_probs
+        {
+            let probs = &table[row * n..][..n];
+            for (value, &prob) in likelihoods.iter_mut().zip(probs) {
+                *value *= prob;
+            }
+            return;
+        }
+        let prior = &self.letters[next * n..][..n];
+        let openings = &self.openings[previous * n..][..n];
+        if row == 0 {
+            for ((value, &p), &o) in likelihoods.iter_mut().zip(prior).zip(openings) {
+                *value *= p / f64::from(o);
+            }
+        } else {
+            let counts = &self.pairs[row * n..][..n];
+            for (((value, &c), &p), &o) in likelihoods.iter_mut().zip(counts).zip(prior).zip(openings) {
+                *value *= (f64::from(c) + p) / f64::from(o);
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn step_fixed<const N: usize>(
+        &self,
+        table: &[f64],
+        previous: usize,
+        next: usize,
+        likelihoods: &mut [f64; N],
+    ) {
+        let row = self.rows[previous * self.width + next] as usize;
+        if row != 0 {
+            let probs = &table[row * N..][..N];
+            for i in 0..N {
+                likelihoods[i] *= probs[i];
+            }
+            return;
+        }
+        let prior = &self.letters[next * N..][..N];
+        let openings = &self.openings[previous * N..][..N];
+        for i in 0..N {
+            likelihoods[i] *= prior[i] / f64::from(openings[i]);
+        }
+    }
+
+    fn probabilities_fixed<'a, const N: usize>(
+        &self,
+        table: &[f64],
+        words: impl Iterator<Item = &'a str>,
+        scores: &mut [f64],
+    ) {
         const LISTED: f64 = 0.8;
         const BORROWED: f64 = 0.03;
         const TRUST: f64 = 0.65;
+        let ln_26 = 26.0f64.ln();
+
+        let scores = &mut scores[..N];
+        scores.fill(0.0);
+        let numbers = self.numbers;
+        let fallback = self.width - 1;
+        let mut likelihoods = [0.0f64; N];
+        let mut unknown = 0.0;
+        for word in words {
+            likelihoods.fill(1.0);
+            let mut previous = 0;
+            let is_ascii = word.is_ascii();
+            let length = if is_ascii {
+                for &byte in word.as_bytes() {
+                    let next = numbers.get(byte as usize).map_or(fallback, |&i| i as usize);
+                    self.step_fixed(table, previous, next, &mut likelihoods);
+                    previous = next;
+                }
+                self.step_fixed(table, previous, 0, &mut likelihoods);
+                word.len() + 1
+            } else {
+                let mut length = 0usize;
+                for letter in word.chars() {
+                    let next = numbers.get(letter as usize).map_or(fallback, |&i| i as usize);
+                    self.step_fixed(table, previous, next, &mut likelihoods);
+                    previous = next;
+                    length += 1;
+                }
+                let next = numbers.get(b' ' as usize).map_or(fallback, |&i| i as usize);
+                self.step_fixed(table, previous, next, &mut likelihoods);
+                length + 1
+            };
+            for value in &mut likelihoods {
+                *value *= 1.0 - LISTED;
+            }
+            if is_ascii {
+                for &(_, _, language, probability) in self.entries_for_key(word) {
+                    likelihoods[language as usize] += probability * LISTED;
+                }
+            } else {
+                for &(_, _, language, probability) in self.entries(word) {
+                    likelihoods[language as usize] += probability * LISTED;
+                }
+            }
+            let borrowed = likelihoods.iter().sum::<f64>() / N as f64 * BORROWED;
+            for i in 0..N {
+                scores[i] += (likelihoods[i] * (1.0 - BORROWED) + borrowed).ln();
+            }
+            unknown -= ln_26 * length as f64;
+        }
+        let best = scores.iter().copied().fold(unknown, f64::max);
+        let mut sum = ((unknown - best) * TRUST).exp();
+        for score in scores.iter_mut() {
+            *score = ((*score - best) * TRUST).exp();
+            sum += *score;
+        }
+        for score in scores.iter_mut() {
+            *score /= sum;
+        }
+    }
+
+    fn probabilities_into<'a>(&self, words: impl Iterator<Item = &'a str>, scores: &mut [f64]) {
+        if let Some(table) = self.pair_probs() {
+            match self.languages.len() {
+                23 => return self.probabilities_fixed::<23>(table, words, scores),
+                5 => return self.probabilities_fixed::<5>(table, words, scores),
+                3 => return self.probabilities_fixed::<3>(table, words, scores),
+                2 => return self.probabilities_fixed::<2>(table, words, scores),
+                _ => {}
+            }
+        }
+        const LISTED: f64 = 0.8;
+        const BORROWED: f64 = 0.03;
+        const TRUST: f64 = 0.65;
+        let ln_26 = 26.0f64.ln();
 
         let n = self.languages.len();
         let scores = &mut scores[..n];
         scores.fill(0.0);
+        let numbers = self.numbers;
+        let fallback = self.width - 1;
         let mut likelihoods_buf = [0.0; MAX_MODEL_LANGUAGES];
         let likelihoods = &mut likelihoods_buf[..n];
         let mut unknown = 0.0;
@@ -94,20 +287,8 @@ impl Model {
             let mut previous = 0;
             let mut length = 0usize;
             for letter in word.chars().chain([' ']) {
-                let next = self.numbers.get(letter as usize).map_or(self.width - 1, |&i| i as usize);
-                let row = self.rows[previous * self.width + next] as usize;
-                let prior = &self.letters[next * n..][..n];
-                let openings = &self.openings[previous * n..][..n];
-                if row == 0 {
-                    for i in 0..n {
-                        likelihoods[i] *= prior[i] / f64::from(openings[i]);
-                    }
-                } else {
-                    let counts = &self.pairs[row * n..][..n];
-                    for i in 0..n {
-                        likelihoods[i] *= (f64::from(counts[i]) + prior[i]) / f64::from(openings[i]);
-                    }
-                }
+                let next = numbers.get(letter as usize).map_or(fallback, |&i| i as usize);
+                self.step_transition(None, previous, next, n, likelihoods);
                 previous = next;
                 length += 1;
             }
@@ -121,7 +302,7 @@ impl Model {
             for (score, value) in scores.iter_mut().zip(likelihoods.iter()) {
                 *score += (value * (1.0 - BORROWED) + borrowed).ln();
             }
-            unknown -= 26.0f64.ln() * length as f64;
+            unknown -= ln_26 * length as f64;
         }
         let best = scores.iter().copied().fold(unknown, f64::max);
         let mut sum = ((unknown - best) * TRUST).exp();
