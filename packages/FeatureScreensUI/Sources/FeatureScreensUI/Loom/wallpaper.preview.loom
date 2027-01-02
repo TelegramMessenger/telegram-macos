@@ -243,6 +243,10 @@ on setIntensity(value) {
 }
 
 on apply() {
+    if mode != "color" && hexText != "" && count(data.argb) > 0 && parseHex(hexText) == nil {
+        emit("toggleColor")
+        return
+    }
     if incompleteColor() { ui.shake("colors.hex"); return }
     if forBoth && !data.premium {
         navigate.premium("settings", true)

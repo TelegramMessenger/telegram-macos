@@ -66,6 +66,25 @@ test "folding and reopening Colors preserves the incomplete swatch" {
     expectCall("wallpaperPreview.apply", count: 0)
 }
 
+test "Apply reopens a folded unfinished color instead of saving the old wallpaper" {
+    set(data: [...data, "ready": true, "wallpaperKind": "color", "initialKind": "color", "argb": [4278190080]])
+    handle("appear")
+    tap("toggle-color")
+    set(hexText: "#")
+    type("colors.hex", "12AB")
+    tap("toggle-color")
+    tap("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+    expectCall("ui.closeModals", count: 0)
+    expect(mode == "color" && hexText == "#12AB")
+    tap("apply")
+    expectCall("wallpaperPreview.apply", count: 0)
+    type("colors.hex", "34")
+    tap("toggle-color")
+    tap("apply")
+    expectCall("wallpaperPreview.apply", count: 1)
+}
+
 test "Apply leaves an incomplete wallpaper color open" {
     set(data: [...data, "argb": [4278190080]])
     handle("toggleColor")
