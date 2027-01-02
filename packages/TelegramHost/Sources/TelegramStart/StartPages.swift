@@ -207,15 +207,7 @@ final class StartPages {
 
     private func hasMenu(_ action: Int32?, in document: Document) -> Bool {
         guard let action else { return false }
-        func emitsMenu(_ ops: [ActionOp]) -> Bool {
-            guard ops.count == 1, let op = ops.first else { return false }
-            switch op {
-            case .emit("menu", _): return true
-            case let .ifElse(_, yes, no): return no.isEmpty && emitsMenu(yes)
-            default: return false
-            }
-        }
-        return !emitsMenu(document.actions[Int(action)].ops) || document.handlers.contains { $0.name == "menu" }
+        return document.soleEvent(ofAction: action) != "menu" || document.handlers.contains { $0.name == "menu" }
     }
 
     private func controls(_ screen: LoomPresentable, menu: Bool) -> [Control] {

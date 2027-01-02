@@ -95,7 +95,7 @@ final class ReorderTests: WindowTestCase {
 
     func testCompileDisplayOrderAndConfirmation() throws {
         let decoded = try Document(data: LoomCompiler.compile(ReorderTests.source, prelude: LoomPrelude.telegram).encoded())
-        XCTAssertTrue(decoded.nodes.contains { $0.kind == .forEach && $0.props.contains { $0.key == .onMove } })
+        XCTAssertTrue(decoded.has(.forEach) && decoded.uses(.onMove))
 
         let view = try makeView()
         XCTAssertTrue(view.acceptsFirstMouse(for: nil))

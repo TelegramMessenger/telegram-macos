@@ -24,7 +24,7 @@ final class LoomSourceCompilerTests: XCTestCase {
         let document = try Document(data: XCTUnwrap(output.bytes))
         XCTAssertNil(LoomWidgetProfile.violation(document))
         let map = try XCTUnwrap(output.map)
-        let ranges = try XCTUnwrap(LoomCompilerXPCInterface.decodeSourceMap(map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count))
+        let ranges = try XCTUnwrap(LoomCompilerXPCInterface.decodeSourceMap(map, nodeCount: document.nodeCount, sourceUTF16Count: source.utf16.count))
         XCTAssertFalse(ranges.isEmpty)
         let warnings = LoomCompileDiagnostic.located(output.warnings, in: source, file: "documents/main.loom")
         XCTAssertEqual(warnings.map(\.line), [3])

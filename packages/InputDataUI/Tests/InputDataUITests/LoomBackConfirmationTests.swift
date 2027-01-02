@@ -176,9 +176,9 @@ final class LoomBackConfirmationTests: XCTestCase {
         func present(_ host: ModalPresentable) throws -> LoomModalSheet {
             LoomScreens.present(host, for: window, style: .fade.animated(false), ordersFront: false); return try XCTUnwrap(host.modal)
         }
-        func page(_ meta: LoomRecord = [:]) throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(Document(meta: meta).encoded()), environment: environment)) }
-        for meta: LoomRecord in [["fullScreen": .bool(true)], ["dim": .bool(false)]] {
-            let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, "\(meta)"); modal.close()
+        func page(_ meta: String = "") throws -> LoomScreenModal { LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile("\(meta)\nSpacer()").encoded()), environment: environment)) }
+        for meta in ["meta fullScreen = true", "meta dim = false"] {
+            let modal = try present(page(meta)); XCTAssertFalse(controls.effectiveAppearance.loomIsDark, meta); modal.close()
         }
         let first = try present(page()), second = try present(LoomNavigationHost(LoomScreenController(source, environment: environment), window))
         for modal in [first, second] {
@@ -351,7 +351,7 @@ final class LoomBackConfirmationTests: XCTestCase {
     }
     func testScreenCanPassBackKeysThroughWithoutChangingOtherBackActions() throws {
         for pass in [false, true] {
-            let document = Document(meta: pass ? ["backKeyPassThrough": .bool(true)] : [:])
+            let document = try LoomCompiler.compile((pass ? "meta backKeyPassThrough = true\n" : "") + "Spacer()")
             let page = try LoomScreenController(.binary(document.encoded()), environment: environment)
             XCTAssertFalse(page.handlesBack)
             XCTAssertTrue(page.invokeNavigationBack())

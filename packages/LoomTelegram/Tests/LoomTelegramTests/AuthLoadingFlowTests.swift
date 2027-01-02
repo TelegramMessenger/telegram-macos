@@ -36,7 +36,7 @@ final class AuthLoadingFlowTests: XCTestCase {
         _ = runtime.flush()
         XCTAssertTrue(document.state.isEmpty)
         XCTAssertTrue(document.sources.isEmpty)
-        XCTAssertTrue(document.actions.isEmpty)
+        XCTAssertEqual(document.actionCount, 0)
         XCTAssertEqual(results, [])
     }
 }

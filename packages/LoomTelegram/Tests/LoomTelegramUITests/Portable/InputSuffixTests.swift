@@ -27,7 +27,7 @@ final class InputSuffixTests: InputRowTestCase {
         state name = ""
         Screen { Card { InputRow(text: $name, id: "name", placeholder: "Name"); TextField("x", text: $name).suffix("") } }
         """, prelude: LoomPrelude.telegram)
-        XCTAssertFalse(doc.nodes.contains { $0.props.contains { $0.key == .suffix } })
+        XCTAssertFalse(doc.uses(.suffix))
     }
 
     func testTextFieldSuffixModifier() throws {

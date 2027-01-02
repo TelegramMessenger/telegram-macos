@@ -26,7 +26,6 @@ final class SelectionControlsTests: WindowTestCase {
 
     func testRadioHasRadioRole() throws {
         let doc = try LoomCompiler.compile("VStack { Radio(selected: true); Checkbox(selected: false) }", prelude: LoomPrelude.telegram)
-        let roles = doc.nodes.flatMap { $0.props.filter { $0.key == .accessibilityRole } }
-        XCTAssertEqual(roles.count, 2)
+        XCTAssertEqual(LoomRustSession(document: doc).root.children.map(\.style.accessibilityRole), ["radioButton", "checkBox"])
     }
 }
