@@ -780,7 +780,7 @@ on back() {
     ui.done("back")
 }
 
-on close() {
+exclusive on close() {
     if isStaking() {
         if !stakingBusy { app.dismissTransfer() }
     } else if data.isSending {
