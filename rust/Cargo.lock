@@ -791,6 +791,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-lottie-request"
 version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
 
 [[package]]
 name = "telegram-map-camera"
@@ -1185,7 +1188,7 @@ dependencies = [
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
- "telegram-sticker-colors",
+ "telegram-sticker-helper",
  "telegram-sticker-outline",
  "telegram-storage-usage",
  "telegram-story-reveal",
@@ -1293,6 +1296,17 @@ version = "0.1.0"
 [[package]]
 name = "telegram-sticker-frames"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-sticker-helper"
+version = "0.1.0"
+dependencies = [
+ "telegram-document-records",
+ "telegram-frame-source",
+ "telegram-lottie-request",
+ "telegram-sticker-colors",
+ "tlottie",
+]
 
 [[package]]
 name = "telegram-sticker-outline"
@@ -1447,6 +1461,10 @@ dependencies = [
 [[package]]
 name = "telegram-zip-archive"
 version = "0.1.0"
+
+[[package]]
+name = "tlottie"
+version = "1.0.6"
 
 [[package]]
 name = "update-delta"

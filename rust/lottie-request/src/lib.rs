@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod row;
 mod wire;
 
 use wire::{Reader, put_bytes};
@@ -8,6 +9,8 @@ pub const MAXIMUM_KEY_PATH_LENGTH: usize = 1024;
 pub const MAXIMUM_OPTIONS_SIZE: usize = 1024;
 pub const MAXIMUM_JSON_SIZE: usize = 32 * 1024 * 1024;
 pub const MAXIMUM_COLORS: usize = 256;
+pub const MAXIMUM_INSTANCES: usize = 16384;
+pub const MAXIMUM_PROBE: usize = 16;
 const MAXIMUM_SIDE: i32 = 16384;
 const MAXIMUM_FRAME_BYTES: i64 = 256 * 1024 * 1024;
 const MAXIMUM_BATCH_FRAMES: i64 = 4;
@@ -25,12 +28,14 @@ pub enum Operation {
     Render = 3,
     Close = 4,
     WarmUp = 7,
+    DebugStatus = 8,
+    Identify = 9,
 }
 
 impl Operation {
     pub fn from_raw(raw: u32) -> Option<Self> {
         use Operation::*;
-        [Open, Render, Close, WarmUp].into_iter().find(|&op| op as u32 == raw)
+        [Open, Render, Close, WarmUp, DebugStatus, Identify].into_iter().find(|&op| op as u32 == raw)
     }
 }
 
@@ -66,6 +71,13 @@ impl FrameBatch {
 
     pub fn byte_count(&self) -> usize {
         self.frame_byte_count() * self.count as usize
+    }
+
+    pub fn fits(&self, start: i32, end: i32) -> bool {
+        start >= 0
+            && self.frame >= start
+            && end <= MAXIMUM_FRAME_INDEX
+            && self.frame + (self.count - 1) * self.step <= end
     }
 }
 
@@ -142,6 +154,8 @@ pub enum Request<'a> {
     Render { id: i64, batch: FrameBatch, colors: Vec<Color<'a>> },
     Close { id: i64 },
     WarmUp,
+    DebugStatus,
+    Identify(&'a [u8]),
 }
 
 impl<'a> Request<'a> {
@@ -151,19 +165,20 @@ impl<'a> Request<'a> {
             Self::Render { .. } => Operation::Render,
             Self::Close { .. } => Operation::Close,
             Self::WarmUp => Operation::WarmUp,
+            Self::DebugStatus => Operation::DebugStatus,
+            Self::Identify(_) => Operation::Identify,
         }
     }
 
     fn is_valid(&self) -> bool {
         match self {
-            Self::Open { input, options } => {
-                valid_open_lengths(options.len(), input.len())
-            }
+            Self::Open { input, options } => valid_open_lengths(options.len(), input.len()),
             Self::Render { id, batch, colors } => {
                 *id > 0 && colors.len() <= MAXIMUM_COLORS && batch.byte_count() <= MAXIMUM_REPLY_FRAME_BYTES
             }
             Self::Close { id } => *id > 0,
-            Self::WarmUp => true,
+            Self::WarmUp | Self::DebugStatus => true,
+            Self::Identify(prefix) => (1..=MAXIMUM_PROBE).contains(&prefix.len()),
         }
     }
 
@@ -192,7 +207,8 @@ impl<'a> Request<'a> {
                 }
             }
             Self::Close { id } => body.extend_from_slice(&id.to_be_bytes()),
-            Self::WarmUp => {}
+            Self::WarmUp | Self::DebugStatus => {}
+            Self::Identify(prefix) => put_bytes(&mut body, prefix),
         }
         Some(body)
     }
@@ -211,6 +227,8 @@ impl<'a> Request<'a> {
             }
             Operation::Close => return Some(Self::Close { id: body.long()? }),
             Operation::WarmUp => return Some(Self::WarmUp),
+            Operation::DebugStatus => return Some(Self::DebugStatus),
+            Operation::Identify => return Some(Self::Identify(body.bytes(MAXIMUM_PROBE)?)),
             Operation::Render => {}
         }
         let id = body.long()?;
@@ -230,6 +248,8 @@ impl<'a> Request<'a> {
             Self::Open { .. } => OpenReply::decode(body).is_some(),
             Self::Render { batch, .. } => render_duration(body, batch.byte_count()).is_some(),
             Self::Close { .. } | Self::WarmUp => body.is_empty(),
+            Self::DebugStatus => true,
+            Self::Identify(_) => false,
         }
     }
 }
@@ -245,6 +265,8 @@ pub struct OpenReply {
 }
 
 impl OpenReply {
+    pub const BYTES: usize = 28;
+
     fn is_valid(&self) -> bool {
         self.id > 0 && is_valid_timing(self.start, self.end, self.fps) && is_valid_dimensions(self.width, self.height)
     }

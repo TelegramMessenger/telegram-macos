@@ -1,5 +1,5 @@
 {
-  "total": 338,
+  "total": 335,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -189,7 +189,7 @@
     "TelegramMediaResources": ["TelegramMediaResources"],
     "TelegramTheme": ["TelegramTheme", "TelegramThemeShare", "ThemeInk"],
     "TelegramUtils": ["LocalizedDateFormatting", "PeerDisplayName", "PeerPresenceRefresh", "RepliesPeerIds", "TelegramUtils", "TelegramUtilsShare"],
-    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderHelper", "LottieRenderPortable", "LottieRenderXPC", "ModelPreviewCore", "ModelPreviewServer", "TLottieNative", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
+    "TelegramXPC": ["AudioDecodeCore", "AudioDecodeHelperCore", "AudioDecodeServer", "AudioDecodeServiceRunner", "AudioDecodeXPC", "CodeHighlightCore", "CodeHighlightServer", "CodeHighlightServiceRunner", "CodeHighlightTokenizerCore", "CodeHighlightXPC", "LottieRenderCore", "LottieRenderXPC", "ModelPreviewCore", "ModelPreviewServer", "WidgetEngineContract", "WidgetEngineCore", "WidgetEngineXPC"],
     "ThemeSettings": ["ThemeSettings"],
     "WalletEngine": ["WalletEngineFFI"],
     "WalletUI": ["WalletRules", "WalletUI"],

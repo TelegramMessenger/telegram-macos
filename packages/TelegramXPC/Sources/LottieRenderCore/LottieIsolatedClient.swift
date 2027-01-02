@@ -183,16 +183,12 @@ public final class LottieIsolatedClient {
     @discardableResult
     private func submit(_ payload: LottiePayload, key: Int? = nil, while activity: String = "",
                         timeout: TimeInterval = LottieIsolatedClient.timeout, completion: @escaping Completion<Data>) -> IsolatedRequestHandle? {
-        guard let body = payload.encode() else {
-            completion(.failure(.invalidRequest))
-            return nil
-        }
         let service = self.service()
         lock.withLock {
             pending += 1
             if lease == nil { lease = makeLease(service) }
         }
-        return service.submit(payload.operation.id, message: IsolatedMessage(body), timeout: timeout, priority: .current) { [self] result in
+        return service.submit(payload.operation.id, message: IsolatedMessage(payload.encode()), timeout: timeout, priority: .current) { [self] result in
             if case let .failure(error) = result { failed(error, key, activity) }
             completion(result.map(\.data))
             let unused = lock.withLock { () -> IsolatedLease? in

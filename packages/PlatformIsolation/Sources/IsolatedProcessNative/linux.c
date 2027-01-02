@@ -25,6 +25,7 @@
 enum { channel_descriptor = 3, report_descriptor = 4, spare_descriptor = 16 };
 static const rlim_t memory_limit = (rlim_t)1 << 30;
 static const rlim_t descriptor_limit = 32;
+static const rlim_t stack_limit = (rlim_t)8 << 20;
 
 static void limit(int resource, rlim_t soft, rlim_t hard) {
     struct rlimit value = { soft, hard };
@@ -46,6 +47,9 @@ static _Noreturn void become_helper(const char *program, int channel, int report
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
+    struct rlimit stack;
+    if (getrlimit(RLIMIT_STACK, &stack)) _exit(EXIT_FAILURE);
+    if (stack.rlim_cur > stack_limit) limit(RLIMIT_STACK, stack_limit, stack_limit);
     limit(RLIMIT_AS, memory_limit, memory_limit);
     limit(RLIMIT_CPU, (rlim_t)cpu_seconds, RLIM_INFINITY);
     limit(RLIMIT_NOFILE, descriptor_limit, descriptor_limit);

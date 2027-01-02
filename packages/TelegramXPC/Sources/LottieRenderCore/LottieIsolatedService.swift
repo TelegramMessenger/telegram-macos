@@ -27,12 +27,8 @@ extension LottieOperation {
             maximumRequestBytes: byteLimits.request,
             maximumReplyBytes: byteLimits.reply,
             timeLimit: LottieRenderLimits.renderWatchdog,
-            validateRequest: { self == .open ? self.validatesOpen($0) : LottiePayload(self, body: $0) != nil },
-            validateReply: { reply, request in
-                self == .open
-                    ? self.validatesOpen(request) && LottieIsolatedAnimation(reply) != nil
-                    : LottiePayload(self, body: request)?.acceptsReply(reply) == true
-            })
+            validateRequest: { LottieRow.request(self, $0) != nil },
+            validateReply: { LottieRow.accepts(self, reply: $0, request: $1) })
     }
 }
 

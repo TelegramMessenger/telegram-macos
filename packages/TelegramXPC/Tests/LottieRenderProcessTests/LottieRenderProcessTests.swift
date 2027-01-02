@@ -3,7 +3,6 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import LottieRenderCore
-import LottieRenderPortable
 @testable import LottieRenderXPC
 import PlatformServices
 import XCTest
@@ -38,8 +37,8 @@ final class LottieRenderProcessTests: XCTestCase {
 
     private func json(_ data: Data) throws -> Data { try XCTUnwrap(NativeBoundedInflate.decompress(data, format: .gzip, maximumOutputSize: 8 << 20)) }
 
-    private func local(_ data: Data) throws -> PortableLottieAnimation {
-        try XCTUnwrap(PortableLottieAnimation(json: String(decoding: json(data), as: UTF8.self)))
+    private func local(_ data: Data) throws -> LocalLottie {
+        try XCTUnwrap(LocalLottie(json: String(decoding: json(data), as: UTF8.self)))
     }
 
     private func service(_ backend: IsolatedBackend? = nil) -> IsolatedService {
@@ -67,7 +66,7 @@ final class LottieRenderProcessTests: XCTestCase {
         return renderer.render(frame: index, pixels: &pixels, width: size.width, height: size.height, bytesPerRow: size.row, timeout: 30) ? Data(pixels) : nil
     }
 
-    private func frame(_ animation: PortableLottieAnimation, _ index: Int32, _ size: Size) throws -> Data {
+    private func frame(_ animation: LocalLottie, _ index: Int32, _ size: Size) throws -> Data {
         try XCTUnwrap(animation.renderedFrame(index, width: size.width, height: size.height, bytesPerRow: size.row))
     }
 
@@ -353,13 +352,19 @@ final class LottieRenderProcessTests: XCTestCase {
 
     #if os(Linux)
     func testTheProgramRunsLockedDownWithLimits() throws {
+        let resource = __rlimit_resource_t(RLIMIT_STACK.rawValue)
+        var stack = rlimit()
+        XCTAssertEqual(getrlimit(resource, &stack), 0)
+        var large = rlimit(rlim_cur: min(64 << 20, stack.rlim_max), rlim_max: stack.rlim_max)
+        XCTAssertEqual(setrlimit(resource, &large), 0)
+        defer { setrlimit(resource, &stack) }
         let service = service(), own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         XCTAssertNotNil(make(pool(service), data: try file("menu_bookmark")))
         let process = try XCTUnwrap(running().first), status = try HelperProcesses.status("\(process)")
         XCTAssertEqual([status["NoNewPrivs"], status["Seccomp"]], ["1", "2"])
         XCTAssertGreaterThan(try XCTUnwrap(status["Seccomp_filters"].flatMap { Int($0) }), own)
         let limits = try String(contentsOfFile: "/proc/\(process)/limits", encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
-        for limit in [["Max", "address", "space", "1073741824", "1073741824"], ["Max", "file", "size", "0", "0"], ["Max", "open", "files", "32", "32"]] {
+        for limit in [["Max", "address", "space", "1073741824", "1073741824"], ["Max", "stack", "size", "8388608", "8388608"], ["Max", "file", "size", "0", "0"], ["Max", "open", "files", "32", "32"]] {
             XCTAssertTrue(limits.contains { $0.starts(with: limit) }, limit.joined(separator: " "))
         }
     }

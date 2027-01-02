@@ -6,3 +6,4 @@ rust-version = "1.88"
 publish = false
 
 [dependencies]
+telegram-isolated-payload = { path = "../isolated-payload" }

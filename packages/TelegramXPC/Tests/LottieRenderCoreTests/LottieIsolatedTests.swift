@@ -1,6 +1,5 @@
 import Foundation
 import LottieRenderCore
-import LottieRenderHelper
 @testable import LottieRenderXPC
 import PlatformServices
 import XCTest
@@ -13,7 +12,7 @@ final class LottieIsolatedTests: XCTestCase {
         func get() -> T? { lock.withLock { value } }
     }
 
-    private final class Animation: LottieAnimationRendering {
+    private final class Animation: FakeLottieAnimation {
         var failing: Int32?
         var colors: [String] = []
         let lottieTiming: (start: Int32, end: Int32, fps: Int32)
@@ -30,7 +29,7 @@ final class LottieIsolatedTests: XCTestCase {
     private let helperName = IsolatedHelper.lottieRender.name
     private let lock = NSLock()
     private var helpers = HeadlessIsolatedHelpers()
-    private var cores: [LottieHelperCore] = []
+    private var cores: [FakeLottieHelper] = []
     private var animations: [Animation] = []
     private var renderCost: TimeInterval = 0.01
     private var ticks: TimeInterval = 0
@@ -40,16 +39,16 @@ final class LottieIsolatedTests: XCTestCase {
     private var override: ((IsolatedHelperRequest) -> HeadlessIsolatedHelpers.Answer)?
     private var intercept: ((IsolatedHelperRequest, @escaping (HeadlessIsolatedHelpers.Answer) -> Void) -> Bool)?
 
-    private func core() -> LottieHelperCore {
+    private func core() -> FakeLottieHelper {
         lock.withLock {
             while cores.count < helpers.launchCount(of: helperName) {
                 let end = animationEnd
-                cores.append(LottieHelperCore(load: { [unowned self] in
+                cores.append(FakeLottieHelper(load: { [unowned self] in
                     guard $0.hasPrefix("animation") else { return nil }
                     let animation = Animation(end: end)
                     lock.withLock { animations.append(animation) }
                     return animation
-                }, inflateGzip: { _, _ in nil }, clock: { [unowned self] in
+                }, clock: { [unowned self] in
                     lock.withLock {
                         defer { ticks += renderCost }
                         return ticks
@@ -109,7 +108,7 @@ final class LottieIsolatedTests: XCTestCase {
     }
 
     private func raw(_ payload: LottiePayload, on service: IsolatedService) -> Result<Data, IsolatedServiceError> {
-        wait { service.submit(payload.operation.id, payload: payload.encode()!, timeout: 5, completion: $0) }
+        wait { service.submit(payload.operation.id, payload: payload.encode(), timeout: 5, completion: $0) }
     }
 
     func testBatchesRoundTripWithTheirRenderTime() throws {
@@ -140,7 +139,7 @@ final class LottieIsolatedTests: XCTestCase {
             XCTAssertEqual(error(render(client, animation, frame: frame, count: count, step: step)), .invalidRequest)
         }
         XCTAssertEqual(helpers.receivedPayloads(of: helperName).count, sent)
-        var oversized = LottiePayload.render(id: animation.id, batch: batch(), colors: []).encode()!
+        var oversized = LottiePayload.render(id: animation.id, batch: batch(), colors: []).encode()
         oversized[15] = 5
         XCTAssertEqual(error(wait { service.submit(LottieOperation.render.id, payload: oversized, timeout: 5, completion: $0) }), .invalidRequest)
         XCTAssertEqual(error(wait { service.submit(LottieOperation.open.id, payload: Data(count: LottieRenderLimits.maximumJSONSize + 1033), timeout: 5, completion: $0) }),
@@ -343,7 +342,7 @@ final class LottieIsolatedTests: XCTestCase {
             }
         }
         awaitSent(3)
-        reply(.reply(LottieRenderReply.encode(Data(count: large.byteCount), duration: 0)))
+        reply(.reply(renderReply(Data(count: large.byteCount), duration: 0)))
         awaitSent(4)
         reply(.failure(.internalError))
         awaitSent(5)

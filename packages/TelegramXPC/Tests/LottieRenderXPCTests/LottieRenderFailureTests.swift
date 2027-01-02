@@ -3,6 +3,10 @@
 import PlatformServices
 import XCTest
 
+private func bigEndian<Value: FixedWidthInteger>(_ value: Value) -> Data {
+    Data(stride(from: Value.bitWidth - 8, through: 0, by: -8).map { UInt8(truncatingIfNeeded: value >> $0) })
+}
+
 final class LottieRenderFailureTests: XCTestCase {
     func testRepeatedLossesStopTheHelperForTheMinute() throws {
         let helpers = HeadlessIsolatedHelpers()
@@ -11,19 +15,17 @@ final class LottieRenderFailureTests: XCTestCase {
         var nextID: Int64 = 100
         var crashRender = false
         helpers.handle(name) { request, answer in
-            guard let payload = LottieOperation(request.operation).flatMap({ LottiePayload($0, body: request.payload) }) else {
-                return answer(.failure(.malformedInput))
-            }
-            switch payload {
+            switch LottieOperation(request.operation) {
             case .open:
                 let id = lock.withLock { () -> Int64 in
                     nextID += 1
                     return nextID
                 }
-                answer(.reply(LottieIsolatedAnimation(id: id, start: 0, end: 30, fps: 30, width: 64, height: 64)!.encode()))
+                let reply = [Int32(0), 30, 30, 64, 64].reduce(bigEndian(id)) { $0 + bigEndian($1) }
+                answer(.reply(reply))
             case .render:
                 if lock.withLock({ crashRender }) { return answer(.crash) }
-                answer(.reply(LottieRenderReply.encode(Data(count: 32 * 128), duration: 0.01)))
+                answer(.reply(Data(count: 32 * 128) + bigEndian(UInt64(10_000_000))))
             default:
                 answer(.reply(Data()))
             }
