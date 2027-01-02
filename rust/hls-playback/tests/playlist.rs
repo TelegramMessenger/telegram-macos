@@ -78,6 +78,8 @@ fn every_number_of_a_long_playlist_is_read() {
         start += duration(index);
     }
     assert_eq!((playlist.segments.len(), playlist.duration), (COUNT, start));
+    assert_eq!(playlist.resource, "mtproto:42");
+    assert_eq!(parse(&text.replace('\n', "\r\n")), Ok(playlist));
 }
 
 #[test]
@@ -126,6 +128,24 @@ fn titles_and_other_alphabets_are_accepted() {
     assert_eq!(playlist.segments[0], only_segment()[0]);
     assert_eq!(playlist.segments[1], Segment { start: 5.0, duration: 4.5, bytes: 30..35 });
     assert_eq!(playlist.resource, "\u{44f}:1");
+}
+
+/// A sign counts as a byte, whatever follows it, and names are equal when their bytes are.
+#[test]
+fn signs_and_names_are_bytes() {
+    let of = |duration: &str, range: &str| parse(&playlist(&[duration, range, "mtproto:1"]));
+    let range = "#EXT-X-BYTERANGE:10@20";
+    assert_eq!(of("#EXTINF:5,\u{301}", range).unwrap().segments, only_segment());
+    let silent = Segment { start: 0.0, duration: 0.0, bytes: 20..30 };
+    assert_eq!(of("#\u{20e3}EXTINF:5", range).unwrap().segments, [silent]);
+    assert_eq!(of("#EXTINF:\u{301}x", range), Err(PlaylistError::Malformed("EXTINF")));
+    for range in ["#EXT-X-BYTERANGE:10@\u{301}20", "#EXT-X-BYTERANGE:10\u{600}@20"] {
+        assert_eq!(of("#EXTINF:5", range), Err(PlaylistError::Malformed("EXT-X-BYTERANGE")), "{range}");
+    }
+    let names = |second| parse(&playlist(&["#EXTINF:5", range, "caf\u{e9}", "#EXTINF:5", range, second]));
+    assert_eq!(names("caf\u{e9}").unwrap().segments.len(), 2);
+    assert_eq!(names("cafe\u{301}"), Err(PlaylistError::SeveralResources));
+    assert_eq!(names("cafe"), Err(PlaylistError::SeveralResources));
 }
 
 #[test]
@@ -212,6 +232,47 @@ fn a_broken_playlist_is_refused() {
     assert_eq!(parse(&REAL.replacen("#EXTM3U", "#EXTM3U trailing", 1)), Err(PlaylistError::NotPlaylist));
     assert_eq!(parse(""), Err(PlaylistError::NotPlaylist));
     assert_eq!(Playlist::parse(&[0xff, 0xfe]), Err(PlaylistError::NotUtf8));
+}
+
+/// The largest and the smallest value that is still read, and the one behind it.
+#[test]
+fn every_limit_is_where_it_was() {
+    let largest = i64::MAX;
+    let longest = f64::MAX;
+    let (second, half) = (((1_u64 << 63) as f64).next_down(), f64::MAX / 2.0);
+    let of = |map: &str, lengths: &[f64], bytes: &str| {
+        let mut lines = vec![format!("#EXT-X-TARGETDURATION:5\n#EXT-X-MAP:URI=\"mtproto:42\",BYTERANGE=\"{map}\"")];
+        lines.extend(lengths.iter().map(|length| format!("#EXTINF:{length:e}\n#EXT-X-BYTERANGE:{bytes}\nmtproto:42")));
+        playlist(&lines.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let beyond = format!("{}", 1_u64 << 63);
+    for (name, last, past) in [
+        ("empty header", of("0@0", &[5.0], "1@1"), of("-1@0", &[5.0], "1@1")),
+        ("empty segment", of("1@0", &[5.0], "0@1"), of("1@0", &[5.0], "-1@1")),
+        ("start", of("1@0", &[5.0], "1@0"), of("1@0", &[5.0], "1@-1")),
+        ("size", of("1@0", &[5.0], &format!("{largest}@0")), of("1@0", &[5.0], &format!("{beyond}@0"))),
+        ("end", of("1@0", &[5.0], &format!("1@{}", largest - 1)), of("1@0", &[5.0], &format!("1@{largest}"))),
+        ("end of header", of(&format!("1@{}", largest - 1), &[5.0], "1@1"), of(&format!("1@{largest}"), &[5.0], "1@1")),
+        ("no length", of("1@0", &[0.0], "1@1"), of("1@0", &[-f64::MIN_POSITIVE], "1@1")),
+        ("length", of("1@0", &[longest], "1@1"), of("1@0", &[longest], "1@1").replace("e308", "e309")),
+        ("length of all", of("1@0", &[half, half], "1@1"), of("1@0", &[longest, longest], "1@1")),
+        (
+            "longest segment",
+            of("1@0", &[second], "1@1").replace("#EXT-X-TARGETDURATION:5\n", ""),
+            of("1@0", &[second.next_up()], "1@1").replace("#EXT-X-TARGETDURATION:5\n", ""),
+        ),
+        (
+            "target",
+            of("1@0", &[5.0], "1@1").replace("DURATION:5", &format!("DURATION:{largest}")),
+            of("1@0", &[5.0], "1@1").replace("DURATION:5", &format!("DURATION:{beyond}")),
+        ),
+    ] {
+        assert!(parse(&last).is_ok(), "{name}: {:?}", parse(&last));
+        assert!(matches!(parse(&past), Err(PlaylistError::Malformed(_))), "{name}: {:?}", parse(&past));
+    }
+    let target =
+        |seconds: &str| parse(&REAL.replace("DURATION:5", &format!("DURATION:{seconds}"))).unwrap().target_duration;
+    assert_eq!((target("0"), target("1"), target("2")), (1, 1, 2));
 }
 
 #[test]

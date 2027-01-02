@@ -145,6 +145,7 @@ mod sticker_outline;
 mod story_reveal;
 mod localized_format;
 mod h264_units;
+mod hls_playback;
 mod heif_canvas;
 mod language_model;
 

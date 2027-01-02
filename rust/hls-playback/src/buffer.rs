@@ -95,3 +95,20 @@ impl Buffer {
         if border <= 0.0 { Vec::new() } else { self.remove(|part| part.end <= border) }
     }
 }
+
+/// What the bar under the video shows as loaded, in milliseconds, and the length of the video. The gaps that the player
+/// plays through are not seen. Nothing when the length is not known.
+pub fn bar(parts: &[Part], duration: Option<f64>) -> Option<(Vec<Range<i64>>, i64)> {
+    let duration = duration.filter(|seconds| *seconds >= 0.0 && seconds * 1000.0 < i64::MAX as f64)?;
+    let mut ranges: Vec<Range<i64>> = Vec::new();
+    for part in parts {
+        let (start, end) = ((part.start - MAX_HOLE).max(0.0), (part.end + MAX_HOLE).min(duration));
+        let (start, end) = ((start * 1000.0) as i64, (end * 1000.0) as i64);
+        match ranges.last_mut() {
+            _ if start >= end => {}
+            Some(last) if start <= last.end => last.end = last.end.max(end),
+            _ => ranges.push(start..end),
+        }
+    }
+    Some((ranges, (duration * 1000.0) as i64))
+}

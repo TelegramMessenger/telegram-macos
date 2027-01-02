@@ -6,7 +6,11 @@ mod choice;
 mod loading;
 mod report;
 
-use crate::{Buffer, Estimator, Key, Level, NetworkClass, Playlist, Store, Timing, abr::Conditions, disk::Disk};
+use crate::{
+    Buffer, Estimator, Key, Level, NetworkClass, Playlist, PlaylistError, Store, Timing,
+    abr::{Conditions, FIRST_BYTE},
+    disk::Disk,
+};
 use loading::{Fetch, Load, Making};
 use report::Report;
 use std::{
@@ -30,6 +34,16 @@ pub struct Quality {
     /// The file that its playlist has to name.
     pub file: i64,
     pub size: i64,
+}
+
+impl Quality {
+    /// A file of a video. Without a known length its speed is a guess.
+    pub fn new(key: i64, height: i64, file: i64, size: i64, seconds: Option<f64>) -> Self {
+        let bandwidth = seconds
+            .filter(|&seconds| seconds > 0.0)
+            .map_or(1_000_000, |seconds| ((size as f64 / seconds) as i64).saturating_mul(8));
+        Self { level: Level { key, height, bandwidth }, file, size }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -434,10 +448,12 @@ impl Player {
             levels: &self.levels,
             durations: &self.durations,
             errors: &self.errors,
+            bottom: 0,
             top: self.top(),
             last_level: self.last_level,
             last_duration: self.last_duration,
             starvation,
+            first_byte: FIRST_BYTE,
             playlist_seconds: 0.0,
         }
     }
@@ -493,14 +509,10 @@ impl Player {
             self.answer.orders.push(Order::Cancel { id });
         }
         let key = self.levels[level].key;
-        let problem = match Playlist::parse(text) {
+        let problem = match Playlist::of_file(text, source.file, source.size) {
+            Err(PlaylistError::AnotherFile(uri)) => format!("playlist names another file level={key} uri={uri}"),
+            Err(PlaylistError::PastEndOfFile) => format!("playlist ranges exceed the file level={key}"),
             Err(error) => format!("playlist rejected level={key} error={error:?}"),
-            Ok(playlist) if playlist.resource != format!("mtproto:{}", source.file) => {
-                format!("playlist names another file level={key} uri={}", playlist.resource)
-            }
-            Ok(playlist) if playlist.segments.last().is_some_and(|segment| segment.bytes.end > source.size) => {
-                format!("playlist ranges exceed the file level={key}")
-            }
             Ok(playlist) => {
                 self.durations[level] = Some(playlist.mean_duration());
                 source.segments = Segments::Known(playlist);
@@ -676,6 +688,6 @@ impl Drop for Player {
     }
 }
 
-fn lock(links: &Links) -> MutexGuard<'_, Store> {
+pub(crate) fn lock(links: &Links) -> MutexGuard<'_, Store> {
     links.lock().unwrap_or_else(PoisonError::into_inner)
 }

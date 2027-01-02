@@ -1124,6 +1124,7 @@ dependencies = [
  "telegram-gift-background",
  "telegram-h264-units",
  "telegram-headless-pictures",
+ "telegram-hls-playback",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-html-widgets",

@@ -9,9 +9,10 @@ pub struct Track {
     pub duration: f64,
 }
 
+/// The numbers are those in the answers of the media service, which also knows other codecs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
-    H264,
+    H264 = 2,
     Hevc,
     Av1,
     Vp9,
@@ -28,16 +29,6 @@ impl Codec {
             b"vp08" => Self::Vp8,
             _ => return None,
         })
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::H264 => "h264",
-            Self::Hevc => "hevc",
-            Self::Av1 => "av1",
-            Self::Vp9 => "vp9",
-            Self::Vp8 => "vp8",
-        }
     }
 }
 
@@ -87,18 +78,27 @@ fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
 }
 
 /// Every box of the bytes, or nothing when one of them runs past the end.
-fn boxes(mut bytes: &[u8]) -> Option<Vec<Box<'_>>> {
+fn boxes(bytes: &[u8]) -> Option<Vec<Box<'_>>> {
+    boxes_of(bytes, bytes.len())
+}
+
+/// Every box but the samples of a file that has `left` bytes and begins with `head`. Nothing when a box runs past the
+/// end of the file, or when the head leaves out more than the samples at the end.
+fn boxes_of(mut head: &[u8], mut left: usize) -> Option<Vec<Box<'_>>> {
     let mut result = Vec::new();
-    while let (Some(size), Some(kind)) = (u32_at(bytes, 0), array(bytes, 4)) {
+    while let (Some(size), Some(kind)) = (u32_at(head, 0), array(head, 4)) {
         let (header, size) = match size {
-            0 => (8, bytes.len()),
-            1 => (16, usize::try_from(u64_at(bytes, 8)?).ok()?),
+            0 => (8, left),
+            1 => (16, usize::try_from(u64_at(head, 8)?).ok()?),
             _ => (8, size as usize),
         };
-        result.push((kind, bytes.get(header..size)?));
-        bytes = &bytes[size..];
+        if size == left && left > head.len() && kind == *b"mdat" {
+            return Some(result);
+        }
+        result.push((kind, head.get(header..size)?));
+        (head, left) = (&head[size..], left.checked_sub(size)?);
     }
-    Some(result)
+    (left == head.len()).then_some(result)
 }
 
 fn find<'a>(boxes: &[Box<'a>], kind: &[u8; 4]) -> Option<&'a [u8]> {
@@ -111,9 +111,9 @@ fn child<'a>(bytes: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
 
 /// When the tracks of a segment start and how long they last, for segments in the shape that the server makes: one
 /// fragment, whole boxes, and an edit list that only takes the delay of the decoder away. Anything else is left to
-/// FFmpeg.
-pub fn timing(part: &[u8]) -> Option<Timing> {
-    let top = boxes(part)?;
+/// FFmpeg. The head of the file is enough if it reaches the samples, which come last. `size` is that of the file.
+pub fn timing(head: &[u8], size: usize) -> Option<Timing> {
+    let top = boxes_of(head, size)?;
     let moov = boxes(find(&top, b"moov")?)?;
     let mut fragments = top.iter().filter(|(kind, _)| kind == b"moof");
     let (moof, None) = (boxes(fragments.next()?.1)?, fragments.next()) else {

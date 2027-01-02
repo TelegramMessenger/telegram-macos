@@ -1,7 +1,9 @@
 use telegram_hls_playback::{
     Average, Buffer, Estimator, Key, Level, NetworkClass, Part, Stats, Store, Track,
     abr::{Conditions, Limits, Progress, prefer_disk},
-    part_range, quality, start_level,
+    bar, part_range,
+    player::{Links, Player, Quality},
+    quality, start_level,
 };
 
 const LEVELS: [Level; 4] = [level(360, 290_000), level(480, 600_000), level(720, 1_200_000), level(1080, 1_650_000)];
@@ -20,10 +22,12 @@ fn conditions(last_level: Option<usize>, starvation: f64) -> Conditions<'static>
         levels: &LEVELS,
         durations: &FIVE_SECONDS,
         errors: &[0; 4],
+        bottom: 0,
         top: 3,
         last_level,
         last_duration: Some(5.0),
         starvation,
+        first_byte: 0.1,
         playlist_seconds: 0.0,
     }
 }
@@ -52,6 +56,19 @@ fn a_video_starts_with_the_quality_that_the_chat_loads_ahead() {
     ] {
         assert_eq!(quality(keys, picked), expected, "{keys:?} {picked:?}");
     }
+}
+
+/// The app names the qualities in any order, and the key of an upright video is not its height.
+#[test]
+fn levels_go_from_the_lowest_to_the_best() {
+    let levels = |qualities: &[Level]| {
+        let qualities = qualities.iter().map(|&level| Quality { level, file: 1, size: 1 }).collect();
+        Player::new(7, qualities, 720, Links::default(), 0.0).levels().to_vec()
+    };
+    let slow = level(720, 900_000);
+    assert_eq!(levels(&[LEVELS[2], LEVELS[0], slow, LEVELS[3]]), [LEVELS[0], slow, LEVELS[2], LEVELS[3]]);
+    let upright = |key, height| Level { key, ..level(height, 1_000_000) };
+    assert_eq!(levels(&[upright(480, 1280), upright(720, 960)]), [upright(720, 960), upright(480, 1280)]);
 }
 
 #[test]
@@ -446,4 +463,44 @@ fn played_time_is_counted_by_level() {
     let summary = stats.summary();
     assert_eq!((summary.played_time, summary.level_switches), (15.0, 1));
     assert_eq!(summary.level_times, [(2, 10.0), (3, 5.0)].into());
+}
+
+#[test]
+fn the_bar_shows_the_parts_without_the_gaps_that_nobody_hears() {
+    let ten = Some(10.0);
+    let longest = i64::MAX as f64 / 1000.0;
+    for (name, duration, parts, expected) in [
+        ("one part", ten, &[[1.0, 3.0]][..], Some((&[[800, 3200]][..], 10_000))),
+        ("a small gap", ten, &[[0.0, 5.0], [5.1, 8.0]], Some((&[[0, 8200]], 10_000))),
+        ("a large gap", ten, &[[0.0, 2.0], [6.0, 8.0]], Some((&[[0, 2200], [5800, 8200]], 10_000))),
+        ("a part inside another", ten, &[[0.0, 6.0], [1.0, 2.0]], Some((&[[0, 6200]], 10_000))),
+        ("after the end", Some(5.0), &[[6.0, 8.0]], Some((&[], 5000))),
+        ("over the end", Some(5.0), &[[4.5, 6.0]], Some((&[[4300, 5000]], 5000))),
+        ("before the start", ten, &[[-4.0, -1.0]], Some((&[], 10_000))),
+        ("a part without times", ten, &[[f64::NAN, f64::NAN]], Some((&[[0, 10_000]], 10_000))),
+        ("nothing", ten, &[], Some((&[], 10_000))),
+        ("no length", Some(0.0), &[[1.0, 2.0]], Some((&[], 0))),
+        ("less than a millisecond", Some(0.0009), &[[0.0, 0.01]], Some((&[], 0))),
+        ("endless", Some(f64::INFINITY), &[[1.0, 3.0]], None),
+        ("not a number", Some(f64::NAN), &[[1.0, 3.0]], None),
+        ("below zero", Some(-1.0), &[[1.0, 3.0]], None),
+        ("more milliseconds than a number holds", Some(longest), &[[1.0, 3.0]], None),
+        ("an unknown length", None, &[[1.0, 3.0]], None),
+    ] {
+        let part = |(index, &[start, end]): (usize, &[f64; 2])| Part { key: Key { level: 0, index }, start, end };
+        let shown = bar(&parts.iter().enumerate().map(part).collect::<Vec<_>>(), duration);
+        let shown = shown.map(|(ranges, end)| (ranges.iter().map(|range| [range.start, range.end]).collect(), end));
+        assert_eq!(shown, expected.map(|(ranges, end)| (ranges.to_vec(), end)), "{name}");
+    }
+    assert!(bar(&[], Some(longest.next_down())).is_some());
+}
+
+#[test]
+fn a_file_says_how_fast_it_has_to_come() {
+    let bandwidth = |size, seconds| Quality::new(720, 720, 1, size, seconds).level.bandwidth;
+    assert_eq!(bandwidth(10_000, Some(10.0)), 8000);
+    assert_eq!(bandwidth(10_009, Some(10.0)), 8000);
+    assert_eq!(bandwidth(10_000, None), 1_000_000);
+    assert_eq!(bandwidth(10_000, Some(0.0)), 1_000_000);
+    assert_eq!(bandwidth(i64::MAX, Some(0.001)), i64::MAX);
 }

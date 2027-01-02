@@ -38,7 +38,6 @@ let models: [Target] = [
 let galleryRules: Target = .target(
     name: "GalleryRules",
     dependencies: [
-        .product(name: "HLSPlayback", package: "HLSPlayback"),
         .product(name: "LoomGeometry", package: "Loom"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
@@ -46,15 +45,15 @@ let galleryRules: Target = .target(
     ])
 let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
-    dependencies: ["GalleryRules", .product(name: "HLSPlayback", package: "HLSPlayback"), .product(name: "SharedCore", package: "SharedCore")])
+    dependencies: ["GalleryRules", .product(name: "SharedCore", package: "SharedCore")])
 
-let playerLibraries = ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"]
+let playerLibraries = ["LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"]
 let galleryPlayer: Target = .target(
     name: "GalleryPlayer",
     dependencies: playerLibraries.map { .product(name: $0, package: $0) })
 let galleryPlayerTests: Target = .testTarget(
     name: "GalleryPlayerTests",
-    dependencies: ["GalleryPlayer", .product(name: "AccountTestSupport", package: "TelegramContext")] + ["HLSPlayback", "LottiePlayer", "MediaPlayerCore", "SharedCore", "TelegramMedia"].map { .product(name: $0, package: $0) }
+    dependencies: ["GalleryPlayer", .product(name: "AccountTestSupport", package: "TelegramContext")] + playerLibraries.map { .product(name: $0, package: $0) }
         + (portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]))
 
 let package: Package
@@ -68,7 +67,6 @@ let deps: [(String, String)] = [
     ("TelegramMedia", "../TelegramMedia"),
     ("MediaPlayerCore", "../MediaPlayerCore"),
     ("LottiePlayer", "../LottiePlayer"),
-    ("HLSPlayback", "../HLSPlayback"),
     ("MediaDecodeXPC", "../MediaDecodeXPC"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("ChatHistoryModel", "../ChatHistoryModel"),

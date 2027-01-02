@@ -108,7 +108,7 @@ class ToolchainTests(unittest.TestCase):
 
     def test_1013_reports_a_missing_xcrun(self):
         with patch.object(subprocess, "run", side_effect=FileNotFoundError("xcrun")), patch("sys.stdout", new_callable=StringIO) as out:
-            self.assertEqual(tgcheck["check_1013"](["packages/HLSPlayback"], "scratch"), 2)
+            self.assertEqual(tgcheck["check_1013"](["packages/HiddenChats"], "scratch"), 2)
             self.assertIn("cannot run xcrun", out.getvalue())
 
 

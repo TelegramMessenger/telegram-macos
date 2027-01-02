@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlaylistError {
     NotUtf8,
     NotPlaylist,
@@ -13,6 +13,9 @@ pub enum PlaylistError {
     Malformed(&'static str),
     NoSegments,
     SeveralResources,
+    /// It describes the file that it names, and that is not the one it came with.
+    AnotherFile(String),
+    PastEndOfFile,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,11 +146,11 @@ impl Playlist {
                     range = Some(byte_range(value).ok_or(PlaylistError::Malformed("EXT-X-BYTERANGE"))?);
                 }
                 "#EXT-X-MAP" => {
-                    let malformed = PlaylistError::Malformed("EXT-X-MAP");
+                    let malformed = || PlaylistError::Malformed("EXT-X-MAP");
                     let find = |name| attributes(value).filter(|(key, _)| *key == name).last().map(|(_, value)| value);
-                    note_resource(find("URI").filter(|uri| !uri.is_empty()).ok_or(malformed)?)?;
+                    note_resource(find("URI").filter(|uri| !uri.is_empty()).ok_or_else(malformed)?)?;
                     if let Some(range) = find("BYTERANGE") {
-                        init = Some(resolve(byte_range(range).ok_or(malformed)?, 0, "EXT-X-MAP")?);
+                        init = Some(resolve(byte_range(range).ok_or_else(malformed)?, 0, "EXT-X-MAP")?);
                     }
                 }
                 "#EXT-X-VERSION" => set(&mut version, "EXT-X-VERSION", whole_number(value))?,
@@ -186,6 +189,18 @@ impl Playlist {
             segments,
             duration: total,
         })
+    }
+
+    /// The playlist of a file of Telegram, whose bytes it must not exceed.
+    pub fn of_file(bytes: &[u8], file: i64, size: i64) -> Result<Self, PlaylistError> {
+        let playlist = Self::parse(bytes)?;
+        if playlist.resource != format!("mtproto:{file}") {
+            return Err(PlaylistError::AnotherFile(playlist.resource));
+        }
+        if playlist.segments.last().is_some_and(|segment| segment.bytes.end > size) {
+            return Err(PlaylistError::PastEndOfFile);
+        }
+        Ok(playlist)
     }
 
     pub fn mean_duration(&self) -> f64 {

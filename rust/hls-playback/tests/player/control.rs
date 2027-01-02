@@ -217,6 +217,16 @@ fn a_picked_level_that_can_never_play_gives_way_to_the_nearest_one() {
     assert!(stage.has_logged("manual level=1080 plays level=720"));
     assert!(stage.loads.iter().all(|load| load.level != 3));
     assert_eq!(stage.loaded().last().unwrap().0, 2);
+    assert!(stage.loads.last().unwrap().start >= 1.0);
+}
+
+#[test]
+fn a_picked_level_wins_over_an_opening_on_disk() {
+    let mut stage = Stage::new();
+    stage.store(0, 5.0);
+    stage.pick(3);
+    stage.open();
+    assert_eq!((stage.loaded(), stage.made()), (vec![(3, 0)], vec![]));
 }
 
 #[test]

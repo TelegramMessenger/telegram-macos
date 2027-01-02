@@ -3,23 +3,22 @@ import Foundation
 import SwiftSignalKit
 import TelegramMedia
 import TelegramCore
-import HLSPlayback
 
 typealias HLSPartTimingReader = (_ path: String, _ completion: @escaping (IsolatedMediaTiming?) -> Void) -> Void
 
-final class HLSNativePartStore: HLSNativePartMaker {
+final class HLSNativePartStore {
     private static let readTimeout: Double = 10.0
 
     private let engine: TelegramEngine
-    private let files: [HLSNativeQualityFile]
+    private let files: [Int: FileMediaReference]
     private let queue = Queue(name: "HLSNativePartStore")
     private let readTiming: HLSPartTimingReader
 
-    private var parts: [HLSSegmentKey: ChunkMediaPlayerPart] = [:]
+    private var parts: [HLSPartKey: (file: EngineTempBoxFile, codecName: String?)] = [:]
     private var pendingDisposal: [EngineTempBoxFile] = []
-    private var makeDisposables: [HLSSegmentKey: Disposable] = [:]
+    private var makeDisposables: [HLSPartKey: Disposable] = [:]
 
-    init(engine: TelegramEngine, files: [HLSNativeQualityFile], readTiming: @escaping HLSPartTimingReader) {
+    init(engine: TelegramEngine, files: [Int: FileMediaReference], readTiming: @escaping HLSPartTimingReader) {
         self.engine = engine
         self.files = files
         self.readTiming = readTiming
@@ -29,14 +28,11 @@ final class HLSNativePartStore: HLSNativePartMaker {
         self.removeAll()
     }
 
-    func makePart(level: Int, request: HLSAppendRequest, completion: @escaping (HLSAppendOutcome) -> Void) {
-        guard level >= 0 && level < self.files.count else {
-            completion(.failed)
-            return
+    func make(_ key: HLSPartKey, header: Range<Int64>, segment: Range<Int64>, completion: @escaping (IsolatedMediaTiming?) -> Void) {
+        guard let file = self.files[key.quality]?.media, let size = file.size else {
+            return completion(nil)
         }
-        let qualityFile = self.files[level]
-        let resource = EngineMediaResource(qualityFile.file.media.resource)
-        let size = qualityFile.size
+        let resource = EngineMediaResource(file.resource)
         let queue = self.queue
         let readTiming = self.readTiming
 
@@ -45,7 +41,7 @@ final class HLSNativePartStore: HLSNativePartMaker {
             |> take(1)
             |> map { data, isComplete in isComplete ? data : nil }
         }
-        let bytes = combineLatest(request.initRange.map(read) ?? .single(Data()), read(request.dataRange))
+        let bytes = combineLatest(read(header), read(segment))
         |> take(1)
         |> map { initData, segmentData -> (Data, Data)? in
             guard let initData, let segmentData else {
@@ -55,9 +51,9 @@ final class HLSNativePartStore: HLSNativePartMaker {
         }
         |> timeout(HLSNativePartStore.readTimeout, queue: queue, alternate: .single(nil))
 
-        let part: Signal<ChunkMediaPlayerPart?, NoError> = Signal { subscriber in
+        let part: Signal<(EngineTempBoxFile, IsolatedMediaTiming)?, NoError> = Signal { subscriber in
             let isCancelled = Atomic<Bool>(value: false)
-            func finish(_ part: ChunkMediaPlayerPart?) {
+            func finish(_ part: (EngineTempBoxFile, IsolatedMediaTiming)?) {
                 subscriber.putNext(part)
                 subscriber.putCompletion()
             }
@@ -68,22 +64,16 @@ final class HLSNativePartStore: HLSNativePartMaker {
                     EngineTempBox.shared.dispose(tempFile)
                     return finish(nil)
                 }
-                readTiming(tempFile.path) { trackTiming in
+                readTiming(tempFile.path) { timing in
                     guard !isCancelled.with({ $0 }) else {
                         EngineTempBox.shared.dispose(tempFile)
                         return
                     }
-                    guard let trackTiming, let timing = HLSPartTiming.range(audio: trackTiming.audio, video: trackTiming.video) else {
+                    guard let timing else {
                         EngineTempBox.shared.dispose(tempFile)
                         return finish(nil)
                     }
-                    finish(ChunkMediaPlayerPart(
-                        startTime: timing.start,
-                        endTime: timing.end,
-                        content: ChunkMediaPlayerPart.TempFile(file: tempFile, ignoreAudioEditList: true),
-                        codecName: trackTiming.videoCodecName,
-                        offsetTime: 0.0
-                    ))
+                    finish((tempFile, timing))
                 }
             })
             return ActionDisposable {
@@ -92,49 +82,42 @@ final class HLSNativePartStore: HLSNativePartMaker {
             }
         }
 
-        let key = request.key
         self.makeDisposables.removeValue(forKey: key)?.dispose()
         self.makeDisposables[key] = (part |> deliverOnMainQueue).startStrict(next: { [weak self] part in
             guard let self else {
                 if let part {
-                    EngineTempBox.shared.dispose(part.content.file)
+                    EngineTempBox.shared.dispose(part.0)
                 }
                 return
             }
             self.makeDisposables.removeValue(forKey: key)?.dispose()
-            if let part {
-                if let previous = self.parts[key] {
-                    self.pendingDisposal.append(previous.content.file)
-                }
-                self.parts[key] = part
-                completion(.appended(start: part.startTime, end: part.endTime))
-            } else {
-                completion(.failed)
+            if let (file, timing) = part, let previous = self.parts.updateValue((file, timing.videoCodecName), forKey: key) {
+                self.pendingDisposal.append(previous.file)
             }
+            completion(part?.1)
         })
     }
 
-    func parts(for buffered: [HLSBufferedPart]) -> [ChunkMediaPlayerPart] {
+    func parts(for buffered: [(key: HLSPartKey, start: Double, end: Double)]) -> [ChunkMediaPlayerPart] {
         let bufferedKeys = Set(buffered.map(\.key))
         self.remove(keys: self.parts.keys.filter { !bufferedKeys.contains($0) && self.makeDisposables[$0] == nil })
-        let result = buffered.compactMap({ self.parts[$0.key] }).sorted(by: { $0.startTime < $1.startTime })
-        self.scheduleDisposal()
-        return result
+        return buffered.compactMap { key, start, end in
+            self.parts[key].map { ChunkMediaPlayerPart(startTime: start, endTime: end, content: .init(file: $0.file, ignoreAudioEditList: true), codecName: $0.codecName, offsetTime: 0) }
+        }.sorted(by: { $0.startTime < $1.startTime })
     }
 
-    func remove(keys: [HLSSegmentKey]) {
+    func remove(keys: [HLSPartKey]) {
         for key in keys {
             self.makeDisposables.removeValue(forKey: key)?.dispose()
             if let part = self.parts.removeValue(forKey: key) {
-                self.pendingDisposal.append(part.content.file)
+                self.pendingDisposal.append(part.file)
             }
         }
+        self.scheduleDisposal()
     }
 
     func removeAll() {
         self.remove(keys: Array(self.makeDisposables.keys) + self.parts.keys)
-        self.pendingDisposal.forEach { EngineTempBox.shared.dispose($0) }
-        self.pendingDisposal.removeAll()
     }
 
     private func scheduleDisposal() {

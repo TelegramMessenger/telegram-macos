@@ -6,7 +6,6 @@ let package = Package(
     platforms: [.macOS(.v12)],
     dependencies: [
         .package(name: "MediaDecodeXPC", path: "../../../packages/MediaDecodeXPC"),
-        .package(name: "HLSPlayback", path: "../../../packages/HLSPlayback"),
         .package(name: "FuzzDriver", path: "../FuzzDriver"),
     ],
     targets: [

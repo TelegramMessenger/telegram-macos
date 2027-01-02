@@ -265,6 +265,7 @@ fn the_level_after_a_given_up_load_is_not_one_that_failed_often() {
     stage.play_to(94.0);
     assert!(stage.has_logged("abandon level=1080"), "{:?}", stage.log);
     assert!(!stage.has_logged("to level=360"));
+    assert_ne!(stage.loaded().last().unwrap().0, 0);
 }
 
 /// Segment 1 of the best level begins at 3 s, but 5 s are there already. 480p has only 2–4 s on disk.
@@ -278,8 +279,8 @@ fn a_lower_level_has_to_be_on_disk_where_the_loading_goes_on() {
     stage.run(0.4);
     assert_eq!(stage.loaded()[1], (3, 1));
     stage.play_to(3.5);
-    assert!(stage.has_logged("abandon level=1080"));
-    assert!(!stage.has_logged("fromDisk=true estimate=290000"));
+    let (_, line) = stage.log.iter().find(|(_, line)| line.starts_with("abandon level=1080")).unwrap();
+    assert!(line.contains("fromDisk=false"), "{line}");
 }
 
 #[test]

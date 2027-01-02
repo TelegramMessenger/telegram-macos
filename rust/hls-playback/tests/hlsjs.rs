@@ -62,10 +62,12 @@ impl Case {
             levels: &self.levels,
             durations: &self.durations,
             errors: &self.errors,
+            bottom: 0,
             top: top as usize,
             last_level: self.last,
             last_duration: self.durations[self.last.unwrap_or(0)],
             starvation,
+            first_byte: 0.1,
             playlist_seconds: 0.0,
         }
     }

@@ -3,12 +3,11 @@ import CallEngine
 import CallParts
 import CallRules
 import Foundation
-import HLSPlayback
 import SwiftSignalKit
 import TelegramCore
 
-package func broadcastNetworkClass(_ type: NetworkType) -> HLSNetworkClass {
-    if case .none = type { HLSNetworkClass("none") } else { HLSNetworkClass("wifi") }
+package func broadcastNetworkClass(_ type: NetworkType) -> String {
+    if case .none = type { "none" } else { "wifi" }
 }
 
 package final class BroadcastToken: BroadcastCancellable {

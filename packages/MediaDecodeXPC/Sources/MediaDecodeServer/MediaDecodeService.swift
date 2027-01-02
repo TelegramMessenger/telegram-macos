@@ -1,5 +1,4 @@
 import Foundation
-import HLSPlayback
 import IsolatedXPC
 import MacVideoPixels
 import MediaDecodeFFmpeg
@@ -37,14 +36,18 @@ extension MediaDecodeHelperCore {
 
 public extension MediaDecodeTimingProbe {
     static func read(file: FileHandle, fragment: Bool) -> [Int64]? {
-        if fragment, let data = fragmentBytes(file.fileDescriptor), let timing = HLSFragmentTiming.parse(data) { return values(timing) }
+        if fragment, let facts = fragmentValues(file.fileDescriptor) { return facts }
         var timing = MDMediaTiming()
         return MDProbeTiming(file.fileDescriptor, &timing) ? values(timing) : nil
     }
 
-    private static func fragmentBytes(_ descriptor: Int32) -> Data? {
+    private static func fragmentValues(_ descriptor: Int32) -> [Int64]? {
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_size <= 64 * 1024 * 1024 else { return nil }
-        return MDFileCopyBytes(descriptor, Int(info.st_size)) as Data?
+        for count in fragmentReads(size: info.st_size) {
+            guard let head = MDFileCopyBytes(descriptor, count) as Data? else { return nil }
+            if let facts = values(ofFragment: head, size: info.st_size) { return facts }
+        }
+        return nil
     }
 }

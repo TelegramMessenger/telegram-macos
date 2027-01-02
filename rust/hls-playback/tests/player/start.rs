@@ -341,6 +341,7 @@ fn a_cold_start_on_a_slow_network_loads_the_first_segment_once() {
     stage.run(30.0);
     assert_eq!(stage.loaded().iter().filter(|(_, index)| *index == 0).count(), 1);
     assert_eq!(stage.made()[0], (2, 0));
+    assert!(!stage.has_logged("abandon"));
 }
 
 #[test]

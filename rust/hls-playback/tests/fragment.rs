@@ -1,6 +1,6 @@
 //! Segments built box by box in the shape that the server sends, and in the shapes that are left to FFmpeg.
 
-use telegram_hls_playback::{Codec, Timing, Track, timing};
+use telegram_hls_playback::{Codec, Timing, Track};
 
 const PLAIN_AAC: &[u8] = &[0x11, 0x90];
 const PLAIN_AAC_WITHOUT_SBR: &[u8] = &[0x11, 0x88, 0x56, 0xe5, 0x00];
@@ -149,6 +149,10 @@ fn part(specs: &[&Spec]) -> Vec<u8> {
     [ftyp(), moov(specs), moof(&trafs), mp4_box(b"mdat", &[0; MDAT - 8])].concat()
 }
 
+fn timing(file: &[u8]) -> Option<Timing> {
+    telegram_hls_playback::timing(file, file.len())
+}
+
 fn read(specs: &[&Spec]) -> Option<Timing> {
     timing(&part(specs))
 }
@@ -172,7 +176,8 @@ fn a_track_starts_with_its_first_sample_and_ends_with_its_last() {
 }
 
 #[test]
-fn codecs_have_the_names_of_ffmpeg() {
+fn codecs_have_the_numbers_of_the_media_service() {
+    let names = ["", "mpeg4", "h264", "hevc", "av1", "vp9", "vp8"];
     for (entry, name) in [
         (b"avc1", "h264"),
         (b"avc3", "h264"),
@@ -182,7 +187,7 @@ fn codecs_have_the_names_of_ffmpeg() {
         (b"vp09", "vp9"),
         (b"vp08", "vp8"),
     ] {
-        assert_eq!(read(&[&Spec { entry, ..video() }]).unwrap().codec.map(Codec::name), Some(name));
+        assert_eq!(read(&[&Spec { entry, ..video() }]).unwrap().codec.map(|codec| names[codec as usize]), Some(name));
     }
     assert_eq!(read(&[&audio()]).unwrap().codec, None);
 }
@@ -221,7 +226,9 @@ fn other_shapes_are_left_to_ffmpeg() {
         Spec { start: u64::MAX, ..video.clone() },
         Spec { start: 0, long_edit: Some(i64::MAX), ..video.clone() },
         Spec { offsets: Some(vec![-1, 3000, 1000, 0]), ..video.clone() },
+        Spec { offsets: Some(vec![2000, -1000, 0, 2000]), ..video.clone() },
         Spec { offsets: Some(vec![2000, 3000, 1000, -1]), ..video.clone() },
+        Spec { offsets: Some(vec![-1, 3000, 1000, 0]), durations: Some(vec![1000; 4]), ..video.clone() },
         Spec { offsets: Some(vec![2000, 3000, 1000, -1]), durations: Some(vec![1000; 4]), ..video.clone() },
         Spec { timescale: 0, ..video.clone() },
     ] {
@@ -240,6 +247,81 @@ fn other_shapes_are_left_to_ffmpeg() {
     assert_eq!(timing(&[&head[..], &moof(&tracks), &moof(&tracks)].concat()), None);
     assert_eq!(timing(&[&head[..], &moof(&[traf(&video), traf(&audio), traf(&video)])].concat()), None);
     assert!(timing(&[&head[..], &moof(&tracks)].concat()).is_some());
+}
+
+/// The largest and the smallest value that is still read, and the one behind it.
+#[test]
+fn every_limit_is_where_it_was() {
+    let plain = Spec { edits: Vec::new(), offsets: None, start: 0, ..video() };
+    let limits: [(&str, Spec, Spec); 7] = {
+        let samples = |count| Spec { samples: 0, declared_samples: Some(count), has_sizes: false, ..plain.clone() };
+        let edit = |start| Spec { edits: vec![(0, start)], start: 2000, ..plain.clone() };
+        let long = |start| Spec { long_edit: Some(start), start: 2000, ..plain.clone() };
+        let first = |start| Spec { edits: vec![(0, 2000)], start, ..plain.clone() };
+        let scale = |timescale| Spec { timescale, ..plain.clone() };
+        let offset = |offset| Spec { offsets: Some(vec![offset; 4]), ..plain.clone() };
+        let end = |start| Spec { start, default_duration: 1, ..plain.clone() };
+        [
+            ("samples", samples(65_536), samples(65_537)),
+            ("edit", edit(0), edit(-1)),
+            ("long edit", long(0), long(-1)),
+            ("start", first(2000), first(1999)),
+            ("timescale", scale(1), scale(0)),
+            ("offset", offset(i32::MAX), offset(i32::MIN)),
+            ("end", end(i64::MAX as u64 - 4), end(i64::MAX as u64 - 3)),
+        ]
+    };
+    for (name, last, beyond) in limits {
+        assert!(read(&[&last]).is_some(), "{name}");
+        assert_eq!(read(&[&beyond]), None, "{name}");
+    }
+
+    let run = |count: u32| full_box(b"trun", 0, 0x1, &words(&[count, 0]));
+    let of = |counts: [u32; 2]| {
+        let runs = [
+            full_box(b"tfhd", 0, 0, &words(&[1])),
+            full_box(b"tfdt", 0, 0, &words(&[0])),
+            run(counts[0]),
+            run(counts[1]),
+        ];
+        timing(&[moov(&[&plain]), moof(&[mp4_box(b"traf", &runs.concat())])].concat())
+    };
+    assert_eq!(of([65_535, 1]).unwrap().video, track(0.0, 65_536_000.0, 25_000.0));
+    assert_eq!((of([65_535, 2]), of([1, u32::MAX])), (None, None));
+}
+
+/// The fields of the AAC header: the kind of AAC, the rate by its place in a table, the channels and the frame.
+#[test]
+fn every_limit_of_the_aac_header_is_where_it_was() {
+    let config = |kind: u8, rate: u8, channels: u8| vec![kind << 3 | rate >> 1, rate << 7 | channels << 3];
+    let sound = |config: Vec<u8>, timescale| Spec { timescale, aac: Some((config.leak(), timescale)), ..primed(&[]) };
+    for (config, timescale, is_read) in [
+        (config(2, 0, 1), 96_000, true),
+        (config(2, 12, 7), 7350, true),
+        (config(2, 13, 7), 7350, false),
+        (config(2, 3, 0), 48_000, false),
+        (config(2, 3, 8), 48_000, false),
+        (config(1, 3, 2), 48_000, false),
+        (config(3, 3, 2), 48_000, false),
+    ] {
+        assert_eq!(read(&[&sound(config.clone(), timescale)]).is_some(), is_read, "{config:x?}");
+    }
+
+    let whole = part(&[&primed(PLAIN_AAC)]);
+    let place = whole.windows(4).position(|bytes| bytes == b"esds").unwrap() + 8;
+    let long = |length: &[u8]| {
+        let mut bytes = whole.clone();
+        let size = bytes[place + 1];
+        bytes.splice(place + 1..place + 2, [length, &[size]].concat());
+        for kind in [b"esds", b"mp4a", b"stsd", b"stbl", b"minf", b"mdia", b"trak", b"moov"] {
+            let size = bytes.windows(4).position(|bytes| bytes == kind).unwrap() - 4;
+            let grown = u32::from_be_bytes(bytes[size..size + 4].try_into().unwrap()) + length.len() as u32;
+            bytes[size..size + 4].copy_from_slice(&grown.to_be_bytes());
+        }
+        timing(&bytes)
+    };
+    assert!(long(&[0x80; 3]).is_some());
+    assert_eq!(long(&[0x80; 4]), None);
 }
 
 #[test]
@@ -287,4 +369,36 @@ fn broken_bytes_never_panic() {
             }
         }
     }
+}
+
+#[test]
+fn the_head_is_enough_when_only_samples_follow() {
+    let whole = part(&[&video(), &audio()]);
+    let samples = whole.len() - MDAT;
+    let expected = timing(&whole);
+    assert!(expected.is_some());
+    for length in 0..=whole.len() {
+        let head = telegram_hls_playback::timing(&whole[..length], whole.len());
+        assert_eq!(head, if length < samples + 8 { None } else { expected }, "{length}");
+    }
+
+    let head = &whole[..samples + 8];
+    let with_size = |size: &[u8]| [&whole[..samples], size].concat();
+    let to_the_end = with_size(b"\0\0\0\0mdat");
+    assert_eq!(telegram_hls_playback::timing(&to_the_end, 60 << 20), expected);
+    let wide = with_size(&[&b"\0\0\0\x01mdat"[..], &((60 << 20) - samples as u64).to_be_bytes()].concat());
+    assert_eq!(telegram_hls_playback::timing(&wide, 60 << 20), expected);
+    assert_eq!(telegram_hls_playback::timing(&wide[..wide.len() - 1], 60 << 20), None);
+
+    for size in [0, 1, samples, samples + 8, whole.len() - 1, whole.len() + 1, whole.len() + 8, usize::MAX] {
+        assert_eq!(telegram_hls_playback::timing(head, size), None, "{size}");
+        assert_eq!(telegram_hls_playback::timing(&whole, size), None, "{size}");
+    }
+    let long = [&whole[..], &mp4_box(b"mfra", &[0; 102])].concat();
+    assert_eq!(timing(&long), expected);
+    for length in 0..long.len() {
+        assert_eq!(telegram_hls_playback::timing(&long[..length], long.len()), None, "{length}");
+    }
+    let free = with_size(&[&(MDAT as u32).to_be_bytes()[..], b"free"].concat());
+    assert_eq!(telegram_hls_playback::timing(&free, whole.len()), None);
 }

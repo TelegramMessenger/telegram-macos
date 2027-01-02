@@ -10,10 +10,7 @@ pub struct NetworkClass(usize);
 
 /// A load that takes its share of the network.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Load {
-    id: u64,
-    class: NetworkClass,
-}
+pub struct Load(pub u64);
 
 #[derive(Clone, Debug, Default)]
 struct Link {
@@ -96,7 +93,7 @@ impl Store {
         link.busy_since = Some(link.busy_since.map_or(now, |since| since.min(now)));
         link.latest_start = Some(link.latest_start.map_or(now, |start| start.max(now)));
         link.loads.push((id, now));
-        Load { id, class }
+        Load(id)
     }
 
     /// The seconds of the network that the load pays for.
@@ -109,8 +106,9 @@ impl Store {
     }
 
     fn finish(&mut self, load: Load, now: f64, is_cancelled: bool) -> f64 {
-        let link = self.link(load.class);
-        let Some(place) = link.loads.iter().position(|&(id, _)| id == load.id) else {
+        let place = |link: &Link| link.loads.iter().position(|&(id, _)| id == load.0);
+        let found = self.links.iter_mut().find_map(|(_, link)| place(link).map(|place| (link, place)));
+        let Some((link, place)) = found else {
             return 0.0;
         };
         link.loads.swap_remove(place);

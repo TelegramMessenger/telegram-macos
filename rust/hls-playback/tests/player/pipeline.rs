@@ -170,7 +170,8 @@ fn a_seek_back_loads_at_the_playhead_and_not_after_the_load_that_it_keeps() {
 /// Two segments behind the load are on disk. They play as they are.
 #[test]
 fn giving_up_a_load_fills_only_its_own_segment() {
-    let mut stage = Stage::after(20_000_000.0);
+    let mut stage = light();
+    stage.measure(20_000_000.0);
     stage.slow_down(&[3]);
     stage.store(2, 5.0);
     stage.store_segment(3, 2);
@@ -178,12 +179,35 @@ fn giving_up_a_load_fills_only_its_own_segment() {
     stage.playhead(0.0, true);
     stage.open();
     assert_eq!(stage.loaded()[0], (3, 1));
+    assert_eq!(stage.in_player(), [(2, 0), (3, 2), (3, 3)]);
     stage.play_to(6.0);
     assert!(stage.has_logged("abandon level=1080 index=1"));
     let given_up = stage.load(3, 1);
     let next = stage.loads.iter().find(|load| load.start >= given_up.end).unwrap();
     assert_eq!((next.level, next.index), (0, Some(1)));
     assert_eq!(stage.in_player()[..4], [(2, 0), (0, 1), (3, 2), (3, 3)]);
+    assert!(stage.loaded().iter().all(|(_, index)| ![2, 3].contains(index)));
+}
+
+/// The same while the part behind the load is still being made.
+#[test]
+fn giving_up_a_load_keeps_the_part_that_is_being_made() {
+    let mut stage = light();
+    stage.measure(20_000_000.0);
+    stage.slow_down(&[3]);
+    stage.making = 3.0;
+    stage.store(2, 5.0);
+    stage.store_segment(3, 2);
+    stage.store_segment(3, 3);
+    stage.playhead(0.0, true);
+    stage.open();
+    stage.play_to(6.5);
+    assert!(stage.has_logged("abandon level=1080 index=1"), "{:?}", stage.log);
+    let given_up = stage.load(3, 1);
+    let next = stage.loads.iter().find(|load| load.start >= given_up.end).unwrap();
+    assert_eq!((next.level, next.index), (0, Some(1)));
+    stage.play_to(12.0);
+    assert!(stage.made().contains(&(3, 3)), "{:?}", stage.made());
     assert!(stage.loaded().iter().all(|(_, index)| ![2, 3].contains(index)));
 }
 
