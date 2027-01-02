@@ -65,20 +65,22 @@ fn pictures(data: &[u8], configuration: &[u8]) -> Option<usize> {
 }
 
 fn holds_start_code(unit: &[u8]) -> bool {
-    let mut zeros = 0;
-    for chunk in unit.chunks(64) {
-        if chunk.iter().fold(u8::MAX, |lowest, &byte| lowest.min(byte)) >= 3 {
-            zeros = 0;
-            continue;
+    const BLOCK: usize = 64;
+    let mut at = 0;
+    while at + BLOCK + 2 <= unit.len() {
+        let first: &[u8; BLOCK] = unit[at..at + BLOCK].try_into().unwrap();
+        let second: &[u8; BLOCK] = unit[at + 1..at + 1 + BLOCK].try_into().unwrap();
+        let third: &[u8; BLOCK] = unit[at + 2..at + 2 + BLOCK].try_into().unwrap();
+        let mut found = 0u8;
+        for i in 0..BLOCK {
+            found |= u8::from((first[i] | second[i] == 0) & (third[i] < 3));
         }
-        for &byte in chunk {
-            if zeros >= 2 && byte < 3 {
-                return true;
-            }
-            zeros = if byte == 0 { zeros + 1 } else { 0 };
+        if found != 0 {
+            return true;
         }
+        at += BLOCK;
     }
-    false
+    unit[at..].windows(3).any(|three| three[0] | three[1] == 0 && three[2] < 3)
 }
 
 fn frames(data: &[u8]) -> Option<usize> {
