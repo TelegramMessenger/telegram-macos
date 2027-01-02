@@ -3,7 +3,48 @@ use crate::text::{Body, lower, normalized, ranking_key, ranking_words, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::{Range, RangeInclusive};
+
+/// Multiply-rotate hasher over eight-byte words for the peer set of one search.
+#[derive(Default)]
+struct PeerHasher(u64);
+
+impl PeerHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for PeerHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, tail) = bytes.as_chunks::<8>();
+        for &word in words {
+            self.add(u64::from_le_bytes(word));
+        }
+        if !tail.is_empty() {
+            self.add(if let Some(last) = bytes.last_chunk::<8>() {
+                u64::from_le_bytes(*last)
+            } else if let (Some(low), Some(high)) = (tail.first_chunk::<4>(), tail.last_chunk::<4>()) {
+                u64::from(u32::from_le_bytes(*low)) | u64::from(u32::from_le_bytes(*high)) << 32
+            } else {
+                u64::from(tail[0]) | u64::from(tail[tail.len() / 2]) << 8 | u64::from(tail[tail.len() - 1]) << 16
+            });
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
 
 pub struct Search<'a> {
     pub query: &'a str,
@@ -66,7 +107,11 @@ impl<'a> Batch<'a> {
         if terms.is_empty() {
             return page;
         }
-        let peers = search.peers.map(|ids| ids.iter().map(|id| normalized(id)).collect::<HashSet<_>>());
+        let peers = search.peers.map(|ids| {
+            let mut set = HashSet::with_capacity_and_hasher(ids.len(), BuildHasherDefault::<PeerHasher>::default());
+            set.extend(ids.iter().map(|id| normalized(id)));
+            set
+        });
         let mut newest = search.reference.unwrap_or(0);
         let mut counts = vec![0usize; terms.len()];
         let mut frequencies = vec![0usize; terms.len()];
