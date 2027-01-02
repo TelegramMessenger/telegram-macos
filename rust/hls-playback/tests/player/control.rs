@@ -125,6 +125,31 @@ fn a_picked_level_replaces_what_is_ahead() {
 }
 
 #[test]
+fn rewinding_after_a_quality_pick_plays_the_picked_level() {
+    for manual in [false, true] {
+        let mut stage = opened();
+        stage.playhead(17.0, true);
+        stage.pick(3);
+        stage.store(3, 25.0);
+        stage.look();
+        assert_eq!(stage.player.shown_level(), 3);
+        if !manual {
+            stage.pick(None);
+        }
+        stage.seek(15.0);
+        assert_eq!(stage.player.shown_level(), 3);
+        let removed = stage.removed.len();
+        stage.seek(2.0);
+        assert_eq!(stage.player.shown_level(), if manual { 3 } else { 2 });
+        assert_eq!(stage.removed.len() - removed, if manual { 3 } else { 0 });
+        assert!(stage.in_player().contains(&(3, 3)));
+        let made = stage.made();
+        stage.seek(2.0);
+        assert_eq!(stage.made(), made);
+    }
+}
+
+#[test]
 fn auto_replaces_nothing() {
     let mut stage = opened();
     stage.playhead(7.0, true);

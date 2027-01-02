@@ -74,7 +74,7 @@ impl Buffer {
         self.parts.iter().rfind(|part| part.start <= position && position < part.end)
     }
 
-    fn remove(&mut self, is_removed: impl Fn(&Part) -> bool) -> Vec<Key> {
+    pub(crate) fn remove(&mut self, is_removed: impl Fn(&Part) -> bool) -> Vec<Key> {
         self.parts.extract_if(.., |part| is_removed(part)).map(|part| part.key).collect()
     }
 
