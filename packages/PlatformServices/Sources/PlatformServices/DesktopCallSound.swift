@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import TelegramRust
 
 public protocol DesktopCallSoundSource: AnyObject {
     func read() -> [Float]?
@@ -252,7 +253,7 @@ private final class DesktopCallVoice {
     private var session: DesktopCallMicrophoneSession?
     private var activeToken: UInt64 = 0
     private var nextToken: UInt64 = 0
-    private var resampler = AudioResampler(from: DesktopCallSound.sampleRate, to: DesktopCallSound.sampleRate)
+    private var resampler: VoiceResampler?
     private var waiting: [Float] = []
     private var framesToRest = 0
     private var (mutes, mutesAtOpening) = (0, 0)
@@ -320,7 +321,7 @@ private final class DesktopCallVoice {
 
     private func open(token: UInt64) -> DesktopCallMicrophoneSession? {
         guard let opened = openMicrophone(queue, Self.sampleRates, { [weak self] event in self?.hear(token, event) }) else { return nil }
-        resampler = AudioResampler(from: opened.sampleRate, to: DesktopCallSound.sampleRate)
+        resampler = VoiceResampler(from: opened.sampleRate)
         return opened
     }
 
@@ -328,13 +329,13 @@ private final class DesktopCallVoice {
         guard lock.withLock({ activeToken == token && mutes == mutesAtOpening }) else { return }
         switch event {
         case let .sound(bytes):
-            var sound: [SIMD2<Float>] = []
-            resampler.write(stride(from: 0, to: bytes.count & ~1, by: 2).map {
-                SIMD2(repeating: Float(Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)) / 32_768)
-            }, into: &sound)
+            let heard = stride(from: 0, to: bytes.count & ~1, by: 2).map {
+                Float(Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)) / 32_768
+            }
+            let sound = resampler?.write(heard) ?? heard[...]
             lock.withLock {
                 guard activeToken == token, mutes == mutesAtOpening else { return }
-                waiting = Array((waiting + sound.map(\.x)).suffix(DesktopCallSound.sampleRate))
+                waiting = Array((waiting + sound).suffix(DesktopCallSound.sampleRate))
             }
         case .routeChanged: break
         case .lost:
@@ -346,5 +347,24 @@ private final class DesktopCallVoice {
             }
             lost?.stop()
         }
+    }
+}
+
+private final class VoiceResampler {
+    private let id: UInt64
+    private let inputRate: Int
+
+    init?(from inputRate: Int) {
+        let output = UInt32(DesktopCallSound.sampleRate)
+        guard let input = UInt32(exactly: inputRate), input != output, let id = telegram_media_mix_resample_open(0, [input, output], 8).object else { return nil }
+        (self.id, self.inputRate) = (id, inputRate)
+    }
+
+    deinit { _ = loom_bridge_free(id) }
+
+    func write(_ sound: [Float]) -> ArraySlice<Float> {
+        var result = [Float](repeating: 0, count: sound.count * DesktopCallSound.sampleRate / inputRate + 2)
+        guard telegram_media_mix_resample_write(id, sound, sound.count * 4, &result, result.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+        return result.dropFirst().prefix(Int(result[0].bitPattern))
     }
 }

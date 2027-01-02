@@ -14,7 +14,7 @@ public struct PlatformMovieEncoders {
 
 public final class PortableMovieWriter: PlatformMovieWriter {
     private enum State { case open, finishing, failed, cancelled, written }
-    private enum Item: UInt8 { case configuration, picture, keyPicture, sound, soundEnd }
+    private enum Item: UInt8 { case configuration, picture, keyPicture, sound, soundEnd, end }
 
     private static let timescale: Int32 = 90_000
     private static let videoBitRates = 100_000 ... 50_000_000
@@ -287,19 +287,21 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         }
     }
 
-    private func put(_ item: Item, _ data: Data = Data(), time: Int64 = 0, until end: Int64 = 0) {
+    @discardableResult private func put(_ item: Item, _ data: Data = Data(), time: Int64 = 0, until end: Int64 = 0) -> Bool {
         part.append(item.rawValue)
         part.append(littleEndian: time)
         part.append(littleEndian: end)
         part.append(littleEndian: Int64(data.count))
         part.append(contentsOf: data)
-        if part.count >= Self.largestPart { send() }
+        return part.count < Self.largestPart || send()
     }
 
-    private func send() {
-        if telegram_movie_add(movie, part, part.count, &sizes, 16) != TELEGRAM_RUST_DONE { _ = fail() }
+    @discardableResult private func send() -> Bool {
+        let isTaken = telegram_movie_add(movie, part, part.count, &sizes, 16) == TELEGRAM_RUST_DONE
+        if !isTaken { _ = fail() }
         part.removeAll(keepingCapacity: true)
         report()
+        return isTaken
     }
 
     private func report() {
@@ -318,8 +320,7 @@ public final class PortableMovieWriter: PlatformMovieWriter {
 
     private func close(at end: Int64, soundEnd: Int64) -> Bool {
         endSound(at: soundEnd)
-        if isGoing { send() }
-        let isWritten = isGoing && finishMovie(at: end)
+        let isWritten = isGoing && put(.end, Data((destination?.path ?? "").utf8), time: end) && send()
         let succeeded: Bool = lock.withLock {
             if state == .finishing { state = isWritten ? .written : .failed }
             return state == .written
@@ -327,13 +328,5 @@ public final class PortableMovieWriter: PlatformMovieWriter {
         discard()
         if isWritten, !succeeded { try? FileManager.default.removeItem(at: destination ?? url) }
         return succeeded
-    }
-
-    private func finishMovie(at end: Int64) -> Bool {
-        var input: [UInt8] = []
-        input.append(littleEndian: end)
-        input += (destination?.path ?? "").utf8
-        defer { report() }
-        return telegram_movie_finish(movie, input, input.count, &sizes, 16) == TELEGRAM_RUST_DONE
     }
 }

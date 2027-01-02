@@ -5,7 +5,7 @@ use telegram_media_mix::{
     place_into,
 };
 
-type KeptResampler = Mutex<(Option<Resampler>, Vec<[f32; 2]>)>;
+type KeptResampler = Mutex<Resampler>;
 
 struct PlaceRequest {
     src: Size,
@@ -29,97 +29,36 @@ fn u64s<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
     Some(std::array::from_fn(|i| u64::from_le_bytes(chunks[i])))
 }
 
-fn resample_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+fn resample_open(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     keep(|_| 0, || {
-        if id != 0 {
-            if !input.is_empty() {
-                return None;
-            }
-            let kept = find::<KeptResampler>(id)?;
-            let guard = kept.lock().ok()?;
-            return Some(Mutex::new((guard.0.clone(), Vec::<[f32; 2]>::new())));
-        }
         let [input_rate, output_rate] = u32s::<2>(input)?;
-        Some(Mutex::new((Some(Resampler::new(input_rate, output_rate)?), Vec::<[f32; 2]>::new())))
+        Some(Mutex::new(Resampler::new(input_rate, output_rate)?))
     })
 }
 
 fn resample_write(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
+    let (samples, []) = input.as_chunks::<4>() else {
         return false;
     };
-    let (frames, []) = input.as_chunks::<8>() else {
+    let (slots, []) = output.as_chunks_mut::<4>() else {
         return false;
     };
-    let Some(kept) = find::<KeptResampler>(id) else {
+    let (Some((count, slots)), Some(kept)) = (slots.split_first_mut(), find::<KeptResampler>(id)) else {
         return false;
     };
-    let Ok(mut guard) = kept.lock() else {
+    let Ok(mut resampler) = kept.lock() else {
         return false;
     };
-    let (resampler, pending) = &mut *guard;
-    let Some(resampler) = resampler.as_mut() else {
+    let frames: Vec<_> = samples.iter().map(|sample| [f32::from_le_bytes(*sample); 2]).collect();
+    let mut sound = Vec::with_capacity(slots.len());
+    resampler.write(&frames, &mut sound);
+    let (Some(slots), Ok(length)) = (slots.get_mut(..sound.len()), u32::try_from(sound.len())) else {
         return false;
     };
-    pending.clear();
-    let mut chunk = [[0.0f32; 2]; 256];
-    for group in frames.chunks(256) {
-        for (slot, raw) in chunk.iter_mut().zip(group) {
-            *slot = [
-                f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
-                f32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]),
-            ];
-        }
-        resampler.write(&chunk[..group.len()], pending);
+    *count = length.to_le_bytes();
+    for (slot, [sample, _]) in slots.iter_mut().zip(sound) {
+        *slot = sample.to_le_bytes();
     }
-    *place = (pending.len() as u64).to_le_bytes();
-    true
-}
-
-fn resample_finish(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() {
-        return false;
-    }
-    let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
-        return false;
-    };
-    let Some(kept) = find::<KeptResampler>(id) else {
-        return false;
-    };
-    let Ok(mut guard) = kept.lock() else {
-        return false;
-    };
-    let (resampler, pending) = &mut *guard;
-    pending.clear();
-    if let Some(resampler) = resampler.take() {
-        resampler.finish(pending);
-    }
-    *place = (pending.len() as u64).to_le_bytes();
-    true
-}
-
-fn resample_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() {
-        return false;
-    }
-    let Some(kept) = find::<KeptResampler>(id) else {
-        return false;
-    };
-    let Ok(mut guard) = kept.lock() else {
-        return false;
-    };
-    let pending = &mut guard.1;
-    let (slots, []) = output.as_chunks_mut::<8>() else {
-        return false;
-    };
-    if slots.len() != pending.len() {
-        return false;
-    }
-    for (dst, &[left, right]) in slots.iter_mut().zip(pending.iter()) {
-        dst[..4].copy_from_slice(&left.to_le_bytes());
-        dst[4..].copy_from_slice(&right.to_le_bytes());
-    }
-    pending.clear();
     true
 }
 
@@ -242,8 +181,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_media_mix_resample_write = resample_write;
-    fill telegram_media_mix_resample_finish = resample_finish;
-    fill telegram_media_mix_resample_read = resample_read;
     fill telegram_media_mix_place_run = place_run;
     fill telegram_media_mix_pixels = pixels;
     fill telegram_media_mix_planes = planes;
@@ -304,76 +241,67 @@ mod tests {
         (answer.state == 0 && answer.id != 0).then_some(answer.id)
     }
 
-    fn open_resampler() -> u64 {
-        let rates: Vec<_> = [44100u32, 48000]
-            .into_iter()
-            .flat_map(u32::to_le_bytes)
-            .collect();
-        id(resample_open(0, &rates)).unwrap()
+    fn open_resampler(input: u32, output: u32) -> Option<u64> {
+        id(resample_open(0, &[input, output].map(u32::to_le_bytes).concat()))
     }
 
-    fn read_frames(handle: u64, count: [u8; 8]) -> Vec<u8> {
-        let mut bytes = vec![0; u64::from_le_bytes(count) as usize * 8];
-        assert!(resample_read(handle, &[], &mut bytes));
-        bytes
+    fn bytes(samples: &[f32]) -> Vec<u8> {
+        samples.iter().flat_map(|sample| sample.to_le_bytes()).collect()
+    }
+
+    fn voice(count: usize) -> Vec<f32> {
+        (0..count).map(|i| (i * 37 % 101) as f32 / 101.0 - 0.5).collect()
+    }
+
+    fn resampled(handle: u64, samples: &[f32], room: usize) -> Option<Vec<u8>> {
+        let mut output = vec![9; 4 + room * 4];
+        resample_write(handle, &bytes(samples), &mut output).then(|| {
+            let (count, sound) = output.split_first_chunk().unwrap();
+            sound[..u32::from_le_bytes(*count) as usize * 4].to_vec()
+        })
     }
 
     #[test]
-    fn copied_resamplers_match_one_pass_through_the_last_frame() {
-        let frames: Vec<_> = (0..770)
-            .map(|i| [i as f32 / 1024.0, (i % 7) as f32 / 4.0 - 0.75])
-            .collect();
-        let bytes = |stereo: &[[f32; 2]]| {
-            stereo
-                .as_flattened()
-                .iter()
-                .flat_map(|x| x.to_le_bytes())
-                .collect::<Vec<_>>()
-        };
-        let mut reference = Resampler::new(44100, 48000).unwrap();
-        let mut expected = Vec::new();
-        reference.write(&frames, &mut expected);
-        reference.finish(&mut expected);
-        let expected = bytes(&expected);
-
-        let original = open_resampler();
-        let input = bytes(&frames);
-        let (first, rest) = input.split_at(257 * 8);
-        let mut count = [0; 8];
-        assert!(resample_write(original, first, &mut count));
-        let prefix = read_frames(original, count);
-        let copy = id(resample_open(original, &[])).unwrap();
-        assert_ne!(copy, original);
-
-        for (handle, block) in [(original, rest.len()), (copy, 255 * 8)] {
-            let mut actual = prefix.clone();
-            for chunk in rest.chunks(block) {
-                assert!(resample_write(handle, chunk, &mut count));
-                actual.extend(read_frames(handle, count));
+    fn a_voice_in_pieces_is_the_voice_in_one_piece_and_always_fits() {
+        for (input, output) in [(44_100, 48_000), (8_000, 48_000), (16_000, 48_000), (96_000, 48_000), (192_000, 48_000), (11_025, 48_000)] {
+            let samples = voice(9_000);
+            let mut expected = Vec::new();
+            let frames: Vec<_> = samples.iter().map(|sample| [*sample; 2]).collect();
+            Resampler::new(input, output).unwrap().write(&frames, &mut expected);
+            let expected: Vec<_> = expected.iter().map(|frame| frame[0]).collect();
+            assert!(expected.len() > 1_000);
+            for block in [1, 7, 256, 441, 9_000] {
+                let handle = open_resampler(input, output).unwrap();
+                let mut actual = Vec::new();
+                for piece in samples.chunks(block) {
+                    let room = piece.len() * output as usize / input as usize + 1;
+                    actual.extend(resampled(handle, piece, room).unwrap());
+                }
+                assert!(loom_bridge::loom_bridge_free(handle));
+                assert_eq!(actual, bytes(&expected), "{input} {block}");
             }
-            assert!(resample_finish(handle, &[], &mut count));
-            let tail = read_frames(handle, count);
-            assert!(!tail.is_empty());
-            actual.extend(tail);
-            assert!(loom_bridge::loom_bridge_free(handle));
-            assert_eq!(actual, expected);
         }
     }
 
     #[test]
-    fn media_mix_border_validates_inputs_and_runs() {
-        let bad_rate: [u8; 8] = [0; 8];
-        assert!(id(resample_open(0, &bad_rate)).is_none());
-        let resampler = open_resampler();
-        let mut count_out = [0u8; 8];
-        assert!(!resample_write(resampler, &[0u8; 7], &mut count_out));
-        let input: Vec<u8> = (0..100).flat_map(|_| [0.5f32.to_le_bytes(), (-0.5f32).to_le_bytes()].concat()).collect();
-        assert!(resample_write(resampler, &input, &mut count_out));
-        let mut pcm = read_frames(resampler, count_out);
-        assert!(resample_finish(resampler, &[], &mut count_out));
-        pcm.extend(read_frames(resampler, count_out));
-        assert_eq!(pcm.len() / 8, 109);
+    fn a_voice_that_cannot_be_read_or_kept_is_refused() {
+        for (input, output) in [(0, 0), (0, 48_000), (48_000, 0)] {
+            assert!(open_resampler(input, output).is_none());
+        }
+        assert!(id(resample_open(0, &[0; 7])).is_none());
+        let handle = open_resampler(44_100, 48_000).unwrap();
+        let mut output = [0; 64];
+        assert!(!resample_write(handle, &[0; 7], &mut output));
+        assert!(!resample_write(handle, &[0; 8], &mut output[..63]));
+        assert!(!resample_write(handle, &[0; 8], &mut []));
+        assert_eq!(resampled(handle, &[], 0), Some(Vec::new()));
+        assert_eq!(resampled(handle, &voice(441), 10), None);
+        assert!(loom_bridge::loom_bridge_free(handle));
+        assert_eq!(resampled(handle, &voice(441), 600), None);
+    }
 
+    #[test]
+    fn placing_validates_inputs_and_runs() {
         let req_args: Vec<u8> = [
             4u64,
             4,
@@ -394,8 +322,6 @@ mod tests {
         let mut dst = vec![0u8; 2 * 2 + 1 * 1 * 2];
         assert!(place_run(req, &src, &mut dst));
         assert!(!place_run(req, &src[..4], &mut dst));
-        for handle in [resampler, req] {
-            assert!(loom_bridge::loom_bridge_free(handle));
-        }
+        assert!(loom_bridge::loom_bridge_free(req));
     }
 }
