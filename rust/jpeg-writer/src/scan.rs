@@ -18,6 +18,10 @@ impl Scan {
         Self { tokens: Vec::new(), counts: [0; 256], run: 0, held: [0; 64], bits: 0 }
     }
 
+    pub fn len_hint(&self) -> usize {
+        self.tokens.len()
+    }
+
     #[inline]
     pub fn put(&mut self, symbol: u8, value: u32, length: u32) {
         debug_assert!(length <= 16 && value < (1 << length));
