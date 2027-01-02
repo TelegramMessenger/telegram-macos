@@ -118,46 +118,130 @@ impl Grid {
 
     pub fn smoothed<const LANES: usize>(self, mut plane: Vec<[f32; LANES]>, radius: usize) -> Vec<[f32; LANES]> {
         let (width, height) = (self.width, self.height);
-        let mut rows = vec![[0.0; LANES]; self.count()];
-        for (row, plane) in rows.chunks_exact_mut(width).zip(plane.chunks_exact(width)) {
+        let ring_len = 2 * radius + 2;
+        let mut ring = vec![[0.0; LANES]; ring_len * width];
+        let mut sums = vec![[0.0; LANES]; width];
+        let full_span = (2 * radius + 1) as f32;
+        let fast_x = width > 2 * radius + 1;
+        let fill_row = |dst: &mut [[f32; LANES]], src: &[[f32; LANES]]| {
             let mut sum = [0.0; LANES];
-            for value in &plane[..radius.min(width)] {
-                add(&mut sum, value);
-            }
-            for (x, mean) in row.iter_mut().enumerate() {
-                if let Some(value) = plane.get(x + radius) {
+            if fast_x {
+                let right_start = width - radius;
+                for value in &src[..radius] {
                     add(&mut sum, value);
                 }
-                if x > radius {
-                    subtract(&mut sum, &plane[x - radius - 1]);
+                for x in 0..=radius {
+                    add(&mut sum, &src[x + radius]);
+                    dst[x] = divided(&sum, (x + radius + 1) as f32);
                 }
-                *mean = divided(&sum, span(x, radius, width));
+                for ((mean, add_v), sub_v) in dst[radius + 1..right_start]
+                    .iter_mut()
+                    .zip(&src[2 * radius + 1..width])
+                    .zip(&src[..width - 2 * radius - 1])
+                {
+                    for lane in 0..LANES {
+                        let v = sum[lane] + add_v[lane] - sub_v[lane];
+                        sum[lane] = v;
+                        mean[lane] = v / full_span;
+                    }
+                }
+                for x in right_start..width {
+                    subtract(&mut sum, &src[x - radius - 1]);
+                    dst[x] = divided(&sum, (width - x + radius) as f32);
+                }
+            } else {
+                for value in &src[..radius.min(width)] {
+                    add(&mut sum, value);
+                }
+                for (x, mean) in dst.iter_mut().enumerate() {
+                    if let Some(value) = src.get(x + radius) {
+                        add(&mut sum, value);
+                    }
+                    if x > radius {
+                        subtract(&mut sum, &src[x - radius - 1]);
+                    }
+                    *mean = divided(&sum, span(x, radius, width));
+                }
             }
+        };
+        for r in 0..radius.min(height) {
+            let dst = &mut ring[r * width..(r + 1) * width];
+            fill_row(dst, &plane[r * width..(r + 1) * width]);
+            sums.iter_mut().zip(dst.iter()).for_each(|(sum, value)| add(sum, value));
         }
-        let mut sums = vec![[0.0; LANES]; width];
-        for row in rows.chunks_exact(width).take(radius) {
-            sums.iter_mut().zip(row).for_each(|(sum, value)| add(sum, value));
-        }
-        for (y, result) in plane.chunks_exact_mut(width).enumerate() {
-            if y + radius < height {
-                let row = &rows[(y + radius) * width..][..width];
-                sums.iter_mut().zip(row).for_each(|(sum, value)| add(sum, value));
-            }
-            if y > radius {
-                let row = &rows[(y - radius - 1) * width..][..width];
-                sums.iter_mut().zip(row).for_each(|(sum, value)| subtract(sum, value));
+        let mut add_slot = radius % ring_len;
+        let mut sub_slot = 0;
+        for y in 0..height {
+            let has_add = y + radius < height;
+            let has_sub = y > radius;
+            if has_add {
+                let src_y = y + radius;
+                fill_row(
+                    &mut ring[add_slot * width..(add_slot + 1) * width],
+                    &plane[src_y * width..(src_y + 1) * width],
+                );
             }
             let size = span(y, radius, height);
-            result.iter_mut().zip(&sums).for_each(|(mean, sum)| *mean = divided(sum, size));
+            let result = &mut plane[y * width..(y + 1) * width];
+            match (has_add, has_sub) {
+                (true, true) => {
+                    let add_row = &ring[add_slot * width..(add_slot + 1) * width];
+                    let sub_row = &ring[sub_slot * width..(sub_slot + 1) * width];
+                    for (((mean, sum), add_v), sub_v) in result.iter_mut().zip(&mut sums).zip(add_row).zip(sub_row) {
+                        for lane in 0..LANES {
+                            let v = sum[lane] + add_v[lane] - sub_v[lane];
+                            sum[lane] = v;
+                            mean[lane] = v / size;
+                        }
+                    }
+                }
+                (true, false) => {
+                    let add_row = &ring[add_slot * width..(add_slot + 1) * width];
+                    for ((mean, sum), add_v) in result.iter_mut().zip(&mut sums).zip(add_row) {
+                        for lane in 0..LANES {
+                            let v = sum[lane] + add_v[lane];
+                            sum[lane] = v;
+                            mean[lane] = v / size;
+                        }
+                    }
+                }
+                (false, true) => {
+                    let sub_row = &ring[sub_slot * width..(sub_slot + 1) * width];
+                    for ((mean, sum), sub_v) in result.iter_mut().zip(&mut sums).zip(sub_row) {
+                        for lane in 0..LANES {
+                            let v = sum[lane] - sub_v[lane];
+                            sum[lane] = v;
+                            mean[lane] = v / size;
+                        }
+                    }
+                }
+                (false, false) => {
+                    for (mean, sum) in result.iter_mut().zip(&sums) {
+                        *mean = divided(sum, size);
+                    }
+                }
+            }
+            add_slot += 1;
+            if add_slot == ring_len {
+                add_slot = 0;
+            }
+            if has_sub {
+                sub_slot += 1;
+                if sub_slot == ring_len {
+                    sub_slot = 0;
+                }
+            }
         }
         plane
     }
 
     pub fn closed(self, mask: &[bool], radius: usize) -> Vec<bool> {
         let plane = mask.iter().map(|&is_in| [f32::from(u8::from(is_in))]).collect();
-        let wide = self.smoothed(plane, radius).into_iter();
-        let outside = wide.map(|[value]| [if value > 1e-4 { 0.0 } else { 1.0 }]).collect();
-        let back = self.smoothed(outside, radius);
+        let mut buf = self.smoothed(plane, radius);
+        for [value] in &mut buf {
+            *value = if *value > 1e-4 { 0.0 } else { 1.0 };
+        }
+        let back = self.smoothed(buf, radius);
         mask.iter().zip(back).map(|(&is_in, [value])| is_in || value < 1e-4).collect()
     }
 }

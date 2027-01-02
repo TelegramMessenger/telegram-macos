@@ -58,6 +58,7 @@ const PIECES: [[f64; 2]; 16] = [
     [0.731428603316328, 0.3127556664073557],
 ];
 
+#[inline(always)]
 pub fn exp(value: f32) -> f32 {
     if value < LEAST {
         return 0.0;
@@ -70,6 +71,7 @@ pub fn exp(value: f32) -> f32 {
     ((high * (part * part) + (0.021660849396613134 * part + 1.0)) * power) as f32
 }
 
+#[inline(always)]
 pub fn ln(value: f32) -> f32 {
     let place = value.to_bits().wrapping_sub(0x3f33_0000);
     let [inverse, start] = PIECES[(place >> 19 & 15) as usize];
@@ -80,6 +82,7 @@ pub fn ln(value: f32) -> f32 {
     (high * square + (start + part)) as f32
 }
 
+#[inline(always)]
 pub fn cube_root(value: f32) -> f32 {
     const ROOT: f64 = 1.259_921_049_894_873_2;
     const SQUARE: f64 = 1.587_401_051_968_199_4;

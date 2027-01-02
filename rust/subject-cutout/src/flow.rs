@@ -11,9 +11,12 @@ const IS_ROOT: u8 = 8;
 const TREE: u8 = SOURCE | FOUND;
 
 #[derive(Clone, Copy)]
-struct Age {
+struct Node {
+    parent: u32,
     mark: u32,
     depth: u32,
+    state: u8,
+    open: u8,
 }
 
 pub struct Flow<'a> {
@@ -21,11 +24,10 @@ pub struct Flow<'a> {
     offsets: [isize; DIRECTIONS],
     room: Vec<f32>,
     ends: Vec<f32>,
-    parents: Vec<u32>,
-    states: Vec<u8>,
-    ages: Vec<Age>,
+    nodes: Vec<Node>,
     time: u32,
     queue: Vec<u32>,
+    queue_mask: usize,
     head: usize,
     tail: usize,
     orphans: Vec<u32>,
@@ -48,16 +50,17 @@ fn least(amount: f32, room: f32) -> f32 {
 
 impl<'a> Flow<'a> {
     pub fn new(open: &'a [u8], offsets: [isize; DIRECTIONS]) -> Self {
+        let count = open.len();
+        let queue_len = (count + 1).next_power_of_two();
         Self {
             open,
             offsets,
-            room: Vec::with_capacity(open.len() * DIRECTIONS),
-            ends: Vec::with_capacity(open.len()),
-            parents: Vec::with_capacity(open.len()),
-            states: Vec::with_capacity(open.len()),
-            ages: Vec::with_capacity(open.len()),
+            room: vec![0.0; count * DIRECTIONS],
+            ends: Vec::with_capacity(count),
+            nodes: Vec::with_capacity(count),
             time: 0,
-            queue: vec![0; open.len() + 1],
+            queue: vec![0; queue_len],
+            queue_mask: queue_len - 1,
             head: 0,
             tail: 0,
             orphans: Vec::new(),
@@ -68,10 +71,11 @@ impl<'a> Flow<'a> {
         self.start(terminals, links);
         while self.head != self.tail {
             let index = self.queue[self.head] as usize;
-            let bridge = if self.states[index] & FOUND > 0 { self.grown(index) } else { None };
+            let state = self.nodes[index].state;
+            let bridge = if state & FOUND > 0 { self.grown(index) } else { None };
             let Some((from, slot)) = bridge else {
-                self.states[index] &= !QUEUED;
-                self.head = self.after(self.head);
+                self.nodes[index].state &= !QUEUED;
+                self.head = (self.head + 1) & self.queue_mask;
                 continue;
             };
             self.time += 1;
@@ -81,90 +85,133 @@ impl<'a> Flow<'a> {
             self.push(from, slot);
             self.adopt();
         }
-        Some(self.states.iter().map(|state| state & TREE == TREE).collect())
+        Some(self.nodes.iter().map(|node| node.state & TREE == TREE).collect())
     }
 
     fn start(&mut self, terminals: &[f32], links: &[[f32; HALF]]) {
         (self.time, self.head, self.tail) = (0, 0, 0);
-        self.room.resize(links.len() * DIRECTIONS, 0.0);
-        for (index, links) in links.iter().enumerate() {
-            self.room[index * DIRECTIONS..][..HALF].copy_from_slice(links);
-            for (direction, &link) in links.iter().enumerate().filter(|(_, link)| **link > 0.0) {
-                let other = index.wrapping_add_signed(self.offsets[direction]);
-                self.room[other * DIRECTIONS + direction + HALF] = link;
+        let [o0, o1, o2, o3] = [self.offsets[0], self.offsets[1], self.offsets[2], self.offsets[3]];
+        for (index, (links, &open)) in links.iter().zip(self.open).enumerate() {
+            let base = index * DIRECTIONS;
+            self.room[base..base + HALF].copy_from_slice(links);
+            if open == u8::MAX {
+                self.room[index.wrapping_add_signed(o0) * DIRECTIONS + HALF] = links[0];
+                self.room[index.wrapping_add_signed(o1) * DIRECTIONS + HALF + 1] = links[1];
+                self.room[index.wrapping_add_signed(o2) * DIRECTIONS + HALF + 2] = links[2];
+                self.room[index.wrapping_add_signed(o3) * DIRECTIONS + HALF + 3] = links[3];
+            } else {
+                for (direction, &link) in links.iter().enumerate() {
+                    if link > 0.0 {
+                        let other = index.wrapping_add_signed(self.offsets[direction]);
+                        self.room[other * DIRECTIONS + direction + HALF] = link;
+                    }
+                }
             }
         }
         self.ends.clear();
         self.ends.extend_from_slice(terminals);
-        self.ages.clear();
-        self.ages.resize(terminals.len(), Age { mark: 0, depth: 1 });
-        self.parents.clear();
-        self.parents.extend(terminals.iter().map(|&end| if end == 0.0 { NONE } else { ROOT }));
-        self.states.clear();
-        for (index, &end) in terminals.iter().enumerate() {
+        self.nodes.clear();
+        for (index, (&end, &open)) in terminals.iter().zip(self.open).enumerate() {
             if end == 0.0 {
-                self.states.push(0);
+                self.nodes.push(Node { parent: NONE, mark: 0, depth: 1, state: 0, open });
             } else {
-                self.states.push(FOUND | QUEUED | IS_ROOT | if end > 0.0 { SOURCE } else { 0 });
+                let state = FOUND | QUEUED | IS_ROOT | if end > 0.0 { SOURCE } else { 0 };
+                self.nodes.push(Node { parent: ROOT, mark: 0, depth: 1, state, open });
                 self.enqueue(index);
             }
         }
     }
 
-    fn after(&self, slot: usize) -> usize {
-        if slot + 1 == self.queue.len() { 0 } else { slot + 1 }
-    }
-
+    #[inline(always)]
     fn enqueue(&mut self, index: usize) {
         self.queue[self.tail] = index as u32;
-        self.tail = self.after(self.tail);
+        self.tail = (self.tail + 1) & self.queue_mask;
     }
 
+    #[inline(always)]
     fn wake(&mut self, index: usize) {
-        if self.states[index] & QUEUED == 0 {
-            self.states[index] |= QUEUED;
+        let state = self.nodes[index].state;
+        if state & QUEUED == 0 {
+            self.nodes[index].state = state | QUEUED;
             self.enqueue(index);
         }
     }
 
     #[inline(always)]
-    fn neighbors(&self, index: usize) -> impl Iterator<Item = (usize, u32)> + use<> {
-        let (open, offsets) = (self.open[index], self.offsets);
-        offsets.into_iter().enumerate().filter(move |(direction, _)| open >> direction & 1 == 1).map(
-            move |(direction, offset)| {
-                let other = index.wrapping_add_signed(offset);
-                (other, (other * DIRECTIONS + (direction ^ 4)) as u32)
-            },
-        )
+    fn grown(&mut self, index: usize) -> Option<(usize, u32)> {
+        let node = self.nodes[index];
+        let tree = node.state & TREE;
+        if tree & SOURCE > 0 {
+            self.grown_dir::<true>(index, tree, node.mark, node.depth, node.open)
+        } else {
+            self.grown_dir::<false>(index, tree, node.mark, node.depth, node.open)
+        }
     }
 
-    fn grown(&mut self, index: usize) -> Option<(usize, u32)> {
-        let tree = self.states[index] & TREE;
-        let is_source = tree & SOURCE > 0;
-        for (other, slot) in self.neighbors(index) {
-            let state = self.states[other];
-            if state & (TREE | IS_ROOT) == tree | IS_ROOT {
-                continue;
+    fn grown_dir<const IS_SOURCE: bool>(
+        &mut self,
+        index: usize,
+        tree: u8,
+        mark: u32,
+        depth: u32,
+        open: u8,
+    ) -> Option<(usize, u32)> {
+        let offsets = self.offsets;
+        if open == u8::MAX {
+            for (direction, offset) in offsets.into_iter().enumerate() {
+                if let Some(bridge) = self.grown_step::<IS_SOURCE>(index, direction, offset, tree, mark, depth) {
+                    return Some(bridge);
+                }
             }
-            let own = back(index, slot);
-            if self.room[if is_source { own } else { slot as usize }] <= 0.0 {
-                continue;
+        } else {
+            for (direction, offset) in offsets.into_iter().enumerate() {
+                if open >> direction & 1 == 0 {
+                    continue;
+                }
+                if let Some(bridge) = self.grown_step::<IS_SOURCE>(index, direction, offset, tree, mark, depth) {
+                    return Some(bridge);
+                }
             }
-            if state & FOUND > 0 && state & TREE != tree {
-                return Some(if is_source { (index, slot) } else { (other, own as u32) });
-            }
-            let Age { mark, depth } = self.ages[index];
-            let age = &mut self.ages[other];
-            if state & FOUND == 0 {
-                self.states[other] = state & QUEUED | tree;
-            } else if age.mark > mark || age.depth <= depth {
-                continue;
-            }
-            *age = Age { mark, depth: depth + 1 };
-            self.parents[other] = own as u32;
-            if state & FOUND == 0 {
-                self.wake(other);
-            }
+        }
+        None
+    }
+
+    #[inline(always)]
+    fn grown_step<const IS_SOURCE: bool>(
+        &mut self,
+        index: usize,
+        direction: usize,
+        offset: isize,
+        tree: u8,
+        mark: u32,
+        depth: u32,
+    ) -> Option<(usize, u32)> {
+        let other = index.wrapping_add_signed(offset);
+        let other_node = self.nodes[other];
+        let state = other_node.state;
+        if state & (TREE | IS_ROOT) == tree | IS_ROOT {
+            return None;
+        }
+        let own = index * DIRECTIONS + direction;
+        let slot = other * DIRECTIONS + (direction ^ 4);
+        if self.room[if IS_SOURCE { own } else { slot }] <= 0.0 {
+            return None;
+        }
+        if state & FOUND > 0 && state & TREE != tree {
+            return Some(if IS_SOURCE { (index, slot as u32) } else { (other, own as u32) });
+        }
+        if state & FOUND == 0 {
+            let target = &mut self.nodes[other];
+            target.state = state & QUEUED | tree;
+            target.mark = mark;
+            target.depth = depth + 1;
+            target.parent = own as u32;
+            self.wake(other);
+        } else if other_node.mark <= mark && other_node.depth > depth {
+            let target = &mut self.nodes[other];
+            target.mark = mark;
+            target.depth = depth + 1;
+            target.parent = own as u32;
         }
         None
     }
@@ -180,7 +227,7 @@ impl<'a> Flow<'a> {
 
     fn narrowest<const IS_FROM: bool>(&self, mut index: usize, mut amount: f32) -> f32 {
         loop {
-            let slot = self.parents[index];
+            let slot = self.nodes[index].parent;
             if slot >= ROOT {
                 return least(amount, self.ends[index].abs());
             }
@@ -191,7 +238,7 @@ impl<'a> Flow<'a> {
 
     fn take<const IS_FROM: bool>(&mut self, mut index: usize, amount: f32) {
         loop {
-            let slot = self.parents[index];
+            let slot = self.nodes[index].parent;
             if slot >= ROOT {
                 break;
             }
@@ -213,25 +260,29 @@ impl<'a> Flow<'a> {
         }
     }
 
+    #[inline(always)]
     fn orphan(&mut self, index: usize) {
-        self.parents[index] = NONE;
-        self.states[index] &= !IS_ROOT;
+        let node = &mut self.nodes[index];
+        node.parent = NONE;
+        node.state &= !IS_ROOT;
         self.orphans.push(index as u32);
     }
 
     fn depth(&mut self, start: usize) -> Option<u32> {
         let (mut index, mut total) = (start, 0);
+        let time = self.time;
         loop {
-            let age = self.ages[index];
-            if age.mark == self.time {
-                total += age.depth;
+            let node = self.nodes[index];
+            if node.mark == time {
+                total += node.depth;
                 break;
             }
             total += 1;
-            match self.parents[index] {
+            match node.parent {
                 NONE => return None,
                 ROOT => {
-                    self.ages[index] = Age { mark: self.time, depth: 1 };
+                    self.nodes[index].mark = time;
+                    self.nodes[index].depth = 1;
                     break;
                 }
                 slot => index = place(slot),
@@ -240,9 +291,12 @@ impl<'a> Flow<'a> {
         let (last, mut depth) = (index, total);
         index = start;
         while index != last {
-            self.ages[index] = Age { mark: self.time, depth };
+            let node = &mut self.nodes[index];
+            node.mark = time;
+            node.depth = depth;
+            let parent = node.parent;
             depth -= 1;
-            index = place(self.parents[index]);
+            index = place(parent);
         }
         Some(total)
     }
@@ -250,38 +304,61 @@ impl<'a> Flow<'a> {
     fn adopt(&mut self) {
         while let Some(index) = self.orphans.pop() {
             let index = index as usize;
-            let tree = self.states[index] & TREE;
+            let node = self.nodes[index];
+            let tree = node.state & TREE;
             if tree & FOUND == 0 {
                 continue;
             }
-            let is_source = tree & SOURCE > 0;
-            let supply = |slot: u32| if is_source { slot as usize } else { back(index, slot) };
-            let mut best = (NONE, u32::MAX);
-            for (other, slot) in self.neighbors(index) {
-                if self.states[other] & TREE != tree || self.room[supply(slot)] <= 0.0 {
-                    continue;
-                }
-                if let Some(depth) = self.depth(other).filter(|&depth| depth < best.1) {
-                    best = (slot, depth);
-                }
+            if tree & SOURCE > 0 {
+                self.adopt_dir::<true>(index, tree, node.open);
+            } else {
+                self.adopt_dir::<false>(index, tree, node.open);
             }
-            if best.0 != NONE {
-                self.parents[index] = best.0;
-                self.ages[index] = Age { mark: self.time, depth: best.1 + 1 };
+        }
+    }
+
+    fn adopt_dir<const IS_SOURCE: bool>(&mut self, index: usize, tree: u8, open: u8) {
+        let offsets = self.offsets;
+        let own_base = index * DIRECTIONS;
+        let mut best = (NONE, u32::MAX);
+        for (direction, offset) in offsets.into_iter().enumerate() {
+            if open != u8::MAX && open >> direction & 1 == 0 {
                 continue;
             }
-            for (other, slot) in self.neighbors(index) {
-                if self.states[other] & TREE != tree {
-                    continue;
-                }
-                if self.room[supply(slot)] > 0.0 {
-                    self.wake(other);
-                }
-                if self.parents[other] == back(index, slot) as u32 {
-                    self.orphan(other);
-                }
+            let other = index.wrapping_add_signed(offset);
+            let slot = other * DIRECTIONS + (direction ^ 4);
+            let supply = if IS_SOURCE { slot } else { own_base + direction };
+            if self.nodes[other].state & TREE != tree || self.room[supply] <= 0.0 {
+                continue;
             }
-            self.states[index] &= !FOUND;
+            if let Some(depth) = self.depth(other).filter(|&depth| depth < best.1) {
+                best = (slot as u32, depth);
+            }
         }
+        if best.0 != NONE {
+            let node = &mut self.nodes[index];
+            node.parent = best.0;
+            node.mark = self.time;
+            node.depth = best.1 + 1;
+            return;
+        }
+        for (direction, offset) in offsets.into_iter().enumerate() {
+            if open != u8::MAX && open >> direction & 1 == 0 {
+                continue;
+            }
+            let other = index.wrapping_add_signed(offset);
+            if self.nodes[other].state & TREE != tree {
+                continue;
+            }
+            let own = own_base + direction;
+            let supply = if IS_SOURCE { other * DIRECTIONS + (direction ^ 4) } else { own };
+            if self.room[supply] > 0.0 {
+                self.wake(other);
+            }
+            if self.nodes[other].parent == own as u32 {
+                self.orphan(other);
+            }
+        }
+        self.nodes[index].state &= !FOUND;
     }
 }
