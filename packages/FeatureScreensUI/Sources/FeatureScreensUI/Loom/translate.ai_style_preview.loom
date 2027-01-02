@@ -39,7 +39,7 @@ func authorName() {
     let name = author ?? ""
     return substring(name, 0, 1) == "@" ? substring(name, 1) : name
 }
-func authorHandle() = "@" + authorName()
+func authorHandle() = (env.rtl ? fromCodepoints([8206]) : "") + "@" + authorName()
 func nextIndex() = example == nil ? 0 : exampleIndex + 1
 func canRefresh() = !refreshing && nextIndex() < exampleLimit()
 

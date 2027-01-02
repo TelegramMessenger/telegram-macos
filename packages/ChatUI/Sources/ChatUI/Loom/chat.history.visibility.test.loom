@@ -7,6 +7,11 @@ test "Only private messages and their replacements carry the audience label" {
     expect(visibilityTitle(["privateMessage": true, "handle": "", "name": "Alice"]) == "Only visible to Alice")
 }
 
+test "right to left keeps the at sign before the user name of the audience" {
+    scenario("rtl")
+    expect(contains(visibilityTitle(["privateMessage": true, "handle": "helper", "name": "Alice"]), fromCodepoints([8206]) + "@helper"))
+}
+
 test "A long name fits the original pill and keeps the original content inset" {
     handle("layout", args: [["width": 100, "title": "Only visible to @a_very_long_bot_username", "incoming": false,
         "m": ["visibilityInset": 5, "visibilityIcon": 18, "visibilityGap": 1, "visibilityHeight": 20, "visibilityBottom": 10, "visibilityFont": 12, "visibilityWeight": 500]]])

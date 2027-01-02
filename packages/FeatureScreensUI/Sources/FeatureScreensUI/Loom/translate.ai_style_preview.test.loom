@@ -21,6 +21,12 @@ test "an empty reply leaves both texts and retries the same example only once" {
     expect(example.after == "Farewell" && !element("anotherExample").exists)
 }
 
+test "right to left keeps the at sign before the name of the author" {
+    scenario("rtl")
+    set(author: "alice")
+    expect(authorHandle() == fromCodepoints([8206]) + "@alice")
+}
+
 test "a request error on the last example still allows a retry" {
     scenario("errorReply")
     handle("appear")
