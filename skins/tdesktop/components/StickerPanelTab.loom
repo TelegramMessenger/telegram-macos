@@ -5,7 +5,7 @@ component StickerPanelTab(tab, active, selectionFill, tabIcon, tabLabel) {
         if tab.kind == "pack" {
             Media(tab.media).frame(width: 24, height: 24).margin(leading: 3, top: 6).color(.accent)
         } else if tab.kind == "specific" {
-            Avatar(tab.media, size: 24, shape: "circle").clip(false).margin(leading: 3, top: 6)
+            Avatar(tab.media, size: 28, shape: "circle").clip(false).margin(leading: 1, top: 4)
         } else {
             Icon(tabIcon, size: 24).contentMode("fill").margin(leading: 3, top: 6)
         }

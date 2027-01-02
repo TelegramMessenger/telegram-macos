@@ -272,6 +272,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "material: \"dark\", radius: 18"
     },
+    "PickerSticker": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "A sticker of the sticker panel. With the token pickerLayout at 1 a plate stands under the one that the pointer is on.",
+      "parameters": ["name", "side"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "name: \"\", side: 72"
+    },
     "PickerPremiumFill": {
       "family": "picker", "version": 1, "protected": false,
       "summary": "The Premium gradient behind the panel's Unlock Premium Stickers button, rounded to radius and clipped; shimmer adds a static sheen. The caller lays out the label and owns the tap.",
@@ -5487,6 +5494,20 @@
       "parameters": ["s", "opacity", "duration"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "s: nil, opacity: nil, duration: nil"
+    },
+    "MentionSuggestionRow": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "A person in the list over the input field while a name is typed.",
+      "parameters": ["row", "detail", "badge", "on", "hot", "width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "row: [\"title\": \"Ann\", \"avatar\": \"\", \"height\": 42], detail: \"\", badge: \"\", on: false, hot: false, width: 300"
+    },
+    "CommandSuggestionRow": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "A command of a bot in the list over the input field.",
+      "parameters": ["row", "on", "width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "row: [\"command\": \"start\", \"detail\": \"\", \"avatar\": \"\", \"height\": 40], on: false, width: 300"
     },
     "HashtagSuggestionRow": {
       "family": "chat", "version": 1, "protected": false,

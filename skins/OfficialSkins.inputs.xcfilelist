@@ -150,6 +150,7 @@ $(SRCROOT)/skins/tdesktop/components/CollectibleChromeButton.loom
 $(SRCROOT)/skins/tdesktop/components/CollectibleDetailsRow.loom
 $(SRCROOT)/skins/tdesktop/components/CollectibleTitle.loom
 $(SRCROOT)/skins/tdesktop/components/ColumnPage.loom
+$(SRCROOT)/skins/tdesktop/components/CommandSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/CommentsBar.loom
 $(SRCROOT)/skins/tdesktop/components/ComposerAccessoryPreview.loom
 $(SRCROOT)/skins/tdesktop/components/ComposerActionChip.loom
@@ -171,6 +172,7 @@ $(SRCROOT)/skins/tdesktop/components/DocumentFile.loom
 $(SRCROOT)/skins/tdesktop/components/DownloadsCapsule.loom
 $(SRCROOT)/skins/tdesktop/components/EdgeFade.loom
 $(SRCROOT)/skins/tdesktop/components/EmojiPackTab.loom
+$(SRCROOT)/skins/tdesktop/components/EmojiSuggestionCell.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatCaption.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatGlass.loom
 $(SRCROOT)/skins/tdesktop/components/FieldFrame.loom
@@ -218,6 +220,7 @@ $(SRCROOT)/skins/tdesktop/components/GlassStatusCard.loom
 $(SRCROOT)/skins/tdesktop/components/GlassTextButton.loom
 $(SRCROOT)/skins/tdesktop/components/GlassWideButton.loom
 $(SRCROOT)/skins/tdesktop/components/GlobalPostSearchButton.loom
+$(SRCROOT)/skins/tdesktop/components/HashtagSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/HeaderGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/HistoryHeader.loom
 $(SRCROOT)/skins/tdesktop/components/HistoryUserInfo.loom
@@ -225,7 +228,10 @@ $(SRCROOT)/skins/tdesktop/components/HitArea.loom
 $(SRCROOT)/skins/tdesktop/components/Icon.loom
 $(SRCROOT)/skins/tdesktop/components/IconAction.loom
 $(SRCROOT)/skins/tdesktop/components/IconButtonFrame.loom
+$(SRCROOT)/skins/tdesktop/components/InlineAudioButton.loom
 $(SRCROOT)/skins/tdesktop/components/InlineButton.loom
+$(SRCROOT)/skins/tdesktop/components/InlineResultFallback.loom
+$(SRCROOT)/skins/tdesktop/components/InlineResultText.loom
 $(SRCROOT)/skins/tdesktop/components/InputCard.loom
 $(SRCROOT)/skins/tdesktop/components/LanguagePackList.loom
 $(SRCROOT)/skins/tdesktop/components/LimitedInventoryStrip.loom
@@ -258,6 +264,7 @@ $(SRCROOT)/skins/tdesktop/components/MediaTileCheck.loom
 $(SRCROOT)/skins/tdesktop/components/MediaTileDuration.loom
 $(SRCROOT)/skins/tdesktop/components/MediaTileShade.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
+$(SRCROOT)/skins/tdesktop/components/MentionSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuReader.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
@@ -419,6 +426,7 @@ $(SRCROOT)/skins/tdesktop/components/SettingsSectionRowTitle.loom
 $(SRCROOT)/skins/tdesktop/components/SharePanel.loom
 $(SRCROOT)/skins/tdesktop/components/ShareTargetGrid.loom
 $(SRCROOT)/skins/tdesktop/components/SheetIconButton.loom
+$(SRCROOT)/skins/tdesktop/components/ShortcutSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/SidebarFolderEdit.loom
 $(SRCROOT)/skins/tdesktop/components/SidebarFolderItem.loom
 $(SRCROOT)/skins/tdesktop/components/SidebarFolderScroll.loom
@@ -440,6 +448,7 @@ $(SRCROOT)/skins/tdesktop/components/StoryGridDuration.loom
 $(SRCROOT)/skins/tdesktop/components/StoryGridScroll.loom
 $(SRCROOT)/skins/tdesktop/components/StoryStripRing.loom
 $(SRCROOT)/skins/tdesktop/components/SuggestionsGlass.loom
+$(SRCROOT)/skins/tdesktop/components/SuggestionsScroll.loom
 $(SRCROOT)/skins/tdesktop/components/Surface.loom
 $(SRCROOT)/skins/tdesktop/components/SwipeReplyArrow.loom
 $(SRCROOT)/skins/tdesktop/components/Switch.loom
