@@ -198,6 +198,9 @@ fn recorded_answers_of_swift() {
             762 => 0x8980_51b3_24a9_11e1,
             765 => 0x4a37_62be_c10a_f5ca,
             769 | 772 => 0xd16e_4485_57f8_f401,
+            738 | 739 | 741 => 0x7591_b03f_f209_7db5,
+            781 => 0xc33c_ead3_e056_fda4,
+            784 => 0x8bbe_96f8_e97c_cc04,
             _ => recorded,
         };
         let (bytes, tail) = rest.split_at(size);
@@ -569,6 +572,26 @@ fn a_list_of_bit_depths_longer_than_the_channels_opens() {
     let picture = TiffPicture::new(&file, 0).expect("a picture");
     let pixels = picture.premultiplied_bgra(Size { width: 2, height: 1 }, false, &Fake::new(0..0)).unwrap();
     assert_eq!(pixels, [30, 20, 10, 255, 60, 50, 40, 255]);
+}
+
+#[test]
+fn a_color_missing_in_the_palette_is_black() {
+    for (bits, compression, data) in [(8, 0, [0, 5, 0, 0]), (8, 1, [1, 5, 0, 1]), (4, 0, [5, 0, 0, 0])] {
+        let mut file = b"BM".to_vec();
+        file.extend([62, 0, 58, 40, 2, 1].into_iter().flat_map(u32::to_le_bytes));
+        file.extend([1, bits].into_iter().flat_map(u16::to_le_bytes));
+        file.extend([compression, 4, 0, 0, 1, 0, 0x00_c8_28_14].into_iter().flat_map(u32::to_le_bytes));
+        file.extend(data);
+        let picture = WindowsBitmap::new(&file).unwrap();
+        let size = Size { width: 2, height: 1 };
+        let (pixels, _) = picture.premultiplied_bgra(size, &Fake::new(0..0)).expect("pixels");
+        let (known, missing) = ([20, 40, 200, 255], [0, 0, 0, 255]);
+        assert_eq!(
+            pixels,
+            if compression == 0 { [known, missing] } else { [missing, known] }.concat(),
+            "{bits}, {compression}"
+        );
+    }
 }
 
 #[test]
