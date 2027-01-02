@@ -15,6 +15,7 @@ state change = false
 state spaceActions = false
 state minLength = 8
 state saving = false
+state deleting = false
 state barTitle = ""
 
 on appear() { barTitle = change ? "HiddenChats.Phrase.ChangeTitle" : "HiddenChats.Phrase.Title" }
@@ -51,21 +52,26 @@ func savePhrase() {
 }
 
 func deleteSpace() {
-    let open = await account.hiddenSpaceOpen()
-    if !open {
-        ui.info(l10n("HiddenChats.Phrase.Closed"))
-    } else {
-        let confirmed = await ui.confirm(l10n("HiddenChats.Phrase.DeleteHeader"), l10n("HiddenChats.Phrase.DeleteText"), l10n("HiddenChats.Phrase.DeleteOK"), true)
-        if confirmed {
-            let stillOpen = await account.hiddenSpaceOpen()
-            if stillOpen {
-                account.deleteHiddenSpace()
-                navigate.back()
-            } else {
-                ui.info(l10n("HiddenChats.Phrase.Closed"))
+    if deleting { return }
+    deleting = true
+    try {
+        let open = await account.hiddenSpaceOpen()
+        if !open {
+            ui.info(l10n("HiddenChats.Phrase.Closed"))
+        } else {
+            let confirmed = await ui.confirm(l10n("HiddenChats.Phrase.DeleteHeader"), l10n("HiddenChats.Phrase.DeleteText"), l10n("HiddenChats.Phrase.DeleteOK"), true)
+            if confirmed {
+                let stillOpen = await account.hiddenSpaceOpen()
+                if stillOpen {
+                    account.deleteHiddenSpace()
+                    navigate.back()
+                } else {
+                    ui.info(l10n("HiddenChats.Phrase.Closed"))
+                }
             }
         }
-    }
+    } catch _ {}
+    deleting = false
 }
 
 func changePhrase() {

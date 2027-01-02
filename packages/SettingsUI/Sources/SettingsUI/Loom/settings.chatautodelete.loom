@@ -28,6 +28,7 @@ state pickedTimeout = nil
 state pendingTimeout = nil
 state unsaved = false from ui.unsaved(pendingTimeout != nil)
 state clearing = false
+state asking = false
 state button = ["loading": false]
 
 func ready() = chat != nil && peer != nil
@@ -124,11 +125,16 @@ SettingsPage(ready: ready(), sections: [
             RowTitle(text: l10n("Chat.Context.ClearHistory"), color: "red")
             Spacer()
         }.onTap {
-            if pendingTimeout == nil && !clearing {
+            if pendingTimeout == nil && !clearing && !asking {
                 let option = canClearForEveryone() ? l10n("Chat.Message.DeleteForMeAndPerson", chatTitle()) : nil
-                let answer = await ui.ask(["title": l10n("Chat.Context.ClearHistory"), "text": confirmText(),
-                    "ok": l10n("PeerInfo.Confirm.Clear"), "option": option, "destructive": true])
-                if answer.ok { emit("confirmed", answer.checked) }
+                asking = true
+                var answer = nil
+                try {
+                    answer = await ui.ask(["title": l10n("Chat.Context.ClearHistory"), "text": confirmText(),
+                        "ok": l10n("PeerInfo.Confirm.Clear"), "option": option, "destructive": true])
+                } catch _ {}
+                asking = false
+                if answer != nil && answer.ok { emit("confirmed", answer.checked) }
             }
         }
     }

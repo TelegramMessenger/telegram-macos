@@ -199,3 +199,15 @@ test "a refusal after the connection message lets the clearing be asked again" {
     tap("clear")
     expectCall("chats.clearHistory", count: 2)
 }
+
+test "a second Clear tap while the question is open does not ask again" {
+    scenario("slowTall")
+    tap("clear")
+    tap("clear")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("chats.clearHistory", args: ["1001", true], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("chats.clearHistory", count: 1)
+}

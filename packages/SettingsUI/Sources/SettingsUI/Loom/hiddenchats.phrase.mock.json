@@ -1,6 +1,7 @@
 {
   "scenarios": {
     "saveNoAnswer": {"libraries": {"account.checkHiddenPhrase": "ok", "ui.confirm": {"value": true}, "account.saveHiddenPhrase": {"value": null, "delayMs": 45000}}},
+    "slowDelete": {"libraries": {"account.hiddenSpaceOpen": true, "ui.confirm": {"value": true, "delayMs": 100}}},
     "repeat": {"libraries": {"account.checkHiddenPhrase": "repeat"}}
   }
 }
