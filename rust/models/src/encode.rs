@@ -58,14 +58,10 @@ impl Payload {
             writer.floats(&mesh.normals);
             writer.floats(&mesh.texcoords);
             if skinned {
-                for value in &mesh.joint_indices {
-                    writer.0.extend_from_slice(&value.to_le_bytes());
-                }
+                writer.u16s(&mesh.joint_indices);
                 writer.floats(&mesh.joint_weights);
             }
-            for value in &mesh.indices {
-                writer.u32(*value);
-            }
+            writer.u32s(&mesh.indices);
         }
         if version2 {
             for joint in self.skeleton.iter().flatten() {
@@ -106,10 +102,19 @@ impl Writer {
         self.0.extend_from_slice(&value.to_le_bytes());
     }
 
+    fn u16s(&mut self, values: &[u16]) {
+        self.0.reserve(std::mem::size_of_val(values));
+        self.0.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+    }
+
+    fn u32s(&mut self, values: &[u32]) {
+        self.0.reserve(std::mem::size_of_val(values));
+        self.0.extend(values.iter().flat_map(|value| value.to_le_bytes()));
+    }
+
     fn floats(&mut self, values: &[f32]) {
-        for value in values {
-            self.0.extend_from_slice(&value.to_bits().to_le_bytes());
-        }
+        self.0.reserve(std::mem::size_of_val(values));
+        self.0.extend(values.iter().flat_map(|value| value.to_bits().to_le_bytes()));
     }
 
     fn string(&mut self, value: &str) {
