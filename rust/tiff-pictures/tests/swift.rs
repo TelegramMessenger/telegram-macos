@@ -551,3 +551,14 @@ fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
     assert_eq!(bitmap(56, 3, 0, 0xff00_0000), clear);
     assert_eq!(bitmap(40, 0, 0, 0), opaque);
 }
+
+#[test]
+fn a_list_of_bit_depths_longer_than_the_channels_opens() {
+    let entries = [(256, 2), (257, 1), (259, 1), (262, 2), (277, 3)];
+    let mut entries: Vec<Entry> = entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into();
+    entries.push(Entry(258, 4, vec![8, 8, 8, 1]));
+    let file = tiff(entries, &[vec![10, 20, 30, 40, 50, 60]], 1);
+    let picture = TiffPicture::new(&file, 0).expect("a picture");
+    let pixels = picture.premultiplied_bgra(Size { width: 2, height: 1 }, false, &Fake::new(0..0)).unwrap();
+    assert_eq!(pixels, [30, 20, 10, 255, 60, 50, 40, 255]);
+}
