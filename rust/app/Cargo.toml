@@ -175,6 +175,7 @@ telegram-input-context = { path = "../input-context" }
 telegram-isolated-frame = { path = "../isolated-frame" }
 telegram-isolated-session = { path = "../isolated-session" }
 telegram-link-parts = { path = "../link-parts" }
+telegram-phone-numbers = { path = "../phone-numbers" }
 telegram-instant-page-source = { path = "../instant-page-source" }
 telegram-audio-playback = { path = "../audio-playback" }
 

@@ -6,9 +6,7 @@ import re
 import sys
 
 METADATA = "submodules/telegram-ios/submodules/libphonenumber/Sources"
-TABLE = "packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift"
-RUST_TABLE = "rust/phone-numbers/src/table.rs"
-RUST_WIDTH = 120
+TABLE = "rust/phone-numbers/src/table.rs"
 FIELDS = ("nationalPrefixForParsing", "nationalPrefixTransformRule", "preferredExtnPrefix", "leadingDigits", "sameMobileAndFixedLinePattern")
 KINDS = ("premiumRate", "tollFree", "sharedCost", "voip", "personalNumber", "pager", "uan", "voicemail", "fixedLine", "mobile")
 
@@ -233,46 +231,37 @@ def row(regions):
         require(len(branches(pattern)) == 1, f"{name}: a format has alternatives")
         fields += [leading, pattern, template]
     require(not any(";" in field or '"' in field for field in fields), f"{name}: a field holds the separator")
+    require(not any(re.search(r"\)[*{]", field) for field in fields), f"{name}: a group is repeated")
     return ";".join(fields)
 
 
 def render(rows):
-    lines = "".join(f'    {code}: #"{text}"#,\n' for code, text in rows.items())
-    return f"let phoneNumberTable: [Int: String] = [\n{lines}]\n"
-
-
-def rust_row(code, text):
-    line = f'    ({code}, r"{text}"),\n'
-    return line if len(line) <= RUST_WIDTH + 1 else f'    (\n        {code},\n        r"{text}",\n    ),\n'
-
-
-def render_rust(rows):
-    lines = "".join(rust_row(code, text) for code, text in rows.items())
-    return f"pub(crate) static ROWS: &[(u16, &str)] = &[\n{lines}];\n"
+    lines = "".join(f'    ({code}, r"{text}"),\n' for code, text in rows.items())
+    return f"#[rustfmt::skip]\npub(crate) static ROWS: &[(u16, &str)] = &[\n{lines}];\n"
 
 
 def main():
-    parser = argparse.ArgumentParser(description=f"Write {TABLE} and {RUST_TABLE} from the metadata of libphonenumber.")
-    parser.add_argument("--check", action="store_true", help="change nothing, fail when a table isn't up to date")
+    parser = argparse.ArgumentParser(description=f"Write {TABLE} from the metadata of libphonenumber.")
+    parser.add_argument("--check", action="store_true", help="change nothing, fail when the table isn't up to date")
     parser.add_argument("--metadata", type=Path, help=f"folder of NBMetadataCore.m, by default {METADATA}")
     options = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     folder = options.metadata or root / METADATA
+    table = root / TABLE
     if not folder.is_dir():
         sys.exit(f"phone-numbers: {folder} is missing: git submodule update --init -- submodules/telegram-ios, or use --metadata")
     try:
         rows = {code: row(regions) for code, regions in read_metadata(folder).items()}
+        text = render(rows).encode()
     except (MetadataError, OSError, UnicodeError, re.error) as error:
         sys.exit(f"phone-numbers: {error}")
-    for name, text in (TABLE, render(rows)), (RUST_TABLE, render_rust(rows)):
-        table = root / name
-        if options.check:
-            if not table.is_file() or table.read_bytes() != text.encode():
-                sys.exit(f"phone-numbers: {name} is out of date, run the same command without --check")
-            print(f"{name} is up to date: {len(rows)} calling codes")
-        else:
-            table.write_bytes(text.encode())
-            print(f"wrote {name}: {len(rows)} calling codes")
+    if options.check:
+        if not table.is_file() or table.read_bytes() != text:
+            sys.exit(f"phone-numbers: {TABLE} is out of date, run the same command without --check")
+        print(f"{TABLE} is up to date: {len(rows)} calling codes")
+        return
+    table.write_bytes(text)
+    print(f"wrote {TABLE}: {len(rows)} calling codes")
 
 
 if __name__ == "__main__":

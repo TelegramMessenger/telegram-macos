@@ -376,4 +376,5 @@ mod chunk_playback;
 mod drop_target;
 mod map_camera;
 mod link_parts;
+mod phone_numbers;
 mod instant_page_source;

@@ -1,5 +1,5 @@
 import XCTest
-@testable import PhoneNumbers
+import PhoneNumbers
 
 final class PhoneNumbersTests: XCTestCase {
     private func check(_ cases: [(String, String, String?)], line: UInt = #line) {
@@ -22,7 +22,7 @@ final class PhoneNumbersTests: XCTestCase {
                 XCTAssertEqual(number?.regionCode ?? "-", fields[1], sample)
             }
         }
-        XCTAssertEqual(codes, Set(phoneNumberTable.keys))
+        XCTAssertEqual(codes, Set((1...999).filter { PhoneNumber("\($0)23456789")?.callingCode == $0 }))
     }
 
     func testPunctuationIsIgnored() {
@@ -165,13 +165,5 @@ final class PhoneNumbersTests: XCTestCase {
             for tail in ["", "z", "#", "1", "z1"] { _ = PhoneNumber(text + tail) }
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
-    }
-
-    func testTheCountryThatWasUsedLastIsReadOnce() {
-        for code in phoneNumberTable.keys.sorted() {
-            let plan = PhoneNumberPlan.plan(for: code)
-            XCTAssertNotNil(plan)
-            XCTAssertTrue(PhoneNumberPlan.plan(for: code) === plan, "+\(code)")
-        }
     }
 }

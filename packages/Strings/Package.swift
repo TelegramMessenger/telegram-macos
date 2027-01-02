@@ -39,6 +39,7 @@ let package = Package(
     dependencies: [
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + nativePackages,
     targets: [
         .target(
@@ -55,7 +56,7 @@ let package = Package(
             path: "Sources/Colors",
             exclude: portableOnly || ProcessInfo.processInfo.environment["LOOM_ANDROID_HOST"] != nil ? [] : ["Portable"]),
         .target(name: "ColorLiterals"),
-        .target(name: "PhoneNumbers", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")], exclude: ["LICENSE"]),
+        .target(name: "PhoneNumbers", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ColorLiteralsTests", dependencies: [.product(name: "LoomApp", package: "Loom"), "ColorLiterals", "Colors"]),
         .testTarget(name: "PhoneNumbersTests", dependencies: ["PhoneNumbers"]),
         .testTarget(name: "StringsTests", dependencies: ["Strings", .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Fixtures"]),

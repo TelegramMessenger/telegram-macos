@@ -7,31 +7,10 @@ const SCHEME: &str = "tel:";
 const EXTENSION: &str = ";ext=";
 const KEYPAD: &[u8; 26] = b"22233344455566677778889999";
 const WORD_MARKS: [u16; 5] = [0x23, 0x7E, 0xFF03, 0xFF58, 0xFF5E];
-const WORDS: [&str; 23] = [
-    "ext",
-    "extn",
-    "extensio",
-    "extension",
-    "extensio\u{301}",
-    "extensio\u{301}n",
-    "extensi\u{F3}",
-    "extensi\u{F3}n",
-    "xt",
-    "xtn",
-    "xtensio",
-    "xtension",
-    "xtensio\u{301}",
-    "xtensio\u{301}n",
-    "xtensi\u{F3}",
-    "xtensi\u{F3}n",
-    "\u{FF45}\u{FF58}\u{FF54}",
-    "\u{FF45}\u{FF58}\u{FF54}\u{FF4E}",
-    "\u{FF58}\u{FF54}",
-    "\u{FF58}\u{FF54}\u{FF4E}",
-    "\u{FF49}\u{FF4E}\u{FF54}",
-    "int",
-    "anexo",
-];
+const WORDS: &str = "ext extn extensio extension extensio\u{301} extensio\u{301}n extensi\u{F3} extensi\u{F3}n \
+    xt xtn xtensio xtension xtensio\u{301} xtensio\u{301}n xtensi\u{F3} xtensi\u{F3}n \
+    \u{FF45}\u{FF58}\u{FF54} \u{FF45}\u{FF58}\u{FF54}\u{FF4E} \u{FF58}\u{FF54} \u{FF58}\u{FF54}\u{FF4E} \
+    \u{FF49}\u{FF4E}\u{FF54} int anexo";
 
 pub(crate) struct Typed {
     pub(crate) digits: String,
@@ -202,7 +181,7 @@ fn ends(text: &[u16], word: &str) -> bool {
 
 fn word_length(text: &[u16], marks: &[u8]) -> Option<usize> {
     let last = *text.last()?;
-    let word = WORDS.iter().filter(|word| ends(text, word)).map(|word| word.chars().count()).max();
+    let word = WORDS.split(' ').filter(|word| ends(text, word)).map(|word| word.chars().count()).max();
     word.or_else(|| (WORD_MARKS.contains(&last) || marks.iter().any(|&mark| is(last, mark))).then_some(1))
 }
 

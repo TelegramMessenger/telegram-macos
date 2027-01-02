@@ -115,6 +115,7 @@ SUITES = [
     {"package": "Strings", "suite": "StringsTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatExportUI", "suite": "ChatExportTests", "rust_bridge": True, "submodules": []},
     {"package": "Strings", "suite": "PhoneNumbersTests", "rust_bridge": True, "submodules": []},
+    {"crate": "phone-numbers", "suite": "telegram-phone-numbers", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "rust_bridge": True, "submodules": [], "optimized": False},
     {"crate": "hls-playback", "suite": "telegram-hls-playback", "submodules": []},

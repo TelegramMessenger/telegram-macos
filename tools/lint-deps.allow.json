@@ -57,7 +57,7 @@
   "StoriesUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "WalletRules -> TelegramRust": "Wallet hash, recovery word, gift slug and offer id rules run in rust/wallet-rules; the package calls them through TelegramRust",
   "WebAppUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
-  "PhoneNumbers -> PlatformServices": "Keeps the number formats that were used last in the cache of the platform",
+  "PhoneNumbers -> TelegramRust": "Phone numbers are read and written by the crate phone-numbers in the one Rust library of the app",
   "FeatureScreensUI -> TelegramEngineBackend": "the community screen and the engine backend ask for the same member counts",
   "PeerMediaUI -> TelegramEngineBackend": "Calls shared media, search, audio tracks and media history on the account backend directly instead of through hooks",
   "MediaPlayerAudio -> PlatformServices": "Plays PCM through the platform audio protocols so the target builds and is tested on Linux",
