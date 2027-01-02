@@ -53,7 +53,7 @@ on toggle(index, initial) {
 }
 
 component BodyText(spans, f, color, align, selectable = true) {
-    let box = lineBox(f, fontMetrics(f, false))
+    let box = flowBox(f, fontMetrics(f, false), spans)
     ArticleFlowText(spans: inlineSpans(spans, f), font: f, ink: color, align: align, box: box,
         selectable: selectable && canCopy, design: fontDesign(f, false))
 }

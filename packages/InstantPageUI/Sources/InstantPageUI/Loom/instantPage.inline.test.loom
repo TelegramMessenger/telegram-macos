@@ -159,3 +159,15 @@ test "paragraphs and headings keep the direction of their text across runs" {
     expect(flowAlign([["text": "Heading 42"]], true) == "trailing")
     expect(flowAlign([["text": "42"]], false) == "leading")
 }
+
+test "Arabic lines get the script line height and other lines keep their pitch" {
+    expect(flowBox(["size": 17, "factor": 1], ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98], [["text": "Latin "], ["text": "مرحبا"]]).height == 26)
+    expect(flowBox(["size": 17, "factor": 1], ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98], [["text": "Latin שלום"]]).height == 24)
+    expect(flowBox(["size": 15, "factor": 1], ["ascender": 14.501953125, "descender": -3.1640625, "capHeight": 10.57], [["text": "پرسش"]]).height == 23)
+    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["paragraph": mergeRecord(page.fonts.paragraph, ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98])]), "blocks": [
+        ["id": "latin", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "path": [], "index": 0, "count": 2, "runs": [["text": "Hello"]]],
+        ["id": "arabic", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "paragraph", "path": [], "index": 1, "count": 2, "runs": [["text": "مرحبا"]]]
+    ]]))
+    expect(fontMetrics(["size": 17, "serif": false], false).ascender > 0
+        ? element("arabic").frame.height > element("latin").frame.height : true)
+}
