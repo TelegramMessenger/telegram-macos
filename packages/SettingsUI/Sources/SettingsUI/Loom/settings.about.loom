@@ -1,5 +1,5 @@
 meta presentation = "modal"
-meta width = 300
+meta width = accountInfoLayout == 1 ? 390 : 300
 meta height = 190
 meta size = "fixed"
 meta border = true
@@ -20,9 +20,9 @@ func versionText(info) {
 on copyVersion() { ui.copy(versionText(info), l10n("Share.Link.Copied")) }
 
 Surface(role: .card) {
-    VStack(spacing: 0, alignment: .center) {
+    VStack(spacing: 0, alignment: accountInfoLayout == 1 ? .leading : .center) {
         AboutVersionInfo(name: info.name, version: versionText(info), description: l10n("About.Description")).id("description")
         Spacer()
-        Label(text: "Copyright © 2016 - \(dateParts(floor(app.now())).year) TELEGRAM MESSENGER", role: .secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
-    }.pixelCenter("round").padding(top: 20, bottom: 20).frame(width: 300, height: 190)
+        Label(text: "Copyright © 2016 - \(dateParts(floor(app.now())).year) TELEGRAM MESSENGER", role: .secondary).textAlign(accountInfoLayout == 1 ? .leading : .center).frame(maxWidth: accountInfoLayout == 1 ? 342 : 260).id("copyright")
+    }.pixelCenter("round").padding(h: accountInfoLayout == 1 ? 24 : 0, top: accountInfoLayout == 1 ? 13 : 20, bottom: 20).frame(width: accountInfoLayout == 1 ? 390 : 300, height: 190)
 }
