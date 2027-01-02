@@ -94,6 +94,3 @@ pub fn raster_into(width: usize, height: usize, geometry: &Contours, masks: &[Ma
     }
     Some(())
 }
-
-mod packed;
-pub use packed::raster_packed;

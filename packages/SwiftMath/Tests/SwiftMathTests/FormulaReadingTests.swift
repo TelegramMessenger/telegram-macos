@@ -16,11 +16,11 @@ final class FormulaReadingTests: XCTestCase {
 
     func testSizedDelimitersKeepTheirHeightAndSide() throws {
         let formula = try XCTUnwrap(MTMathRenderer.render(latex: #"\big(\Bigl[\biggm|\Biggr)"#, fontSize: 20, fonts: Platform.headless().formulaFonts, isAuthoring: true))
-        let signs = formula.drawing.marks.compactMap { mark -> String? in
+        let signs = formula.drawing.marks.compactMap { mark -> [UInt16]? in
             guard case let .glyphs(ids, _, _, _, _) = mark else { return nil }
-            return ids.map(formula.drawing.font.name(of:)).joined()
+            return ids
         }
-        XCTAssertEqual(signs, ["parenleft.v1", "bracketleft.v3", "divides.v4", "parenright.v6"])
+        XCTAssertEqual(signs, [[1645], [1695], [1968], [1756]])
     }
 
     func testLettersOfATextAndDelimitersKeepTheirPositions() throws {

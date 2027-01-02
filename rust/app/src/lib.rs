@@ -201,13 +201,6 @@ loom_bridge::border! {
     answer telegram_html_preview_plain_text = html_preview::plain_text;
 
     answer telegram_pixel_open = pixel::open;
-    answer telegram_open_type_names = open_type::names;
-    answer telegram_open_type_font_create = open_type::font_create;
-    answer telegram_open_type_font_names = open_type::font_names;
-    answer telegram_open_type_font_coverage = open_type::font_coverage;
-    answer telegram_open_type_formula_create = open_type::formula_create;
-    answer telegram_open_type_formula_name = open_type::formula_name;
-    answer telegram_open_type_formula_outline = open_type::formula_outline;
     answer telegram_open_type_outlines_create = open_type::outlines_create;
     answer telegram_open_type_outlines_outline = open_type::outlines_outline;
 
@@ -289,12 +282,6 @@ loom_bridge::border! {
 
     fill telegram_pixel_rows = pixel::rows;
     fill telegram_pixel_mirror = pixel::mirror;
-    fill telegram_open_type_font_shape = open_type::font_shape;
-    fill telegram_open_type_formula_glyph_named = open_type::formula_glyph_named;
-    fill telegram_open_type_formula_glyph_index = open_type::formula_glyph_index;
-    fill telegram_open_type_formula_glyph_char = open_type::formula_glyph_char;
-    fill telegram_open_type_formula_advance = open_type::formula_advance;
-    fill telegram_open_type_formula_metrics = open_type::formula_metrics;
     fill telegram_open_type_outlines_header = open_type::outlines_header;
     fill telegram_open_type_outlines_glyph = open_type::outlines_glyph;
     fill telegram_open_type_outlines_advance = open_type::outlines_advance;

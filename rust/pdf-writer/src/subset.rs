@@ -1,5 +1,6 @@
 use open_type::Face;
 use path_raster::uint;
+use std::borrow::Cow;
 
 const MAXIMUM_GLYPH_BYTES: usize = 1 << 20;
 pub const MAXIMUM_OUTLINE_BYTES: usize = 1 << 24;
@@ -11,7 +12,7 @@ pub fn program<'a>(
     face: &Face,
     glyph_count: usize,
     used: impl Iterator<Item = u16>,
-    outline: impl FnMut(usize, usize) -> Option<&'a [u8]>,
+    outline: impl FnMut(usize, usize) -> Option<Cow<'a, [u8]>>,
 ) -> Option<Vec<u8>> {
     let head = face.table(b"head").filter(|head| head.len() >= 54)?;
     let locations = face.table(b"loca")?;
@@ -72,8 +73,8 @@ fn outlines<'a>(
     is_short: bool,
     glyph_count: usize,
     used: impl Iterator<Item = u16>,
-    mut outline: impl FnMut(usize, usize) -> Option<&'a [u8]>,
-) -> Option<Vec<(usize, &'a [u8])>> {
+    mut outline: impl FnMut(usize, usize) -> Option<Cow<'a, [u8]>>,
+) -> Option<Vec<(usize, Cow<'a, [u8]>)>> {
     let location = |glyph: usize| match is_short {
         true => uint(locations, glyph * 2, 2).map(|place| place * 2),
         false => uint(locations, glyph * 4, 4),
@@ -96,8 +97,8 @@ fn outlines<'a>(
             return None;
         }
         let outline = outline(start, count)?;
+        add_components(&outline, depth + 1, &mut pending);
         outlines.push((glyph, outline));
-        add_components(outline, depth + 1, &mut pending);
     }
     outlines.sort_unstable_by_key(|outline| outline.0);
     Some(outlines)
@@ -124,7 +125,7 @@ fn add_components(outline: &[u8], depth: usize, pending: &mut Vec<(usize, usize)
     }
 }
 
-fn add_places(outlines: &[(usize, &[u8])], glyph_count: usize, font: &mut Vec<u8>) {
+fn add_places(outlines: &[(usize, Cow<[u8]>)], glyph_count: usize, font: &mut Vec<u8>) {
     let (mut place, mut next) = (0, 0);
     for (glyph, outline) in outlines {
         for _ in next..=*glyph {
@@ -177,7 +178,8 @@ mod tests {
     fn glyphs(outlines: &[Vec<u8>], used: &[u16]) -> Option<usize> {
         let bytes = font(outlines);
         let faces = Face::faces(&bytes);
-        let (used, read) = (used.iter().copied(), |start, count| faces[0].bytes(b"glyf", start, count));
+        let (used, read) =
+            (used.iter().copied(), |start, count| faces[0].bytes(b"glyf", start, count).map(Cow::Borrowed));
         let found = super::outlines(faces[0].table(b"loca")?, false, outlines.len(), used.clone(), read);
         assert_eq!(found.is_some(), program(&faces[0], outlines.len(), used, read).is_some());
         found.map(|found| found.len())

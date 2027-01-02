@@ -15,8 +15,7 @@ struct PortableFont: SvgFont {
     var xHeight: Float { outlines.xHeight }
 
     init?(_ file: Data, isItalic: Bool) {
-        let faces = OpenTypeFace.faces { offset, count in offset <= file.count - count ? [UInt8](file[(file.startIndex + offset) ..< (file.startIndex + offset + count)]) : nil }
-        guard let outlines = faces.first.flatMap(OpenTypeOutlines.init) else { return nil }
+        guard let outlines = OpenTypeOutlines([UInt8](file)) else { return nil }
         (self.outlines, self.isItalic) = (outlines, isItalic)
     }
 

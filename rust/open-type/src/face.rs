@@ -1,6 +1,7 @@
 use path_raster::uint;
 
 pub const MAXIMUM_TABLE_BYTES: usize = 1 << 22;
+pub const MAXIMUM_LARGE_TABLE_BYTES: usize = 1 << 26;
 pub const MAXIMUM_FACES: usize = 64;
 pub const MAXIMUM_TABLES: usize = 256;
 pub const MAXIMUM_NAME_BYTES: usize = 1 << 14;
@@ -21,44 +22,109 @@ struct TableRecord {
 }
 
 #[derive(Clone, Debug)]
-pub struct Face<'a> {
-    bytes: &'a [u8],
-    tables: Vec<TableRecord>,
-}
+pub struct Tables(Vec<TableRecord>);
 
-impl<'a> Face<'a> {
-    pub fn faces(bytes: &'a [u8]) -> Vec<Self> {
-        let Some(start) = bytes.get(..12) else { return Vec::new() };
-        if uint(start, 0, 4) != Some(0x7474_6366) {
-            return Self::at(bytes, 0).into_iter().collect();
+impl Tables {
+    pub fn all<B: AsRef<[u8]>>(mut read: impl FnMut(usize, usize) -> Option<B>) -> Vec<Self> {
+        let Some(start) = read(0, 12) else { return Vec::new() };
+        if uint(start.as_ref(), 0, 4) != Some(0x7474_6366) {
+            return Self::at(&mut read, 0).into_iter().collect();
         }
-        let Some(count) = uint(start, 8, 4).filter(|&count| count <= MAXIMUM_FACES) else { return Vec::new() };
-        let Some(offsets) = bytes.get(12..12 + count * 4) else { return Vec::new() };
-        (0..count).filter_map(|index| uint(offsets, index * 4, 4).and_then(|at| Self::at(bytes, at))).collect()
+        let Some(count) = uint(start.as_ref(), 8, 4).filter(|&count| count <= MAXIMUM_FACES) else { return Vec::new() };
+        let Some(offsets) = read(12, count * 4) else { return Vec::new() };
+        (0..count)
+            .filter_map(|index| uint(offsets.as_ref(), index * 4, 4).and_then(|at| Self::at(&mut read, at)))
+            .collect()
     }
 
-    fn at(bytes: &'a [u8], start: usize) -> Option<Self> {
-        let header_end = start.checked_add(12)?;
-        let header = bytes.get(start..header_end)?;
-        let count = uint(header, 4, 2).filter(|&count| count <= MAXIMUM_TABLES)?;
-        let records_end = header_end.checked_add(count * 16)?;
-        let records = bytes.get(header_end..records_end)?;
-        let mut tables = Vec::with_capacity(count);
-        for chunk in records.chunks_exact(16) {
-            let tag = [chunk[0], chunk[1], chunk[2], chunk[3]];
-            let offset = u32::from_be_bytes([chunk[8], chunk[9], chunk[10], chunk[11]]) as usize;
-            let length = u32::from_be_bytes([chunk[12], chunk[13], chunk[14], chunk[15]]) as usize;
-            tables.push(TableRecord { tag, offset, length });
-        }
-        Some(Self { bytes, tables })
+    fn at<B: AsRef<[u8]>>(read: &mut impl FnMut(usize, usize) -> Option<B>, start: usize) -> Option<Self> {
+        let count = uint(read(start, 12)?.as_ref(), 4, 2).filter(|&count| count <= MAXIMUM_TABLES)?;
+        let records = read(start.checked_add(12)?, count * 16)?;
+        let word = |chunk: &[u8], at: usize| {
+            u32::from_be_bytes([chunk[at], chunk[at + 1], chunk[at + 2], chunk[at + 3]]) as usize
+        };
+        let record = |chunk: &[u8]| TableRecord {
+            tag: [chunk[0], chunk[1], chunk[2], chunk[3]],
+            offset: word(chunk, 8),
+            length: word(chunk, 12),
+        };
+        Some(Self(records.as_ref().chunks_exact(16).map(record).collect()))
     }
 
     fn record(&self, tag: &[u8; 4]) -> Option<TableRecord> {
-        self.tables.iter().rev().find(|record| &record.tag == tag).copied()
+        self.0.iter().rev().find(|record| &record.tag == tag).copied()
     }
 
     pub fn has(&self, tag: &[u8; 4]) -> bool {
         self.record(tag).is_some()
+    }
+
+    pub fn table<B: AsRef<[u8]>>(&self, tag: &[u8; 4], mut read: impl FnMut(usize, usize) -> Option<B>) -> Option<B> {
+        let record = self.record(tag).filter(|record| (1..=MAXIMUM_TABLE_BYTES).contains(&record.length))?;
+        read(record.offset, record.length)
+    }
+
+    pub fn part<B: AsRef<[u8]>>(
+        &self,
+        tag: &[u8; 4],
+        start: usize,
+        count: usize,
+        mut read: impl FnMut(usize, usize) -> Option<B>,
+    ) -> Option<B> {
+        let record = self.record(tag)?;
+        if !(1..=MAXIMUM_LARGE_TABLE_BYTES).contains(&count) || start > record.length.checked_sub(count)? {
+            return None;
+        }
+        read(record.offset.checked_add(start)?, count)
+    }
+
+    pub fn packed<B: AsRef<[u8]>>(
+        &self,
+        tags: &[&[u8; 4]],
+        large: Option<&[u8; 4]>,
+        mut read: impl FnMut(usize, usize) -> Option<B>,
+    ) -> Vec<u8> {
+        let mut parts: Vec<(&[u8; 4], usize, Option<B>)> = tags
+            .iter()
+            .filter_map(|tag| self.table(tag, &mut read).map(|data| (*tag, data.as_ref().len(), Some(data))))
+            .collect();
+        parts.extend(large.and_then(|tag| self.record(tag).map(|record| (tag, record.length, None))));
+        let mut offset = 12 + parts.len() * 16;
+        let mut font = vec![0, 1, 0, 0, (parts.len() >> 8) as u8, parts.len() as u8, 0, 0, 0, 0, 0, 0];
+        for &(tag, length, _) in &parts {
+            font.extend_from_slice(tag);
+            for word in [0, offset, length] {
+                font.extend_from_slice(&(word as u32).to_be_bytes());
+            }
+            offset += length;
+        }
+        for data in parts.iter().filter_map(|(_, _, data)| data.as_ref()) {
+            font.extend_from_slice(data.as_ref());
+        }
+        font
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Face<'a> {
+    bytes: &'a [u8],
+    tables: Tables,
+}
+
+impl<'a> Face<'a> {
+    pub fn faces(bytes: &'a [u8]) -> Vec<Self> {
+        Tables::all(|at, count| bytes.get(at..at.checked_add(count)?))
+            .into_iter()
+            .map(|tables| Self { bytes, tables })
+            .collect()
+    }
+
+    fn record(&self, tag: &[u8; 4]) -> Option<TableRecord> {
+        self.tables.record(tag)
+    }
+
+    pub fn has(&self, tag: &[u8; 4]) -> bool {
+        self.tables.has(tag)
     }
 
     pub fn table_bounds(&self, tag: &[u8; 4]) -> Option<(usize, usize)> {

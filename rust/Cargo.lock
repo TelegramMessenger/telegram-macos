@@ -718,6 +718,7 @@ dependencies = [
 name = "telegram-installed-fonts"
 version = "0.1.0"
 dependencies = [
+ "open-type",
  "telegram-characters",
 ]
 
@@ -1074,6 +1075,7 @@ dependencies = [
  "loom-wire-bytes",
  "movie-file",
  "open-type",
+ "path-raster",
  "portable-sound-queue",
  "telegram-agent-markup",
  "telegram-album-grid",
@@ -1089,6 +1091,7 @@ dependencies = [
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
  "telegram-caption-wire",
+ "telegram-characters",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
