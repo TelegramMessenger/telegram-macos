@@ -74,3 +74,21 @@ test "a missing save reply gives Personal Channel back after 30 seconds" {
     advance(15000)
     expectCall("ui.done", count: 1)
 }
+
+test "a personal channel saved after Back does not toast or close the next page" {
+    scenario("saveTimeout")
+    tap("1")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("account.setPersonalChannel", args: ["1"], count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "a hidden personal channel page does not report its timeout on another page" {
+    scenario("saveTimeout")
+    tap("1")
+    handle("willDisappear")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+}

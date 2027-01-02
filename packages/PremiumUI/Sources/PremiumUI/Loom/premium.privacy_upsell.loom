@@ -22,6 +22,9 @@ on appear() {
 }
 state submitted = false
 state saving = false
+state visible = true
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 state animateShimmer = true
 
 func peerName(peer) =
@@ -37,6 +40,7 @@ on updatePrivacy() {
         let unlisted = await premiumPrivacy.update(readTime, peerId)
         time.cancelAwaits()
         saving = false
+        if !visible { return }
         if unlisted == nil {
             ui.info(l10n("UnknownError"))
         } else {
@@ -51,7 +55,7 @@ on replyDeadline() {
     try { await time.sleep(saveReplyTimeout) } catch _ { return }
     time.cancelAwaits()
     saving = false
-    ui.info(refusal("timeout"))
+    if visible { ui.info(refusal("timeout")) }
 }
 
 on subscribe() {
