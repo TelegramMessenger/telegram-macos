@@ -1,8 +1,8 @@
 {
  "policy": "Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in tools/lint-swift-size.allow.json. Since 2026-12-26 the total never rises, whatever the reason: a change that adds Swift removes at least as much elsewhere, and the same tests keep passing. --update-baseline only lowers ceilings, drops deleted units and records new ones.",
- "total": 832692,
+ "total": 832098,
  "units": {
-  "Telegram-Mac": 10286,
+  "Telegram-Mac": 10007,
   "TelegramShare": 1874,
   "buildbox": 653,
   "docs": 341,
@@ -40,7 +40,7 @@
   "packages/ChatHistoryPosition:tests": 272,
   "packages/ChatInputPanel:sources": 10244,
   "packages/ChatInputPanel:tests": 809,
-  "packages/ChatListUI:sources": 17388,
+  "packages/ChatListUI:sources": 17369,
   "packages/ChatListUI:tests": 4221,
   "packages/ChatMessageContent:sources": 6076,
   "packages/ChatMessageContent:tests": 1343,
@@ -89,7 +89,7 @@
   "packages/InstantPageRendering:sources": 5504,
   "packages/InstantPageRendering:tests": 1466,
   "packages/InstantPageUI:sources": 1820,
-  "packages/InstantPageUI:tests": 1236,
+  "packages/InstantPageUI:tests": 1101,
   "packages/LiveCaptions:sources": 1578,
   "packages/LiveCaptions:tests": 1074,
   "packages/LocalAnimations:sources": 2088,
@@ -122,7 +122,7 @@
   "packages/MediaPlayerCore:sources": 3498,
   "packages/MediaPlayerCore:tests": 3769,
   "packages/MediaRecorder:sources": 1728,
-  "packages/MediaRecorder:tests": 1746,
+  "packages/MediaRecorder:tests": 1668,
   "packages/NewsUI:sources": 13272,
   "packages/NewsUI:tests": 2918,
   "packages/OnDeviceSpeech:sources": 2779,
@@ -137,7 +137,7 @@
   "packages/PlatformIsolation:tests": 389,
   "packages/PlatformMac:sources": 13731,
   "packages/PlatformMac:tests": 6253,
-  "packages/PlatformServices:sources": 25633,
+  "packages/PlatformServices:sources": 25588,
   "packages/PlatformServices:tests": 28109,
   "packages/PremiumUI:sources": 846,
   "packages/PremiumUI:tests": 165,
@@ -201,6 +201,6 @@
   "tools/engine": 5271,
   "tools/loom-telegram-gen": 142,
   "tools/robustness": 566,
-  "tools/tests": 5344
+  "tools/tests": 5340
  }
 }

@@ -24,13 +24,13 @@ public final class MediaDecodeStream {
     private let replyQueue: DispatchQueue
     private let explicitReplyQueue: DispatchQueue?
     private let audioBuffer: MediaDecodeAudioReadBuffer?
-    let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, MediaTime>?
+    let readAhead: MediaDecodePrefetch<MediaDecodeOutput, MediaTime>?
 
     init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer? = nil, prefetchVideo: Bool = false) {
         self.client = client; self.token = token; self.info = info
         self.explicitReplyQueue = replyQueue; self.audioBuffer = audioBuffer
         self.replyQueue = replyQueue ?? DispatchQueue(label: "org.telegram.MediaDecode.stream-replies", qos: .userInteractive, autoreleaseFrequency: .workItem)
-        self.readAhead = prefetchVideo ? MediaDecodeBufferedReader(capacity: 4, read: { [weak client] completion in
+        self.readAhead = prefetchVideo ? MediaDecodePrefetch(buffering: 4, read: { [weak client] completion in
             guard let client else { completion(.failure(.closed)); return }
             client.read(token, completion: completion)
         }, seek: { [weak client] time, completion in
@@ -145,7 +145,7 @@ public final class MediaDecodeClient {
         var initialVideo: MediaDecodeVideoFrame?
         var ahead: [Result<Batch?, MediaDecodeError>] = []
         var hasEnded = false
-        weak var readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, MediaTime>?
+        weak var readAhead: MediaDecodePrefetch<MediaDecodeOutput, MediaTime>?
         var recovery = MediaDecodeRecoveryBudget()
         var discardBefore = MediaTime.zero
         var released: [Int64] = []

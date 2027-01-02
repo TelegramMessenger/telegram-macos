@@ -48,10 +48,6 @@ if Bundle.main.bundlePath.isEmpty {
     exit(1)
 }
 
-#if DEBUG
-LaunchTimelineRecorder.shared.start()
-#endif
-
 UserDefaults.standard.register(defaults: ["NSViewCanUseGPUAcceleration": false])
 
 if let value = getenv("MallocSpaceEfficient"), String(cString: value) == "1" {
@@ -131,7 +127,6 @@ installLoomAgentScreens()
 installLoomStoreHooks()
 LoomEditorTools.install()
 #if DEBUG
-LaunchTimeline.mark("main.hooksInstalled")
 GalleryHooks.openLoomSource = LoomDebugEditor.open(source:fileName:)
 DispatchQueue.main.async { LoomDebugEditor.install(); DevInspector.install(); Mockups.install() }
 #endif
@@ -143,5 +138,4 @@ DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
     DocumentClient.fast.prewarm()
 }
 
-LaunchTimeline.mark("main.applicationMain")
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

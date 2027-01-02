@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod message;
+
 use std::ops::Range;
 
 const BUTTON_HEIGHT: f64 = 32.0;

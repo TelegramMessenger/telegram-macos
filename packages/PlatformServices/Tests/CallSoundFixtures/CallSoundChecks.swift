@@ -88,7 +88,9 @@ package extension CallSoundChecks {
         microphone.sampleRate = 16_000
         let (tap, source) = try started()
         let voice = try openedVoice(source)
-        send((0 ..< 1_600).map { Int16(8_192 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }, to: voice)
+        for start in stride(from: 0, to: 1_600, by: 160) {
+            send((start ..< start + 160).map { Int16(8_192 * sin(2 * Double.pi * 440 * Double($0) / 16_000)) }, to: voice)
+        }
         let samples = try pitchSamples(source)
         XCTAssertEqual(samples.count, 4_800)
         XCTAssertEqual(level(Array(samples[1_200 ..< 3_600]), 440), 0.25, accuracy: 0.01)

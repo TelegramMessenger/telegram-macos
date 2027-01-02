@@ -2,8 +2,8 @@ use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
 use telegram_frame_pixels::{Format, Frame};
 use telegram_media_checks::{
-    Conversion, FrameFormat, FramePlan, MediaDecodePlane, Size, StreamBudget, SurfaceBudgetCore,
-    valid_dimensions, valid_plane, valid_planes,
+    Conversion, FrameFormat, FramePlan, MediaDecodePlane, ReadBuffer, ReadEvent, ReadQueue, Size, StreamBudget,
+    SurfaceBudgetCore, valid_dimensions, valid_plane, valid_planes,
 };
 
 type KeptSurface = Mutex<SurfaceBudgetCore>;
@@ -111,6 +111,37 @@ fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn check_planes(count: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if count == 8 {
+        let Some([generation, attempt, flags @ 0..=127, event, seen, capacity, count @ 0..=32,
+            buffered @ 0..=1, jitter]) = words::<9>(input)
+        else { return false };
+        if output.len() != 48 || attempt < 0 {
+            return false;
+        }
+        use ReadEvent::*;
+        let events = [Start, Take, Seek, Close, Pump, Frame, End, Failed, Busy, Sought, Refused, Timer, Subscribe];
+        let Some(&event) = usize::try_from(event).ok().and_then(|i| events.get(i)) else { return false };
+        let mut queue = ReadQueue {
+            generation: generation as u64,
+            attempt,
+            active: flags & 1 != 0,
+            pending: flags & 2 != 0,
+            ended: flags & 4 != 0,
+            failed: flags & 8 != 0,
+            seeking: flags & 16 != 0,
+            scheduled: flags & 32 != 0,
+            waiting: flags & 64 != 0,
+        };
+        let buffer = ReadBuffer { buffered: buffered != 0, capacity, count };
+        let (action, work, delay) = queue.apply(event, seen as u64, &buffer, f64::from_bits(jitter as u64));
+        let flags = [queue.active, queue.pending, queue.ended, queue.failed, queue.seeking, queue.scheduled, queue.waiting]
+            .into_iter().rev().fold(0, |bits, field| (bits << 1) | u64::from(field));
+        let fields = [queue.generation, queue.attempt as u64, flags, action as u64, work as u64, delay.to_bits()];
+        for (slot, value) in output.chunks_exact_mut(8).zip(fields) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        return true;
+    }
     if count == 0 {
         if let [valid] = output {
             let Some([width, height]) = words(input) else { return false };
@@ -264,6 +295,32 @@ mod tests {
             assert_eq!(result, [expected]);
         }
         assert!(loom_bridge::loom_bridge_free(streams));
+    }
+
+    #[test]
+    fn read_actions_use_a_complete_snapshot() {
+        let transition = |fields: &[i64]| {
+            let mut output = [0; 48];
+            check_planes(8, &pack(fields), &mut output).then(|| words::<6>(&output).unwrap())
+        };
+        let read = [0, 0, 0, 12, 0, 4, 0, 1, 0];
+        let waiting = transition(&read).unwrap();
+        assert_eq!(waiting, [0, 0, 67, 9, 1, 0]);
+        let retry = transition(&[0, 0, waiting[2], 8, 0, 4, 0, 1, 0.5f64.to_bits() as i64]).unwrap();
+        assert_eq!(retry, [0, 1, 97, 7, 0, 0.001f64.to_bits() as i64]);
+        let seek = transition(&[0, 1, retry[2], 2, 0, 4, 0, 1, 0]).unwrap();
+        assert_eq!(seek, [1, 0, 81, 6, 0, 0]);
+        assert_eq!(transition(&[1, 0, seek[2], 11, 0, 4, 0, 1, 0]), Some([1, 0, 81, 0, 0, 0]));
+        for (index, value) in [(1, -1), (2, -1), (2, 128), (3, -1), (3, 13), (3, 1 << 32), (6, -1), (6, 33), (7, 2)] {
+            let mut invalid = read;
+            invalid[index] = value;
+            assert_eq!(transition(&invalid), None);
+        }
+        let input = pack(&read);
+        let mut short = [1; 47];
+        assert!(!check_planes(8, &input, &mut short));
+        assert_eq!(short, [1; 47]);
+        assert!(!check_planes(8, &input[..71], &mut [0; 48]));
     }
 
     #[test]

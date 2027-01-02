@@ -391,24 +391,9 @@ final class ChatListLoomBody {
         if preparation.firstWindow.with({ $0 }) != rows { _ = preparation.firstWindow.swap(rows) }
     }
 
-    #if DEBUG
-    private var launchRowMarks: Set<String> = []
-
-    private func markLaunchRows(_ count: Int) {
-        for (threshold, name) in [(1, "chatList.firstRows"), (20, "chatList.rows20"), (100, "chatList.rows100"), (500, "chatList.rows500")] where count >= threshold && !launchRowMarks.contains(name) {
-            launchRowMarks.insert(name)
-            Logger.shared.log("LaunchRows", "\(name) \(count)")
-            NotificationCenter.default.post(name: Notification.Name("LaunchTimeline.mark"), object: name)
-        }
-    }
-    #endif
-
     func flush() {
         guard let prepared = preparation.prepared.swap(nil) else { return }
         defer { if let fillDeadline { scheduleFillReveal(by: fillDeadline) } }
-        #if DEBUG
-        defer { markLaunchRows(entries.count) }
-        #endif
         let result = prepared.rows
         let scrollToTop = prepared.scrollToTop
         observeScrollIfNeeded()

@@ -13,7 +13,12 @@ public struct InstantPageV2Layout {
         self.init(contentSize: contentSize, items: items, draftGroupItems: [])
     }
 
-    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)]) {
+    fileprivate let bottom: Int?
+    var streamCosts: InstantPageV2RevealCostMap?
+    var reusedBlocks = 0
+
+    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)], bottom: Int? = nil) {
+        self.bottom = bottom
         self.contentSize = contentSize
         self.items = items
         self.draftGroupItems = draftGroupItems
@@ -152,7 +157,7 @@ public struct InstantPageV2QuoteDisclosure {
 
 public struct InstantPageV2TextItem {
     public var frame: CGRect
-    public let textItem: InstantPageTextItem
+    public fileprivate(set) var textItem: InstantPageTextItem
     public var isThinking: Bool = false
 
     fileprivate var fittedMaxX: CGFloat {
@@ -165,7 +170,7 @@ public struct InstantPageV2CodeBlockItem {
     public var frame: CGRect
     public let backgroundColor: PlatformColor
     public let cornerRadius: CGFloat
-    public let textItem: InstantPageTextItem
+    public fileprivate(set) var textItem: InstantPageTextItem
     public let inset: PlatformEdgeInsets
     public let headerText: String?
     public let headerHeight: CGFloat
@@ -210,7 +215,7 @@ public struct InstantPageV2MediaPlaceholderItem {
 public struct InstantPageV2MediaItem {
     public var frame: CGRect
     public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
+    public fileprivate(set) var media: InstantPageMedia
     public let isFile: Bool
     public let spoiler: Bool
 }
@@ -219,10 +224,10 @@ public struct InstantPageV2DetailsItem {
     public var frame: CGRect
     public let index: Int
     public let sideInset: CGFloat
-    public let titleTextItem: InstantPageTextItem
+    public fileprivate(set) var titleTextItem: InstantPageTextItem
     public let titleFrame: CGRect
     public let isExpanded: Bool
-    public let innerLayout: InstantPageV2Layout?
+    public fileprivate(set) var innerLayout: InstantPageV2Layout?
     public let rtl: Bool
 }
 
@@ -234,10 +239,10 @@ public struct InstantPageV2TableCell {
 
 public struct InstantPageV2TableItem {
     public var frame: CGRect
-    public let titleSubLayout: InstantPageV2Layout?
+    public fileprivate(set) var titleSubLayout: InstantPageV2Layout?
     public let titleFrame: CGRect?
     public let contentSize: CGSize
-    public let cells: [InstantPageV2TableCell]
+    public fileprivate(set) var cells: [InstantPageV2TableCell]
     public let horizontalLines: [CGRect]
     public let verticalLines: [CGRect]
     public let outerFrame: CGRect
@@ -277,6 +282,19 @@ public extension TelegramMediaWebpage {
 }
 
 public func layoutInstantPageV2(
+    webpage: TelegramMediaWebpage, instantPage: InstantPage, boundingWidth: CGFloat, horizontalInset: CGFloat,
+    theme: InstantPageTheme, toggledDetails: Set<Int> = [], fitToWidth: Bool = true, computeRevealCharacterRects: Bool = false,
+    codeSyntaxThemeKeys: [String: PlatformColor] = [:], codeTextColor: PlatformColor? = nil,
+    collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = nil, mediaBleed: CGFloat = 0,
+    unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)? = nil, buttonsEnabled: Bool = true, draftBlockGroups: [TypingDraftBlockGroup] = []
+) -> InstantPageV2Layout {
+    measureRichMessage(webpage: webpage, instantPage: instantPage, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+        theme: theme, toggledDetails: toggledDetails, fitToWidth: fitToWidth, computeRevealCharacterRects: computeRevealCharacterRects,
+        codeSyntaxThemeKeys: codeSyntaxThemeKeys, codeTextColor: codeTextColor, collageMosaic: collageMosaic, mediaBleed: mediaBleed,
+        unsupportedStyle: unsupportedStyle, buttonsEnabled: buttonsEnabled, draftBlockGroups: draftBlockGroups)
+}
+
+public func measureRichMessage(
     webpage: TelegramMediaWebpage,
     instantPage: InstantPage,
     boundingWidth: CGFloat,
@@ -291,10 +309,11 @@ public func layoutInstantPageV2(
     mediaBleed: CGFloat = 0,
     unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)? = nil,
     buttonsEnabled: Bool = true,
-    draftBlockGroups: [TypingDraftBlockGroup] = []
+    draftBlockGroups: [TypingDraftBlockGroup] = [], streamID: Int64? = nil, presentation: AnyObject? = nil
 ) -> InstantPageV2Layout {
-    let tooDeep = (0 ... instantPageV2MaximumDepth).reduce(instantPage.blocks) { blocks, _ in blocks.flatMap(\.children) }
-    guard case let .Loaded(loadedContent) = webpage.content, tooDeep.isEmpty else {
+    var level = instantPage.blocks
+    for _ in 0 ... instantPageV2MaximumDepth where !level.isEmpty { level = level.flatMap(\.children) }
+    guard case let .Loaded(loadedContent) = webpage.content, level.isEmpty else {
         return InstantPageV2Layout(contentSize: .zero, items: [])
     }
 
@@ -324,21 +343,21 @@ public func layoutInstantPageV2(
         buttonsEnabled: buttonsEnabled
     )
 
-    let layout = layoutBlockSequenceV2(
-        instantPage.blocks,
-        boundingWidth: boundingWidth,
-        horizontalInset: horizontalInset,
-        context: &context,
-        draftBlockGroups: draftBlockGroups
-    )
-    return layout
+    let reusable = presentation != nil || (collageMosaic == nil && unsupportedStyle == nil)
+    let stream = (computeRevealCharacterRects || streamID != nil) && fitToWidth && reusable ? StreamBlocks(streamID, presentation ?? theme, boundingWidth, horizontalInset, context) : nil
+    if let layout = layoutBlockSequenceV2(instantPage.blocks, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+                                          context: &context, draftBlockGroups: draftBlockGroups, stream: stream) { return layout }
+    var failure = layoutUnsupportedV2(caption: nil, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+    if failure.isEmpty {
+        failure = layoutStyledTextV2(.plain(L.chat.unsupportedBlockTitle), styleStack: context.textStyleStack(attributes: theme.textCategories.paragraph),
+                                     boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+    }
+    return InstantPageV2Layout(contentSize: CGSize(width: boundingWidth, height: failure.first?.frame.maxY ?? 0), items: failure)
 }
 
 public func lastTextLineFrameV2IfLastItemIsText(in layout: InstantPageV2Layout) -> CGRect? {
-    guard let bottom = layout.items.max(by: { $0.frame.maxY < $1.frame.maxY }) else {
-        return nil
-    }
-    if case let .text(text) = bottom, let last = text.textItem.lines.last {
+    guard let index = layout.bottom ?? layout.items.indices.max(by: { layout.items[$0].frame.maxY < layout.items[$1].frame.maxY }), index >= 0 else { return nil }
+    if case let .text(text) = layout.items[index], let last = text.textItem.lines.last {
         return text.textItem.visualLineFrame(last).offsetBy(dx: text.frame.minX, dy: text.frame.minY)
     }
     return nil
@@ -363,6 +382,7 @@ private struct LayoutContextV2 {
     var mediaBleed: CGFloat
     let unsupportedStyle: (any InstantPageV2UnsupportedBandStyle)?
     var buttonsEnabled: Bool
+    var refused = false
 
     mutating func appendMedia(_ value: EngineMedia, caption: InstantPageCaption, url: InstantPageUrlItem? = nil) -> InstantPageMedia {
         let index = mediaIndexCounter
@@ -440,102 +460,69 @@ private func layoutBlockSequenceV2(
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     context: inout LayoutContextV2,
-    draftBlockGroups: [TypingDraftBlockGroup] = []
-) -> InstantPageV2Layout {
+    draftBlockGroups: [TypingDraftBlockGroup] = [], stream: StreamBlocks? = nil
+) -> InstantPageV2Layout? {
     var items: [InstantPageV2LaidOutItem] = []
-    var pullQuoteRanges: [(range: Range<Int>, pillWidth: CGFloat)] = []
-    var fittedIndices: [Int] = []
-    var maxX: CGFloat = 0.0
-    var contentHeight: CGFloat = 0.0
-    var previousBlock: InstantPageBlock?
-
+    var request: [Double] = [Double(boundingWidth), Double(horizontalInset), context.fitToWidth ? 1 : 0]
+    items.reserveCapacity(blocks.count)
+    request.reserveCapacity(3 + 9 * blocks.count)
     var blockItemOffsets = [0]
     for block in blocks {
-        let localItems = layoutBlockV2(
-            block,
-            boundingWidth: boundingWidth,
-            horizontalInset: horizontalInset,
-            isCover: false,
-            previousItems: items,
-            context: &context
-        )
+        let key = stream.map { _ in let e = EnginePostboxEncoder(); block.encode(e); return e.makeData() }
+        if let stream, let key, stream.reuse(key, context: &context, items: &items, request: &request) {
+            if !draftBlockGroups.isEmpty { blockItemOffsets.append(items.count) }
+            continue
+        }
+        let start = request.count
+        let localItems = layoutBlockV2(block, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+                                       isCover: false, previousItems: items, context: &context)
+        guard !context.refused else { return nil }
         var effectiveBlock = effectiveBlockV2(block, items: localItems)
         if case let .image(id, _, _, _, _) = effectiveBlock, case let .custom(custom)? = context.media[id], custom is InstantPageFormulaMedia {
             effectiveBlock = .formula(latex: "")
         }
-        let blockSpacing = instantPageV2Spacing(upper: previousBlock, lower: effectiveBlock)
-
-        let dy = contentHeight + blockSpacing
-        var blockMaxY: CGFloat = 0.0
-        let blockStartIndex = items.count
-        for var item in localItems {
-            item = item.offsetBy(CGPoint(x: 0.0, y: dy))
+        var pill: CGFloat = 0
+        if case .pullQuote = block, case let .shape(shape, _) = localItems.first { pill = shape.frame.width }
+        request.append(Double(richRowsBlockCode(effectiveBlock)))
+        request.append(Double(localItems.count))
+        request.append(Double(pill))
+        for item in localItems {
             let f = item.frame
-            if f.maxY > blockMaxY {
-                blockMaxY = f.maxY
-            }
-            if context.fitToWidth {
-                var itemMaxX = f.maxX
-                switch item {
-                case let .text(text):
-                    itemMaxX = text.fittedMaxX
-                case let .codeBlock(code):
-                    if case .preformatted = block {
-                        fittedIndices.append(items.count)
-                        if !code.textItem.lines.isEmpty {
-                            let widest = code.textItem.lines.reduce(CGFloat(0)) { max($0, $1.frame.width) }
-                            itemMaxX = f.minX + code.inset.left + widest + code.inset.right
-                        }
-                    }
-                case .divider:
-                    if case .divider = block { fittedIndices.append(items.count) }
-                default:
-                    break
+            var right = f.maxX, fit = 0.0
+            switch (block, item) {
+            case (_, .text(let text)): right = text.fittedMaxX
+            case (.divider, .divider): fit = 1
+            case (.preformatted, .codeBlock(let code)):
+                fit = 2
+                if let widest = code.textItem.lines.lazy.map({ $0.frame.width }).max() {
+                    right = f.minX + code.inset.left + widest + code.inset.right
                 }
-                maxX = max(maxX, ceil(itemMaxX) + horizontalInset)
+            case (_, .formula(let formula)) where !formula.isScrollable: fit = 3
+            default: break
             }
+            request.append(Double(f.minX)); request.append(Double(f.minY))
+            request.append(Double(f.width)); request.append(Double(f.height))
+            request.append(Double(right)); request.append(fit)
             items.append(item)
         }
-        if !draftBlockGroups.isEmpty {
-            blockItemOffsets.append(items.count)
-        }
-        if context.fitToWidth, case .pullQuote = block, case let .shape(pill, _) = localItems.first, pill.frame.width > 0 {
-            pullQuoteRanges.append((blockStartIndex ..< items.count, pill.frame.width))
-        }
-
-        if blockMaxY > contentHeight {
-            contentHeight = blockMaxY
-            previousBlock = effectiveBlock
+        if let key { stream?.blocks.append((key, localItems.map { $0.fresh(context.webpage) }, Array(request[start...]), context.mediaIndexCounter, context.detailsIndexCounter)) }
+        if !draftBlockGroups.isEmpty { blockItemOffsets.append(items.count) }
+    }
+    let count = 3 + items.count * 3
+    var answer = [Double](repeating: .nan, count: count)
+    let bytes = request.count * MemoryLayout<Double>.stride
+    guard telegram_rich_rows_spacing(3, &request, bytes, &answer, count * 8) == TELEGRAM_RUST_DONE,
+          answer.allSatisfy(\.isFinite), let bottom = Int(exactly: answer[2]),
+          items.isEmpty ? bottom == -1 : items.indices.contains(bottom) else { return nil }
+    let contentSize = CGSize(width: answer[0], height: answer[1])
+    for i in items.indices {
+        let j = 3 + i * 3
+        items[i] = items[i].offsetBy(CGPoint(x: answer[j], y: answer[j + 1]))
+        if case var .codeBlock(code) = items[i] {
+            code.frame.size.width = answer[j + 2]
+            items[i] = .codeBlock(code)
         }
     }
-
-    contentHeight += instantPageV2Spacing(upper: previousBlock, lower: nil)
-
-    var contentSize = CGSize(width: boundingWidth, height: contentHeight)
-    if context.fitToWidth {
-        contentSize.width = min(boundingWidth, maxX)
-        for (range, pillWidth) in pullQuoteRanges {
-            let dx = (contentSize.width - pillWidth) / 2.0 - horizontalInset
-            if dx > 0.5 {
-                for i in range {
-                    items[i] = items[i].offsetBy(CGPoint(x: dx, y: 0.0))
-                }
-            }
-        }
-        for i in fittedIndices {
-            if case var .divider(divider) = items[i] {
-                let availableWidth = contentSize.width - horizontalInset * 2.0
-                divider.frame.origin.x = horizontalInset + floor(max(0.0, availableWidth - divider.frame.width) / 2.0)
-                items[i] = .divider(divider)
-            } else if case var .codeBlock(block) = items[i] {
-                let availableWidth = max(0.0, contentSize.width - horizontalInset - block.frame.minX)
-                block.frame.size.width = availableWidth
-                items[i] = .codeBlock(block)
-            }
-        }
-    }
-
-    centerBlockFormulas(in: &items, contentWidth: contentSize.width, horizontalInset: horizontalInset)
 
     let draftGroupItems = draftBlockGroups.compactMap { group -> (TypingDraftBlockGroup, Range<Int>)? in
         guard group.blockRange.lowerBound >= 0, group.blockRange.upperBound < blockItemOffsets.count else {
@@ -544,18 +531,9 @@ private func layoutBlockSequenceV2(
         let items = blockItemOffsets[group.blockRange.lowerBound] ..< blockItemOffsets[group.blockRange.upperBound]
         return items.isEmpty ? nil : (group, items)
     }
-    return InstantPageV2Layout(contentSize: contentSize, items: items, draftGroupItems: draftGroupItems)
-}
-
-private func centerBlockFormulas(in items: inout [InstantPageV2LaidOutItem], contentWidth: CGFloat, horizontalInset: CGFloat) {
-    for i in items.indices {
-        guard case var .formula(item) = items[i], !item.isScrollable else {
-            continue
-        }
-        let availableWidth = contentWidth - horizontalInset * 2.0
-        item.frame.origin.x = horizontalInset + max(0.0, (availableWidth - item.frame.width) / 2.0)
-        items[i] = .formula(item)
-    }
+    var result = InstantPageV2Layout(contentSize: contentSize, items: items, draftGroupItems: draftGroupItems, bottom: bottom)
+    stream?.finish(&result)
+    return result
 }
 
 private func layoutBlockV2(
@@ -715,6 +693,83 @@ private func layoutBlockV2(
     }
 }
 
+private final class StreamBlocks {
+    static let cache: NSCache<NSNumber, StreamBlocks> = { let c = NSCache<NSNumber, StreamBlocks>(); c.countLimit = 8; return c }()
+    let id: NSNumber, owner: AnyObject, dimensions: [CGFloat], context: LayoutContextV2
+    var blocks: [(key: Data, items: [InstantPageV2LaidOutItem], geometry: [Double], media: Int, details: Int)] = []
+    var prior: StreamBlocks?, costs: InstantPageV2RevealCostMap?, kept = 0, reused = 0
+
+    init(_ key: Int64?, _ owner: AnyObject, _ width: CGFloat, _ inset: CGFloat, _ c: LayoutContextV2) {
+        id = NSNumber(value: key ?? -1)
+        self.owner = owner
+        context = c
+        let font = InstantPageTextLineMetrics(styleStack: c.textStyleStack(attributes: c.theme.textCategories.paragraph))?.font
+        dimensions = [width, inset, System.backingScale, c.mediaBleed, font?.ascender ?? 0, font?.descender ?? 0]
+        if let old = Self.cache.object(forKey: id), old.owner === owner, old.dimensions == dimensions,
+           old.context.theme.quoteAccentColor == c.theme.quoteAccentColor, old.context.rtl == c.rtl, old.context.media == c.media,
+           old.context.codeSyntaxThemeKeys == c.codeSyntaxThemeKeys, old.context.codeTextColor == c.codeTextColor,
+           old.context.computeRevealCharacterRects == c.computeRevealCharacterRects, old.context.buttonsEnabled == c.buttonsEnabled,
+           old.context.toggledDetails == c.toggledDetails { prior = old }
+    }
+
+    func reuse(_ key: Data, context: inout LayoutContextV2, items: inout [InstantPageV2LaidOutItem], request: inout [Double]) -> Bool {
+        guard let prior, reused == blocks.count, reused < prior.blocks.count, prior.blocks[reused].key == key else { return false }
+        let block = prior.blocks[reused]
+        blocks.append(block)
+        items += block.items.map { $0.fresh(context.webpage) }
+        request += block.geometry
+        (context.mediaIndexCounter, context.detailsIndexCounter) = (block.media, block.details)
+        reused += 1
+        kept = items.count
+        return true
+    }
+
+    func finish(_ layout: inout InstantPageV2Layout) {
+        if context.computeRevealCharacterRects { costs = layout.measuredCosts(prior?.costs, kept: kept) }
+        prior = nil
+        layout.streamCosts = costs
+        layout.reusedBlocks = reused
+        if costs != nil || !context.computeRevealCharacterRects { Self.cache.setObject(self, forKey: id) }
+    }
+}
+
+private extension InstantPageTextItem {
+    func fresh() -> InstantPageTextItem {
+        let copy = InstantPageTextItem(frame: frame, text: text, label: label, alignment: alignment, lines: lines.map {
+            InstantPageTextLine(line: $0.line, range: $0.range, frame: $0.frame, strikethroughItems: $0.strikethroughItems,
+                markedItems: $0.markedItems, imageItems: $0.imageItems, formulaItems: $0.formulaItems, buttonItems: $0.buttonItems,
+                spoilerItems: $0.spoilerItems, emojiItems: $0.emojiItems, isRTL: $0.isRTL, characterRects: $0.characterRects)
+        }, anchors: anchors, containsRTL: containsRTL)
+        copy.codeHighlight = codeHighlight
+        return copy
+    }
+}
+
+private extension InstantPageV2LaidOutItem {
+    func fresh(_ page: TelegramMediaWebpage) -> Self {
+        func nested(_ layout: InstantPageV2Layout) -> InstantPageV2Layout {
+            .init(contentSize: layout.contentSize, items: layout.items.map { $0.fresh(page) }, draftGroupItems: layout.draftGroupItems, bottom: layout.bottom)
+        }
+        func media(_ m: InstantPageMedia) -> InstantPageMedia {
+            .init(index: m.index, media: m.media, webpage: page, url: m.url, caption: m.caption, credit: m.credit)
+        }
+        switch self {
+        case var .text(v): v.textItem = v.textItem.fresh(); return .text(v)
+        case var .codeBlock(v): v.textItem = v.textItem.fresh(); return .codeBlock(v)
+        case var .details(v): v.titleTextItem = v.titleTextItem.fresh(); v.innerLayout = v.innerLayout.map(nested); return .details(v)
+        case var .table(v):
+            v.titleSubLayout = v.titleSubLayout.map(nested)
+            v.cells = v.cells.map { .init(frame: $0.frame, backgroundColor: $0.backgroundColor, subLayout: $0.subLayout.map(nested)) }
+            return .table(v)
+        case var .mediaImage(v): v.media = media(v.media); return .mediaImage(v)
+        case var .mediaMap(v): v.media = media(v.media); return .mediaMap(v)
+        case var .mediaVideo(v): v.media = media(v.media); return .mediaVideo(v)
+        case var .mediaPlaceholder(v): v.slideshowMedias = v.slideshowMedias.map(media); return .mediaPlaceholder(v)
+        default: return self
+        }
+    }
+}
+
 private func layoutStyledTextV2(
     _ text: RichText,
     styleStack: InstantPageTextStyleStack,
@@ -730,11 +785,8 @@ private func layoutStyledTextV2(
     }
     let width = boundingWidth - horizontalInset * 2.0
     let spans = instantPageText(text, styleStack: styleStack, inlineButtonMaxWidth: width, isInsideTableCell: isInsideTableCell)
-    let (textItem, _, _) = context.layoutText(
-        spans, boundingWidth: width, offset: CGPoint(x: horizontalInset, y: 0.0), lineMetrics: lineMetrics
-    )
-    guard let textItem else { return [] }
-    return [.text(InstantPageV2TextItem(frame: textItem.frame, textItem: textItem, isThinking: isThinking))]
+    guard let item = context.layoutText(spans, boundingWidth: width, offset: CGPoint(x: horizontalInset, y: 0), lineMetrics: lineMetrics).0 else { return [] }
+    return [.text(InstantPageV2TextItem(frame: item.frame, textItem: item, isThinking: isThinking))]
 }
 
 private let instantPageBlockButtonHeightV2: CGFloat = 32.0
@@ -1607,12 +1659,10 @@ private func layoutDetailsV2(
     var innerLayout: InstantPageV2Layout?
     var totalHeight = titleHeight
     if isExpanded {
-        let layout = layoutBlockSequenceV2(
-            blocks,
-            boundingWidth: boundingWidth,
-            horizontalInset: horizontalInset,
-            context: &context
-        )
+        guard let layout = layoutBlockSequenceV2(blocks, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context) else {
+            context.refused = true
+            return []
+        }
         innerLayout = layout
         totalHeight += layout.contentSize.height
     }

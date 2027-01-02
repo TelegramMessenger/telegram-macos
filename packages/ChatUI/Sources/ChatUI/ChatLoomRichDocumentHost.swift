@@ -154,6 +154,7 @@ extension ChatLoomDrawnRichTextReveal {
 
     static func plan(_ item: ChatCompactTextItem, pieces: [ChatLoomDrawnRichTextContent.Piece]) -> Plan? {
         let costMap = item.richCostMap ?? item.richDocumentLayout.computeRevealCostMap()
+        guard costMap.isAvailable else { end(item); return Plan(pieces: pieces, keyframes: [:]) }
         let now = ProcessInfo.processInfo.systemUptime
         let previous = streams[item.stableId]
         prune(now: now, keeping: item.stableId)
