@@ -14,7 +14,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let menuBeside = giftMenu || header.box == true && back && header.right != nil && !rightClose && header.right.kind != "text"
     let showClose = menuBeside || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
-        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : "card").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
         if header.selection == true {
             HStack(spacing: 0, alignment: .center) {
                 IconAction(variant: .sheet, image: "icon.glassClose", size: 40)

@@ -310,7 +310,7 @@ func pageHeader(p) {
     let done = doneButton(q)
     let menu = boxMenu(q)
     let bar = boxFooter(p) != nil
-    let left = p.depth > 1 ? backButton("back") : menu != nil && !bar && done == nil ? closeButton() : nil
+    let left = p.depth > 1 ? backButton("back") : menu != nil && !bar && done == nil && q.meta.closeButton != false ? closeButton() : nil
     let title = pageTitle(q)
     return p.depth < 2 && (p.layer || (q.bare && (title ?? "") == "")) ? nil : ["title": title, "subtitle": q.state.subtitleState ?? "", "badge": nil, "box": true, "surface": q.meta.headerSurface, "directory": q.directory,
         "left": left, "right": left == nil && bar && done != nil ? nil : done ?? menu ?? closeButton()]

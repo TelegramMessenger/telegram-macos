@@ -1,6 +1,7 @@
 title "ProxySettings.Title"
 meta rightButton = "more"
 meta boxHeaderHeight = 48
+meta closeButton = false
 meta fitLayer = ["maxListHeight": 492, "fixedBottom": 54]
 meta measureOutsideScrollState = "measureButtons"
 meta analytics = "settings.proxy"
