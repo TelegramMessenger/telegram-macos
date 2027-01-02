@@ -236,6 +236,9 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
     let refreshingMentions = newKind == "mentions" && !resetToTop && selectIndex < 0 && !dismissed && escapedText == nil
     let sameRows = (refreshingMentions || (outdated && newKind != "emoji")) && kind == newKind
         && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
+    let keepEmoji = kind == "emoji" && newKind == kind && !outdated && !dismissed && !resetToTop && selectIndex < 0 && cell >= 0
+    let previousEmoji = keepEmoji ? first(rows, row => row.id == selected) : nil
+    let clue = previousEmoji != nil && cell != initialEmojiCell(previousEmoji) ? previousEmoji.cells[cell] : nil
     let key = returned
     outdated = false
     forgetKey()
@@ -273,7 +276,13 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
                     nextHighlighted = ""
                     currentMatch = row.id
                 }
-                if newKind == "emoji" && nextSelected != "" { nextCell = initialEmojiCell(row) }
+                if newKind == "emoji" && nextSelected != "" {
+                    if clue != nil && previousEmoji.id == row.id {
+                        nextCell = findIndex(row.cells, item => clue.media != nil ? item.media == clue.media :
+                            clue.text != nil && item.text == clue.text && item.customText == clue.customText && item.stickerText == clue.stickerText)
+                    }
+                    if nextCell < 0 { nextCell = initialEmojiCell(row) }
+                }
             }
         }
     }

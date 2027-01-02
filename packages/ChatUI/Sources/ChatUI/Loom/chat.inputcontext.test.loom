@@ -506,6 +506,28 @@ test "The first thirty eligible animated emoji precede every plain emoji" {
     expect(initialEmojiCell(displayRows(rows, "emoji")[0]) == -1)
 }
 
+test "late custom emoji keep the plain suggestion reached with Right" {
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [], "plainEmoji": [["text": "😄"], ["text": "😁"]]]], "emoji", -1, true, ":smile"])
+    handle("navKey", args: ["right"])
+    expect(cell == 1)
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:face:loop"]], "plainEmoji": [["text": "😄"], ["text": "😁"]]]], "emoji", -1, false, ":smile"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["faces:2", false, ""], count: 1)
+    handle("typed")
+    handle("update", args: [rows, "emoji", -1, false, ":smiles"])
+    expect(cell == 0)
+}
+
+test "a moving custom emoji keeps its new completion action until it disappears" {
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:a:loop"], ["media": "frames:b:loop"]], "plainEmoji": []]], "emoji", -1, true, ":smile"])
+    handle("navKey", args: ["right"])
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:c:loop"], ["media": "frames:a:loop"], ["media": "frames:b:loop"]], "plainEmoji": []]], "emoji", -1, false, ":smile"])
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["faces:2", true, ""], count: 1)
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:c:loop"]], "plainEmoji": []]], "emoji", -1, false, ":smile"])
+    expect(cell == 0)
+}
+
 test "A live Premium change preserves the selected emoji by action" {
     set(premium: false)
     handle("update", args: [[[
