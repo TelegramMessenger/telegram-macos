@@ -135,11 +135,10 @@ fn readable_bubbles(colors: &[u32]) -> Vec<u32> {
     let Some(&first) = bubbles.first() else {
         return bubbles;
     };
-    if weighted(first, |channel| channel) > 0.75 {
-        return bubbles;
-    }
+    let text = if weighted(first, |channel| channel) > 0.75 { 0.0 } else { 1.0 };
     for color in &mut bubbles {
-        if 1.05 / (weighted(*color, linear) + 0.05) < 3.0 {
+        let light = weighted(*color, linear);
+        if (light.max(text) + 0.05) / (light.min(text) + 0.05) < 3.0 {
             *color = darkened(*color);
         }
     }
