@@ -379,6 +379,8 @@ const OTHERS: &[(&str, Command)] = &[
     ("widehat", Command::Accent(Mark::WideHat)), ("widetilde", Command::Accent(Mark::WideTilde)),
     ("overleftarrow", Command::Accent(Mark::LeftArrow)), ("overrightarrow", Command::Accent(Mark::RightArrow)),
     ("overleftrightarrow", Command::Accent(Mark::BothArrow)),
+    ("overparen", Command::Accent(Mark::Arc)), ("wideparen", Command::Accent(Mark::Arc)),
+    ("overarc", Command::Accent(Mark::Arc)),
     ("href", Command::Described), ("class", Command::Described), ("cssId", Command::Described),
     ("style", Command::Described), ("htmlClass", Command::Described),
     ("color", Command::Colored), ("textcolor", Command::Colored), ("colorbox", Command::Colored),
