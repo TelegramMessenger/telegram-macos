@@ -3,7 +3,7 @@ import AppKit
 import LoomAppKit
 #endif
 import ChatMessageContent
-import LoomCompiler
+import LoomCompiler; import LoomUI
 import TelegramCore
 import ChatCore
 @testable import ChatUI
@@ -106,7 +106,7 @@ extension ChatHistoryMediaModeTests {
                 #if canImport(AppKit)
                 if kind == .mouseDown { root.mouseDown(with: event.native()!) } else { root.mouseUp(with: event.native()!) }
                 #else
-                if kind == .mouseUp, !taken { root.click(at: point) }
+                if kind == .mouseUp, !taken { (root as! LoomView).click(at: point) }
                 #endif
             }
         }

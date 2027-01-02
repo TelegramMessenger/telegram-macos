@@ -78,7 +78,7 @@ final class ChatDrawnRowRightToLeftScene {
         }.frame(height: \(Int(rowSize.height))).fillWidth().id("m1")
         """
         let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: state, frame: CGRect(origin: .zero, size: rowSize), trust: .app, startsSources: false)
-        view.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
+        (view as! LoomView).userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
         view.structuralAnimation = 0; view.updateNow()
         let window = UITestBootstrap.window(size: rowSize, deferred: false)
         window.mount(view); window.orderFrontRegardless()

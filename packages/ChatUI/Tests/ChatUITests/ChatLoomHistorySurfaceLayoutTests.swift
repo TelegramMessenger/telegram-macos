@@ -170,7 +170,7 @@ extension ChatHistoryMediaModeTests {
         func pass(_ interval: Double) {
             #if !canImport(AppKit)
             Thread.sleep(forTimeInterval: interval)
-            view.advanceScrolling()
+            (view as! LoomView).advanceScrolling()
             #endif
         }
         XCTAssertTrue(model.positionBridge.isPinned)

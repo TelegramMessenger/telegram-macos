@@ -57,7 +57,7 @@ extension ChatHistoryMediaModeTests {
             }
             return (strip.accessibilityChildren() ?? []).flatMap(collect)
             #else
-            return strip.subviews.compactMap { $0 as? any LoomPageView }.flatMap { bar in
+            return strip.subviews.compactMap { $0 as? LoomView }.flatMap { bar in
                 bar.elements { $0.style.accessibilityRole == "button" }.map { element in
                     let frame = bar.rect(of: element)
                     return (element.style.accessibilityLabel, bar.convert(frame, to: strip), element.style.accessibilitySelected == true, !element.style.disabled,

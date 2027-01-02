@@ -1,4 +1,4 @@
-import LoomCompiler
+import LoomCompiler; import LoomUI
 import SwiftSignalKit
 #if canImport(AppKit)
 import LoomAppKit
@@ -109,8 +109,8 @@ final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {
         XCTAssertEqual((installed.shown as? HoverTooltip)?.text(), "date 7")
         XCTAssertTrue(installed.shown.responds(to: NSSelectorFromString("view:stringForToolTip:point:userData:")))
         #else
-        for tip in installed.tips { XCTAssertEqual(host.hostTooltip(at: CGPoint(x: tip.midX, y: tip.midY)), "date 7") }
-        XCTAssertNil(host.hostTooltip(at: CGPoint(x: 200, y: 40)))
+        for tip in installed.tips { XCTAssertEqual((host as! LoomView).hostTooltip(at: CGPoint(x: tip.midX, y: tip.midY)), "date 7") }
+        XCTAssertNil((host as! LoomView).hostTooltip(at: CGPoint(x: 200, y: 40)))
         #endif
         interaction.hover(key: 7, tips: tips, in: host)
         XCTAssertTrue(interaction.tooltip?.shown === installed.shown)
