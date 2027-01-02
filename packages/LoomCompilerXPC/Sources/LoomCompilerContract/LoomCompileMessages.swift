@@ -3,11 +3,11 @@ import LoomApp
 import PlatformServices
 
 public enum LoomCompileProfile: UInt8 {
-    case screen = 1, plugin, widget
+    case screen = 1, plugin, widget, page
 
     public var trustCeiling: LoomTrust {
         switch self {
-        case .screen: return .app
+        case .screen, .page: return .app
         case .plugin: return .user
         case .widget: return .untrusted
         }
@@ -61,7 +61,7 @@ public struct LoomCompileRequest {
             request.sourceID = try reader.optional { try $0.string(maximum: Self.maximumPathBytes) }
             let entries = try reader.optional { try $0.array(maximum: Self.maximumImports, Self.readModule) }
             request.modules = try entries.map { try Dictionary($0) { _, _ in throw IsolatedFailureCode.malformedInput } }
-            try reader.check(trust <= profile.trustCeiling && (profile == .screen || request.prelude == nil))
+            try reader.check(trust <= profile.trustCeiling && (profile == .screen || profile == .page || request.prelude == nil))
             return request
         }
         guard let decoded else { return nil }

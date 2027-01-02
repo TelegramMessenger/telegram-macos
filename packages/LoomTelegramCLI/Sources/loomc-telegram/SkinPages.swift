@@ -43,15 +43,15 @@ enum SkinPages {
         return try folders.flatMap { folder -> [LoomUserPrelude.Screen] in
             let modules = LoomModules.fileResolver(root: folder)
             return try files.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".loomb") }.map { name in
-                let id = String(name.dropLast(6)), source = folder.path + "/" + id + ".loom"
-                return LoomUserPrelude.Screen(id: id, sourceID: source, modules: modules) { files.contents(atPath: source) }
+                let id = String(name.dropLast(6)), source = folder.path + "/" + id + ".loom", page = folder.path + "/" + name
+                return LoomUserPrelude.Screen(id: id, sourceID: source, modules: modules, page: { files.contents(atPath: page) }) { files.contents(atPath: source) }
             }
         }.sorted { $0.id < $1.id }
     }
 
     static func write(_ package: LoomSkinPackage, build: String, screens: [LoomUserPrelude.Screen], to folder: URL) throws -> LoomUserPrelude.Summary {
         LoomCompilation.compileEncoded = { source, prelude, libraries, trust, modules, sourceID in
-            let output = LoomSourceCompiler.compile(Data(source.utf8), profile: .screen, prelude: prelude.map { Data($0.utf8) }, trust: Int32(trust.rawValue), modules: modules,
+            let output = LoomSourceCompiler.compile(Data(source.utf8), profile: .page, prelude: prelude.map { Data($0.utf8) }, trust: Int32(trust.rawValue), modules: modules,
                                                     sourceID: sourceID, includeTelegramReads: libraries?.libraries["telegram"] != nil)
             guard let bytes = output.bytes else { throw LoomCompilation.Failure(message: output.failure?.message ?? "no document", transient: false) }
             return bytes
