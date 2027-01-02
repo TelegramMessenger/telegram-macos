@@ -291,6 +291,34 @@ class CheckTests(unittest.TestCase):
                 with self.subTest(targets=targets, page=p.summary()), self.assertRaisesRegex(live.Failure, "last row"):
                     checks.verify_deletion(p, targets, {130, 131}, tail)
 
+    def test_reply_waits_for_the_pointer_on_the_reply_item(self):
+        item = node("menu.0", 10, 28, "@2", "Reply", role="menuItem", tappable=True)
+        menu = history(item)
+        other = history(item, node("", 41, 26, "@3.0", hovered=True))
+        other.meta["loom"][1]["elements"].append(node("", 11, 26, "@2.0", hovered=True))
+        wrong = history(dict(item, text="Copy", hovered=True))
+        inactive = history(dict(item, tappable=False, hovered=True))
+        ready = history(dict(item, frame=[0, 20, 300, 28]), node("", 21, 26, "@2.0", hovered=True))
+        accessory = history(node("accessory.panel", 100, 38, "@3", checks.LAST))
+        sent = history(node("", 76, 15, "@0.2.2", checks.LAST), message="response", flights={"5": [42, 18, 0]})
+        for driver in (live.Desktop, live.Mac):
+            d = driver(None, None)
+            d.page = history(message=checks.LAST)
+            d.wait = Mock()
+            d.pointer = Mock()
+            d.type, d.submit = Mock(), Mock()
+            frames = [] if d.native else [menu, other, wrong, inactive, ready]
+            frames.extend([accessory, history(node("k7.send.tap", 106, 20, "@4")), sent, sent])
+            d.tree = Mock(side_effect=[p.meta for p in frames])
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = (i / 10 for i in range(40))
+                checks.reply(d)
+            d.type.assert_called_once_with("response")
+            d.submit.assert_called_once_with()
+            gestures = [(e.id, g, e.frame[1]) for (e, g), _ in d.pointer.call_args_list]
+            self.assertEqual(gestures, [("m5", "double", 50)] if d.native else
+                             [("", "menu", 65), ("menu.0", "hover", 10), ("menu.0", "press", 20)])
+
     def check_forward(self, driver, *destinations):
         d = driver(None, None)
         d.page = history(message=checks.LAST)
