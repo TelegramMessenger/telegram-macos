@@ -1014,6 +1014,17 @@ test "a yes clears the recent reactions once" {
     expectCall("stickers.clearReactions", count: 1)
 }
 
+test "a second press on Clear Recent while the question is open does not ask or clear again" {
+    scenario("slowConfirmed")
+    set(ready: true, activeTab: "recent", data: ["ready": true, "mode": "reactions", "topReactions": [["kind": "builtin", "id": "👍", "item": ["id": "0_1", "stickerText": "👍"]]],
+        "recentReactions": [["kind": "custom", "id": "8", "item": ["id": "1_8"]]], "packs": []])
+    tap("clearRecentReactions")
+    tap("clearRecentReactions")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("stickers.clearReactions", count: 1)
+}
+
 test "a recent emoji offers to clear all of them, and a yes to the question does it once" {
     scenario("confirmed")
     set(data: ["mode": "emoji"])
