@@ -131,6 +131,9 @@ const NEARBY: [u8; 128] = {
 };
 
 fn distance_code(distance: usize, width: usize) -> usize {
+    if distance > 7usize.saturating_mul(width).saturating_add(8) {
+        return distance + 120;
+    }
     let (rows, rest) = (distance / width, distance % width);
     if rest <= 8 && rows < 8 {
         let code = NEARBY[rows * 16 + 8 - rest];
