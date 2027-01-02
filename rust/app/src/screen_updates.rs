@@ -1,8 +1,11 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
+use loom_compiler::changes::record::sha256_hex;
 use std::collections::HashSet;
+use std::path::Path;
+use telegram_screen_updates::sources::{Bundled, Kept, Sources, Target, keep, read_record, record_text};
 use telegram_screen_updates::{
-    ArchiveKind, File, Index, Manifest, SignedFile, SourcesManifest, archive_files, archive_names, names,
-    signed_content,
+    ArchiveKind, Error, File, Index, Manifest, SignedFile, SourcesKind, archive_files, archive_names, disk,
+    names, signed_content,
 };
 
 fn put_u32(out: &mut Vec<u8>, value: usize) {
@@ -151,24 +154,88 @@ fn manifest_parse(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn sources_manifest_parse(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| match SourcesManifest::parse(input) {
-        Ok(manifest) => {
-            let mut out = Vec::with_capacity(128 + manifest.files.len() * 96);
-            out.push(0);
-            out.push(match manifest.kind {
-                telegram_screen_updates::SourcesKind::Baseline => 0,
-                telegram_screen_updates::SourcesKind::Revision => 1,
-            });
-            put_str(&mut out, &manifest.flavour);
-            put_str(&mut out, &manifest.app_build);
-            put_str(&mut out, &manifest.abi);
-            put_i64(&mut out, manifest.revision);
-            put_str(&mut out, &manifest.commit);
-            put_files(&mut out, &manifest.files);
-            Some(out)
+fn take<'a>(input: &mut &'a [u8]) -> Option<&'a str> {
+    let (length, rest) = input.split_first_chunk::<4>()?;
+    let (text, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
+    *input = rest;
+    std::str::from_utf8(text).ok()
+}
+
+fn reply(result: Result<Vec<u8>, Error>) -> Vec<u8> {
+    result.unwrap_or_else(|error| put_error(&error.to_string()))
+}
+
+fn unpack(mut input: &[u8]) -> Option<Vec<u8>> {
+    let (&kind, rest) = input.split_first()?;
+    let (revision, rest) = rest.split_first_chunk::<8>()?;
+    input = rest;
+    let folder = Path::new(take(&mut input)?);
+    let name = take(&mut input)?;
+    let target = Target { flavour: take(&mut input)?, app_build: take(&mut input)?, abi: take(&mut input)? };
+    let (count, rest) = input.split_first_chunk::<4>()?;
+    input = rest;
+    let mut bundled = Vec::new();
+    for _ in 0..u32::from_le_bytes(*count) {
+        bundled.push(Bundled { id: take(&mut input)?, binary: take(&mut input)? });
+    }
+    let kind = if kind == 0 { SourcesKind::Baseline } else { SourcesKind::Revision };
+    let revision = i64::from_le_bytes(*revision);
+    let sources = Sources { folder, name, kind, revision, target, bundled: &bundled };
+    Some(reply(sources.unpack(input, loom_wire_bytes::inflate_raw, sha256_hex).map(|unpacked| {
+        let mut out = vec![0];
+        put_str(&mut out, &unpacked.commit);
+        put_i64(&mut out, unpacked.revision);
+        put_u32(&mut out, unpacked.digests.len());
+        for (path, digest) in &unpacked.digests {
+            put_str(&mut out, path);
+            put_str(&mut out, digest);
         }
-        Err(error) => Some(put_error(&error.to_string())),
+        put_u32(&mut out, unpacked.screens.len());
+        for screen in &unpacked.screens {
+            put_str(&mut out, &screen.id);
+            put_str(&mut out, &screen.path);
+            put_str(&mut out, &screen.sha256);
+            out.push(u8::from(screen.is_match));
+        }
+        out
+    })))
+}
+
+fn keep_sources(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    let files = Kept { archive: take(&mut input)?, record: take(&mut input)? };
+    let abi = take(&mut input)?;
+    let signature = take(&mut input)?;
+    let (&has_revision, rest) = input.split_first()?;
+    let (revision, archive) = rest.split_first_chunk::<8>()?;
+    let revision = (has_revision != 0).then(|| i64::from_le_bytes(*revision));
+    let record = record_text(abi, signature, revision);
+    Some(reply(keep(folder, files, archive, &record).map(|()| vec![0])))
+}
+
+fn kept_record(mut input: &[u8]) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(take(&mut input)?).ok()?;
+    let record = read_record(&bytes, take(&mut input)?)?;
+    let mut out = vec![0];
+    put_str(&mut out, &record.signature);
+    out.push(u8::from(record.revision.is_some()));
+    put_i64(&mut out, record.revision.unwrap_or_default());
+    Some(out)
+}
+
+fn other_builds(mut input: &[u8]) -> Option<Vec<u8>> {
+    let root = Path::new(take(&mut input)?);
+    disk::remove_other_builds(root, take(&mut input)?, take(&mut input)?);
+    Some(vec![0])
+}
+
+fn sources(operation: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| match operation {
+        0 => unpack(input),
+        1 => keep_sources(input),
+        2 => kept_record(input),
+        3 => other_builds(input),
+        _ => None,
     })
 }
 
@@ -245,7 +312,7 @@ loom_bridge::border! {
     answer telegram_screen_updates_signed_content = signed;
     answer telegram_screen_updates_index_parse = index_parse;
     answer telegram_screen_updates_manifest_parse = manifest_parse;
-    answer telegram_screen_updates_sources_manifest_parse = sources_manifest_parse;
+    answer telegram_screen_updates_sources = sources;
     answer telegram_screen_updates_archive_names = archive_names_border;
     answer telegram_screen_updates_archive_files = archive_files_border;
 }

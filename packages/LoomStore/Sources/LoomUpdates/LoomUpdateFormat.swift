@@ -35,6 +35,12 @@ extension TelegramRustReader {
     }
 }
 
+extension [UInt8] {
+    mutating func append(path url: URL) {
+        append(counted: url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } ?? "" }.utf8)
+    }
+}
+
 public enum LoomUpdateFormat {
     public static let maxArchive = 16 << 20
     public static let maxIndex = 1 << 20
@@ -211,29 +217,5 @@ public struct LoomUpdateManifest {
             strings[key] = value
         }
         return LoomUpdateManifest(flavour: flavour, appBuild: appBuild, abi: abi, revision: revision, files: files, strings: strings, skins: try reader.files())
-    }
-}
-
-public struct LoomSourcesManifest {
-    public enum Kind: String {
-        case baseline
-        case revision
-    }
-
-    public let kind: Kind
-    public let flavour: String
-    public let appBuild: String
-    public let abi: String
-    public let revision: Int64
-    public let commit: String
-    public let files: [LoomUpdateManifest.File]
-
-    public static func parse(_ data: Data) throws -> LoomSourcesManifest {
-        let input = Array(data)
-        var reader = try TelegramRustReader(update: telegram_screen_updates_sources_manifest_parse(0, input, input.count).bytes)
-        guard let kind = reader.u8(), let flavour = reader.string(), let appBuild = reader.string(), let abi = reader.string(),
-              let revision = reader.word(Int64.self), let commit = reader.string() else { throw invalidUpdateReply }
-        return LoomSourcesManifest(kind: kind == 0 ? .baseline : .revision, flavour: flavour, appBuild: appBuild, abi: abi,
-                                   revision: revision, commit: commit, files: try reader.files())
     }
 }

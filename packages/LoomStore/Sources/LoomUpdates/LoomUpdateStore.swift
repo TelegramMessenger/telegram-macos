@@ -1,5 +1,6 @@
 import Foundation
 import LoomApp
+import TelegramRust
 
 public final class LoomUpdateStore {
     public typealias Verify = (_ content: Data, _ signature: Data, _ publicKey: Data) -> Bool
@@ -25,16 +26,11 @@ public final class LoomUpdateStore {
         }
 
         func removeOtherBuilds(in root: URL) {
-            let manager = FileManager.default
-            for folder in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {
-                guard folder.lastPathComponent == flavour else {
-                    try? manager.removeItem(at: folder)
-                    continue
-                }
-                for build in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where build.lastPathComponent != appBuild {
-                    try? manager.removeItem(at: build)
-                }
-            }
+            var input = [UInt8]()
+            input.append(path: root)
+            input.append(counted: flavour.utf8)
+            input.append(counted: appBuild.utf8)
+            _ = telegram_screen_updates_sources(3, input, input.count)
         }
 
         func buildDirectory(in root: URL) -> URL {
