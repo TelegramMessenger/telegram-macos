@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::hash::{BuildHasherDefault, Hasher};
 use telegram_characters::canonical;
 use telegram_isolated_payload::{Reader, Writer};
 
@@ -7,6 +9,31 @@ const MESSAGE: usize = 1 << 20;
 const PAGE: usize = 4 << 20;
 
 pub type Parameters<'a> = Vec<(&'a str, &'a str)>;
+
+#[derive(Default)]
+struct KeyHasher(u64);
+
+impl Hasher for KeyHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut words = bytes.chunks_exact(8);
+        for word in &mut words {
+            let word = u64::from_le_bytes([word[0], word[1], word[2], word[3], word[4], word[5], word[6], word[7]]);
+            self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+        let tail = words.remainder();
+        if !tail.is_empty() {
+            let mut last = [0_u8; 8];
+            last[..tail.len()].copy_from_slice(tail);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(last)).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewport {
@@ -102,7 +129,7 @@ fn duration(r: &mut Reader<'_>) -> Option<f64> {
 fn strings<'a>(r: &mut Reader<'a>) -> Option<Parameters<'a>> {
     let count = r.count(4096)?;
     let mut entries = Vec::with_capacity(count);
-    let mut keys = std::collections::HashSet::with_capacity(count);
+    let mut keys = HashSet::with_capacity_and_hasher(count, BuildHasherDefault::<KeyHasher>::default());
     for _ in 0..count {
         let key = r.text(FIELD)?;
         if !keys.insert(canonical(key)) {
