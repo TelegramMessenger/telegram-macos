@@ -139,21 +139,25 @@ impl FrameCache {
         if count == 0 || frame_bytes < 2 {
             return None;
         }
-        let mut keys = Vec::with_capacity(count);
+        let mut key = CacheKey {
+            source: source.to_owned(),
+            width,
+            height,
+            frame: first_frame,
+        };
         for index in 0..count {
             let delta = i32::try_from(index).ok()?.checked_mul(step)?;
-            let frame = first_frame.checked_add(delta)?;
-            let key = CacheKey { source: source.to_owned(), width, height, frame };
+            key.frame = first_frame.checked_add(delta)?;
             let entry = self.entries.get(&key)?;
             if entry.raw_len != frame_bytes {
                 return None;
             }
-            keys.push(key);
         }
         let mut out = Vec::with_capacity(count);
-        for key in keys {
+        for index in 0..count {
             self.tick += 1;
             let tick = self.tick;
+            key.frame = first_frame.wrapping_add((index as i32).wrapping_mul(step));
             let entry = self.entries.get_mut(&key)?;
             entry.tick = tick;
             out.push(Arc::clone(&entry.data));
