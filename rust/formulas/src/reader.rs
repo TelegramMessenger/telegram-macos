@@ -119,6 +119,7 @@ enum Until {
     Brace,
     Bracket,
     InlineMath,
+    Dollar,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -737,6 +738,11 @@ impl<'a> Reader<'a> {
                         }
                     }
                 }
+                Sign::Ascii(b'$') if self.keeps_spaces && closes_math(&self.source[self.at..]) => {
+                    let atom = self.read_inline_math(Until::Dollar)?;
+                    self.append_structure(&mut list, atom);
+                }
+                Sign::Ascii(b'$') if !self.keeps_spaces && until == Until::Dollar => return Ok(list),
                 Sign::Ascii(b'%') if !self.keeps_spaces && !self.source[..start].ends_with(|c: char| c.is_ascii_digit()) => {
                     self.at += self.source[self.at..].find(['\n', '\r']).unwrap_or(self.source.len() - self.at);
                     continue;
@@ -759,8 +765,19 @@ impl<'a> Reader<'a> {
             Until::Brace => Err(error(ErrorCode::MismatchedBraces, "Missing closing brace")),
             Until::Bracket => Err(error(ErrorCode::CharacterNotFound, "Expected character not found: ]")),
             Until::InlineMath => Err(error(ErrorCode::CharacterNotFound, "Missing \\)")),
+            Until::Dollar => Err(error(ErrorCode::CharacterNotFound, "Missing $")),
             Until::One | Until::End => Ok(list),
         }
+    }
+
+    fn read_inline_math(&mut self, until: Until) -> Fallible<Atom> {
+        let previous = (self.font, self.keeps_spaces);
+        (self.font, self.keeps_spaces) = (FontStyle::Default, false);
+        let mut list = self.read_list(until)?;
+        (self.font, self.keeps_spaces) = previous;
+        self.prepend(&mut list, Atom::new(Kind::Style, Content::Style(LineStyle::Text)));
+        let [left, right] = [Delimiter::INVISIBLE; 2];
+        Ok(Atom::new(Kind::Inner, Content::Inner { list: list.first, left, right, size: DelimiterSize::Fitting }))
     }
 
     fn centres_dots(&mut self) -> bool {
@@ -1031,14 +1048,7 @@ impl<'a> Reader<'a> {
                 let list = self.single(parenthesis).first;
                 Atom::new(Kind::Underline, Content::Phantom { list, has_width: false, has_height: true })
             }
-            Command::InlineMath => {
-                let previous = (self.font, self.keeps_spaces);
-                (self.font, self.keeps_spaces) = (FontStyle::Default, false);
-                let mut list = self.read_list(Until::InlineMath)?;
-                (self.font, self.keeps_spaces) = previous;
-                self.prepend(&mut list, Atom::new(Kind::Style, Content::Style(LineStyle::Text)));
-                inner(list.first, Delimiter::INVISIBLE, Delimiter::INVISIBLE)
-            }
+            Command::InlineMath => self.read_inline_math(Until::InlineMath)?,
             Command::Operator { name, limits } => {
                 let name = self.added_text(name);
                 let limits = if limits { Limits::Display } else { Limits::Side };
@@ -1530,6 +1540,24 @@ impl<'a> Reader<'a> {
         self.formula.tables.push(table);
         Atom::new(Kind::Table, Content::Table(id))
     }
+}
+
+fn closes_math(rest: &str) -> bool {
+    let mut depth = 0usize;
+    let mut bytes = rest.bytes().enumerate();
+    while let Some((at, byte)) = bytes.next() {
+        match byte {
+            b'\\' => {
+                bytes.next();
+            }
+            b'{' => depth += 1,
+            b'}' if depth == 0 => return false,
+            b'}' => depth -= 1,
+            b'$' if depth == 0 => return at > 0,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn is_visible(character: char) -> bool {
