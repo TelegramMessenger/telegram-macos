@@ -1,4 +1,4 @@
-mod session;
+mod whole;
 
 use telegram_broadcast_timeline::{
     Format, Quality,
@@ -221,8 +221,8 @@ pub fn replay(text: &str) -> (usize, Vec<String>) {
         let recording = format!("= {recording}");
         count += 1;
         let lines: Vec<&str> = recording.lines().collect();
-        let name = lines[0].strip_prefix("= listener: ");
-        let result = if name.is_some() { session::Replay::run(lines) } else { Replay::run(lines) };
+        let name = lines[0].split_once(": ").map(|(_, name)| name);
+        let result = if name.is_some() { whole::Replay::run(lines) } else { Replay::run(lines) };
         if let Err(place) = result {
             different.push(format!("recording {} {count}, {place}", name.unwrap_or_default()));
         }

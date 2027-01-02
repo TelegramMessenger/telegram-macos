@@ -232,7 +232,7 @@ pub struct Player {
     given: Vec<Part>,
 }
 
-fn end_of(timestamp_ms: i64) -> i64 {
+pub(crate) fn end_of(timestamp_ms: i64) -> i64 {
     timestamp_ms.saturating_add(PART_DURATION_MS)
 }
 

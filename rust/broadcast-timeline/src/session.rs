@@ -1,29 +1,10 @@
 use crate::{
     Changes, Format, Handoff, Mode, NetworkState,
     player::{Event as Told, Look, Order as Asked, Player},
+    steps::{Event, GO_ON, Order},
 };
 
 const TICK: u64 = 0;
-const GO_ON: Told = Told::Continue { quality: None };
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    Open,
-    Mode { mode: Mode, keeps: bool },
-    Rtc { is_connected: bool },
-    Stop,
-    Player { play: u32, event: Told },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Order {
-    Rest,
-    Keep,
-    Playing { is_playing: bool },
-    State(NetworkState),
-    Clear,
-    Player { play: u32, order: Asked },
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Work {
@@ -91,6 +72,7 @@ impl Session {
                 self.follow(changes, look);
             }
             Event::Stop => self.stop(look),
+            Event::Joined | Event::Playback { .. } | Event::Read { .. } => return Order::Rest,
             Event::Player { play, event } => match event {
                 Told::Continue { .. } => told = self.answer.take().unwrap_or(event),
                 Told::Name { .. } | Told::Channel { .. } => {

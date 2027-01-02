@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use telegram_broadcast_timeline::{
     Mode, NetworkState, Quality,
     player::{EDGE, Event as Told, Look, Order as Asked, Part, Slow},
-    session::{Event, Order, Session},
+    session::Session,
+    steps::{Event, Order},
+    viewer::Viewer,
 };
 use telegram_hls_playback::{Line, Load, Picture, player::Links};
 
@@ -22,6 +24,11 @@ fn switch(is_on: bool) -> u8 {
     is_on.into()
 }
 
+enum Side {
+    Listener(Session),
+    Viewer(Viewer),
+}
+
 fn told(event: Told) -> Event {
     Event::Player { play: 0, event }
 }
@@ -31,6 +38,7 @@ struct Thing {
     id: u64,
     key: String,
     answers: usize,
+    is_cancelled: bool,
 }
 
 struct Answer<'a> {
@@ -43,7 +51,7 @@ struct Answer<'a> {
 pub struct Replay<'a> {
     lines: Vec<&'a str>,
     at: usize,
-    session: Session,
+    side: Side,
     look: Look,
     links: Links,
     shared: Line,
@@ -58,15 +66,22 @@ pub struct Replay<'a> {
     held: BTreeMap<String, String>,
     brought: Option<(String, String)>,
     parts: Vec<(Option<usize>, Part)>,
+    reads: BTreeMap<usize, u64>,
+    films: Vec<(u64, String)>,
+    shown: Vec<u64>,
+    freed: Vec<u64>,
+    is_joined: bool,
+    is_stopped: bool,
 }
 
 impl<'a> Replay<'a> {
     pub fn run(lines: Vec<&'a str>) -> Result<(), String> {
+        let is_listener = lines[0].starts_with("= listener");
         let links = Links::default();
         let mut replay = Self {
             lines,
             at: 1,
-            session: Session::default(),
+            side: if is_listener { Side::Listener(Session::default()) } else { Side::Viewer(Viewer::default()) },
             look: Look::default(),
             shared: Line::new(links.clone()),
             line: Line::new(links.clone()),
@@ -81,9 +96,25 @@ impl<'a> Replay<'a> {
             held: BTreeMap::new(),
             brought: None,
             parts: Vec::new(),
+            reads: BTreeMap::new(),
+            films: Vec::new(),
+            shown: Vec::new(),
+            freed: Vec::new(),
+            is_joined: false,
+            is_stopped: false,
         };
         while replay.at < replay.lines.len() {
             replay.event()?;
+            if !replay.lines.get(replay.at).is_some_and(|line| line.starts_with("> play")) {
+                replay.free()?;
+            }
+        }
+        replay.free()
+    }
+
+    fn free(&mut self) -> Result<(), String> {
+        for id in std::mem::take(&mut self.freed) {
+            self.says(&format!("free {}", self.read_number(id)))?;
         }
         Ok(())
     }
@@ -134,7 +165,23 @@ impl<'a> Replay<'a> {
             "open" => Event::Open,
             "mode" => Event::Mode { mode: mode(rest[0]), keeps: rest[1] == "1" },
             "rtc" => Event::Rtc { is_connected: rest[0] == "1" },
+            "stop" if matches!(self.side, Side::Viewer(_)) => return self.stop_viewer(),
             "stop" => Event::Stop,
+            "close" => {
+                self.freed.append(&mut self.shown);
+                return Ok(());
+            }
+            "join" => {
+                if !self.is_stopped && !std::mem::replace(&mut self.is_joined, true) {
+                    self.says("state 1")?;
+                }
+                Event::Joined
+            }
+            "play" => Event::Playback { seconds: bits(rest[0]), is_playing: rest[1] == "1" },
+            "read" => {
+                let id = self.reads[&rest[0].parse().expect("a number")];
+                Event::Read { id, is_film: rest[1] == "1", sound: (rest[2] != "-").then(|| bits(rest[2])) }
+            }
             "network" => {
                 self.line.set_network(rest[0]);
                 return Ok(());
@@ -151,6 +198,9 @@ impl<'a> Replay<'a> {
                 let answer = self.answer(kind, &rest);
                 let thing = &self.things[answer.number];
                 let table = if kind == "timer" { &mut self.timers } else { &mut self.requests };
+                if thing.is_cancelled && matches!(self.side, Side::Viewer(_)) {
+                    return Ok(());
+                }
                 table.remove(&(thing.play, thing.id));
                 return self.take(answer);
             }
@@ -160,6 +210,19 @@ impl<'a> Replay<'a> {
             return Err(format!("line {}: {:?} are held after the stop", self.at, self.held));
         }
         Ok(())
+    }
+
+    fn stop_viewer(&mut self) -> Result<(), String> {
+        self.tell(Event::Stop)?;
+        if !std::mem::replace(&mut self.is_stopped, true) {
+            self.says("pause")?;
+            self.says("reset")?;
+        }
+        Ok(())
+    }
+
+    fn read_number(&self, id: u64) -> usize {
+        self.reads.iter().find(|(_, read)| **read == id).map_or(0, |(number, _)| *number)
     }
 
     fn answer(&mut self, kind: &str, rest: &[&'a str]) -> Answer<'a> {
@@ -176,12 +239,17 @@ impl<'a> Replay<'a> {
             "unread" => Told::Loaded { id, bytes: int(rest[1]), charged: 0.0, audio_duration_ms: None },
             "data" => {
                 let speaker = |speaker: Vec<&'a str>| (speaker[0], speaker[1].parse().expect("a channel"));
-                speakers = list(rest[3]).map(speaker).collect();
+                speakers = list(rest.get(3).unwrap_or(&"-")).map(speaker).collect();
                 piece = Some(match thing.answers {
                     1 => rest[0].to_owned(),
                     answers => format!("{}.{answers}", rest[0]),
                 });
-                Told::Loaded { id, bytes: int(rest[1]), charged: 0.0, audio_duration_ms: rest[2].parse().ok() }
+                Told::Loaded {
+                    id,
+                    bytes: int(rest[1]),
+                    charged: 0.0,
+                    audio_duration_ms: rest.get(2).and_then(|length| length.parse().ok()),
+                }
             }
             _ => panic!("{kind}"),
         };
@@ -221,7 +289,10 @@ impl<'a> Replay<'a> {
         }
         loop {
             (self.look.estimate, self.look.answer) = (self.line.estimate(), self.line.first_byte());
-            let order = self.session.step(event, self.look);
+            let order = match &mut self.side {
+                Side::Listener(session) => session.step(event, self.look),
+                Side::Viewer(viewer) => viewer.step(event, self.look),
+            };
             let mut quality = None;
             match order {
                 Order::Player { order: Asked::Answered { ms }, .. } => self.line.answered(ms),
@@ -285,7 +356,7 @@ impl<'a> Replay<'a> {
     }
 
     fn asks(&mut self, play: u32, id: u64, key: String) -> usize {
-        self.things.push(Thing { play, id, key, answers: 0 });
+        self.things.push(Thing { play, id, key, answers: 0, is_cancelled: false });
         self.things.len()
     }
 
@@ -311,8 +382,11 @@ impl<'a> Replay<'a> {
 
     fn cancel(&mut self, number: Option<usize>) -> Result<(), String> {
         match number {
-            Some(number) if self.things[number].answers == 0 => self.says(&format!("cancel {}", number + 1)),
-            _ => Ok(()),
+            Some(number) => {
+                self.things[number].is_cancelled = true;
+                if self.things[number].answers == 0 { self.says(&format!("cancel {}", number + 1)) } else { Ok(()) }
+            }
+            None => Ok(()),
         }
     }
 
@@ -326,6 +400,31 @@ impl<'a> Replay<'a> {
             Order::Clear => {
                 self.held.clear();
                 self.loads.clear();
+                return Ok(());
+            }
+            Order::Read { id } => {
+                let (_, part) = self.parts.remove(0);
+                let piece = self.held.remove(&text(&part)).expect("a part");
+                let number = self.asks(0, id, String::new());
+                self.reads.insert(number, id);
+                return self.says(&format!("read {number} {piece}"));
+            }
+            Order::Film { id, start_ms, end_ms, sound } => {
+                let times = [start_ms as f64 / 1000.0, end_ms as f64 / 1000.0, sound]
+                    .map(|time| format!("{:x}", time.to_bits()));
+                self.films.push((id, times.join(" ")));
+                return Ok(());
+            }
+            Order::Show => {
+                let films = std::mem::take(&mut self.films);
+                self.shown = films.iter().map(|(id, _)| *id).collect();
+                let words: Vec<_> =
+                    films.iter().map(|(id, times)| format!("{} {times}", self.read_number(*id))).collect();
+                let words = if words.is_empty() { "-".to_owned() } else { words.join(" ") };
+                return self.says(&format!("films {words}"));
+            }
+            Order::Free { id } => {
+                self.freed.push(id);
                 return Ok(());
             }
             Order::Playing { is_playing } => {
@@ -360,7 +459,7 @@ impl<'a> Replay<'a> {
             Asked::Wait { id, seconds } => {
                 let number = self.asks(play, id, String::new());
                 self.timers.insert((play, id), number - 1);
-                self.says(&format!("wait {number} {:x}", seconds.to_bits()))
+                self.says(&format!("wait {number} {:x}", seconds.max(0.0).to_bits()))
             }
             Asked::Cancel { id } => {
                 let (request, timer) = (self.requests.remove(&(play, id)), self.timers.remove(&(play, id)));
@@ -406,7 +505,8 @@ impl<'a> Replay<'a> {
                 }
                 Ok(())
             }
-            Asked::Rest | Asked::Seek { .. } | Asked::Answered { .. } | Asked::Sample { .. } | Asked::Slow(_) => {
+            Asked::Seek { position_ms } => self.says(&format!("seek {:x}", (position_ms as f64 / 1000.0).to_bits())),
+            Asked::Rest | Asked::Answered { .. } | Asked::Sample { .. } | Asked::Slow(_) => {
                 Err(format!("line {}: ordered {order:?}", self.at))
             }
         }

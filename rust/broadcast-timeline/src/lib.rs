@@ -7,7 +7,9 @@ mod live;
 pub mod player;
 mod quality;
 pub mod session;
+pub mod steps;
 mod stream;
+pub mod viewer;
 
 pub use handoff::{Changes, Handoff, Mode, NetworkState};
 pub use levels::{BitrateKey, LevelBitrates, Quality};

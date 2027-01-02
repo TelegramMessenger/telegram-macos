@@ -3,7 +3,8 @@ mod replay;
 use telegram_broadcast_timeline::{
     BitrateKey, Mode, NetworkState, Quality,
     player::{EDGE, Event as Told, Look, Order as Asked},
-    session::{Event, Order, Session},
+    session::Session,
+    steps::{Event, Order},
 };
 
 const SPEED: f64 = 20_000_000.0;
@@ -239,6 +240,13 @@ fn only_the_session_starts_and_stops_the_player() {
     assert!(!call.edge(0).is_empty());
     for event in [Told::Stop, Told::Rejoined, Told::Playback { position_ms: 0, is_playing: true }] {
         assert_eq!(call.player(0, event.clone()), [], "{event:?}");
+    }
+    for event in [
+        Event::Joined,
+        Event::Playback { seconds: 97.0, is_playing: true },
+        Event::Read { id: 1, is_film: true, sound: None },
+    ] {
+        assert_eq!(call.hears(event.clone()), [], "{event:?}");
     }
 }
 

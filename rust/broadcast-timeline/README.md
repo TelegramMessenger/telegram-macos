@@ -11,6 +11,7 @@ What a listener or a viewer of a live broadcast gets and when. The app calls it 
 | `Handoff` | Which sound plays while a listener becomes a speaker |
 | `player::Player` | Which second is loaded next and in which quality, when it is given to the app, and when a slow load is given up |
 | `session::Session` | When a listener's player starts and stops, which answers it still hears, and what the call shows |
+| `viewer::Viewer` | Which seconds of a live stream stand in the app's player, and when it jumps over a broken one |
 
 `Listener::queued` is the queue that the clock plays from. The player reads it to load a waiting part again in a better quality. `Listener::advance` answers every event that is due, in order.
 
@@ -40,7 +41,7 @@ The speed of the link belongs to all players of the app, and the time of an answ
 
 ## The session of a listener
 
-`session::Session` holds the `Handoff` and the player of one listener. `Session::step` works like `Player::step`: one event goes in, one order comes out, and `Event::Continue` inside `Event::Player` asks for the next one until `Order::Rest`.
+`session::Session` holds the `Handoff` and the player of one listener. `Session::step` takes an `Event` and answers an `Order` of `steps`, as `Viewer::step` does, and works like `Player::step`: one event goes in, one order comes out, and `Event::Continue` inside `Event::Player` asks for the next one until `Order::Rest`.
 
 - Every play has a new player and a number. The orders of the player carry the number, and its answers bring it back. An answer with the number of an earlier play says nothing, and the speakers told before it go with it. Names, channels and `Event::Continue` belong to every play.
 - The names and the channels are told again to each new player.
@@ -51,6 +52,26 @@ The speed of the link belongs to all players of the app, and the time of an answ
 - After `Event::Stop` the cancels and `Order::Clear` still come, but no state and no tick.
 
 Each is held by a test in `tests/session.rs`.
+
+## The viewer of a live stream
+
+`viewer::Viewer` holds the player of one stream and the list of its films. The app keeps the files and knows them by number.
+
+- The first `Event::Joined` starts the player, every other one goes on.
+- `Order::Read` gives the part told before it to the reader. `Event::Read` brings the number back with the sound of the film, or says that the part cannot be played: its second is then a hole. Only the last reading of a second counts.
+- `Order::Film` comes for every film that stands in the app's player after a change, in order, and `Order::Show` ends the list. `Order::Free` lets a file go.
+- A report of the app's player counts after the first jump and when its place is a number. It goes to the rules first, then the played films leave, then a hole is looked for.
+
+| Limit | Value |
+|---|---|
+| A played film leaves | more than 1 s after its end |
+| A hole is remembered | until 2 s after its end |
+| A player that waits jumps over a hole | from 1 s before its start until its end |
+| It jumps to | the first film that starts at the end of the hole or later |
+
+A place that does not fit into 64 bits of milliseconds counts as the nearest one that does.
+
+Each is held by a test in `tests/viewer.rs` or in `src/viewer.rs`.
 
 ## From listener to speaker
 
@@ -80,4 +101,4 @@ The player is held by `tests/player.rs` and by `tests/player.txt`, recordings of
 
 After the kind of an event come the number of the network, the estimate of its speed and the time, then the words of the event itself. A number with a point is written by its bits. Timers, live edges and parts are numbered together, and an answer starts with the number of what it answers. `unread` is a part that came but could not be read. `audio` and `video` end with the number of the part that is given; `5.2` is the second answer to request 5. The videos of one second are sorted by name.
 
-`tests/viewer.txt` holds recordings of a whole viewer of a live stream in the Swift of the app: `GroupCallStreamPlayer.swift` and `BroadcastStreamPlayerSource.swift` with their player of the rules. They have the same signs, and timers, live edges, parts and readings are numbered together. In `read 9 4` the part that came with load 4 is given to the reader; the event `read 9 1 1.02` says that it is a film with so many seconds of sound, `read 9 0 -` that it cannot be played. `films` names every film that the app's player has after a change: its number, its start, its end and the start of its sound. `free` lets a film go, after everything else of its event. `play` is a report of the app's player: where it is, and 1 while it plays. At `close` the app lets go of the viewer without a stop.
+`tests/viewer.txt` holds recordings of a whole viewer of a live stream in the Swift of the app: `GroupCallStreamPlayer.swift` and `BroadcastStreamPlayerSource.swift` with their player of the rules. `tests/viewer.rs` and `examples/replay.rs` read them in the same way. They have the same signs, and timers, live edges, parts and readings are numbered together. In `read 9 4` the part that came with load 4 is given to the reader; the event `read 9 1 1.02` says that it is a film with so many seconds of sound, `read 9 0 -` that it cannot be played. `films` names every film that the app's player has after a change: its number, its start, its end and the start of its sound. `free` lets a film go, after everything else of its event. `play` is a report of the app's player: where it is, and 1 while it plays. At `close` the app lets go of the viewer without a stop.
