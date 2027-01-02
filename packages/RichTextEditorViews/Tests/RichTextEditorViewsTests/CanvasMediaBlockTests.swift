@@ -48,8 +48,8 @@ final class CanvasMediaBlockTests: AppKitTestCase {
 
         let emptyBox = MediaBlockBox(media: MediaBlock(id: BlockID("m"), kind: .file, mediaID: "x"), mapper: AttributedStringMapper(), width: 300)
         XCTAssertEqual(emptyBox.nodeSize, 5)
-        XCTAssertEqual(emptyBox.mediaAreaHeight, MediaBlockBox.placeholderHeight, accuracy: 0.5)
-        XCTAssertGreaterThan(emptyBox.height - (MediaBlockBox.verticalInset * 2 + emptyBox.mediaAreaHeight + MediaBlockBox.captionGap), 12)
+        XCTAssertEqual(emptyBox.mediaAreaHeight, 60, accuracy: 0.5)
+        XCTAssertGreaterThan(emptyBox.height - (8 * 2 + emptyBox.mediaAreaHeight + 4), 12)
 
         var sized = MediaBlock(id: BlockID("m"), kind: .map, mediaID: "x"); sized.height = 120
         XCTAssertEqual(MediaBlockBox(media: sized, mapper: AttributedStringMapper(), width: 300).mediaAreaHeight, 120, accuracy: 0.5)
@@ -213,16 +213,16 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertEqual(sg.mediaControlsKind, .slider)
         XCTAssertEqual(sg.mediaTileFrames(), [sg.mediaAreaFrame])
         sg.hostHeight = 600
-        XCTAssertEqual(sg.mediaAreaHeight, CanvasMetrics.maxMediaHeight, accuracy: 0.5)
+        XCTAssertEqual(sg.mediaAreaHeight, 320, accuracy: 0.5)
         vc.removeMediaBlock(id: BlockID("c")); vc.layoutSubtreeIfNeeded()
         XCTAssertNil(vc.mediaControlsViews["c"])
 
         let vv = modelCanvas([.media(MediaBlock(id: BlockID("v"), kind: .video, mediaID: "asset"))], width: 320)
         let vb = try XCTUnwrap(vv.boxes[0] as? MediaBlockBox)
-        XCTAssertEqual(vb.mediaAreaFrame.minX, vb.frame.minX - CanvasMetrics.pageMargin, accuracy: 0.5)
-        XCTAssertEqual(vb.mediaAreaFrame.width, vb.layoutWidth + CanvasMetrics.pageMargin * 2, accuracy: 0.5)
+        XCTAssertEqual(vb.mediaAreaFrame.minX, vb.frame.minX - 16, accuracy: 0.5)
+        XCTAssertEqual(vb.mediaAreaFrame.width, vb.layoutWidth + 16 * 2, accuracy: 0.5)
         XCTAssertEqual(vb.mediaTileFrames(), [vb.mediaAreaFrame])
-        vb.hostHeight = 500; XCTAssertEqual(vb.mediaAreaHeight, CanvasMetrics.maxMediaHeight, accuracy: 0.5)
+        vb.hostHeight = 500; XCTAssertEqual(vb.mediaAreaHeight, 320, accuracy: 0.5)
         vb.hostHeight = 120; XCTAssertEqual(vb.mediaAreaHeight, 120, accuracy: 0.5)
         var heights: [CGFloat] = []
         vv.mediaControlsProvider = hostedControls { heights.append($0.areaSize.height); return TestHostView() }

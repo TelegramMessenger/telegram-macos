@@ -164,7 +164,7 @@ func searchMuteItem(m) = m.muted ? muteToggle(true) : [...muteToggle(false), "it
 
 func searchPeerMenu(m) {
     let items = groups([
-        filter([m.profile ? profileItem(m) : nil, readItem(m), m.manage ? searchMuteItem(m) : nil], item => item != nil),
+        filter([!m.own ? profileItem(m) : nil, readItem(m), !m.own && m.hasChatIndex ? searchMuteItem(m) : nil], item => item != nil),
         filter([m.canPin ? pinItem(m.pinned) : nil, first(foldersItem(m.folders))], item => item != nil),
         removeItems(m)
     ])

@@ -1,0 +1,10 @@
+component DatePicker(title, width = 124, height = 30, glass = true, label = "") {
+    ZStack(alignment: .bottom) {
+        Button {
+            HStack(spacing: 0) {
+                Text(title).font(size: 14).color(.text).lineLimit(1).padding(bottom: 1).frame(maxWidth: width - 4)
+            }.justify(.center).frame(width: width, height: height).pixelCenter("round")
+        }.spacing(0).frame(width: width, height: height).pressOpacity(1).tapOnPress().accessibility(label, role: "button", value: title)
+        Rect().background("#E0E0E0|#313C49").frame(width: width, height: 1).hardEdges().accessibility(role: "none")
+    }.frame(width: width, height: height)
+}

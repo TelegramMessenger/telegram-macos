@@ -2124,7 +2124,7 @@ MediaDecodeService and MediaDecodeStandbyService should run the same portable de
 
 AudioDecodeService uses AudioToolbox. Task 17 ([#639](https://github.com/TelegramMessenger/telegram-macos/issues/639)) owns client request accounting.
 
-**Files** [`packages/TelegramXPC/Sources/AudioDecodeServer/AudioDecoder.swift`](../packages/TelegramXPC/Sources/AudioDecodeServer/AudioDecoder.swift), [`packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift`](../packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift), [`packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift`](../packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift)
+**Files** [`packages/TelegramXPC/Sources/AudioDecodeHelperCore/PortableAudioDecoder.swift`](../packages/TelegramXPC/Sources/AudioDecodeHelperCore/PortableAudioDecoder.swift), [`packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift`](../packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift), [`packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift`](../packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift)
 
 **Acceptance criteria**
 
@@ -4071,7 +4071,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | CurrencyFormat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | DocumentXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | FoundationUtils | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| HLSPlayback | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ImageDecodeXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | LiveCaptions | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Localization | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

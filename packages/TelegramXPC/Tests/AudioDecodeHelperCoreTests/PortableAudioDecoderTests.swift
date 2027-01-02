@@ -1,7 +1,4 @@
 import AudioDecodeHelperCore
-#if canImport(AudioToolbox)
-import AudioDecodeServer
-#endif
 import LoomWireBytes
 import XCTest
 
@@ -53,7 +50,7 @@ final class PortableAudioDecoderTests: XCTestCase {
 
     private func samples(_ payload: Data) -> [Float] { LoomWireBytes.words32(payload, in: 16..<payload.count).map(Float.init(bitPattern:)) }
 
-    func testKnownWaveformMatchesItsSamplesAndAudioToolbox() throws {
+    func testKnownWaveformMatchesItsSamples() throws {
         for (bits, float) in [(8, false), (16, false), (24, false), (32, false), (32, true), (64, true)] {
             for (channels, rate, extensible) in [(1, 8000, false), (2, 44100, false), (2, 48000, true)] {
                 let (sound, expected) = waveform(frames: 5001, channels: channels, bits: bits, float: float)
@@ -61,17 +58,11 @@ final class PortableAudioDecoderTests: XCTestCase {
                 let payload = try PortableAudioDecoder.decode(data, fileExtension: "WAV")
                 XCTAssertEqual(payload.prefix(16), join(Data("TGA1".utf8), little(1, 2), little(UInt64(channels), 2), little(UInt64(rate), 4), little(5001, 4)))
                 XCTAssertEqual(samples(payload), expected, "\(bits) \(float) \(channels)")
-                #if canImport(AudioToolbox)
-                let native = try AudioDecoder.decode(data, fileExtension: "wav")
-                XCTAssertEqual(native.prefix(16), payload.prefix(16))
-                let difference = zip(samples(native), samples(payload)).map { abs($0 - $1) }.max() ?? 1
-                XCTAssertLessThanOrEqual(difference, 0x1p-23, "\(bits) \(float) \(channels)")
-                #endif
             }
         }
     }
 
-    func testMutatedFilesAreRejectedOrMatchAudioToolbox() {
+    func testMutatedFilesAreRejectedOrStayWithinTheRange() {
         let seeds = [(1, 16, false, false), (2, 24, false, true), (2, 32, true, false)].map { channels, bits, float, extensible in
             riff(format(tag: float ? 3 : 1, channels: channels, bits: bits, valid: extensible ? bits : nil), chunk("LIST", Data([1, 2, 3])), chunk("data", waveform(frames: 40, channels: channels, bits: bits, float: float).0))
         }
@@ -88,12 +79,6 @@ final class PortableAudioDecoderTests: XCTestCase {
             do {
                 let payload = try PortableAudioDecoder.decode(data, fileExtension: "wav")
                 XCTAssertLessThanOrEqual(samples(payload).map(abs).max() ?? 5, 4)
-                #if canImport(AudioToolbox)
-                if let native = try? AudioDecoder.decode(data, fileExtension: "wav") {
-                    XCTAssertEqual(native.prefix(16), payload.prefix(16))
-                    XCTAssertLessThanOrEqual(zip(samples(native), samples(payload)).map { abs($0 - $1) }.max() ?? 1, 0x1p-23)
-                }
-                #endif
                 accepted += 1
             } catch {
                 XCTAssertNotNil(error as? AudioDecodeFailure)

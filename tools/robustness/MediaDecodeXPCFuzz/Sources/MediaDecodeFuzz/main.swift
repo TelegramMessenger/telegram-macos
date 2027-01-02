@@ -2,7 +2,6 @@ import AVFoundation
 import CoreVideo
 import IOSurface
 import FuzzDriver
-import HLSPlayback
 import MediaDecodeFFmpeg
 @testable import MediaDecodeXPC
 @testable import MediaDecodeServer
@@ -104,7 +103,7 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
         case 8:
             _ = withFile(payload) { MediaDecodeTimingProbe.read(file: $0, fragment: argument & 1 != 0) }
         case 9:
-            _ = HLSFragmentTiming.parse(payload)
+            _ = MediaDecodeTimingProbe.values(ofFragment: payload, size: Int64(payload.count))
         case 10, 11:
             _ = withFile(payload) { file -> Int in
                 if let decoder = MDDecoderOpenWithOptions(file.fileDescriptor, selector == 10, false, argument & 1 != 0) { drain(decoder, frames: 6); MDDecoderClose(decoder) }

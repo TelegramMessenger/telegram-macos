@@ -19,9 +19,9 @@ final class FakeRichInput: LoomNativeTextInput {
         FakeRichInput.created += 1
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        rich = element.style.rich
-        if field.stringValue != element.style.text { field.stringValue = element.style.text }
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        rich = element.rich
+        if field.stringValue != element.text { field.stringValue = element.text }
     }
 
     func shake() {}

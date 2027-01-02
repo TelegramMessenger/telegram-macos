@@ -44,7 +44,7 @@ EVALS = [
     ("search", "live reload a loom screen with an override", ["loom/tools/live-reload", "how/fix-a-ui-bug-in-a-loom-screen", "START_HERE/the-loop-edit-the-loom-see-it-live"]),
     ("search", "Dictator add a tool the agent can call", ["dictator/CONTRIBUTING", "how/change-dictator-the-agent-harness"]),
     ("search", "analytics event naming rules", ["analytics/RULES", "how/add-an-analytics-event-or-screen"]),
-    ("search", "HLS adaptive video playback", ["packages/HLSPlayback/README", "module/HLSPlayback"]),
+    ("search", "HLS adaptive video playback", ["STATE_MACHINES/machines-1", "AGENTS/where-to-look"]),
     ("search", "add a new message kind to the chat history", ["how/add-a-message-kind-to-the-chat-history", "START_HERE/adding-a-message-kind"]),
     ("search", "where do icons in Loom screens come from", ["how/add-an-icon-or-image-for-a-loom-screen"]),
     ("search", "click and take a screenshot in the running app", ["loom/tools/dev-inspector", "how/drive-the-running-debug-app"]),

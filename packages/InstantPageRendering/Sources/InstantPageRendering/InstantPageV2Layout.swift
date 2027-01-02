@@ -7,17 +7,15 @@ import TelegramRust
 public struct InstantPageV2Layout {
     public let contentSize: CGSize
     public let items: [InstantPageV2LaidOutItem]
-    public let detailsIndices: [Int]
     let draftGroupItems: [(group: TypingDraftBlockGroup, items: Range<Int>)]
 
-    public init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], detailsIndices: [Int]) {
-        self.init(contentSize: contentSize, items: items, detailsIndices: detailsIndices, draftGroupItems: [])
+    public init(contentSize: CGSize, items: [InstantPageV2LaidOutItem]) {
+        self.init(contentSize: contentSize, items: items, draftGroupItems: [])
     }
 
-    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], detailsIndices: [Int], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)]) {
+    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)]) {
         self.contentSize = contentSize
         self.items = items
-        self.detailsIndices = detailsIndices
         self.draftGroupItems = draftGroupItems
     }
 
@@ -81,7 +79,7 @@ public enum InstantPageV2LaidOutItem {
     case buttonRow(InstantPageV2ButtonRowItem)
     case unsupported(InstantPageV2UnsupportedItem)
 
-    fileprivate var text: InstantPageV2TextItem? {
+    var text: InstantPageV2TextItem? {
         guard case let .text(item) = self else { return nil }
         return item
     }
@@ -305,7 +303,7 @@ public func layoutInstantPageV2(
 ) -> InstantPageV2Layout {
     let tooDeep = (0 ... instantPageV2MaximumDepth).reduce(instantPage.blocks) { blocks, _ in blocks.flatMap(\.children) }
     guard case let .Loaded(loadedContent) = webpage.content, tooDeep.isEmpty else {
-        return InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
+        return InstantPageV2Layout(contentSize: .zero, items: [])
     }
 
     var media = instantPage.media
@@ -400,10 +398,6 @@ private struct LayoutContextV2 {
         setupStyleStackV2(stack, theme: theme, attributes: attributes)
         return stack
     }
-
-    func textStyleStack(category: InstantPageTextCategoryType) -> InstantPageTextStyleStack {
-        return textStyleStack(attributes: theme.textCategories.attributes(type: category, link: false))
-    }
 }
 
 private func richRowsBlockCode(_ block: InstantPageBlock?) -> UInt8 {
@@ -457,7 +451,6 @@ private func layoutBlockSequenceV2(
     draftBlockGroups: [TypingDraftBlockGroup] = []
 ) -> InstantPageV2Layout {
     var items: [InstantPageV2LaidOutItem] = []
-    var detailsIndices: [Int] = []
     var pullQuoteRanges: [(range: Range<Int>, pillWidth: CGFloat)] = []
     var fittedIndices: [Int] = []
     var maxX: CGFloat = 0.0
@@ -485,11 +478,6 @@ private func layoutBlockSequenceV2(
         let blockStartIndex = items.count
         for var item in localItems {
             item = item.offsetBy(CGPoint(x: 0.0, y: dy))
-            if case let .details(d) = item {
-                detailsIndices.append(d.index)
-            } else if case let .blockQuoteDecoration(quote) = item, let disclosure = quote.disclosure {
-                detailsIndices.append(disclosure.index)
-            }
             let f = item.frame
             if f.maxY > blockMaxY {
                 blockMaxY = f.maxY
@@ -564,7 +552,7 @@ private func layoutBlockSequenceV2(
         let items = blockItemOffsets[group.blockRange.lowerBound] ..< blockItemOffsets[group.blockRange.upperBound]
         return items.isEmpty ? nil : (group, items)
     }
-    return InstantPageV2Layout(contentSize: contentSize, items: items, detailsIndices: detailsIndices, draftGroupItems: draftGroupItems)
+    return InstantPageV2Layout(contentSize: contentSize, items: items, draftGroupItems: draftGroupItems)
 }
 
 private func centerBlockFormulas(in items: inout [InstantPageV2LaidOutItem], contentWidth: CGFloat, horizontalInset: CGFloat) {
@@ -586,9 +574,9 @@ private func layoutBlockV2(
     previousItems: [InstantPageV2LaidOutItem],
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    func textItems(_ text: RichText, _ category: InstantPageTextCategoryType) -> [InstantPageV2LaidOutItem] {
+    func textItems(_ text: RichText, _ attributes: InstantPageTextAttributes) -> [InstantPageV2LaidOutItem] {
         return layoutStyledTextV2(
-            text, styleStack: context.textStyleStack(category: category),
+            text, styleStack: context.textStyleStack(attributes: attributes),
             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context
         )
     }
@@ -602,17 +590,15 @@ private func layoutBlockV2(
     case let .cover(inner):
         return layoutBlockV2(inner, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                              isCover: true, previousItems: previousItems, context: &context)
-    case let .title(text), let .header(text): return textItems(text, .header)
-    case let .subtitle(text), let .subheader(text): return textItems(text, .subheader)
-    case let .kicker(text): return textItems(text, .kicker)
-    case let .footer(text): return textItems(text, .caption)
-    case let .paragraph(text): return textItems(text, .paragraph)
+    case let .title(text), let .header(text): return textItems(text, context.theme.textCategories.header)
+    case let .subtitle(text), let .subheader(text): return textItems(text, context.theme.textCategories.subheader)
+    case let .kicker(text): return textItems(text, context.theme.textCategories.kicker)
+    case let .footer(text): return textItems(text, context.theme.textCategories.caption)
+    case let .paragraph(text): return textItems(text, context.theme.textCategories.paragraph)
     case let .heading(text, level):
-        let attributes = context.theme.headingTextAttributes(level: level, link: false)
-        return layoutStyledTextV2(text, styleStack: context.textStyleStack(attributes: attributes),
-                                  boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+        return textItems(text, context.theme.headingTextAttributes(level: level))
     case let .thinking(text):
-        return layoutStyledTextV2(text, styleStack: context.textStyleStack(category: .paragraph),
+        return layoutStyledTextV2(text, styleStack: context.textStyleStack(attributes: context.theme.textCategories.paragraph),
                                   boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context, isThinking: true)
     case let .authorDate(author, date):
         return layoutAuthorDateV2(author: author, date: date, boundingWidth: boundingWidth,
@@ -756,7 +742,7 @@ private func instantPageBlockButtonMeasureV2(
     pillWidth: CGFloat,
     context: LayoutContextV2
 ) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
-    let stack = context.textStyleStack(category: .paragraph)
+    let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     stack.push(.fontSize(instantPageBlockButtonFontSize))
     stack.push(.semibold)
     let labelString = instantPageText(button.text, styleStack: stack)
@@ -844,7 +830,7 @@ private func layoutAuthorDateV2(
     previousItems: [InstantPageV2LaidOutItem],
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    let styleStack = context.textStyleStack(category: .caption)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
     let stringForDate: (Int32) -> String = { d in
@@ -919,7 +905,7 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
     let textValue = spans.string
     guard !textValue.isEmpty else { return nil }
 
-    let attributes = theme.textCategories.attributes(type: .paragraph, link: false)
+    let attributes = theme.textCategories.paragraph
     let baseColor = baseTextColor ?? attributes.color
     let linkColor = theme.linkColor
     let markerColor = theme.markerColor
@@ -955,7 +941,7 @@ private func layoutCodeBlockV2(
     let lineInset: CGFloat = 9.0
     let cornerRadius: CGFloat = 6.0
 
-    let styleStack = context.textStyleStack(category: .paragraph)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     styleStack.push(.fontFixed(true))
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
@@ -1041,14 +1027,14 @@ private func layoutPullQuoteV2(
     let availWidth = max(boundingWidth - horizontalInset * 2.0, 1.0)
     let measureWidth = max(availWidth - hPad * 2.0, 1.0)
 
-    let textStack = context.textStyleStack(category: .paragraph)
+    let textStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     textStack.push(.fontSize(15.0))
     textStack.push(.lineSpacingFactor(1.0))
     textStack.push(.italic)
     let textLineMetrics = InstantPageTextLineMetrics(styleStack: textStack)
     let bodySpans = instantPageText(text, styleStack: textStack)
 
-    let captionStack = context.textStyleStack(category: .caption)
+    let captionStack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     captionStack.push(.textColor(context.theme.quoteAccentColor))
     captionStack.push(.linkColor(context.theme.quoteAccentColor))
     captionStack.push(.fontSize(15.0))
@@ -1121,7 +1107,7 @@ private func layoutPullQuoteV2(
 private func layoutBlockQuoteCaptionV2(
     _ caption: RichText, width: CGFloat, origin: CGPoint, rtl: Bool, context: LayoutContextV2
 ) -> (item: InstantPageV2LaidOutItem?, height: CGFloat, bottomOverhead: CGFloat?) {
-    let stack = context.textStyleStack(category: .caption)
+    let stack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     stack.push(.textColor(context.theme.quoteAccentColor))
     stack.push(.linkColor(context.theme.quoteAccentColor))
     stack.push(.bold)
@@ -1183,7 +1169,7 @@ private func layoutBlockQuoteV2(
 
     switch body {
     case let .text(text, lineLimit):
-        let stack = context.textStyleStack(category: .paragraph)
+        let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
         let spans = instantPageText(text, styleStack: stack, inlineButtonMaxWidth: width)
         let overheads = instantPageV2TextBoxOverheads(spans)
         let y = max(0.0, verticalInset - overheads.top)
@@ -1355,7 +1341,7 @@ private func layoutListV2(
     context.mediaBleed = 0.0
     defer { context.mediaBleed = outerMediaBleed }
 
-    let indexStack = context.textStyleStack(category: .paragraph)
+    let indexStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     let indexLineMetrics = InstantPageTextLineMetrics(styleStack: indexStack)
     let markerColumnMinimumWidth: CGFloat = 22.0
     let markerSkip: CGFloat = 8.0
@@ -1555,7 +1541,7 @@ private func layoutFormulaV2(
         rendered = instantPageMathAttachment(latex: latex, fontSize: fontSize, textColor: textColor, mode: .block)
     }
     guard let attachment = rendered else {
-        return layoutStyledTextV2(.plain(latex), styleStack: context.textStyleStack(category: .paragraph),
+        return layoutStyledTextV2(.plain(latex), styleStack: context.textStyleStack(attributes: context.theme.textCategories.paragraph),
                                   boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                                   context: context)
     }
@@ -1626,7 +1612,7 @@ private func layoutDetailsV2(
     let chevronReserve: CGFloat = 32.0
     let titleHorizontalInset: CGFloat = 23.0
 
-    let titleStyleStack = context.textStyleStack(category: .paragraph)
+    let titleStyleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     titleStyleStack.push(.semibold)
     let titleLineMetrics = InstantPageTextLineMetrics(styleStack: titleStyleStack)
     let (titleTextItem, _, _) = context.layoutText(
@@ -1716,7 +1702,7 @@ private func layoutTableV2(
         ? PlatformEdgeInsets(top: insets.top / 2.0, left: insets.left / 2.0, bottom: insets.bottom / 2.0, right: insets.right / 2.0)
         : insets
 
-    let styleStack = context.textStyleStack(category: .paragraph)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
     let borderWidth = bordered ? instantPageTableBorderWidth : 0.0
@@ -1781,7 +1767,7 @@ private func layoutTableV2(
             let maxX = items.first?.text?.fittedMaxX ?? 0.0
             let contentWidth = context.fitToWidth ? min(width, max(0.0, ceil(maxX))) : width
             let height = max(0.0, items.first?.frame.maxY ?? 0.0)
-            subLayout = InstantPageV2Layout(contentSize: CGSize(width: contentWidth, height: height), items: items, detailsIndices: [])
+            subLayout = InstantPageV2Layout(contentSize: CGSize(width: contentWidth, height: height), items: items)
         } else {
             subLayout = nil
         }
@@ -1826,7 +1812,7 @@ private func layoutTableV2(
             }
             let delta = CGPoint(x: horizOffset, y: vertOffset)
             let translatedItems = sl.items.map { $0.offsetBy(delta) }
-            sl = InstantPageV2Layout(contentSize: sl.contentSize, items: translatedItems, detailsIndices: sl.detailsIndices)
+            sl = InstantPageV2Layout(contentSize: sl.contentSize, items: translatedItems)
             subLayout = sl
         }
         let filled = cell.header || (striped && placed.cells[i].rows.lowerBound.isMultiple(of: 2))
@@ -1879,8 +1865,7 @@ private func layoutTableV2(
             let titleHeight = ceil(titleItem.frame.height)
             titleSubLayout = InstantPageV2Layout(
                 contentSize: CGSize(width: tableVisibleWidth, height: titleHeight),
-                items: [.text(InstantPageV2TextItem(frame: titleItem.frame, textItem: titleItem))],
-                detailsIndices: []
+                items: [.text(InstantPageV2TextItem(frame: titleItem.frame, textItem: titleItem))]
             )
             titleFrame = CGRect(x: 0.0, y: 0.0, width: tableVisibleWidth, height: titleHeight + v2TableCaptionSkip)
         }
@@ -1926,11 +1911,11 @@ private func appendCaptionAndCreditV2(
     var totalHeight: CGFloat = 0.0
     let width = boundingWidth - horizontalInset * 2.0
 
-    func append(_ text: RichText, category: InstantPageTextCategoryType, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
+    func append(_ text: RichText, attributes: InstantPageTextAttributes, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
         if case .empty = text { return nil }
         y += gap
         totalHeight += gap
-        let stack = context.textStyleStack(category: category)
+        let stack = context.textStyleStack(attributes: attributes)
         let metrics = InstantPageTextLineMetrics(styleStack: stack)
         let spans = instantPageText(text, styleStack: stack, inlineButtonMaxWidth: width)
         let (item, _, size) = context.layoutText(spans, boundingWidth: width, alignment: alignment,
@@ -1943,8 +1928,8 @@ private func appendCaptionAndCreditV2(
         return item?.containsRTL
     }
 
-    let rtl = append(caption.text, category: .caption, alignment: .natural, gap: 7.0) ?? context.rtl
-    _ = append(caption.credit, category: .credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
+    let rtl = append(caption.text, attributes: context.theme.textCategories.caption, alignment: .natural, gap: 7.0) ?? context.rtl
+    _ = append(caption.credit, attributes: context.theme.textCategories.credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
     if isCover && totalHeight > 0.0, case var .text(lastText) = items.last {
         lastText.frame.size.height += 14.0
         items[items.count - 1] = .text(lastText)
@@ -2176,7 +2161,4 @@ private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: Instan
     }
     stack.push(.fontSize(attributes.font.size))
     stack.push(.lineSpacingFactor(attributes.font.lineSpacingFactor))
-    if attributes.underline {
-        stack.push(.underline)
-    }
 }

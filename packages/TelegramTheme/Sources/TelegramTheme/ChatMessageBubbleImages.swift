@@ -111,7 +111,7 @@ private struct MessageBubbleImageKey: Hashable {
 private struct MessageBubbleArtwork {
     let mask: LoomPixelImage
     let caps: PlatformEdgeInsets
-    let body: LoomContextInk.Geometry
+    let body: LoomInkGeometry
     let drawTail: Bool
 }
 

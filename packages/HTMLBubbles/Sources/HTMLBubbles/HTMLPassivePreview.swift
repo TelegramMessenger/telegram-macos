@@ -31,8 +31,8 @@ public final class HTMLPassivePreview: HTMLBubbleVisibility, HTMLBubbleRendererO
         guard let screen = LoomEmbeddedScreen(
             Self.source, environment: Self.environment, account: nil, frame: .zero,
             state: ["webKit": .bool(state.engine == .webKit), "runs": .bool(HTMLWidgetSystem.runsWidgets)],
-            media: { element, _ in owner?.rendererLeaf(for: element.style.image) },
-            layers: { $0.style.image == "layer:html.preview.snapshot" ? owner?.snapshot : nil }, rendersInitially: false
+            media: { element, _ in owner?.rendererLeaf(for: element.image) },
+            layers: { $0.image == "layer:html.preview.snapshot" ? owner?.snapshot : nil }, rendersInitially: false
         ) else { return nil }
         self.screen = screen
         self.state = state

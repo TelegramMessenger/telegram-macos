@@ -398,8 +398,8 @@ final class MessageFieldTests: XCTestCase {
             try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField().rich([\"reactions\": \(reactions)])")).root)
         }
         let element = try field(true)
-        let control = LoomRichInputControl(element, changed: { _ in })
-        control.update(element, theme: .light, animated: false)
+        let control = LoomRichInputControl(element.slot, changed: { _ in })
+        control.update(element.slot, theme: .light, animated: false)
         let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
         board.setString("🙂a", forType: .string)
         _ = try XCTUnwrap((editor.textView.surface as? any LoomPageView)?.documentTextInput).performCommand("paste:")
@@ -413,7 +413,7 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertFalse(editor.acceptsPastedImages)
         editor.pasteSelection { XCTFail("Expected the Telegram text") }
         XCTAssertEqual(control.secretText, "👍")
-        control.update(try field(false), theme: .light, animated: false)
+        control.update(try field(false).slot, theme: .light, animated: false)
         var native = false
         editor.pasteSelection { native = true }
         XCTAssertTrue(native)

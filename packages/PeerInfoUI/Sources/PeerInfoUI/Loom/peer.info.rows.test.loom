@@ -752,6 +752,15 @@ test "agent initials use the first character and handle missing names" {
     expect(agentInitial("") == "")
 }
 
+test "Balance icons distinguish bot TON, empty Stars and managed TON" {
+    expect(actionFacts(["role": ["icon": "ton", "amount": "1.50"]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Ton_Currency", "text": "1.50", "width": 18, "height": 18, "spacing": 1]])
+    expect(actionFacts(["role": ["icon": "stars", "amount": ""]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Star_Currency", "text": "", "width": 18, "height": 18, "spacing": 1]])
+    expect(actionFacts(["role": ["icon": "balance", "parts": [["currency": "filledTon", "text": "1.50"]]]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Ton_Balance_Filled", "text": "1.50", "width": 18, "height": 18, "spacing": 2]])
+}
+
 test "managed balances keep the amount pair two points apart and six points before disclosure" {
     set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
         "id": "r9", "index": 0, "kind": "action", "leadingInset": 14, "pressColor": "highlight", "rightEdge": 370,

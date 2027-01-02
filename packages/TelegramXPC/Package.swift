@@ -70,7 +70,6 @@ let package = Package(
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "PlatformAudioMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -84,7 +83,6 @@ let package = Package(
             dependencies: [
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
-                .target(name: "AudioDecodeServer", condition: .when(platforms: [.macOS])),
                 .product(name: "LoomWireBytes", package: "Loom"),
             ],
             path: "Tests/AudioDecodeHelperCoreTests"),

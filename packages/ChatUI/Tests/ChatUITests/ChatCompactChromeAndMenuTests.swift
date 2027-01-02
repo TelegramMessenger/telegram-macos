@@ -18,8 +18,8 @@ final class ChatCompactChromeAndMenuTests: ChatUITestCase {
         let text = ChatTextSpans("mono abc def and #tag", color: .white, font: .systemFont(ofSize: 13),
                                  styles: [(NSRange(location: 17, length: 4), PlatformColor(0x007aff), nil, "#tag")])
         for isDomain in [false, true] {
-            let body = try XCTUnwrap(ChatCompactRichBody(text, width: 300, selectText: PlatformColor(0x0000ff), strokeLinks: true, mayItems: false, spoilerColor: PlatformColor(white: 0.5, alpha: 1),
-                                                         spoilerRevealed: false, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain })))
+            let body = try XCTUnwrap(ChatHostSelectableText(text, width: 300, mode: .textView, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain }),
+                                                           mayItems: false, alwaysStaticItems: true, selectText: PlatformColor(0x0000ff), strokeLinks: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1)))
             XCTAssertEqual(body.host.backgroundFills.isEmpty, !isDomain)
         }
     }

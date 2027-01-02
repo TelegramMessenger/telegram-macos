@@ -485,7 +485,7 @@ public final class LoomModalSheet: PageEvents {
     private func mount(_ host: LoomPlatformView) {
         guard let content, let view = host as? any LoomPageView else { return }
         self.view = view
-        view.media = { element, _ -> LoomNativeControl? in element.style.image.hasPrefix("modal:content") ? self.slot : self.card?.footer?.platformView.map { LoomHostedControl($0) } }
+        view.media = { element, _ -> LoomNativeControl? in element.image.hasPrefix("modal:content") ? self.slot : self.card?.footer?.platformView.map { LoomHostedControl($0) } }
         view.onUpdate = { [weak self] _ in self?.layout() }
         updateChrome()
         container.addSubview(content.view)

@@ -7,7 +7,7 @@ import SwiftSignalKit
 
 final class ChatInputSelectionProvider {
     private weak var interaction: ChatInteraction?
-    let screen: ChatInputPartScreen
+    let screen = ChatInputPartScreen(kind: "selection", state: ["held": false], images: nil)
     private let environment: LoomUIEnvironment
     private var selection: Value
     var chatTheme: TelegramPresentationTheme {
@@ -28,9 +28,8 @@ final class ChatInputSelectionProvider {
     }
 
     init?(chatInteraction: ChatInteraction, theme: TelegramPresentationTheme) {
-        guard let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI,
-              let screen = ChatInputPartScreen(.bundled(id: "chat.input.selection", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero) else { return nil }
-        (self.screen, self.environment) = (screen, environment)
+        guard let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI else { return nil }
+        self.environment = environment
         self.interaction = chatInteraction
         self.chatTheme = theme
         self.selection = Self.facts(chatInteraction.presentation) ?? .null
@@ -77,9 +76,8 @@ final class ChatInputSelectionProvider {
     }
 
     private func deleteMorphRegion() -> ModalMorphRegion? {
-        guard let presenter = screen.presenter, let rect = presenter.view.pageRect(id: presenter.prefix + "delete", skipHidden: true),
-              rect.intersects(presenter.view.visibleRect) else { return nil }
-        return ModalMorphRegion(view: presenter.view, rect: rect, onHold: { [weak screen] held in
+        guard let region = screen.elementRegion("delete", skipHidden: true) else { return nil }
+        return ModalMorphRegion(view: region.view, rect: region.rect, onHold: { [weak screen] held in
             inCATransaction { screen?.handle("hold", [.bool(held)]) }
         })
     }

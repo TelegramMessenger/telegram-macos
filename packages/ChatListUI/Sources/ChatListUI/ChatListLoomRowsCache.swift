@@ -228,7 +228,7 @@ extension ChatListLoomRows {
             if case let .record(row)? = cache.records[keys[index]]?.1, let text = row["badge"]?.asString {
                 badge = text
             } else {
-                badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.map { $0._asMessage() }, readState: item.readCounters, accountPeerId: context.peerId))
+                badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.last?._asMessage(), readState: item.readCounters, accountPeerId: context.peerId))
             }
             items.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badge.isEmpty))
             if items.count == preloadLimit { break }
@@ -315,7 +315,7 @@ extension ChatListLoomRows {
         var autohide: Autohide?
         lazy var topicCache = TopicTitleLayout()
         lazy var activityCache = ActivityCache()
-        let hasPinned = entries.contains { $0.entry.index.pinningIndex != nil && !isAd($0.entry) && route($0.entry) == .chat }
+        let hasPinned = entries.contains { isNative($0.entry) && !isAd($0.entry) && $0.entry.index.pinningIndex != nil }
         var keys = unchangedKeys
         if keys.isEmpty { keys.reserveCapacity(entries.count) }
         for (position, entry) in entries.enumerated() {
@@ -338,7 +338,7 @@ extension ChatListLoomRows {
                     continue
                 }
             }
-            if isNative(entry.entry) {
+            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
                 if let offlineAt = presenceExpiry(for: entry.entry, context: context, now: now) {
                     refreshAt = min(refreshAt, offlineAt)
                     nextPresenceExpiries[key] = offlineAt
@@ -366,9 +366,7 @@ extension ChatListLoomRows {
                         place(record, key: key, pinnedChat: pinnedChat)
                         nextRecords[key] = (entry, record)
                         if dependsOnWidth(entry.entry, record: record) { tagged.insert(key) }
-                        if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                            appendRowPeers(item, to: &peers)
-                        }
+                        appendRowPeers(item, to: &peers)
                     }
                 }
             } else if case .space = entry.entry {
@@ -406,21 +404,19 @@ extension ChatListLoomRows {
 
     private static func nonChatRow(_ wrapped: AppearanceWrapperEntry<UIChatListEntry>, key: String, height: CGFloat, cache: Cache, resized: Bool, groupId: EngineChatList.Group, context: any AccountContextProtocol, peers: inout [EngineRawPeer]) -> Value? {
         let entry = wrapped.entry
-        switch route(entry) {
-        case .synthetic:
+        switch entry {
+        case .aiAssistant, .aiChat:
             guard let synthetic = synthesized(entry),
                   let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: cache.width, dates: cache.dates, frames: cache.frames) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 appendRowPeers(chat, to: &peers, includeAuthors: false)
             }
             return applySynthetic(rec, synthetic.synthetic)
-        case .archive:
+        case .group:
             let reused = !resized && cache.records[key]?.0 == wrapped
             return archiveRecord(entry, key: key, reused: reused, context: context, dates: cache.dates, frames: cache.frames)
-        case .state:
+        default:
             return notice(entry, key: key, height: height, peers: &peers)
-        case .chat, .space, .none:
-            return nil
         }
     }
 
@@ -497,8 +493,9 @@ extension ChatListLoomRows {
                 }
             case .auction, .empty, .loading:
                 return nil
+            case let .group(_, group, _, _, _, _, _) where group.id == .root:
+                return nil
             default:
-                guard route(row.entry) != .none else { return nil }
                 if i < preloadEnd { preloadEnd += 1 }
                 if autohide == nil, let status = hideStatus(row.entry) {
                     autohide = Autohide(key: key(row.entry.stableId), hidden: status == .hidden(true), untilOverscroll: status.isHidden, archive: true)
@@ -637,12 +634,10 @@ extension ChatListLoomRows {
 
         func build(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String) -> Value? {
             let row: Value?
-            if isNative(entry.entry) {
+            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
                 cache.presenceExpiries[key] = presenceExpiry(for: entry.entry, context: context, now: now)
                 row = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache, frames: cache.frames)
-                if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                    appendRowPeers(item, to: &peers)
-                }
+                appendRowPeers(item, to: &peers)
             } else if case .space = entry.entry {
                 row = spaceRecord(key: key)
             } else {

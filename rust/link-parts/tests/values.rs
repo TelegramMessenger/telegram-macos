@@ -1,0 +1,261 @@
+use telegram_link_parts::{Link, Named, Options, SendGrams, Wallpaper, scheme_link, web_link};
+
+const ALL: Options = Options { has_context: true, has_open_info: true, has_source: false };
+const NONE: Options = Options { has_context: false, has_open_info: false, has_source: false };
+const ADDRESS: &str = "UQA4a56Xk3ZyZ8Hn0fbrkDsGqfvlBkq1pX9hC2uWhvbZcyGL";
+
+fn web_with(path: &str, options: Options) -> Option<Link> {
+    let whole = format!("https://t.me/{path}");
+    web_link(&whole, whole.len() - path.len(), options)
+}
+
+fn web(path: &str) -> Option<Link> {
+    web_with(path, ALL)
+}
+
+fn tg(address: &str) -> Option<Link> {
+    scheme_link(&format!("tg://{address}"), ALL)
+}
+
+fn nothing() -> Option<Link> {
+    Some(Link::Nothing)
+}
+
+fn gifts(value: SendGrams) -> Option<Link> {
+    Some(Link::SendGrams(value))
+}
+
+#[test]
+fn a_send_grams_link_reads_its_recipient_and_amount() {
+    let name = |amount| SendGrams::ToName("monk".into(), amount);
+    let to_address = format!("?to={ADDRESS}");
+    let cases = [
+        ("", SendGrams::Wallet),
+        ("?to=@monk", name(None)),
+        ("?to=%40monk", name(None)),
+        (to_address.as_str(), SendGrams::ToAddress(ADDRESS.into(), None)),
+        ("?to=@monk&amount=200", name(Some(200_000_000_000))),
+        ("?to=@monk&amount=200.5", name(Some(200_500_000_000))),
+        ("?to=@monk&amount=0.000000001", name(Some(1))),
+        ("?amount=200", SendGrams::Invalid),
+        ("?to=@monk&amount=200,5", SendGrams::Invalid),
+        ("?to=@monk&amount=200.", SendGrams::Invalid),
+        ("?to=@monk&amount=.5", SendGrams::Invalid),
+        ("?to=@monk&amount=0", SendGrams::Invalid),
+        ("?to=@monk&amount=-1", SendGrams::Invalid),
+        ("?to=@monk&amount=1.0000000001", SendGrams::Invalid),
+        ("?to=@monk&amount=99999999999", SendGrams::Invalid),
+        ("?to=@", SendGrams::Invalid),
+        ("?to=@bad-name", SendGrams::Invalid),
+        ("?to=not%20an%20address", SendGrams::Invalid),
+        ("?to=https://example.com", SendGrams::Invalid),
+        ("?to=short", SendGrams::Invalid),
+    ];
+    for (query, expected) in cases {
+        assert_eq!(web(&format!("sendgrams{query}")), gifts(expected.clone()), "{query}");
+        assert_eq!(tg(&format!("sendgrams{query}")), gifts(expected), "{query}");
+    }
+}
+
+#[test]
+fn only_the_exact_send_grams_action_opens_the_wallet() {
+    assert_eq!(web("SendGrams/"), gifts(SendGrams::Wallet));
+    let start = "sendgrams?startapp=tonconnect-v__2-id__ca7fa7bada33f4040f13abd9d1bcbfa9404f23ae250df0bfbfb9a209bd421706-ret__back";
+    assert_eq!(web(start), gifts(SendGrams::Wallet));
+    let bot = Link::Resolved { name: "sendgramsbot".into(), post: None, opens_profile: false, action: None };
+    assert_eq!(web("sendgramsbot"), Some(bot));
+    assert_eq!(tg("sendgramsbot"), nothing());
+}
+
+#[test]
+fn a_send_grams_link_needs_a_context() {
+    assert_eq!(web_with("sendgrams?to=@monk", NONE), None);
+    assert_eq!(scheme_link("tg://sendgrams?to=@monk", NONE), nothing());
+}
+
+fn wallpaper(link: Option<Link>) -> Wallpaper {
+    match link {
+        Some(Link::Wallpaper(value)) => value,
+        other => panic!("{other:?}"),
+    }
+}
+
+type Case = (&'static str, &'static [u32], Option<i32>, Option<i32>, bool);
+
+#[test]
+fn a_web_wallpaper_link_keeps_its_colors_and_settings() {
+    let cases: [Case; 3] = [
+        ("bg/ff0000~00ff00?rotation=45&intensity=20&mode=blur", &[0xffff0000, 0xff00ff00], Some(45), Some(20), true),
+        ("bg/12345678~fEdCbA~invalid?rotation=315&mode=blur", &[0x78123456, 0xfffedcba], Some(315), Some(80), true),
+        ("bg/abcdef0-123456?rotation=310&intensity=invalid", &[0xffabcdef, 0xff123456], None, None, false),
+    ];
+    for (path, colors, rotation, intensity, is_blurred) in cases {
+        let expected =
+            Wallpaper { slug: None, has_settings: true, colors: colors.to_vec(), is_blurred, intensity, rotation };
+        assert_eq!(wallpaper(web(path)), expected, "{path}");
+    }
+}
+
+#[test]
+fn a_scheme_wallpaper_link_keeps_only_colors_and_rotation() {
+    let cases: [(&str, &[u32], Option<i32>); 6] = [
+        ("bg?bg_color=12345678~fEdCbA&rotation=45&mode=blur&intensity=20", &[0x78123456, 0xfffedcba], Some(45)),
+        ("bg?bg_color=123456", &[0xff123456], None),
+        ("bg?color=abcdef&bg_color=fedcba", &[0xffabcdef], None),
+        ("bg?gradient=abcdef-123456&rotation=135", &[0xffabcdef, 0xff123456], Some(135)),
+        ("bg?gradient=abcdef~123456~fedcba", &[0xffabcdef, 0xff123456, 0xfffedcba], None),
+        ("bg?bg_color=123456&rotation=46", &[0xff123456], None),
+    ];
+    for (address, colors, rotation) in cases {
+        let expected = Wallpaper {
+            slug: None,
+            has_settings: false,
+            colors: colors.to_vec(),
+            is_blurred: false,
+            intensity: None,
+            rotation,
+        };
+        assert_eq!(wallpaper(tg(address)), expected, "{address}");
+    }
+    assert_eq!(tg("bg?bg_color=111111-222222-333333"), nothing());
+}
+
+#[test]
+fn a_wallpaper_slug_keeps_its_fallback_colors() {
+    let long = "abcdefghijklmnopqrstuvwxyz_";
+    let long_path = format!("bg/{long}?bg_color=012345-abcdef&intensity=-5");
+    let colors = [0xff012345, 0xffabcdef];
+    let cases: [(Option<Link>, &str, &[u32], i32); 4] = [
+        (web(&long_path), long, &colors, -5),
+        (web("bg/abcdef?bg_color=not-a-color"), "", &[], 80),
+        (tg("bg?slug=pattern&bg_color=012345~abcdef&intensity=32"), "pattern", &colors, 32),
+        (tg("bg?slug=pattern&bg_color=111111-222222-333333"), "pattern", &[], 80),
+    ];
+    for (link, slug, colors, intensity) in cases {
+        let value = wallpaper(link);
+        assert_eq!(value.slug.as_deref(), Some(slug));
+        assert_eq!(value.colors, colors, "{slug}");
+        assert_eq!(value.intensity, Some(intensity), "{slug}");
+    }
+    let value = wallpaper(tg("bg?slug=wallpaper&rotation=46"));
+    assert_eq!((value.slug.as_deref(), value.rotation), (Some("wallpaper"), None));
+}
+
+#[test]
+fn a_wallpaper_gradient_keeps_every_component_value() {
+    let table: Vec<_> = (0..=255u32).map(|byte| format!("{byte:02x}{byte:02x}{byte:02x}{byte:02x}")).collect();
+    let table = table.join("~");
+    let expected: Vec<u32> = (0..=255).map(|byte| byte * 0x01010101).collect();
+    assert_eq!(wallpaper(web(&format!("bg/{table}"))).colors, expected);
+    assert_eq!(wallpaper(tg(&format!("bg?bg_color={table}"))).colors, expected);
+}
+
+fn bot(manager: &str, name: &str, title: Option<&str>) -> Option<Link> {
+    Some(Link::CreateBot { manager: manager.into(), bot: name.into(), title: title.map(Into::into) })
+}
+
+#[test]
+fn a_bot_creation_link_names_its_manager_bot_and_title() {
+    let full = bot("OpenClawBot", "durgerkingbot", Some("Durger King"));
+    assert_eq!(web("newbot/OpenClawBot/durgerkingbot?name=Durger+King"), full);
+    assert_eq!(tg("newbot?manager=OpenClawBot&username=durgerkingbot&name=Durger%20King"), full);
+    assert_eq!(web("newbot/OpenClawBot"), bot("OpenClawBot", "", None));
+    assert_eq!(tg("newbot?manager=OpenClawBot"), bot("OpenClawBot", "", None));
+    assert_eq!(web("newbot/OpenClawBot?name=Durger%20King"), bot("OpenClawBot", "", Some("Durger King")));
+    assert_eq!(web("newbot/OpenClawBot?name=1%2B1"), bot("OpenClawBot", "", Some("1 1")));
+    assert_eq!(web("newbot/OpenClawBot?title=Durger"), bot("OpenClawBot", "", None));
+    assert_eq!(tg("newbot?manager=OpenClawBot&name=Durger+King"), bot("OpenClawBot", "", Some("Durger+King")));
+}
+
+#[test]
+fn a_bot_creation_link_needs_a_manager_and_a_context() {
+    assert_eq!(tg("newbot?username=durgerkingbot&name=Durger"), nothing());
+    assert_eq!(tg("newbot?manager=&username=durgerkingbot"), nothing());
+    for path in ["newbot/", "newbot"] {
+        assert!(!matches!(web(path), Some(Link::CreateBot { .. })), "{path}");
+    }
+    assert_eq!(web_with("newbot/OpenClawBot", NONE), None);
+    assert_eq!(scheme_link("tg://newbot?manager=OpenClawBot", NONE), nothing());
+}
+
+fn by_id(peer: i64, is_group: bool, message: Option<i32>, opens_chat: bool) -> Option<Link> {
+    Some(Link::Peer { peer, is_group, message, opens_chat })
+}
+
+#[test]
+fn a_link_by_id_names_a_user_or_a_group() {
+    let cases = [
+        ("user?id=42", by_id(42, false, None, false)),
+        ("user?id=7000000001", by_id(7_000_000_001, false, None, false)),
+        ("user/?id=42", by_id(42, false, None, false)),
+        ("user?id=42#top", by_id(42, false, None, false)),
+        ("user?id=4503599627370495", by_id(4_503_599_627_370_495, false, None, false)),
+        ("openmessage?user_id=42", by_id(42, false, None, true)),
+        ("openmessage?user_id=7000000001&message_id=15", by_id(7_000_000_001, false, Some(15), true)),
+        ("openmessage?chat_id=4001", by_id(4001, true, None, true)),
+        ("openmessage?message_id=9&chat_id=4001", by_id(4001, true, Some(9), true)),
+        ("openmessage?user_id=42&message_id=2147483647", by_id(42, false, Some(i32::MAX), true)),
+    ];
+    for (address, expected) in cases {
+        assert_eq!(tg(address), expected, "{address}");
+    }
+}
+
+#[test]
+fn a_malformed_link_by_id_does_nothing() {
+    for address in [
+        "user",
+        "user?id=",
+        "user?id=0",
+        "user?id=-5",
+        "user?id=+5",
+        "user?id=abc",
+        "user?id=4x",
+        "user?id=4.2",
+        "user?id=4503599627370496",
+        "user?id=99999999999999999999999999",
+        "user?id=٤٢",
+        "user?user_id=42",
+        "openmessage",
+        "openmessage?user_id=0",
+        "openmessage?user_id=-1",
+        "openmessage?chat_id=abc",
+        "openmessage?id=42",
+        "openmessage?user_id=42&chat_id=4001",
+        "openmessage?user_id=42&message_id=0",
+        "openmessage?user_id=42&message_id=-3",
+        "openmessage?user_id=42&message_id=abc",
+        "openmessage?user_id=42&message_id=2147483648",
+        "openmessage?chat_id=4503599627370496",
+        "openmessage?channel_id=42",
+        "openmessage?user_id=&message_id=4",
+    ] {
+        assert_eq!(tg(address), nothing(), "{address}");
+    }
+}
+
+#[test]
+fn a_link_by_id_does_not_capture_other_commands() {
+    for name in ["username", "users", "openmessages", "user_id"] {
+        let address = format!("{name}?id=42");
+        assert_eq!(tg(&address), Some(Link::Named(Named::UnsupportedScheme, name.into())), "{address}");
+    }
+    assert_eq!(tg("settings"), Some(Link::Settings(String::new())));
+    assert!(matches!(tg("sendgrams?to=EQD&amount=1"), Some(Link::SendGrams(_))));
+    let post = Link::Resolved { name: "_private_1234".into(), post: Some(7), opens_profile: false, action: None };
+    assert_eq!(tg("privatepost?channel=1234&post=7"), Some(post));
+}
+
+#[test]
+fn only_the_stake_path_opens_staking() {
+    let staking = gifts(SendGrams::Staking);
+    for path in ["sendgrams/stake", "SendGrams/Stake/", "sendgrams/stake#position"] {
+        assert_eq!(web(path), staking, "{path}");
+    }
+    for address in ["sendgrams/stake", "sendgrams/stake/?to=@monk"] {
+        assert_eq!(tg(address), staking, "{address}");
+    }
+    assert_ne!(web("sendgrams/staker"), staking);
+    assert_ne!(tg("sendgrams/stake/more"), staking);
+    assert_ne!(web("sendgrams?startapp=stake"), staking);
+}

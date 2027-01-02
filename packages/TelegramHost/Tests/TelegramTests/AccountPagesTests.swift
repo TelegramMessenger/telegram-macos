@@ -55,6 +55,8 @@ extension XCTestCase {
     func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
+extension LoomScreenController { var loomView: LoomView? { platformView as? LoomView } }
+
 func openOfflineAccount(in folder: URL, window: PortableWindow, prepare: (LoomUIEnvironment) -> Void = { _ in }) throws -> (context: StartContext?, libraries: StartLibraries, account: Disposable) {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })

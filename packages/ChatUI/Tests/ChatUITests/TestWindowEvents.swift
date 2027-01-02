@@ -33,7 +33,7 @@ extension TestWindow {
         view.mouseUp(with: mouseEvent(.mouseUp, at: place, clicks: clicks).native()!)
         #else
         XCTAssertEqual(clicks, 1, "a view without LoomDesktop knows no double click")
-        if let view = view as? any LoomPageView { view.click(at: point); return }
+        if let view = view as? LoomView { view.click(at: point); return }
         for kind in [PlatformEventKind.mouseDown, .mouseUp] { mouse(kind, at: view.convert(point, to: nil), clicks: clicks) }
         #endif
     }
@@ -65,7 +65,7 @@ extension LoomPageView {
         XCTAssertTrue(button.accessibilityPerformPress())
         #else
         updateNow()
-        let view = try XCTUnwrap(self as? any LoomPageView)
+        let view = try XCTUnwrap(self as? LoomView)
         var elements: [Element] = [view.runtime.root]
         view.runtime.root.forEachDescendant { elements.append($0) }
         func pressable(_ element: Element) -> Bool {

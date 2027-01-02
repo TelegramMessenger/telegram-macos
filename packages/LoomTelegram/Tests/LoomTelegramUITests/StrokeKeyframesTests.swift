@@ -6,7 +6,7 @@ import LoomTelegram
 
 private final class PressBox: LoomNativeControl {
     let view = makeTestPlatformView(wantsLayer: true)
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 }
 
 private final class PressGlass: LoomHostedGlass {
@@ -19,7 +19,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         var context = plainContext()
         if glass { context.makeGlass = { _ in PressGlass() } }
         let view = try testView(source, context: context, trust: .app)
-        if !media.isEmpty { view.media = { e, _ in media[e.style.image] } }
+        if !media.isEmpty { view.media = { e, _ in media[e.image] } }
         if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
         return view

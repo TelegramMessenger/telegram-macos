@@ -135,7 +135,7 @@ final class SkinDrawer {
             return self.avatars.loadImage(avatar, size: size, scale: scale, update: update)
         }
         let page = LoomApplicationPage(id: "skin.drawer", document: document, context: base, initialState: [:], frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
-            guard element.style.image == "skin.status", let context, let peer = self?.peer else { return nil }
+            guard element.image == "skin.status", let context, let peer = self?.peer else { return nil }
             return DrawerStatus(peer, context: context, size: element.frame.size)
         }, trust: .user)
         application = page

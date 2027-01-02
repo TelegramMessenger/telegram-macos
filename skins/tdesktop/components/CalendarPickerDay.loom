@@ -3,7 +3,7 @@ component CalendarPickerDay(number, side, title, value, enabled = true, selected
     let tone = !enabled ? "secondary" : filled ? "listSelectionText" : today ? "accent" : "text"
     Button {
         ZStack {
-            if filled { Circle().background("listSelection").frame(width: side - 4, height: side - 4) }
+            if filled { Circle().background("listSelection").frame(width: side, height: side) }
             Text(number).font(size: 13).color(tone)
         }.pixelCenter().frame(width: side, height: side)
     }.justify(.center).pixelCenter().frame(width: side, height: side)

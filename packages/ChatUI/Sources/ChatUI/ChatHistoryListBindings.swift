@@ -257,13 +257,13 @@ final class ChatLoomHistoryList {
         republish(forced: [])
     }
 
-    func mediaControl(_ element: Element) -> LoomNativeControl? {
-        if let control = drawnRows.mediaControl(source: element.style.image, size: element.frame.size) { return control }
-        let source = element.style.image
+    func mediaControl(_ element: LoomMediaSlot) -> LoomNativeControl? {
+        if let control = drawnRows.mediaControl(source: element.image, size: element.frame.size) { return control }
+        let source = element.image
         guard source.hasPrefix(ChatSurfaceControl.sourcePrefix),
               let key = source.dropFirst(ChatSurfaceControl.sourcePrefix.count).split(separator: ":").first.flatMap({ Int($0) }) else { return nil }
-        return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(release: { [weak root, weak element] in
-            if let element { _ = root?.releaseNative(id: element.style.id) }
+        return (item(for: key) as? ChatSurfaceRow)?.surfaceControl(release: { [weak root, id = element.id] in
+            _ = root?.releaseNative(id: id)
         }, key: key, in: root)
     }
 

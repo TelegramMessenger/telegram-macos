@@ -107,7 +107,7 @@ final class LottieHooksTests: XCTestCase {
             document: try LoomCompiler.compile("VStack(alignment: .leading, spacing: 0) { \(items) }"),
             context: LoomUIContext(theme: .light, localize: { $0 }),
             frame: window.root.bounds,
-            layers: { element in Int(element.style.image.dropFirst(7)).flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } },
+            layers: { element in Int(element.image.dropFirst(7)).flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } },
             trust: .app)
         window.root.addSubview(view)
         view.updateNow()

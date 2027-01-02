@@ -175,7 +175,7 @@ final class MainTabBarModel {
 
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
-            let name = element.style.image
+            let name = element.image
             guard name.hasPrefix(MainTabLottieLayer.prefix), let self, let sticker = self.lotties[name] else { return nil }
             let layer = MainTabLottieLayer(sticker: sticker)
             self.lottie[name] = WeakTabLottie(layer)
@@ -319,7 +319,7 @@ extension LocalAnimatedSticker {
     }
 }
 
-final class MainTabLottieLayer: LoomSlotArtwork {
+final class MainTabLottieLayer: LoomHostedArtwork {
     static let prefix = "mainTab.lottie:"
     static let patience = 0.5
     private let sticker: LocalAnimatedSticker
@@ -338,7 +338,7 @@ final class MainTabLottieLayer: LoomSlotArtwork {
         layer.contentsGravity = .resizeAspect
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = theme.color(slot.foreground, default: "text")
         guard next != color || size != self.size || scale.animationScale != self.scale else { return }
         (color, self.size, self.scale) = (next, size, scale.animationScale)

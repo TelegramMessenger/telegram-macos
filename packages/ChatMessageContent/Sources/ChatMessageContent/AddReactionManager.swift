@@ -148,7 +148,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         ]
         state.merge(shown) { _, new in new }
         let factory: LoomNativeControlFactory = { element, _ in
-            let name = element.style.image
+            let name = element.image
             if name == "reactions:above", let aboveText {
                 return LoomHostedControl(aboveText, opacity: true, motion: true, transforms: true)
             }

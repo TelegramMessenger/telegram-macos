@@ -804,7 +804,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
     }
 }
 
-final class ChatLoomModelPreview: LoomSlotView {
+final class ChatLoomModelPreview: LoomHostedControl {
     let preview: ChatModelPreviewView
     private weak var live: ChatLoomDrawnAudioLive?
     private let loading = MetaDisposable()
@@ -826,7 +826,7 @@ final class ChatLoomModelPreview: LoomSlotView {
 
     deinit { loading.dispose() }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { show(slot.image) }
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) { show(slot.image) }
 
     private func show(_ name: String) {
         guard name != source, let row = live?.modelRow(name), let item = row.item else { return }
@@ -867,7 +867,7 @@ final class ChatLoomModelPreview: LoomSlotView {
     }
 }
 
-final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
+final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     private static let live = NSMapTable<NSString, ChatLoomRoundVideoLayer>.strongToWeakObjects()
 
     static func refreshPlayback(source: String, forceTimebaseReset: Bool) {
@@ -952,7 +952,7 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
         updatePlayer()
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
         if thumb.layer.frame != bounds {
             thumb.layer.frame = bounds

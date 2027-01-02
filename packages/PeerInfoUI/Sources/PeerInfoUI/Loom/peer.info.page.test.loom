@@ -1725,7 +1725,7 @@ test "Manage positions the name field, emoji button and optional description bes
     set(title: "Lab", about: "", header: ["management": true, "editing": true, "media": "header", "width": 400, "height": 95],
         rows: [["id": 1, "media": "header", "height": 95], ["id": 2, "media": "row2", "height": 50, "viewportWidth": 400, "backingScale": 2,
             "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "channel"], ["id": "about"]]]]]]])
-    expect(element("manage/title").frame.x == 133)
+    expect(element("manage/title").frame.x == 128)
     expect(element("manage/titleEmoji").frame.width == 24)
     expect(element("manage/about").frame.x == 24)
     expect(element("manage/title").frame.height > 20)

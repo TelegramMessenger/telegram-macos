@@ -219,12 +219,6 @@ struct ChatListRowActions {
 func makeChatListEntryItem(_ entry: UIChatListEntry, context: any AccountContextProtocol, groupId: EngineChatList.Group, savedMessages: Bool) -> ChatListRowItem? {
     switch entry {
     case let .chat(item, _, addition, filter, hideStatus, _, _, hideContent, _, _, previewChat, _):
-        var pinnedType: ChatListPinnedType = .some
-        if let addition = addition {
-            pinnedType = .ad(addition.item)
-        } else if entry.index.pinningIndex == nil {
-            pinnedType = .none
-        }
         let mode: ChatListRowItem.Mode
         if savedMessages {
             mode = .savedMessages(item.renderedPeer.peerId.toInt64())
@@ -236,7 +230,7 @@ func makeChatListEntryItem(_ entry: UIChatListEntry, context: any AccountContext
             }
         }
 
-        return ChatListRowItem(context: context, stableId: entry.stableId, mode: mode, messages: item.messages, index: entry.index, readState: item.readCounters, pinnedType: pinnedType, renderedPeer: item.renderedPeer, associatedGroupId: groupId, isMuted: item.isMuted, hasUnreadMentions: item.hasUnseenMentions, filter: filter, hideStatus: hideStatus, hideContent: hideContent, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
+        return ChatListRowItem(context: context, stableId: entry.stableId, mode: mode, messages: item.messages, index: entry.index, readState: item.readCounters, ad: addition?.item, renderedPeer: item.renderedPeer, associatedGroupId: groupId, isMuted: item.isMuted, hasUnreadMentions: item.hasUnseenMentions, filter: filter, hideStatus: hideStatus, hideContent: hideContent, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
 
     case let .group(_, item, _, hideStatus, _, hideContent, _):
         return ChatListRowItem(context: context, stableId: entry.stableId, mode: .chat, messages: [], renderedPeer: nil, group: item, hideStatus: hideStatus, hideContent: hideContent)
@@ -244,13 +238,13 @@ func makeChatListEntryItem(_ entry: UIChatListEntry, context: any AccountContext
         return ChatListRowItem(
             context: context, stableId: .aiAssistant, mode: .chat,
             messages: [], readState: ChatListSyntheticPreview.readState(unread: item.unread),
-            pinnedType: .some, renderedPeer: EngineRenderedPeer(peer: item.peer)
+            isPinned: true, renderedPeer: EngineRenderedPeer(peer: item.peer)
         )
     case let .aiChat(item, _, hideContent):
         return ChatListRowItem(
             context: context, stableId: .aiChat(item.id), mode: .chat,
             messages: [], readState: ChatListSyntheticPreview.readState(unread: item.unread),
-            pinnedType: item.pinned == nil ? .none : .some, renderedPeer: EngineRenderedPeer(peer: item.peer),
+            isPinned: item.pinned != nil, renderedPeer: EngineRenderedPeer(peer: item.peer),
             hideContent: hideContent
         )
     default:

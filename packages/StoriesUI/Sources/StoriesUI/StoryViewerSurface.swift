@@ -670,7 +670,7 @@ public enum StoryViewerLoomLibrary {
 
             screen.media = { [weak self] element, _ in
                 guard let self else { return nil }
-                switch element.style.image {
+                switch element.image {
                 case let name where name.hasPrefix(StoryViewerPageControl.prefix):
                     StoryListView.routeStageHits(in: self.hostScreen?.platformView, pages: { [weak self] in self?.pages.map(\.list) ?? [] }, passes: { [weak self] in self?.shouldPassStageHitThrough(atWindowPoint: $0) ?? false })
                     return self.pages.first { $0.key == name }

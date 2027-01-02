@@ -82,7 +82,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         return measuredRows
     }
 
-    private final class Control: LoomSlotView {
+    private final class Control: LoomHostedControl {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
         private let page: LoomApplicationPage
@@ -109,9 +109,9 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             page = LoomApplicationPage(id: "chat.settings.preview", document: document, context: context, initialState: state, frame: .zero,
                                        images: owner.imageChain(context: preview.interaction.context, base: nil),
                                        media: { [weak owner] element, _ in
-                                           owner?.mediaControl(source: element.style.image, size: element.frame.size)
+                                           owner?.mediaControl(source: element.image, size: element.frame.size)
                                        }, layers: { [weak owner] element in
-                                           owner?.hostedLayer(source: element.style.image, size: element.frame.size)
+                                           owner?.hostedLayer(source: element.image, size: element.frame.size)
                                        }, trust: .app, hostTextRegistry: owner.registry)
             let loom = page.platformView!
             super.init(loom)
@@ -147,7 +147,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             sampleMenu.dispose()
         }
 
-        override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        override func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
             let size = element.frame.size
             guard size.width > 0, size.height > 0, let presentation = preview.presentation else { return }
             let editor = preview.layout == .editor && presentation.bubbled ? element.scrollViewport : nil

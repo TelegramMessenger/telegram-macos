@@ -9,7 +9,6 @@ public final class ChatInputSendProvider {
 
     let screen: ChatInputPartScreen
     let chatInteraction: ChatInteraction
-    private let images = ChatInputLoomImageMap(prefix: "chatCluster")
     private var facts: LoomRecord = ["active": "voice", "width": 40, "enabled": true]
     var active: Part { facts["active"]?.asString.flatMap(Part.init(rawValue:)) ?? .voice }
     private(set) var isDictating = false
@@ -20,7 +19,7 @@ public final class ChatInputSendProvider {
 
     init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
-        screen = ChatInputPartScreen(kind: "sendcluster", state: [:], images: images)
+        screen = ChatInputPartScreen(kind: "sendcluster", state: [:], images: nil)
         screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
     }
 
@@ -118,7 +117,7 @@ public final class ChatInputSendProvider {
         guard source.width > 0, source.height > 0,
               source.minX.isFinite, source.minY.isFinite, source.width.isFinite, source.height.isFinite else { return }
         drive("sendDictationFlight", [loomD(source.midX - anchor.rect.midX), loomD(source.midY - anchor.rect.midY),
-                                      composerNow, images.replaceSlot("dict", origin.icon)])
+                                      composerNow, origin.icon])
     }
 
     private func updateBubble(_ event: String, level: CGFloat = 0) {

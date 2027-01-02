@@ -152,7 +152,7 @@ public final class ChatWalletTransferSurface {
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.wallet.transfer.presentation", bundle: .module),
             environment: Self.environment, account: nil, frame: frame, media: { [card] element, _ in
-                element.style.image == "wallet.card" ? card : nil
+                element.image == "wallet.card" ? card : nil
             }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false,
             hostTextRegistry: registry
         ) else { return nil }

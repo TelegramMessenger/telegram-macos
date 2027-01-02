@@ -44,7 +44,7 @@ extension ChatHistoryMediaModeTests {
         let media = try registered(), (icon, picture) = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
         XCTAssertNotNil(picture())
         let element = try XCTUnwrap(list.realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)))
-        let layers = try XCTUnwrap((list.root as? LoomMacPageView)?.layers(of: [element])(element).drawn)
+        let layers = try XCTUnwrap((list.root as? LoomMacPageView)?.layers(of: element)?.drawn)
         func concealed() -> Bool { layers.contains { layer in (layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" } } }
         let flight = ChatReactionIconHandoff(hide: { icon.hide(for: ChatDrawnReactionFlight.iconSafety) }, show: { icon.show() })
         flight.contentDidDraw()
@@ -136,9 +136,8 @@ extension ChatHistoryMediaModeTests {
             let index = rows.indices.first { list.realizedRowRect(key: list.key(for: rows[$0]))?.intersects(view.bounds) == true } ?? next(rows.count)
             switch action {
             case 0, 1, 2, 8:
-                let scroll = try XCTUnwrap(list.scrollElement)
                 let delta = [step == 1 ? -200 : -150, 170, next(2) == 0 ? 305 : -305][min(action, 2)]
-                for _ in 0 ..< (action == 2 ? 5 : 1) { view.scrollByUser(scroll, by: CGFloat(delta)) }
+                for _ in 0 ..< (action == 2 ? 5 : 1) { view.scrollRows(in: list.scope, to: try XCTUnwrap(view.pageScroll).scrollOffset.y + CGFloat(delta), animated: false) }
             case 3, 4:
                 let added = try item(Int32(10_000 + step), 0, false)
                 rows.insert(added, at: action == 3 ? 0 : rows.count); inserted.insert(added.stableId)
@@ -155,8 +154,8 @@ extension ChatHistoryMediaModeTests {
             _ = page.display.advance(to: start + Double(step + 1))
             page.updateNow()
             XCTAssertTrue(page.page != nil)
-            let scroll = try XCTUnwrap(list.scrollElement)
-            var y = max(0, view.bounds.height - rows.reduce(0) { $0 + ChatLoomHistoryList.height($1) }) - scroll.scrollPosition, checked = 0
+            let scroll = try XCTUnwrap(view.scrollView(list.scope))
+            var y = max(0, view.bounds.height - rows.reduce(0) { $0 + ChatLoomHistoryList.height($1) }) - scroll.scrollOffset.y, checked = 0
             for row in rows.reversed() {
                 let key = list.key(for: row), height = ChatLoomHistoryList.height(row)
                 defer { y += height }
@@ -250,14 +249,13 @@ extension ChatHistoryMediaModeTests {
             view.updateNow(); pins.updateNow()
         }
         settle()
-        let scroll = try XCTUnwrap(list.scrollElement)
         for stage in ["initial", "scroll", "older", "resync"] {
             XCTAssertTrue(window.makeFirstResponder(view))
             if stage == "scroll" {
-                let before = view.visualScrollOffset(of: scroll)
-                view.scrollByUser(scroll, by: -45)
+                let before = try XCTUnwrap(view.shownScroll(in: list.scope)).offset
+                view.scrollRows(in: list.scope, to: before - 45, animated: false)
                 settle()
-                XCTAssertNotEqual(view.visualScrollOffset(of: scroll), before)
+                XCTAssertNotEqual(try XCTUnwrap(view.shownScroll(in: list.scope)).offset, before)
             }
             if stage == "older" {
                 let count = model.count, older = prepareRows((821...850).map(filler), interaction: interaction)
@@ -268,11 +266,11 @@ extension ChatHistoryMediaModeTests {
             if stage == "resync" { view.updateNow(); settle() }
             let tag = "width=\(width) \(stage)"
             XCTAssertTrue((view as? LoomMacPageView)?.page != nil, tag)
-            XCTAssertTrue(view.rustDeferredLayout, tag)
-            let measures = view.layoutMeasures
+            XCTAssertTrue(view.runtime.root == nil && view.metrics.measures == 0, tag)
+            let measures = try XCTUnwrap(view as? LoomMacPageView).text.layouts
             func send(_ kind: PlatformEventKind, _ point: CGPoint, _ name: String, clicks: Int = 1) {
                 window.mouse(kind, at: view.convert(point, to: nil), clicks: clicks)
-                XCTAssertTrue(view.rustDeferredLayout && pins.rustDeferredLayout && view.layoutMeasures == measures, "\(tag) \(name) \(kind)")
+                XCTAssertTrue(view.runtime.root == nil && pins.runtime.root == nil && view.metrics.measures == 0 && (view as? LoomMacPageView)?.text.layouts == measures, "\(tag) \(name) \(kind)")
             }
             func click(_ frame: CGRect, _ expected: String, clicks: Int = 1) {
                 let point = CGPoint(x: frame.midX, y: frame.midY)

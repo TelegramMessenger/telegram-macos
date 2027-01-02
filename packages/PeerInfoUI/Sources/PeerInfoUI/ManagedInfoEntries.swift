@@ -4,7 +4,7 @@ import TelegramCore
 import TelegramUtils
 
 func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, view: EngineRawPeerView, peer: EngineRawPeer?, arguments: PeerInfoManagedArguments<Context>, media: PeerMediaTabsData, availableReactions: AvailableReactions?,
-                                                         stories: PeerExpiringStoryListContext.State? = nil, ton: String? = nil, stars: String?, mutedByDefault: Bool) -> [PeerInfoEntry] {
+                                                         stories: PeerExpiringStoryListContext.State? = nil, mutedByDefault: Bool) -> [PeerInfoEntry] {
     let state = arguments.state as! PeerInfoManagedState
     let channel = peer as? TelegramChannel
     let cached = view.cachedData as? CachedChannelData
@@ -22,9 +22,6 @@ func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, vie
             guard let peer else { return nil }
             return PeerInfoProfileTextRow.username(peerInfoProfileUsernames(peer), arguments: arguments, share: arguments.shareAddress)
         case "peerId": return peer.map { .peerId(arguments, "\($0.id.id._internalGetInt64Value())") }
-        case "balance":
-            let parts = PeerInfoBalancePart.managed(ton: ton, stars: stars)
-            return .action(arguments, [parts], balance: parts)
         case "color":
             return channel.map { peer in
                 .action(arguments, [PeerEquatable(peer: peer)], role: { $0.merging(["swatches": PeerInfoAppActions.peerColors(peer, context: arguments.context)] as LoomRecord) }, run: { arguments.openNameColor(peer: peer) })

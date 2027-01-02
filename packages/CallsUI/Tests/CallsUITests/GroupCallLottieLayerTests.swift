@@ -26,7 +26,7 @@ final class GroupCallLottieLayerTests: XCTestCase {
         LocalBundleResources.install(AnyAnimation())
         defer { makeLottieRenderer = nil }
         let icon = GroupCallLottieLayer()
-        var element: Element?, ends = 0
+        var element: LoomMediaSlot?, ends = 0
         let page = LoomApplicationPage(id: "groupcall.lottie", document: try LoomCompiler.compile("""
             state mode = "follow"
             Media("gcLottie:speak:voice_chat_mute:\\(mode):48:0:#ffffff").frame(width: 48, height: 48)

@@ -380,7 +380,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         loomRows.select(key)
         return {
             if !isNew, !(row.isForum && !row.isTopic), AppActions.perform(.chatHandleReselect, self.context, true) == true { return }
-            let action: ChatInitialAction? = if case let .ad(info) = row.pinnedType { .ad(info.promoInfo.content) } else { nil }
+            let action: ChatInitialAction? = row.ad.map { .ad($0.promoInfo.content) }
             self.open(with: row.entryId, initialAction: action, openAsTopics: row.displayAsTopics, instantSelection: true, cancelled: restore)
         }
     }
@@ -389,8 +389,13 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
 
     private func moveLoomSelection(_ direction: Int, wraps: Bool) -> Bool {
         guard let rows = loomRows else { return false }
-        ChatListKeyboardSelection.move(rows: rows.order.filter(rows.isChatRow), selected: rows.selectedKey, direction: direction, wraps: wraps,
-                                       in: rows.screen.platformView, topInset: pane.navigationHeight) { selectRow($0, byClick: false) }?()
+        let candidates = ChatListKeyboardSelection.target(rows: rows.order.filter(rows.isChatRow), selected: rows.selectedKey, direction: direction, wraps: wraps)
+        for key in candidates {
+            guard let open = selectRow(key, byClick: false) else { continue }
+            rows.screen.platformView?.revealRow(key, within: ChatListLoomBody.rowScope, topInset: pane.navigationHeight)
+            open()
+            break
+        }
         return true
     }
 
@@ -708,7 +713,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let key = keys[i]
         guard !rows.consumeShortcutForReveal(on: key) else { return }
         openLoomRow(key)
-        if let view = rows.screen.platformView { ChatListKeyboardSelection.reveal(key, in: view, topInset: pane.navigationHeight) }
+        rows.screen.platformView?.revealRow(key, within: ChatListLoomBody.rowScope, topInset: pane.navigationHeight)
     }
 
     public func openChat(_ index: Int, force: Bool = false) {

@@ -1,7 +1,7 @@
 import LoomCore
 import LoomUI
 
-final class PeerInfoPatternMount: LoomSlotLayer, LoomScrollPathContent {
+final class PeerInfoPatternMount: LoomLayerProvider, LoomScrollPathContent {
     private let host = SimpleLayer()
     private var hostSize: CGSize = .zero
     private(set) var pattern: PeerInfoSpawnEmojiPattern?
@@ -27,7 +27,7 @@ final class PeerInfoPatternMount: LoomSlotLayer, LoomScrollPathContent {
         return true
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard hostSize != size else { return }
         hostSize = size
         pattern?.updateLayout(size: size)

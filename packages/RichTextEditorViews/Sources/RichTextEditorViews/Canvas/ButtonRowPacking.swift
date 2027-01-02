@@ -4,25 +4,20 @@ import RichTextEditorCore
 import Strings
 
 @available(macOS 12, *)
-func richTextButtonBadgeReserve(_ button: ButtonRef, metrics: RichTextButtonMetrics) -> CGFloat {
-    let inset = max(5.0, (metrics.blockRowHeight * 0.3).rounded())
-    let smallIconReserve = 8.0 + inset * 2.0
-    let largeIconReserve = 10.0 + inset * 2.0
+func richTextButtonBadgeReserve(_ button: ButtonRef) -> CGFloat {
     switch button.action {
     case let .url(url):
-        return url.isSingleEmoji ? 0.0 : smallIconReserve
-    case .copyText:
-        return smallIconReserve
+        return url.isSingleEmoji ? 0.0 : ButtonRowBox.badgeReserve
+    case .copyText, .unsupported:
+        return ButtonRowBox.badgeReserve
     case .userProfile:
-        return largeIconReserve
+        return ButtonRowBox.profileBadgeReserve
     case .disabled:
         switch button.labelText {
-        case "Open": return smallIconReserve
-        case "Profile": return largeIconReserve
+        case "Open": return ButtonRowBox.badgeReserve
+        case "Profile": return ButtonRowBox.profileBadgeReserve
         default: return 0.0
         }
-    case .unsupported:
-        return metrics.blockIconReserve
     }
 }
 
@@ -31,9 +26,8 @@ func richTextPackButtonRow(
     buttons: [ButtonRef],
     alignment: ButtonRowAlignment,
     availableWidth: CGFloat,
-    metrics: RichTextButtonMetrics,
     isRTL: Bool,
-    measure: (ButtonRef, CGFloat?, CGFloat) -> ButtonTextAttachment
+    mapper: AttributedStringMapper
 ) -> (attachments: [ButtonTextAttachment], frames: [CGRect], totalHeight: CGFloat) {
     let placement: ButtonRowLayout.Alignment
     switch alignment {
@@ -42,14 +36,11 @@ func richTextPackButtonRow(
     case .center: placement = .center
     case .right: placement = .right
     }
-    let layout = ButtonRowLayout(height: metrics.blockRowHeight, spacing: metrics.blockSpacing,
-                                 limit: metrics.maximumButtonsPerRow, padding: metrics.blockHorizontalPadding,
-                                 minimumPadding: metrics.blockMinimumHorizontalPadding)
-    return layout.pack(count: buttons.count, alignment: placement, width: availableWidth, isRTL: isRTL) { index in
+    return ButtonRowBox.layout.pack(count: buttons.count, alignment: placement, width: availableWidth, isRTL: isRTL) { index in
         let button = buttons[index]
-        return (button.isLink, richTextButtonBadgeReserve(button, metrics: metrics))
+        return (button.isLink, richTextButtonBadgeReserve(button))
     } measure: { index, width, padding in
-        let attachment = measure(buttons[index], width, padding)
+        let attachment = mapper.buttonAttachment(button: buttons[index], isBlockPill: true, maxWidth: width, horizontalPadding: padding)
         return (attachment, attachment.size.width, attachment.isTruncated)
     }
 }

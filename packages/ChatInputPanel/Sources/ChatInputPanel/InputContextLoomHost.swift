@@ -22,7 +22,7 @@ final class InputContextLoomHost {
             session?.commitMedia(key, silent: silent, schedule: schedule) ?? false
         }
         session.bindSuggestions(libraries)
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.inputcontext", bundle: ChatInputPanelBundle.bundle), environment: environment,
+        guard let screen = LoomEmbeddedScreen(.bundled(id: "chat.inputcontext", bundle: ChatCoreBundle.bundle), environment: environment,
                                              account: context, frame: frame, state: ["highlightOnly": .bool(highlightOnly), "transferSession": .string(session.transfers.key)],
                                              libraries: libraries, images: images,
                                              media: InputContextLoomMedia.factory(session: session), layers: InputContextLoomMedia.layers(session: session, context: context)) else { return nil }

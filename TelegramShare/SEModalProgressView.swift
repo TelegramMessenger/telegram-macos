@@ -62,7 +62,7 @@ final class ShareUploadProgress {
             initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],
             frame: frame,
             media: { element, _ in
-                element.style.image == "shareExtension:uploadAnimation" ? animation : nil
+                element.image == "shareExtension:uploadAnimation" ? animation : nil
             },
             trust: .app
         )

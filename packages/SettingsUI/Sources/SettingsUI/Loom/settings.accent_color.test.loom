@@ -99,6 +99,19 @@ test "the preview gets the newest message first and the reply keeps its quote" {
     expect(previewSample().messages[2].time == 65880)
 }
 
+test "a partial hex edit needs confirmation before the first colour is picked" {
+    set(opened: nil, hexText: "#", data: [...data, "ready": false])
+    expect(!hasDraft())
+    set(data: [...data, "ready": true, "accent": [0, 0, 1], "outgoing": []])
+    handle("dataChanged")
+    expect(hexText == "#0000FF" && !hasDraft())
+    set(hexText: "#")
+    type("colors.hex", "0000")
+    expect(hexText == "#0000" && revision == 0 && hasDraft())
+    type("colors.hex", "ff")
+    expect(hexText == "#0000FF" && !hasDraft())
+}
+
 test "a picked colour counts as unsaved until it is put back" {
     set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
     handle("dataChanged")
@@ -140,6 +153,7 @@ test "an automatic theme switch keeps an unfinished hex edit and Return blocked"
     handle("key", args: ["return"])
     expectCall("ui.publish", args: ["save"], count: 0)
     expect(hexText == "#12AB")
+    expect(hasDraft())
 }
 
 test "a theme switch still refreshes an untouched hex field" {

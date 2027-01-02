@@ -101,7 +101,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: EngineRaw
             if let image { _ = ApplyDustAnimation(in: window, frame: view.convert(rect, to: nil), image: image) }
         }
         let layers: LoomHostedLayerFactory = { element in
-            guard let file, allowed(), !player.released, element.style.image == "viewOnce:video" else { return nil }
+            guard let file, allowed(), !player.released, element.image == "viewOnce:video" else { return nil }
             if video == nil { video = ChatLoomDrawnAudioLive.protectedVideo(context: context, message: message, file: file, size: element.frame.size, resources: resources.get()) }
             return video?.layer
         }

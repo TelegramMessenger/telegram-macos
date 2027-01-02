@@ -45,6 +45,7 @@ state albumPeer = ""
 state albumsBySender = [:]
 state expanded = false
 state pending = ""
+state posted = nil
 state openedAudience = []
 state hiddenFromPicker = []
 state header = ""
@@ -298,8 +299,18 @@ on send() {
             let submission = preferences(personal() ? "" : senderId())
             let folders = privacy.pin ? filter(pickedAlbums, id => any(availableAlbums(), album => album.id == id)) : []
             if !posting() { limited("submit") }
+            posted = ["caption": caption, "entities": entities]
             stories.post(submission, caption, entities, period, folders)
         }
+    }
+}
+
+on captionInput(edited) {
+    if pending == "submit" {
+        caption = posted.caption
+        entities = posted.entities
+    } else {
+        entities = edited
     }
 }
 
@@ -370,11 +381,11 @@ Screen {
                 ZStack(alignment: .topLeading) {
                     if previewImage != "" { Picture(name: previewImage).contentMode("fill").frame(width: 100, height: 100).accessibility(l10n("VoiceOver.Common.Story")) }
                     RichCaptionInput(text: $caption, placeholder: l10n("PreviewSender.CaptionPlaceholder"), entities: entities)
-                        .id("caption").fillWidth()
+                        .id("caption").fillWidth().disabled(pending == "submit")
                         .padding(leading: 109, top: 5, trailing: 38).frame(height: 90)
-                        .onChange { entities = newValue.entities ?? entities }
+                        .onChange { emit("captionInput", newValue.entities ?? entities) }
                     ZStack(alignment: .bottomTrailing) {
-                        ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03)
+                        ImageButton(image: "icon.chatEntertainment", width: 30, height: 30, scale: 1.03, enabled: pending != "submit")
                             .id("emoji").accessibility(l10n("VoiceOver.Common.Emoji")).onTap { ui.publish(["emoji": true]) }
                     }.padding(trailing: 5, bottom: 5).fillWidth().fillHeight()
                 }.frame(height: 100).fillWidth()

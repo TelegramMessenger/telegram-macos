@@ -460,12 +460,25 @@ struct ChatLoomDrawnAudio {
             let bubbleValue: Value? = backdrop.map {
                 ChatLoomDrawnRecord.backdrop($0, fill: names[0], mask: names[1], direct: shape == .direct, fillMode: fillMode)
             }
-            let textsValue: Value = .list(entries.filter(\.placed).map { entry in
-                .record(LoomRecord(shape: Self.textShape, values: [
+            var texts: [ChatLoomDrawnText] = []
+            var transcript: ChatLoomDrawnText?
+            var time: ChatLoomDrawnText?
+            var placed: [Value] = []
+            for entry in entries where entry.placed {
+                placed.append(.record(LoomRecord(shape: Self.textShape, values: [
                     entry.text.flags, .string(entry.suffix), spans[entry.suffix] ?? .null, .bool(entry.shimmer),
                     ChatLoomDrawnRecord.number(entry.text.origin.x), ChatLoomDrawnRecord.number(entry.text.origin.y)
-                ]))
-            })
+                ])))
+                guard !entry.isFileAction else { continue }
+                let text = entry.text
+                let frame = CGRect(origin: text.origin, size: text.fold?.size ?? text.drawingSize)
+                switch entry.suffix {
+                case "d": time = .init(frame: stampFrame ?? frame, layout: text.layout, role: .time, selectable: false)
+                case "tr": transcript = .init(frame: frame, layout: text.layout, role: .body)
+                default: texts.append(.init(frame: frame, layout: text.layout, role: .caption))
+                }
+            }
+            let textsValue = Value.list(placed)
             let marksValue: Value = .list(marks.enumerated().map { index, mark in
                 ChatLoomDrawnRecord.mark(names[markStart + index], frame: mark.frame)
             })
@@ -488,7 +501,16 @@ struct ChatLoomDrawnAudio {
                                                  regions: (chrome?.regions ?? []) + regions, families: families)
             registered.textRuns = textRuns
             registered.anchors = inlineKeyboard?.anchors ?? []
-            registered.texts = interactiveTexts()
+            if let transcript { texts.append(transcript) }
+            for entry in entries where !entry.placed && !entry.isFileAction {
+                let text = entry.text
+                let frame = CGRect(origin: text.origin, size: text.fold?.size ?? text.drawingSize)
+                texts.append(.init(frame: frame, layout: text.layout, role: .other, selectable: false))
+            }
+            let chromeTexts = chrome?.texts ?? []
+            texts.append(contentsOf: chromeTexts.lazy.filter { $0.role != .time })
+            if let date = time ?? chromeTexts.last(where: { $0.role == .time }) { texts.append(date) }
+            registered.texts = texts
             return .registered(registered)
         }
     }

@@ -113,7 +113,7 @@ struct ChatListRowMenu {
             guard case let .filter(_, _, emoticon, data) = item else { return nil }
             var record: [String: Value] = [
                 "id": .int(Int(item.folderId)), "title": .string(item.title),
-                "included": .bool(searchPeerFolderContains(item, peer: peer, state: state)),
+                "included": .bool(state.contains(peer._asPeer(), in: item)),
                 "categories": .bool(!data.categories.isEmpty), "includeCount": .int(data.includePeers.peers.count),
             ]
             let icon = FolderIcon(item).emoticon

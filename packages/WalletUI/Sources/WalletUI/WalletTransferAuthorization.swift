@@ -223,7 +223,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount]), collectibleLayers = collectibleHero.layers
         amountHero.implement(libraries)
         (screen.libraries, screen.images, screen.media) = (libraries, images, amountHero.media)
-        screen.layers = { $0.style.image == "walletCommentLock" ? WalletLottieLayer() : collectibleLayers($0) }
+        screen.layers = { $0.image == "walletCommentLock" ? WalletLottieLayer() : collectibleLayers($0) }
         let analytics: AnalyticsScreen = switch subject {
         case .transaction: .walletTransaction
         case .preview: .walletTransferConfirmation

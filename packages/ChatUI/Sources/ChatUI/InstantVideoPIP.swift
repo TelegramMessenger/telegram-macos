@@ -96,7 +96,7 @@ final class InstantVideoPIP: APDelegate {
         if let view = page.view as? LoomHostView { (view.autoresizingMask, view.isEventLess) = ([.width, .height], true) }
         page.platformView?.passesThroughUnpainted = true
         page.layers = { [weak self] element in
-            if element.style.image.hasSuffix(":mirror") { return self?.mirror }
+            if element.image.hasSuffix(":mirror") { return self?.mirror }
             return self?.video
         }
         self.page = page

@@ -1,6 +1,5 @@
 import Foundation
 import SwiftSignalKit
-import HLSPlayback
 
 package struct VideoCaptionAudioFrame {
     let data: Data
@@ -42,12 +41,14 @@ package final class VideoCaptionsReader {
     package typealias Read = (Range<Int64>) -> Data?
     package typealias Open = (_ size: Int64, _ read: @escaping Read, _ completion: @escaping (VideoCaptionAudioStream?) -> Void) -> Void
 
+    package typealias Playlist = (header: Range<Int64>, segments: [(start: Double, end: Double, bytes: Range<Int64>)])
+
     package struct HLS {
         let file: VideoCaptionAudioFile
         let playlistSize: Int64?
-        let playlist: Signal<HLSMediaPlaylist?, NoError>
+        let playlist: Signal<Playlist?, NoError>
 
-        package init(file: VideoCaptionAudioFile, playlistSize: Int64?, playlist: Signal<HLSMediaPlaylist?, NoError>) {
+        package init(file: VideoCaptionAudioFile, playlistSize: Int64?, playlist: Signal<Playlist?, NoError>) {
             self.file = file
             self.playlistSize = playlistSize
             self.playlist = playlist
@@ -106,7 +107,7 @@ package final class VideoCaptionsReader {
     private let open: Open
     private let queue = DispatchQueue(label: "org.telegram.videoCaptions.audio", qos: .userInitiated)
 
-    private var playlist: HLSMediaPlaylist?
+    private var playlist: Playlist?
 
     package init(file: VideoCaptionAudioFile, hls: HLS?, open: @escaping Open) {
         self.file = file
@@ -175,7 +176,7 @@ package final class VideoCaptionsReader {
                 return nil
             }
 
-            guard let header = self.bytes(hls.file, size: size, range: playlist.initSegment, cancellation: cancellation), let body = self.bytes(hls.file, size: size, range: segment.byteRange, cancellation: cancellation) else {
+            guard let header = self.bytes(hls.file, size: size, range: playlist.header, cancellation: cancellation), let body = self.bytes(hls.file, size: size, range: segment.bytes, cancellation: cancellation) else {
                 return nil
             }
             let data = header + body
@@ -197,13 +198,13 @@ package final class VideoCaptionsReader {
         return result
     }
 
-    private func playlist(hls: HLS, cancellation: Cancellation) -> HLSMediaPlaylist? {
+    private func playlist(hls: HLS, cancellation: Cancellation) -> Playlist? {
         if let playlist = self.playlist {
             return playlist
         }
         guard let size = hls.file.size, size > 0,
               let playlistSize = hls.playlistSize, (1...2097152).contains(playlistSize) else { return nil }
-        let result = Box<HLSMediaPlaylist>()
+        let result = Box<Playlist>()
         let semaphore = DispatchSemaphore(value: 0)
         let loading = MetaDisposable()
         cancellation.set(semaphore)

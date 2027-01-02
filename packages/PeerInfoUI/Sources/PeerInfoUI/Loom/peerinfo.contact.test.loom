@@ -341,3 +341,13 @@ test "a save that failed in time leaves no limit behind" {
     expect(!saving && !slow)
     expectCall("ui.info", count: 0)
 }
+
+test "a refused note moves the keyboard back to the note" {
+    set(first: "Noor", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(note: padStart("", 129, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["note"], count: 1)
+    expectCall("ui.focus", args: ["note"], count: 1)
+    expectCall("app.contactSave", count: 0)
+}

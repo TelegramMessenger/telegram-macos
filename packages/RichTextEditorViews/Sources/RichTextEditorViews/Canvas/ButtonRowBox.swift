@@ -22,9 +22,16 @@ final class ButtonRowBox {
     private var packedHeight: CGFloat = 0.0
     private var layoutWidth: CGFloat = 0.0
 
-    static let menuButtonSide: CGFloat = 28.0
-    static let menuButtonGap: CGFloat = 6.0
-    static var menuButtonReserve: CGFloat { menuButtonSide + menuButtonGap }
+    static let layout = ButtonRowLayout(
+        height: BlockMetrics.shared["buttonHeight"],
+        spacing: BlockMetrics.shared["buttonSpacing"],
+        limit: Int(BlockMetrics.shared["buttonLimit"]),
+        padding: BlockMetrics.shared["buttonPadding"],
+        minimumPadding: BlockMetrics.shared["buttonMinimumPadding"]
+    )
+    static let badgeReserve = BlockMetrics.shared["buttonBadge"]
+    static let profileBadgeReserve = BlockMetrics.shared["buttonProfileBadge"]
+    private static let menuButtonSide = BlockMetrics.shared["buttonMenuSide"]
 
     var showsMenuAffordance: Bool = false {
         didSet {
@@ -42,22 +49,18 @@ final class ButtonRowBox {
 
     private func repack(width: CGFloat) {
         layoutWidth = width
-        let metrics = RichTextButtonMetrics.default
+        let reserve = showsMenuAffordance ? Self.menuButtonSide + Self.layout.spacing : 0
         let packed = richTextPackButtonRow(
             buttons: buttons,
             alignment: alignment,
-            availableWidth: max(0.0, width - (showsMenuAffordance ? ButtonRowBox.menuButtonReserve : 0.0)),
-            metrics: metrics,
+            availableWidth: max(0.0, width - reserve),
             isRTL: false,
-            measure: { [mapper] button, maxWidth, padding in
-                mapper.buttonAttachment(button: button, isBlockPill: true, maxWidth: maxWidth,
-                                        horizontalPadding: padding)
-            }
+            mapper: mapper
         )
         attachments = packed.attachments
         pillFrames = packed.frames
-        packedHeight = max(packed.totalHeight, metrics.blockRowHeight)
-        layoutMenuButton(availableWidth: max(0.0, width), rowHeight: metrics.blockRowHeight)
+        packedHeight = max(packed.totalHeight, Self.layout.height)
+        layoutMenuButton(availableWidth: max(0.0, width), rowHeight: Self.layout.height)
     }
 
     private func layoutMenuButton(availableWidth: CGFloat, rowHeight: CGFloat) {

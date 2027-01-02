@@ -103,7 +103,7 @@ extension InstantPageTheme {
             "mono": Self.font(categories.paragraph, serif: false),
         ]
         for level in 3 ... 6 {
-            result["h\(level)"] = Self.font(headingTextAttributes(level: Int32(level), link: false))
+            result["h\(level)"] = Self.font(headingTextAttributes(level: Int32(level)))
         }
         return .record(result)
     }

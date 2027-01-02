@@ -15,7 +15,7 @@ final class ChatRichNestedActionsTests: ChatUITestCase {
 
     private func table(_ body: InstantPageV2Layout) -> InstantPageV2Layout {
         let frame = CGRect(x: 0, y: 0, width: 320, height: body.contentSize.height + 20)
-        return InstantPageV2Layout(contentSize: frame.size, items: [.table(InstantPageV2TableItem(frame: frame, titleSubLayout: nil, titleFrame: nil, contentSize: frame.size, cells: [.init(frame: frame, backgroundColor: nil, subLayout: body)], horizontalLines: [], verticalLines: [], outerFrame: frame, outerCornerRadius: 0, bordered: false, borderColor: .clear))], detailsIndices: [])
+        return InstantPageV2Layout(contentSize: frame.size, items: [.table(InstantPageV2TableItem(frame: frame, titleSubLayout: nil, titleFrame: nil, contentSize: frame.size, cells: [.init(frame: frame, backgroundColor: nil, subLayout: body)], horizontalLines: [], verticalLines: [], outerFrame: frame, outerCornerRadius: 0, bordered: false, borderColor: .clear))])
     }
 
     private func host(_ layout: InstantPageV2Layout) throws -> (ArticlePreview, TestWindow) {

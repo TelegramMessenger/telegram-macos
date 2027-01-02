@@ -2,7 +2,7 @@ import Foundation
 import LoomCore
 import LoomUI
 
-open class LoomSizedLayer: LoomSlotLayer {
+open class LoomSizedLayer: LoomLayerProvider {
     public let nativeContent: LoomHostLayer
     private let resize: (CGSize) -> Void
 
@@ -23,7 +23,7 @@ open class LoomSizedLayer: LoomSlotLayer {
         }
     }
 
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width.isFinite, size.height.isFinite else { return }
         if nativeContent.bounds.size != size { nativeContent.bounds = CGRect(origin: .zero, size: size) }
         resize(size)

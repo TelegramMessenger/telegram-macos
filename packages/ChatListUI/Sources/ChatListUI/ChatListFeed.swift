@@ -80,7 +80,7 @@ struct ChatListFeed {
             birthdays,
             context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Birthday(id: context.peerId)),
             subState,
-            context.engine.chatListConfiguration(),
+            context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App()),
             context.giftAuctionsManager.state |> map { $0.contains { $0.myState.bidAmount != nil } } |> distinctUntilChanged,
             PendingChatRemovals.get(context).hiddenPeerIds
         ) |> map { appearance, state, inAppSettings, additionalSettings, storyState, suspiciousSession, suggestionsPack, birthdays, myBirthday, missingBalanceState, appConfiguration, hasAuctionBids, pendingRemovals in

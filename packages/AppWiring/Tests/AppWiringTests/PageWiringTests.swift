@@ -998,16 +998,16 @@ final class PageWiringTests: WiringTestCase {
     }
 
     private func icon(_ source: String) throws -> (LoomMediaControl, (String) -> Void) {
-        var shown: Element?
+        var shown: LoomMediaSlot?
         let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("state source = \"\(source)\"\nMedia(source).frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
-                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), layers: { shown = $0; return nil }, trust: .app)
+                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), media: { element, _ in shown = element; return nil }, trust: .app)
         view.updateNow()
         let element = try XCTUnwrap(shown), control = try XCTUnwrap(LoomMediaControl.make(element, context: try account()) as? LoomMediaControl)
         window.root.addSubview(control.view)
         return (control, { source in
             view.runtime.set("source", .string(source))
             view.updateNow()
-            control.update(element, theme: .light, animated: false)
+            control.update(shown ?? element, theme: .light, animated: false)
         })
     }
 

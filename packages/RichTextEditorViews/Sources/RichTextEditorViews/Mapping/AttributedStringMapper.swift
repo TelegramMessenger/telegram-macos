@@ -1,3 +1,4 @@
+import EditorButtonLayout
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
 import Strings
@@ -109,17 +110,17 @@ public struct AttributedStringMapper {
         return result
     }
 
+    private static let buttonVerticalPadding = BlockMetrics.shared["buttonVerticalPadding"]
+    private static let buttonFontSize = BlockMetrics.shared["buttonFont"]
+    private static let inlineButtonFontSize = BlockMetrics.shared["inlineButtonFont"]
+
     func buttonAttachment(button: ButtonRef, isBlockPill: Bool, maxWidth: CGFloat?,
                           horizontalPadding: CGFloat? = nil) -> ButtonTextAttachment {
-        let metrics = RichTextButtonMetrics.default
         let isPlainLink = !isBlockPill && button.isLink
-        let defaultPad = isBlockPill ? (button.isLink ? 0.0 : metrics.blockHorizontalPadding)
-                                     : (isPlainLink ? 0.0 : metrics.inlineHorizontalPadding)
-        let hPad = horizontalPadding ?? defaultPad
-        let vPad = isPlainLink ? 0.0 : metrics.verticalPadding
-        let fontSize = isBlockPill ? metrics.blockFontSize : metrics.inlineFontSize
-        let weight = isBlockPill ? metrics.blockFontWeight : metrics.inlineFontWeight
-        let font = LoomFont.systemFont(ofSize: fontSize, weight: weight)
+        let hPad = horizontalPadding ?? (button.isLink ? 0.0 : ButtonRowBox.layout.padding)
+        let vPad = isPlainLink ? 0.0 : Self.buttonVerticalPadding
+        let fontSize = isBlockPill ? Self.buttonFontSize : Self.inlineButtonFontSize
+        let font = LoomFont.systemFont(ofSize: fontSize, weight: isBlockPill ? .semibold : .medium)
 
         let colors = appearance.resolvedButtonColors(color: button.color,
                                                      isDisabled: button.action == .disabled,

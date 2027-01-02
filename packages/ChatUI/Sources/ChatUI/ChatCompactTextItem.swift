@@ -658,7 +658,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 richCostMap = reveal ? layout.computeRevealCostMap() : nil
                 richLayoutWidth = blockWidth
             }
-            let layout = richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
+            let layout = richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [])
             if richShowsMore {
                 if showMoreText?.width != blockWidth {
                     let title = ChatTextSpans(L.chat.richTextShowMore, color: chat.bubble(isIncoming, !isList).link, font: .normal(richTheme.textCategories.paragraph.font.size))
@@ -1670,7 +1670,7 @@ extension ChatCompactTextItem {
 }
 
 extension ChatCompactTextItem {
-    var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: []) }
+    var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: []) }
     var richDocumentDownload: AutomaticMediaDownloadSettings { entry.additionalData.automaticDownload.settings }
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
     var richDocumentMediaCorners: LoomImageOptions? { isList ? nil : messageBubbleCorners(incoming: leading, neighbors: neighbors, inset: 1) }

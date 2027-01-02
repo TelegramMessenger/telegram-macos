@@ -64,30 +64,6 @@ enum ChatListLoomRows {
         return false
     }
 
-    enum Route: Equatable {
-        case chat
-        case synthetic
-        case archive
-        case space
-        case state
-        case none
-    }
-
-    static func route(_ entry: UIChatListEntry) -> Route {
-        switch entry {
-        case .chat:
-            return .chat
-        case let .group(_, group, _, _, _, _, _):
-            return group.id == .root ? .none : .archive
-        case .space:
-            return .space
-        case .aiAssistant, .aiChat:
-            return .synthetic
-        case .empty, .loading, .grace, .custom, .birthdays, .suspicious, .systemDeprecated, .sharedFolderUpdated, .auction:
-            return .state
-        }
-    }
-
     struct Synthetic: Equatable {
         let title: String?
         let pinned: Bool
@@ -411,10 +387,10 @@ enum ChatListLoomRows {
     private static func matchingFolderTags(_ entry: UIChatListEntry, peer: EngineRawPeer) -> [ChatListFilter] {
         guard case let .chat(item, _, _, filter, _, _, _, _, folders, communityCategories, _, _) = entry,
               let folders, folders.showTags else { return [] }
+        let state = SearchPeerFolderState(groupId: .root, isMuted: item.isMuted, isUnread: item.readCounters?.count != 0,
+                                          isContact: item.isContact, hasUnreadMention: nil, communityCategories: communityCategories)
         return folders.tabs.filter { tab in
-            tab != filter && tab.data?.color != nil
-                && tab.contains(peer, groupId: .root, isRemovedFromTotalUnreadCount: item.isMuted,
-                                isUnread: item.readCounters?.count != 0, isContact: item.isContact, communityCategories: communityCategories)
+            tab != filter && tab.data?.color != nil && state.contains(peer, in: tab)
         }
     }
 
@@ -704,7 +680,7 @@ enum ChatListLoomRows {
         let failed = message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)
         let sending = message?.flags.contains(.Unsent) == true
 
-        let hasGram = chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId)
+        let hasGram = chatListHasUnreadIncomingGramTransfer(messages.last, readState: item.readCounters, accountPeerId: context.peerId)
         let mention = item.hasUnseenMentions && !hasGram
         let reaction = item.hasUnseenReactions && !hasGram
         let poll = item.hasUnseenPollVotes && !hasGram
@@ -929,7 +905,7 @@ enum ChatListLoomRows {
         }
         let caption = item.draft.flatMap { draftCaption($0, emoji: emoji) }
         let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: item.renderedPeer, draft: item.draft), message: message, draft: item.draft)), emoji: emoji)
-        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
+        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages.last, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
             "id": .string(key), "kind": .string("chat"), "peerId": .string(String(item.renderedPeer.peerId.toInt64())), "avatar": .string(""),

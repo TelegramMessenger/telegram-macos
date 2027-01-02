@@ -347,7 +347,7 @@ public enum TelegramLoomPlugins {
         LoomPluginPackage.isolatedAudioDecoder = { data, fileExtension, _ in
             try Result { try helper(data, fileExtension) }.mapError { error -> LoomPluginError in
                 switch error as? IsolatedServiceError {
-                case .rejected, .invalidRequest: .invalid("Sound could not be decoded")
+                case .rejected, .invalidRequest: .invalid(LoomPluginPackage.undecodedSound)
                 default: .unavailable("Audio decode service failed")
                 }
             }.get()
@@ -559,7 +559,7 @@ public final class PluginMount: LoomScreenLibrary {
         page?.close()
     }
 
-    private func content(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    private func content(_ element: LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == "plugin:content" else { return nil }
         if let widgets, let item {
             if let view = session?.liveView { return LoomHostedControl(view) }

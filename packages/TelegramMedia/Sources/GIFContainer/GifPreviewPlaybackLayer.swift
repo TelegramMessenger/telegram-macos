@@ -13,7 +13,7 @@ import TelegramMediaResources
 import TelegramTheme
 import TelegramUtils
 
-public final class LoomMediaPlayerLayer: LoomSlotLayer {
+public final class LoomMediaPlayerLayer: LoomLayerProvider {
     private let surface = MediaPlayerSurface(hidesUntilReady: true)
     private let photos = MetaDisposable()
     private var player: MediaPlayer?, playable = false
@@ -42,11 +42,11 @@ public final class LoomMediaPlayerLayer: LoomSlotLayer {
         }))
     }
     deinit { photos.dispose(); player?.pause() }
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+    public func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
     public func setPlayable(_ playable: Bool) { self.playable = playable; if playable { player?.play() } else { player?.pause() } }
 }
 
-public final class GifPreviewPlaybackLayer: LoomSlotLayer {
+public final class GifPreviewPlaybackLayer: LoomLayerProvider {
     public let content = SimpleLayer()
     public var nativeContent: LoomHostLayer { content }
     public let playsMedia = true
@@ -103,7 +103,7 @@ public final class GifPreviewPlaybackLayer: LoomSlotLayer {
         if view == nil { setPlayable(false) }
     }
 
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         layer.cornerRadius = { if case let .record(c) = slot.corners, let r = c["all"]?.asFiniteDouble { return CGFloat(r) }; return slot.cornerRadius }()
         layer.masksToBounds = layer.cornerRadius > 0
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }

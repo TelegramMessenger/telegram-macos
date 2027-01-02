@@ -51,11 +51,11 @@ final class TagPreviewMedia: LoomBoundLibrary, LoomPageBackend {
             call.reply(.null)
         }
         screen.media = { [weak self] element, _ in
-            guard let self, let message = self.message(source: element.style.image, width: element.frame.width), let view = self.mount(message) else { return nil }
+            guard let self, let message = self.message(source: element.image, width: element.frame.width), let view = self.mount(message) else { return nil }
             return LoomViewSlot(view, owner: self)
         }
         screen.mediaMeasure = { [weak self] element, width in
-            self?.message(source: element.style.image, width: width).map { CGSize(width: width, height: $0.item.height) }
+            self?.message(source: element.image, width: width).map { CGSize(width: width, height: $0.item.height) }
         }
     }
 

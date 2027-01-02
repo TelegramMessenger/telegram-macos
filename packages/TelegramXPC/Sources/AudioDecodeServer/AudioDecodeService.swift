@@ -20,7 +20,7 @@ public enum AudioDecodeService {
     static func answer(_ payload: Data) -> Result<Data, IsolatedFailureCode> {
         guard let request = AudioDecodeRequest(payload: payload) else { return .failure(.malformedInput) }
         do {
-            return .success(try AudioDecoder.decode(request.data, fileExtension: request.fileExtension))
+            return .success(try PortableAudioDecoder.decode(request.data, fileExtension: request.fileExtension))
         } catch {
             return .failure((error as? AudioDecodeFailure)?.code ?? .internalError)
         }

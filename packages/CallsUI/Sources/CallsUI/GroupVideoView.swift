@@ -18,7 +18,7 @@ struct GroupVideoPauseState: Equatable {
     }
 }
 
-final class GroupCallVideoRenderer: LoomSlotControl {
+final class GroupCallVideoRenderer: LoomHostProvider {
     let videoView: PresentationCallVideoView
     var layer: LoomHostedLayer? { videoView.holder as? LoomHostedLayer }
     var isNative: Bool { layer == nil }
@@ -57,7 +57,7 @@ final class GroupCallVideoRenderer: LoomSlotControl {
         pauseState.update(isOccluded: windowWatch.window != nil && !windowWatch.state.isVisible).map(videoView.setIsPaused)
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { isCovered = slot.value > 0 }
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) { isCovered = slot.value > 0 }
 
     func frame(for rect: CGRect) -> CGRect {
         updateLayout(size: rect.size)

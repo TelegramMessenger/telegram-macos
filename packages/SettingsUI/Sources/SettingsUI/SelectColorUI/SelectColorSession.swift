@@ -313,11 +313,11 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         (loomEnvironment, screen.environment) = (environment, environment)
         let analytics: AnalyticsScreen = source == "account" ? .settingsAccountColor : .peerInfoColor
         screen.media = { [weak self] element, _ in
-            guard let self, element.style.image.hasPrefix("selectColorPreview:") else { return nil }
-            return self.namePreview(sample: element.style.embedState)?.makeControl()
+            guard let self, element.image.hasPrefix("selectColorPreview:") else { return nil }
+            return self.namePreview(sample: element.embedState)?.makeControl()
         }
         screen.mediaMeasure = { [weak self] element, width in
-            guard let self, width.isFinite, width > 0, element.style.image.hasPrefix("selectColorPreview:"), let preview = self.namePreview(sample: element.style.embedState) else { return nil }
+            guard let self, width.isFinite, width > 0, element.image.hasPrefix("selectColorPreview:"), let preview = self.namePreview(sample: element.embedState) else { return nil }
             return CGSize(width: width, height: preview.height(width: width))
         }
         screen.meta["analytics"] = .string(analytics.rawValue)

@@ -13,7 +13,7 @@ import XCTest
 final class ChatInputMessageEffectTests: XCTestCase {
     func testVoiceOverEffectMenuBadgeFrameFlightAndRequestMatching() throws {
         UITestBootstrap.install()
-        let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
+        let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatCoreBundle.bundle).bundledDocument(),
                             initialState: ["s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
                             frame: CGRect(x: 0, y: 0, width: 360, height: 56), trust: .app)
         let window = TestWindow.hosting(view); defer { window.close() }

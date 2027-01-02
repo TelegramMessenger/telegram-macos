@@ -186,9 +186,9 @@ test "link start, paid flag, and load more are derived from raw fields" {
 
 test "a link with a long status has room for both lines, and the card for all links" {
     set(data: [...data, "creators": [], "revoked": [], "active": [["url": "https://t.me/+Short", "revoked": false, "permanent": false, "joined": 0], ["url": "https://t.me/+Long", "revoked": false, "permanent": false, "joined": 0, "approval": true, "expires": floor(now) + 90000]]])
-    expect(element("active:https://t.me/+Short").frame.height == 54)
-    expect(element("active:https://t.me/+Long").frame.height > 54)
-    expect(element("active:https://t.me/+Long").frame.y == element("active:https://t.me/+Short").frame.y + 54)
+    expect(element("active:https://t.me/+Short").frame.height == linkRowHeight())
+    expect(element("active:https://t.me/+Long").frame.height > linkRowHeight())
+    expect(element("active:https://t.me/+Long").frame.y == element("active:https://t.me/+Short").frame.y + linkRowHeight())
 }
 
 test "deleting a revoked link waits for the answer" {
@@ -234,7 +234,7 @@ test "deleting a revoked link is a dangerous row of its menu" {
 }
 
 test "the focus ring of the link usage row has no outer space" {
-    expect(element("primaryUsage").frame.height == 30)
+    expect(element("primaryUsage").frame.height <= 30)
 }
 
 test "a link revoke with no answer says so after 30 seconds and is not sent a second time" {

@@ -19,7 +19,6 @@ struct PeerListActions {
     let storyReveal: StoryRevealModel
     let revealStoriesState:()->Void
     let setupFilter: (ChatListFilter)->Void
-    let tabsMenuItems: (ChatListFilter, Int?, Bool?)->[ContextMenuItem]
     let getController:()->LoomScreenHost?
     let navigationBarLeftPosition:()->CGFloat
     let contextMenu:()->ChatListRowMenu
@@ -42,10 +41,10 @@ public final class PeerListPane: LoomScreenLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
-            switch element.style.image {
+            switch element.image {
             case "header": return header.map { LoomHostedControl($0.platformView, opacity: true) }
             case "dock": return dockScreen.map { LoomHostedControl($0.platformView, opacity: true) }
-            default: return search[element.style.image] ?? listOverlay
+            default: return search[element.image] ?? listOverlay
             }
         }
     }
@@ -187,7 +186,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if let header { return header }
         guard let environment = (context as? LoomUIContextProviding)?.loomUI,
               let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.header", bundle: .module), environment: environment, account: context,
-                                              frame: bounds, media: { [weak self] element, _ in self?.slot(element.style.image) },
+                                              frame: bounds, media: { [weak self] element, _ in self?.slot(element.image) },
                                               rendersInitially: false) else { return nil }
         screen.platformView.passesThroughUnpainted = true
         screen.platformView.pausesWhenInactive = true
@@ -212,9 +211,9 @@ public final class PeerListPane: LoomScreenLibrary {
         switch name {
         case "chatlist.header.search":
             return LoomHostedControl(searchView.searchView, opacity: true) { [weak searchView] element in
-                let value = element.style.value
+                let value = element.value
                 searchView?.searchView.isHidden = value == 0
-                searchView?.place(value, hint: element.style.embedState.asString ?? "")
+                searchView?.place(value, hint: element.embedState.asString ?? "")
             }
         case "chatlist.header.stories":
             return storiesStrip.map { LoomHostedControl($0.view, opacity: true, keepsSize: true) }
@@ -288,7 +287,6 @@ public final class PeerListPane: LoomScreenLibrary {
         storiesItem = panels["hasStories"] ? state.stories.map {
             .init(isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, storyReveal: arguments.storyReveal, reveal: arguments.revealStoriesState)
         } : nil
-        let foldersItem = !panels["folders"] ? nil : ChatListRevealItem(context: arguments.context, tabs: state.filterData.tabs, selected: state.filterData.filter, counters: state.filterData.badges, action: arguments.setupFilter, menuItems: arguments.tabsMenuItems, storyReveal: storiesItem?.storyReveal)
 
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),
@@ -307,13 +305,13 @@ public final class PeerListPane: LoomScreenLibrary {
             self.storiesStrip = nil
         }
 
-        if let item = foldersItem {
+        if panels["folders"] {
             let current = loomFolders ?? ChatListLoomFolders()
             if loomFolders == nil {
                 current.forwardListScroll = forwardListScroll
                 self.loomFolders = current
             }
-            current.set(item: item)
+            current.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storiesItem?.storyReveal)
         } else {
             self.loomFolders = nil
         }
@@ -388,8 +386,8 @@ public final class PeerListPane: LoomScreenLibrary {
         if let item = storiesItem, let strip = storiesStrip {
             strip.set(item: item, size: NSMakeSize(size.width, item.height), animated: !move.isEmpty)
         }
-        if let folders = loomFolders, let item = folders.item {
-            folders.set(item: item)
+        if let folders = loomFolders, folders.screen == nil {
+            folders.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storiesItem?.storyReveal)
         }
         updateBottomControls(size: size, move: move)
         updateScrollerInset(animated: !move.isEmpty)

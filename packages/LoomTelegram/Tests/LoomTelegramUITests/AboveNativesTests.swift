@@ -7,7 +7,7 @@ import LoomTelegram
 
 private final class NativeBox: LoomNativeControl {
     let view = NSView()
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 }
 
 final class AboveNativesTests: XCTestCase {
@@ -23,7 +23,7 @@ final class AboveNativesTests: XCTestCase {
         if let cached = Self.compiledDocs[source] { data = cached }
         else { data = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded(); Self.compiledDocs[source] = data }
         let view = LoomPlatformView.openPage(document: try Document(data: data), frame: NSRect(origin: .zero, size: size))
-        view.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
+        view.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.image] = box; return box }
         windows.append(makeTestWindow(showing: view))
         view.updateNow(); CATransaction.flush()
         return try XCTUnwrap(view as? LoomMacPageView)
@@ -102,7 +102,7 @@ final class AboveNativesTests: XCTestCase {
         let scrollDoc = try LoomCompiler.compile(scrollSrc, prelude: LoomPrelude.telegram)
         let scrollView = LoomPlatformView.openPage(document: try Document(data: scrollDoc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         scrollView.aboveNativesInScrolls = true
-        scrollView.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
+        scrollView.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.image] = box; return box }
         scrollView.updateNow()
         let scroll = try XCTUnwrap(scrollView.element(withId: "scroll")), raisedRoot = try XCTUnwrap((scrollView as? LoomMacPageView)?.display.upperRoot)
         let scrollRaised = try XCTUnwrap(scrollView.attachmentLayers(id: "scroll").first { isDescendant($0, of: raisedRoot) })

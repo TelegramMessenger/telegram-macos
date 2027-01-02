@@ -345,3 +345,15 @@ test "Option or Command with the left and right keys is left to the window" {
     handle("key", args: ["left", []])
     expect(displayYear == 2026 && displayMonth == 1)
 }
+
+test "the large calendar of Telegram Desktop keeps its days 40 points apart" {
+    set(appLocale: ["language": "en", "dates": ["firstWeekday": 1]], month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600, height: 300)
+    expect(gridHeight() == (large() ? 338 : 300) && pageHeight() == (large() ? 338 : 300))
+    expect(!large() || element("day.8").frame.y - element("day.1").frame.y == 40)
+    expect(!large() || element("day.2").frame.x - element("day.1").frame.x == 48)
+}
+
+test "the large calendar leaves the buttons of a suggested birthday under the days" {
+    scenario("suggested")
+    expect(pageHeight() == (large() ? 422 : 394) && element("add").frame.y >= gridHeight())
+}

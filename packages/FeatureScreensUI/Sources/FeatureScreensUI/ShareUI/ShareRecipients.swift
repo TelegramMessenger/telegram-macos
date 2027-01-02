@@ -77,7 +77,7 @@ extension ShareHost {
     private func loadPresencesAndSelf(_ peerIds: [EnginePeer.Id]) -> Signal<Loaded, NoError> {
         let engine = context.engine, statusTheme = PeerStatusStringTheme(activeTheme.colors), unique = Array(Set(peerIds))
         let views = combineLatest(unique.map(engine.peers.storedPeerView(id:)))
-        return combineLatest(views, engine.loadedPeer(context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] views, selfPeer in
+        return combineLatest(views, engine.peers.loadedPeer(id: context.peerId) |> map { $0._asPeer() }) |> take(1) |> map { [context] views, selfPeer in
             var presences: [EnginePeer.Id: PeerStatusStringResult] = [:], cachedData: [EnginePeer.Id: EngineCachedPeerData] = [:]
             for view in views {
                 cachedData[view.peerId] = view.cachedData
@@ -200,14 +200,14 @@ extension ShareHost {
 
     private func subscribeFocusedPeers(update: @escaping (ShareItems) -> Void) -> () -> Void {
         let engine = context.engine
-        let signal = combineLatest(engine.loadedPeer(context.peerId) |> map { $0._asPeer() }, engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), visibility) |> take(1)
-            |> mapToSignal { [weak self] user, top, recent, visibility -> Signal<(EngineRawPeer, [EngineRawPeer], [RecentlySearchedPeer], HiddenChatsVisibility, Loaded), NoError> in
+        let signal = combineLatest(engine.peers.recentPeers(), engine.peers.recentlySearchedPeers(), visibility) |> take(1)
+            |> mapToSignal { [weak self] top, recent, visibility -> Signal<([EngineRawPeer], [RecentlySearchedPeer], HiddenChatsVisibility, Loaded), NoError> in
                 guard let self else { return .complete() }
                 let top = if case let .peers(peers) = top { peers } else { [EngineRawPeer]() }
-                return self.loadPresencesAndSelf(top.map(\.id) + recent.map(\.peer.peerId)) |> map { (user, top, recent, visibility, $0) }
+                return self.loadPresencesAndSelf(top.map(\.id) + recent.map(\.peer.peerId)) |> map { (top, recent, visibility, $0) }
             } |> deliverOnMainQueue
         return follow(signal, update) { session, values in
-            let (user, top, recent, visibility, loaded) = values
+            let (top, recent, visibility, loaded) = values, user = loaded.me
             var seen: Set<EnginePeer.Id> = [user.id], recentIds = seen, peers: [EngineRawPeer] = [], rows: [Value] = []
             func add(_ peer: EngineRawPeer, _ monoforumTitle: String? = nil, _ section: String = "") {
                 peers.append(peer)

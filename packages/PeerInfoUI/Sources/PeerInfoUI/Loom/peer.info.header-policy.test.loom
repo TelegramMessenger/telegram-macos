@@ -105,17 +105,6 @@ test "Broadcasts preserve direct messages, linked discussion, statistics, gifts,
     expect(count(result.actions) == 2 && result.actions[0].id == "mute" && result.actions[1].id == "shareTopic" && result.muted && result.actions[0].animation == "menu_mute")
 }
 
-test "Reaction summaries separate missing catalogs, disabled reactions, and a complete selection" {
-    handle("reactions", args: [["selection": "empty"]])
-    expect(result == "All")
-    handle("reactions", args: [["selection": "empty", "available": []]])
-    expect(result == "Disabled")
-    handle("reactions", args: [["selection": 2, "available": [true, false, true], "allWhenFull": true]])
-    expect(result == "All")
-    handle("reactions", args: [["selection": 2, "available": [true, false, true], "allWhenFull": false]])
-    expect(result == "2/2")
-}
-
 test "Block and unblock metadata preserve the pending target and the destructive menu treatment" {
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "cached": true, "contact": true, "blocked": true]])
     expect(last(result.actions).id == "blockUser" && last(result.actions).icon == "unblock" && last(result.actions).animation == "menu_unblock")

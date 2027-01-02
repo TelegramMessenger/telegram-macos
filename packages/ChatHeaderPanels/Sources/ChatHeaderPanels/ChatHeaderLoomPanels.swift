@@ -51,11 +51,11 @@ class ChatHeaderLoomPanelView {
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}
 
-    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    func media(_ element: LoomMediaSlot) -> LoomNativeControl? {
         nil
     }
 
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         nil
     }
 
@@ -471,7 +471,7 @@ final class HeaderInputSlot: ChatHeaderLoomPanelView {
     var source = ""
     var action: ((LoomChatHeaderAction, [Value]) -> Void)?
 
-    override func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    override func media(_ element: LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == source, let input else { return nil }
         return LoomHostedControl(input)
     }

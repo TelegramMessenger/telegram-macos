@@ -1,6 +1,5 @@
 import Colors; import Foundation; import PlatformServices
 import InputDataUI
-import Localization
 import LoomCore
 import LoomUI
 import ChatModeTypes
@@ -26,7 +25,6 @@ final class ChatCompactAppUpdate {
     static let maximumWidth: CGFloat = 420
     static let screenId = "chat.history.appupdate"
     private static let source = LoomScreenSource.bundled(id: screenId, bundle: .module)
-    private static let environment = Environment()
     private static let expansionLock = NSLock()
     private static var expandedMessages: Set<EngineMessage.Id> = []
 
@@ -45,13 +43,13 @@ final class ChatCompactAppUpdate {
     private var layouts: [Key: Layout] = [:]
 
     init(messageId: EngineMessage.Id, text: String, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool) {
-        let chat = presentation.chat
+        let bubble = presentation.chat.bubble(isIncoming, bubbled)
         self.messageId = messageId
         self.text = text
         self.fontSize = presentation.fontSize
-        self.textColor = ChatLoomTextBubble.color(chat.bubble(isIncoming, bubbled).text)
-        self.secondaryColor = ChatLoomTextBubble.color(chat.bubble(isIncoming, bubbled).grayText)
-        self.linkColor = ChatLoomTextBubble.color(chat.bubble(isIncoming, bubbled).link)
+        self.textColor = ChatLoomTextBubble.color(bubble.text)
+        self.secondaryColor = ChatLoomTextBubble.color(bubble.grayText)
+        self.linkColor = ChatLoomTextBubble.color(bubble.link)
     }
 
     static func isExpanded(_ messageId: EngineMessage.Id) -> Bool {
@@ -103,7 +101,7 @@ final class ChatCompactAppUpdate {
             if let text, !text.isEmpty { texts.append(Text(frame: frame, string: text, font: LoomTheme.light.font(font))) }
         }
         let system = TextSystem(theme: .light), state = ["u": value]
-        guard let size = system.inspectLayout(document: document, state: state, environment: environment, trust: .app, maxWidth: proposal, visit) else { return nil }
+        guard let size = system.inspectLayout(document: document, state: state, environment: LoomStrings.shared, trust: .app, maxWidth: proposal, visit) else { return nil }
         let selectable = texts.filter { text in toggle.map { !$0.contains(CGPoint(x: text.frame.midX, y: text.frame.midY)) } ?? true }
         return Layout(size: size, toggle: toggle, tailMaxX: ceil(tailMaxX), texts: selectable)
     }
@@ -112,23 +110,5 @@ final class ChatCompactAppUpdate {
         let spans = ChatTextSpans(text.string, color: color, font: text.font)
         guard let layout = spans.layout(width: ceil(text.frame.width), alignment: .leading, mode: .standard), layout.selectionText != nil else { return nil }
         return (layout.host, spans)
-    }
-
-    private final class Environment: LoomEnvironment {
-        func localized(_ key: String) -> String {
-            _NSLocalizedString(key)
-        }
-
-        func formatted(_ key: String, _ args: [Value]) -> String? {
-            let arguments: [CVarArg] = args.map { value in
-                switch value {
-                case let .int(number): return number
-                case let .double(number): return number
-                default: return value.text
-                }
-            }
-            let text = translate(key: key, arguments)
-            return text == "UndefinedKey" ? nil : text
-        }
     }
 }

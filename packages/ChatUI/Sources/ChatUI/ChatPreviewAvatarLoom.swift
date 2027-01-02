@@ -62,13 +62,13 @@ final class ChatPeerAvatarLayer {
     }
 }
 
-private final class ChatLoomAvatarArtwork: LoomSlotArtwork, LoomInteractionSnapshotSource {
+private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSnapshotSource {
     let image = ChatPeerAvatarLayer(size: CGSize(width: 36, height: 36))
     var interactionSnapshot: LoomPixelImage? { image.stillImage }
 
     init() { super.init(image.layer, playsMedia: false) }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         image.updateScale(scale)
         image.setSize(size)
     }
@@ -107,7 +107,7 @@ final class ChatLoomAvatar {
             return L.voiceOver.commonPhotoOf(name)
         }
         page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context, initialState: [:], frame: .zero, layers: { [weak self] element in
-            element.style.image == "layer:avatar" ? self?.artwork : self?.video
+            element.image == "layer:avatar" ? self?.artwork : self?.video
         }, trust: .app)
         page.startSources()
         view.onWindowChange = { [weak self] change in

@@ -3,7 +3,7 @@ import LoomApp
 import LoomUI
 import PlatformServices
 
-final class WebPageSlot: LoomSlotView {
+final class WebPageSlot: LoomHostedControl {
     private let updated: (LoomTheme) -> Void
 
     init?(_ view: PlatformWebView, updated: @escaping (LoomTheme) -> Void) {
@@ -12,7 +12,7 @@ final class WebPageSlot: LoomSlotView {
         super.init(host, opacity: true)
     }
 
-    override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { updated(theme) }
+    override func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) { updated(theme) }
 }
 
 final class WebPageFindTarget: BrowserPageFindTarget {

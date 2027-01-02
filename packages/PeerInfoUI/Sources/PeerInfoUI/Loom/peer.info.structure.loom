@@ -529,6 +529,14 @@ func editorCount(n) = (n ?? 0) > 0 ? formatNumber(n) : ""
 
 func editorSwitch(on) = l10n(on ? "PeerInfo.DirectMessages.On" : "PeerInfo.DirectMessages.Off")
 
+func reactionSummary(d, channel) {
+    let available = count(filter(d.available ?? [], enabled => enabled))
+    return d == nil ? "" : d.selection == nil || d.available == nil || d.selection == "all" ? l10n("PeerInfo.Reactions.All")
+        : d.selection == "empty" ? l10n("PeerInfo.Reactions.Disabled")
+        : channel && d.selection == available ? l10n("PeerInfo.Reactions.All")
+        : l10n("PeerInfo.Reactions.Part", str(d.selection), str(available))
+}
+
 func managedEditorRoles(d, p, channel) {
     let discussion = d.linkedAddress == nil ? d.linkedTitle : "@" + d.linkedAddress
     let compact = d.fieldLayout == 1 && d.editing
@@ -540,7 +548,7 @@ func managedEditorRoles(d, p, channel) {
         "requests": ["title": l10n("PeerInfo.MembersRequest"), "badge": editorCount(d.requests)],
         "welcomeMessages": ["title": l10n("WelcomeMessage.Title"), "detail": compact && d.hasWelcome && welcome != "" ? preview : editorSwitch(d.hasWelcome)],
         "color": ["title": l10n("PeerInfo.ChannelAppearance"), "boost": (d.level ?? 0) == 0 ? 1 : nil],
-        "reactions": ["title": l10n("PeerInfo.Reactions"), "detail": d.reactions ?? ""],
+        "reactions": ["title": l10n("PeerInfo.Reactions"), "detail": reactionSummary(d.reactions, channel)],
         "aboutFooter": ["footer": "aboutFooter", "title": l10n(channel ? "Channel.DescriptionHolderDescrpiton" : "PeerInfo.SetAboutDescription")],
         "leave": ["title": compact ? l10n(channel ? "PeerInfo.Manage.DeleteChannel" : "PeerInfo.Manage.DeleteGroup") : l10n(channel ? "PeerInfo.DeleteChannel" : "PeerInfo.DeleteGroup"), "tone": "destructive"]
     ]
@@ -597,6 +605,9 @@ func compactEditorRows(p, channel) {
     return map(rows, (r, i) => [...r, "rank": i, "editorHeight": r.key == "community" ? nil : r.key == "leave" ? 53 : 42])
 }
 
+func managedBalance(ton, stars) = (ton == nil ? [] : [["currency": "filledTon", "text": ton]])
+    + (stars == nil ? [] : [["currency": "stars", "text": stars]])
+
 func managedProfile(d, channel) {
     let p = channel ? channelProfilePlan(d) : groupProfilePlan(d)
     let fields = managedRows(1, d.missing ? [] : p.fields, nil, nil) + (p.aboutFooter ? managedFooter(1, "aboutFooter", nil) : [])
@@ -634,7 +645,8 @@ func managedProfile(d, channel) {
     let actions = p.actions + p.admin
     let totals = !contains(actions, "stats") && !contains(actions, "balance") && !p.balance ? [:] : [
         "stats": ["icon": "stats", "title": l10n("PeerInfo.StatAndBoosts"), "datacenter": d.datacenter, "ton": d.tonAllowed, "stars": d.starsAllowed],
-        "balance": ["icon": "balance", "title": l10n("PeerInfo.BotEdit.Balance"), "ton": channel && d.tonAllowed, "stars": !channel || d.starsAllowed]
+        "balance": ["icon": "balance", "title": l10n("PeerInfo.BotEdit.Balance"), "ton": channel && d.tonAllowed, "stars": !channel || d.starsAllowed,
+            "parts": managedBalance(d.tonBalance, d.starsBalance)]
     ]
     let footers = footer == [] ? [:] : [
         "leaveChannel": ["contactMode": 25, "title": l10n(directory ? "PeerInfo.Directory.Leave" : "PeerInfo.LeaveChannel")],

@@ -18,13 +18,6 @@ import HiddenChats
 import LoomApp
 import LoomUI
 
-
-public enum ChatListPinnedType {
-    case some
-    case none
-    case ad(EngineChatList.AdditionalItem)
-}
-
 final class ChatListMiniAppMenu {
     private var selection: (button: String, caption: String, word: String)?
     private let copy: (String) -> Void
@@ -74,8 +67,8 @@ final class ChatListMiniAppMenu {
 
 
 
-func chatListHasUnreadIncomingGramTransfer(_ messages: [EngineRawMessage], readState: EnginePeerReadCounters?, accountPeerId: EnginePeer.Id) -> Bool {
-    return messages.last.map { message in
+func chatListHasUnreadIncomingGramTransfer(_ message: EngineRawMessage?, readState: EnginePeerReadCounters?, accountPeerId: EnginePeer.Id) -> Bool {
+    return message.map { message in
         guard let readState, readState.count > 0, !readState.isIncomingMessageIndexRead(EngineMessage.Index(message)) else {
             return false
         }
@@ -118,13 +111,7 @@ public final class ChatListRowItem {
         chatListIndex.map { .peer($0.messageIndex.id.peerId) }
     }
 
-    let showsMentionSlot: Bool
-    private let hasBadge: Bool
-
-    public private(set) var readState:EnginePeerReadCounters?
-    
-    
-    
+    private let isUnread: Bool
     public let filter: ChatListFilter
     
     public var canCloseTopic: Bool {
@@ -139,16 +126,14 @@ public final class ChatListRowItem {
     }
     
     public var canArchive: Bool {
-        groupId == .root && !mode.savedMessages && !isAd && context.peerId != peerId
+        groupId == .root && !mode.savedMessages && ad == nil && context.peerId != peerId
             && peer?.id != servicePeerId && peer?.id != verifyCodePeerId
     }
 
     public let associatedGroupId: EngineChatList.Group
     
     public let isMuted:Bool
-    
-    public var isUnreadMarked: Bool { readState?.markedUnread == true }
-    
+
     public var isSecret: Bool {
         guard let renderedPeer else { return false }
         return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
@@ -156,9 +141,8 @@ public final class ChatListRowItem {
     
     static func isFailed(_ messages: [EngineRawMessage], inFailedChat: Bool) -> Bool { inFailedChat || messages.contains { $0.flags.contains(.Failed) } }
     public let hideContent: Bool
-    public let pinnedType:ChatListPinnedType
-    
-    
+    public let isPinned: Bool
+    let ad: EngineChatList.AdditionalItem?
 
     public let hideStatus: ItemHideStatus?
     
@@ -195,15 +179,15 @@ public final class ChatListRowItem {
 
     public let canPreviewChat: Bool
 
-    public init(context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer: EngineRenderedPeer?, group: EngineChatList.GroupItem? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasUnreadMentions: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, hideContent: Bool = false, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
+    public init(context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, isPinned: Bool = false, ad: EngineChatList.AdditionalItem? = nil, renderedPeer: EngineRenderedPeer?, group: EngineChatList.GroupItem? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasUnreadMentions: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, hideContent: Bool = false, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
-        let messages = messages.map { $0._asMessage() }
 
         self.mode = mode
         self.chatListIndex = index
         self.renderedPeer = renderedPeer
         self.context = context
-        self.pinnedType = pinnedType
+        self.ad = ad
+        self.isPinned = ad == nil && (isPinned || index?.pinningIndex != nil)
         self.hideStatus = hideStatus
         self.peer = renderedPeer?.chatMainPeer?._asPeer()
         self.groupId = group?.id ?? .root
@@ -213,28 +197,16 @@ public final class ChatListRowItem {
         self.associatedGroupId = associatedGroupId
         self.canPreviewChat = canPreviewChat
 
-        self.hasBadge = group.map { $0.unreadCount > 0 } ?? (showBadge && (readState?.count ?? 0) > 0)
-        self.showsMentionSlot = hasUnreadMentions || chatListHasUnreadIncomingGramTransfer(messages, readState: readState, accountPeerId: context.peerId)
+        let hasBadge = group.map { $0.unreadCount > 0 } ?? (showBadge && (readState?.count ?? 0) > 0)
+        self.isUnread = hasBadge || hasUnreadMentions || readState?.markedUnread == true
+            || chatListHasUnreadIncomingGramTransfer(messages.last?._asMessage(), readState: readState, accountPeerId: context.peerId)
 
         self.isMuted = isMuted
-        self.readState = readState
 
         self.entryId = stableId
     }
 
-    public var isPinned: Bool {
-        switch pinnedType {
-        case .some: return true
-        default: return false
-        }
-    }
-
     public var isClosedTopic: Bool { mode.threadData?.isClosed ?? false }
-
-    public var isAd: Bool {
-        if case .ad = pinnedType { return true }
-        return false
-    }
 
     public func openWebApp() {
         if let peer = peer {
@@ -255,7 +227,7 @@ public final class ChatListRowItem {
 
     
     public var markAsUnread: Bool {
-        return !isSecret && !isUnreadMarked && !hasBadge && !showsMentionSlot && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
+        return !isSecret && !isUnread && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
     }
     
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
@@ -412,11 +384,11 @@ public final class ChatListRowItem {
         let filter = self.filter
         let isMuted = self.isMuted
         let associatedGroupId = self.associatedGroupId
-        let isAd = self.isAd
+        let isAd = ad != nil
         let renderedPeer = self.renderedPeer
         let groupId = self.groupId
         let isPinned = self.isPinned
-        let isUnread = hasBadge || showsMentionSlot || isUnreadMarked
+        let isUnread = self.isUnread
         let threadId = self.mode.threadId
         let mode = self.mode
         let isClosedTopic = self.isClosedTopic
@@ -483,7 +455,7 @@ public final class ChatListRowItem {
         let isArchivedSignal: Signal<Bool, NoError> = peerId.map { peerId in
             context.engine.withStoredData { $0.chatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
         } ?? .single(false)
-        let folderStateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
+        let folderStateSignal: Signal<SearchPeerContextMenuSnapshot?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
             ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer.map(EnginePeer.init), context: context)
             : .single(nil)
 
@@ -498,7 +470,7 @@ public final class ChatListRowItem {
             let savedSounds = soundsData.1?.sounds
             let selectedSound = resolveBundledNotificationSound(soundsData.2?.messageSound ?? .default, savedSounds: savedSounds)
             var artwork: [EmojiFrameRegistration] = []
-            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.0, state: $0.1, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork) } ?? []
+            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.peer, state: $0.folders, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork) } ?? []
             let channel = resolvedPeer as? TelegramChannel
 
             var record = common
@@ -578,11 +550,11 @@ public final class ChatListRowItem {
                 case "folder":
                     guard let folderState, let filterId = ChatListRowMenu.argument(id)?.asInt,
                           let folder = filters.list.first(where: { $0.folderId == filterId }) else { return }
-                    let isIncluded = searchPeerFolderContains(folder, peer: folderState.0, state: folderState.1)
+                    let isIncluded = folderState.folders.contains(folderState.peer._asPeer(), in: folder)
                     if !isIncluded { select(.addToFolder) }
                     applySearchPeerFolderClickUpdate(context: context, filterId: Int32(clamping: filterId), isIncluded: isIncluded, stateSignal: folderStateSignal)
                 case "removeFromFolder":
-                    if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, stateSignal: folderStateSignal |> map { $0.map { ($0.0, $0.1.listed) } }) }
+                    if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, listed: true, stateSignal: folderStateSignal) }
                 case "clearHistory":
                     select(.clearHistory)
                     if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: EnginePeer(resolvedPeer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll, useLoomCaption: true) }

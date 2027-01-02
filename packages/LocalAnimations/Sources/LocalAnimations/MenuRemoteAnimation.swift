@@ -33,7 +33,7 @@ public final class MenuRemoteAnimation {
         row.hitPolicy = .none
         var wasHot = false
         row.onUpdate = { [player] element in
-            let hot = element.style.image.hasSuffix(":hot")
+            let hot = element.image.hasSuffix(":hot")
             defer { wasHot = hot }
             guard hot, !wasHot, !isLite(.menu_animations), let animation = player.animation else { return }
             if animation.playPolicy == .framesCount(1) { player.set(animation.withUpdatedPolicy(.once)) }

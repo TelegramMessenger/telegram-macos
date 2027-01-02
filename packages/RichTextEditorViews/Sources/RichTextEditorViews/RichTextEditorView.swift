@@ -37,7 +37,7 @@ public final class RichTextEditorView {
         view.acceptsFocus = false
         view.usesAppKitAccessibility = true
         view.media = { [weak self] element, _ in
-            element.style.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
+            element.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
         }
         view.onHostLayout = { [weak self] in self?.layoutViewport() }
         view.onFrameSizeChange = { [weak self] _, _ in self?.view.needsLayout = true }

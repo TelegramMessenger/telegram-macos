@@ -428,7 +428,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
     }
 }
 
-final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
+final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
     private let item: () -> HostedRowItem?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
@@ -442,7 +442,7 @@ final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
 
     deinit { player?.pause() }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard let item = item() as? ChatCompactActionCardItem, case let .suggestPhoto(_, image, _) = item.content, let video = image.videoRepresentations.last,
               !LockdownContentPolicy.restrictsAutomaticMedia, let message = item.message else {
             removePlayer()

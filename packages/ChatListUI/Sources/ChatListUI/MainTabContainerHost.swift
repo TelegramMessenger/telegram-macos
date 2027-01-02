@@ -28,7 +28,7 @@ public final class MainTabContainerHost {
         }
         let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard let self else { return nil }
-            let key = element.style.image
+            let key = element.image
             if key == "tabbar", let chrome = self.surface.chrome {
                 return LoomHostedControl(chrome.screen.view)
             }

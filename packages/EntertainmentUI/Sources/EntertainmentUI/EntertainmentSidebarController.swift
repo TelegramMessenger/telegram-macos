@@ -13,7 +13,7 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         if #available(macOS 26.0, *) { screen.state["macOS26"] = true } else { screen.state["macOS26"] = false }
-        screen.media = { [weak self] element, _ in element.style.image == "entertainment:picker" ? self?.slot : nil }
+        screen.media = { [weak self] element, _ in element.image == "entertainment:picker" ? self?.slot : nil }
     }
 
     func attach(_ screen: LoomScreenController) {

@@ -419,7 +419,7 @@ struct ChatListSearchSources {
         |> deliverOnPrepareQueue
         let accountPeerId = Value.peerKey(context.peerId)
         return combineLatest(queue: prepareQueue, engine.searchLoadedPeer(context.peerId), top, recently) |> map { selfPeer, top, recent in
-            var b = ChatListSearchPayload(raw: .null, topPeers: (selfPeer: selfPeer, peers: top.0, unread: top.1, online: top.2))
+            var b = ChatListSearchPayload(raw: .null, topPeers: (selfPeer, top.0))
             b.record(selfPeer)
             b.allPeers.append(contentsOf: top.0.prefix(15))
             let topPeers: [Value] = top.0.map { peer in

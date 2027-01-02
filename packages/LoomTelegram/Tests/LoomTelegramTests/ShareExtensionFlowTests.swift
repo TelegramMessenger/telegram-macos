@@ -574,7 +574,7 @@ final class ShareExtensionFlowTests: XCTestCase {
                 var media: [String: CGSize] = [:]
                 let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["items": chats],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
-                                    media: { element, _ in media[element.style.image] = element.frame.size; return nil },
+                                    media: { element, _ in media[element.image] = element.frame.size; return nil },
                                     trust: .app, startsSources: false, rendersInitially: false)
                 view.updateNow()
                 XCTAssertEqual(avatars.requests["theme:Icon_SearchSaved:white"], CGSize(width: 15, height: 15), label)

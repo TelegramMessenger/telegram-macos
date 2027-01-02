@@ -292,7 +292,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             messages: item.messages,
             index: item.chatListIndex,
             readState: item.readCounters,
-            pinnedType: item.chatListIndex.pinningIndex == nil ? .none : .some,
             renderedPeer: item.renderedPeer,
             isMuted: item.isMuted,
             hasUnreadMentions: item.hasUnseenMentions,

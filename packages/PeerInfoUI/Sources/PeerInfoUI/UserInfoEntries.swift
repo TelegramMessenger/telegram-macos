@@ -500,7 +500,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
         |> mapToSignal { selection -> Signal<(dest: EngineRawPeer, source: EngineRawPeer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
-            return combineLatest(context.engine.profileLoadedPeer(peerId), context.engine.profileLoadedPeer(sourceId)) |> map {
+            return combineLatest(context.engine.loadedChatPeer(peerId), context.engine.loadedChatPeer(sourceId)) |> map {
                 (dest: $0, source: $1)
             }
         } |> deliverOnMainQueue
@@ -585,7 +585,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let notice = self.notice
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
-        let peer = context.engine.profileLoadedPeer(peerId)
+        let peer = context.engine.loadedChatPeer(peerId)
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<EnginePeer.Id?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
@@ -656,11 +656,11 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                       ok: confirmation["button"]?.asString ?? "", for: context.window) { answer($0.ok) }
     }
 
-    func blockedRequest(peer: EngineRawPeer, _ blocked: Bool) -> Signal<Never, PeerInfoHeaderActionError> {
+    func blockedRequest(peer: EngineRawPeer, _ blocked: Bool) -> Signal<Never, UpdateError> {
         let peerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peer.id
         return blocked
-            ? context.blockedPeersContext.add(peerId: peerId) |> mapError { _ in .failed }
-            : context.blockedPeersContext.remove(peerId: peerId) |> mapError { _ in .failed }
+            ? context.blockedPeersContext.add(peerId: peerId) |> mapError { _ in .generic }
+            : context.blockedPeersContext.remove(peerId: peerId) |> mapError { _ in .generic }
     }
 
     func openRestartedBot(peer: EngineRawPeer, _ blocked: Bool, _ isBot: Bool) {

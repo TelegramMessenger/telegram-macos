@@ -63,7 +63,7 @@ func qrStudioDrawing(width: Int, height: Int, isOpaque: Bool = false) -> LoomPic
 
 func qrStudioInkImage(_ id: String, state: [String: Value], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), images: [String: LoomPixelImage] = [:], scale: CGFloat = 1.0, pixelSize: CGSize? = nil) -> LoomPixelImage? {
     guard let document = LoomArtwork.document(id, bundle: .module) else { return nil }
-    let ink = LoomContextInk(document: document, trust: .app)
+    let ink = LoomPictureDrawing.Page(document: document)
     ink.prepare(state: state, size: size, theme: .light, images: images)
     if let pixelSize {
         return ink.renderedImage(pixelWidth: Int(pixelSize.width), pixelHeight: Int(pixelSize.height), space: LoomRasterSpace.sRGB, quality: .high, isOpaque: true)

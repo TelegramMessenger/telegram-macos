@@ -1,6 +1,4 @@
 import "./chat.input.recording.view.loom"
-import "./chat.input.recording.trim.view.loom"
-import "./chat.input.trimpill.view.loom"
 
 component ChatInputRecordingPanelDelete(key, s, d) {
     let idp = key == "" ? "" : key + "."
@@ -110,7 +108,7 @@ component ChatInputRecordingPanelTrim(key, s, raw, position) {
         if r.t.video {
             ChatInputRecordingPanelThumbs(key: key, r: r)
         }
-        ChatInputRecordingTrimPart(key: key, st: ["t": r.t, "progress": recordingProgress(raw, position), "m": s.m])
+        ChatInputRecordingTrim(key: key, st: ["t": r.t, "progress": recordingProgress(raw, position), "m": s.m])
         ZStack {}
             .frame(width: max(0, r.seekW), height: r.h)
             .margin(leading: r.seekX)
@@ -153,7 +151,7 @@ component ChatInputRecordingPanelTrim(key, s, raw, position) {
         if pill.on {
             ChatInputTrimPillButton(pill: pill) {
                 ZStack(alignment: .topLeading) {
-                    ChatInputTrimPillPart(key: key, st: ["s": pill.s])
+                    ChatInputTrimPill(key: key, st: ["s": pill.s])
                 }.frame(width: pill.w, height: pill.h)
             }
             .margin(leading: pill.x, top: pill.y)

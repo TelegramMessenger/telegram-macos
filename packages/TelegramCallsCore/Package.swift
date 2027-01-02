@@ -87,7 +87,6 @@ let wholeTargets: [Target] = withoutEngine ? [] : [
         dependencies: [
             "BroadcastPlayback", "CallEngine", "CallRules", .product(name: "CallParts", package: "CallsMediaIsolation"),
             .product(name: "SharedCore", package: "SharedCore"),
-            .product(name: "HLSPlayback", package: "HLSPlayback"),
             .product(name: "TelegramContext", package: "TelegramContext"),
         ]),
     .target(name: "TelegramCallsCore",
@@ -135,13 +134,12 @@ let dependencies: [Package.Dependency] = [
     .package(name: "PlatformServices", path: "../PlatformServices"),
     .package(name: "BoundedInflate", path: "../BoundedInflate"),
     .package(name: "CallsMediaIsolation", path: "../CallsMediaIsolation"),
-    .package(name: "HLSPlayback", path: "../HLSPlayback"),
     .package(name: "TelegramRust", path: "../TelegramRust"),
 ]
 let targets: [Target] = [
     .target(name: "CallDeviceRouting"),
     .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
-    .target(name: "BroadcastPlayback", dependencies: ["CallRules", .product(name: "HLSPlayback", package: "HLSPlayback")]),
+    .target(name: "BroadcastPlayback", dependencies: ["CallRules", .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "BroadcastPlaybackTests", dependencies: ["BroadcastPlayback", "CallRules"]),
     .target(
         name: "CallRules",

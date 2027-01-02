@@ -136,7 +136,7 @@ public final class GIFPlayerSurface {
     }
 }
 
-public final class GIFPlayer: LoomSlotLayer {
+public final class GIFPlayer: LoomLayerProvider {
     
     public let surface: GIFPlayerSurface
     public let thumbnailLayer = LoomImageLoad()
@@ -170,7 +170,7 @@ public final class GIFPlayer: LoomSlotLayer {
         layer.addSublayer(surface.layer)
     }
 
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         if surface.layer.frame.size != size { resize(size) }
     }
 

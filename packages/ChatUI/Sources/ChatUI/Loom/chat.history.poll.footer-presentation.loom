@@ -15,6 +15,17 @@ func votesLabel(n) = counts.grouped(l10n("ChatPoll.ViewVotes_other", n), n)
 func pollFooterVotes(facts) = facts.public && (facts.count ?? 0) != 0 ? votesLabel(facts.count ?? 0) : nil
 func pollFooterActionLabel(facts) = facts.botQuiz ? nil : facts.closed ? pollFooterVotes(facts) : facts.multiple && !facts.selected ? l10n("Chat.Poll.SubmitVote") : facts.selected && facts.public ? votesLabel(facts.count ?? 0) : nil
 
+func pollFooterTotal(facts) {
+    let n = facts.count ?? 0
+    if n > 0 {
+        return counts.grouped(l10nPlural(facts.quiz ? "Chat.Quiz.TotalVotes" : "Chat.Poll.TotalVotes1", n), n)
+    }
+    if facts.quiz {
+        return facts.closed ? l10n("Chat.Quiz.TotalVotesResultEmpty") : l10n("Chat.Quiz.TotalVotesEmpty")
+    }
+    return facts.closed ? l10n("Chat.Poll.TotalVotesResultEmpty") : l10n("Chat.Poll.TotalVotesEmpty")
+}
+
 func pollFooterPixel(value, scale) = floor(value * scale) / scale
 
 func pollFooterPlacement(m, sizes) {
@@ -60,7 +71,10 @@ func pollDeadlineReading(end, now, hidden) {
 }
 
 on prepare(facts) { output = pollFooterControls(facts) }
-on label(facts) { output = pollFooterActionLabel(facts) }
+on label(facts) {
+    let action = pollFooterActionLabel(facts)
+    output = ["action": action, "total": action == nil && !facts.botQuiz ? pollFooterTotal(facts) : nil]
+}
 on place(metrics, sizes) { output = pollFooterPlacement(metrics, sizes) }
 on read(end, now, hidden) { output = pollDeadlineReading(end, now, hidden) }
 

@@ -841,6 +841,21 @@ test "a chat where messages cost Stars isn't offered to send media later, a spoi
     expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
 }
 
+test "a lower unlock limit stops a paid album without changing its price" {
+    set(paidPostLimit: 500, session: [...session, "ready": true, "isPreparing": false, "mode": "media", "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "totalCount": 2, "mediaCount": 2, "isCollage": true, "payAmount": 500, "sendMode": "normal"])
+    handle("send", args: [false, "", nil, "button"])
+    set(paidPostLimit: 300)
+    handle("sendResult", args: ["ready", ""])
+    handle("sendResult", args: ["ready", ""])
+    expectCall("messages.sendAttachments", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(session.payAmount == 500 && pendingSend == nil && !sent)
+    set(session: [...session, "payAmount": 300])
+    handle("send", args: [false, "", nil, "button"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", false, "", nil, "button"], count: 1)
+}
+
 test "a new message price stops a scheduled attachment before the date picker" {
     set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "hasPeer": true, "historyOrThread": true, "sendMode": "normal", "isNormalState": true, "paidMessageStarsPerItem": 0, "rows": []])
     handle("sendMenuPicked", args: ["schedule"])

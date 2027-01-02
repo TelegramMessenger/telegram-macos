@@ -311,7 +311,7 @@ final class WebpageModalSession: BrowserPage, MiniAppAgentPage, LoomPageBackend 
 
     var mediaFactory: LoomNativeControlFactory {
         { [weak self] element, _ in
-            guard let self, element.style.image == "webpage:webview" else { return nil }
+            guard let self, element.image == "webpage:webview" else { return nil }
             makeWebViewIfNeeded()
             return slot
         }

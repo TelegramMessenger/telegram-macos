@@ -199,7 +199,7 @@ func actionFacts(row, data) {
         "next": contains(["next", "detail", "count", "balance"], accessory) ? nextArrow : nil,
         "context": accessory == "detail" ? role.detail : nil, "contextCount": accessory == "count" ? role.count : nil,
         "contextColor": "secondary", "contextFill": "card", "contextOnly": accessory == "context",
-        "balance": accessory == "balance" ? balanceParts(r.balance) : nil, "balanceColor": "secondary",
+        "balance": accessory == "balance" ? balanceParts(r.balance ?? role.parts ?? [["currency": role.icon, "text": role.amount]]) : nil, "balanceColor": "secondary",
         "check": accessory == "check" ? ["width": 20, "height": 20, "on": role.selected] : nil,
         "loading": accessory == "loading" ? ["color": role.id == nil ? "grayIcon" : "secondary"] : nil, "permissionSwitch": accessory == "switch" ? ["on": role.on] : nil]
 }

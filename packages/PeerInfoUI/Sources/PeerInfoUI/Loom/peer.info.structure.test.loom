@@ -2754,6 +2754,17 @@ test "Blocking names a person and a bot differently" {
     expect(blockTitle(["bot": true]) == "Block Bot" && blockTitle(["bot": true, "blocked": true]) == "Restart Bot")
 }
 
+test "Managed balances omit missing currencies and show filled TON before Stars" {
+    expect(managedBalance(nil, "300") == [["currency": "stars", "text": "300"]])
+    expect(managedBalance("1.50", nil) == [["currency": "filledTon", "text": "1.50"]])
+    expect(managedBalance("1.50", "300") == [["currency": "filledTon", "text": "1.50"], ["currency": "stars", "text": "300"]])
+    expect(managedBalance(nil, nil) == [])
+    handle("channelProfile", args: [["creator": true, "stats": true, "tonAllowed": true, "starsAllowed": true, "hasRevenue": true, "tonBalance": "1.50", "starsBalance": "300"]])
+    expect(result.roles.balance.parts == managedBalance("1.50", "300"))
+    handle("groupProfile", args: [["creator": true, "stars": true, "starsBalance": "300"]])
+    expect(result.roles.balance.parts == managedBalance(nil, "300"))
+}
+
 test "A bot's balances, affiliate program, permissions and links" {
     expect(userRowText("stars", ["starsBalance": 12345]).amount == (formatNumber(12345) ?? "12,345") + " Stars" && userRowText("stars", ["starsBalance": 0]).amount == "")
     expect(userRowText("ton", ["tonBalance": "1.5"]).amount == "1.5" && userRowText("emoji", [:]).on && !userRowText("geo", ["geo": false]).on)
@@ -2794,8 +2805,19 @@ test "Groups and channels word their warnings, counters and community rows" {
     expect(result.roles.shareLink.title == "share link")
 }
 
+test "Reaction summaries separate missing catalogs, disabled reactions, and a complete selection" {
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": "empty"]]])
+    expect(result.roles.reactions.detail == "All")
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": "empty", "available": []]]])
+    expect(result.roles.reactions.detail == "Disabled")
+    handle("channelProfile", args: [["editing": true, "reactions": ["selection": 2, "available": [true, false, true]]]])
+    expect(result.roles.reactions.detail == "All")
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": 2, "available": [true, false, true]]]])
+    expect(result.roles.reactions.detail == "2/2")
+}
+
 test "Locked editor rows say why they are locked" {
-    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "memberCount": 5, "reactions": "All"]])
+    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "memberCount": 5, "reactions": ["selection": "all"]]])
     expect(!result.roles.topics.enabled && result.roles.topics.limit == 200 && result.roles.reactions.detail == "All")
     handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "discussion": true]])
     expect(!result.roles.topics.enabled && result.roles.topics.limit == nil)

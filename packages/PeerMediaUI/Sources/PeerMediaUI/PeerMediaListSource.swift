@@ -289,7 +289,7 @@ final class PeerMediaListSource: PeerMediaScope, LoomPageBackend {
         return (key, message, file)
     }
 
-    func videoLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    func videoLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         guard let target = Self.instantVideoTarget(element.image, rows: indexed, hasVideo: { resources[$0]?.state.videoPath != nil }) else { return nil }
         return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(target.message), media: target.file), playbackVisibleAncestorID: target.key)
     }

@@ -68,7 +68,7 @@ impl Delimiters {
         budget: &mut Budget,
         mut wrap: impl FnMut(Wrap),
     ) -> Result<(), Refused> {
-        let mut searched = [[bottom; 3]; 3];
+        let mut searched = [[[bottom; 2]; 3]; 3];
         let mut closer = bottom;
         while closer < self.runs.len() {
             budget.spend(1)?;
@@ -82,7 +82,7 @@ impl Delimiters {
                 b'_' => 1,
                 _ => 2,
             };
-            let floor = &mut searched[kind][length % 3];
+            let floor = &mut searched[kind][length % 3][usize::from(opens)];
             let mut opener = previous.filter(|&opener| opener >= *floor);
             while let Some(index) = opener
                 && !self.matches(index, closer)

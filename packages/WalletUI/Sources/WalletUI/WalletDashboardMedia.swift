@@ -67,7 +67,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         collectables.attach(card: cardSession)
         collectables.attach(grid: grid)
         let loomUI = (context as? LoomUIContextProviding)?.loomUI
-        flights.scene = { [weak context] (element: any LoomMediaSlot) -> PremiumScene? in
+        flights.scene = { [weak context] (element: LoomMediaSlot) -> PremiumScene? in
             guard let context, let loomUI else { return nil }
             return PremiumScene("diamond", document: "diamond", element: element, environment: loomUI, account: context)
         }
@@ -434,8 +434,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         screen.images = avatars
         screen.media = { [flights] element, _ in
             let prefix = "wallet.transfer:"
-            guard element.kind == .media, element.style.image.hasPrefix(prefix) else { return nil }
-            return flights.rowControl(String(element.style.image.dropFirst(prefix.count)), element)
+            guard element.kind == .media, element.image.hasPrefix(prefix) else { return nil }
+            return flights.rowControl(String(element.image.dropFirst(prefix.count)), element)
         }
         screen.layers = { [weak self] element in
             guard let self else { return nil }

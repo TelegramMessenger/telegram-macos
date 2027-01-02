@@ -171,7 +171,7 @@ final class TextureEffectTests: XCTestCase {
         }
         let layer = try XCTUnwrap(effect.nativeContent as? SimpleLayer)
         let element = try XCTUnwrap(LoomView(document: LoomCompiler.compile("Rect().frame(width: 1, height: 1).id(\"box\")"), frame: CGRect(x: 0, y: 0, width: 9, height: 9), trust: .app).element(id: "box"))
-        func update(_ size: CGSize, _ scale: CGFloat) { effect.update(element, size: size, scale: scale, space: .device, theme: .light) }
+        func update(_ size: CGSize, _ scale: CGFloat) { effect.update(element.slot, size: size, scale: scale, space: .device, theme: .light) }
         update(CGSize(width: 12, height: 8), 2)
         XCTAssertFalse(wait(0.2) { asked > 0 })
         effect.setPlayable(true)

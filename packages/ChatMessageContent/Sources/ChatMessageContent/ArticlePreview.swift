@@ -53,7 +53,7 @@ final class ArticleAttachment<Content>: LoomHostedControl {
     let content: Content
     private let clean: (Content) -> Void
 
-    init(_ view: LoomHost, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, any LoomMediaSlot) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
+    init(_ view: LoomHost, _ content: Content, followsAncestorMotion: Bool = false, apply: @escaping (Content, LoomMediaSlot) -> Void = { _, _ in }, clean: @escaping (Content) -> Void = { _ in }) {
         self.content = content
         self.clean = clean
         super.init(view, motion: followsAncestorMotion) { apply(content, $0) }
@@ -62,7 +62,7 @@ final class ArticleAttachment<Content>: LoomHostedControl {
     deinit { clean(content) }
 }
 
-private final class ArticleDust: LoomSlotLayer {
+private final class ArticleDust: LoomLayerProvider {
     private let particles = SpoilerDust.make()
     private let color: LoomColor
 
@@ -74,7 +74,7 @@ private final class ArticleDust: LoomSlotLayer {
     var nativeContent: LoomHostLayer { particles }
     var playsMedia: Bool { true }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         SpoilerDust.update(particles, rect: CGRect(origin: .zero, size: size), color: color)
     }
 
@@ -138,7 +138,7 @@ public final class ArticlePreview {
         guard let screen = LoomEmbeddedScreen(
             .bundled(id: "chat.article.preview", bundle: .module), environment: articleEnvironment, account: nil, frame: .zero, images: formulas,
             media: { [weak self] element, _ in self?.hosted(element) },
-            layers: { [weak self] in $0.style.image.hasPrefix(Self.dustPrefix) ? self?.current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } : nil },
+            layers: { [weak self] in $0.image.hasPrefix(Self.dustPrefix) ? self?.current.map { ArticleDust(color: $0.theme.textCategories.paragraph.color.cgColor) } : nil },
             automaticallyUpdatesAppearance: false, rendersInitially: false, hostTextRegistry: registry
         ) else { return nil }
         self.screen = screen
@@ -354,7 +354,7 @@ private extension ArticlePreview {
         view.updateNow()
     }
 
-    func hosted(_ element: any LoomMediaSlot) -> (any LoomNativeControl)? {
+    func hosted(_ element: LoomMediaSlot) -> (any LoomNativeControl)? {
         let fields = element.image.split(separator: ":")
         switch fields.first {
         case "articleBody":
@@ -379,13 +379,13 @@ private extension ArticlePreview {
         return items[index]
     }
 
-    func showSlides(_ slides: ArticleSlides, element: any LoomMediaSlot) {
+    func showSlides(_ slides: ArticleSlides, element: LoomMediaSlot) {
         guard let context, let mediaContentConfig, case let .mediaPlaceholder(item)? = item(element.image.split(separator: ":")) else { return }
         slides.cornerRadius = item.cornerRadius
         slides.configure(medias: item.slideshowMedias, context: context, config: mediaContentConfig, size: item.frame.size)
     }
 
-    func showMedia(_ view: any ChatMediaHostView, element: any LoomMediaSlot) {
+    func showMedia(_ view: any ChatMediaHostView, element: LoomMediaSlot) {
         let fields = element.image.split(separator: ":")
         guard let context, let item = item(fields) else { return }
         let media: InstantPageMedia

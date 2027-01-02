@@ -51,7 +51,8 @@ final class BroadcastHandoffTests: XCTestCase {
         let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
         for format in [BroadcastFormat.listener, .unified] {
             let live = Live(), first: Int64 = format == .listener ? 97_000 : 98_000
-            let player = BroadcastPlaybackController(format: format, environment: live, bandwidthStore: .init(), configuration: config)
+            let player = BroadcastPlaybackController(format: format, environment: live, configuration: config)
+            player.setNetworkClass("handoff \(format)")
             defer { player.stop() }
             player.start()
             XCTAssertEqual(live.requests, [first])

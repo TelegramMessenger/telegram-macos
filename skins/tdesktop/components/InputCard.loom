@@ -6,7 +6,7 @@ component InputCard(variant = "inline") {
     } else if variant == "link" {
         HStack(spacing: 0) {
             content
-        }.padding(leading: 14, trailing: 8).frame(height: 42).fillWidth().pixelCenter()
+        }.padding(leading: 14).frame(height: 42).fillWidth().pixelCenter()
             .background("highlight").cornerRadius(5).pressColor("track").pressScale(1).pressOpacity(1)
     } else if variant == "pickerSearch" {
         HStack(spacing: 0) { content }.fillWidth()

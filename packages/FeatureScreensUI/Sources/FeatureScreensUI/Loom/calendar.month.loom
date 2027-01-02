@@ -164,34 +164,36 @@ component WeekDays(week, width, height) {
     }
 }
 
-component MonthView(year, monthNumber, monthStart, now, language, firstWeekday, options, limit = nil, gridWidth, backingScale, transitionDirection, bottomPadding = 0) {
+component MonthView(year, monthNumber, monthStart, now, language, firstWeekday, options, limit = nil, gridWidth, backingScale, transitionDirection, bottomPadding = 0, large = false) {
     let g = grid(year, monthNumber, now, language)
     let title = monthTitle(g, year)
     let canStepBack = previous(year, monthNumber, g?.today, options) != nil
     let canStepForward = next(year, monthNumber, g?.today, options) != nil
     let width = pixel(gridWidth / 7, backingScale)
+    let arrow = large ? 48 : 32
+    let side = large ? 14 : 12
     ZStack(alignment: .topLeading) {
         VStack(spacing: 0, alignment: .leading) {
-            HStack(spacing: 8) {
+            HStack(spacing: large ? 0 : 8) {
                 slot header(g, title)
                 Spacer()
-                ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepBack).flipsForRightToLeft()
+                ImageButton(image: canStepBack ? "icon.calendarBack" : "icon.calendarBackDisabled", width: arrow, height: arrow, scale: large ? 1 : 1.03, enabled: canStepBack).flipsForRightToLeft()
                     .id("previous").accessibility(l10n("VoiceOver.Common.Back"), role: "button").onTap { emit("step", false) }
-                ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: 32, height: 32, scale: 1.03, enabled: canStepForward).flipsForRightToLeft()
+                ImageButton(image: canStepForward ? "icon.calendarNext" : "icon.calendarNextDisabled", width: arrow, height: arrow, scale: large ? 1 : 1.03, enabled: canStepForward).flipsForRightToLeft()
                     .id("next").accessibility(l10n("VoiceOver.Common.Next"), role: "button").onTap { emit("step", true) }
-            }.pixelCenter().padding(leading: 18, trailing: 12).frame(height: 56).fillWidth()
+            }.pixelCenter().padding(leading: large ? 24 : 18, trailing: large ? 10 : 12).frame(height: large ? 48 : 56).fillWidth()
             HStack(spacing: 0) {
                 for weekday, index in slice(weekdays(g?.symbols, firstWeekday), 0, 7) key index {
-                    ZStack { Label(text: weekday, role: .small, tone: .secondary) }.pixelCenter().frame(width: width, height: 24)
+                    ZStack { if large { TintedLabel(text: capitalizedName(lower(weekday)), font: 13, ink: "secondary").lineLimit(1) } else { Label(text: weekday, role: .small, tone: .secondary) } }.pixelCenter().frame(width: width, height: large ? 40 : 24)
                 }
-            }.padding(leading: 12)
+            }.padding(leading: side)
             ZStack(alignment: .topLeading) {
                 for shown in [monthStart] key shown {
                     VStack(spacing: 0, alignment: .leading) {
                         for week, index in slice(weeks(g, year, monthNumber, options, limit, firstWeekday), 0, 6) key index {
                             slot week(week, index, width)
                         }
-                    }.padding(leading: 12, top: 2, bottom: bottomPadding).id("month." + str(shown))
+                    }.padding(leading: side, top: large ? 0 : 2, bottom: bottomPadding).id("month." + str(shown))
                 }
             }.contentTransition(transitionDirection).clip().fillWidth()
         }

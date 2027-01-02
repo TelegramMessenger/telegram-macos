@@ -75,17 +75,3 @@ func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal
         peerViewReady && dataReady && loaded
     }
 }
-
-func peerMediaGiftIconFile(_ gift: ProfileGiftsContext.State.StarGift) -> TelegramMediaFile? {
-    switch gift.gift {
-    case let .generic(gift):
-        return gift.file
-    case let .unique(gift):
-        for attribute in gift.attributes {
-            if case let .model(_, file, _, _) = attribute {
-                return file
-            }
-        }
-        return nil
-    }
-}

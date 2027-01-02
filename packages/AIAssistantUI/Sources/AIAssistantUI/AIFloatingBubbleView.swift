@@ -29,7 +29,7 @@ final class AIFloatingBubbleView {
     }
     private let source = AIFloatingBubbleSource()
     private(set) var avatarImage: LoomPixelImage?
-    private let avatarHost = AIFloatingAvatarHost()
+    private let avatarHost = AIFloatingAvatarHost(playsMedia: false)
     private let duck: AIDuckRig
     private let duckHost: AIFloatingDuckHost
     private let frost: AIDuckFrost
@@ -417,23 +417,19 @@ final class AIFloatingBubbleView {
     }
 }
 
-final class AIFloatingAvatarHost: LoomSlotArtwork {
-    init() {
-        super.init(playsMedia: false)
-    }
-
+final class AIFloatingAvatarHost: LoomHostedArtwork {
     func set(_ image: LoomPixelImage?) {
         withoutLayerActions { layer.contents = image }
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if layer.contentsScale != scale {
             layer.contentsScale = scale
         }
     }
 }
 
-final class AIFloatingDuckHost: LoomSlotLayer {
+final class AIFloatingDuckHost: LoomLayerProvider {
     var nativeContent: LoomHostLayer { duck.layer }
     private let duck: AIDuckRig
     private weak var view: (any LoomPageView)?
@@ -447,7 +443,7 @@ final class AIFloatingDuckHost: LoomSlotLayer {
         refresh()
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         refresh()
     }
 

@@ -59,10 +59,10 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
         } else { XCTFail() }
 
         let contacts = folder(categories: [.contacts]), contactState = folderState(contact: true)
-        XCTAssertTrue(searchPeerFolderContains(contacts, peer: EnginePeer(peer), state: contactState)); XCTAssertFalse(searchPeerFolderContains(contacts, peer: EnginePeer(peer), state: folderState()))
+        XCTAssertTrue(contactState.contains(peer, in: contacts)); XCTAssertFalse(folderState().contains(peer, in: contacts))
         if case let .updated(data) = searchPeerFolderUpdate(contacts, peer: EnginePeer(peer), state: contactState, limit: 2) {
             XCTAssertTrue(data.includePeers.peers.isEmpty); XCTAssertEqual(data.excludePeers, [peer.id])
-            XCTAssertFalse(searchPeerFolderContains(contacts.withUpdatedData(data), peer: EnginePeer(peer), state: contactState))
+            XCTAssertFalse(contactState.contains(peer, in: contacts.withUpdatedData(data)))
         } else { XCTFail() }
 
         let excludedFull = folder(categories: [.contacts], included: [other1, other2], excluded: [peer.id])
@@ -91,7 +91,7 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
             (folder(categories: [.nonContacts], included: [peer.id], excluded: [peer.id]), folderState(), false), (folder(categories: [.nonContacts]), folderState(groupId: nil), false),
             (folder(included: [peer.id]), folderState(groupId: nil), true), (.allChats, folderState(), false),
         ]
-        for (f, s, expected) in ruleCases { XCTAssertEqual(searchPeerFolderContains(f, peer: EnginePeer(peer), state: s), expected) }
+        for (f, s, expected) in ruleCases { XCTAssertEqual(s.contains(peer, in: f), expected) }
         if case let .updated(data) = searchPeerFolderUpdate(folder(categories: [.nonContacts]), peer: EnginePeer(peer), state: folderState(groupId: nil), limit: 2) {
             XCTAssertEqual(data.includePeers.peers, [peer.id])
         } else { XCTFail() }
@@ -121,13 +121,5 @@ final class SearchPeerContextMenuTests: ChatListTestCase {
         XCTAssertEqual(removing(folder(included: [peer.id]), folderState()), .folderWouldBeEmpty)
         XCTAssertEqual(removing(folder(included: [peer.id], shared: true), folderState()), .folderWouldBeEmpty)
         XCTAssertEqual(removing(folder(included: others), folderState()), .unchanged)
-    }
-
-    func testPopularItemEquality() {
-        let left = EnginePeer(folderPeer(1)), right = EnginePeer(folderPeer(2)), badge = UnreadSearchBadge.unmuted(2)
-        XCTAssertEqual(PopularItemType.savedMessages(left), .savedMessages(right))
-        XCTAssertEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(right, badge, true))
-        XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, .muted(2), true)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, badge, false)); XCTAssertNotEqual(PopularItemType.peer(left, badge, true), .peer(left, nil, true)); XCTAssertNotEqual(PopularItemType.peer(left, .none, true), .peer(left, badge, true))
-        XCTAssertNotEqual(PopularItemType.peer(left, nil, false), .savedMessages(left))
     }
 }

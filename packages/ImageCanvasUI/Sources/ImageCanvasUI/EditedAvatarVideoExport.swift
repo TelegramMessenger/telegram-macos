@@ -7,10 +7,10 @@ import TelegramMedia
 import TelegramMediaImages
 import SwiftSignalKit
 
-private final class EditedAvatarVideoLayer: LoomSlotLayer {
+private final class EditedAvatarVideoLayer: LoomLayerProvider {
     let nativeContent: LoomHostLayer
     init(_ layer: LoomHostLayer) { nativeContent = layer }
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         if size.width.isFinite, size.height.isFinite, nativeContent.bounds.size != size { nativeContent.bounds = CGRect(origin: .zero, size: size) }
     }
 }

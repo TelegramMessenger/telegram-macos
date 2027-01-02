@@ -22,7 +22,7 @@ struct GroupCallLottieRequest: Equatable {
     }
 }
 
-final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomSlotLayer {
+final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomLayerProvider {
     static let prefix = "gcLottie:"
     private static let stickers = Atomic<[String: Data]>(value: [:])
 
@@ -31,7 +31,7 @@ final class GroupCallLottieLayer: LoomHostedPlaybackLayer, LoomSlotLayer {
     var nativeContent: LoomHostLayer { player.layer }
     var onPlaybackEvent: ((Value) -> Void)?
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         player.resize(size)
         guard source != slot.image else { return player.updateBackingScale(scale.animationScale) }
         guard let parsed = GroupCallLottieRequest.parse(slot.image, prefix: Self.prefix),

@@ -781,14 +781,15 @@ Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadc
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSStreaming`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
 - **PLAUSIBLE**: the code path exists, but triggering it depends on timing or the environment, and the effect was not traced to the end.
 
 **Test infrastructure available:**
-- `packages/HLSPlayback/Tests`: a pure-Foundation simulated environment.
+- `rust/hls-playback/tests/player`: whole playbacks over a simulated disk and network.
+- `packages/TelegramMedia/Tests/HLSStreamingTests`: `HLSSession` over a real MediaBox and a fake server.
 - `packages/TelegramMedia/Tests/TelegramMediaTests/AudioPlayerCore`: XCTest that drives a real `ChunkMediaPlayerV2` with the parts given by the test and a generated mp4.
 - `packages/GalleryUI/Tests`: keyboard tests only.
 - `tools/tests/<name>/run.py`: harnesses that cut method bodies out of the sources into a temporary SwiftPM package with fakes. Examples:
@@ -799,71 +800,56 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 ### Machines
 
-#### MEDIA-M1. `HLSPlaybackController` (implicit; flags plus a load pipeline)
-**File:** `packages/HLSPlayback/Sources/HLSPlayback/HLSPlaybackController.swift`. This is a copy of the iOS code: the README says not to edit it here and to fix it upstream.
+#### MEDIA-M1. The player of adaptive video
+**Files:** `rust/hls-playback/src/player`. `Player::step(event, now)` is the only way in: it takes one `Event` and answers with `Order`s. It reads no clock and calls nothing back.
 
 **States**
-- **Start gate:**
-  - `isStartRequested` / `isStarted` / `isStopped` (170-174).
-  - `preloadPlaylistTimer` / `isPreloadPlaylistWaitOver` (172-173).
-- **Per-segment lifecycle:** issued (`loads`, `readySequence == nil`, `!isDataDone`) → data done → ready (`readySequence` set) → appending (`appendingRequest`) → buffered (`buffer`).
-- **Init loads:** `initLoads[level]`, and `loadedInits` (181, 159).
-- **Failure:**
-  - `retryTimer` (192).
-  - Per-level `levelErrors` / `levelFailures` / `levelErrorTrips` / `levelCooldownTimers` (161, 188-191).
-- **ABR:**
-  - Manual mode or Auto: `manualLevel` (163).
-  - `forcedLevel` after an abandon (196).
-  - `abandonTimer` / `abandonWatchedLoad` (193-194).
-  - `flushAfterAppend` (198).
-- **Re-entrancy guard:** `isScheduling` / `needsSchedule` (200-201).
+- **Start gate:** nothing loads until `report.is_start_requested` (the disk of every level is known) and `report.times.started` (every playlist is read or known to be missing). `playlist_wait` ends the wait for the playlist of the first level after 5 s.
+- **Playlist of a level** (`Segments`): waiting → missing → known or rejected. A failed fetch waits in `playlist_retry`.
+- **Segment:** in `loads` and not `is_loaded` → loaded → `ready` (the header of its level is there too) → `making` → in `buffer`.
+- **Header of a level:** `init_fetch`, then `has_init`.
+- **Failure:** `retry` after a failed segment. Six failures in a row set `errors[level]` and start `cooldown`.
+- **Choice of the level:** `manual` or Auto. `forced` is the next level after a load was given up. `watched` and `abandon_check` belong to the load that is being judged.
 
-**Invariants (all held under the traces examined)**
-- **I1.** At most `maxSegmentLoadsInFlight` loads have `readySequence == nil` (`canStartAnotherLoad`, 734-749).
-- **I2.** `appendingRequest != nil` means exactly one `environment.append` is outstanding. Parts are made one at a time (838, 1020).
-- **I3.** `retryTimer != nil` means the scheduler issues nothing (765).
-- **I4.** `isStopped` is terminal. Every public input returns early, and `stop` cancels every timer and load and clears the callbacks (411-435). Completions check `isStopped` (643, 931, 956, 1089, 1100, 1151, 1216).
-- **I5.** A segment key sits in at most one of `buffer`, `loads`, or `appendingRequest`. The exception is the old part during `flushAfterAppend` (`pendingRequests`, 720-726; `nextSegment`, 549).
-- **I6.** `levelErrors[l] > 0` holds exactly when `levelCooldownTimers[l] != nil` or `l` is rejected (275, 1073-1080, 1098-1104).
-- **I7.** `abandonTimer != nil` implies all of: `manualLevel == nil`, `lastLoadedLevel != nil`, and the head load's level is above 0 (1129).
+**Invariants**
+- **I1.** At most `MAX_LOADS` loads are not `ready` (`can_load_more`).
+- **I2.** Parts are made one at a time: `making` is set from `Order::Make` to `Event::Made` with the same key.
+- **I3.** While `retry` is set, nothing new starts (`schedule_one`).
+- **I4.** `is_closed` is final: `step` answers nothing after it.
+- **I5.** `errors[level] > 0` holds exactly while `cooldown` runs or the playlist is rejected.
+- **I6.** `abandon_check` is set only in Auto, after the first part, for the oldest running load, and not for the lowest level.
 
 **Transitions**
 
-| Event | From | To | Code |
-|---|---|---|---|
-| `start()` | not started | requested; started once every playlist is in or known missing | 404-408, 633-659 |
-| Preload playlist wait elapses | waiting | started without it | 641-652 |
-| `scheduleOnce` | idle slot | load issued, init-only load, or disk append | 764-850 |
-| Load completes | issued | data done → ready → appending | 955-991, 1004-1028 |
-| Load fails | issued | removed; retry timer, or level errored with a cool-down | 992-999, 1068-1095 |
-| Append done | appending | buffered (flush forward if `flushAfterAppend`) | 1215-1249 |
-| Append fails | appending | retry, and `loadedInits.remove` | 1250-1257 |
-| `setManualLevel(l)` | any | cancel loads and retry, flush forward | 290-328 |
-| `seek(to:)` | any | cancel loads that are not contiguous and not nearly done | 380-401 |
-| Abandon check | Auto load in flight | cancel all, set `forcedLevel` | 1149-1201 |
-| `stop()` | any | stopped (terminal) | 411-435 |
+| Event | From | To |
+|---|---|---|
+| `OnDisk`, `Playlist` | not started | started, once every level has told both |
+| `Timer` of `playlist_wait` | waiting | started without that playlist |
+| `OnDisk` with the last missing bytes | loading | loaded → ready → making |
+| `FetchFailed`, or the bytes still missing 1 s after `Fetched` | loading | removed; `retry`, or the level is avoided |
+| `Made` with times | making | in the buffer; what is ahead is dropped if the user picked another level meanwhile |
+| `Made` without times | making | `retry`; the header and the disk of the level are looked at again |
+| `Pick` of a level | any | loads and `retry` end, what is ahead is dropped |
+| `Seek` | any | `retry` ends; loads that are not joined to the playhead and not nearly done end |
+| `Timer` of `abandon_check` | loading in Auto | all loads end, `forced` is set |
+| `Online(false)` | any | `retry`, `cooldown` and `playlist_wait` stop until `Online(true)` |
+| `Close` | any | closed |
 
-**Findings**
-- No reachable invariant violation was found.
-- Benign: `handleFailure` overwrites `retryTimer` at 1088 without cancelling the old one when two in-flight loads both fail. `ConnectedTimer.deinit` cancels the replaced timer (107-109), so no stray timer fires.
-- Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
+**Findings:** none. A timer that the player no longer waits for is not cancelled: its number means nothing to `timer`.
 
-#### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
+#### MEDIA-M2. The app side of adaptive video
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSSession.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
-- **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
-  - completed: by `rangesUpdated` (234), or the zero-missing async path (163-166);
-  - failed: by a fetch error (178-179), or the bytes still missing 1 s after the fetch completed (180-188);
-  - cancelled (192-197).
-- **Part make** (`makeDisposables[key]`) goes from in flight (103) to appended or failed (110-119), or is disposed by `remove(keys:)` (147).
-- **Playlist level** goes from unknown to `reportedUnavailable` → fetching → `retryTimers` → `delivered` or `rejected` (loader 27-34, 87-173).
+- **Session:** `isStepping` while the orders of an event are followed. An event that comes from inside an order waits in `events`, so orders of two events never mix.
+- **Fetch** (`fetches[id]`): from `Order::Fetch` or `FetchPlaylist` to `Order::Cancel`. The player sends `Cancel` for each fetch, also for one that ended.
+- **Part** (`makeDisposables[key]`): from `make` to its completion, or disposed by `remove(keys:)`.
 
 **Invariants**
-- A waiter's completion runs at most once: `removeValue` guards it at 193 and 214.
-- A make's completion never runs once its key is removed. This is safe only because the controller never removes the key it is appending (I2/I5 above).
+- A completion of `make` never runs once its key is removed. This is safe because the player never removes the key that it is making (I2).
+- `deinit` of the session sends `Close` before it ends the fetches, so the log has the whole playback.
 
-**Findings:** none. The ordering in `HLSNativePlayerSource` was checked: `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (`seek_to`), and the controller handles that order correctly.
+**Findings:** none. `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (`seek_to`), and the player handles that order.
 
 #### Decoder range reads shared by Gallery and Stories
 
@@ -1146,7 +1132,7 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 5. Neither `play()` nor `togglePlayPause()` handles `stoppedAtEnd`. Only a completed seek resets it (1039). Contrast the FFmpeg player, which restarts from 0 (`MediaPlayer.swift:478-481`). This violates J4.
 6. `updateInternalState` then runs:
    - **Directly after the toggle:** the last part matches, `previousValidPartEndTime >= duration - 0.5`, so `isBuffering = false` (668-669). `effectiveRate = baseRate` (767-771), the synchronizer runs, and the status is `.playing` (810-811). The end check is skipped because `stoppedAtEnd` is true (833-834).
-   - **HLS (`.parts`), about 0.5 s later:** the clock passes `lastPart.end + 0.5`, so `validParts` is empty (497-499) and `previousValidPartEndTime` is nil. That gives `isBuffering = playableDuration(0) < 1.0`, rate 0, and status `.buffering(whilePlaying: true)` forever. `HLSPlaybackController` cannot load anything past the end (`nextSegment` returns nil, 823-826). `HLSVideoNativeContentView.noteStatus` (305-308) also marks `isPlayRequested`, which can push priority downloads.
+   - **HLS (`.parts`), about 0.5 s later:** the clock passes `lastPart.end + 0.5`, so `validParts` is empty (497-499) and `previousValidPartEndTime` is nil. That gives `isBuffering = playableDuration(0) < 1.0`, rate 0, and status `.buffering(whilePlaying: true)` forever. The player of `rust/hls-playback` cannot load anything past the end (`next_segment` finds nothing). `Event::Status` also marks `is_play_requested`, which can push priority downloads.
    - **Chunked (`.directReader`):** `bufferedUntilEnd` gives `isBuffering = false` (680-681), so the status stays `.playing` with an unclamped timestamp that keeps growing past the duration.
 7. `SVideoController.isPaused` is now `true` while the player plays, so every later toggle stays inverted. `isPlaying()` (221-223) also misreports to PIP (`PIPVideoWindow.swift:368`).
 8. Swipe variant: `MGalleryVideoItem.appear` → `controller.play(0)` → `mediaPlayer.play()` (`SVideoController.swift:170-177`), which reaches the same state.
@@ -1260,8 +1246,6 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 
 
 ### Checked and not reported
-- **HLS seek during a retry wait:** the retry is not cut short. This is deliberate (telegram-ios `docs/native-hls-player.md:98`).
-- **`HLSPlaybackController.handleFailure` overwriting `retryTimer`:** benign, because the replaced `ConnectedTimer` is cancelled in its `deinit`.
 - **`VideoRecorderPipeline` resume before `didFinishRecording`:** this would append the wrong `currentURL`, but the UI only enables resume after `.paused(info)` (`ChatInputRecordingView.swift:1075-1098`), so it is not reachable.
 - **`MediaPlayer` `audioPaused`:** this callback (self-pause on session loss) is never invoked on macOS, so it cannot desynchronise `APController`.
 
@@ -3419,7 +3403,7 @@ Each client admits at most 128 requests and 128 MiB of encoded data plus SVG slo
 
 Direct display requests may capture an immutable `ImageDecodeColorSpace` once on main from the destination window/screen and set `ImageDecodeOptions.displayColorSpace`; intermediate requests retain the sRGB default. The descriptor holds the trusted original CGColorSpace and an RGB ICC profile capped at 1 MiB. Profile bytes participate in request/cache identity and byte accounting. The service validates profiles and caches at most eight/4 MiB for 120 seconds, then performs its final bitmap draw into the requested color space. The host validates the echoed profile bytes against the request and tags pixels using the trusted original object, without parsing a returned profile. Surface and byte-buffer outputs share premultiplied BGRA 8/32-bit little-endian format and row alignment of at least 64 bytes plus the platform IOSurface requirement. A display change requires a new descriptor; its distinct cache key cannot return pixels converted for the old display. Wallpaper and editor paths instead request source-profile preservation. The service converts source RGB pixels into an enumerated named space: sRGB, Display-P3, Adobe RGB, Rec.2020, or extended-linear sRGB when the source does not exactly match a named space. The host constructs that space with CGColorSpace(name:) and rejects returned ICC data. Wide spaces use 16-bit RGBA; the extended-linear fallback uses half-float RGBA to retain negative and above-one components. These high-precision outputs use bounded aligned byte buffers, with working-set, output and cache costs based on their eight bytes per pixel. This mode has its own cache identity and cannot be combined with an explicit display profile. Wallpaper preprocessing requests this mode, keeps float originals intact during eight-bit migration, and uses the image space/depth for dark composition. Float dark variants use TIFF because PNG/JPEG encoding clamps extended values; ordinary variants retain PNG/JPEG encoding.
 
-`ImageDecodeConsumer` is an idempotent lifetime lease. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
+`acquireVisibleConsumer()` returns an `ImageDecodeTask`. Cancelling or releasing the task ends the lease once. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
 
 | Service state/event | Transition and invariant |
 |---|---|

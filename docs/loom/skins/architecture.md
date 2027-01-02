@@ -240,7 +240,7 @@ Use a contract for artwork that depends on data, such as a percentage or a stret
 
 `LoomSkinHost.refresh` resolves implemented contracts and advances the artwork generation. Include that generation in long-lived bitmap cache keys. Pass already decoded frames through the local image slot so consecutive frames with the same name stay distinct. For a fitted attributed label use the element ID as the label slot and let the contract set its frame and ink.
 
-Exercise the resolved document through `LoomContextInk` at 1× and 2×. A screen shot alone can miss an unsupported paint operation or a fallback to the bundled drawing. For an overlay already laid out by a screen, `artworkImage(source:scale:)` captures a named subtree inside a transparent wrapper. Keep opacity on the wrapper so the subtree itself draws.
+Exercise the resolved document through `LoomPictureDrawing.Page` at 1× and 2×. A screen shot alone can miss an unsupported paint operation or a fallback to the bundled drawing. For an overlay already laid out by a screen, `artworkImage(source:scale:)` captures a named subtree inside a transparent wrapper. Keep opacity on the wrapper so the subtree itself draws.
 
 ## 9. The host
 
