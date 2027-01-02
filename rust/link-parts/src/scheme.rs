@@ -227,7 +227,11 @@ fn resolve(query: &Query, options: Options) -> Option<Link> {
     let (post, topic) = (query.number("post"), query.number("topic"));
     thread_link(name, post, query)
         .or_else(|| {
-            Some(Link::Comments { name: name.to_owned(), thread: topic?, comment: Some(query.number("comment")?) })
+            Some(Link::Comments {
+                name: name.to_owned(),
+                thread: topic?,
+                comment: Some(query.number("comment").filter(|&id| id > 0)?),
+            })
         })
         .or_else(|| topic_link(name, topic, post, query))
         .or_else(|| {

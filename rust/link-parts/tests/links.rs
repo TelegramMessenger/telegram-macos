@@ -56,6 +56,9 @@ fn a_topic_link_keeps_the_requested_comment() {
             let topic = Some(Link::Topic { name: name.into(), thread, comment: None });
             assert_eq!(web(&format!("{name}?topic={thread}")), topic);
             assert_eq!(web(&format!("{name}?topic={thread}&comment=")), topic);
+            for invalid in ["", "0", "abc", "-3"] {
+                assert_eq!(scheme_link(&format!("tg://resolve?domain={name}&topic={thread}&comment={invalid}"), ALL), topic);
+            }
         }
     }
 }
