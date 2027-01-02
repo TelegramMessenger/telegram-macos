@@ -477,63 +477,23 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
-    func testSendGramsLinks() {
+    func testSendGramsCrossesToSwift() {
         let address = "UQA4a56Xk3ZyZ8Hn0fbrkDsGqfvlBkq1pX9hC2uWhvbZcyGL"
         let cases: [(String, ParsedSendGramsLink)] = [
             ("", .wallet),
-            ("?to=@monk", .send(recipient: .username("monk"), amount: nil)),
-            ("?to=%40monk", .send(recipient: .username("monk"), amount: nil)),
-            ("?to=\(address)", .send(recipient: .address(address), amount: nil)),
-            ("?to=@monk&amount=200", .send(recipient: .username("monk"), amount: 200_000_000_000)),
             ("?to=@monk&amount=200.5", .send(recipient: .username("monk"), amount: 200_500_000_000)),
-            ("?to=@monk&amount=0.000000001", .send(recipient: .username("monk"), amount: 1)),
+            ("?to=\(address)", .send(recipient: .address(address), amount: nil)),
             ("?amount=200", .invalid),
-            ("?to=@monk&amount=200,5", .invalid),
-            ("?to=@monk&amount=200.", .invalid),
-            ("?to=@monk&amount=.5", .invalid),
-            ("?to=@monk&amount=0", .invalid),
-            ("?to=@monk&amount=-1", .invalid),
-            ("?to=@monk&amount=1.0000000001", .invalid),
-            ("?to=@monk&amount=99999999999", .invalid),
-            ("?to=@", .invalid),
-            ("?to=@bad-name", .invalid),
-            ("?to=not%20an%20address", .invalid),
-            ("?to=https://example.com", .invalid),
-            ("?to=short", .invalid),
+            ("/stake", .staking),
         ]
         for (query, expected) in cases {
-            for base in ["https://t.me/sendgrams", "tg://sendgrams"] {
-                guard case let .sendGrams(_, data) = parse(base + query) else {
-                    XCTFail("Expected sendgrams: \(base + query)")
-                    continue
-                }
-                XCTAssertEqual(data, expected, base + query)
-            }
-        }
-        guard case .sendGrams(_, .wallet) = parse("https://t.me/SendGrams/") else { return XCTFail("Expected sendgrams") }
-        let tonConnectStart = "https://t.me/sendgrams?startapp=tonconnect-v__2-id__ca7fa7bada33f4040f13abd9d1bcbfa9404f23ae250df0bfbfb9a209bd421706-ret__back"
-        guard case .sendGrams(_, .wallet) = parse(tonConnectStart) else {
-            return XCTFail("A TON Connect start parameter must not be read as a transfer")
-        }
-        assertPeer("https://t.me/sendgramsbot", username: "sendgramsbot")
-        guard case .nothing = parse("tg://sendgramsbot") else { return XCTFail("Only the exact action matches") }
-        guard case .external = parse("https://t.me/sendgrams?to=@monk", options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
-        guard case .nothing = parse("tg://sendgrams?to=@monk", options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
-    }
-
-    func testStakingLinks() {
-        let routes = ["https://t.me/sendgrams/stake", "https://t.me/SendGrams/Stake/", "tg://sendgrams/stake", "tg://sendgrams/stake/?to=@monk", "https://t.me/sendgrams/stake#position"]
-        for route in routes {
-            guard case .sendGrams(_, .staking) = parse(route) else {
-                XCTFail("Expected staking: \(route)")
+            guard case let .sendGrams(_, data) = parse("https://t.me/sendgrams" + query) else {
+                XCTFail("Expected sendgrams: \(query)")
                 continue
             }
+            XCTAssertEqual(data, expected, query)
         }
-        for route in ["https://t.me/sendgrams/staker", "tg://sendgrams/stake/more", "https://t.me/sendgrams?startapp=stake"] {
-            if case .sendGrams(_, .staking) = parse(route) {
-                XCTFail("Unexpected staking: \(route)")
-            }
-        }
+        guard case .external = parse("https://t.me/sendgrams?to=@monk", options: InAppLinkParsingOptions()) else { return XCTFail("Context required") }
     }
 
     func testTonSitesAndURLAuthenticationPrecedence() {
@@ -558,19 +518,27 @@ final class LinkParsingTests: XCTestCase {
         guard case .external = parse("https://t.me/alice", options: options) else { return XCTFail("Authentication requires context") }
     }
 
-    func testWallpaperSettings() {
-        guard case let .wallpaper(_, .gradient(_, colors, settings)) = parse("https://t.me/bg/ff0000~00ff00?rotation=45&intensity=20&mode=blur") else {
-            return XCTFail("Expected gradient")
+    func testWallpapersCrossToSwift() {
+        guard case let .wallpaper(link, .gradient(webId, webColors, web)) = parse("https://t.me/bg/ff0000~00ff00?rotation=45&intensity=20&mode=blur") else {
+            return XCTFail("Expected a web gradient")
         }
-        XCTAssertEqual(colors.count, 2)
-        XCTAssertEqual(settings.rotation, 45)
-        XCTAssertEqual(settings.intensity, 20)
-        XCTAssertTrue(settings.blur)
-        guard case let .wallpaper(_, .slug(slug, invalidSettings)) = parse("tg://bg?slug=wallpaper&rotation=46") else {
-            return XCTFail("Expected wallpaper slug")
+        XCTAssertEqual(link, "https://t.me/bg/ff0000~00ff00?rotation=45&intensity=20&mode=blur")
+        XCTAssertNil(webId)
+        XCTAssertEqual(webColors, [0xffff0000, 0xff00ff00])
+        XCTAssertEqual(web.colors, webColors)
+        XCTAssertEqual(web.rotation, 45)
+        XCTAssertEqual(web.intensity, 20)
+        XCTAssertTrue(web.blur)
+        guard case let .wallpaper(_, .gradient(id, _, settings)) = parse("tg://bg?gradient=abcdef-123456&rotation=135") else {
+            return XCTFail("Expected a scheme gradient")
         }
-        XCTAssertEqual(slug, "wallpaper")
-        XCTAssertNil(invalidSettings.rotation)
+        XCTAssertEqual(id, 0)
+        XCTAssertEqual(settings.colors, [])
+        XCTAssertEqual(settings.rotation, 135)
+        guard case let .wallpaper(_, .slug(slug, _)) = parse("tg://bg?slug=pattern") else {
+            return XCTFail("Expected a wallpaper slug")
+        }
+        XCTAssertEqual(slug, "pattern")
     }
 
     func testEveryWallpaperRotationTheAppSharesIsRead() {
@@ -580,66 +548,6 @@ final class LinkParsingTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(settings.rotation, rotation)
-        }
-    }
-
-    func testWallpaperGradientColorsAndSettings() {
-        let cases: [(String, Int64?, [UInt32], [UInt32], Int32?, Int32?, Bool)] = [
-            ("https://t.me/bg/12345678~fEdCbA~invalid?rotation=315&mode=blur", nil, [0x78123456, 0xfffedcba], [0x78123456, 0xfffedcba], 315, 80, true),
-            ("t.me/bg/abcdef0-123456?rotation=310&intensity=invalid", nil, [0xffabcdef, 0xff123456], [0xffabcdef, 0xff123456], nil, nil, false),
-            ("tg://bg?bg_color=12345678~fEdCbA&rotation=45&mode=blur&intensity=20", 0, [0x78123456, 0xfffedcba], [], 45, nil, false),
-            ("tg://bg?bg_color=123456", 0, [0xff123456], [], nil, nil, false),
-            ("tg://bg?color=abcdef&bg_color=fedcba", 0, [0xffabcdef], [], nil, nil, false),
-            ("tg://bg?gradient=abcdef-123456&rotation=135", 0, [0xffabcdef, 0xff123456], [], 135, nil, false),
-            ("tg://bg?gradient=abcdef~123456~fedcba", 0, [0xffabcdef, 0xff123456, 0xfffedcba], [], nil, nil, false),
-        ]
-        for (url, id, colors, settingsColors, rotation, intensity, blur) in cases {
-            guard case let .wallpaper(link, .gradient(actualId, actualColors, settings)) = parse(url) else {
-                XCTFail("Expected a wallpaper gradient for \(url)")
-                continue
-            }
-            XCTAssertEqual(link, url)
-            XCTAssertEqual(actualId, id)
-            XCTAssertEqual(actualColors, colors)
-            XCTAssertEqual(settings.colors, settingsColors)
-            XCTAssertEqual(settings.rotation, rotation)
-            XCTAssertEqual(settings.intensity, intensity)
-            XCTAssertEqual(settings.blur, blur)
-        }
-    }
-
-    func testWallpaperSlugsAndColorFallbacks() {
-        let slug = "abcdefghijklmnopqrstuvwxyz_"
-        let cases: [(String, String, [UInt32], Int32?)] = [
-            ("https://t.me/bg/\(slug)?bg_color=012345-abcdef&intensity=-5", slug, [0xff012345, 0xffabcdef], -5),
-            ("https://t.me/bg/abcdef?bg_color=not-a-color", "", [], 80),
-            ("tg://bg?slug=pattern&bg_color=012345~abcdef&intensity=32", "pattern", [0xff012345, 0xffabcdef], 32),
-            ("tg://bg?slug=pattern&bg_color=111111-222222-333333", "pattern", [], 80),
-        ]
-        for (url, slug, colors, intensity) in cases {
-            guard case let .wallpaper(link, .slug(actualSlug, settings)) = parse(url) else {
-                XCTFail("Expected a wallpaper slug for \(url)")
-                continue
-            }
-            XCTAssertEqual(link, url)
-            XCTAssertEqual(actualSlug, slug)
-            XCTAssertEqual(settings.colors, colors)
-            XCTAssertEqual(settings.intensity, intensity)
-        }
-        assertNothing("tg://bg?bg_color=111111-222222-333333")
-    }
-
-    func testWallpaperGradientPreservesEveryComponentValue() {
-        let table = (0 ... 255).map { byte in
-            String(format: "%02x%02x%02x%02x", byte, byte, byte, byte)
-        }.joined(separator: "~")
-        let expected = (0 ... 255).map { UInt32($0) * 0x01010101 }
-        for url in ["https://t.me/bg/\(table)", "tg://bg?bg_color=\(table)"] {
-            guard case let .wallpaper(_, .gradient(_, colors, _)) = parse(url) else {
-                XCTFail("Expected a wallpaper gradient")
-                continue
-            }
-            XCTAssertEqual(colors, expected)
         }
     }
 
@@ -799,39 +707,16 @@ final class LinkParsingTests: XCTestCase {
         }
     }
 
-    func testBotCreationLinksFollowTheSubmoduleUrlRules() {
-        func createBot(_ value: String) -> (manager: String, username: String, title: String?)? {
-            guard case let .createBot(_, manager, username, title) = parse(value) else {
-                return nil
-            }
-            return (manager, username, title)
+    func testBotCreationCrossesToSwift() {
+        guard case let .createBot(_, manager, username, title) = parse("https://t.me/newbot/OpenClawBot/durgerkingbot?name=Durger+King") else {
+            return XCTFail("Expected a bot creation link")
         }
-
-        for link in ["https://t.me/newbot/OpenClawBot/durgerkingbot?name=Durger+King", "tg://newbot?manager=OpenClawBot&username=durgerkingbot&name=Durger%20King"] {
-            let bot = createBot(link)
-            XCTAssertEqual(bot?.manager, "OpenClawBot", link)
-            XCTAssertEqual(bot?.username, "durgerkingbot", link)
-            XCTAssertEqual(bot?.title, "Durger King", link)
+        XCTAssertEqual(manager, "OpenClawBot")
+        XCTAssertEqual(username, "durgerkingbot")
+        XCTAssertEqual(title, "Durger King")
+        guard case .createBot(_, "OpenClawBot", "", nil) = parse("tg://newbot?manager=OpenClawBot") else {
+            return XCTFail("A missing name has no title")
         }
-        for link in ["https://t.me/newbot/OpenClawBot", "tg://newbot?manager=OpenClawBot"] {
-            let bot = createBot(link)
-            XCTAssertEqual(bot?.manager, "OpenClawBot", link)
-            XCTAssertEqual(bot?.username, "", link)
-            XCTAssertNil(bot?.title, link)
-            if case .createBot = parse(link, options: InAppLinkParsingOptions()) {
-                XCTFail("A bot creation link needs a context: \(link)")
-            }
-        }
-
-        XCTAssertEqual(createBot("https://t.me/newbot/OpenClawBot?name=Durger%20King")?.title, "Durger King")
-        XCTAssertEqual(createBot("https://t.me/newbot/OpenClawBot?name=1%2B1")?.title, "1 1")
-        XCTAssertNil(createBot("https://t.me/newbot/OpenClawBot?title=Durger")?.title)
-        XCTAssertEqual(createBot("tg://newbot?manager=OpenClawBot&name=Durger+King")?.title, "Durger+King")
-
-        XCTAssertNil(createBot("tg://newbot?username=durgerkingbot&name=Durger"))
-        XCTAssertNil(createBot("tg://newbot?manager=&username=durgerkingbot"))
-        XCTAssertNil(createBot("https://t.me/newbot/"))
-        XCTAssertNil(createBot("https://t.me/newbot"))
     }
 
     private func assertPeerById(_ value: String, namespace: EnginePeer.Id.Namespace, id: Int64, message: Int32? = nil, openChat: Bool, file: StaticString = #filePath, line: UInt = #line) {
@@ -844,19 +729,11 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(opensChat, openChat, file: file, line: line)
     }
 
-    func testPeerByIdLinks() {
-        assertPeerById("tg://user?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
+    func testPeerByIdCrossesToSwift() {
         assertPeerById("tg://user?id=7000000001", namespace: Namespaces.Peer.CloudUser, id: 7000000001, openChat: false)
-        assertPeerById("tg://user/?id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
-        assertPeerById("tg://user?id=42#top", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: false)
-        assertPeerById("tg://openmessage?user_id=42", namespace: Namespaces.Peer.CloudUser, id: 42, openChat: true)
-        assertPeerById("tg://openmessage?user_id=7000000001&message_id=15", namespace: Namespaces.Peer.CloudUser, id: 7000000001, message: 15, openChat: true)
-        assertPeerById("tg://openmessage?chat_id=4001", namespace: Namespaces.Peer.CloudGroup, id: 4001, openChat: true)
         assertPeerById("tg://openmessage?message_id=9&chat_id=4001", namespace: Namespaces.Peer.CloudGroup, id: 4001, message: 9, openChat: true)
-        guard case let .peer(_, peerId, _, _) = parse("TG://user?id=42") else {
-            return XCTFail("The scheme is not case sensitive")
-        }
-        XCTAssertEqual(peerId.namespace, Namespaces.Peer.CloudUser)
+        guard case .peer = parse("TG://user?id=42") else { return XCTFail("The scheme is not case sensitive") }
+        assertNothing("tg://user?id=0")
     }
 
     func testSchemeLinksWithoutSlashesOpenInTheApp() {
@@ -871,39 +748,6 @@ final class LinkParsingTests: XCTestCase {
             assertNothing(link, options: InAppLinkParsingOptions(hasContext: true))
             assertNothing(link, options: InAppLinkParsingOptions())
         }
-    }
-
-    func testMalformedPeerByIdLinksDoNothing() {
-        let malformed = [
-            "tg://user", "tg://user?id=", "tg://user?id=0", "tg://user?id=-5", "tg://user?id=+5", "tg://user?id=abc", "tg://user?id=4x", "tg://user?id=4.2",
-            "tg://user?id=4503599627370496", "tg://user?id=99999999999999999999999999", "tg://user?id=٤٢", "tg://user?user_id=42",
-            "tg://openmessage", "tg://openmessage?user_id=0", "tg://openmessage?user_id=-1", "tg://openmessage?chat_id=abc", "tg://openmessage?id=42",
-            "tg://openmessage?user_id=42&chat_id=4001", "tg://openmessage?user_id=42&message_id=0", "tg://openmessage?user_id=42&message_id=-3",
-            "tg://openmessage?user_id=42&message_id=abc", "tg://openmessage?user_id=42&message_id=2147483648", "tg://openmessage?chat_id=4503599627370496",
-            "tg://openmessage?channel_id=42", "tg://openmessage?user_id=&message_id=4"
-        ]
-        for link in malformed {
-            assertNothing(link)
-        }
-        assertPeerById("tg://user?id=4503599627370495", namespace: Namespaces.Peer.CloudUser, id: 4503599627370495, openChat: false)
-        assertPeerById("tg://openmessage?user_id=42&message_id=2147483647", namespace: Namespaces.Peer.CloudUser, id: 42, message: 2147483647, openChat: true)
-    }
-
-    func testPeerByIdCommandsDoNotCaptureOtherCommands() {
-        for (link, expected) in [("tg://username?id=42", "username"), ("tg://users?id=42", "users"), ("tg://openmessages?user_id=42", "openmessages"), ("tg://user_id?id=42", "user_id")] {
-            guard case let .unsupportedScheme(_, path) = parse(link) else {
-                return XCTFail("Expected an unsupported scheme: \(link)")
-            }
-            XCTAssertEqual(path, expected)
-        }
-        guard case let .settings(_, section) = parse("tg://settings") else {
-            return XCTFail("Settings links keep their place in the command table")
-        }
-        XCTAssertEqual(section, .general)
-        guard case .sendGrams = parse("tg://sendgrams?to=EQD&amount=1") else {
-            return XCTFail("The last earlier command keeps its place in the command table")
-        }
-        assertPeer("tg://privatepost?channel=1234&post=7", username: "\(privateTelegramPeerPrefix)1234", post: 7)
     }
 
     func testURLHelpersPreserveDecodingAndEmptyFlags() {
