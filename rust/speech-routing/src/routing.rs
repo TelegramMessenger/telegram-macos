@@ -22,13 +22,14 @@ impl Routing {
     pub fn new(
         groups: Vec<(String, Vec<String>)>,
         installed: Vec<String>,
-        variants: Vec<(String, String)>,
+        mut variants: Vec<(String, String)>,
     ) -> Option<Self> {
         let mut names = groups.iter().flat_map(|(key, languages)| std::iter::once(key).chain(languages));
         let ascii = names.all(|name| name.is_ascii())
             && installed.iter().all(|name| name.is_ascii())
             && variants.iter().all(|(a, b)| a.is_ascii() && b.is_ascii());
         let twice = groups.iter().enumerate().any(|(at, (key, _))| groups[..at].iter().any(|(other, _)| other == key));
+        variants.sort();
         (ascii && !twice).then_some(Self { groups, installed, variants })
     }
 

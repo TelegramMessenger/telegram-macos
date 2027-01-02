@@ -7,6 +7,13 @@ public struct SpeechLanguageVerdict: Sendable {
 
     package init(probabilities: [String: Float], speechSeconds: Double) { (self.probabilities, self.speechSeconds) = (probabilities, speechSeconds) }
 
+    package var wire: [UInt8] {
+        var bytes: [UInt8] = []
+        SpeechWire.putDouble(speechSeconds, to: &bytes)
+        SpeechWire.putProbs(probabilities, to: &bytes)
+        return bytes
+    }
+
     public func language(minimum: Float? = nil, previous: String? = nil) -> String? {
         var req: [UInt8] = []
         SpeechWire.putDouble(speechSeconds, to: &req)
@@ -29,28 +36,6 @@ public struct SpeechLanguageVerdict: Sendable {
     }
 }
 
-package struct CaptionLanguageSelection {
-    private var confirmed: String?, pending: String?
-    private var rating = 0, evidence = 0, elapsed = 0
-    package init() {}
-
-    package mutating func route(_ verdict: SpeechLanguageVerdict, remembered: String?, current: SpeechRoute,
-                                resolve: (String, SpeechRoute) -> SpeechRoute?) -> SpeechRoute? {
-        if confirmed == nil, let remembered, resolve(remembered, current) != nil { (confirmed, rating) = (remembered, 6000) }
-        guard let language = verdict.language(previous: confirmed), let route = resolve(language, current) else { return nil }
-        let duration = Int((verdict.speechSeconds * 1000).rounded()), delta = max(0, duration - elapsed)
-        elapsed = duration
-        if let confirmed, confirmed != language {
-            evidence = (pending == language ? evidence : 0) + delta
-            pending = language
-            guard 4 * evidence >= rating else { return nil }
-            rating = min(30000, evidence)
-        } else { rating = min(30000, rating + delta) }
-        (pending, confirmed) = (nil, language)
-        return route
-    }
-}
-
 public struct SpeechRoute: Equatable, Sendable {
     package let key: String
     let candidates: [String]
@@ -62,6 +47,12 @@ public struct SpeechRoute: Equatable, Sendable {
     }
     package func recognitionCodes(in codes: [String]) -> [String] { SpeechLanguageCodes.resolve(languages, in: codes, variants: variants) }
     public var modelKey: String { key }
+    package var wire: [UInt8] {
+        var bytes: [UInt8] = []
+        SpeechWire.putRoute(self, to: &bytes)
+        SpeechWire.putPairs(variants, to: &bytes)
+        return bytes
+    }
     public static func == (lhs: SpeechRoute, rhs: SpeechRoute) -> Bool { lhs.key == rhs.key && lhs.languages == rhs.languages && lhs.variants == rhs.variants }
 }
 
@@ -75,6 +66,7 @@ package struct SpeechRouting {
     let groups: [String: [String]], installed: Set<String>
     package var variants: [String: String] { didSet { handle = Self.open(groups: groups, installed: installed, variants: variants) } }
     private var handle: Handle?
+    package var id: UInt64 { handle?.id ?? 0 }
 
     package init(groups: [String: [String]], installed: Set<String>, variants: [String: String] = [:]) {
         (self.groups, self.installed, self.variants) = (groups, installed, variants)
