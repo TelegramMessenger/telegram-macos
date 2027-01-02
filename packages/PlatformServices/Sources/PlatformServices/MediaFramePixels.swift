@@ -1,29 +1,6 @@
 import Foundation
 import TelegramRust
 
-struct MediaOrientation {
-    let transform: AffineTransform
-    let size: CGSize
-
-    init(_ track: MediaTimeline) { self.init(track.transform, track.size) }
-
-    init(_ t: AffineTransform, _ edges: CGSize) {
-        let x = [0, t.m11 * edges.width], y = [0, t.m21 * edges.height]
-        let u = [0, t.m12 * edges.width], v = [0, t.m22 * edges.height]
-        let across = (min: min(x[0], x[1]) + min(y[0], y[1]), max: max(x[0], x[1]) + max(y[0], y[1]))
-        let down = (min: min(u[0], u[1]) + min(v[0], v[1]), max: max(u[0], u[1]) + max(v[0], v[1]))
-        size = CGSize(width: across.max - across.min, height: down.max - down.min)
-        transform = AffineTransform(m11: t.m11, m12: -t.m12, m21: -t.m21, m22: t.m22,
-                                    tX: t.m21 * edges.height - across.min, tY: size.height + down.min - t.m22 * edges.height)
-    }
-
-    var isIdentity: Bool { transform == AffineTransform() }
-
-    static func upward(_ t: AffineTransform, _ edges: CGSize, in size: CGSize) -> AffineTransform {
-        AffineTransform(m11: t.m11, m12: -t.m12, m21: -t.m21, m22: t.m22, tX: t.tX + t.m21 * edges.height, tY: size.height - t.tY - t.m22 * edges.height)
-    }
-}
-
 extension PlatformVideoFrame {
     public var upright: PlatformVideoFrame? {
         let turn: AffineTransform, across = CGFloat(width), down = CGFloat(height)

@@ -50,29 +50,29 @@ final class MediaMovieExport {
         return result.value && !isCancelled()
     }
 
-    func run(_ pictures: MediaPictures, _ decoder: PlatformMediaDecoding, range: MediaSpan, settings: MediaMovieSettings) -> Bool {
-        let whole = MediaSpan(.zero, pictures.composition.length), range = range.clipped(to: whole)
+    func run(_ pictures: MediaPictures, _ decoder: PlatformMediaDecoding, range: Range<MediaTicks>, settings: MediaMovieSettings) -> Bool {
+        let range = range.clamped(to: .zero ..< pictures.composition.length)
         guard range.duration > .zero else { return false }
         let mix = pictures.composition.hasAudio
             ? MediaSoundMix(pictures.composition, decoder, channels: settings.sound.channels, rate: settings.sound.rate, range: range) : nil
         guard mix != nil || !pictures.composition.hasAudio else { return false }
         var writer: PlatformMovieWriter?
-        var time: MediaTicks? = range.start
+        var time: MediaTicks? = range.lowerBound
         do {
-            var next = try pictures.frame(at: range.start)
+            var next = try pictures.frame(at: range.lowerBound)
             let format = PlatformMovieFormat(width: next.width, height: next.height, look: next.look, soundRate: mix?.rate, videoKilobits: settings.videoBitRate.map { $0 / 1000 },
                                              audioKilobits: mix == nil ? nil : settings.sound.bitRate.map { $0 / 1000 }, soundChannels: mix?.channels ?? 1, expectedSeconds: range.duration.seconds,
                                              cancellation: PlatformMovieCancellation(isCancelled))
             guard let opened = open(url, format) else { return false }
             writer = opened
-            while let shown = time, shown < range.end {
+            while let shown = time, shown < range.upperBound {
                 guard !isCancelled() else { return close(opened, at: nil, false) }
-                if shown > range.start { next = try pictures.frame(at: shown) }
-                guard let stamp = (shown - range.start).time, write({ opened.append(next, at: stamp) }) else { return close(opened, at: nil, false) }
+                if shown > range.lowerBound { next = try pictures.frame(at: shown) }
+                guard let stamp = (shown - range.lowerBound).time, write({ opened.append(next, at: stamp) }) else { return close(opened, at: nil, false) }
                 time = try pictures.time(after: shown)
-                guard try write(mix, until: time ?? range.end, to: opened) else { return close(opened, at: nil, false) }
+                guard try write(mix, until: time ?? range.upperBound, to: opened) else { return close(opened, at: nil, false) }
             }
-            guard try write(mix, until: range.end, to: opened) else { return close(opened, at: nil, false) }
+            guard try write(mix, until: range.upperBound, to: opened) else { return close(opened, at: nil, false) }
             return close(opened, at: range.duration.time, true)
         } catch {
             writer?.cancel()

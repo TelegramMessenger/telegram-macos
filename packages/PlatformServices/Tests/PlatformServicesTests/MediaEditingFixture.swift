@@ -16,6 +16,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         var tint: ((Int, Int, Int) -> UInt8)?
         var failsAfter = Int.max
         var soundTime: (Int) -> PlatformVideoTime? = { _ in nil }
+        var soundAnswer: (Int) -> PlatformMediaRead<PlatformMediaSound>? = { _ in nil }
     }
 
     var movies: [String: Movie] = [:]
@@ -84,10 +85,11 @@ final class FixtureMovies: PlatformMediaDecoding {
     private final class Sounds: PlatformMediaSoundReader {
         let sound: (rate: Int, channels: Int, seconds: Double, sample: (Int, Int) -> Float)
         let time: (Int) -> PlatformVideoTime?
+        let answer: (Int) -> PlatformMediaRead<PlatformMediaSound>?
         let owner: FixtureMovies
         var next: Int?
 
-        init(_ movie: Movie, _ index: Int, _ owner: FixtureMovies) { (sound, time, self.owner) = (movie.sounds[index], movie.soundTime, owner) }
+        init(_ movie: Movie, _ index: Int, _ owner: FixtureMovies) { (sound, time, answer, self.owner) = (movie.sounds[index], movie.soundTime, movie.soundAnswer, owner) }
 
         func seek(to time: PlatformVideoTime) -> Bool {
             owner.soundSeeks.change { $0 += 1 }
@@ -98,6 +100,7 @@ final class FixtureMovies: PlatformMediaDecoding {
         func read() -> PlatformMediaRead<PlatformMediaSound> {
             owner.soundReads.change { $0 += 1 }
             guard let start = next, let time = PlatformVideoTime(ticks: Int64(start), timescale: Int32(sound.rate)) else { return .failed }
+            if let answer = answer(start) { return answer }
             let end = min(start + 1024, Int(sound.seconds * Double(sound.rate)))
             guard end > start else { return .ended }
             next = end

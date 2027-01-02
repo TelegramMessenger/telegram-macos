@@ -117,7 +117,7 @@ struct Pending {
     bytes: usize,
     deadline: f64,
     priority: Priority,
-    was_returned: bool,
+    can_requeue: bool,
 }
 
 struct Running {
@@ -271,7 +271,7 @@ impl Session {
                     bytes,
                     deadline: now + min(timeout, self.limits.request_lifetime),
                     priority,
-                    was_returned: false,
+                    can_requeue: true,
                 });
                 self.last_id
             }
@@ -309,8 +309,12 @@ impl Session {
         if let Some(index) = self.queue.iter().position(|request| request.id == id) {
             self.queue.remove(index);
             self.complete(id, Err(ServiceError::Cancelled));
-        } else if !only_waiting && let Some(index) = self.running.iter().position(|work| work.request.id == id && !work.is_draining()) {
-            self.abandon(index, ServiceError::Cancelled, now);
+        } else if let Some(index) = self.running.iter().position(|work| work.request.id == id && !work.is_draining()) {
+            if only_waiting {
+                self.running[index].request.can_requeue = false;
+            } else {
+                self.abandon(index, ServiceError::Cancelled, now);
+            }
         }
         self.pump(now);
     }
@@ -509,9 +513,9 @@ impl Session {
         let mut returned = Vec::new();
         for work in self.running.drain(..).filter(|work| !work.is_draining()) {
             let is_culprit = culprits.is_some_and(|ids| ids.contains(&work.frame_id));
-            if work.is_waiting() && !work.request.was_returned && !is_culprit {
+            if work.is_waiting() && work.request.can_requeue && !is_culprit {
                 let mut request = work.request;
-                request.was_returned = true;
+                request.can_requeue = false;
                 returned.push(request);
             } else {
                 let failure = if culprits.is_none() || is_culprit { error } else { ServiceError::ConnectionLost };

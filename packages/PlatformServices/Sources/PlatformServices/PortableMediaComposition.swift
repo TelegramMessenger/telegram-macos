@@ -3,7 +3,7 @@ import Foundation
 typealias MediaFrameStep = (value: Int64, timescale: Int32)
 
 struct MediaInstruction {
-    let span: MediaSpan
+    let span: Range<MediaTicks>
     let trackIDs: [Int32]
     let render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?
 }
@@ -16,16 +16,13 @@ enum MediaPictureRule {
 }
 
 final class PortableMediaComposition: PlatformVideoComposition {
-    let pictures: [MediaTimeline]
-    let sounds: [MediaTimeline]
+    let plan: MediaPlan
     let rule: MediaPictureRule
-    let length: MediaTicks
     private let muted: Bool
     private let volumes: [Int32: Float]
 
-    init(pictures: [MediaTimeline] = [], sounds: [MediaTimeline] = [], rule: MediaPictureRule = .plain, muted: Bool = false, volumes: [Int32: Float] = [:], length: MediaTicks = .zero) {
-        (self.pictures, self.sounds, self.rule, self.muted, self.volumes) = (pictures, sounds, rule, muted, volumes)
-        self.length = (pictures + sounds).reduce(length) { max($0, $1.end) }
+    init(_ plan: MediaPlan = MediaPlan(), rule: MediaPictureRule = .plain, muted: Bool = false, volumes: [Int32: Float] = [:]) {
+        (self.plan, self.rule, self.muted, self.volumes) = (plan, rule, muted, volumes)
     }
 
     static func resolve(_ source: PlatformMediaSource, decoder: PlatformMediaDecoding) -> PortableMediaComposition? {
@@ -36,22 +33,20 @@ final class PortableMediaComposition: PlatformVideoComposition {
     }
 
     convenience init?(url: URL, decoder: PlatformMediaDecoding) {
-        guard let contents = decoder.contents(of: url) else { return nil }
-        let picture = MediaTimeline(picture: contents, of: url, id: 1)
-        let first: Int32 = picture == nil ? 1 : 2
-        let sounds = contents.sounds.enumerated().map { MediaTimeline(sound: $0.offset, $0.element, of: url, id: first + Int32($0.offset)) }
-        self.init(pictures: picture.map { [$0] } ?? [], sounds: sounds, length: MediaTicks(contents.duration))
+        guard let plan = decoder.contents(of: url).flatMap({ MediaDraft($0, of: url).planned() }) else { return nil }
+        self.init(plan)
     }
 
+    var length: MediaTicks { plan.length }
     var duration: Double { length.seconds }
-    var hasAudio: Bool { !sounds.isEmpty }
+    var hasAudio: Bool { !plan.sounds.isEmpty }
 
     var renderSize: CGSize {
         switch rule {
         case let .filter(size?, _, _, _) where size.width > 0 && size.height > 0: return size
         case let .compositor(size, _, _) where size.width > 0 && size.height > 0: return size
         case let .placed(size, _, _): return size
-        default: return pictures.first.map { MediaOrientation($0).size } ?? CGSize(width: 0, height: 0)
+        default: return plan.pictures.first?.orientedSize ?? CGSize(width: 0, height: 0)
         }
     }
 
@@ -60,71 +55,48 @@ final class PortableMediaComposition: PlatformVideoComposition {
     func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition { with(muted: muted, trackVolumes) }
 
     func with(muted: Bool, _ volumes: [Int32: Float]) -> PortableMediaComposition {
-        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule, muted: muted, volumes: volumes, length: length)
+        PortableMediaComposition(plan, rule: rule, muted: muted, volumes: volumes)
     }
 
     func with(_ rule: MediaPictureRule) -> PortableMediaComposition {
-        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule, muted: muted, volumes: volumes, length: length)
+        PortableMediaComposition(plan, rule: rule, muted: muted, volumes: volumes)
     }
 }
 
 final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
-    private static let tick = MediaTicks(edit: 1 / 600.0)
     private let decoder: PlatformMediaDecoding
-    private var pictures: [MediaTimeline] = []
-    private var sounds: [MediaTimeline] = []
-    private var lastID: Int32 = 0
-    private var cuts: [MediaTicks] = [.zero]
+    private var film = MediaDraft()
     private var rule = MediaPictureRule.plain
 
     init(decoder: PlatformMediaDecoding) { self.decoder = decoder }
 
-    private func time(_ seconds: Double) -> MediaTicks {
-        let requested = MediaTicks(edit: max(0, seconds))
-        func distance(_ cut: MediaTicks) -> Int64 { abs((cut - requested).value) }
-        return cuts.min { distance($0) < distance($1) }.flatMap { distance($0) <= Self.tick.value ? $0 : nil } ?? requested
+    private func draft(_ source: PlatformMediaSource) -> (film: MediaDraft, sounds: Int)? {
+        switch source {
+        case let .url(url): return decoder.contents(of: url).map { (MediaDraft($0, of: url), $0.sounds.count) }
+        case let .composition(composition): return (composition as? PortableMediaComposition).map { ($0.plan.draft, $0.plan.sounds.count) }
+        }
     }
 
-    private func open(_ track: Int32?, in timelines: inout [MediaTimeline]) -> Int {
-        if let track, let index = timelines.firstIndex(where: { $0.id == track }) { return index }
-        let isFree = track.map { track in track > 0 && !(pictures + sounds).contains { $0.id == track } } ?? false
-        let id = isFree ? track ?? 0 : lastID + 1
-        lastID = max(lastID, id)
-        timelines.append(MediaTimeline(id: id))
-        return timelines.count - 1
+    private func insert(_ source: MediaDraft?, sound: Int? = nil, _ range: PlatformMediaRange?, at destination: Double, intoTrack track: Int32?, keepsTransform: Bool = false) -> Int32? {
+        guard let source, let next = film.inserting(source, sound: sound, range?.span, at: MediaTicks(edit: destination), intoTrack: track, keepsTransform: keepsTransform) else { return nil }
+        film = next
+        return next.inserted.id
     }
 
     func insertVideo(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?, preserveTransform: Bool) -> PlatformMediaTrackInfo? {
-        guard let source = PortableMediaComposition.resolve(source, decoder: decoder)?.pictures.first else { return nil }
-        let clip = range.map { source.span.clipped(to: MediaSpan($0)) } ?? source.span
-        guard clip.duration > .zero else { return nil }
-        var pictures = pictures
-        let index = open(trackID, in: &pictures), start = time(destination)
-        pictures[index].insert(clip, of: source, at: start)
-        if preserveTransform { pictures[index].transform = source.transform }
-        self.pictures = pictures
-        cuts += [start, start + clip.duration]
-        return PlatformMediaTrackInfo(trackID: pictures[index].id, preferredTransform: source.transform, naturalSize: source.size, timeRange: clip.range)
+        insert(draft(source)?.film, range, at: destination, intoTrack: trackID, keepsTransform: preserveTransform).map { _ in
+            let (id, clip, size, transform) = film.inserted
+            return PlatformMediaTrackInfo(trackID: id, preferredTransform: transform, naturalSize: size, timeRange: PlatformMediaRange(start: clip.lowerBound.seconds, duration: clip.duration.seconds))
+        }
     }
 
     func insertAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double, intoTrack trackID: Int32?) -> Int32? {
-        PortableMediaComposition.resolve(source, decoder: decoder)?.sounds.first.flatMap { insert($0, range, at: time(destination), intoTrack: trackID) }
+        insert(draft(source)?.film, sound: 0, range, at: destination, intoTrack: trackID)
     }
 
     func insertAllAudio(from source: PlatformMediaSource, range: PlatformMediaRange?, at destination: Double) -> [Int32] {
-        let start = time(destination)
-        return PortableMediaComposition.resolve(source, decoder: decoder)?.sounds.compactMap { insert($0, range, at: start, intoTrack: nil) } ?? []
-    }
-
-    private func insert(_ source: MediaTimeline, _ range: PlatformMediaRange?, at start: MediaTicks, intoTrack trackID: Int32?) -> Int32? {
-        let requested = range.map(MediaSpan.init) ?? source.span
-        let clip = source.span.clipped(to: requested)
-        guard clip.duration > .zero else { return nil }
-        var sounds = sounds
-        let index = open(trackID, in: &sounds)
-        sounds[index].insert(clip, of: source, at: start + (clip.start - requested.start))
-        self.sounds = sounds
-        return sounds[index].id
+        guard let (film, sounds) = draft(source) else { return [] }
+        return (0 ..< sounds).compactMap { insert(film, sound: $0, range, at: destination, intoTrack: nil) }
     }
 
     func applyPictureFilter(renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) {
@@ -132,19 +104,11 @@ final class PortableMediaCompositionBuilder: PlatformVideoCompositionBuilder {
     }
 
     func applyCustomCompositor(renderSize: CGSize, frameDuration: (value: Int64, timescale: Int32), instructions: [(range: PlatformMediaRange, trackIDs: [Int32], render: (Double, (Int32) -> PlatformPicture?) -> PlatformPicture?)]) {
-        var start = MediaTicks.zero
-        let length = (pictures + sounds).reduce(MediaTicks.zero) { max($0, $1.end) }
-        rule = .compositor(size: renderSize, step: frameDuration, instructions: instructions.enumerated().compactMap { index, item in
-            let requested = time(item.range.end)
-            let end = index == instructions.count - 1 ? max(length, requested) : requested
-            guard end > start else { return nil }
-            defer { start = end }
-            return MediaInstruction(span: MediaSpan(start, end), trackIDs: item.trackIDs, render: item.render)
+        let spans = film.planned(until: instructions.map { MediaTicks(edit: $0.range.end) })?.spans ?? []
+        rule = .compositor(size: renderSize, step: frameDuration, instructions: zip(spans, instructions).compactMap { span, item in
+            span.isEmpty ? nil : MediaInstruction(span: span, trackIDs: item.trackIDs, render: item.render)
         })
     }
 
-
-    func build() -> PlatformVideoComposition {
-        PortableMediaComposition(pictures: pictures, sounds: sounds, rule: rule)
-    }
+    func build() -> PlatformVideoComposition { PortableMediaComposition(MediaPlan(film), rule: rule) }
 }

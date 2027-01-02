@@ -47,3 +47,11 @@ test "toggle ignores unknown rows, pending writes, and non-premium newChats" {
     handle("toggle", args: ["unmuted"])
     expectCall("archive.set", count: 0)
 }
+
+test "the guide opens the settings in a sheet and the folder menu opens a page" {
+    handle("openingMeta")
+    expectEvent("presentation", args: ["push"], count: 1)
+    set(modal: true)
+    handle("openingMeta")
+    expectEvent("presentation", args: ["modal"], count: 1)
+}

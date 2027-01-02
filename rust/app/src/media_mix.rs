@@ -1,25 +1,11 @@
 use loom_bridge::{LoomBridgeAnswer, find, keep};
 use std::sync::Mutex;
 use telegram_media_mix::{
-    Circle, Color, Decoration, Matrix, Order, Picture, Resampler, Size, Track, Transform, Turn,
+    Circle, Color, Decoration, Matrix, Order, Picture, Resampler, Size, Transform, Turn,
     place_into,
 };
 
 type KeptResampler = Mutex<(Option<Resampler>, Vec<[f32; 2]>)>;
-
-struct MixState {
-    mixed: Vec<f32>,
-    scratch: Vec<f32>,
-    track: u64,
-    target_offset: usize,
-    target_len: usize,
-    first: i64,
-    start: usize,
-    offset: f64,
-    volume: f32,
-}
-
-type KeptMix = Mutex<MixState>;
 
 struct PlaceRequest {
     src: Size,
@@ -137,150 +123,6 @@ fn resample_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-fn track_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(Track::half, || {
-        if id != 0 {
-            return None;
-        }
-        let [input_rate, output_rate, source, channels] = u32s::<4>(input)?;
-        Track::new(input_rate, output_rate, source as usize, channels as usize)
-    })
-}
-
-fn buffer_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if id != 0 || !input.is_empty() {
-            return None;
-        }
-        Some(Mutex::new(MixState {
-            mixed: Vec::new(),
-            scratch: Vec::new(),
-            track: 0,
-            target_offset: 0,
-            target_len: 0,
-            first: 0,
-            start: 0,
-            offset: 0.0,
-            volume: 0.0,
-        }))
-    })
-}
-
-fn mix_reset(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() != 1 {
-        return false;
-    }
-    let Some([count]) = u64s::<1>(input) else {
-        return false;
-    };
-    let Ok(count) = usize::try_from(count) else {
-        return false;
-    };
-    if count > 64 * 1024 * 1024 {
-        return false;
-    }
-    let Some(kept) = find::<KeptMix>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    state.mixed.clear();
-    state.mixed.resize(count, 0.0);
-    state.track = 0;
-    state.target_offset = 0;
-    state.target_len = 0;
-    output[0] = 1;
-    true
-}
-
-fn mix_prepare(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() != 1 {
-        return false;
-    }
-    let Some([track, target_offset, target_len, first, start, offset_bits, volume_bits]) = u64s::<7>(input) else {
-        return false;
-    };
-    let (Ok(target_offset), Ok(target_len), Ok(start)) =
-        (usize::try_from(target_offset), usize::try_from(target_len), usize::try_from(start))
-    else {
-        return false;
-    };
-    let Some(kept) = find::<KeptMix>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let Some(end) = target_offset.checked_add(target_len) else {
-        return false;
-    };
-    if end > state.mixed.len() {
-        return false;
-    }
-    state.track = track;
-    state.target_offset = target_offset;
-    state.target_len = target_len;
-    state.first = first as i64;
-    state.start = start;
-    state.offset = f64::from_bits(offset_bits);
-    state.volume = f32::from_bits(volume_bits as u32);
-    output[0] = 1;
-    true
-}
-
-fn mix_add(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() != 1 {
-        return false;
-    }
-    let (samples, []) = input.as_chunks::<4>() else {
-        return false;
-    };
-    let Some(kept) = find::<KeptMix>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let Some(track) = find::<Track>(state.track) else {
-        return false;
-    };
-    let MixState { mixed, scratch, target_offset, target_len, first, start, offset, volume, .. } = &mut *state;
-    let Some(target) = mixed.get_mut(*target_offset..(*target_offset + *target_len)) else {
-        return false;
-    };
-    scratch.clear();
-    scratch.reserve(samples.len());
-    scratch.extend(samples.iter().map(|raw| f32::from_le_bytes(*raw)));
-    if !track.add(scratch, *first, *start, *offset, *volume, target) {
-        return false;
-    }
-    output[0] = 1;
-    true
-}
-
-fn mix_take(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() {
-        return false;
-    }
-    let (slots, []) = output.as_chunks_mut::<4>() else {
-        return false;
-    };
-    let Some(kept) = find::<KeptMix>(id) else {
-        return false;
-    };
-    let Ok(state) = kept.lock() else {
-        return false;
-    };
-    if slots.len() != state.mixed.len() {
-        return false;
-    }
-    for (dst, &sample) in slots.iter_mut().zip(&state.mixed) {
-        *dst = sample.to_le_bytes();
-    }
-    true
-}
-
 fn place_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     keep(|_| 0, || {
         if id != 0 {
@@ -395,8 +237,6 @@ fn circle_draw(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 loom_bridge::border! {
     answer telegram_media_mix_circle_open = circle_open;
     answer telegram_media_mix_resample_open = resample_open;
-    answer telegram_media_mix_track_open = track_open;
-    answer telegram_media_mix_buffer_open = buffer_open;
     answer telegram_media_mix_place_open = place_open;
 }
 
@@ -404,10 +244,6 @@ loom_bridge::border! {
     fill telegram_media_mix_resample_write = resample_write;
     fill telegram_media_mix_resample_finish = resample_finish;
     fill telegram_media_mix_resample_read = resample_read;
-    fill telegram_media_mix_reset = mix_reset;
-    fill telegram_media_mix_prepare = mix_prepare;
-    fill telegram_media_mix_add = mix_add;
-    fill telegram_media_mix_take = mix_take;
     fill telegram_media_mix_place_run = place_run;
     fill telegram_media_mix_pixels = pixels;
     fill telegram_media_mix_planes = planes;
@@ -538,20 +374,6 @@ mod tests {
         pcm.extend(read_frames(resampler, count_out));
         assert_eq!(pcm.len() / 8, 109);
 
-        let track_args: Vec<u8> = [44100u32, 48000, 2, 2].into_iter().flat_map(u32::to_le_bytes).collect();
-        let track = id(track_open(0, &track_args)).unwrap();
-        let buf = id(buffer_open(0, &[])).unwrap();
-        let mut ok = [0u8; 1];
-        assert!(mix_reset(buf, &16u64.to_le_bytes(), &mut ok));
-        let prep: Vec<u8> = [track, 0, 16, 0, 0, 0.0f64.to_bits(), u64::from(0.5f32.to_bits())]
-            .into_iter()
-            .flat_map(u64::to_le_bytes)
-            .collect();
-        assert!(mix_prepare(buf, &prep, &mut ok));
-        assert!(mix_add(buf, &[0u8; 64], &mut ok));
-        let mut mixed = [0u8; 64];
-        assert!(mix_take(buf, &[], &mut mixed));
-
         let req_args: Vec<u8> = [
             4u64,
             4,
@@ -572,7 +394,7 @@ mod tests {
         let mut dst = vec![0u8; 2 * 2 + 1 * 1 * 2];
         assert!(place_run(req, &src, &mut dst));
         assert!(!place_run(req, &src[..4], &mut dst));
-        for handle in [resampler, track, buf, req] {
+        for handle in [resampler, req] {
             assert!(loom_bridge::loom_bridge_free(handle));
         }
     }

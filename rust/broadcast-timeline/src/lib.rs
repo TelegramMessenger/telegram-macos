@@ -4,6 +4,8 @@ mod handoff;
 mod levels;
 mod listener;
 mod live;
+pub mod player;
+mod quality;
 mod stream;
 
 pub use handoff::{Changes, Handoff, Mode, NetworkState};

@@ -76,7 +76,31 @@ test "toggleDraft fixtures 1" {
     expect(toggleDraft("👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍", [["fileId": "9007199254740992", "length": 2, "offset": 0, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740993", "length": 1, "offset": 2, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254740994", "length": 11, "offset": 3, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254740995", "length": 2, "offset": 14, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740996", "length": 1, "offset": 16, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254740997", "length": 11, "offset": 17, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254740998", "length": 2, "offset": 28, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740999", "length": 1, "offset": 30, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741000", "length": 11, "offset": 31, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741001", "length": 2, "offset": 42, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741002", "length": 1, "offset": 44, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741003", "length": 11, "offset": 45, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741004", "length": 2, "offset": 56, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741005", "length": 1, "offset": 58, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741006", "length": 11, "offset": 59, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741007", "length": 2, "offset": 70, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741008", "length": 1, "offset": 72, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741009", "length": 11, "offset": 73, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741010", "length": 2, "offset": 84, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741011", "length": 1, "offset": 86, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741012", "length": 11, "offset": 87, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741013", "length": 2, "offset": 98, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741014", "length": 1, "offset": 100, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741015", "length": 11, "offset": 101, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741016", "length": 2, "offset": 112, "text": "👍", "type": "customEmoji"]], "999", "🤡", false) == ["entities": [["fileId": "9007199254740992", "length": 2, "offset": 0, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740993", "length": 1, "offset": 2, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254740994", "length": 11, "offset": 3, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254740995", "length": 2, "offset": 14, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740996", "length": 1, "offset": 16, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254740997", "length": 11, "offset": 17, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254740998", "length": 2, "offset": 28, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254740999", "length": 1, "offset": 30, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741000", "length": 11, "offset": 31, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741001", "length": 2, "offset": 42, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741002", "length": 1, "offset": 44, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741003", "length": 11, "offset": 45, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741004", "length": 2, "offset": 56, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741005", "length": 1, "offset": 58, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741006", "length": 11, "offset": 59, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741007", "length": 2, "offset": 70, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741008", "length": 1, "offset": 72, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741009", "length": 11, "offset": 73, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741010", "length": 2, "offset": 84, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741011", "length": 1, "offset": 86, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741012", "length": 11, "offset": 87, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741013", "length": 2, "offset": 98, "text": "👍", "type": "customEmoji"], ["fileId": "9007199254741014", "length": 1, "offset": 100, "text": "⭐", "type": "customEmoji"], ["fileId": "9007199254741015", "length": 11, "offset": 101, "text": "👨‍👩‍👧‍👦", "type": "customEmoji"], ["fileId": "9007199254741016", "length": 2, "offset": 112, "text": "👍", "type": "customEmoji"], ["fileId": "999", "length": 2, "offset": 114, "text": "🤡", "type": "customEmoji"]], "text": "👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍⭐👨‍👩‍👧‍👦👍🤡"])
 }
 
+test "Return cannot clear channel reactions while the catalog is missing" {
+    set(allowed: [["builtin": "👍"]], paid: false, maximum: 7, available: nil)
+    handle("change", args: ["available"])
+    handle("primary")
+    handle("submit", args: ["emojies"])
+    expectCall("peers.setReactions", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(!button.enabled && !button.loading)
+    set(available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    expect(button.enabled && selected() == ["10"])
+    handle("select", args: ["max_limit", 2])
+    set(available: nil)
+    handle("change", args: ["available"])
+    handle("primary")
+    expectCall("peers.setReactions", count: 0)
+    set(available: [["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true]])
+    handle("change", args: ["available"])
+    handle("primary")
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 3, "starsAllowed": false]], count: 1)
+}
+
 test "save keeps the spinner in the modal button until the modal closes" {
+    set(available: [])
+    handle("change", args: ["available"])
     handle("primary")
     expectCall("peers.setReactions", count: 1)
     expect(state("button").loading == true)
@@ -85,6 +109,8 @@ test "save keeps the spinner in the modal button until the modal closes" {
 
 test "a failed save gives the button back and shows the alert" {
     scenario("saveFails")
+    set(available: [])
+    handle("change", args: ["available"])
     handle("primary")
     expectCall("peers.setReactions", count: 1)
     expect(state("button").loading == false)
@@ -94,6 +120,8 @@ test "a failed save gives the button back and shows the alert" {
 
 test "boostRequired opens shared navigate.boost reactions info" {
     scenario("boostRequired")
+    set(available: [])
+    handle("change", args: ["available"])
     set(entities: [["type": "customEmoji", "fileId": "901"], ["type": "customEmoji", "fileId": "902"], ["type": "customEmoji", "fileId": "903"]])
     handle("primary")
     advance(1)
@@ -103,6 +131,8 @@ test "boostRequired opens shared navigate.boost reactions info" {
 }
 
 test "channel without its own maximum shows the limit and clamps an existing maximum" {
+    set(available: [])
+    handle("change", args: ["available"])
     set(limit: 11, maximum: nil)
     expect(reactionLimit() == 11)
     set(maximum: 22)
@@ -208,6 +238,8 @@ test "deleting a reaction while Save waits leaves the newer choice editable" {
 
 test "channel reactions recovers at the save deadline" {
     scenario("saveDeadline")
+    set(available: [])
+    handle("change", args: ["available"])
     handle("toggle", args: ["enabled"])
     handle("primary")
     advance(29999)
