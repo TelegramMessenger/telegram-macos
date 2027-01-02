@@ -22,6 +22,23 @@ pub fn bounded_text_len(bytes: &[u8], limit: i64) -> usize {
     end
 }
 
+pub fn bounded_text_window(limit: i64, start: i64, window: &[u8]) -> Option<usize> {
+    if limit <= 0 {
+        return Some(0);
+    }
+    let limit = usize::try_from(limit).ok()?;
+    let start = usize::try_from(start).ok()?;
+    let expected_start = limit.saturating_sub(3);
+    if start != expected_start || window.len() != (limit - start) + 1 {
+        return None;
+    }
+    let end = bounded_text_len(window, (limit - start) as i64);
+    if end == 0 && start > 0 && (window[0] & 0xc0) == 0x80 {
+        return None;
+    }
+    start.checked_add(end)
+}
+
 pub fn accepts_slot(slot: i64) -> bool {
     (0..MAX_SLOTS as i64).contains(&slot)
 }

@@ -7,6 +7,8 @@ enum WidgetRuleOp: UInt8 {
     case clientFramesReset, clientFramesRegister, clientFramesAccept
     case encodeInput, decodeInput, encodeDecodePayload, encodeReplyPage, validateReplyPage
     case decodeServiceChannel, decodeClientChannel, decodeOpenReply, decodeMenuReply
+    case inboundRateAllows, mainBudgetTake, mainBudgetGive, diagGateAdmit, diagGateFinish
+    case inboundMessageAllows, inboundMessageCost, boundedTextLen
 }
 
 extension TelegramRustReader {
@@ -30,16 +32,38 @@ enum WidgetRustRule {
         return bytes
     }
 
-    static func ok(_ op: WidgetRuleOp, _ values: [UInt64]) -> Bool { var o: [UInt8] = []; return run(op, words(values), &o) }
-    static func check(_ op: WidgetRuleOp, _ payload: [UInt8]) -> Bool { var o: [UInt8] = []; return run(op, payload, &o) }
+    static func ok(_ op: WidgetRuleOp, _ values: [UInt64]) -> Bool { check(op, words(values)) }
+
+    static func check(_ op: WidgetRuleOp, _ payload: [UInt8]) -> Bool {
+        var output: [UInt8] = []
+        return run(op, payload, &output)
+    }
+
     static func call(_ op: WidgetRuleOp, _ payload: [UInt8], _ count: Int) -> [UInt8]? {
-        var o = [UInt8](repeating: 0, count: count); return run(op, payload, &o) ? o : nil
+        var output = [UInt8](repeating: 0, count: count)
+        return run(op, payload, &output) ? output : nil
+    }
+
+    static func i64(_ op: WidgetRuleOp, _ payload: [UInt8]) -> Int? {
+        guard let out = call(op, payload, 8) else { return nil }
+        var r = TelegramRustReader(out)
+        guard let value = r.i64(), r.offset == out.count else { return nil }
+        return value
     }
 
     static func step(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64] = []) -> Bool {
         guard let o = call(op, state + words(values), state.count) else { return false }
         state = o
         return true
+    }
+
+    static func decide(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64]) -> Bool? {
+        guard let out = call(op, state + words(values), state.count + 1) else { return nil }
+        var r = TelegramRustReader(out)
+        r.offset = state.count
+        guard let flag = r.u8(), flag <= 1, r.offset == out.count else { return nil }
+        state = Array(out.prefix(state.count))
+        return flag != 0
     }
 
     static func u(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
@@ -58,18 +82,29 @@ enum WidgetRustRule {
 }
 
 public enum WidgetRenderLimits {
-    public static let slots = 4, initialSlots = 2
-    public static let maxWidth: Double = 4096, maxHeight: Double = 16384, windowThreshold: Double = 1536
-    public static let maxPixels = 4096 * 16384, maxPayloadBytes = 4 * 1024 * 1024, maxMessageBytes = 4 << 20
-    public static let maxSelectedText = 1 << 20, maxRegions = 256, maxSurfaces = 8
-    public static let maxPendingPayloads = 64, maxPendingPayloadBytes = 64 * 1024 * 1024
+    public static let slots = 4
+    public static let initialSlots = 2
+    public static let maxWidth: Double = 4096
+    public static let maxHeight: Double = 16384
+    public static let windowThreshold: Double = 1536
+    public static let maxPixels = 4096 * 16384
+    public static let maxPayloadBytes = 4 * 1024 * 1024
+    public static let maxMessageBytes = 4 << 20
+    public static let maxSelectedText = 1 << 20
+    public static let maxRegions = 256
+    public static let maxSurfaces = 8
+    public static let maxPendingPayloads = 64
+    public static let maxPendingPayloadBytes = 64 * 1024 * 1024
 
     public static func boundedText(_ text: String, bytes: Int) -> String {
         guard bytes > 0 else { return "" }
         guard text.utf8.count > bytes else { return text }
-        var end = text.utf8.index(text.utf8.startIndex, offsetBy: bytes)
-        while end.samePosition(in: text.unicodeScalars) == nil { text.utf8.formIndex(before: &end) }
-        return String(text[..<end])
+        let start = max(0, bytes - 3)
+        let first = text.utf8.index(text.utf8.startIndex, offsetBy: start)
+        let last = text.utf8.index(text.utf8.startIndex, offsetBy: bytes + 1)
+        let input = WidgetRustRule.words([WidgetRustRule.u(bytes), WidgetRustRule.u(start)]) + text.utf8[first ..< last]
+        guard let count = WidgetRustRule.i64(.boundedTextLen, input), (0 ... bytes).contains(count) else { return "" }
+        return String(decoding: text.utf8.prefix(count), as: UTF8.self)
     }
 
     public static func accepts(slot: Int) -> Bool { slot >= 0 && slot < slots }
@@ -84,13 +119,18 @@ public enum WidgetRenderLimits {
 }
 
 public struct WidgetFrameGeometry {
-    public let scale: CGFloat, top: CGFloat, height: CGFloat
-    public let shownSize: CGSize, surfaceSize: CGSize
+    public let scale: CGFloat
+    public let top: CGFloat
+    public let height: CGFloat
+    public let shownSize: CGSize
+    public let surfaceSize: CGSize
 
     internal init?(from r: inout TelegramRustReader) {
         guard let s = r.f64(), let t = r.f64(), let h = r.f64(),
               let sw = r.f64(), let sh = r.f64(), let fw = r.f64(), let fh = r.f64() else { return nil }
-        scale = CGFloat(s); top = CGFloat(t); height = CGFloat(h)
+        scale = CGFloat(s)
+        top = CGFloat(t)
+        height = CGFloat(h)
         shownSize = CGSize(width: CGFloat(sw), height: CGFloat(sh))
         surfaceSize = CGSize(width: CGFloat(fw), height: CGFloat(fh))
     }
