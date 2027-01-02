@@ -31,7 +31,9 @@ impl Channel for History<'_> {
 }
 
 fn main() {
-    if let Some(size) = std::env::args().nth(1) {
+    let logs = std::env::args().any(|arg| arg == "--logs");
+    let unicode = std::env::args().any(|arg| arg == "--unicode");
+    if let Some(size) = std::env::args().nth(1).filter(|_| !logs && !unicode) {
         let n = size.parse::<usize>().unwrap();
         let data: Vec<_> = (0..n).map(|i| (i.to_string(), format!("{i:064}"))).collect();
         let start = Instant::now();
@@ -43,7 +45,13 @@ fn main() {
         println!("{} {total}", start.elapsed().as_nanos() as f64 / (4000 / n) as f64);
     } else {
         for seed in 0..200000 {
-            println!("{}", common::answer(seed))
+            if unicode {
+                println!("{}", common::owned_answer_mode(seed, logs, true));
+                continue;
+            }
+            let expected = if logs { common::answer_with_logs(seed, true) } else { common::answer(seed) };
+            assert_eq!(common::owned_answer(seed, logs), expected, "owned replay seed {seed}");
+            println!("{expected}")
         }
     }
 }
