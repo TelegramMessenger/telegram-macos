@@ -412,6 +412,13 @@ fn settings_paths_only_select_known_destinations() {
 }
 
 #[test]
+fn a_top_up_link_needs_only_an_amount() {
+    for address in ["stars_topup?balance=100", "stars_topup?balance=100&purpose="] {
+        assert_eq!(tg(address), Some(Link::TopUp { amount: 100, purpose: String::new() }), "{address}");
+    }
+}
+
+#[test]
 fn slug_aliases_and_fallbacks() {
     let routes = [
         ("addtheme", "addtheme", true, Named::Theme),

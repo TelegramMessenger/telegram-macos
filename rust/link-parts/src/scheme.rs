@@ -124,7 +124,10 @@ fn route(name: &str, address: &str, action: &str, query: &Query, options: Option
             let channel = query.get("channel").map(|channel| format!("{PRIVATE_PEER}{channel}"));
             Link::Named(Named::Boost, channel.or_else(|| query.owned("domain"))?)
         }
-        "stars_topup" => Link::TopUp { amount: query.get("balance")?.parse().ok()?, purpose: query.owned("purpose")? },
+        "stars_topup" => Link::TopUp {
+            amount: query.get("balance")?.parse().ok()?,
+            purpose: query.owned("purpose").unwrap_or_default(),
+        },
         "oauth" => return named(Named::OAuth, "token"),
         "newbot" => Link::CreateBot {
             manager: query.filled("manager")?.to_owned(),
