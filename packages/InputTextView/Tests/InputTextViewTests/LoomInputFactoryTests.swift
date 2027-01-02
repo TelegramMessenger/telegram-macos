@@ -101,8 +101,8 @@ final class LoomInputFactoryTests: XCTestCase {
 
     func testAPlainFieldStaysWithTheEngineWhereThePlatformHasNoFieldOfItsOwn() throws {
         let view = try show(), plain = try XCTUnwrap(view.element(withId: "plain"))
-        XCTAssertNotNil(view.nativeView(for: try XCTUnwrap(view.element(withId: "title"))))
-        XCTAssertEqual(view.nativeView(for: plain) == nil, Platform.inputFields == nil)
+        XCTAssertNotNil((view as! LoomView).nativeView(for: try XCTUnwrap(view.element(withId: "title"))))
+        XCTAssertEqual((view as! LoomView).nativeView(for: plain) == nil, Platform.inputFields == nil)
         XCTAssertGreaterThan(plain.frame.height, 0)
     }
 }
