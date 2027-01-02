@@ -93,6 +93,17 @@ test "the list and menu follow successive mute deadlines without a settings upda
     expect(!mutedNow(settings.exceptions[0]))
 }
 
+test "a preview-only exception inherits the category mute in its menu" {
+    set(settings: [...settings, "category": "privateChats", "enabled": false, "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "default", "muteUntil": nil, "tone": "default", "previews": "hide"]]])
+    handle("menu", args: ["101"])
+    expect(exceptionMenu(rows()[0])[0].id == "unmute")
+    handle("exceptionMenu", args: ["unmute"])
+    expectCall("notifications.muteException", args: ["101", 0], count: 1)
+    expect(messageItems([...rows()[0], "mute": "unmuted"])[0].id != "unmute")
+    set(settings: [...settings, "enabled": true])
+    expect(messageItems(rows()[0])[0].id != "unmute")
+}
+
 test "a mute preset cannot restore an exception removed while the menu was open" {
     set(settings: [...settings, "category": "privateChats", "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "unmuted", "muteUntil": 0]]])
     menu("101")
