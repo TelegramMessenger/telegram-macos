@@ -54,6 +54,18 @@ fn compact_font_clips_the_last_char_string_to_the_file() {
 }
 
 #[test]
+fn ligatures_and_small_capitals_of_a_compact_font_are_drawn() {
+    let mut program = base64_bytes(COMPACT);
+    assert_eq!((&program[19..25], &program[47..49]), (&[29, 0, 0, 0, 46, 15][..], &[0, 34][..]));
+    program[47..49].copy_from_slice(&266u16.to_be_bytes());
+    let font = "/Subtype/Type1/FirstChar 65/LastChar 65/Widths[1000]";
+    check_font(&format!("{font}/Encoding<</Differences[65/ff]>>"), "3", "(AA)", &program, &[]);
+    program[19..25].copy_from_slice(&[28, 0, 46, 15, 140, 16]);
+    program[47..49].copy_from_slice(&253u16.to_be_bytes());
+    check_font(font, "3", "(AA)", &program, &[]);
+}
+
+#[test]
 fn compact_font_with_keys_is_drawn() {
     check_font("/Subtype/CIDFontType0", "3", "<00050005>", &base64_bytes(KEYED), &[]);
 }
