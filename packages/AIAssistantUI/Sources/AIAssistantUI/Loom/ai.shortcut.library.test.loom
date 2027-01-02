@@ -1,0 +1,27 @@
+test "a deletion named for the old shortcut cannot remove its replacement" {
+    set(library: ["saved": [["id": "a", "title": "Notes"]], "starters": [], "pinned": [:]])
+    handle("shortcutPicked", args: [["delete", "a"]])
+    set(library: ["saved": [["id": "a", "title": "Orders"]], "starters": [], "pinned": [:]])
+    handle("deleteConfirmed")
+    expectCall("shortcutLibrary.delete", count: 0)
+}
+
+test "pinning in all chats needs a fresh deletion warning" {
+    set(library: ["saved": [["id": "a", "title": "Notes"]], "starters": [], "pinned": [:]])
+    handle("shortcutPicked", args: [["delete", "a"]])
+    set(library: ["saved": [["id": "a", "title": "Notes"]], "starters": [], "pinned": ["a": true]])
+    handle("deleteConfirmed")
+    expectCall("shortcutLibrary.delete", count: 0)
+    handle("shortcutPicked", args: [["delete", "a"]])
+    handle("deleteConfirmed")
+    handle("deleteConfirmed")
+    expectCall("shortcutLibrary.delete", args: ["a"], count: 1)
+}
+
+test "reordering the saved list leaves the same shortcut eligible" {
+    set(library: ["saved": [["id": "a", "title": "Notes"], ["id": "b", "title": "Reply"]], "starters": [], "pinned": [:]])
+    handle("shortcutPicked", args: [["delete", "a"]])
+    set(library: ["saved": [["id": "b", "title": "Reply"], ["id": "a", "title": "Notes"]], "starters": [], "pinned": [:]])
+    handle("deleteConfirmed")
+    expectCall("shortcutLibrary.delete", args: ["a"], count: 1)
+}
