@@ -9,6 +9,7 @@ import Glibc
 import LoomApp
 @testable import LoomAppsBridge
 @testable import LoomAppsCore
+@testable import LoomAppsHost
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomTelegramAPI
@@ -185,6 +186,12 @@ final class LoomAppsSmokeTests: XCTestCase {
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process
+    }
+
+    func testANoticeShowsItsWordsAsTheyAre() {
+        for words in [#"Expected ")" after "\(count)""#, #"a\n"b" ${c} {d}"#, ""] {
+            XCTAssertEqual(LoomAppHost.notice(words, dark: false, width: 300).value(of: "message"), .string(words))
+        }
     }
 
     func testHeadlessHostReportsItsPIDAndClosesInheritedFiles() throws {
