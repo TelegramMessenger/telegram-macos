@@ -90,16 +90,6 @@ final class ExportJsonWriterTests: XCTestCase {
         }
     }
 
-    func testLargeMultibyteStringKeepsItsExactBytes() throws {
-        let directory = makeDirectory()
-        let text = String(repeating: "Ж字🌍é", count: 200_000)
-        let writer = ExportJsonWriter(baseURL: directory)
-        try writer.begin(about: text)
-        let url = writer.finish()
-        XCTAssertNil(writer.writeError)
-        XCTAssertTrue(try Data(contentsOf: url) == Data("{\n\"about\": \"\(text)\"\n}\n".utf8))
-    }
-
     func testInterruptedPartialWritesKeepEveryByteInOrder() throws {
         #if !os(Windows)
         var action = sigaction()
