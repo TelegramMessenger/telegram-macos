@@ -44,6 +44,7 @@ pub(super) struct Tag<'a> {
     pub checkbox: Option<bool>,
     pub task_item: bool,
     pub indent: u8,
+    pub quill_indent: u8,
 }
 
 impl Tag<'_> {
@@ -64,6 +65,7 @@ impl Tag<'_> {
         checkbox: None,
         task_item: false,
         indent: 0,
+        quill_indent: 0,
     };
 
     pub fn flags(&self, outside: u8) -> u8 {
@@ -199,6 +201,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 for class in decoded(value).split(|&byte| is_space(byte)) {
                     is_extra_copy |= is_extra_copy_class(class);
                     task_class |= class == b"task-list-item";
+                    if tag.name.element == Element::Li
+                        && let Some(&[digit @ b'1'..=b'8']) = class.strip_prefix(b"ql-indent-")
+                    {
+                        tag.quill_indent = digit - b'0';
+                    }
                 }
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task") {
                 task = matches!(value, b"" | b"true");

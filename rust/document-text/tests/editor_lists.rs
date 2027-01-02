@@ -45,6 +45,38 @@ fn quill_one_groups_items_with_the_same_check_state() {
 }
 
 #[test]
+fn quill_steps_count_siblings_and_restart_under_the_next_parent() {
+    check(
+        concat!(
+            "<ol><li>one</li><li class=ql-indent-1>step</li><li class=ql-indent-2>detail</li>",
+            "<li class=ql-indent-2>detail</li><li class='ql-indent-1 ql-align-right'>step</li>",
+            "<li class=ql-indent-2>detail</li><li>two</li><li class=ql-indent-1>step</li></ol>",
+        ),
+        "1. one\n  a. step\n    i. detail\n    ii. detail\n  b. step\n    i. detail\n2. two\n  a. step\n",
+    );
+    check(
+        "<ol><li class=ql-indent-3>x</li><li class=ql-indent-8>y</li><li class=ql-indent-9>z</li></ol>",
+        "      1. x\n                i. y\n1. z\n",
+    );
+    check(
+        "<ol start=4><li class=ql-indent-0>A</li><li class=ql-indent-10>B</li><li class=xql-indent-1>C</li></ol>",
+        "4. A\n5. B\n6. C\n",
+    );
+}
+
+#[test]
+fn quill_flat_bullets_and_tasks_keep_their_depth() {
+    check(
+        concat!(
+            "<ul><li>one</li><li class=ql-indent-1>child</li></ul>",
+            "<ul data-checked=true><li class=ql-indent-2>done</li></ul>",
+            "<ul data-checked=false><li class=ql-indent-1>open</li><li>two</li></ul>",
+        ),
+        "• one\n  • child\n    ☑ done\n  ☐ open\n☐ two\n",
+    );
+}
+
+#[test]
 fn other_task_attributes_do_not_replace_list_markers() {
     check(
         concat!(
