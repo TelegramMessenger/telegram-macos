@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use crate::text::{cut_at, ends_alone, find, is_blank, split};
 use telegram_characters::cluster_end;
 
@@ -10,10 +11,26 @@ pub fn outside_address(link: &str) -> String {
         return format!("mailto:{link}");
     }
     let page = cut_at(link, &['#']).map_or(link.len(), |at| at + 1);
-    let address = link[..page].to_owned() + &split(&link[page..], '#').collect::<Vec<_>>().join("%23");
+    let mut parts = split(&link[page..], '#');
+    let first = parts.next().unwrap_or("");
+    let address = match parts.next() {
+        None => Cow::Borrowed(link),
+        Some(second) => {
+            let mut out = String::with_capacity(link.len() + 2);
+            out.push_str(&link[..page]);
+            out.push_str(first);
+            out.push_str("%23");
+            out.push_str(second);
+            for part in parts {
+                out.push_str("%23");
+                out.push_str(part);
+            }
+            Cow::Owned(out)
+        }
+    };
     let is_complete = SCHEMES.iter().any(|scheme| starts_with(&address, scheme))
         || find(&address, "://").is_some_and(|at| may_be_scheme(&address[..at]));
-    if is_complete { address } else { format!("http://{address}") }
+    if is_complete { address.into_owned() } else { format!("http://{address}") }
 }
 
 fn is_email(link: &str) -> bool {

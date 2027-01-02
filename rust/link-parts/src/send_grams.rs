@@ -1,5 +1,5 @@
 use crate::query::Query;
-use crate::text::{after, is_blank, lowercased, split, until, without_last_slash};
+use crate::text::{after, eq_lowercased, is_blank, split, until, without_last_slash};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SendGrams {
@@ -13,8 +13,8 @@ pub enum SendGrams {
 pub(crate) const PATH: &str = "sendgrams";
 
 pub(crate) fn is_staking(address: &str) -> bool {
-    let path = lowercased(until(address, &['?', '#']));
-    path == "sendgrams/stake" || path == "sendgrams/stake/"
+    let path = until(address, &['?', '#']);
+    eq_lowercased(path, "sendgrams/stake") || eq_lowercased(path, "sendgrams/stake/")
 }
 
 pub(crate) fn is_web_path(address: &str) -> bool {
@@ -22,7 +22,7 @@ pub(crate) fn is_web_path(address: &str) -> bool {
     while let Some(shorter) = without_last_slash(path) {
         path = shorter;
     }
-    lowercased(path) == PATH
+    eq_lowercased(path, PATH)
 }
 
 fn amount(text: &str) -> Option<i64> {
@@ -32,8 +32,15 @@ fn amount(text: &str) -> Option<i64> {
     if parts.next().is_some() || !is_plain(whole) || fraction.is_some_and(|part| !is_plain(part) || part.len() > 9) {
         return None;
     }
-    let fraction: i64 = format!("{:0<9}", fraction.unwrap_or("")).parse().ok()?;
-    let value = whole.parse::<i64>().ok()?.checked_mul(1_000_000_000)?.checked_add(fraction)?;
+    let mut frac = 0i64;
+    if let Some(part) = fraction {
+        let mut scale = 100_000_000i64;
+        for byte in part.bytes() {
+            frac += i64::from(byte - b'0') * scale;
+            scale /= 10;
+        }
+    }
+    let value = whole.parse::<i64>().ok()?.checked_mul(1_000_000_000)?.checked_add(frac)?;
     (value > 0).then_some(value)
 }
 

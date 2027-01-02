@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use telegram_characters::{cluster_end, extends_the_last, joins_the_last, joins_the_next};
 
 pub(crate) fn is_blank(character: char) -> bool {
@@ -18,21 +19,75 @@ const DIGIT_ZEROS: [u32; 76] = [
 ];
 
 pub(crate) fn is_digit(character: char) -> bool {
+    if character.is_ascii() {
+        return character.is_ascii_digit();
+    }
     let value = u32::from(character);
     let after = DIGIT_ZEROS.partition_point(|zero| *zero <= value);
     after > 0 && value - DIGIT_ZEROS[after - 1] < 10
 }
 
+#[inline]
 pub(crate) fn ends_alone(text: &str, end: usize) -> bool {
-    !text[end..].chars().next().is_some_and(joins_the_last)
+    match text.as_bytes().get(end) {
+        None => true,
+        Some(&byte) if byte.is_ascii() => true,
+        Some(_) => !text[end..].chars().next().is_some_and(joins_the_last),
+    }
 }
 
+#[inline]
 pub(crate) fn starts_alone(text: &str, start: usize) -> bool {
-    !text[..start].chars().next_back().is_some_and(joins_the_next)
+    match start.checked_sub(1).and_then(|index| text.as_bytes().get(index)) {
+        None => true,
+        Some(&byte) if byte.is_ascii() => true,
+        Some(_) => !text[..start].chars().next_back().is_some_and(joins_the_next),
+    }
 }
 
 pub(crate) fn cut_at(text: &str, marks: &[char]) -> Option<usize> {
-    text.match_indices(marks).map(|(at, _)| at).find(|at| starts_alone(text, *at) && ends_alone(text, at + 1))
+    let bytes = text.as_bytes();
+    match marks {
+        [a] if a.is_ascii() => {
+            let a = *a as u8;
+            let mut from = 0;
+            while let Some(offset) = bytes[from..].iter().position(|&byte| byte == a) {
+                let at = from + offset;
+                if starts_alone(text, at) && ends_alone(text, at + 1) {
+                    return Some(at);
+                }
+                from = at + 1;
+            }
+            None
+        }
+        [a, b] if a.is_ascii() && b.is_ascii() => {
+            let (a, b) = (*a as u8, *b as u8);
+            let mut from = 0;
+            while let Some(offset) = bytes[from..].iter().position(|&byte| byte == a || byte == b) {
+                let at = from + offset;
+                if starts_alone(text, at) && ends_alone(text, at + 1) {
+                    return Some(at);
+                }
+                from = at + 1;
+            }
+            None
+        }
+        [a, b, c] if a.is_ascii() && b.is_ascii() && c.is_ascii() => {
+            let (a, b, c) = (*a as u8, *b as u8, *c as u8);
+            let mut from = 0;
+            while let Some(offset) = bytes[from..].iter().position(|&byte| byte == a || byte == b || byte == c) {
+                let at = from + offset;
+                if starts_alone(text, at) && ends_alone(text, at + 1) {
+                    return Some(at);
+                }
+                from = at + 1;
+            }
+            None
+        }
+        _ => {
+            text.match_indices(marks).map(|(at, _)| at).find(|at| starts_alone(text, *at) && ends_alone(text, at + 1))
+        }
+    }
 }
 
 pub(crate) fn until<'a>(text: &'a str, marks: &[char]) -> &'a str {
@@ -60,68 +115,202 @@ pub(crate) fn without_last_slash(text: &str) -> Option<&str> {
 }
 
 pub(crate) fn find(text: &str, pattern: &str) -> Option<usize> {
-    text.match_indices(pattern).map(|(at, _)| at).find(|at| is_found_at(text, at + pattern.len()))
+    if let [target] = pattern.as_bytes() {
+        let bytes = text.as_bytes();
+        let mut from = 0;
+        while let Some(offset) = bytes[from..].iter().position(|&byte| byte == *target) {
+            let at = from + offset;
+            if is_found_at(text, at + 1) {
+                return Some(at);
+            }
+            from = at + 1;
+        }
+        return None;
+    }
+    let step = pattern.len().max(1);
+    let mut from = 0;
+    while let Some(offset) = text[from..].find(pattern) {
+        let at = from + offset;
+        if is_found_at(text, at + pattern.len()) {
+            return Some(at);
+        }
+        from = at + step;
+    }
+    None
 }
 
-fn is_found_at(text: &str, end: usize) -> bool {
-    !text[end..].chars().next().is_some_and(extends_the_last)
+#[inline]
+pub(crate) fn is_found_at(text: &str, end: usize) -> bool {
+    match text.as_bytes().get(end) {
+        None => true,
+        Some(&byte) if byte.is_ascii() => true,
+        Some(_) => !text[end..].chars().next().is_some_and(extends_the_last),
+    }
 }
 
 pub(crate) fn split_found(text: &str, mark: char) -> impl Iterator<Item = &str> {
     let mut rest = Some(text);
+    let ascii = mark.is_ascii().then_some(mark as u8);
     std::iter::from_fn(move || {
         let part = rest?;
-        let at = part.match_indices(mark).map(|(at, _)| at).find(|at| is_found_at(part, at + 1));
-        rest = at.map(|at| &part[at + 1..]);
+        let at = if let Some(target) = ascii {
+            let bytes = part.as_bytes();
+            let mut from = 0;
+            loop {
+                let Some(offset) = bytes[from..].iter().position(|&byte| byte == target) else {
+                    break None;
+                };
+                let index = from + offset;
+                if is_found_at(part, index + 1) {
+                    break Some(index);
+                }
+                from = index + 1;
+            }
+        } else {
+            part.match_indices(mark).map(|(at, _)| at).find(|at| is_found_at(part, at + mark.len_utf8()))
+        };
+        rest = at.map(|at| &part[at + mark.len_utf8()..]);
         Some(at.map_or(part, |at| &part[..at]))
     })
 }
 
+pub(crate) fn replaced_cow<'a>(text: &'a str, mark: char, with: &str) -> Cow<'a, str> {
+    let mut parts = split_found(text, mark);
+    let first = parts.next().unwrap_or("");
+    let Some(second) = parts.next() else {
+        return Cow::Borrowed(text);
+    };
+    let mut out = String::with_capacity(text.len() + with.len());
+    out.push_str(first);
+    out.push_str(with);
+    out.push_str(second);
+    for part in parts {
+        out.push_str(with);
+        out.push_str(part);
+    }
+    Cow::Owned(out)
+}
+
 pub(crate) fn replaced(text: &str, mark: char, with: &str) -> String {
-    split_found(text, mark).collect::<Vec<_>>().join(with)
+    replaced_cow(text, mark, with).into_owned()
+}
+
+pub(crate) fn lowercased_cow(text: &str) -> Cow<'_, str> {
+    let bytes = text.as_bytes();
+    let Some(first) = bytes.iter().position(|&byte| !byte.is_ascii() || byte.is_ascii_uppercase()) else {
+        return Cow::Borrowed(text);
+    };
+    if bytes[first].is_ascii() && bytes[first..].is_ascii() {
+        let mut out = text.to_owned();
+        out[first..].make_ascii_lowercase();
+        return Cow::Owned(out);
+    }
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..first]);
+    for character in text[first..].chars() {
+        if character.is_ascii() {
+            out.push(character.to_ascii_lowercase());
+        } else {
+            out.extend(character.to_lowercase());
+        }
+    }
+    Cow::Owned(out)
 }
 
 pub(crate) fn lowercased(text: &str) -> String {
-    if text.is_ascii() {
-        return text.to_ascii_lowercase();
+    lowercased_cow(text).into_owned()
+}
+
+pub(crate) fn eq_lowercased(text: &str, lower: &str) -> bool {
+    if text.is_ascii() && lower.is_ascii() {
+        return text.eq_ignore_ascii_case(lower);
     }
-    text.chars().flat_map(char::to_lowercase).collect()
+    text.chars().flat_map(char::to_lowercase).eq(lower.chars())
+}
+
+#[inline]
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[inline]
+fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
 pub(crate) fn decoded(text: &str) -> String {
-    decoded_or(text, text)
-}
-
-pub(crate) fn decoded_value(value: &str) -> String {
-    let mut parts = value.split('%');
-    let mut codes = parts.next().unwrap_or("").to_owned();
-    for part in parts {
-        let is_code = part.starts_with(|next: char| next.is_ascii_alphanumeric());
-        codes.push_str(if is_code { "%" } else { "%25" });
-        codes.push_str(part);
-    }
-    decoded_or(&codes, value)
-}
-
-fn decoded_or(codes: &str, otherwise: &str) -> String {
-    decoded_bytes(codes)
-        .and_then(|bytes| String::from_utf8(bytes).ok())
-        .map(|value| value.strip_prefix('\u{feff}').map(str::to_owned).unwrap_or(value))
-        .unwrap_or_else(|| otherwise.to_owned())
-}
-
-fn decoded_bytes(text: &str) -> Option<Vec<u8>> {
-    let mut bytes = text.bytes();
-    let mut out = Vec::with_capacity(text.len());
-    let nibble = |byte: Option<u8>| char::from(byte?).to_digit(16);
-    while let Some(byte) = bytes.next() {
-        out.push(if byte == b'%' {
-            u8::try_from(nibble(bytes.next())? << 4 | nibble(bytes.next())?).ok()?
+    let bytes = text.as_bytes();
+    let Some(first) = bytes.iter().position(|&byte| byte == b'%') else {
+        return strip_bom(text).to_owned();
+    };
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(&bytes[..first]);
+    let mut index = first;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let (Some(hi), Some(lo)) = (
+                bytes.get(index + 1).copied().and_then(hex_value),
+                bytes.get(index + 2).copied().and_then(hex_value),
+            ) else {
+                return text.to_owned();
+            };
+            out.push(hi << 4 | lo);
+            index += 3;
         } else {
-            byte
-        });
+            out.push(bytes[index]);
+            index += 1;
+        }
     }
-    Some(out)
+    finish_decoded(out, text)
+}
+
+pub(crate) fn decoded_value(value: Cow<'_, str>) -> String {
+    let bytes = value.as_bytes();
+    let Some(first) = bytes.iter().position(|&byte| byte == b'%') else {
+        if value.starts_with('\u{feff}') {
+            return value['\u{feff}'.len_utf8()..].to_owned();
+        }
+        return value.into_owned();
+    };
+    let mut out = Vec::with_capacity(bytes.len());
+    out.extend_from_slice(&bytes[..first]);
+    let mut index = first;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if bytes.get(index + 1).is_some_and(u8::is_ascii_alphanumeric) {
+                let (Some(hi), Some(lo)) = (
+                    bytes.get(index + 1).copied().and_then(hex_value),
+                    bytes.get(index + 2).copied().and_then(hex_value),
+                ) else {
+                    return value.into_owned();
+                };
+                out.push(hi << 4 | lo);
+                index += 3;
+                continue;
+            }
+            out.push(b'%');
+            index += 1;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    finish_decoded(out, &value)
+}
+
+fn finish_decoded(out: Vec<u8>, otherwise: &str) -> String {
+    match String::from_utf8(out) {
+        Ok(value) => match value.strip_prefix('\u{feff}') {
+            Some(stripped) => stripped.to_owned(),
+            None => value,
+        },
+        Err(_) => otherwise.to_owned(),
+    }
 }
 
 pub(crate) fn clamped_number(text: &str) -> i32 {
@@ -179,6 +368,29 @@ pub(crate) fn duration(text: &str) -> Option<i32> {
 }
 
 pub(crate) fn poll_option(text: &str) -> Option<Vec<u8>> {
+    let bytes = text.as_bytes();
+    if bytes.iter().all(|&byte| byte.is_ascii() && byte != b'\r') {
+        let length = bytes.len().div_ceil(4) * 4;
+        if length <= 64 {
+            let mut buffer = [b'='; 64];
+            for (slot, &byte) in buffer.iter_mut().zip(bytes) {
+                *slot = match byte {
+                    b'-' => b'+',
+                    b'_' => b'/',
+                    _ => byte,
+                };
+            }
+            return base64(&buffer[..length]);
+        }
+        let mut units = Vec::with_capacity(length);
+        units.extend(bytes.iter().map(|&byte| match byte {
+            b'-' => b'+',
+            b'_' => b'/',
+            _ => byte,
+        }));
+        units.resize(length, b'=');
+        return base64(&units);
+    }
     let mut start = 0;
     let mut count = 0;
     while start < text.len() {
