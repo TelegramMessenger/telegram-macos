@@ -71,12 +71,16 @@ fn cut(
     let rest = &units[start..start + limit];
     let fewest = (units.len() - start - 1) % limit + 1;
     let least = fewest.min(limit / 2 + 1).max(indent + 1);
-    if let Some(i) = rest
-        .windows(2)
-        .rposition(|pair| pair == [10, 10])
-        .filter(|i| i + 2 >= least)
+    if let Some(end) = (0..rest.len())
+        .rev()
+        .find_map(|i| match rest[i..] {
+            [10, 10, ..] => Some(i + 2),
+            [13, 10, 13, 10, ..] => Some(i + 4),
+            _ => None,
+        })
+        .filter(|&end| end >= least)
     {
-        return start + i + 2;
+        return start + end;
     }
     let late = |i: &usize| i + 1 >= least;
     if let Some(i) = rest
