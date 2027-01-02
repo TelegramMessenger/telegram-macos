@@ -703,3 +703,25 @@ fn a_long_text_is_cut_at_a_break_that_costs_little() {
         );
     }
 }
+
+#[test]
+fn adjacent_formatted_and_existing_marks_merge_into_one() {
+    let draft = "**a** **c**";
+    let existing = Mark {
+        kind: Kind::Bold,
+        start: 5,
+        end: 6,
+        payload: 0,
+    };
+    let result = split(draft, &[existing], &[], 4096);
+    assert_eq!(String::from_utf16(&result.text).unwrap(), "a c");
+    assert_eq!(
+        result.marks,
+        [Mark {
+            kind: Kind::Bold,
+            start: 0,
+            end: 3,
+            payload: 0,
+        }]
+    );
+}
