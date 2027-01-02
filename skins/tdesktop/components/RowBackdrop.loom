@@ -3,7 +3,7 @@ component RowBackdrop(height = 0, fill = "card", press = "highlight", topRadius 
         ZStack(alignment: .leading) {
             content
         }.frame(height: height).fillWidth()
-            .background(fill)
+            .background(fill == "listSelection" || fill == "track" ? "highlight" : fill)
     } else if variant == "action" {
         ZStack(alignment: .topLeading) { content }.frame(height: height).fillWidth().mask("row").clip(clipped)
             .hoverColor(press == "highlight" ? "highlight" : "").ripple(press == "highlight" ? "track" : "").pressColor(press == "highlight" ? "" : press)

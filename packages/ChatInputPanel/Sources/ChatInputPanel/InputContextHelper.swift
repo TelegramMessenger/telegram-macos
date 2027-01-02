@@ -213,7 +213,7 @@ public final class InputContextHelper {
         (presentationViewport, self.anchor, self.mount) = (viewport, anchor, mount)
 
         let region = viewport?() ?? view.bounds
-        let initialSize = NSSize(width: fullWidthInset.map { max(0, region.width - $0 * 2) } ?? relativeView.bounds.width, height: region.height)
+        let initialSize = NSSize(width: fullWidthInset.map { max(0, region.width - $0 * 2) } ?? (getHeight == nil && position == .above && LoomSkinHost.token("suggestionsLayout", screen: "chat.inputcontext") == 1 ? region.width : relativeView.bounds.width), height: region.height)
         let loomKind = InputContextEntry.kind(of: result)
         if loomKind != nil, !attemptedLoom {
             attemptedLoom = true

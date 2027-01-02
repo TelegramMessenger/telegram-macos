@@ -159,6 +159,19 @@ impl PreviewEdits {
         })
     }
 
+    pub fn moved(&self, mark: Range<i64>, stretches: bool, deletes: bool, whole: bool) -> Vec<Range<i64>> {
+        let parts = if stretches || deletes {
+            self.remap(mark.clone()).into_iter().collect()
+        } else {
+            self.remaining(mark.clone())
+        };
+        let intact = matches!(parts.as_slice(), [part] if part.end - part.start == mark.end - mark.start);
+        if !stretches && whole && !intact {
+            return Vec::new();
+        }
+        parts
+    }
+
     fn offset(&self, index: i64) -> i64 {
         if index <= self.ranges[0].start {
             return index;

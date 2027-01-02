@@ -36,7 +36,7 @@ class NativePreflightTests(unittest.TestCase):
             folder = Path(scratch)
             summary = folder / "summary.md"
             environment = dict(os.environ, PATH=scratch, GITHUB_STEP_SUMMARY=str(summary))
-            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "PreviewRangesTests",
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "VideoThumbnailTimingTests",
                        "--shard", "2", "--shards", "2"]
             result = subprocess.run(command, env=environment, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

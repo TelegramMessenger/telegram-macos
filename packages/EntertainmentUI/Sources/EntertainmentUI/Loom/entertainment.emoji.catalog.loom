@@ -15,23 +15,25 @@ let categoryAssets = [
     "home": "msg_emoji_home", "premium": "msg_emoji_premium"
 ]
 
+func desktopPicker() = pickerLayout == 1
+func quietIcon() = desktopPicker() ? "grayIcon" : color("grayIcon", opacity: 0.8)
 func categoryIcon(title) = categoryAssets[lower(title)] == nil ? "" : "theme:" + categoryAssets[lower(title)] + ":grayIcon"
 func categoryTabs(groups) = map(groups, group => [
     "id": group.id, "title": group.title, "icon": categoryIcon(group.title),
     "media": categoryIcon(group.title) == "" ? "emojiesCat:" + group.id : ""
 ])
 func segmentTabs(segments) = map(sortBy(segments, "id"), segment => [
-    "id": segment.id, "icon": "theme:" + segmentAssets[segment.id] + ":grayIcon:0.8",
+    "id": segment.id, "icon": "theme:" + segmentAssets[segment.id] + (desktopPicker() ? ":grayIcon" : ":grayIcon:0.8"),
     "activeIcon": "theme:" + segmentAssets[segment.id] + ":grayIcon"
 ])
 func recentTabIcon() = "theme:" + segmentAssets[0]
 func pickerTints(mode, glass, dark, custom) {
     let chrome = (packs.transparentMode(mode) || glass) && !dark ? "text" : nil
     return [
-        "icon": chrome ?? "", "activeIcon": "text",
-        "media": chrome ?? color("grayIcon", opacity: 0.8),
-        "recent": color(custom ?? chrome ?? "grayIcon", opacity: 0.8),
-        "recentActive": custom ?? chrome ?? darker("grayIcon")
+        "icon": chrome ?? "", "activeIcon": desktopPicker() && chrome == nil ? "#666666|#E9E8E8" : "text",
+        "media": chrome ?? quietIcon(),
+        "recent": desktopPicker() ? custom ?? chrome ?? "grayIcon" : color(custom ?? chrome ?? "grayIcon", opacity: 0.8),
+        "recentActive": custom ?? chrome ?? (desktopPicker() ? "#666666|#E9E8E8" : darker("grayIcon"))
     ]
 }
 

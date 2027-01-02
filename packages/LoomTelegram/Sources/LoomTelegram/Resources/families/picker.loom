@@ -9,6 +9,7 @@ let pickerSearchBottom = 8
 let pickerTabWidth = 36
 let pickerTabsInset = 4
 let pickerMoreHeight = 0
+let pickerLayout = 0
 let pickerSurfaceFills = ["card": "card", "clear": "clear", "blur": "#ffffff@0.45|card@0.35"]
 component CalendarPickerTitle(title) {
     PlainButton {
@@ -150,7 +151,7 @@ component PickerHeadingText(title, strong = false) {
 component PickerSurface(fill = "card", footer = false) {
     ZStack { content }.background(pickerSurfaceFills[fill] ?? "card")
 }
-let pickerFillInks = ["tab": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabSoft": color(.surface, opacity: 0.65), "tabGlass": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabGlassSoft": color(light: "#858e99", dark: "#808080", opacity: 0.11), "selection": color(.text, opacity: 0.2)]
+let pickerFillInks = ["tab": color(light: "#858e99", dark: "#808080", opacity: 0.22), "cell": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabSoft": color(.surface, opacity: 0.65), "tabGlass": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabGlassSoft": color(light: "#858e99", dark: "#808080", opacity: 0.11), "selection": color(.text, opacity: 0.2)]
 component PickerFill(tone) {
     Rect().fill(pickerFillInks[tone] ?? "clear").cornerRadius(999)
 }
@@ -173,6 +174,10 @@ component PickerSearchPill(fill = "surface") {
 }
 component PickerBackdrop(material = "window", radius = 0) {
     Rect().backdrop(material: material, tint: material == "window" ? "clear" : nil).cornerRadius(radius, curve: "continuous")
+}
+component PickerSticker(name, side) {
+    TintedMedia(name: name, ink: "text").frame(width: side, height: side)
+        .hoverColor(pickerLayout == 1 ? "highlight" : nil).cornerRadius(pickerLayout == 1 ? 8 : nil)
 }
 component PickerPremiumFill(radius = 20, shimmer = false) {
     ZStack {

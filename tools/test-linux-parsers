@@ -76,7 +76,6 @@ SUITES = [
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "ModelPreviewClientTests", "rust_bridge": True, "submodules": ["packages/Loom"]},

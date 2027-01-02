@@ -2729,6 +2729,7 @@ component RoundCheckbox(selected) {
     }.frame(width: 17, height: 17).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
 }
 component Picture(name) { Image(name) }
+let suggestionsLayout = 0
 let avatarLooks = [
     "chatList:saved": ["icon": "Icon_SearchSaved:white", "inset": 20], "chatList:replies": ["icon": "Icon_RepliesChat", "inset": 22],
     "chatList:myNotes": ["icon": "Icon_MyNotes:white", "inset": 5, "half": true], "chatList:hiddenAuthor": ["icon": "Icon_AuthorHidden:white", "inset": 5, "half": true],

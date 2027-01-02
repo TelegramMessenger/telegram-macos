@@ -1,0 +1,4 @@
+component HashtagSuggestionRow(title, titleColor, limit, height, fill) {
+    Text(title).font(size: 13).color("text").lineLimit(1)
+        .padding(h: 8).frame(height: height).fillWidth(alignment: .leading).background(fill == "clear" ? "clear" : "highlight")
+}

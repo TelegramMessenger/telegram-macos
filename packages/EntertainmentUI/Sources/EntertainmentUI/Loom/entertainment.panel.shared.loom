@@ -1,6 +1,7 @@
 import catalog from "./entertainment.emoji.catalog.loom"
 
 func hasBanDeadline(personal, until) = personal && until != 0 && until != 2147483647
+func desktopCells() = catalog.desktopPicker()
 func tabWidth() = pickerTabWidth
 func searchFieldHeight() = pickerSearchHeight
 func searchBandHeight() = pickerSearchTop + pickerSearchHeight + pickerSearchBottom
@@ -20,14 +21,14 @@ component PickerSearchBand(searching, offset, menuPanel, fill) {
     }.frame(height: searchBandHeight()).fillWidth().id("searchBand")
 }
 
-func categorySelectionFill() = pickerFillInks["tab"]
+func categorySelectionFill() = desktopCells() ? "track" : pickerFillInks["tab"]
 func categoryArtwork(item) = mergeRecord(item, ["icon": catalog.categoryIcon(item.title) == "" ? nil : catalog.categoryIcon(item.title)])
 
 component PickerCategorySearch(text, query, category, categories, searchFocused) {
     let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
     if category != nil {
         ZStack {
-            TintedMedia(name: "frames:app.emoji_category_search_to_arrow:once:tint", ink: "grayIcon@0.8").frame(width: 18, height: 18)
+            TintedMedia(name: "frames:app.emoji_category_search_to_arrow:once:tint", ink: catalog.quietIcon()).frame(width: 18, height: 18)
         }.frame(width: pickerSearchHeight, height: pickerSearchHeight).margin(trailing: 5).pixelCenter()
             .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
             .onTap { emit("closeSearch") }
@@ -42,9 +43,10 @@ component PickerCategorySearch(text, query, category, categories, searchFocused)
 
 component PickerTabBar(height, dividerTop, menuPanel, cardBacking = false) {
     ZStack(alignment: .topLeading) {
-        if cardBacking { Surface(role: "card") {}.frame(height: height).fillWidth() }
+        if desktopCells() && dividerTop == 0 { PickerSurface(footer: true) { Spacer() }.frame(height: height).fillWidth() }
+        else if cardBacking { Surface(role: "card") {}.frame(height: height).fillWidth() }
         content
-        if !menuPanel { ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: dividerTop) }
+        if !menuPanel && !(desktopCells() && dividerTop == 0) { ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: dividerTop) }
     }.frame(height: height).fillWidth().id("tabs")
 }
 

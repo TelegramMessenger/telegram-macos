@@ -101,7 +101,7 @@ test "the tabs of the emoji groups stand in the order of the rows" {
     expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[0].id == 1)
     expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[1].id == 4)
     expect(segmentTabs([["id": 6], ["id": 1], ["id": 4]])[2].id == 6)
-    expect(segmentTabs([["id": 6], ["id": 1]])[0].icon == "theme:Icon_EmojiTabSmiles:grayIcon:0.8")
+    expect(segmentTabs([["id": 6], ["id": 1]])[0].icon == "theme:Icon_EmojiTabSmiles:grayIcon" + (desktopPicker() ? "" : ":0.8"))
 }
 
 test "Unicode cell IDs keep the segment index across blocks and partial rows" {
@@ -205,17 +205,18 @@ test "category tabs keep provider order, known artwork and animated fallbacks" {
     expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[1] == ["id": "-8", "title": "Animé", "icon": "", "media": "emojiesCat:-8"])
     expect(categoryTabs([["id": "9007199254740993", "title": "Love"], ["id": "-8", "title": "Animé"], ["id": "9", "title": "Work / On Call"]])[2].icon == "theme:msg_emoji_work:grayIcon")
     expect(categoryTabs([]) == [])
-    expect(segmentTabs([["id": 8], ["id": 2]]) == [ ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"], ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon:0.8", "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"] ])
+    expect(segmentTabs([["id": 8], ["id": 2]]) == [ ["id": 2, "icon": "theme:Icon_EmojiTabNature:grayIcon" + (desktopPicker() ? "" : ":0.8"), "activeIcon": "theme:Icon_EmojiTabNature:grayIcon"], ["id": 8, "icon": "theme:Icon_EmojiTabFlag:grayIcon" + (desktopPicker() ? "" : ":0.8"), "activeIcon": "theme:Icon_EmojiTabFlag:grayIcon"] ])
     expect(recentTabIcon() == "theme:Icon_EmojiTabRecent")
 }
 
 test "tab tints follow glass, night and the custom tint" {
-    expect(pickerTints("emoji", true, false, nil) == ["icon": "text", "activeIcon": "text", "media": "text", "recent": "text@0.8", "recentActive": "text"])
-    expect(pickerTints("status", false, true, nil) == ["icon": "", "activeIcon": "text", "media": "grayIcon@0.8", "recent": "grayIcon@0.8", "recentActive": "grayIcon*0.85"])
+    expect(pickerTints("emoji", true, false, nil) == ["icon": "text", "activeIcon": "text", "media": "text", "recent": desktopPicker() ? "text" : "text@0.8", "recentActive": "text"])
+    expect(pickerTints("status", false, true, nil) == (desktopPicker() ? ["icon": "", "activeIcon": "#666666|#E9E8E8", "media": "grayIcon", "recent": "grayIcon", "recentActive": "#666666|#E9E8E8"]
+        : ["icon": "", "activeIcon": "text", "media": "grayIcon@0.8", "recent": "grayIcon@0.8", "recentActive": "grayIcon*0.85"]))
     expect(pickerTints("status", false, false, nil).media == "text")
     expect(pickerTints("emoji", false, false, "#FF3366FF").recentActive == "#FF3366FF")
-    expect(pickerTints("emoji", false, false, "#FF3366FF").recent == "#ff3366cc")
-    expect(pickerTints("emoji", false, false, "#FF3366FF").media == "grayIcon@0.8")
+    expect(pickerTints("emoji", false, false, "#FF3366FF").recent == (desktopPicker() ? "#FF3366FF" : "#ff3366cc"))
+    expect(pickerTints("emoji", false, false, "#FF3366FF").media == (desktopPicker() ? "grayIcon" : "grayIcon@0.8"))
 }
 
 test "reaction sections add a clearable header only above a recent block" {

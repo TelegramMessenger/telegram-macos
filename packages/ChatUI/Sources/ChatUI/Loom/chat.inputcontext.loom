@@ -51,32 +51,38 @@ on stickerReady(k, event) {
     if frameSourceSettled(event) { stickerLoaded[k] = true }
 }
 
-let popupGap = 10
 let popupRadius = 20
 let popupBleed = 24
 
-let popupDuration = 0.4
-
+func desktopPopup() = suggestionsLayout == 1
+func widePopup() = desktopPopup() && placing.inset == nil && placing.height == nil && placing.above
+func wideRows() = widePopup() && kind != "emoji"
+func popupGap() = widePopup() ? 3 : 10
+func popupCorner() = wideRows() ? 0 : popupRadius
+func popupSeconds() = desktopPopup() ? 0.2 : 0.4
+func popupLimit() = kind == "emoji" ? (desktopPopup() ? 56 : 120) : wideRows() && kind != "inline" ? 180 : nil
+func popupLeading() = popupSide() + (widePopup() && kind == "emoji" ? field[0] - region[0] : 0)
+func popupWidth() = region == nil ? nil : widePopup() && kind == "emoji" ? min(field[2], 256) : width
 func popupClips() = region != nil && placing.above
 func popupSide() = popupClips() ? popupBleed : 0
-func popupStage() = placing.inset == nil ? [field[0], region[1], field[2], placing.above ? max(0, fieldTop()) : region[3]]
+func popupStage() = placing.inset == nil ? [widePopup() ? region[0] : field[0], region[1], widePopup() ? region[2] : field[2], placing.above ? max(0, fieldTop()) : region[3]]
     : [region[0] + placing.inset, region[1], max(0, region[2] - 2 * placing.inset), region[3]]
 func fieldTop() = field[1] - region[1]
 func fieldBottom() = fieldTop() + field[3]
-func besideField() = max(0, (placing.above ? fieldTop() : region[3] - fieldBottom()) - popupGap)
+func besideField() = max(0, (placing.above ? fieldTop() : region[3] - fieldBottom()) - popupGap())
 func roomForPopup() = placing.inset != nil ? min(placing.height ?? floor(region[3] / 2), besideField())
     : placing.height ?? min(floor(region[3] / 2), max(0, region[3] - 50 - field[3]))
-func popupHeight() = region == nil ? nil : min(sum(rows, row => row.height), kind == "emoji" ? min(roomForPopup(), 120) : roomForPopup())
-func popupTop() = region == nil ? 0 : placing.above ? fieldTop() - popupHeight() - popupGap : fieldBottom() + popupGap
+func popupHeight() = region == nil ? nil : min(sum(rows, row => row.height), popupLimit() == nil ? roomForPopup() : min(roomForPopup(), popupLimit()))
+func popupTop() = region == nil ? 0 : placing.above ? fieldTop() - popupHeight() - popupGap() : fieldBottom() + popupGap()
 func shown() = count(rows) > 0 && !dismissed
-func popupTravel() = region == nil ? "" : (placing.above ? "slideBottomFade@" + str(popupHeight() + popupGap) : "slideTopFade@" + str(field[3] + popupGap)) + "/" + str(popupDuration) + "/spring"
+func popupTravel() = region == nil ? "" : desktopPopup() ? "fade/0.2/easeOut" : (placing.above ? "slideBottomFade@" + str(popupHeight() + popupGap()) : "slideTopFade@" + str(field[3] + popupGap())) + "/" + str(popupSeconds()) + "/spring"
 
 on place(viewport, anchor, height, inset, above, move) {
     region = viewport
     field = anchor
     placing = ["height": height, "inset": inset, "above": above]
-    motion = move == "popup" ? ["d": popupDuration, "c": "spring"]
-        : move == "follow" ? ["d": popupDuration, "c": "cubic-bezier(0.5, 1.133333, 1, 1)"] : ["d": move.duration ?? 0, "c": move.curve ?? "easeOut"]
+    motion = move == "popup" ? ["d": popupSeconds(), "c": "spring"]
+        : move == "follow" ? ["d": popupSeconds(), "c": "cubic-bezier(0.5, 1.133333, 1, 1)"] : ["d": move.duration ?? 0, "c": move.curve ?? "easeOut"]
     stage = popupStage()
 }
 
@@ -156,9 +162,9 @@ func mediaTileHeight(row) = reduce(row.cells, 120, (low, cell) => min(low, cell.
 
 func rowHeight(row) = ceil(row.kind == "stickerRow" ? (count(row.cells) > 0 ? row.cells[0].height : 40)
     : row.kind == "mediaRow" ? mediaTileHeight(row)
-    : row.kind == "shortcut" || row.kind == "peer" ? 42
+    : row.kind == "shortcut" || row.kind == "peer" ? (desktopPopup() ? 40 : 42)
     : row.kind == "quickHashtag" || row.kind == "message" ? 44
-    : row.kind == "inlineResult" ? 60 : 40)
+    : row.kind == "inlineResult" ? (!desktopPopup() ? 60 : row.audio ? 56 : 76) : row.kind == "emoji" && desktopPopup() ? 56 : 40)
 
 func arrangeWidgetRows(items, width) = map(items, row => row.kind == "widget" ? widgetLayout(row, width, true) : row)
 func widgetLabel(row) {
@@ -465,7 +471,7 @@ func hashtagText(hashtag, username) = "#" + hashtag + (username == nil ? "" : "@
 func mentionDetail(row) = row.username == nil ? "" : "@" + row.username
 func mentionMark(row, on) {
     let badge = nameMark.badge(row)
-    return badge == "" ? "" : on ? badge + "Active" : badge
+    return badge == "" || !on || desktopPopup() ? badge : badge + "Active"
 }
 func mentionLabel(row) = nameMark.spokenName(row.title, row)
 func quickHashtagTitle(row) = l10n("InputContext.HashtashHelp.Use", hashtagText(row.hashtag, row.username))
@@ -510,35 +516,11 @@ func shortcutRow(row) {
 func centeredRow(row, background) = [...row, "textColor": centeredTextColor(row.kind), "background": background]
 
 component PeerSuggestion(row, on, hot) {
-    let detail = mentionDetail(row)
-    let mark = mentionMark(row, on)
-    let limit = width - 57
-    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : (hot ? "track" : "clear")) {
-        Avatar(image: row.avatar, size: 30).margin(leading: 7)
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4, alignment: .center) {
-                InputContextLine(row.title, "regular", titleColor(on), mark == "" ? limit : limit - 4 - imageSize(mark)[0])
-                if mark != "" { Icon(name: mark) }
-            }
-            if detail != "" {
-                InputContextLine(detail, "regular", detailColor(on), limit)
-            }
-        }.frame(height: row.height).pixelCenter(detail == "" ? "round" : true).margin(leading: 47)
-    }
+    MentionSuggestionRow(row: row, detail: mentionDetail(row), badge: mentionMark(row, on), on: on, hot: hot, width: width)
 }
 
 component CommandSuggestion(row, on) {
-    RowBackdrop(variant: .suggestion, height: row.height, fill: selectionColor(on)) {
-        Avatar(image: row.avatar, size: 30).margin(leading: 10)
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                InputContextLine("/" + row.command, "medium", titleColor(on), width - 60)
-            }.frame(height: 20)
-            ZStack(alignment: .topLeading) {
-                InputContextLine(row.detail, "regular", detailColor(on), width - 60)
-            }.frame(height: 20)
-        }.margin(leading: 50)
-    }
+    CommandSuggestionRow(row: row, on: on, width: width)
 }
 
 component HashtagSuggestion(row, on) {
@@ -583,7 +565,7 @@ component EmojiSuggestion(row, on) {
                     ui.chooseSuggestion(clue.action, false, "")
                 }
             }
-        }.frame(height: 40).grow()
+        }.frame(height: 40).grow().padding(h: desktopPopup() ? 8 : 0)
         if row.firstWord {
             ZStack {
                 Icon("icon.emojiPredictionDisable")
@@ -592,7 +574,7 @@ component EmojiSuggestion(row, on) {
                 if confirmed { settings.set("emoji.suggest", false) }
             }
         }
-    }.frame(height: 40).fillWidth()
+    }.frame(height: row.height).fillWidth()
 }
 
 component ShortcutSuggestion(row, on) {
@@ -655,7 +637,8 @@ component MediaSuggestion(row) {
     }.frame(height: row.height).fillWidth()
 }
 
-func inlineResultTextInset(row) = row.audio ? 60 : 70
+func inlineResultTextInset(row) = inlineResultMedia(row) + (desktopPopup() ? 21 : 20)
+func inlineResultMedia(row) = row.audio ? (desktopPopup() ? 44 : 40) : desktopPopup() ? 64 : 50
 func inlineResultTitle(row) = row.title ?? l10n("Audio.UntitledSong")
 
 func inlineAudioLoading(status) = status.kind == "fetching" || status.kind == "paused"
@@ -677,7 +660,7 @@ component InlineAudioSuggestion(row) {
 }
 
 component InlineResultSuggestion(row, on) {
-    let mediaSize = row.audio ? 40 : 50
+    let mediaSize = inlineResultMedia(row)
     let textInset = inlineResultTextInset(row)
     RowBackdrop(variant: .suggestion, height: row.height, fill: row.audio ? "clear" : (on ? "listSelection" : "elevatedBackground")) {
         ZStack {
@@ -688,7 +671,7 @@ component InlineResultSuggestion(row, on) {
             } else {
                 Media(row.media).frame(width: mediaSize, height: mediaSize).id(row.id + ".artwork")
             }
-        }.frame(width: mediaSize, height: mediaSize).margin(leading: 10).id(row.id + ".thumbnail")
+        }.frame(width: mediaSize, height: mediaSize).margin(leading: desktopPopup() ? 11 : 10).id(row.id + ".thumbnail")
         InlineResultText(row: [...row, "title": inlineResultTitle(row)], on: on).lineLimit(3).frame(maxWidth: max(0, width - textInset - 10)).margin(leading: textInset)
     }
 }
@@ -705,7 +688,7 @@ func separatorInset(row) = row.kind == "peer" || row.kind == "shortcut" ? 47
     : (row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? 0
     : (row.kind == "message" ? 48 : (row.kind == "inlineResult" ? inlineResultTextInset(row) : 60)))
 func drawsSeparator(row, on, hot, last) = !last && (row.kind == "switchPeer" || row.kind == "webView"
-    || (!on && row.kind != "emoji" && row.kind != "command" && row.kind != "stickerRow" && row.kind != "mediaRow"
+    || (!on && (!desktopPopup() || row.kind == "inlineResult") && row.kind != "emoji" && row.kind != "command" && row.kind != "stickerRow" && row.kind != "mediaRow"
         && row.kind != "widget" && row.kind != "restricted" && !(row.kind == "message" && hot)))
 func rowRole(row) = row.kind == "peer" || row.kind == "shortcut" || row.kind == "quickReplySettings" || row.kind == "switchPeer" || row.kind == "webView" ? "button"
     : contains(["emoji", "stickerRow", "mediaRow", "inlineResult"], row.kind) ? "groupWithChildren" : "group"
@@ -779,13 +762,13 @@ component PopupClip() {
 ZStack(alignment: .topLeading) {
     PopupClip {
         if shown() {
-            SuggestionsGlass(radius: popupRadius) {
-                SuggestionsScroll(radius: popupRadius) {
+            SuggestionsGlass(radius: popupCorner()) {
+                SuggestionsScroll(radius: popupCorner()) {
                     SuggestionRows()
                 }.geometry($suggestionGeometry).onChange { updateVisibleAudio() }
                     .id("suggestions-scroll").clip()
-            }.frame(width: region == nil ? nil : width, height: popupHeight(), maxWidth: region == nil ? "infinity" : nil, maxHeight: region == nil ? "infinity" : nil)
-                .margin(leading: popupSide(), top: popupTop())
+            }.frame(width: popupWidth(), height: popupHeight(), maxWidth: region == nil ? "infinity" : nil, maxHeight: region == nil ? "infinity" : nil)
+                .margin(leading: popupLeading(), top: popupTop())
                 .transition(popupTravel() + "|" + popupTravel())
                 .animation(duration: motion.d, curve: motion.c)
                 .id("suggestions-surface")
