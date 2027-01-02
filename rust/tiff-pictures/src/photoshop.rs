@@ -12,7 +12,6 @@ use crate::table::{Levels, Table};
 use crate::unpack::{Kind, Values, unpack_bytes, unpack_words};
 use std::ops::Range;
 
-const SIGNATURE: &[u8] = b"8BPS\0\x01";
 const MOST_CHANNELS: usize = 56;
 const PALETTE_BYTES: usize = 768;
 const ROW_PIXEL_BYTES: usize = 64;
@@ -76,6 +75,7 @@ pub struct PhotoshopPicture<'a> {
     bytes: &'a [u8],
     mode: Mode,
     depth: usize,
+    count_bytes: usize,
     palette: &'a [u8],
     channels: usize,
     samples: usize,
@@ -85,9 +85,9 @@ pub struct PhotoshopPicture<'a> {
     transparent_index: Option<u8>,
 }
 
-fn section(file: Reader, offset: usize) -> Option<Range<usize>> {
-    let start = offset + 4;
-    let end = start + file.integer(offset, 4)?;
+fn section(file: Reader, offset: usize, length_bytes: usize) -> Option<Range<usize>> {
+    let start = offset + length_bytes;
+    let end = start.checked_add(file.integer(offset, length_bytes)?)?;
     (end <= file.bytes.len()).then_some(start..end)
 }
 
@@ -97,7 +97,7 @@ fn resource(file: Reader, offset: usize, end: usize) -> Option<(usize, Range<usi
     }
     let number = file.integer(offset + 4, 2)?;
     let name = file.integer(offset + 6, 1)?;
-    let content = section(file, offset + 6 + (name + 1).next_multiple_of(2))?;
+    let content = section(file, offset + 6 + (name + 1).next_multiple_of(2), 4)?;
     (content.end <= end).then_some((number, content))
 }
 
@@ -116,7 +116,7 @@ fn has_zlib_header(bytes: &[u8]) -> bool {
 
 impl<'a> PhotoshopPicture<'a> {
     pub fn matches(bytes: &[u8]) -> bool {
-        bytes.starts_with(SIGNATURE)
+        matches!(bytes, [b'8', b'B', b'P', b'S', 0, 1 | 2, ..])
     }
 
     pub fn new(bytes: &'a [u8]) -> Option<Self> {
@@ -132,12 +132,13 @@ impl<'a> PhotoshopPicture<'a> {
         if !is_valid {
             return None;
         }
-        let palette = section(file, 26)?;
+        let count_bytes = 2 * file.integer(4, 2)?;
+        let palette = section(file, 26, 4)?;
         if mode == Mode::Indexed && palette.len() != PALETTE_BYTES {
             return None;
         }
-        let resources = section(file, palette.end)?;
-        let layers = section(file, resources.end)?;
+        let resources = section(file, palette.end, 4)?;
+        let layers = section(file, resources.end, 2 * count_bytes)?;
         let packing = match file.integer(layers.end, 2)? {
             0 => Packing::Raw,
             1 => Packing::PackBits,
@@ -153,6 +154,7 @@ impl<'a> PhotoshopPicture<'a> {
             bytes,
             mode,
             depth,
+            count_bytes,
             palette: &bytes[palette],
             channels,
             samples: mode.channels(),
@@ -163,13 +165,14 @@ impl<'a> PhotoshopPicture<'a> {
         };
         let has_room = match packing {
             Packing::Raw => picture.composite.len() >= picture.composite_bytes(),
-            Packing::PackBits => picture.composite.len() >= channels * height * 2,
+            Packing::PackBits => picture.composite.len() >= channels * height * count_bytes,
             Packing::Zip { .. } => has_zlib_header(picture.composite) && picture.inflate_bytes() <= MAXIMUM_RAW_BYTES,
         };
         if !has_room {
             return None;
         }
-        let mut is_transparent = layers.len() > 5 && bytes[layers.start + 4] >= 0x80;
+        let count = 2 * count_bytes;
+        let mut is_transparent = layers.len() > count + 1 && bytes[layers.start + count] >= 0x80;
         picture.read_resources(resources, &mut is_transparent)?;
         if is_transparent && channels > mode.channels() {
             picture.samples += 1;
@@ -317,12 +320,12 @@ impl<'a> PhotoshopPicture<'a> {
     }
 
     fn packed_rows(&self) -> Vec<usize> {
-        let counts = self.composite[..self.samples * self.height * 2].as_chunks::<2>().0;
-        let mut place = self.channels * self.height * 2;
+        let counts = self.composite[..self.samples * self.height * self.count_bytes].chunks_exact(self.count_bytes);
+        let mut place = self.channels * self.height * self.count_bytes;
         let mut places = Vec::with_capacity(counts.len() + 1);
         places.push(place);
         for count in counts {
-            place += usize::from(u16::from_be_bytes(*count));
+            place += count.iter().fold(0, |value, byte| value << 8 | usize::from(*byte));
             places.push(place.min(self.composite.len()));
         }
         places
