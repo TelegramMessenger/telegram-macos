@@ -510,7 +510,17 @@ on close() {
 }
 
 component PollAttachButton(slotKey, att, type, name) {
-    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: attachLabel(type, name))
+    let label = attachLabel(type == "icon" && att.isFile ? "file" : type, name)
+    ZStack {
+        if type == "icon" && att.uploading == true {
+            ZStack {
+                MediaMeter(variant: .transfer, state: "impossible", progress: att.progress ?? 0, size: 18).id("upload." + slotKey)
+            }.frame(width: 24, height: 24).pressOpacity(1).onTap { emit("openAttach", slotKey) }
+                .id("attach." + slotKey).accessibility(label, role: "button")
+        } else {
+            PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: label)
+        }
+    }.frame(width: 24, height: 24)
 }
 
 component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {

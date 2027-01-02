@@ -1,6 +1,7 @@
 mod css;
 mod apple;
 mod element;
+mod images;
 mod list;
 mod office;
 mod output;
@@ -9,6 +10,7 @@ mod tags;
 mod tasks;
 mod tree;
 mod word;
+mod forms;
 
 use element::{BREAKING, CONTAINER, DROPPED, Element, GRID, HIDDEN, LINE, PART, SPECIAL, VOID};
 use output::Output;
@@ -180,13 +182,23 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
                 match slack::emoji(&self.bytes[start..end]) {
                     Some(emoji) => self.picture(&emoji, &tag)?,
-                    None => self.emoji(&decoded(alt), &tag)?,
+                    None => match images::formula(&self.bytes[start..end], &decoded(alt)) {
+                        Some(formula) => self.picture(&formula, &tag)?,
+                        None => self.emoji(&decoded(alt), &tag)?,
+                    },
                 }
             }
-            if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden) {
+            if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden && !is_closing) {
                 self.checkbox(is_checked, &tag)?;
             }
             return Ok(end);
+        }
+        if !is_closing
+            && tag.name.written.eq_ignore_ascii_case(b"textarea")
+            && let Some((text, after)) = forms::textarea(self.bytes, end)
+        {
+            self.literal(&text, &tag)?;
+            return Ok(after);
         }
         if element == Element::Br {
             tree.leave_grid()?;
@@ -231,6 +243,12 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if let Some(after) = office::paragraph_mark(self.bytes, tag.name.written, start, end) {
             return Ok(after);
         }
+        if element == Element::Div
+            && let Some(is_checked) = tasks::box_item(&self.bytes[start..end])
+        {
+            self.checkbox(is_checked, &tag)?;
+            return Ok(self.tags.hidden_end(&tag, end, &mut self.tree.output.links));
+        }
         let is_part = tag.has(PART);
         if is_part && !tree.is_inside(|open| open.name.element == Element::Table)
             || element == Element::Select && tree.close_select()?
@@ -247,6 +265,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tag.display == css::Display::InlineFlow && !is_part && element != Element::Table {
             tag.traits &= !BREAKING;
         }
+        let aria_box = tasks::aria_box(&self.bytes[start..end]).filter(|_| element != Element::Li);
         tag.traits |= tree.display_traits(&tag);
         if tag.has(BREAKING | LINE) && tag.flags(tree.style.flags) & style::HIDDEN == 0 {
             if matches!(element, Element::Ol | Element::Ul) {
@@ -261,6 +280,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             let counts = self.reversed.get_or_insert_with(|| list::reversed_counts(self.bytes, start));
             tag.ordinal = counts.get(&start).copied();
         }
+        if element == Element::Ul && tasks::is_to_do_list(&self.bytes[start..end]) {
+            tag.marker.get_or_insert(list::Marker::None);
+        }
         tag.indent = slack::indent(element, &self.bytes[start..end]);
         tree.open(tag)?;
         if element == Element::Li
@@ -271,6 +293,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if element == Element::Div
             && let Some(is_checked) = tasks::action_item(&self.bytes[start..end])
         {
+            self.checkbox(is_checked, &tag)?;
+        } else if let Some(is_checked) = aria_box {
             self.checkbox(is_checked, &tag)?;
         }
         Ok(match element {
@@ -352,6 +376,21 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         tree.output.push(visible, text.as_bytes(), true)
     }
 
+    fn literal(&mut self, text: &[u8], tag: &tags::Tag<'_>) -> Result<(), Refused> {
+        let tree = &mut self.tree;
+        if tree.last().is_some_and(|tag| tag.has(GRID)) {
+            tree.leave_grid()?;
+        }
+        if tree.has_unfinished() {
+            tree.reopen()?;
+        }
+        if tag.flags(tree.style.flags) & style::HIDDEN != 0 || text.is_empty() {
+            return Ok(());
+        }
+        tree.flush_marker()?;
+        tree.output.push(tree.style, text, true)
+    }
+
     fn checkbox(&mut self, is_checked: bool, tag: &tags::Tag<'_>) -> Result<(), Refused> {
         let tree = &mut self.tree;
         if tree.last().is_some_and(|tag| tag.has(GRID)) {
@@ -361,6 +400,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tree.reopen()?;
         }
         if tag.flags(tree.style.flags) & style::HIDDEN != 0 {
+            return Ok(());
+        }
+        if tag.checkbox.is_some() && tree.task_label(is_checked) {
             return Ok(());
         }
         tree.flush_marker()?;

@@ -139,6 +139,11 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["vapi"], "vala", "public class Demo : Object {}\n"),
         (&["visualbasic"], "vbnet", "Dim answer As Integer = 42\n"),
         (&["xqy", "xql"], "xquery", "for $x in (1, 2) return $x\n"),
+        (&["kql", "KQL"], "kusto", "StormEvents | where InjuriesDirect > 0 | take 10\n"),
+        (&["cql"], "cypher", "MATCH (p:Person) RETURN p.name LIMIT 10\n"),
+        (&["mmd"], "mermaid", "graph TD\n  A --> B\n"),
+        (&["potx"], "po", "msgid \"Hello\"\nmsgstr \"Bonjour\"\n"),
+        (&["closure-templates"], "soy", "{namespace demo}\n{template .hello}Hello{/template}\n"),
     ] {
         let expected = spans(canonical, code);
         assert!(expected.as_ref().is_some_and(|spans| !spans.is_empty()), "{canonical}");
@@ -148,6 +153,9 @@ fn common_labels_use_the_syntax_of_their_language() {
         }
     }
     assert_eq!(normalized_language("Diff-React").as_deref(), Some("diff-jsx"));
+    assert_eq!(normalized_language("Diff-KQL").as_deref(), Some("diff-kusto"));
+    assert_eq!(normalized_language("diff-diff-kql"), None);
+    assert_eq!(normalized_language("kqlx"), None);
     for label in ["objective", "plaintext", "text", "constructor", "diff-unknown", "reactive", "diff-diff-react"] {
         assert_eq!(normalized_language(label), None, "{label}");
     }

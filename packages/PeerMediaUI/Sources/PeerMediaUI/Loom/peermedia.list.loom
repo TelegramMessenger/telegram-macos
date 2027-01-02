@@ -15,6 +15,8 @@ import media
 import scroll
 import "./peermedia.window.loom"
 import entities from "telegram:entities"
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 import "./peermedia.track.loom"
 
 state session = ""
@@ -108,7 +110,7 @@ func linkLabels(row) {
 }
 
 func formattedRow(row) {
-    if row.kind == "file" { return [...row, "title": row.title ?? l10n("VoiceOver.Chat.Unknown"), "subtitle": fileSubtitle(row)] }
+    if row.kind == "file" { return [...row, "title": trim(row.title ?? "") == "" ? l10n("VoiceOver.Chat.Unknown") : row.title, "subtitle": fileSubtitle(row)] }
     if row.kind == "music" { return [...row, "title": trackTitle(row), "subtitle": trackSubtitle(row)] }
     if row.kind == "voice" { return [...row, "title": mediaDate(row, "medium"), "subtitle": row.broadcastTitle ?? row.author ?? ""] }
     if row.kind == "link" && !row.directory { return linkLabels(row) }
@@ -117,6 +119,11 @@ func formattedRow(row) {
 
 func thumbnailRadius(row) = row.kind == "music" ? 8 : row.kind == "voice" ? 20 : row.kind == "link" || row.hasDimensions ? 5 : 0
 func fileCaptionTop() = 38 - (data.captionHeight ?? 15)
+func fileDateAlone() = fileRowDate > 0
+func trackIsRow(row) = row.kind == "music" && profileMediaList == 1
+
+func trackItem(row) = ["id": row.id, "title": row.title, "artist": trim(row.performer ?? ""), "artwork": row.covered == true ? row.thumb : "",
+    "length": row.duration != nil ? timer.clock(row.duration) : row.size != nil ? sizes.text(row.size) : ""]
 
 func rowTop(position, plain) = !plain && (position == "first" || position == "single")
 func rowBottom(position, plain) = !plain && (position == "last" || position == "single")
@@ -167,7 +174,7 @@ component MediaThumb(row) {
             }
         }
         if row.kind == "file" && row.hasDimensions != true {
-            ProfileFileTile(id: row.id, name: row.title ?? "", thumb: row.thumb)
+            ProfileFileTile(id: row.id, name: row.title ?? "", thumb: row.thumb, state: row.status, progress: row.progress ?? 0)
         } else if row.thumb != "" {
             RoundedPicture(name: row.thumb, radius: thumbnailRadius(row)).frame(width: side, height: side)
         }
@@ -196,7 +203,7 @@ component MediaThumb(row) {
 }
 
 component FileText(row) {
-    ZStack(alignment: .topLeading) {
+    if fileDateAlone() { ProfileFileText(id: row.id, title: row.title, size: fileSizeText(row.bytes ?? 0, data.decimalSeparator ?? appLocale.decimalSeparator ?? "."), date: mediaDate(row, "medium")) } else { ZStack(alignment: .topLeading) {
         TintedLabel(text: row.title, font: 13, ink: textInk(), weight: "medium").lineLimit(1).truncation(.middle).id("name_" + row.id).padding(top: fileRowTitleTop)
         if row.status == "local" && row.complete && canSave(row) {
             TintedLabel(text: l10n("Context.ShowInFinder"), font: 13, ink: "link")
@@ -213,7 +220,7 @@ component FileText(row) {
                     .lineLimit(1).margin(top: fileCaptionTop())
             }
         }
-    }.frame(height: 40).fillWidth()
+    }.frame(height: 40).fillWidth() }
 }
 
 func previewSpans(row, ink) {
@@ -385,24 +392,28 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
     let left = listSelecting() ? 50 : 14
     let textLeft = left + (file ? fileRowPhoto + fileRowGap : 50)
     FillCornerPlate(fill: cardFill(), top: top, bottom: bottom, align: "bottomLeading") {
-        HStack(alignment: .top, spacing: file ? fileRowGap : 10) {
-            MediaThumb(row: row)
-            MediaText(row: row)
-        }.padding(leading: left, trailing: 14, top: file ? fileRowTop : 12, bottom: file ? fileRowBottom : 12).fillWidth()
+        if trackIsRow(row) {
+            HStack(spacing: 0) { MusicTrackRow(item: trackItem(row), active: audio.id == row.id, playing: audio.playing) }.padding(leading: left - 14).fillWidth()
+        } else {
+            HStack(alignment: .top, spacing: file ? fileRowGap : 10) {
+                MediaThumb(row: row)
+                MediaText(row: row)
+            }.padding(leading: left, trailing: 14, top: file ? fileRowTop : 12, bottom: file ? fileRowBottom : 12).fillWidth()
+        }
         if listSelecting() {
             HStack {
                 MediaSelection(selected: listSelected(row))
                 Spacer()
             }.padding(leading: 14).fillHeight()
         }
-        if rowBorder(row.position, data.plain == true, row.hasNext) {
+        if !trackIsRow(row) && rowBorder(row.position, data.plain == true, row.hasNext) {
             if row.kind == "file" {
                 ColorFill(color: borderInk()) {}.frame(height: data.hairline).margin(leading: textLeft).fillWidth()
             } else {
                 ColorFill(color: borderInk()) {}.frame(height: data.hairline).padding(leading: textLeft).fillWidth()
             }
         }
-        if row.kind == "file" && row.status == "fetching" {
+        if row.kind == "file" && row.status == "fetching" && !fileDateAlone() {
             HStack(spacing: 0) {
                 RoundedFill(color: accentInk(), radius: 2) {}.frame(width: "\(row.progress * 100)%", height: 4).animation(duration: 0.2, curve: "linear")
                 Spacer()

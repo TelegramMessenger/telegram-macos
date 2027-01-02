@@ -253,6 +253,7 @@ $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
 $(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
+$(SRCROOT)/skins/tdesktop/components/MenuReader.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom
@@ -343,6 +344,7 @@ $(SRCROOT)/skins/tdesktop/components/ProfileBioFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCardFill.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileCornerFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileEditorAction.loom
+$(SRCROOT)/skins/tdesktop/components/ProfileFileText.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileFileTile.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGiftBubble.loom
 $(SRCROOT)/skins/tdesktop/components/ProfileGlassAction.loom

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
-CRATES = ("document-records", "proxy-rules")
+CRATE = "document-records"
 SENTINEL = b"last verified Swift answers\n"
 
 
@@ -68,14 +68,14 @@ class OracleCountTests(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(SystemExit, "URL rule"):
                 correct(source)
 
-    def run_comparison(self, crate, fault, record_only=False, size=6):
+    def run_comparison(self, fault, record_only=False, size=6):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / "rust" / crate / "compare.py"
-            record = path.parent / "tests" / ("swift.hashes" if crate == "document-records" else "swift.txt")
+            path = root / "rust" / CRATE / "compare.py"
+            record = path.parent / "tests/swift.hashes"
             record.parent.mkdir(parents=True)
             record.write_bytes(SENTINEL)
-            shutil.copyfile(ROOT / "rust" / crate / "compare.py", path)
+            shutil.copyfile(ROOT / "rust" / CRATE / "compare.py", path)
             main = runpy.run_path(str(path))["main"]
             g = main.__globals__
             replies = builds = 0
@@ -94,36 +94,26 @@ class OracleCountTests(unittest.TestCase):
 
             def run(args, **kwargs):
                 nonlocal replies
-                if crate == "document-records":
-                    if args[1] == "cases":
-                        g["write_cases"](Path(args[-1]), [(b"t", b"case") for _ in range(0 if fault == "generator-empty" else 6)])
-                    elif args[1] == "hash":
-                        replies += 1
-                        count = len(g["split"](Path(args[2]).read_bytes(), True))
-                        side = "swift" if Path(args[0]).name == "swift" else "rust"
-                        values = make_reply(count, side, 7)
-                        Path(args[-1]).write_bytes(struct.pack(f"<{len(values)}Q", *values))
-                    else:
-                        raise AssertionError(args)
-                    return subprocess.CompletedProcess(args, 0)
-                replies += 1
-                lines = kwargs["input"].decode().splitlines()
-                side = "swift" if Path(args[0]).name == "swift" else "rust"
-                values = make_reply(len(lines), side, "answer")
-                if side == "rust":
-                    values = g["answers_of_the_crate"](lines, values) + values[len(lines):]
-                return subprocess.CompletedProcess(args, 0, ("\n".join(values) + ("\n" if values else "")).encode())
+                if args[1] == "cases":
+                    g["write_cases"](Path(args[-1]), [(b"t", b"case") for _ in range(0 if fault == "generator-empty" else 6)])
+                elif args[1] == "hash":
+                    replies += 1
+                    count = len(g["split"](Path(args[2]).read_bytes(), True))
+                    side = "swift" if Path(args[0]).name == "swift" else "rust"
+                    values = make_reply(count, side, 7)
+                    Path(args[-1]).write_bytes(struct.pack(f"<{len(values)}Q", *values))
+                else:
+                    raise AssertionError(args)
+                return subprocess.CompletedProcess(args, 0)
 
-            if crate == "document-records":
-                def build_swift(*args):
-                    return build()[0]
-                def build_rust(*args):
-                    return build()[1]
-                changes = {"build_swift": build_swift, "build_rust": build_rust}
-                argv = [str(path), str(root / "out"), "--share", str(size)]
-            else:
-                changes = {"build": build}
-                argv = [str(path), str(root / "out"), "--count", str(size)]
+            def build_swift(*args):
+                return build()[0]
+
+            def build_rust(*args):
+                return build()[1]
+
+            changes = {"build_swift": build_swift, "build_rust": build_rust}
+            argv = [str(path), str(root / "out"), "--share", str(size)]
             if record_only:
                 argv.append("--record")
             code = 0
@@ -141,44 +131,35 @@ class OracleCountTests(unittest.TestCase):
             return code, replies, builds, record.read_bytes().replace(b"\r\n", b"\n")
 
     def test_complete_comparison_and_independent_swift_record(self):
-        for crate in CRATES:
-            with self.subTest(crate=crate):
-                code, replies, _, record = self.run_comparison(crate, "")
-                self.assertEqual((code, replies, record), (0, 2, SENTINEL))
-                code, replies, _, record = self.run_comparison(crate, "", record_only=True)
-                self.assertEqual((code, replies), (0, 1))
-                if crate == "document-records":
-                    self.assertEqual(record, struct.pack("<6I", *([7] * 6)))
-                else:
-                    rows = record.splitlines()
-                    self.assertEqual(len(rows), 2000)
-                    self.assertTrue(all(row.rsplit(b"|", 1)[1] in (b"answer", b"refused") for row in rows))
+        code, replies, _, record = self.run_comparison("")
+        self.assertEqual((code, replies, record), (0, 2, SENTINEL))
+        code, replies, _, record = self.run_comparison("", record_only=True)
+        self.assertEqual((code, replies), (0, 1))
+        self.assertEqual(record, struct.pack("<6I", *([7] * 6)))
 
     def test_incomplete_or_extra_comparisons_and_recordings(self):
-        for crate in CRATES:
-            for fault in ("swift-short", "rust-short", "swift-extra", "rust-extra", "both-short", "both-extra"):
-                with self.subTest(crate=crate, fault=fault):
-                    code, replies, _, record = self.run_comparison(crate, fault)
-                    self.assertNotEqual(code, 0)
-                    self.assertEqual(replies, 2)
-                    self.assertEqual(record, SENTINEL)
-            for fault in ("swift-short", "swift-extra"):
-                with self.subTest(crate=crate, record=fault):
-                    code, replies, _, record = self.run_comparison(crate, fault, record_only=True)
-                    self.assertNotEqual(code, 0)
-                    self.assertEqual(replies, 1)
-                    self.assertEqual(record, SENTINEL)
+        for fault in ("swift-short", "rust-short", "swift-extra", "rust-extra", "both-short", "both-extra"):
+            with self.subTest(fault=fault):
+                code, replies, _, record = self.run_comparison(fault)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(replies, 2)
+                self.assertEqual(record, SENTINEL)
+        for fault in ("swift-short", "swift-extra"):
+            with self.subTest(record=fault):
+                code, replies, _, record = self.run_comparison(fault, record_only=True)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(replies, 1)
+                self.assertEqual(record, SENTINEL)
 
     def test_nonpositive_comparison_sizes_and_empty_generator(self):
-        for crate in CRATES:
-            for count in (0, -1):
-                with self.subTest(crate=crate, count=count):
-                    code, replies, builds, record = self.run_comparison(crate, "", size=count)
-                    self.assertNotEqual(code, 0)
-                    self.assertEqual((replies, builds, record), (0, 0, SENTINEL))
+        for count in (0, -1):
+            with self.subTest(count=count):
+                code, replies, builds, record = self.run_comparison("", size=count)
+                self.assertNotEqual(code, 0)
+                self.assertEqual((replies, builds, record), (0, 0, SENTINEL))
         for record_only in (False, True):
             with self.subTest(record_only=record_only):
-                code, replies, _, record = self.run_comparison("document-records", "generator-empty", record_only=record_only)
+                code, replies, _, record = self.run_comparison("generator-empty", record_only=record_only)
                 self.assertNotEqual(code, 0)
                 self.assertEqual((replies, record), (0, SENTINEL))
 

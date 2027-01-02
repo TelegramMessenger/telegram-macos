@@ -10,6 +10,9 @@ let pickerRowHeight = 42
 let pickerRowPhoto = 32
 let pickerRowInset = 10
 let menuIconGap = 6
+let menuReaderPhoto = 18
+let menuReadersPhoto = 18
+let menuReadersStep = 16
 let tooltipPadH = 12
 let tooltipPadV = 6
 let tooltipGap = 4
@@ -30,6 +33,7 @@ let fileRowGap = 10
 let fileRowTop = 12
 let fileRowBottom = 12
 let fileRowTitleTop = 2
+let fileRowDate = 0
 let memberRowHeight = 64
 let memberPhoto = 51
 let memberRowInset = 20
@@ -1257,11 +1261,38 @@ component MenuRowGlyph(name, ink, playback = nil, hot = false, size = 18, enable
         .onChange(of: hot) { if newValue && menuIconPlays(name, playback) { emit("enterMenuRow", playback.row) } }
         .onDisappear { if (playback.play ?? 0) > 0 { emit("leaveMenuRow", playback.row, playback.play) } }
 }
+component MenuNameMark(mark, pick, enabled) {
+    if mark != nil {
+        Spacer().frame(width: 2)
+        if mark.frameId != nil {
+            PeerNameBadge(badge: mark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
+        } else {
+            Media(mark.source).frame(width: mark.width, height: mark.height).opacity(enabled ? 1 : 0.6)
+                .accessibility(role: "none").disabled(true)
+        }
+    }
+}
+component MenuReader(photo, title, date = "", reacted = false, enabled = true, size = 30) {
+    Image(photo).frame(width: size, height: size).accessibility(role: "none")
+    Spacer().frame(width: menuIconGap)
+    VStack(spacing: 1, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(title).font(.body).color(enabled ? "text" : "secondary@0.75").lineLimit(1)
+            content
+        }
+        if date != "" { Text(date).font(size: 12).color("secondary").lineLimit(1) }
+    }
+}
 component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil, inert = false, iconPlay = nil) {
     let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
     let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "template": contains(iconPlay.templates ?? [], lottie), "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": keyLabel(key), "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
     MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled && !inert, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
-        if drawable != nil {
+        let reader = drawable.size != nil
+        if reader {
+            MenuReader(photo: drawable.avatar, title: title, date: hoverText, reacted: hoverLottie == "menu_reactions", enabled: enabled, size: drawable.size) {
+                MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
+            }
+        } else if drawable != nil {
             if drawable.avatar != nil {
                 MenuAvatars(images: [drawable.avatar])
             } else if drawable.gradient != nil {
@@ -1277,20 +1308,12 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             }
             Spacer().frame(width: menuIconGap)
         } else if lottie != "" { MenuRowGlyph(name: lottie, ink: enabled ? (destructive ? "red" : iconInk) : "secondary@0.75", playback: iconPlay, hot: hot, enabled: enabled) Spacer().frame(width: menuIconGap) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: menuIconGap) } else if iconSpace { Spacer().frame(width: 18 + menuIconGap) }
-        if loading == "" && (reserve != nil || hoverText != "") {
+        if !reader && loading == "" && (reserve != nil || hoverText != "") {
             ZStack(alignment: .leading) {
                 if reserve != nil { MenuReserve(reserve: reserve) }
                 HStack(spacing: 0) {
                     Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
-                    if nameMark != nil {
-                        Spacer().frame(width: 2)
-                        if nameMark.frameId != nil {
-                            PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
-                        } else {
-                            Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                                .accessibility(role: "none").disabled(true)
-                        }
-                    }
+                    MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
                     if afterName != nil {
                         Spacer().frame(width: 2)
                         Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
@@ -1310,17 +1333,9 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     }.frame(height: height).cornerRadius(7).clip()
                 }
             }
-        } else {
+        } else if !reader {
             if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if detail != "" { Text(spans: [["text": title + "\n"], ["text": detail, "color": enabled ? detailInk : "secondary@0.75"]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(2).padding(top: spansTop) } else if spans != nil && (wrap == 0 || contains(title, "\n")) { Text(spans: spans).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(spans: spans ?? [["text": title]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
-            if nameMark != nil {
-                Spacer().frame(width: 2)
-                if nameMark.frameId != nil {
-                    PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
-                } else {
-                    Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                        .accessibility(role: "none").disabled(true)
-                }
-            }
+            MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
             if afterName != nil {
                 Spacer().frame(width: 2)
                 Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
@@ -1343,11 +1358,11 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     MenuAvatars(images: accessory.avatars, color: accessory.color ?? "grayIcon@0.14").transition(.fade).animation(duration: 0.2, curve: "easeOut")
                 }
             } else if accessory.image != nil {
-                Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
+                Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot && !reader ? 0 : 1).animation(.spring)
             } else if accessory.spinner != nil {
                 Spinner().color(accessory.color).frame(width: accessory.width, height: accessory.height)
             } else {
-                Media(accessory.source).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
+                Media(accessory.source).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot && !reader ? 0 : 1).animation(.spring)
             }
             if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
         }
@@ -1500,17 +1515,22 @@ component MenuReserve(reserve) {
         }
     }.opacity(0).accessibility(role: "none")
 }
+func menuReadersWidth(n) = n > 0 ? n * (menuReadersStep + 1) + menuReadersPhoto - menuReadersStep - 1 : 0
 component MenuAvatars(images, color = "grayIcon@0.14") {
     let total = count(images)
+    let size = menuReadersPhoto
+    let y = size / 2
+    let r = y + max(1, (size - menuReadersStep) / 4)
+    let x = y - menuReadersStep - r
     ZStack(alignment: .topLeading) {
         for name, i in images key i {
-            SideCutout(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", width: 18, height: 18, cuts: i < total - 1) {
-                Circle().background(color).frame(width: 18, height: 18)
-                if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
+            SideCutout(path: "M0 0H\(size)V\(size)H0Z M\(x) \(y)A\(r) \(r) 0 1 0 \(x + 2 * r) \(y)A\(r) \(r) 0 1 0 \(x) \(y)Z", width: size, height: size, cuts: i < total - 1) {
+                Circle().background(color).frame(width: size, height: size)
+                if name != "" { Image(name).contentMode("stretch").frame(width: size, height: size) }
             }
-                .offset(x: (total - 1 - i) * 16, y: 0)
+                .offset(x: (total - 1 - i) * menuReadersStep, y: 0)
         }
-    }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
+    }.frame(width: menuReadersWidth(total), height: size).accessibility(role: "none")
 }
 component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, enabled = true, selected = false, pick = -1, lockImage = "") {
     Button {

@@ -13,7 +13,7 @@ component MusicTrackRow(item, active, playing, palette = nil) {
         }.frame(width: 36, height: 36)
         VStack(spacing: 0, alignment: .leading) {
             Text(spans: name).font(size: 13).color("text").lineLimit(1).frame(height: 18)
-            Text(status).font(size: 13).color("#A0ACB6|#708499").lineLimit(1).frame(height: 18)
+            Text(status).font(size: 13).color("#A0ACB6|#6D7F8F").lineLimit(1).frame(height: 18)
         }.grow()
     }.padding(h: 17, top: 7, bottom: 6).frame(height: 49).fillWidth().hoverColor("highlight").ripple("track")
 }

@@ -42,7 +42,9 @@ pub(super) struct Tag<'a> {
     pub reversed: bool,
     pub makes_marker: bool,
     pub checkbox: Option<bool>,
+    pub task_item: bool,
     pub indent: u8,
+    pub quill_indent: u8,
 }
 
 impl Tag<'_> {
@@ -61,7 +63,9 @@ impl Tag<'_> {
         reversed: false,
         makes_marker: true,
         checkbox: None,
+        task_item: false,
         indent: 0,
+        quill_indent: 0,
     };
 
     pub fn flags(&self, outside: u8) -> u8 {
@@ -114,6 +118,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let mut css = None;
         let mut hidden = None;
         let mut is_extra_copy = false;
+        let (mut task_class, mut task, mut task_checked) = (false, false, false);
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut cursor = start;
@@ -162,6 +167,14 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 && tag.marker.is_none()
             {
                 tag.marker = Marker::from_type(&decoded(value));
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-type") {
+                tag.task_item = value == b"taskItem";
+            } else if tag.name.element == Element::Ul && key.eq_ignore_ascii_case(b"data-checked") && tag.marker.is_none() {
+                tag.marker = match value {
+                    b"true" => Some(Marker::Checked),
+                    b"false" => Some(Marker::Unchecked),
+                    _ => None,
+                };
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-list") && tag.marker.is_none() {
                 tag.marker = match value {
                     b"checked" => Some(Marker::Checked),
@@ -179,19 +192,38 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 is_checkbox |= decoded(value).trim_ascii().eq_ignore_ascii_case(b"checkbox");
             } else if tag.name.written.eq_ignore_ascii_case(b"input") && key.eq_ignore_ascii_case(b"checked") {
                 is_checked = true;
+            } else if tag.name.written.eq_ignore_ascii_case(b"en-todo") && key.eq_ignore_ascii_case(b"checked") {
+                is_checkbox = true;
+                is_checked = decoded(value).trim_ascii().eq_ignore_ascii_case(b"true");
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
-                is_extra_copy |= decoded(value).split(|&byte| is_space(byte)).any(is_extra_copy_class);
+                for class in decoded(value).split(|&byte| is_space(byte)) {
+                    is_extra_copy |= is_extra_copy_class(class);
+                    task_class |= class == b"task-list-item";
+                    if tag.name.element == Element::Li
+                        && let Some(&[digit @ b'1'..=b'8']) = class.strip_prefix(b"ql-indent-")
+                    {
+                        tag.quill_indent = digit - b'0';
+                    }
+                }
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task") {
+                task = matches!(value, b"" | b"true");
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task-checked") {
+                task_checked = matches!(value, b"" | b"true");
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
+        }
+        if task && task_class {
+            tag.marker = Some(if task_checked { Marker::Checked } else { Marker::Unchecked });
         }
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
         tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).or(is_extra_copy.then_some(true)).unwrap_or(false);
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
+        is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");
         tag.checkbox = is_checkbox.then_some(is_checked);
         Some(cursor + 1)
     }
@@ -311,7 +343,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
 }
 
 pub(super) fn attribute<'a>(tag: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
-    let mut rest = &tag[tag.iter().position(|&byte| is_space(byte))?..];
+    let mut rest = &tag[tag.iter().position(|&byte| is_space(byte) || byte == b'/')?..];
     loop {
         rest = &rest[rest.iter().position(|&byte| !is_space(byte) && byte != b'/')?..];
         let end = rest.iter().skip(1).position(|&byte| is_space(byte) || b"/>=".contains(&byte))? + 1;

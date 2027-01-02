@@ -18,7 +18,6 @@ final class SystemProxyFollowerTests: XCTestCase {
 
         func change() { changed?() }
 
-        func resolve(for url: URL) -> SystemProxyResolution { .unavailable }
         func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
             waiting[asked.count] = completion
             asked.append(url)
@@ -506,47 +505,9 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(queue.sync { service.asked.count }, 2)
     }
 
-    func testPlatformInstallSystemProxyAndOverlay() {
-        final class Overlay: StandInServices, PlatformServicing {}
-
-        final class Overriding: StandInServices, PlatformServicing {
-            let systemProxy: PlatformSystemProxy
-            init(own: PlatformSystemProxy) {
-                systemProxy = own
-                super.init()
-            }
-        }
-
-        let previous = Platform.current
-        defer {
-            Platform.installSystemProxy(nil)
-            Platform.install(previous)
-        }
-
-        Platform.installSystemProxy(nil)
-        Platform.install(Platform.headless())
-        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
-
-        let installed = Service()
-        XCTAssertTrue(Platform.installSystemProxy(installed))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
-
-        Platform.install(Overlay(Platform.current))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === installed)
-
-        let own = Service()
-        Platform.install(Overriding(own: own))
-        XCTAssertFalse(Platform.installSystemProxy(installed))
-        XCTAssertTrue((Platform.current.systemProxy as AnyObject) === own)
-
-        Platform.install(Platform.headless())
-        let direct = Platform.headless(systemProxy: own)
-        XCTAssertTrue((direct.systemProxy as AnyObject) === own)
-
-        XCTAssertTrue(Platform.installSystemProxy(NoopSystemProxy()))
-        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
-
-        XCTAssertTrue(Platform.installSystemProxy(nil))
-        XCTAssertTrue(Platform.current.systemProxy is NoopSystemProxy)
+    func testAComputerWithoutASystemProxyIsConnectedDirectly() {
+        let answer = Locked<SystemProxyResolution?>(nil)
+        Platform.headless().systemProxy.resolve(for: url) { answer.value = $0 }
+        XCTAssertEqual(answer.value, .direct)
     }
 }

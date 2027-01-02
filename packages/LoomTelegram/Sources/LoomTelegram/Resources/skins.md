@@ -106,6 +106,7 @@ The integer keys in `style.tokens` follow these ranges.
 | fileRowTop | 0–20 | Space above the picture, 12 by default |
 | fileRowBottom | 0–20 | Space below the picture, 12 by default |
 | fileRowTitleTop | 0–12 | Distance of the name from the top of the picture, 2 by default |
+| fileRowDate | 0–1 | Write a shared file with `ProfileFileText`, where the date has a line of its own (1), or with the size and the date in one line under the name (0, the default) |
 | memberRowHeight | 48–80 | Height of a member in the profile of a group, 64 by default |
 | memberPhoto | 32–56 | Picture of that member, 51 by default |
 | memberRowInset | 8–28 | Space at both sides of that row, 20 by default |
@@ -117,6 +118,8 @@ The integer keys in `style.tokens` follow these ranges.
 | profileCardWidth | 320–1600 | Widest profile card (peer info rows and cards), 674 by default; set it high with pageInset 0 for an edge-to-edge profile column |
 | pickerRowHeight, pickerRowPhoto, pickerRowInset | 32–72, 24–56, 0–24 | Peer picker rows (create group members, choose peers): row height, avatar size and leading inset, 42, 32 and 10 by default |
 | menuIconGap | 4–24 | Space between a menu item's 18 point icon and its title, 6 by default; rows without an icon in a menu with icons indent by 18 plus this gap |
+| menuReaderPhoto | 18–40 | Photo of a person in the submenu of those who read or reacted to a message. 18, the default, shows the date in place of the name under the pointer; with a larger photo the row is 10 points higher than it and the date stands under the name |
+| menuReadersPhoto, menuReadersStep | 18–28, 10–28 | The overlapping photos at the end of the row that opens that submenu, and the distance from one to the next: 18 and 16 by default |
 | walletCardFlight | 0–1 | Use the slide and turn presentation for a profile balance card. Defaults to 0. |
 | walletCardInset | 0–80 | Side margins of the card on the wallet home; 0 uses infoInset. Default 0 |
 | walletCardFold | 0–1 | Fold the card on the wallet home against its lower edge while the page scrolls, for a solid title bar. 0 shrinks it towards its middle. Default 0 |

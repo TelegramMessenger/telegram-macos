@@ -55,3 +55,15 @@ fn android_contacts_keeps_the_backslash_in_a_company_name() {
     let cards = cards(data).unwrap();
     assert_eq!(cards[0].organization, "A\\B Łódź");
 }
+
+#[test]
+fn android_job_titles_keep_literal_backslashes_before_letters() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Sam\r\n\
+        TITLE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=43=61=66=C3=A9=5C=4E=6F=72=64=5C=32\r\nEND:VCARD\r\n\
+        BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Pat\r\nTITLE:Desk\\nNorth\r\nEND:VCARD\r\n\
+        BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Lee\r\nTITLE:Desk\\\\North\r\nEND:VCARD\r\n";
+    let parsed = cards(data).unwrap();
+    assert_eq!(parsed[0].job_title, "Café\\Nord\\2");
+    assert_eq!(parsed[1].job_title, "Desk\nNorth");
+    assert_eq!(parsed[2].job_title, "Desk\\North");
+}

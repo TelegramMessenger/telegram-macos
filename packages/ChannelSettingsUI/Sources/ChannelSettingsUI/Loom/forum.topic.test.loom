@@ -40,7 +40,7 @@ test "a click on the letter of a new topic takes the next colour" {
     expect(!element("nextColor").disabled)
     tap("nextColor")
     expect(state("icon").color == 16478047 && state("icon").title == "Chess")
-    expectCall("ui.request", args: [["syncPicker", "letter:16478047:Chess"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "letter", "color": 16478047, "title": "Chess"]]], count: 1)
     expect(colorName() == "Red")
     tap("nextColor")
     expect(state("icon").color == 7322096)
@@ -166,8 +166,16 @@ test "a topic page is ready once its icon picker is" {
     expect(!editor.ready)
     set(pickerReady: true)
     expect(editor.ready)
-    expectCall("ui.request", args: [["syncPicker", "emoji:77"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "77"]]], count: 1)
 }
+test "renaming a topic does not reselect its unchanged emoji" {
+    set(threadId: "5", name: "Chess", originalName: "Chess", originalIcon: "77")
+    handle("appear")
+    handle("input", args: ["name", "Chess Club"])
+    handle("input", args: ["name", "Chess Board"])
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "77"]]], count: 1)
+}
+
 
 test "a topic page waits for the group, and General needs no icon picker" {
     set(forumInfo: nil, editor: ["ready": false])
@@ -411,7 +419,7 @@ test "changing the topic emoji releases its old frame source after the flight" {
     handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
     advance(450)
     expect(shownIcon.frame == "topic87" && element("topicArtwork-0").exists && state("flight") == nil)
-    expectCall("ui.request", args: [["syncPicker", "emoji:88", "topic87"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "88"], "topic87"]], count: 1)
     expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 0)
     set(pendingIcon: [...pendingIcon, "frame": "topic88"])
     handle("iconLoaded", args: [1])

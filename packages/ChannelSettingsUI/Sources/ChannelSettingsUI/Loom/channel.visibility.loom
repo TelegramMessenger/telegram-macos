@@ -8,6 +8,7 @@ meta analytics = isNew ? "create.channel.visibility" : "peer_info.visibility"
 meta ready = "data"
 
 import shared from "./channel.shared.loom"
+import account
 import navigate
 import peers
 import ui
@@ -22,6 +23,8 @@ state isNew = false
 state canOpenLink = false
 state titleKey = ""
 state data = ["ready": false, "kind": "none"] from peers.visibility(peerId)
+state limits = nil from account.limits()
+state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state selected = nil
 state username = ""
 state edited = false
@@ -55,11 +58,11 @@ func ownName() = find(data.usernames ?? [], u => u.editable)?.username ?? (count
 func savedAddress() = effective() == "public" ? ownName() : data.addressName
 func effective() = selected ?? (data.addressName != nil && data.addressName != "" ? "public" : "private")
 func hasCollectible() = any(data.usernames ?? [], u => !u.editable)
-func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedCount >= data.freeLimit && (!data.isPremium || data.adminedCount >= data.premiumLimit)
-func revokeList() = revoked ? [] : (data.admined == nil ? nil : (atPublicLimit() ? sortBy(data.admined, p => -p.created) : []))
-func showLimitCard() = !data.isPremium && !data.premiumIsBlocked
-func limitFree() = revokeList() != nil ? count(revokeList()) : data.freeLimit
-func limitRatio() = shared.premiumLimitRatio(limitFree(), data.premiumLimit)
+func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedCount >= limits.free.publicLinks && (!limits.premium || data.adminedCount >= limits.max.publicLinks)
+func revokeList() = revoked ? [] : (data.admined == nil || limits == nil ? nil : (atPublicLimit() ? sortBy(data.admined, p => -p.created) : []))
+func showLimitCard() = !limits.premium && purchaseBlocked == false
+func limitFree() = revokeList() != nil ? count(revokeList()) : limits.free.publicLinks
+func limitRatio() = shared.premiumLimitRatio(limitFree(), limits.max.publicLinks)
 func showAvailability() = data.addressName == nil && (revokeList() == nil || count(revokeList()) > 0)
 
 func checkRecord() = validation != nil ? validation
@@ -269,7 +272,7 @@ on openLinkUsage() {
 }
 
 on increaseLimit() {
-    if !data.premiumIsBlocked { navigate.premium("doubleLimits:channels_public") }
+    if purchaseBlocked == false { navigate.premium("doubleLimits:channels_public") }
 }
 
 on linkMenu() {
@@ -464,7 +467,7 @@ component RevokeList(list) {
     Card {
         for peer, i in list key peer.id {
             if i > 0 { RowSeparator(inset: 50) }
-            PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, status: (data.displayPrefix ?? "") + (peer.username ?? "unknown"), enabled: peer.id != revoking, deleting: true)
+            PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, status: replace(data.prefix ?? "", "https://", "") + (peer.username ?? "unknown"), enabled: peer.id != revoking, deleting: true)
         }
     }
 }
@@ -474,7 +477,7 @@ component PublicLinkSection(groupBranch) {
         let revokes = revokeList()
         if revokes != nil {
             if showLimitCard() {
-                PublicLinkLimit(free: limitFree(), premium: data.premiumLimit, ratio: limitRatio())
+                PublicLinkLimit(free: limitFree(), premium: limits.max.publicLinks, ratio: limitRatio())
             } else {
                 Note(text: l10n("Channel.PublicNamesLimitError"), role: .destructive)
             }

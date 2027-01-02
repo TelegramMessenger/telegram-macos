@@ -57,13 +57,20 @@ impl Clusters {
     }
 }
 
-fn cut(text: &str, units: &[u16], start: usize, limit: usize, clusters: &mut Clusters) -> usize {
+fn cut(
+    text: &str,
+    units: &[u16],
+    start: usize,
+    limit: usize,
+    indent: usize,
+    clusters: &mut Clusters,
+) -> usize {
     if limit == 0 || units.len() - start <= limit {
         return units.len();
     }
     let rest = &units[start..start + limit];
     let fewest = (units.len() - start - 1) % limit + 1;
-    let least = fewest.min(limit / 2 + 1);
+    let least = fewest.min(limit / 2 + 1).max(indent + 1);
     if let Some(i) = rest
         .windows(2)
         .rposition(|pair| pair == [10, 10])
@@ -200,41 +207,85 @@ fn split_parts<'a>(
         }
     }
     let mut groups: Vec<_> = normalized.chunk_by(|a, b| a.kind == b.kind).collect();
-    let fences: Vec<_> =
-        if slice.is_none() && limit != 0 && units.len() > limit && draft.contains("```") {
-            scan(&units)
-                .filter(|found| {
-                    found.kind == Kind::Pre
-                        && found.full.len() <= limit
-                        && units[found.full.end..]
-                            .iter()
-                            .take_while(|&&unit| !newline(unit))
-                            .all(|&unit| space(unit))
-                        && markdown::accepts(found, &groups)
-                })
-                .map(|found| found.full)
-                .collect()
-        } else {
-            Vec::new()
-        };
+    let mut protected = Vec::new();
+    if limit != 0
+        && units.len() > limit
+        && units.len() <= telegram_draft_marks::LIMIT
+        && (draft.contains("```") || draft.contains("||"))
+    {
+        let mut matches = scan(&units).peekable();
+        while let Some(found) = matches.next() {
+            if found.full.len() > limit
+                || !matches!(found.kind, Kind::Pre | Kind::Spoiler)
+                || !markdown::accepts(&found, &groups)
+            {
+                continue;
+            }
+            let mut span = found.full;
+            if found.kind == Kind::Pre {
+                if !units[span.end..]
+                    .iter()
+                    .take_while(|&&unit| !newline(unit))
+                    .all(|&unit| space(unit))
+                {
+                    continue;
+                }
+            } else {
+                if !ascii
+                    && units[found.body]
+                        .iter()
+                        .any(|&u| matches!(u, 0x2028 | 0xfffc))
+                {
+                    continue;
+                }
+                if units.get(span.end).is_some_and(|&u| !whitespace(u))
+                    && matches
+                        .peek()
+                        .is_some_and(|next| next.full.start == span.end + 1)
+                {
+                    span.end += 1;
+                }
+            }
+            protected.push((span, found.kind));
+        }
+    }
     let mut clusters = Clusters::default();
+    let mut indent = 0;
     let mut start = slice.as_ref().map_or(0, |r| r.start);
     let mut local = Vec::new();
     let mut formatted = Vec::new();
     loop {
         let mut end = match &slice {
             Some(r) => r.end,
-            None => cut(draft, &units, start, limit, &mut clusters),
+            None => cut(draft, &units, start, limit, indent, &mut clusters),
         };
-        if let Some(fence) = fences.get(fences.partition_point(|fence| fence.end <= end))
-            && (start..end).contains(&fence.start)
+        indent = 0;
+        let next_code = |at: usize| {
+            let code = *groups
+                .iter()
+                .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))?;
+            code.get(code.partition_point(|m| m.end <= at as isize))
+        };
+        let at = protected.partition_point(|(span, _)| span.end <= end);
+        if let Some((span, kind)) = protected.get(at)
+            && (start..end).contains(&span.start)
         {
-            let blank = units[start..fence.start].iter().all(|&u| whitespace(u));
-            end = if blank || fence.end - start <= limit {
-                fence.end
+            if span.end - start <= limit || units[start..span.start].iter().all(|&u| whitespace(u))
+            {
+                end = span.end;
+                if *kind == Kind::Spoiler && units.get(end).is_some_and(|&unit| whitespace(unit)) {
+                    let content = end
+                        + units[end..]
+                            .iter()
+                            .take_while(|&&unit| whitespace(unit))
+                            .count();
+                    end =
+                        next_code(end).map_or(content, |m| (m.start as usize).clamp(end, content));
+                    indent = content - end;
+                }
             } else {
-                fence.start
-            };
+                end = span.start;
+            }
         }
         let retained = if ascii {
             trim(&units[start..end])
@@ -244,10 +295,7 @@ fn split_parts<'a>(
         let mut range = start + retained.start..start + retained.end;
         if retained.start != 0
             && !range.is_empty()
-            && let Some(code) = groups
-                .iter()
-                .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))
-            && let Some(mark) = code.get(code.partition_point(|m| m.end <= range.start as isize))
+            && let Some(mark) = next_code(range.start)
             && mark.start < range.start as isize
             && (start != 0
                 || mark.end as usize == units.len()
@@ -319,11 +367,10 @@ fn split_parts<'a>(
             messages.text.truncate(text_start + keep.len());
             formatted.retain_mut(|m| m.clip(&keep));
         }
-        formatted.sort_by_key(|m| m.kind);
+        formatted.sort_by_key(|m| (m.kind, m.start));
         formatted.dedup_by(|next, previous| {
             previous.merge(next, |a, b| same_language(&messages.languages, a, b))
         });
-        formatted.sort_by_key(|m| (m.kind, m.start));
         messages.marks.append(&mut formatted);
         if excluded && !keep.is_empty() {
             messages.marks.push(Mark {

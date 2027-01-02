@@ -18,7 +18,6 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
     let context: any AccountContextProtocol
     private var picker: (any EmojiPicker)?
     private let readyDisposable = MetaDisposable()
-    private var lastSpec: ForumTopicIconSpec?
     private var onPick: ((Value) -> Void)?
     private weak var screen: LoomScreenController?
     private var pickedFile: TelegramMediaFile?
@@ -62,7 +61,7 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
             if command == "landed", args.count == 3, let fileId = Int64(args[0].text),
                let width = args[1].asDouble, let height = args[2].asDouble {
                 self?.play(fileId, size: CGSize(width: width, height: height))
-            } else if command == "syncPicker", let spec = args.first?.asString {
+            } else if command == "syncPicker", let spec = args.first {
                 call.reply(self?.syncPicker(spec, retaining: args.dropFirst().first?.asString) ?? .null)
                 return
             } else if command == "releaseIcon", let key = args.first?.asString, key == self?.outgoingFrame?.key {
@@ -109,23 +108,20 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    private func syncPicker(_ raw: String, retaining: String?) -> Value {
-        guard let picker, let spec = ForumTopicIconSpec(Substring(raw)) else { return .null }
-        if spec != lastSpec {
-            lastSpec = spec
-            if let retaining, iconFrame?.key == retaining {
-                outgoingFrame = iconFrame
-            } else if outgoingFrame?.key != retaining {
-                outgoingFrame = nil
-            }
-            switch spec {
-            case let .letter(color, title):
-                picker.showTopic(title, color: color)
-                iconFrame = nil
-            case let .emoji(fileId):
-                picker.select([fileId])
-                iconFrame = EmojiFrames.register(fileId: fileId, file: pickedFile.flatMap { $0.fileId.id == fileId ? $0 : nil }, context: context)
-            }
+    private func syncPicker(_ raw: Value, retaining: String?) -> Value {
+        guard let picker, let spec = ForumTopicIconSpec(raw) else { return .null }
+        if let retaining, iconFrame?.key == retaining {
+            outgoingFrame = iconFrame
+        } else if outgoingFrame?.key != retaining {
+            outgoingFrame = nil
+        }
+        switch spec {
+        case let .letter(color, title):
+            picker.showTopic(title, color: color)
+            iconFrame = nil
+        case let .emoji(fileId):
+            picker.select([fileId])
+            iconFrame = EmojiFrames.register(fileId: fileId, file: pickedFile.flatMap { $0.fileId.id == fileId ? $0 : nil }, context: context)
         }
         return iconFrame.map { .string($0.key) } ?? .null
     }
@@ -142,14 +138,17 @@ private enum ForumTopicIconSpec: Equatable {
     case emoji(Int64)
     case letter(Int32, String)
 
-    init?(_ text: Substring) {
-        if text.hasPrefix("emoji:"), let fileId = Int64(text.dropFirst(6)) {
+    init?(_ raw: Value) {
+        guard case let .record(fields) = raw, let kind = fields["kind"]?.asString else { return nil }
+        switch kind {
+        case "emoji":
+            guard let fileId = fields["fileId"]?.asString.flatMap(Int64.init) else { return nil }
             self = .emoji(fileId)
-        } else if text.hasPrefix("letter:") {
-            let parts = text.dropFirst(7).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            guard let color = parts.first.flatMap({ Int32($0) }) else { return nil }
-            self = .letter(color, parts.count > 1 ? String(parts[1]) : "")
-        } else {
+        case "letter":
+            guard let color = fields["color"]?.asInt.flatMap(Int32.init(exactly:)),
+                  let title = fields["title"]?.asString else { return nil }
+            self = .letter(color, title)
+        default:
             return nil
         }
     }

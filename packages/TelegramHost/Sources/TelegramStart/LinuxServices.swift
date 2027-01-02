@@ -20,15 +20,14 @@ public enum LinuxServices {
         public var timeZone: LinuxTimeZoneBus?
         public var followsTimeZone: Bool
         public var films: PlatformFilms?
-        public var systemProxy: PlatformSystemProxy?
 
         public init(sharing: DesktopShareTransport? = nil, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil,
+                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil,
                     textScale: ((Double) -> Void)? = nil) {
             (self.sharing, self.hyprland) = (sharing, hyprland)
             self.textScale = textScale
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
-            (self.timeZone, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, followsTimeZone, films, systemProxy)
+            (self.timeZone, self.followsTimeZone, self.films) = (timeZone, followsTimeZone, films)
         }
     }
 
@@ -48,7 +47,7 @@ public enum LinuxServices {
             fonts: LinuxFonts(),
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            films: options.films, systemProxy: options.systemProxy)
+            films: options.films)
     }
 
     private static let followed = NSLock()
@@ -71,7 +70,6 @@ public enum LinuxServices {
     public static func install(directory: URL? = nil, options: Options = Options()) -> Bool {
         guard Platform.isHeadless, Platform.current !== installed else { return false }
         ProcessIsolatedBackend.install(directory: directory, services: services(options))
-        Platform.installSystemProxy(options.systemProxy ?? LinuxSystemProxy(bus: nil))
         Platform.installCodeSigning(options.codeSigning)
         installed = Platform.current
         let environment = ProcessInfo.processInfo.environment, home = NSHomeDirectory()

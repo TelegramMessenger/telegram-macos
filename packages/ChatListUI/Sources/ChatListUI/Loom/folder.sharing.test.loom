@@ -138,22 +138,47 @@ test "chats added by the link of a folder that is already there update it, a new
     expectCall("ui.toast", args: ["You also joined 2 new chats", "Folder Work Added"], count: 1)
 }
 
-test "a folder that gets no answer can be added again after 30 seconds" {
+test "a folder added with no answer after 30 seconds shows the message and is not sent a second time" {
     scenario("silent")
     set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
     set(selected: ["1"])
     handle("refreshButtons")
     handle("primary")
     advance(29999)
+    expectCall("ui.info", count: 0)
     expect(state("button").loading == true)
     advance(1)
-    expect(state("button").loading == false)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
-    expect(count(selected) == 1)
+    expect(state("button").loading == true)
+    expect(state("joining") == true)
+    handle("primary")
+    expectCall("folders.joinInvite", count: 1)
+}
+
+test "a folder that is added after the message is finished as usual" {
+    scenario("silent")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    set(selected: ["1"])
+    handle("refreshButtons")
+    handle("primary")
+    advance(45000)
+    expectCall("folders.joinInvite", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a folder that is refused after the message frees the button and can be sent again" {
+    scenario("joinFails")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    set(selected: ["1"])
+    handle("refreshButtons")
+    handle("primary")
+    advance(45000)
+    expect(state("joining") == false)
+    expect(state("button").loading == false)
+    expectCall("ui.info", count: 2)
     handle("primary")
     expectCall("folders.joinInvite", count: 2)
-    expectCall("ui.done", count: 1)
 }
 
 test "a new invite link with no answer after 30 seconds shows the message and does not send a second time" {

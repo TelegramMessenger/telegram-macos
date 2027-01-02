@@ -1,9 +1,11 @@
+func attachmentFileName(facts) = trim(facts.fileName ?? "") != "" ? facts.fileName
+    : facts.music ? l10n("VoiceOver.Common.Music") : l10n("VoiceOver.Common.File")
+
 func attachmentLabel(facts) = facts.image ? l10n("VoiceOver.Common.Photo")
     : facts.videoFile ? l10n("VoiceOver.Common.Video")
     : facts.voice ? l10n("VoiceOver.Common.VoiceMessage")
-    : facts.music ? facts.fileName ?? l10n("VoiceOver.Common.Music")
-    : facts.sticker ? l10n("VoiceOver.Common.Sticker")
-    : facts.fileName ?? l10n("VoiceOver.Common.File")
+    : facts.sticker && !facts.music ? l10n("VoiceOver.Common.Sticker")
+    : attachmentFileName(facts)
 
 func attachmentActions(tile, i, n) = (tile.image || tile.video ? [["id": "edit", "title": l10n("VoiceOver.Common.Edit")]] : [])
     + (tile.image ? [["id": "paint", "title": l10n("VoiceOver.Common.Draw")]] : [])

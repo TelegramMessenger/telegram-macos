@@ -98,6 +98,13 @@ fn days_follow_the_calendar() {
 }
 
 #[test]
+fn day_dates_require_ascii_digits() {
+    for day in ["2026-+1-01", "2026-01-+1", "2026-+1-+2", "2026- 1-01", "2026-01- 1", "+999-01-01"] {
+        assert!(day_date(day).is_none(), "{day}");
+    }
+}
+
+#[test]
 fn message_links_ignore_fragments() {
     for link in ["https://t.me/telegram/123", "t.me/c/42/7/9", "telegram.me/abc/1?single"] {
         let expected = message_link(link).unwrap();
@@ -139,4 +146,14 @@ fn links_have_their_bounds() {
     assert!(text(Kind::ReactionKey, "custom:\u{200D}1"));
     assert!(!text(Kind::ReactionKey, "custom:abc"));
     assert!(text(Kind::ReactionKey, "custom:123"));
+}
+
+#[test]
+fn message_links_check_fragment_grapheme_boundaries() {
+    let expected = message_link("t.me/abc/1").unwrap();
+    for refused in ["t.me/abc/1#\u{301}x", "t.me/abc/1#\u{301}", "t.me/abc/1#\u{200D}x", "t.me/abc/1#\u{301}x#note", "t.me/abc/1/2#\u{301}"] {
+        assert!(message_link(refused).is_none(), "{refused:?}");
+    }
+    assert_eq!(message_link("t.me/abc/1#note#\u{301}"), Some(expected));
+    assert_eq!(message_link("t.me/abc/1?a#\u{301}x"), Some(expected));
 }

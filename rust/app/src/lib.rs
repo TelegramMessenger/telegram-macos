@@ -364,7 +364,6 @@ mod script_arguments;
 mod studio_snapshot;
 mod speech_routing;
 mod poll_rules;
-mod proxy_rules;
 mod avatar_video;
 mod isolated_session;
 mod broadcast_timeline;

@@ -11,6 +11,22 @@ fn a_link_on_the_next_line_starts_after_the_break() {
 }
 
 #[test]
+fn a_link_inside_styled_text_does_not_take_the_break_above_it() {
+    for (style, tag) in [(Bold, "b"), (Italic, "i"), (Underline, "u"), (Strikethrough, "s")] {
+        for breaks in 0..=3 {
+            let text = format!("📚 Docs{}Open", "\n".repeat(breaks));
+            let end = text.encode_utf16().count() as isize;
+            let result = copy(&text, &[(0..end, style), (end - 4..end, Link("https://example.org"))]);
+            let expected = format!(
+                r#"<{tag}>📚 Docs{}</{tag}><a href="https://example.org"><{tag}>Open</{tag}></a>"#,
+                "<br>".repeat(breaks)
+            );
+            assert!(result.html.contains(&expected), "{}", result.html);
+        }
+    }
+}
+
+#[test]
 fn links_in_a_quote_do_not_take_the_preceding_line_break() {
     for separator in ["\n", "\r\n"] {
         let heading = "📚 מקורות";

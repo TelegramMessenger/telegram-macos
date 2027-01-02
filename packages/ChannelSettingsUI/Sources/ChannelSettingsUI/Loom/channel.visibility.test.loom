@@ -1,13 +1,13 @@
 test "revoke list sorts newest first and hides when under limit or collectible" {
     set(data: [
-        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
         "admined": [
             ["id": "10", "title": "First", "username": "first", "created": 100],
             ["id": "20", "title": "Third", "username": "third", "created": 300],
             ["id": "30", "title": "Second", "username": nil, "created": 200]
         ],
-        "adminedCount": 10, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "adminedCount": 10,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     expect(element("public-about").exists == typeOptions())
@@ -18,20 +18,20 @@ test "revoke list sorts newest first and hides when under limit or collectible" 
     expect(element("30").frame.y < element("10").frame.y)
 
     set(data: [
-        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
         "admined": [["id": "10", "title": "First", "username": "first", "created": 100]],
-        "adminedCount": 10, "isPremium": true, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "adminedCount": 10,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
-    ])
+    ], limits: ["premium": true, "free": ["publicLinks": 10], "max": ["publicLinks": 20]])
     expect(!element("increaseLimit").exists)
     expect(element("username").exists)
 
     set(data: [
-        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
         "admined": [["id": "10", "title": "First", "username": "first", "created": 100]],
-        "adminedCount": 20, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "adminedCount": 20,
         "usernames": [["username": "frag", "active": true, "editable": false]],
         "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
@@ -41,9 +41,9 @@ test "revoke list sorts newest first and hides when under limit or collectible" 
 
 test "permanent link strips https prefix and removing the username saves nothing without a yes" {
     set(data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": ["url": "https://t.me/+secret", "joined": 1234], "joined": ["7"], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     tap("private")
@@ -58,9 +58,9 @@ test "permanent link strips https prefix and removing the username saves nothing
 
 test "a permanent link that is still loading offers nothing to copy, share or open" {
     set(data: [
-        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     expect(contains(element("link").text, "Loading"))
@@ -91,9 +91,9 @@ test "a private channel confirmation only releases the name in the question" {
 
 test "legacy group saves new username and skips confirmation when staying private" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "group", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "group", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     handle("done")
@@ -111,9 +111,9 @@ test "legacy group saves new username and skips confirmation when staying privat
 
 test "the type, the name and the switches stay as sent while the page is being saved" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     set(busy: "save")
@@ -266,7 +266,7 @@ test "reselecting public keeps the existing address and saves the forwarding cha
 }
 
 test "a pasted link or name is checked as the name in it" {
-    set(data: ["ready": true, "kind": "broadcast", "addressName": "harbour", "prefix": "t.me/", "freeLimit": 10, "premiumLimit": 20, "usernames": []], selected: "public")
+    set(data: ["ready": true, "kind": "broadcast", "addressName": "harbour", "prefix": "t.me/", "usernames": []], selected: "public")
     handle("typed", args: ["https://t.me/ada_news/"])
     expect(username == "ada_news")
     expectCall("peers.checkPublicName", args: ["ada_news", ""], count: 1)
@@ -300,9 +300,9 @@ test "a link of a channel goes after a yes" {
 
 test "approving new members stays on after Everyone was tried" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
     ])
     expect(approved())
@@ -314,9 +314,9 @@ test "approving new members stays on after Everyone was tried" {
 
 test "Everyone still turns the approval off when it is saved" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
     ])
     handle("open", args: ["everyone"])
@@ -326,9 +326,9 @@ test "Everyone still turns the approval off when it is saved" {
 
 test "join settings switched back are not sent again" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": false, "copyProtected": false
     ])
     handle("open", args: ["everyone"])
@@ -354,9 +354,9 @@ test "reverting the saving restriction follows a later change by another admin" 
 
 test "copying switched back is not sent again" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": false, "copyProtected": false
     ])
     tap("forwarding")
@@ -382,9 +382,9 @@ test "revoking the invite link of a channel speaks of the channel" {
 
 test "a typed link and changed settings count as unsaved until they are saved" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
     ])
     expect(!hasDraft())
@@ -416,9 +416,9 @@ test "a typed link and changed settings count as unsaved until they are saved" {
 test "a save that is waiting or refused keeps the question before leaving" {
     scenario("slowRefusal")
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": nil, "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": false, "joinToSend": false, "requestToJoin": false, "copyProtected": false
     ])
     handle("toggle", args: ["forwarding"])
@@ -431,9 +431,9 @@ test "a save that is waiting or refused keeps the question before leaving" {
 
 test "a removed or changed public link counts as unsaved" {
     set(peerId: "100", data: [
-        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/",
         "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
-        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "admined": [], "adminedCount": 0,
         "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
     ])
     handle("typed", args: ["old_group"])
@@ -629,4 +629,25 @@ test "back to members keeps the approval choice as an unsaved change" {
     tap("everyone")
     tap("members")
     expect(approved() && hasDraft())
+}
+
+test "the names to give up wait for the limits and offer Premium only where it is sold" {
+    set(data: [
+        "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/",
+        "admined": [["id": "10", "title": "First", "username": "first", "created": 100]], "adminedCount": 10, "usernames": []
+    ], limits: nil, selected: "public")
+    expect(revokeList() == nil && !element("10").exists && !element("username").exists)
+    set(limits: ["premium": false, "free": ["publicLinks": 10], "max": ["publicLinks": 20]])
+    expect(element("10").exists && element("increaseLimit").exists)
+    expect(contains(element("10").text, "t.me/first") && !contains(element("10").text, "https://"))
+    tap("increaseLimit")
+    expectCall("navigate.premium", args: ["doubleLimits:channels_public"], count: 1)
+    set(purchaseBlocked: true)
+    expect(element("10").exists && !element("increaseLimit").exists)
+    handle("increaseLimit")
+    expectCall("navigate.premium", count: 1)
+    set(purchaseBlocked: nil)
+    expect(!element("increaseLimit").exists)
+    set(limits: ["premium": false, "free": ["publicLinks": 11], "max": ["publicLinks": 20]])
+    expect(!element("10").exists && element("username").exists)
 }

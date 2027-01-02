@@ -273,3 +273,51 @@ test "a card shows its gift still and an animated Premium gift on its last frame
     expect(displayGift(["asset": "a", "model": "gift", "title": "Heart", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff"], "scale": 2, "payment": true, "animated": true], false, false).sticker == "frames:gift:still:end=last")
     expect(displayGift(["asset": "a", "title": "Heart", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff"], "scale": 2], false, false).sticker == "")
 }
+
+test "a gift lock check with no answer says so after 30 seconds and the next gift can be opened" {
+    scenario("silentLock")
+    set(catalog: ["gifts": [["key": "stars.42"], ["key": "stars.43"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(checking == "stars.42")
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(checking == "")
+    handle("gift", args: ["stars.43"])
+    expectCall("gifts.checkLock", args: ["stars.43"], count: 1)
+}
+
+test "a lock check answered after the message does not open the gift" {
+    scenario("silentLock")
+    set(catalog: ["gifts": [["key": "stars.42"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(30000)
+    advance(15000)
+    expectCall("navigate.giftItem", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(checking == "")
+}
+
+test "a lock check answered in time opens the gift and shows no connection message" {
+    set(catalog: ["gifts": [["key": "stars.42"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(30000)
+    expectCall("navigate.giftItem", args: ["locked", "stars.42"], count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "an auction status with no answer says so after 30 seconds and does not open the auction later" {
+    scenario("silentBid")
+    set(activeGift: "gold", catalog: ["peerId": "7", "gifts": [["key": "gold", "giftId": "25", "auction": true]]])
+    handle("lockChecked", args: ["gold", "available"])
+    expect(checking == "gold")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(checking == "")
+    advance(15000)
+    expectCall("navigate.giftAuction", count: 0)
+    expectCall("ui.toast", count: 0)
+}

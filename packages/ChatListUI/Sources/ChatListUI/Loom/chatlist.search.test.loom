@@ -356,7 +356,7 @@ test "directory bots and channels match base fixtures" {
         ],
         "recommendedBots": []
     ]])
-    expect(count(state("results")) == 3 && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && state("results")[1].id == "recent.101")
+    expect(count(state("results")) == 2 && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && state("results")[1].id == "recent.101")
     handle("applyRaw", args: [["mode": "directoryBots", "target": "common", "query": "", "accountPeerId": "1", "recentBots": [], "recommendedBots": []]])
     expect(count(state("results")) == 1 && state("results")[0].id == "empty.bots" && state("results")[0].emptyType == "bots")
 
@@ -744,6 +744,11 @@ test "the name of a medium in a chosen message has the ink of the chosen row" {
     expect(dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), true)[0].color == "listSelectionGray" && dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), false)[0].color == "chatListService")
 }
 
+test "a found message says how it was sent and leaves out the lock of its topic" {
+    expect(dialogMark(["messageState": "icon.chatListRead"]) == "icon.chatListRead")
+    expect(dialogMark(["messageState": "icon.chatListTopicClosed"]) == "" && dialogMark([:]) == "")
+}
+
 test "five and six global peers expand and collapse by section" {
     handle("applyRaw", args: [[
         "mode": "active",
@@ -894,8 +899,7 @@ test "five and six recent apps expand and collapse by section" {
     handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedBots": [state("raw").recentBots[5]]])])
     expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
     tap("separator.-1.button")
-    expect(count(state("results")) == 8 && state("results")[6].id == "recent.106")
-    expect(state("results")[7].id == "disclaimer")
+    expect(count(state("results")) == 7 && state("results")[6].id == "recent.106")
     tap("separator.-1.button")
     expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
 }

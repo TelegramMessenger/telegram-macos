@@ -40,6 +40,7 @@ state endOffset = nil
 state endRevision = -1
 state focus = ""
 state accepting = false
+state left = false
 state closable = true
 state openInitialFeature = false
 state awaitingOffers = false
@@ -243,7 +244,12 @@ on featureBack() {
     }
 }
 
-on closed() { if closable { ui.done() } }
+on closed() {
+    if closable && !left {
+        left = true
+        ui.done()
+    }
+}
 
 on buy() {
     if ready() && !accepting && (data.canPay || activateForFree()) {
@@ -253,13 +259,19 @@ on buy() {
             } else {
                 accepting = true
                 closable = false
-                try {
-                    let late = await race(boosts.applyGiftCode(giftSlug(data.gift)), time.sleep(saveReplyTimeout))
-                    if late == nil { ui.confetti() }
-                    ui.toast(late == nil ? l10n("GiftLink.UseSuccess") : refusal("timeout"))
+                let limit = after(saveReplyTimeout / 1000) {
                     closable = true
-                    if late == nil { emit("closed") } else { accepting = false }
+                    ui.toast(refusal("timeout"))
+                }
+                try {
+                    await boosts.applyGiftCode(giftSlug(data.gift))
+                    limit.cancel()
+                    ui.confetti()
+                    ui.toast(l10n("GiftLink.UseSuccess"))
+                    closable = true
+                    emit("closed")
                 } catch err {
+                    limit.cancel()
                     accepting = false
                     closable = true
                     ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))

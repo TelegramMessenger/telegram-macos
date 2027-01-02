@@ -170,9 +170,11 @@ pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
         }
         fenced.push(block);
     }
+    let check_fences = source.contains(&96)
+        || text.as_bytes().windows(2).any(|pair| pair[0] == pair[1] && matches!(pair[0], b'*' | b'_' | b'~' | b'|'));
     let edits = loop {
         let edits = add_fences(&source, &fenced, languages);
-        if !source.contains(&96) {
+        if !check_fences {
             break edits;
         }
         let mut units = edits.units.clone();

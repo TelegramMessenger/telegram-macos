@@ -427,6 +427,8 @@ component MessageResultCaptions(row, active) {
 func dialogPreview(row, active) = !active ? row.preview :
     map(row.previewActive ?? row.preview, run => run.color == "chatListService" ? [...run, "color": "listSelectionGray"] : run)
 
+func dialogMark(row) = row.messageState == "icon.chatListTopicClosed" ? "" : row.messageState ?? ""
+
 component DialogMessageResult(row, active) {
     let size = tokens.chatRowAvatar ?? 46
     let leading = tokens.chatRowTextLeading ?? 68
@@ -439,9 +441,8 @@ component DialogMessageResult(row, active) {
                 if row.secret != nil { marks.SecretIcon(active: active).margin(trailing: 2).accessibility(role: "none") }
                 marks.TypeGlyph(kind: row.peerKind ?? "", active: active)
                 ChatListDenseTitle(text: row.title ?? "", nameSize: tokens.chatNameFontSize ?? 0, active: active, ink: row.secret.titleColor ?? "text").lineLimit(1)
-                if hasPeerMark(row) { ZStack { PeerMark(row, active) }.margin(leading: 3) }
                 Spacer()
-                if (row.messageState ?? "") != "" { marks.Delivery(image: row.messageState, active: active).margin(trailing: 2).accessibility(role: "none") }
+                if dialogMark(row) != "" { marks.Delivery(image: dialogMark(row), active: active).margin(trailing: 2).accessibility(role: "none") }
                 ChatListText(text: row.date ?? "", role: .dateDense, active: active).lineLimit(1).priority(1)
             }.pixelCenter("round").frame(height: 17).fillWidth()
             HStack(spacing: 0) {

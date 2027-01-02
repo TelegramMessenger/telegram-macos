@@ -638,6 +638,7 @@ test "forum rail avatars stay in the exposed column and topics retain individual
     set(rows: ["width": 346, "head": [], "pinned": [], "rest": [["id": "rail", "kind": "chat", "avatar": "avatar", "title": "Group_Forum", "hidden": true, "topicIcon": "", "forumOpen": true, "badge": "3"]]])
     expect(element("avatar-rail").frame.x == 15 && element("avatar-rail").frame.width == 46)
     expect(element("rail").frame.height == 62)
+    expect(element("forum-open-rail").exists && element("forum-open-rail").frame.x == element("rail").frame.x - 5)
     set(rows: ["width": 270, "head": [], "pinned": [], "rest": [["id": "topic", "kind": "chat", "title": "Lab", "topicIcon": ":0:16478047:0:Lab", "date": "Tue", "badge": "", "typing": "", "tags": [], "text": []]]])
     expect(element("topic").frame.height == 54)
     expect(topicDate(["topicYMD": [2026, 3, 2]], "3/2/26") == "02/03/26")

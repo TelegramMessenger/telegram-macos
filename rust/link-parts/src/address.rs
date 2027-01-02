@@ -125,7 +125,7 @@ fn with_whole_scheme(link: &str) -> String {
 }
 
 fn with_small_host(link: &str) -> String {
-    let start = match find(link, "://") {
+    let start = match find(link, "://").filter(|&at| cut_at(link, &['/', '?', '#']).is_none_or(|end| at < end)) {
         Some(at) if matches!(&link[..at], "http" | "https") => at + 3,
         Some(_) => return link.to_owned(),
         None => 0,

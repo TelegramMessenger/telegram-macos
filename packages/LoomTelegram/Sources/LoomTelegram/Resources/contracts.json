@@ -466,6 +466,13 @@
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
     },
+    "MenuReader": {
+      "family": "menu", "version": 1, "protected": false,
+      "summary": "A person who read or reacted to a message, in a menu with menuReaderPhoto above 18: the photo of size points, the name with the caller's badge after it and the date under them. reacted tells a date of a reaction from a date of reading.",
+      "parameters": ["photo", "title", "date = \"\"", "reacted = false", "enabled = true", "size = 30"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "photo: \"\", title: \"Alice\", date: \"today at 08:05\""
+    },
     "MenuAvatars": {
       "family": "menu", "version": 1, "protected": false,
       "summary": "Overlapping round avatars of a menu row, the first one trailing and on top. An empty name, or an image still loading, shows a placeholder disc in color. One image is the row's own avatar.",
@@ -6171,9 +6178,16 @@
     "ProfileFileTile": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "The picture of a shared file that has no preview: the icon of its kind",
-      "parameters": ["id", "name", "thumb"],
+      "parameters": ["id", "name", "thumb", "state = \"\"", "progress = 0"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
+    "ProfileFileText": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The name, the size and the date of a shared file, each on its own line. Used when fileRowDate is 1.",
+      "parameters": ["id", "title", "size", "date"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", title: \"Report.pdf\", size: \"1.5 MB\", date: \"Jan 1, 2027\""
     },
     "ProfileMediaLoading": {
       "family": "profile", "version": 1, "protected": false,

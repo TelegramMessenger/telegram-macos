@@ -24,7 +24,13 @@ struct SelectContainer {
 
 final class SelectManager {
     fileprivate weak var chatInteraction: ChatInteraction?
-    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.removeAll() })
+    private(set) lazy var focus = Hosts.current.focusAnchor(copied: { [weak self] in self?.copy() }, selected: { [weak self] in self?.offeredText }, resigned: { [weak self] in self?.leaveHistory() })
+
+    private func leaveHistory() {
+        removeAll()
+        guard let input = chatInteraction?.presentation.effectiveInput, !input.selectionRange.isEmpty else { return }
+        chatInteraction?.update { $0.withUpdatedEffectiveInputState(input.withUpdatedRange(input.selectionRange.upperBound ..< input.selectionRange.upperBound)) }
+    }
     
     fileprivate final class RangeEntry {
         let stableId: AnyHashable
@@ -187,8 +193,7 @@ final class SelectManager {
             let window = chatInteraction.interactionContext.window
             let requests = selectionState.selectedIds.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))
             _ = (chatInteraction.interactionContext.engine.data.get(EngineDataList(requests)) |> deliverOnMainQueue).start(next: { found in
-                let messages = found.compactMap { $0 }
-                let allowed = Self.messagesAllowedForCopy(messages, cachedData: cachedData) { blocked in
+                let allowed = Self.messagesAllowedForCopy(found.compactMap { $0 }, cachedData: cachedData) { blocked in
                     showProtectedCopyAlert(blocked._asMessage(), for: window)
                 }
                 if let text = ChatSelectionCopyLoom.transcript(allowed.map { $0._asMessage() }, for: chatInteraction) {
@@ -252,10 +257,6 @@ final class SelectManager {
 }
 
 let selectManager:SelectManager = SelectManager()
-
-public func initializeSelectManager() {
-    _ = selectManager.isEmpty
-}
 
 typealias ChatSelectionCoordinates = ChatHistoryDocumentCoordinates
 

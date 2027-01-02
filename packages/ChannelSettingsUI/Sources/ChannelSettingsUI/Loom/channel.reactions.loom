@@ -126,6 +126,7 @@ func toggleDraft(text, runs, id, emoji, prepend) {
 }
 
 func selected() = count(entities) == 0 ? [] : unique(map(filterEq(entities, "type", "customEmoji"), "fileId"))
+func pickerIds() = map(selected(), id => id == paidId && paidPickerId != "" ? paidPickerId : id)
 func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
 func paidSetting(ids) = enabled ? (supportsPaid ? contains(ids, paidId) : nil) : false
 
@@ -201,14 +202,14 @@ on toggle(id) {
 
 on open(id) {
     if id == "add" && enabled && canSave {
-        try { await ui.request(["pick", "picked", "add-title", selected()]) } catch _ {}
+        try { await ui.request(["pick", "picked", "add-title", pickerIds()]) } catch _ {}
     }
 }
 
 on picked(fileId, emoji) {
     let id = fileId == paidPickerId ? paidId : fileId
     if enabled && canSave && (id != paidId || supportsPaid) {
-        try { await ui.request(["toggle", "emojies", id, id == paidId ? "⭐" : emoji, id == paidId]) } catch _ {}
+        try { await ui.request(["toggle", "emojies", id, id == paidId ? "⭐" : find(available ?? [], entry => entry.fileId == id)?.reaction?.builtin ?? emoji, id == paidId]) } catch _ {}
     }
 }
 
@@ -223,7 +224,7 @@ on input(id, value, runs) {
     if id == "emojies" {
         text = value
         entities = runs
-        try { await ui.request(["syncPicker", selected()]) } catch _ {}
+        try { await ui.request(["syncPicker", pickerIds()]) } catch _ {}
     }
 }
 

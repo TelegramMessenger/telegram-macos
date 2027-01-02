@@ -1095,6 +1095,14 @@ test "Compact header music leaves a gap for the whole balance pill" {
     expect(headerPills[0].data.texts[0].w <= headerPills[0].data.w - 44)
 }
 
+test "Profile music treats blank tags like missing tags even as playback changes" {
+    expect(headerMusicSpans(["title": "", "performer": "  "], [:]) == headerMusicSpans([:], [:]))
+    expect(headerMusicSpans(["title": "Night Drive", "performer": ""], [:]) == headerMusicSpans(["title": "Night Drive", "performer": "Unknown Artist"], [:]))
+    expect(headerMusicSpans(["title": " ", "performer": "Nova"], [:]) == headerMusicSpans(["title": "Untitled", "performer": "Nova"], [:]))
+    expect(headerMusicSpans(["title": "Night Drive", "performer": "Nova"], [:])[2].text == "Nova")
+    expect(headerMusicSpans(["title": "", "performer": ""], [:]) == headerMusicSpans([:], [:]))
+}
+
 test "A topic header draws its music pill solid with the waveform, chevron and a centred title" {
     expect(split(headerBalanceAmount(["nano": "1234500000000", "separator": ".", "grouping": ","]), ".") == ["1,234", "50"])
     expect(headerBalanceAmount(["nano": "1234567890123456789", "separator": ",", "grouping": "."]) == "1.234.567.890,12")

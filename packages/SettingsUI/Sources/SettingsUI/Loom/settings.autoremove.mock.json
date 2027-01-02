@@ -4,6 +4,9 @@
   "scenarios": {
     "week": {"state": {"current": {"seconds": 604800}}},
     "custom": {"state": {"current": {"seconds": 259200}}},
+    "silent": {"state": {"current": {"seconds": 604800}}, "libraries": {"globalAutoremove.applyToExisting": {"value": true, "delayMs": 45000}}},
+    "silentFails": {"state": {"current": {"seconds": 604800}}, "libraries": {"globalAutoremove.applyToExisting": {"error": "failed", "delayMs": 45000}}},
+    "applied": {"state": {"current": {"seconds": 604800}}, "libraries": {"globalAutoremove.applyToExisting": {"value": true, "delayMs": 100}}},
     "loading": {"state": {"current": null}}
   }
 }

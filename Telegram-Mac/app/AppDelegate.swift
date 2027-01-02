@@ -171,7 +171,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)
         LaunchTimeline.mark("app.crashRecoveryChecked")
-        initializeSelectManager()
         startLottieCacheCleaner()
         updateDisplayColorSpace()
         services.observeScreens { [weak self] in LoomWindowScale.shared.refresh(); self?.updateDisplayColorSpace() }
