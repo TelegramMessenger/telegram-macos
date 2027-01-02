@@ -401,6 +401,7 @@ dependencies = [
  "loom-mini-app-rules",
  "loom-motion",
  "loom-strings",
+ "telegram-script-arguments",
 ]
 
 [[package]]
