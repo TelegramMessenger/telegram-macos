@@ -544,3 +544,24 @@ test "a late success ends a second try of the same action" {
     advance(30000)
     expectCall("ui.info", count: 1)
 }
+
+test "a second End tap while the question is open does not ask or end again" {
+    scenario("confirmedLate")
+    handle("open", args: ["end"])
+    handle("open", args: ["end"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("calls.endGroup", count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.endGroup", count: 1)
+}
+
+test "a second Reset link while the question is open does not ask or reset twice" {
+    scenario("confirmedLate")
+    handle("open", args: ["resetLink"])
+    handle("open", args: ["resetLink"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("calls.resetGroupLink", count: 1)
+}
