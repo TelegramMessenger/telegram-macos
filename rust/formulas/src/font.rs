@@ -112,6 +112,7 @@ pub struct Font {
     pub(crate) degree_raise: f64,
     pub(crate) connector_overlap: u16,
     pub(crate) has_control_boxes: bool,
+    script_primes: [u16; 3],
     constants: [i16; CONSTANTS],
     pages: Vec<u16>,
     characters: Vec<u16>,
@@ -162,6 +163,7 @@ impl Font {
             degree_raise: 0.0,
             connector_overlap: 0,
             has_control_boxes,
+            script_primes: [0; 3],
             constants: [0; CONSTANTS],
             pages,
             characters,
@@ -174,6 +176,10 @@ impl Font {
             parts: Vec::new(),
         };
         font.read_math(file, table("MATH")?).ok_or(FontError { table: "MATH" })?;
+        if let Some(substitutions) = file.table(b"GSUB") {
+            font.script_primes = ['\u{2032}', '\u{2033}', '\u{2034}']
+                .map(|prime| file.script_form(substitutions, font.glyph_of(prime), count).unwrap_or(0));
+        }
         Ok(font)
     }
 
@@ -189,6 +195,12 @@ impl Font {
         let code = character as usize;
         let page = self.pages.get(code / PAGE).copied().unwrap_or(0);
         self.characters[usize::from(page) * PAGE + code % PAGE]
+    }
+
+    /// The glyph that the font draws for a prime in a script, if it has its own one.
+    pub(crate) fn script_prime(&self, character: char) -> Option<u16> {
+        let index = u32::from(character).checked_sub(0x2032)?;
+        self.script_primes.get(index as usize).copied().filter(|glyph| *glyph != 0)
     }
 
     pub(crate) fn glyph_of_cluster(&self, cluster: &str) -> u16 {
@@ -368,6 +380,36 @@ impl File<'_> {
             next = last + 1;
         }
         Some((pages, characters))
+    }
+
+    fn script_form(self, table: usize, glyph: u16, glyphs: usize) -> Option<u16> {
+        let offset = |from: usize, at: usize| self.unsigned(at).map(|offset| from + usize::from(offset));
+        let [features, lookups] = [offset(table, table + 6)?, offset(table, table + 8)?];
+        let feature = (0..usize::from(self.unsigned(features)?))
+            .map(|record| features + 2 + record * 6)
+            .find(|at| self.bytes.get(*at..at + 4) == Some(b"ssty"))?;
+        let feature = offset(features, feature + 4)?;
+        for used in 0..usize::from(self.unsigned(feature + 2)?) {
+            let index = usize::from(self.unsigned(feature + 4 + used * 2)?);
+            let lookup = offset(lookups, lookups + 2 + index * 2)?;
+            for part in 0..usize::from(self.unsigned(lookup + 4)?) {
+                let mut at = offset(lookup, lookup + 6 + part * 2)?;
+                let mut kind = self.unsigned(lookup)?;
+                if kind == 7 {
+                    kind = self.unsigned(at + 2)?;
+                    at += uint(self.bytes, at + 4, 4)?;
+                }
+                if kind != 3 {
+                    continue;
+                }
+                let sets = usize::from(self.unsigned(at + 4)?);
+                let covered = self.covered(offset(at, at + 2)?, glyphs, sets)?;
+                if let Ok(found) = covered.binary_search(&glyph) {
+                    return self.glyph(offset(at, at + 6 + found * 2)? + 2, glyphs);
+                }
+            }
+        }
+        None
     }
 
     fn covered(self, table: usize, glyphs: usize, count: usize) -> Option<Vec<u16>> {

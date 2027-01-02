@@ -542,6 +542,31 @@ impl<'a> Reader<'a> {
         Ok(Atom::new(Kind::Underline, content))
     }
 
+    fn read_primes(&mut self) -> Fallible<List> {
+        let mut list = Draft::EMPTY;
+        let mut count = 1;
+        while self.takes(b'\'') {
+            count += 1;
+        }
+        while count > 0 {
+            self.check_capacity()?;
+            let (taken, sign) = match count {
+                1 => (1, '\u{2032}'),
+                2 => (2, '\u{2033}'),
+                _ => (3, '\u{2034}'),
+            };
+            let text = self.added_sign(sign);
+            self.append_text(&mut list, Kind::Ordinary, text);
+            count -= taken;
+        }
+        self.skip_whitespace();
+        if self.takes(b'^') {
+            let more = self.read_list(Until::One)?;
+            self.link(&mut list, more);
+        }
+        Ok(list.first)
+    }
+
     fn read(&mut self) -> Fallible<List> {
         self.read_list(Until::One).map(|list| list.first)
     }
@@ -588,18 +613,20 @@ impl<'a> Reader<'a> {
                 }
                 Sign::Ascii(b'}') if until == Until::Brace => return Ok(list),
                 Sign::Ascii(b']') if until == Until::Bracket => return Ok(list),
-                Sign::Ascii(mark @ (b'^' | b'_')) => {
+                Sign::Ascii(mark @ (b'^' | b'_' | b'\''))
+                    if mark != b'\'' || (!self.keeps_spaces && until != Until::One) =>
+                {
                     let is_free = self.atom(previous).is_some_and(|atom| {
-                        let script = if mark == b'^' { atom.superscript } else { atom.subscript };
+                        let script = if mark == b'_' { atom.subscript } else { atom.superscript };
                         script.is_none() && atom.kind.takes_scripts()
                     });
                     if !is_free {
                         self.append(&mut list, Atom::new(Kind::Ordinary, Content::Text(Span::EMPTY)));
                         previous = list.last;
                     }
-                    let script = Some(self.read()?);
+                    let script = Some(if mark == b'\'' { self.read_primes()? } else { self.read()? });
                     if let Some(atom) = self.atom(previous) {
-                        *(if mark == b'^' { &mut atom.superscript } else { &mut atom.subscript }) = script;
+                        *(if mark == b'_' { &mut atom.subscript } else { &mut atom.superscript }) = script;
                     }
                     continue;
                 }
@@ -874,6 +901,7 @@ impl<'a> Reader<'a> {
             b'=' | b'<' | b'>' => Kind::Relation,
             b':' => return Some((Kind::Relation, self.added_sign('\u{2236}'))),
             b'-' => return Some((Kind::BinaryOperator, self.added_sign('\u{2212}'))),
+            b'\'' => return Some((Kind::Ordinary, self.added_sign('\u{2032}'))),
             b'+' | b'*' => Kind::BinaryOperator,
             b'.' => Kind::Number,
             _ => Kind::Ordinary,
