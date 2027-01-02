@@ -4,6 +4,9 @@ scenario "default" {
 scenario "settings" {
     library("ui.ask", ["value": ["button": "third", "ok": true, "checked": false]])
 }
+scenario "slowAnswer" {
+    library("ui.ask", ["delayMs": 100, "value": ["button": "third", "ok": true, "checked": false]])
+}
 scenario "cancelled" {
     library("ui.ask", ["value": ["button": "cancel", "ok": false, "checked": false]])
 }
