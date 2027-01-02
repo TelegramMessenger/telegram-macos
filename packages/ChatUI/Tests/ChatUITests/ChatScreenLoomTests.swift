@@ -55,10 +55,10 @@ final class ChatScreenLoomTests: XCTestCase {
         let floating = LoomHostView(frame: .zero); floating.isEventLess = true
         let avatar = LoomPlatformView(frame: NSMakeRect(12, 12, 32, 32)); floating.addSubview(avatar)
         let inputFrame = NSMakeRect(15, 270, 90, 60), headerFrame = NSMakeRect(120, 8, 80, 60), popupFrame = NSMakeRect(220, 74, 90, 60)
-        let input = LoomView(document: tapDoc, frame: inputFrame)
-        let header = LoomView(document: tapDoc, frame: headerFrame), popup = LoomView(document: tapDoc, frame: popupFrame)
+        let input = LoomPlatformView.openPage(document: tapDoc, frame: inputFrame)
+        let header = LoomPlatformView.openPage(document: tapDoc, frame: headerFrame), popup = LoomPlatformView.openPage(document: tapDoc, frame: popupFrame)
         header.backgroundToken = "clear"; header.hitTestRegions = [NSMakeRect(0, 0, 80, 60)]; popup.backgroundToken = "clear"
-        let lower = LoomView(document: tapDoc, frame: inputFrame), upper = LoomView(document: tapDoc, frame: inputFrame)
+        let lower = LoomPlatformView.openPage(document: tapDoc, frame: inputFrame), upper = LoomPlatformView.openPage(document: tapDoc, frame: inputFrame)
 
         slots.mount(LoomSplitSlot(upper), slot: .overlay)
         slots.mount(LoomSplitSlot(lower), slot: .overlay, below: true, relativeTo: ObjectIdentifier(upper))
@@ -79,7 +79,7 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertTrue(history.frame == historyFrame && history.view.frame == historyFrame && floating.frame == root.bounds)
         XCTAssertTrue(input.frame == inputFrame && header.frame == headerFrame && popup.frame == popupFrame)
         XCTAssertTrue(slots.covers(NSPoint(x: 150, y: 40)) && !slots.covers(NSPoint(x: 30, y: 30)) && !slots.covers(NSPoint(x: 380, y: 220)))
-        let photo = LoomView(document: tapDoc, frame: NSMakeRect(340, 140, 36, 36)), onPhoto = NSPoint(x: 350, y: 150)
+        let photo = LoomPlatformView.openPage(document: tapDoc, frame: NSMakeRect(340, 140, 36, 36)), onPhoto = NSPoint(x: 350, y: 150)
         root.addSubview(photo); photo.updateNow()
         XCTAssertTrue(slots.covers(onPhoto))
         Hosts.current.sink(photo)
@@ -108,8 +108,8 @@ final class ChatScreenLoomTests: XCTestCase {
             _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
         }
         root.onEmit = { [weak layout] in _ = layout?.receive($0, $1) }
-        func column() -> NSRect? { root.element(id: "screen.topics").map { root.rect(of: $0) } }
-        let selector = LoomViewSlot(LoomView(document: document, frame: .zero))
+        func column() -> NSRect? { root.element(withId: "screen.topics").map { root.rect(of: $0) } }
+        let selector = LoomViewSlot(LoomPlatformView.openPage(document: document, frame: .zero))
         _ = layout.request("topics", [.record(["layout": "vertical"])])
         slots.show(selector, slot: .overlay, as: .selector); try place()
         XCTAssertEqual(column(), NSMakeRect(12, 62, 80, 628))
@@ -150,10 +150,10 @@ final class ChatScreenLoomTests: XCTestCase {
     }
 }
 
-func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> LoomView {
+func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> any LoomPageView {
     var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
     for name in context.libraries.unimplemented where context.libraries.function(name, kind: .source) != nil { context.libraries.implementSource(name) { _, _, _ in {} } }
-    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
+    let root = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
     root.media = { [slots] element, _ in slots.control(named: element.style.image) }
     _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])

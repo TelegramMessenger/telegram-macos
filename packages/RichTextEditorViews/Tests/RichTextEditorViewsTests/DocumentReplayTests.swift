@@ -185,7 +185,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
 
     func testTheTextIsPaintedWhereASurroundingScreenScrollsTo() throws {
         let (canvas, editor) = try editor((0 ..< 60).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200), height = Double(editor.contentHeight)
-        let outer = LoomView(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.view.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
+        let outer = LoomPlatformView.openPage(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.view.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
         editor.isScrollEnabled = false
         show(outer, in: testWindow(of: editor.view))
         outer.runtime.handle("layoutViewport", [.double(420), .double(200), .double(height), .bool(true), .bool(false), .double(0)])

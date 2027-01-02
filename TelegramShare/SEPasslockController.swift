@@ -26,7 +26,7 @@ final class SEPasslockScreen {
             (call.origin as? any LoomPageView)?.shakeWhole(id: args.first?.text ?? "")
         }
         let animation = self.animation
-        view = LoomView.openPage(id: "share.extension.passcode",
+        view = LoomPlatformView.openPage(id: "share.extension.passcode",
             document: Self.document,
             context: shareExtensionLoomContext(theme, libraries: libraries),
             initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],

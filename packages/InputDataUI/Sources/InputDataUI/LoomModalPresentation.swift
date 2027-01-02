@@ -457,7 +457,7 @@ public final class LoomModalSheet: PageEvents {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.press = nil }
         content.modalAttach(self)
         let state = LoomModals.chromeGeometry(content, size: size).merging(["full": .bool(isFull), "modal": .record(facts)]) { $1 }
-        let destination = LoomView.destination(id: "modal.chrome", document: document, context: LoomModals.baseContext(content), frame: .zero, trust: .app, over: host, covering: parent, mount: mount)
+        let destination = LoomPlatformView.destination(id: "modal.chrome", document: document, context: LoomModals.baseContext(content), frame: .zero, trust: .app, over: host, covering: parent, mount: mount)
         let environment = LoomApp.Environment(direction: LoomPlatformView.interfaceRightToLeft ? .rightToLeft : .leftToRight, reducedMotion: Platform.current.accessibility.reduceMotion)
         do { try opening(from: source) { _ = try LoomApp.open(document: "modal.chrome", in: destination, values: state, environment: environment, events: self) } } catch {
             content.modalAttach(nil)

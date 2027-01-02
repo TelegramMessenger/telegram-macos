@@ -4,7 +4,7 @@ import XCTest
 import LoomTelegram
 
 final class DatePickerTests: WindowTestCase {
-    func view(_ source: String) throws -> LoomView {
+    func view(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source, 300, 100)
     }
 
@@ -13,7 +13,7 @@ final class DatePickerTests: WindowTestCase {
         state taps = 0
         VStack(spacing: 0, alignment: .leading) { DatePicker(title: "Today", width: 135, label: "Date").onTap { taps += 1 }.id("day") Spacer() }
         """)
-        let e = try XCTUnwrap(v.element(id: "day"))
+        let e = try XCTUnwrap(v.element(withId: "day"))
         XCTAssertEqual(e.frame.size, CGSize(width: 135, height: 30))
         XCTAssertEqual(LoomSurfaceValues.field(e.style.backdrop, "material")?.text, "glass")
         XCTAssertTrue(e.style.tapOnPress)
@@ -30,7 +30,7 @@ final class DatePickerTests: WindowTestCase {
         let v = try view("""
         VStack(spacing: 0, alignment: .leading) { DatePicker(title: "Wednesday, September 30, 2026", width: 120, glass: false).id("day") Spacer() }
         """)
-        let e = try XCTUnwrap(v.element(id: "day"))
+        let e = try XCTUnwrap(v.element(withId: "day"))
         XCTAssertEqual(e.style.backdrop, .null)
         XCTAssertEqual(e.frame.size, CGSize(width: 120, height: 30))
         var texts: [Element] = []

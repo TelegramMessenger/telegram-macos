@@ -86,7 +86,7 @@ extension MenuPresenterTests {
             }.max())
             let width = max(100, 24 + widestContent + 28)
             let menu = LoomMenuPresenter(entries: entries, style: .init(backdrop: .veil, dark: false, fill: CGColor(gray: 1, alpha: 1))) { items in
-                LoomView(document: Self.iconDocument, theme: theme, initialState: ["items": items], trust: .app)
+                LoomPlatformView.openPage(document: Self.iconDocument, context: .init(theme: theme, localize: { $0 }), initialState: ["items": items], trust: .app)
             }
             menu.show(event: click(window), from: view)
             defer { menu.close() }

@@ -34,8 +34,8 @@ final class AddressServiceTests: WiringTestCase {
     }
 
     private func element(_ id: String, in modal: LoomScreenModal) -> Element? {
-        modal.screen.loomView?.updateNow()
-        return modal.screen.loomView?.element(id: id)
+        modal.screen.platformView?.updateNow()
+        return modal.screen.platformView?.element(withId: id)
     }
 
     func testAPickedPointShowsItsAddressOrThatItIsUnknown() throws {

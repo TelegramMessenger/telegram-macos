@@ -216,7 +216,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window", "outside"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
-                let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
+                let type: (String) -> Void = { page.set("text", .string($0)); page.platformView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
                 let host: ModalPresentable, isPage = ["back", "chat", "section", "tab"].contains(way), next = try LoomScreenController(self.source, environment: environment)
                 let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
                 LoomScreenController.replacesPages = { $0 === next && way == "chat" }
@@ -500,7 +500,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         }
         func verify(dark expectedDark: Bool, _ label: String) throws {
             let root = try XCTUnwrap(window.contentView); root.layoutSubtreeIfNeeded()
-            for view in collect(root, LoomView.self) { view.updateNow(); XCTAssertEqual(view.theme.isDark, expectedDark, label) }
+            for view in collect(root, LoomPlatformView.self).compactMap({ $0 as? any LoomPageView }) { view.updateNow(); XCTAssertEqual(view.theme.isDark, expectedDark, label) }
             XCTAssertEqual(window.appearance?.glassAppearance, expectedDark ? .forceDark : .forceLight, label)
             let list = collect(root, MacGlassSurface.self)
             XCTAssertGreaterThanOrEqual(list.count, 5, label)
@@ -517,10 +517,10 @@ final class LoomBackConfirmationTests: XCTestCase {
             }
         }
         try verify(dark: true, "launch-dark")
-        LoomView.replaceAppearance { telegramUpdateTheme(light, window: window, animated: false) }; try verify(dark: false, "theme-light")
-        LoomView.replaceAppearance { telegramUpdateTheme(dark, window: window, animated: false) }; try verify(dark: true, "theme-dark")
+        LoomPlatformView.replaceAppearance { telegramUpdateTheme(light, window: window, animated: false) }; try verify(dark: false, "theme-light")
+        LoomPlatformView.replaceAppearance { telegramUpdateTheme(dark, window: window, animated: false) }; try verify(dark: true, "theme-dark")
         for (desktop, isDark, name) in [(true, true, "skin-desktop-dark"), (false, true, "skin-builtin-dark"), (false, false, "skin-builtin-light"), (false, true, "skin-builtin-dark-2")] {
-            LoomView.replaceAppearance {
+            LoomPlatformView.replaceAppearance {
                 LoomSkinHost.windowMaterial = desktop ? "classic" : nil
                 LoomSkinHost.applyWindowEffects(allowGlass: true, allowBlur: true)
                 LoomModals.skinned = { base, _ in desktop ? chrome : base }

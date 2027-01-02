@@ -10,7 +10,7 @@ final class BackgroundsTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
+    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> any LoomPageView {
         try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 
@@ -167,16 +167,16 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(l.backgroundFilters?.count, 2)
     }
 
-    private func wallpaper(_ view: LoomView, _ id: String) throws -> LoomWallpaperLayer {
+    private func wallpaper(_ view: any LoomPageView, _ id: String) throws -> LoomWallpaperLayer {
         try XCTUnwrap(try layer(view, id).sublayers?.first(where: { $0 is LoomWallpaperLayer }) as? LoomWallpaperLayer)
     }
 
-    private func apply(_ theme: LoomTheme, to view: LoomView) {
+    private func apply(_ theme: LoomTheme, to view: any LoomPageView) {
         view.theme = theme
         view.updateNow()
     }
 
-    private func paperTiles(_ view: LoomView) throws -> [CALayer] {
+    private func paperTiles(_ view: any LoomPageView) throws -> [CALayer] {
         let layers = paintLayers(view, "w")
         XCTAssertFalse(layers.isEmpty)
         return layers.filter { $0.name == "tile" }
@@ -283,7 +283,7 @@ final class BackgroundsTests: WindowTestCase {
         apply(themed(.light, .gradient(four, rotation: 0), phase: 3), to: view)
         XCTAssertFalse(paper().contains { $0 is CAGradientLayer })
         XCTAssertEqual(try phase(view, "w"), 3)
-        func picture(_ view: LoomView) throws -> Data { try XCTUnwrap((XCTUnwrap(paintLayers(view, "w").compactMap(\.contents).first) as! CGImage).dataProvider?.data) as Data }
+        func picture(_ view: any LoomPageView) throws -> Data { try XCTUnwrap((XCTUnwrap(paintLayers(view, "w").compactMap(\.contents).first) as! CGImage).dataProvider?.data) as Data }
         let explicit = try makeView("VStack { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\", \"#FBE37D\"], phase: 3).frame(width: 200, height: 100).id(\"w\") }")
         XCTAssertEqual(try picture(view), try picture(explicit))
     }
@@ -320,9 +320,9 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(try phase(view, "c"), 5)
     }
 
-    private func sourcedView(_ source: FakeImageSource) throws -> LoomView {
+    private func sourcedView(_ source: FakeImageSource) throws -> any LoomPageView {
         let doc = try LoomCompiler.compile("state pattern = \"peer:pattern\"\nstate shown = true\nVStack { if shown { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\"], pattern: pattern, intensity: -40).frame(width: 100, height: 140).id(\"w\") } }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200), images: source)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200), images: source)
         return mountTestView(view, windows: &windows)
     }
 
@@ -371,9 +371,9 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(source.live, 0)
     }
 
-    private func phase(_ view: LoomView, _ id: String) throws -> Int {
+    private func phase(_ view: any LoomPageView, _ id: String) throws -> Int {
         XCTAssertTrue(paintLayers(view, id).contains { $0.contents != nil })
-        var paper = try XCTUnwrap(view.rustPage?.observe([.string("wallpaperPhase"), .string(id)]))
+        var paper = try XCTUnwrap(view.runtime.handle?.observe([.string("wallpaperPhase"), .string(id)]))
         return Int(truncatingIfNeeded: try XCTUnwrap(paper.integer(8)))
     }
 
@@ -429,7 +429,7 @@ final class BackgroundsTests: WindowTestCase {
     }
 
     func testMaterialsArePooledAndFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakMaterial: LoomMaterial?
         try autoreleasepool {
             let view = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 80, height: 32).backdrop(material: \"window\").id(\"m\") } }")

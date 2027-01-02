@@ -43,7 +43,7 @@ struct WalletRecipientTestTree {
         let text = Value.string(query ?? state.address)
         var context = LoomUIContext(theme: .light, localize: { strings[$0] ?? $0 })
         context.libraries = libraries
-        let view = LoomView(document: try Self.document.get(), context: context, initialState: ["address": text, "query": text, "showAll": true], frame: CGRect(x: 0, y: 0, width: 360, height: 2000), trust: .app)
+        let view = LoomPlatformView.openPage(document: try Self.document.get(), context: context, initialState: ["address": text, "query": text, "showAll": true], frame: CGRect(x: 0, y: 0, width: 360, height: 2000), trust: .app)
         view.updateNow()
         let shown = view.elements(where: { !$0.style.id.isEmpty || $0.kind == .text }, limit: .max)
         ids = shown.compactMap { $0.style.id.isEmpty ? nil : $0.style.id }

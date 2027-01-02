@@ -12,9 +12,9 @@ import TelegramCore
 
 final class SkinPaletteTests: XCTestCase {
     private func heights(_ entries: [LoomMenuEntry]) throws -> [CGFloat] {
-        var shown: LoomView?
+        var shown: (any LoomPageView)?
         let presented = LoomMenuDocument.presenter(entries, document: try XCTUnwrap(LoomMenuDocument.document), context: LoomUIContext(theme: .light, localize: { $0 }), options: LoomMenuOptions(presentation: dayClassicPalette)) { document, context, state in
-            let view = LoomView(document: document, context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 240, height: 400), trust: .app)
+            let view = LoomPlatformView.openPage(document: document, context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 240, height: 400), trust: .app)
             shown = view
             return view
         }

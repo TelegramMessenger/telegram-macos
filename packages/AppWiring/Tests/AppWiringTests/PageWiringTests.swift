@@ -520,12 +520,12 @@ final class PageWiringTests: WiringTestCase {
             Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1, giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil)).serialize($0, true)
         }
         waitUntil("The reaction field receives the channel's boost level") {
-            guard case let .record(fields)? = page.loomView?.element(id: "emojies")?.style.rich else { return false }
+            guard case let .record(fields)? = page.platformView?.element(withId: "emojies")?.style.rich else { return false }
             return fields["level"] == .int(1)
         }
         page.set("entities", [["type": "customEmoji", "fileId": "101"], ["type": "customEmoji", "fileId": "102"]])
         waitUntil("Two custom reactions require boost level two") {
-            page.loomView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
+            page.platformView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
         }
     }
 
@@ -568,7 +568,7 @@ final class PageWiringTests: WiringTestCase {
         let quiz = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": ChatPollSource.setup(isQuiz: true), "isChannel": true]))
         XCTAssertEqual(quiz.screen.slotValue("preset"), ["isChannel": true, "isQuiz": true])
         quiz.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
-        let call = LoomCall(origin: try XCTUnwrap(quiz.screen.loomView), trust: .app) { _, _ in }
+        let call = LoomCall(origin: try XCTUnwrap(quiz.screen.platformView), trust: .app) { _, _ in }
         var attachments: Value?
         let stop = context.loomAppData.startScoped(try XCTUnwrap(LoomReadRequest(.pollAttachments, [])), for: call) { attachments = $0.value }
         XCTAssertEqual(attachments, [:])
@@ -629,7 +629,7 @@ final class PageWiringTests: WiringTestCase {
             var page: LoomScreenController? = try openPoll(in: peer, chat: chat)
             weak let closed = page
             fill(page)
-            page?.loomView?.updateNow()
+            page?.platformView?.updateNow()
             var empty: LoomScreenController? = try openPoll(in: peer)
             if endsFirst {
                 endTheApp()
@@ -662,7 +662,7 @@ final class PageWiringTests: WiringTestCase {
             fill(page, bold)
             page.handle("toggleQuiz")
             page.handle("selectQuiz", ["opt_2"])
-            page.loomView?.updateNow()
+            page.platformView?.updateNow()
             endTheApp(agreed: agreed)
         }
         try write(hidden: true)
@@ -677,7 +677,7 @@ final class PageWiringTests: WiringTestCase {
             let windows = try questions.map { _ in try openPoll(in: group) }
             XCTAssertEqual(windows.map { $0.slotValue("question") }, questions, "each window has its own poll")
             windows[1].handle("fieldInput", ["question", "When?", []])
-            windows.forEach { $0.loomView?.updateNow() }
+            windows.forEach { $0.platformView?.updateNow() }
             endTheApp()
         }
         var page: LoomScreenController? = try openPoll(in: group)
@@ -718,7 +718,7 @@ final class PageWiringTests: WiringTestCase {
             for (name, value) in fields {
                 XCTAssertEqual(page.slotValue(name), value, name)
             }
-            page.loomView?.updateNow()
+            page.platformView?.updateNow()
             endTheApp()
         }
     }
@@ -999,7 +999,7 @@ final class PageWiringTests: WiringTestCase {
 
     private func icon(_ source: String) throws -> (LoomMediaControl, (String) -> Void) {
         var shown: Element?
-        let view = LoomView(document: try LoomCompiler.compile("state source = \"\(source)\"\nMedia(source).frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("state source = \"\(source)\"\nMedia(source).frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
                             frame: CGRect(x: 0, y: 0, width: 40, height: 40), layers: { shown = $0; return nil }, trust: .app)
         view.updateNow()
         let element = try XCTUnwrap(shown), control = try XCTUnwrap(LoomMediaControl.make(element, context: try account()) as? LoomMediaControl)
@@ -1025,7 +1025,7 @@ final class PageWiringTests: WiringTestCase {
         }
         PollRewrite().start(payload, interaction: chat, screen: nil, checklist: false)
         XCTAssertEqual(requested, try XCTUnwrap(payload.encoded))
-        try XCTUnwrap(PollScreen.agentGlow)(LoomView(frame: .zero), .zero, 10)()
+        try XCTUnwrap(PollScreen.agentGlow)(LoomPlatformView.openPage(document: Document()), .zero, 10)()
     }
 
     func testLockdownDialogsHooksAndAnimationSlotAreInstalled() {
@@ -1076,7 +1076,7 @@ final class PageWiringTests: WiringTestCase {
             if route == "row" || route == "fade" {
                 LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
                 let panel = try XCTUnwrap(window.root.subviews.last?.subviews.last?.subviews.first as? LoomMenuPanel)
-                let view = try XCTUnwrap(panel.content as? LoomView), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
+                let view = try XCTUnwrap(panel.content as? any LoomPageView), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
                 point = view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
             }
             let page = try load(LoomScreenController(.source("meta ready = \"loaded\"\nmeta readyWithoutTimeout = true\nstate loaded = false\nRect()"), environment: environment))
@@ -1121,7 +1121,7 @@ final class PageWiringTests: WiringTestCase {
         guard case var .record(item)? = child.initialState["items"]?.asList?.first else { return XCTFail("Missing reaction") }
         item["frameKey"] = .string("test")
         child.initialState["items"] = .list([.record(item)])
-        let bar = LoomView(document: child.document, context: try XCTUnwrap(child.context), initialState: child.initialState, frame: top.root.bounds, trust: child.trust)
+        let bar = LoomPlatformView.openPage(document: child.document, context: try XCTUnwrap(child.context), initialState: child.initialState, frame: top.root.bounds, trust: child.trust)
         child.configure?(bar)
         top.root.addSubview(bar)
         window.makeKeyAndOrderFront(nil)
@@ -1179,7 +1179,7 @@ final class PageWiringTests: WiringTestCase {
         FeatureSceneEffectsHooks.playReaction(777, size: CGSize(width: 160, height: 120), over: icon, in: window, context: context)
 
         XCTAssertEqual(window.root.subviews.count, count + 1)
-        let effect = try XCTUnwrap(window.root.subviews.last as? LoomView)
+        let effect = try XCTUnwrap(window.root.subviews.last as? any LoomPageView)
         XCTAssertEqual(effect.frame, CGRect(x: 50, y: 32, width: 160, height: 120))
         XCTAssertTrue(window.host(at: center) === hit)
         effect.onEmit?("finished", [])

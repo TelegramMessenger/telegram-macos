@@ -50,14 +50,14 @@ final class ComposerMotionScene {
     var fieldDrawn: Bool { document.view.pageRect(id: send.prefix + "field", skipHidden: true)?.isEmpty == false }
 
     func assertVoiceInteractive() {
-        XCTAssertNil(document.loom.element(id: send.prefix + "send.tap"))
-        guard let voice = document.loom.element(id: send.prefix + "voice.tap") else { return XCTFail() }
+        XCTAssertNil(document.loom.element(withId: send.prefix + "send.tap"))
+        guard let voice = document.loom.element(withId: send.prefix + "voice.tap") else { return XCTFail() }
         let frame = document.loom.rect(of: voice)
         XCTAssertTrue(document.loom.deepestElement(at: CGPoint(x: frame.midX, y: frame.midY)) { $0.style.onTap != nil || $0.style.onMenu != nil } === voice)
     }
 
     func tapSend() throws {
-        let tap = try XCTUnwrap(document.loom.element(id: send.prefix + "send.tap"))
+        let tap = try XCTUnwrap(document.loom.element(withId: send.prefix + "send.tap"))
         XCTAssertEqual(tap.style.accessibilityRole, "button")
         document.loom.runtime.perform(action: try XCTUnwrap(tap.style.onTap), on: tap)
     }
@@ -71,7 +71,7 @@ final class ChatInputComposerMotionTests: XCTestCase {
         scene.update(inField: true, animated: true)
         XCTAssertTrue(scene.fieldDrawn)
         scene.update(inField: false, animated: true); scene.assertVoiceInteractive()
-        XCTAssertEqual(scene.document.loom.element(id: scene.send.prefix + "send")?.style.hidden, false)
+        XCTAssertEqual(scene.document.loom.element(withId: scene.send.prefix + "send")?.style.hidden, false)
         scene.update(inField: true, animated: true)
         XCTAssertEqual(scene.taps, 0)
         try scene.tapSend()

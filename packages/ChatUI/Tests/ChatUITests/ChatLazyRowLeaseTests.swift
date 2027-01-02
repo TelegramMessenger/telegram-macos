@@ -30,7 +30,7 @@ extension ChatLoomTextBubbleTests {
         publish((1 ... 120).map { ($0, 1) }, in: view)
         XCTAssertNil(scope.token(for: key))
         XCTAssertTrue(view.reveal(id: "m\(key)", animated: false, flash: false))
-        XCTAssertNotNil(view.element(id: "m\(key)"))
+        XCTAssertNotNil(view.element(withId: "m\(key)"))
         let old = try XCTUnwrap(scope.registration(for: key)), oldToken = try XCTUnwrap(scope.token(for: key))
         XCTAssertTrue(view.reveal(id: "m1", animated: false, flash: false)); view.updateNow()
         let deadline = Date().addingTimeInterval(2)
@@ -40,12 +40,12 @@ extension ChatLoomTextBubbleTests {
         XCTAssertTrue(view.reveal(id: "m\(key)", animated: false, flash: false))
         let next = try XCTUnwrap(scope.registration(for: key)), newToken = try XCTUnwrap(scope.token(for: key))
         XCTAssertTrue(newToken != oldToken && scope.starts[key] == 2 && Set(old.registrations.map(\.id)).isDisjoint(with: next.registrations.map(\.id)))
-        let viewRow = try XCTUnwrap(view.element(id: "m\(key)"))
+        let viewRow = try XCTUnwrap(view.element(withId: "m\(key)"))
         let prevIDs = scope.registered.values.flatMap { $0.registrations.map(\.id) }, retired = scope.retiredIDs
         var replacement = document; replacement.title = "Replacement"
         var ctx = LoomUIContext(theme: palette, localize: { $0 }); ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
         var rebound = false
-        let bindAgain: (LoomView) -> Void = { newView in
+        let bindAgain: (any LoomPageView) -> Void = { newView in
             XCTAssertTrue(newView === view && scope.registry.count == 0 && scope.retiredIDs == retired + prevIDs.count && viewRow.renderObject == nil)
             XCTAssertTrue(prevIDs.allSatisfy { scope.registry.entry($0) == nil })
             do { try self.bind(newView, scope: scope, palette: palette.identity, began: observe) { _ in .bubble(candidate) }; rebound = true }
@@ -61,7 +61,7 @@ extension ChatLoomTextBubbleTests {
 
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: true))
         var listCtx = LoomUIContext(theme: .light, localize: { $0 }); listCtx.libraries = listCtx.libraries.merged(with: LoomLibraries.rowData(owner))
-        let listView = LoomView(document: document, context: listCtx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
+        let listView = LoomPlatformView.openPage(document: document, context: listCtx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         let list = ChatLoomHistoryList(attaching: listView, presentation: theme, owner: owner, context: nil)
         XCTAssertTrue(list.bindAttached()); listView.startSources()
         let base = owner.rowItem

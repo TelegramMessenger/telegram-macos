@@ -22,7 +22,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: .none)
         self.maximumHeight = maximumHeight ?? 10000
         let content = editor.surface as? LoomHost
-        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView.openPage(id: "input.field.scroll", document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }
+        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomPlatformView.openPage(id: "input.field.scroll", document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }
         if let scroller {
             (scroller.backgroundToken, scroller.acceptsFocus, scroller.usesAppKitAccessibility) = ("clear", false, true)
             scroller.clipsContent(true)

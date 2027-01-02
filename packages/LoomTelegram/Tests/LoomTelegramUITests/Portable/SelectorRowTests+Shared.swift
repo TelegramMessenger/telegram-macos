@@ -6,7 +6,7 @@ import XCTest
 import LoomTelegram
 
 final class SelectorRowTests: WindowTestCase {
-    func makeView(_ source: String) throws -> LoomView {
+    func makeView(_ source: String) throws -> any LoomPageView {
         try mountTestView(testView(source), windows: &windows)
     }
 

@@ -11,9 +11,11 @@ final class MediaDustTests: WindowTestCase {
         addTeardownBlock { LoomFrameClock.assumeVisible = false }
     }
 
-    private func render(_ source: String, state: [String: Value] = [:], titled: Bool = true, trust: LoomTrust = .app) throws -> LoomView {
+    private func render(_ source: String, state: [String: Value] = [:], titled: Bool = true, trust: LoomTrust = .app) throws -> any LoomPageView {
         let doc = try Document(data: LoomCompiler.compile(source).encoded())
-        let view = LoomView(document: doc, theme: .light, initialState: state, frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: trust)
+        let view = LoomPlatformView.openPage(document: doc, context: .init(theme: .light, localize: { $0 }), initialState: state, frame: NSRect(x: 0, y: 0, width: 400, height: 300), startsSources: false, rendersInitially: false)
+        view.runtime.trust = trust
+        view.runtime.activateSources()
         mountWindow(view, titled: titled)
         view.updateNow()
         return view
@@ -64,8 +66,8 @@ final class MediaDustTests: WindowTestCase {
         }
         """)
         _ = view.layoutPage(in: view.bounds.size)
-        let r = try XCTUnwrap(view.element(id: "r"))
-        let f = try XCTUnwrap(view.element(id: "f"))
+        let r = try XCTUnwrap(view.element(withId: "r"))
+        let f = try XCTUnwrap(view.element(withId: "f"))
         XCTAssertEqual(r.frame.origin, CGPoint(x: 70, y: 65))
         XCTAssertEqual(f.frame.origin, CGPoint(x: 69, y: 64), "pixelCenter() alone leaves a ZStack flooring to whole points")
     }
@@ -87,10 +89,10 @@ final class MediaDustTests: WindowTestCase {
             MediaSpoiler(revealed: revealed) { SensitivePill(title: "Sensitive content", icon: "").id("s") }
         }.frame(width: 240, height: 160).id("m")
         """, prelude: LoomPrelude.telegram, trust: .app)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 240, height: 160), trust: .app)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), frame: NSRect(x: 0, y: 0, width: 240, height: 160), trust: .app)
         mountWindow(view)
         view.updateNow()
-        let pill = try XCTUnwrap(view.element(id: "s"))
+        let pill = try XCTUnwrap(view.element(withId: "s"))
         XCTAssertEqual(pill.frame.height, 30)
         XCTAssertEqual(pill.frame.minY, 65)
         let pillLayer = try layer(view, "s")

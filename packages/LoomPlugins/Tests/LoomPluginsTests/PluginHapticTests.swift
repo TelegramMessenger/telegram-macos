@@ -30,7 +30,7 @@ final class PluginHapticTests: XCTestCase {
         defer { session.cancel() }
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
         XCTAssertEqual(view.hapticBudget, .plugin)
-        XCTAssertFalse(view is LoomView)
+        XCTAssertEqual(view.runtime.trust, .user)
         view.runtime.trust = .app
         XCTAssertEqual(view.hapticBudget, .plugin)
 

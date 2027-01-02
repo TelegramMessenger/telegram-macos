@@ -26,6 +26,6 @@ final class ChatHistoryStickRowTests: XCTestCase {
         let item = LabeledStickItem(CGSize(width: 320, height: 30), title: "a")
         XCTAssertFalse(item.canBeAnchor)
         XCTAssertEqual(item.height, 30)
-        XCTAssertTrue(ObjectIdentifier(item.viewClass()) == ObjectIdentifier(LoomView.self))
+        XCTAssertTrue(ObjectIdentifier(item.viewClass()) == ObjectIdentifier(LoomPageHostView.self))
     }
 }

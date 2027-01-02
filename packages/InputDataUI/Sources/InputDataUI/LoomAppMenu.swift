@@ -110,7 +110,7 @@ public final class LoomAppMenu {
             return Int(source[1]).flatMap { self?.items[$0].customImage }
         }
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), options: options, over: window, mode: appearMode, maxHeight: 600) { document, context, state in
-            LoomView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: images, media: media, trust: .app)
+            LoomPlatformView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: images, media: media, trust: .app)
         }
         (presenter.name, presenter.rootSource) = (menu.name, menu)
         if options.announceAccessibility == nil { presenter.announceAccessibility = { $0.announceLayoutChange() } }

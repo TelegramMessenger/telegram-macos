@@ -30,12 +30,8 @@ import InAppSettings
 
 enum UITestBootstrap {
     static func window(size: CGSize = .zero, deferred: Bool = true) -> TestWindow { .make(size, deferred: deferred) }
-    static func environment(_ theme: LoomTheme = .light, direct: Bool = false) -> LoomUIEnvironment {
-        var context = LoomUIContext(theme: theme, localize: { $0 })
-        #if os(macOS)
-        context.platform.directPage = direct ? nil : "chat.screen"
-        #endif
-        return LoomUIEnvironment { context }
+    static func environment(_ theme: LoomTheme = .light) -> LoomUIEnvironment {
+        LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
     }
 
     static func historyList(_ context: MediaModeTestContext, size: CGSize, rows: [HostedRowItem] = []) throws -> (list: ChatLoomHistoryList, window: TestWindow) {
@@ -48,9 +44,9 @@ enum UITestBootstrap {
         return (list, window)
     }
 
-    static func historyHost(_ context: any AccountContextProtocol, in window: TestWindow, size: CGSize, direct: Bool = false) throws -> (model: ChatLoomHistoryModel, host: ChatLoomHistoryListHost) {
+    static func historyHost(_ context: any AccountContextProtocol, in window: TestWindow, size: CGSize) throws -> (model: ChatLoomHistoryModel, host: ChatLoomHistoryListHost) {
         let model = ChatLoomHistoryModel(frame: CGRect(origin: .zero, size: size))
-        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: environment(direct: direct), bubbleShape: .direct))
+        let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: context, environment: environment(), bubbleShape: .direct))
         window.mount(model.container)
         return (model, host)
     }
@@ -119,7 +115,7 @@ enum UITestBootstrap {
     static func install() { _ = installed }
 }
 
-extension ChatLoomHistoryList { var view: LoomView { root as! LoomView } }
+extension ChatLoomHistoryList { var view: any LoomPageView { root } }
 
 extension XCTestCase {
     func saveEffects() {

@@ -27,13 +27,13 @@ final class RasterSpaceTests: XCTestCase {
         return ctx.makeImage()!
     }
 
-    private func makeView(_ source: String, space: NSColorSpace? = .displayP3) throws -> LoomView {
+    private func makeView(_ source: String, space: NSColorSpace? = .displayP3) throws -> any LoomPageView {
         var theme = LoomTheme.light
         let orange = RasterSpaceTests.icon(1, 149 / 255, 0)
         let grey = RasterSpaceTests.icon(0.5, 0.5, 0.5)
         theme.images = { $0 == "icon.orange" ? orange : $0 == "icon.grey" ? grey : nil }
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
         return mountTestView(view, windows: &windows, space: space, adoptingBacking: true)
     }
 
@@ -146,7 +146,7 @@ final class RasterSpaceTests: XCTestCase {
         var theme = LoomTheme.light
         theme.images = nil
         let doc = try LoomCompiler.compile("Screen { Text(\"Grey text\").color(.secondary).id(\"t\") }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         view.updateNow()
         let before = try XCTUnwrap(view.attachmentLayers(id: "t").first)
         _ = mountTestView(view, windows: &windows, sRGB: true)
@@ -236,7 +236,7 @@ final class RasterSpaceTests: XCTestCase {
         XCTAssertNotEqual(before, snapshot(view))
     }
 
-    private func snapshot(_ view: LoomView, checking points: [(Int, Int, Int)] = []) -> Data {
+    private func snapshot(_ view: any LoomPageView, checking points: [(Int, Int, Int)] = []) -> Data {
         CATransaction.flush()
         let size = view.bounds.size
         let ctx = CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!

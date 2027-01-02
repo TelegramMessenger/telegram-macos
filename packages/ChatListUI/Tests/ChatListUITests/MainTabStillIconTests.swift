@@ -34,7 +34,7 @@ private final class AnyAnimation: LocalBundleRemoteSource {
 }
 
 final class MainTabStillIconTests: ChatListTestCase {
-    private var view: LoomView?
+    private var view: (any LoomPageView)?
     private var element: Element?
 
     override func setUp() {
@@ -49,7 +49,7 @@ final class MainTabStillIconTests: ChatListTestCase {
     }
 
     private func host(_ icon: MainTabLottieLayer) throws {
-        let view = LoomView(
+        let view = LoomPlatformView.openPage(
             document: try LoomCompiler.compile("""
             state selected = false
             Media("tab").color(selected ? "accent" : "text").frame(width: 48, height: 48)

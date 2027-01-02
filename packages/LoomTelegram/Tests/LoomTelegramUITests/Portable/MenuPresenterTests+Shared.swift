@@ -35,8 +35,8 @@ final class MenuPresenterTests: XCTestCase {
 
     var separator: LoomMenuEntry { LoomMenuEntry(title: "", separator: true, data: .record(LoomRecord(["separator": .bool(true)]))) }
 
-    func makeContent(_ items: Value) -> LoomView {
-        LoomView(document: MenuPresenterTests.document, initialState: ["items": items])
+    func makeContent(_ items: Value) -> any LoomPageView {
+        LoomPlatformView.openPage(document: MenuPresenterTests.document, initialState: ["items": items])
     }
 
     func presenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
@@ -98,8 +98,8 @@ final class MenuPresenterTests: XCTestCase {
         menu.onPick = { picked.append($0) }
         menu.onClose = { closed += 1 }
         let level = try open(menu, in: window, from: view)
-        let content = try XCTUnwrap(level.content as? LoomView)
-        let row = try XCTUnwrap(content.element(id: "menu.1"))
+        let content = try XCTUnwrap(level.content as? any LoomPageView)
+        let row = try XCTUnwrap(content.element(withId: "menu.1"))
         let rect = content.rect(of: row)
         sendClick(content, CGPoint(x: rect.midX, y: rect.midY))
         XCTAssertEqual(picked, [[1]])
@@ -250,10 +250,10 @@ final class MenuPresenterTests: XCTestCase {
     func testNameMarkKeepsItsWidthAndTwoPointGapInTheSingleLineMenu() throws {
         let mark: Value = .record(["source": .string("peerStatus:42"), "width": .double(36), "height": .double(16), "label": .string("Scam")])
         let items: Value = .list([.record(["title": .string("Maya"), "nameMark": mark])])
-        let view = LoomView(document: Self.iconDocument, initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 200, height: 52), trust: .app)
+        let view = LoomPlatformView.openPage(document: Self.iconDocument, initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 200, height: 52), trust: .app)
         view.updateNow()
         _ = view.layoutPage(in: view.bounds.size)
-        let row = try XCTUnwrap(view.element(id: "menu.0"))
+        let row = try XCTUnwrap(view.element(withId: "menu.0"))
         var title: Element?
         var media: Element?
         row.forEachDescendant { element in
@@ -269,22 +269,22 @@ final class MenuPresenterTests: XCTestCase {
 
     func iconPresenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
         LoomMenuPresenter(entries: entries, style: .init(backdrop: .veil, dark: false, fill: .white)) { items in
-            LoomView(document: MenuPresenterTests.iconDocument, initialState: ["items": items], trust: .app)
+            LoomPlatformView.openPage(document: MenuPresenterTests.iconDocument, initialState: ["items": items], trust: .app)
         }
     }
 
     private func icon(_ content: any LoomPageView, _ row: Int) throws -> Element {
-        let icons = try XCTUnwrap(content as? LoomView).elements(in: "menu.\(row)", where: { $0.kind == .media })
+        let icons = try XCTUnwrap(content as? any LoomPageView).elements(in: "menu.\(row)", where: { $0.kind == .media })
         XCTAssertEqual(icons.count, 1)
         return try XCTUnwrap(icons.first)
     }
 
     func menuText(_ content: any LoomPageView, _ row: Int) throws -> Element {
-        let view = try XCTUnwrap(content as? LoomView), element = try XCTUnwrap(view.element(id: "menu.\(row)"))
+        let view = try XCTUnwrap(content as? any LoomPageView), element = try XCTUnwrap(view.element(withId: "menu.\(row)"))
         return try XCTUnwrap(view.elements(in: element.style.id, where: { $0.kind == .text }, limit: 1).first)
     }
 
-    func textX(_ content: any LoomPageView, _ row: Int) throws -> CGFloat { try XCTUnwrap(content as? LoomView).rect(of: menuText(content, row)).minX }
+    func textX(_ content: any LoomPageView, _ row: Int) throws -> CGFloat { try XCTUnwrap(content as? any LoomPageView).rect(of: menuText(content, row)).minX }
 
     func testLottieIconsTakeTheirBlocksIconSpaceAndPlayWhenHovered() throws {
         let (window, view) = host()
@@ -324,7 +324,7 @@ final class MenuPresenterTests: XCTestCase {
 
     func testEveryRowOfTheDesktopSkinIsStaticAndHasTheSameText() throws {
         let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data, entry("Bold", lottie: "menu_bold").data])
-        let view = LoomView(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items, "menuIcons": ["templates": ["menu_bold"]]], frame: CGRect(x: 0, y: 0, width: 240, height: 120), trust: .app)
+        let view = LoomPlatformView.openPage(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items, "menuIcons": ["templates": ["menu_bold"]]], frame: CGRect(x: 0, y: 0, width: 240, height: 120), trust: .app)
         view.updateNow()
         XCTAssertTrue(view.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
         for row in 0..<3 {
@@ -342,7 +342,7 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let delete = LoomMenuEntry(title: "Delete", data: .record(["title": "Delete", "lottie": "menu_delete", "destructive": true]))
         let menu = iconPresenter([entry("Copy", lottie: "menu_copy"), delete])
-        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? LoomView)
+        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? any LoomPageView)
         defer { menu.close() }
         content.runtime.set("menuIcons", .record(["templates": ["menu_copy"], "still": true]))
         content.updateNow()
@@ -359,7 +359,7 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let item = LoomMenuEntry(title: "Live Captions", data: .record(["title": "Live Captions", "hoverText": "Enabled", "lottie": "menu_voice"]))
         let menu = iconPresenter([item])
-        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? LoomView)
+        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? any LoomPageView)
         defer { menu.close() }
         for hovered in [false, true, false] {
             hover(menu, level, hovered ? 0 : nil)

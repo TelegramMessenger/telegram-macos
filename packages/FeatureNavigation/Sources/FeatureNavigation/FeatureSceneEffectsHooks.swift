@@ -35,7 +35,7 @@ public enum FeatureSceneEffectsHooks {
             if name == "finished" { frames?.cancel(); overlay?.close() }
         }
         let value: (CGRect) -> Value = { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) }
-        _ = overlay.view.handle("start", [.string(String(fileId)), .string(frames?.key ?? ""), origin.map { value(overlay.view.rect($0, fromHost: source)) } ?? .null, value(target), .bool(bursts)])
+        overlay.view.dispatch("start", [.string(String(fileId)), .string(frames?.key ?? ""), origin.map { value(overlay.view.rect($0, fromHost: source)) } ?? .null, value(target), .bool(bursts)])
         return overlay
     }
 

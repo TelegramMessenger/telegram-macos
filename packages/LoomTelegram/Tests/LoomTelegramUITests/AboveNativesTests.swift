@@ -18,11 +18,11 @@ final class AboveNativesTests: XCTestCase {
     override class func setUp() { super.setUp(); LoomCompilation.useInProcessCompiler() }
     override func tearDown() { windows.forEach { $0.close() }; windows = []; boxes = [:]; super.tearDown() }
 
-    private func makeView(_ source: String, size: NSSize = NSSize(width: 300, height: 200)) throws -> LoomView {
+    private func makeView(_ source: String, size: NSSize = NSSize(width: 300, height: 200)) throws -> any LoomPageView {
         let data: Data
         if let cached = Self.compiledDocs[source] { data = cached }
         else { data = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded(); Self.compiledDocs[source] = data }
-        let view = LoomView(document: try Document(data: data), frame: NSRect(origin: .zero, size: size))
+        let view = LoomPlatformView.openPage(document: try Document(data: data), frame: NSRect(origin: .zero, size: size))
         view.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
         windows.append(makeTestWindow(showing: view))
         view.updateNow(); CATransaction.flush()
@@ -41,14 +41,14 @@ final class AboveNativesTests: XCTestCase {
     }
     """
 
-    private func hit(_ view: LoomView, _ p: CGPoint) -> NSView? { view.hitTest(view.convert(p, to: view.superview)) }
-    private func layer(_ view: LoomView, _ id: String) throws -> CALayer { try XCTUnwrap(view.attachmentLayers(id: id).first) }
+    private func hit(_ view: any LoomPageView, _ p: CGPoint) -> NSView? { view.hitTest(view.convert(p, to: view.superview)) }
+    private func layer(_ view: any LoomPageView, _ id: String) throws -> CALayer { try XCTUnwrap(view.attachmentLayers(id: id).first) }
     private func isDescendant(_ l: CALayer, of top: CALayer) -> Bool {
         var x: CALayer? = l
         while let y = x { if y === top { return true }; x = y.superlayer }
         return false
     }
-    private func waitRaisedGone(_ view: LoomView, timeout: TimeInterval = 4) {
+    private func waitRaisedGone(_ view: any LoomPageView, timeout: TimeInterval = 4) {
         let gone = expectation(description: "raised gone")
         func poll() { view.rustPage?.prepareSnapshot(); if view.raisedView == nil { gone.fulfill(); return }; DispatchQueue.main.asyncAfter(deadline: .now() + 0.01, execute: poll) }
         poll()
@@ -77,7 +77,7 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertTrue(view.subviews.last === raised && hit(view, CGPoint(x: 200, y: 180)) === extra)
 
         let moved = try makeView("state top = 0\nZStack(alignment: .topLeading) { Media(\"video\").fillWidth().fillHeight(); VStack(spacing: 0) { Spacer().frame(height: top); VStack { Rect().frame(width: 50, height: 30).background(.accent).id(\"chip\") }.background(.card).id(\"card\") }.aboveNatives() }")
-        let mChip = try XCTUnwrap(moved.element(id: "chip"))
+        let mChip = try XCTUnwrap(moved.element(withId: "chip"))
         moved.runtime.set("top", .int(70)); moved.updateNow()
         XCTAssertEqual(moved.rect(of: mChip).minY, 70)
 
@@ -101,7 +101,7 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertTrue(isDescendant(try layer(noContainer, "chip"), of: try XCTUnwrap(noContainer.rustPage?.snapshotPlanes?.main)))
 
         let scrollDoc = try LoomCompiler.compile(scrollSrc, prelude: LoomPrelude.telegram)
-        let scrollView = LoomView(document: try Document(data: scrollDoc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let scrollView = LoomPlatformView.openPage(document: try Document(data: scrollDoc.encoded()), frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         scrollView.mediaFollowsScroll = true; scrollView.aboveNativesInScrolls = true
         scrollView.media = { [weak self] e, _ in let box = NativeBox(); self?.boxes[e.style.image] = box; return box }
         scrollView.updateNow()
@@ -141,7 +141,7 @@ final class AboveNativesTests: XCTestCase {
         XCTAssertTrue(c.redComponent > 0.9 && c.greenComponent < 0.3 && c.blueComponent < 0.3)
 
         weak var raised: AnyObject?
-        weak var loom: LoomView?
+        weak var loom: (any LoomPageView)?
         try autoreleasepool {
             let v = try makeView(Self.panel)
             raised = v.raisedView; loom = v

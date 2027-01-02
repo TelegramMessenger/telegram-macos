@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class KeyframesSinceTests: XCTestCase {
-    private func spin(_ view: LoomView, _ key: String = "transform.rotation.z") throws -> CALayer {
+    private func spin(_ view: any LoomPageView, _ key: String = "transform.rotation.z") throws -> CALayer {
         try XCTUnwrap(paintLayers(view, "spin").first { $0.animation(forKey: key) != nil })
     }
 

@@ -17,18 +17,18 @@ on listen(name) {
 
 """
 
-private func send(_ view: LoomView, _ key: String, to handler: String = "key") {
+private func send(_ view: any LoomPageView, _ key: String, to handler: String = "key") {
     XCTAssertTrue(view.runtime.handle(handler, [.string(key)]), "\(handler) \(key)")
     view.updateNow()
 }
 
-private func check(_ view: LoomView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
+private func check(_ view: any LoomPageView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
     send(view, name, to: "listen")
     XCTAssertEqual(view.runtime.value(of: "heard"), .int(count), name, line: line)
     XCTAssertEqual(view.runtime.value(of: "playing"), .bool(playing), name, line: line)
 }
 
-private func waitForSound(_ view: LoomView, _ name: String) {
+private func waitForSound(_ view: any LoomPageView, _ name: String) {
     let deadline = Date().addingTimeInterval(10)
     repeat {
         send(view, name, to: "listen")
@@ -48,13 +48,14 @@ private func fixture(_ name: String) throws -> String {
 }
 
 final class AudioPluginTests: XCTestCase {
-    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> LoomView {
+    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> any LoomPageView {
         LoomAudio.install()
         let source = body.replacingOccurrences(of: "import audio\n", with: "", options: .anchored)
         let doc = try LoomCompiler.compile("import audio\n" + probe + source)
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: trust)
+        let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), startsSources: false, rendersInitially: false)
+        view.runtime.trust = trust
         view.sounds = sounds
-        view.startSources()
+        view.runtime.activateSources()
         view.updateNow()
         return view
     }
@@ -295,7 +296,7 @@ final class AudioPluginTests: XCTestCase {
         view.advancePageScene(by: 1.0 / 60)
         check(view, 1, "builtin:hum")
         let ball = try XCTUnwrap(view.element(withId: "ball"))
-        var body = try XCTUnwrap(view.rustPage?.observe([.string("bodyDisplacement"), .string("ball")]))
+        var body = try XCTUnwrap(view.runtime.handle?.observe([.string("bodyDisplacement"), .string("ball")]))
         let x = view.absoluteFrame(ball).midX + ball.style.offsetX
         XCTAssertEqual(x + CGFloat(try XCTUnwrap(body.double())), 370, accuracy: 2)
         for paused in [true, false] {
@@ -348,8 +349,8 @@ final class AudioGalleryTests: XCTestCase {
             var source = try fixture(id)
             source.insert(contentsOf: probe, at: try XCTUnwrap(source.range(of: "state ")).lowerBound)
             let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-            let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
-            view.startSources()
+            let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
+            view.runtime.activateSources()
             view.updateNow()
             switch id {
             case "audio-effects":

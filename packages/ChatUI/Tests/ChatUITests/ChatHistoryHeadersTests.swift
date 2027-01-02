@@ -18,11 +18,11 @@ extension ChatHistoryMediaModeTests {
     private struct Headers {
         let window: TestWindow
         let host: ChatLoomHistoryListHost
-        let overlay: LoomView
+        let overlay: any LoomPageView
         let dates: [ChatLoomHistoryDateItem]
         let topic: ChatLoomHistoryTopicItem
         let message: (Int32) throws -> HostedRowItem
-        var view: LoomView { host.list.view }
+        var view: any LoomPageView { host.list.view }
 
         func key(_ item: HostedRowItem) -> String { String(host.list.key(for: item)) }
 
@@ -74,9 +74,9 @@ extension ChatHistoryMediaModeTests {
 
         let overlay = headers.overlay; headers.view.scrollByUser(scroll, by: 2); overlay.updateNow()
         XCTAssertEqual(list.floatingSeparators, [list.key(for: headers.dates[0]), list.key(for: headers.topic)])
-        XCTAssertNotNil(overlay.element(id: "near:" + headers.key(headers.dates[0])))
-        XCTAssertNotNil(overlay.element(id: "topic-press"))
-        XCTAssertNil(overlay.element(id: "topic-line"))
+        XCTAssertNotNil(overlay.element(withId: "near:" + headers.key(headers.dates[0])))
+        XCTAssertNotNil(overlay.element(withId: "topic-press"))
+        XCTAssertNil(overlay.element(withId: "topic-line"))
         XCTAssertNil(overlay.hitTest(NSPoint(x: 10, y: 10)))
 
         try headers.scroll(to: scroll.maxScrollOffset)
@@ -94,7 +94,7 @@ extension ChatHistoryMediaModeTests {
         func frame() throws -> CGRect {
             headers.view.updateNow()
             overlay.updateNow()
-            return overlay.rect(of: try XCTUnwrap(overlay.element(id: id)))
+            return overlay.rect(of: try XCTUnwrap(overlay.element(withId: id)))
         }
         let before = try frame()
         overlay.runtime.set("headerLine", 40)
@@ -133,7 +133,7 @@ extension ChatHistoryMediaModeTests {
             overlay.updateNow()
             var result: [Int: Element] = [:]
             for case let .record(photo) in overlay.runtime.value(of: "senderPhotos")?.asList ?? [] {
-                result[try XCTUnwrap(photo["last"]?.asInt)] = try XCTUnwrap(overlay.element(id: "photo:" + (photo["id"]?.asString ?? "")))
+                result[try XCTUnwrap(photo["last"]?.asInt)] = try XCTUnwrap(overlay.element(withId: "photo:" + (photo["id"]?.asString ?? "")))
             }
             return result
         }
@@ -189,7 +189,7 @@ extension ChatHistoryMediaModeTests {
             var result: [Int: Photo] = [:]
             for case let .record(photo) in overlay.runtime.value(of: "senderPhotos")?.asList ?? [] {
                 let first = try XCTUnwrap(photo["first"]?.asInt), last = try XCTUnwrap(photo["last"]?.asInt)
-                let element = try XCTUnwrap(overlay.element(id: "photo:" + (photo["id"]?.asString ?? "")))
+                let element = try XCTUnwrap(overlay.element(withId: "photo:" + (photo["id"]?.asString ?? "")))
                 func index(_ key: Int) throws -> Int { try XCTUnwrap(list.lastList.firstIndex { list.key(for: $0) == key }) }
                 let start = try index(first), end = try index(last), row = try XCTUnwrap(list.lastList[end] as? any ChatFloatingAvatarRow)
                 XCTAssertEqual(start, end + 1)

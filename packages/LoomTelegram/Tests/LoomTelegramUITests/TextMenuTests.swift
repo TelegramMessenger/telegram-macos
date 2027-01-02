@@ -17,14 +17,14 @@ final class TextMenuTests: XCTestCase {
         let selectionOnly: Bool
     }
 
-    func makeView(_ source: String, presenter: Bool = true, hostTextRegistry: LoomHostText? = nil) throws -> (LoomView, NSWindow, Box) {
+    func makeView(_ source: String, presenter: Bool = true, hostTextRegistry: LoomHostText? = nil) throws -> (any LoomPageView, NSWindow, Box) {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         let box = Box()
         if presenter {
             context.textMenu = { [weak box] view, menu in box?.shown.append(Shown(text: menu.text, link: menu.link, type: menu.event.type, menuEvent: view.menuEvent, attributedText: menu.attributedText, selectionRange: menu.selectionRange, selectionOnly: menu.selectionOnly)) }
         }
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300),
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300),
                             trust: hostTextRegistry == nil ? .untrusted : .app, hostTextRegistry: hostTextRegistry)
         let (_, window) = makeWindowedView(view)
         return (view, window, box)
@@ -35,7 +35,7 @@ final class TextMenuTests: XCTestCase {
         var names: [String] = []
     }
 
-    func point(_ view: LoomView, _ e: Element, at needle: String, offset: Int = 1) throws -> CGPoint {
+    func point(_ view: any LoomPageView, _ e: Element, at needle: String, offset: Int = 1) throws -> CGPoint {
         let box = try XCTUnwrap(view.textBox(e))
         let index = box.string.range(of: needle).location + offset
         let line = try XCTUnwrap((0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) })
@@ -45,7 +45,7 @@ final class TextMenuTests: XCTestCase {
         return CGPoint(x: local.x - zero.x, y: local.y - zero.y)
     }
 
-    func event(_ type: NSEvent.EventType, _ view: LoomView, _ p: CGPoint, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    func event(_ type: NSEvent.EventType, _ view: any LoomPageView, _ p: CGPoint, flags: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: flags, timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
@@ -99,8 +99,8 @@ final class TextMenuTests: XCTestCase {
         }
         """
         let (view, window, _) = try makeView(source)
-        let passive = try XCTUnwrap(view.element(id: "passive"))
-        let active = try XCTUnwrap(view.element(id: "active"))
+        let passive = try XCTUnwrap(view.element(withId: "passive"))
+        let active = try XCTUnwrap(view.element(withId: "active"))
         let observer = MouseEventObserver(frame: view.frame)
         window.contentView = observer
         observer.addSubview(view)
@@ -141,7 +141,7 @@ final class TextMenuTests: XCTestCase {
         Text("Use [BotFather](bot) to manage this bot.").markdown().onLink { emit("link", url) }.id("footer")
         """
         let (view, window, recorded) = try makeView(source)
-        let footer = try XCTUnwrap(view.element(id: "footer"))
+        let footer = try XCTUnwrap(view.element(withId: "footer"))
         let editor = NSTextView(frame: .zero)
         view.addSubview(editor)
         view.selectionOnlyTextMenu = { $0 === footer }
@@ -171,7 +171,7 @@ final class TextMenuTests: XCTestCase {
             Text("Selected note").selectable().id("note")
         }
         """)
-        let caption = try XCTUnwrap(view.element(id: "caption"))
+        let caption = try XCTUnwrap(view.element(withId: "caption"))
         let displayed = view.renderedTextSnapshot()
         XCTAssertEqual(displayed.matches("Public").count, 1)
         XCTAssertTrue(displayed.matches("hidden").isEmpty)
@@ -180,7 +180,7 @@ final class TextMenuTests: XCTestCase {
         view.selectionOnlyTextMenu = { $0 === caption }
         view.onEmit = { [weak recorded] name, _ in recorded?.names.append(name) }
         XCTAssertTrue(window.makeFirstResponder(editor))
-        let note = try XCTUnwrap(view.element(id: "note"))
+        let note = try XCTUnwrap(view.element(withId: "note"))
         view.setTextSelection(note, NSRange(location: 0, length: 8))
         XCTAssertEqual(view.selectedText, "Selected")
 
@@ -211,8 +211,8 @@ final class TextMenuTests: XCTestCase {
             Rect().frame(width: 24, height: 20).onTap { emit("copy") }.id("code")
         }
         """)
-        let caption = try XCTUnwrap(view.element(id: "caption"))
-        let control = try XCTUnwrap(view.element(id: "code"))
+        let caption = try XCTUnwrap(view.element(withId: "caption"))
+        let control = try XCTUnwrap(view.element(withId: "code"))
         view.selectionOnlyTextMenu = { $0 === caption }
         view.onEmit = { [weak recorded] name, _ in recorded?.names.append(name) }
 
@@ -262,7 +262,7 @@ final class TextMenuTests: XCTestCase {
         let (view, window, menus) = try makeView("""
         Text("A location on Long Market Street\\nSuite 4").selectable().id("address").onLink { emit("link", url) }
         """)
-        let element = try XCTUnwrap(view.element(id: "address"))
+        let element = try XCTUnwrap(view.element(withId: "address"))
         let box = try XCTUnwrap(view.textBox(element))
         let zero = view.textPoint(element, box, root: .zero)
         let last = box.lines.count - 1
@@ -302,7 +302,7 @@ final class TextMenuTests: XCTestCase {
             Text("October 14").selectable().id("other")
         }
         """)
-        let date = try XCTUnwrap(view.element(id: "date")), other = try XCTUnwrap(view.element(id: "other"))
+        let date = try XCTUnwrap(view.element(withId: "date")), other = try XCTUnwrap(view.element(withId: "other"))
         let color = NSColor(displayP3Red: 0.7, green: 0.4, blue: 0.2, alpha: 1)
         let original = NSAttributedString(string: "October 14", attributes: [.foregroundColor: color, .font: LoomFont.systemFont(ofSize: 18)])
         view.originalTextForCopy = { $0 === date ? original : nil }
@@ -339,8 +339,8 @@ final class TextMenuTests: XCTestCase {
             Button { Text("Gift") }.id("gift").onTap { emit("gift") }
         }
         """)
-        let date = try XCTUnwrap(view.element(id: "date")), other = try XCTUnwrap(view.element(id: "other"))
-        let gift = try XCTUnwrap(view.element(id: "gift"))
+        let date = try XCTUnwrap(view.element(withId: "date")), other = try XCTUnwrap(view.element(withId: "other"))
+        let gift = try XCTUnwrap(view.element(withId: "gift"))
         view.onEmit = { [weak events] name, _ in events?.names.append(name) }
         view.preservesTextSelectionOnPress = { $0 === date && $1 === gift }
         let center = CGPoint(x: view.rect(of: gift).midX, y: view.rect(of: gift).midY)
@@ -387,7 +387,7 @@ final class TextMenuTests: XCTestCase {
                                                       paletteIdentity: view.theme.identity, supported: true, links: [(link, "example")]))
         let generation = registry.register("fixture", layout)
         view.setAndUpdate("content", .list([.record(["text": .string(contents), "host": .string("fixture"), "gen": .int(Int(generation))])]))
-        let element = try XCTUnwrap(view.element(id: "paragraph"))
+        let element = try XCTUnwrap(view.element(withId: "paragraph"))
         let box = try XCTUnwrap(view.textBox(element))
         let last = box.lines.count - 1
         XCTAssertGreaterThan(last, 0)

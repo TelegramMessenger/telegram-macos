@@ -6,7 +6,7 @@ import XCTest
 
 final class MainConnectionPillTests: ChatListTestCase {
     private final class Account: TestAccountContext, LoomUIContextProviding {
-        let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }).onLoomView }
+        let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     }
 
     func testTheConnectionPillAsksForItsPlaceBeforeItIsDrawnAndPausesWhileAnotherWindowHasFocus() throws {

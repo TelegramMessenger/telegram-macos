@@ -162,10 +162,10 @@ final class InputContextLoomSessionTests: ChatUITestCase {
         .externalReference(.init(queryId: 1, id: id, type: "article", title: "Widget", description: nil, url: nil, content: nil, thumbnail: nil, message: .widget(media: TelegramMediaWidget(width: 300, height: 0, payload: Data()), caption: "", entities: nil, replyMarkup: nil)))
     }
 
-    private var renderedViews: [LoomView] = []
+    private var renderedViews: [any LoomPageView] = []
 
     private func makeRows(count: Int, height: CGFloat, rendering session: InputContextLoomMedia) -> InputContextLoomRows {
-        if let view = try? LoomView(document: LoomCompiler.compile("state paginationHeights = []\nSpacer()"), frame: NSRect(x: 0, y: 0, width: 400, height: 400)) {
+        if let view = try? LoomPlatformView.openPage(document: LoomCompiler.compile("state paginationHeights = []\nSpacer()"), frame: NSRect(x: 0, y: 0, width: 400, height: 400)) {
             view.runtime.set("paginationHeights", .list(Array(repeating: .double(Double(height)), count: count)))
             session.view = view
             renderedViews.append(view)

@@ -27,7 +27,7 @@ final class LoomAppMenuInputTests: XCTestCase {
     func testClickingAnAnchoredMenuRowPicksOnce() throws {
         let (window, _) = menuWindow(), context = LoomUIContext(theme: .light, localize: { $0 })
         let document = try LoomCompiler.compile(#"Button { Text("More") }.frame(width: 40, height: 40).id("more")"#)
-        let page = LoomView(document: document, context: context, frame: window.contentView!.bounds, trust: .app)
+        let page = LoomPlatformView.openPage(document: document, context: context, frame: window.contentView!.bounds, trust: .app)
         window.contentView?.addSubview(page)
         page.updateNow()
         var options = LoomMenuOptions(event: UITestBootstrap.event(.mouseDown, in: window)), menu: (any LoomPageView)?, picks: [Value] = []
@@ -135,7 +135,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         let (window, _) = menuWindow()
         let document = try XCTUnwrap(LoomMenuDocument.document)
         let context = LoomUIContext(theme: .light, localize: { $0 })
-        let parentView = LoomView(document: document, context: context, trust: .app), top = LoomView(document: document, context: context, trust: .app)
+        let parentView = LoomPlatformView.openPage(document: document, context: context, trust: .app), top = LoomPlatformView.openPage(document: document, context: context, trust: .app)
         let anchor = top.popoverAnchor(frame: CGRect(x: 45, y: 10, width: 35, height: 35), slot: "nested")
         parentView.frame = CGRect(x: 0, y: 0, width: 420, height: 300)
         window.contentView?.addSubview(parentView)
@@ -180,7 +180,7 @@ final class LoomAppMenuInputTests: XCTestCase {
             let page = try LoomScreenController(.binary(LoomCompiler.compile("Text(\"Page\")").encoded()), environment: LoomUIEnvironment { context })
             (page.images, page.presentationOverride) = (LoomImagePipeline(), look)
             page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 420, height: 300))
-            let view = try XCTUnwrap(page.loomView), event = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
+            let view = try XCTUnwrap(page.platformView), event = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
             window.contentView?.addSubview(view)
             var menu: LoomMenuPresenter?, images: LoomImageSource?
             menu = view.showMenu([LoomMenuItem(title: "Remove", reply: .int(1))], context: LoomUIContext(theme: .light, localize: { $0 }), media: nil, hasIcon: { _ in false }, event: event) { _ in images = menu?.pickedRow?.content.images }

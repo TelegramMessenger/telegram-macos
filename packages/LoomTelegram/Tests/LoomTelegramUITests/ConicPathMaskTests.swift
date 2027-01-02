@@ -4,14 +4,14 @@ import XCTest
 import LoomTelegram
 
 extension ConicPathMaskTests {
-    private func makeView(_ source: String, window: Bool = false) throws -> LoomView {
+    private func makeView(_ source: String, window: Bool = false) throws -> any LoomPageView {
         let view = try testView(source, trust: .app)
         if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
         return view
     }
 
-    private func mask(_ view: LoomView, _ id: String) throws -> CAShapeLayer {
+    private func mask(_ view: any LoomPageView, _ id: String) throws -> CAShapeLayer {
         try XCTUnwrap(paintLayers(view, id).compactMap { ($0.mask as? CAShapeLayer) ?? ($0.mask?.mask as? CAShapeLayer) }.first)
     }
 

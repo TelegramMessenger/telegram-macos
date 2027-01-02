@@ -9,18 +9,20 @@ import XCTest
 @testable import ChatInputPanel
 
 extension ChatInputDocumentHost {
-    var loom: LoomView { view as! LoomView }
-    static func inScene(_ environment: LoomUIEnvironment, size: NSSize, frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero), direct: Bool = false) throws -> ChatInputDocumentHost {
+    var loom: any LoomPageView { view as! any LoomPageView }
+    static func inScene(_ environment: LoomUIEnvironment, size: NSSize, frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero)) throws -> ChatInputDocumentHost {
         let sources = ChatComposerSceneSources(scene: LoomMediaImages())
         let app = LoomApplicationPage(id: "chat.screen", document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,
                                       initialState: ["s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
-                                      images: sources, media: { element, _ in sources.media(element) }, trust: .app, mountsPlatformView: direct)
+                                      images: sources, media: { element, _ in sources.media(element) }, trust: .app)
         app.onEvent = { _ = sources.perform($0, $1) }
         let view = try XCTUnwrap(app.platformView)
         app.startSources()
         view.onHostLayout = { withExtendedLifetime(app) {} }
         view.autoresizingMask = [.width, .height]
-        (view as? LoomView)?.nativesFollowPaintOrder = true
+        #if !os(macOS) || LOOM_PORTABLE
+        app.view.nativesFollowPaintOrder = true
+        #endif
         let scene = ChatComposerScene(view: view, sources: sources, viewport: { [weak view] in view?.bounds ?? .zero })
         let host = try XCTUnwrap(ChatInputDocumentHost(scene: scene, frame: frame, textView: textView))
         view.claimsHitBeforeSubviews = { [weak host] in host?.claims($0) == true && host?.fieldContains($0) == false }

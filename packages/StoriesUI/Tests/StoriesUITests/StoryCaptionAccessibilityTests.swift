@@ -30,7 +30,7 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
 
     func testATooltipIsReadWhileItShowsAndLeavesTheAccessibilityTreeAtOnce() throws {
         let data: LoomRecord = ["story": .string("7.1"), "storyBottom": .int(600)], tooltip: LoomRecord = ["kind": .string("restricted"), "argument": .string("No stickers")]
-        let view = LoomView(document: try storyDocument("stories.viewer"), context: LoomUIContext(theme: .dark, localize: { localizedString($0) }), initialState: ["data": .record(data)],
+        let view = LoomPlatformView.openPage(document: try storyDocument("stories.viewer"), context: LoomUIContext(theme: .dark, localize: { localizedString($0) }), initialState: ["data": .record(data)],
                             frame: NSRect(x: 0, y: 0, width: 900, height: 700), trust: .app, startsSources: false)
         show(view, style: .borderless)
         func reads(_ role: NSAccessibility.Role, _ text: String) -> Bool {
@@ -39,11 +39,11 @@ final class StoryCaptionAccessibilityTests: XCTestCase {
         }
         XCTAssertTrue(view.runtime.handle("showTooltip", [.record(tooltip)]))
         XCTAssertTrue(reads(.staticText, "No stickers"))
-        let close = try XCTUnwrap(view.element(id: "tooltipClose"))
-        XCTAssertTrue(view.rect(of: try XCTUnwrap(view.element(id: "tooltip"))).contains(view.rect(of: close)))
+        let close = try XCTUnwrap(view.element(withId: "tooltipClose"))
+        XCTAssertTrue(view.rect(of: try XCTUnwrap(view.element(withId: "tooltip"))).contains(view.rect(of: close)))
         XCTAssertTrue(view.runtime.handle("escape"))
         XCTAssertFalse(reads(.staticText, "No stickers"))
-        XCTAssertNil(view.element(id: "tooltip"))
+        XCTAssertNil(view.element(withId: "tooltip"))
     }
 
     func testClosingStopsTheCaptionLinkPreviewAndALaterHoverStartsNone() throws {

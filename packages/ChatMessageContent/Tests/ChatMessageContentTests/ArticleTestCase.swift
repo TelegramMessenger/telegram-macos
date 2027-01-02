@@ -57,9 +57,9 @@ class ArticleTestCase: XCTestCase {
         view.view.updateNow()
         #if os(macOS)
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.25))
-        return ((view.view as? LoomView)?.tooltips ?? (view.view as? LoomMacPageView)?.tooltips)?.regions ?? []
+        return (view.view as? LoomMacPageView)?.tooltips?.regions ?? []
         #else
-        return (view.view as? LoomView).flatMap {
+        return (view.view as? any LoomPageView).flatMap {
             $0.runtime.request(LoomTooltipRegion.question($0.bounds) + [.null, .double(0)], observing: true).flatMap(LoomTooltipRegion.read)
         } ?? []
         #endif
@@ -83,7 +83,7 @@ class ArticleTestCase: XCTestCase {
         view.view.mouseDown(with: try mouse(.leftMouseDown, view, at: point, clicks: clicks))
         #else
         (view.view.window as? TestWindow)?.mouse(.mouseDown, at: view.view.convert(point, to: nil), clicks: clicks)
-        (view.view as? LoomView)?.click(at: point)
+        (view.view as? any LoomPageView)?.click(at: point)
         #endif
         view.view.updateNow()
     }
@@ -95,7 +95,7 @@ class ArticleTestCase: XCTestCase {
         view.view.mouseMoved(with: try mouse(.mouseMoved, view, at: point, clicks: 0))
         return [NSCursor.iBeam: "iBeam", .pointingHand: "pointingHand", .arrow: "arrow"][NSCursor.current]
         #else
-        return (view.view as? LoomView)?.deepestElement(at: point) { !$0.style.disabled && $0.style.onTap != nil }?.style.cursor
+        return (view.view as? any LoomPageView)?.deepestElement(at: point) { !$0.style.disabled && $0.style.onTap != nil }?.style.cursor
         #endif
     }
 }

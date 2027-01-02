@@ -180,7 +180,7 @@ final class MapPageTests: XCTestCase {
         window.makeKeyAndOrderFront(nil)
         settle()
 #if DRAWS_PICTURES
-        _ = ((map.page.platformView as? LoomView)?.surface as? Screen)?.preparePage(scale: 1)
+        _ = ((map.page.platformView as? any LoomPageView)?.surface as? Screen)?.preparePage(scale: 1)
 #endif
         for count in 1 ... 2 { window.click(map.page.platformView, at: point, count: count) }
         settle()

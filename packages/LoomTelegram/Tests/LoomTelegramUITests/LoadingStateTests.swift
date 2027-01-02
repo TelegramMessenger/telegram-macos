@@ -4,19 +4,19 @@ import XCTest
 import LoomTelegram
 
 final class LoadingStateTests: WindowTestCase {
-    func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> LoomView {
+    func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> any LoomPageView {
         let view = try drawnTestView(source, size.width, size.height)
         _ = view.layoutPage(in: view.bounds.size)
         return view
     }
 
-    func elements(_ view: LoomView, _ kind: NodeKind) -> [Element] {
+    func elements(_ view: any LoomPageView, _ kind: NodeKind) -> [Element] {
         var r: [Element] = []
         view.runtime.root.forEachDescendant { if $0.kind == kind { r.append($0) } }
         return r
     }
 
-    func spinnerLayer(_ view: LoomView) -> CALayer? {
+    func spinnerLayer(_ view: any LoomPageView) -> CALayer? {
         elements(view, .spinner).first.flatMap { view.attachmentLayer(for: $0) }
     }
 
@@ -207,7 +207,7 @@ final class LoadingStateTests: WindowTestCase {
     }
 
     func testSpinningViewsAreFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let view = try makeView("""
             state loading = true
@@ -222,7 +222,7 @@ final class LoadingStateTests: WindowTestCase {
         while weakView != nil && Date() < deadline {
             autoreleasepool { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         }
-        XCTAssertNil(weakView, "LoomView with spinners leaked")
+        XCTAssertNil(weakView, "any LoomPageView with spinners leaked")
     }
 
     func testScrollChildrenWithoutFillKeepTheirHeight() throws {

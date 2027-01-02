@@ -16,15 +16,15 @@ final class WidgetInputCaptureTests: XCTestCase {
     override func setUp() {
         super.setUp()
         _ = NSApplication.shared
-        let capture = LoomView.pointerCapture, active = LoomView.appIsActive
+        let capture = LoomPlatformView.pointerCapture, active = LoomPlatformView.appIsActive
         addTeardownBlock {
-            LoomView.releaseActivePointerLock()
-            LoomView.pointerCapture = capture
-            LoomView.appIsActive = active
+            LoomPlatformView.releaseActivePointerLock()
+            LoomPlatformView.pointerCapture = capture
+            LoomPlatformView.appIsActive = active
             XCTAssertEqual(self.locks, self.unlocks)
         }
-        LoomView.pointerCapture = LoomPointerCapture(lock: { [weak self] in self?.locks += 1 }, unlock: { [weak self] in self?.unlocks += 1 })
-        LoomView.appIsActive = { true }
+        LoomPlatformView.pointerCapture = LoomPointerCapture(lock: { [weak self] in self?.locks += 1 }, unlock: { [weak self] in self?.unlocks += 1 })
+        LoomPlatformView.appIsActive = { true }
     }
 
     private func makeHost(_ source: String, theme: LoomTheme = .light) throws -> (LoomWidgetHostView, any LoomPageView, NSWindow, NSTextView) {

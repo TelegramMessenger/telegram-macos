@@ -244,7 +244,7 @@ final class SettingsListTests: StudioTestCase {
         interface.origin = { studio.origin(of: $0) }
         interface.undo = { studio.undo($0) }
         interface.show()
-        let view = try XCTUnwrap(NSApp.windows.first { $0.title == "Plugins" }?.contentView as? LoomView)
+        let view = try XCTUnwrap(NSApp.windows.first { $0.title == "Plugins" }?.contentView as? any LoomPageView)
         let plugins = view.runtime.value(of: "plugins")?.asList ?? []
         let row = try XCTUnwrap(plugins.compactMap { if case let .record(r) = $0 { return r }; return nil }.first { $0["id"]?.asString == id })
         XCTAssertEqual(row["origin"]?.asString, "Made by Dictator · Take notes")

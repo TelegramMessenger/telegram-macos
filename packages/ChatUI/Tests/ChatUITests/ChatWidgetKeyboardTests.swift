@@ -43,7 +43,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         var focused = false
         host.focusMoved = { focused = $0 }
         let chrome = try LoomCompiler.compile("ZStack(alignment: .topLeading) { Media(\"surface\").frame(width: 360, height: 116).margin(top: 3) }", trust: .app)
-        let row = LoomView.openPage(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 41, width: 360, height: 122),
+        let row = LoomPlatformView.openPage(document: chrome, context: LoomUIContext(theme: .light, localize: { $0 }), frame: NSRect(x: 0, y: 41, width: 360, height: 122),
                                     media: { _, _ in control }, trust: .app, rendersInitially: false)
         row.acceptsFocus = false
         row.backgroundToken = "clear"
@@ -91,7 +91,7 @@ final class ChatWidgetKeyboardTests: XCTestCase {
         XCTAssertFalse(window.firstResponder === view)
         try click(CGPoint(x: 40, y: 95))
         window.sendEvent(try key(0, "a"))
-        let clock = try XCTUnwrap(Mirror(reflecting: view).descendant(view is LoomView ? "frameClock" : "storedFrameClock") as? LoomFrameClock)
+        let clock = try XCTUnwrap(Mirror(reflecting: view).descendant("storedFrameClock") as? LoomFrameClock)
         host.setPlayable(false)
         XCTAssertFalse(window.firstResponder === view)
         XCTAssertFalse(clock.isRunning)

@@ -84,7 +84,7 @@ extension ChatHistoryMediaModeTests {
         let icon: Value = .record(["width": .int(24), "height": .int(24), "scale": .int(2)])
         for width: CGFloat in [270, 380, 900] {
             let panel: Value = .record(["kind": .string("share"), "panelHeight": .int(36), "dismissIcon": icon])
-            let view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
+            let view = LoomPlatformView.openPage(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
             var events: [String] = []
             view.onEmit = { name, _ in events.append(name) }
             let window = TestWindow.hosting(view); defer { window.close() }
@@ -109,7 +109,7 @@ extension ChatHistoryMediaModeTests {
         let bar = ChatHeaderBubblesView(frame: NSMakeRect(8, 17, 400, 62), chatInteraction: interaction, scene: host.header)
         host.partClaims = { bar.claims($0) }
         let document = bar.headerDocument
-        XCTAssertTrue(bar.view === host.view && document.view === host.view && !host.view.subviews.contains { $0 is LoomView })
+        XCTAssertTrue(bar.view === host.view && document.view === host.view && !host.view.subviews.contains { $0 is any LoomPageView })
 
         host.view.set("headerArea", [8, 17, 400, 62])
         document.batch {

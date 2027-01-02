@@ -34,7 +34,7 @@ final class AIFloatingSwapRevealTests: XCTestCase {
 
     func testACutSwapFinishesOnceAndLeavesNoRevealBehind() throws {
         let document = try AIFloatingAssistant.swapSource.bundledDocument()
-        let timeline = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)
+        let timeline = LoomPlatformView.openPage(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 612), styleMask: .borderless, backing: .buffered, defer: true)
         let host = try XCTUnwrap(window.contentView)
         host.wantsLayer = true
@@ -61,7 +61,7 @@ final class AIFloatingSwapRevealTests: XCTestCase {
 
     func testTheRevealMasksAndFadesMatchTheFormerPathAndOpacityAnimations() throws {
         let document = try AIFloatingAssistant.swapSource.bundledDocument()
-        let timeline = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)
+        let timeline = LoomPlatformView.openPage(document: document, frame: CGRect(x: 0, y: 0, width: 1, height: 1), trust: .app)
         let bounds = NSRect(x: 0, y: 0, width: 380, height: 612)
         for (clicked, forward) in [(NSPoint(x: 300, y: 40), true), (NSPoint(x: 90, y: 500), false), (NSPoint(x: -20, y: 900), true)] {
             let host = surface(bounds)
@@ -75,7 +75,7 @@ final class AIFloatingSwapRevealTests: XCTestCase {
             XCTAssertTrue(timeline.handle("run", [reveal]))
             XCTAssertTrue(timeline.mirrorKeyframes(of: "ai.swap.front", onto: front, holdsLastFrame: true))
             XCTAssertTrue(timeline.mirrorKeyframes(of: "ai.swap.back", onto: back, holdsLastFrame: true))
-            let duration = try XCTUnwrap(timeline.element(id: "ai.swap.front")?.style.keyframes?.duration)
+            let duration = try XCTUnwrap(timeline.element(withId: "ai.swap.front")?.style.keyframes?.duration)
             XCTAssertEqual(duration, forward ? 0.6 : 0.5)
             let curve = (forward ? CAMediaTimingFunction(controlPoints: 0.22, 1, 0.36, 1) : CAMediaTimingFunction(controlPoints: 0.4, 0, 0.2, 1)).description
             let circle = formerCircle(clicked: clicked, bounds: bounds, forward: forward)

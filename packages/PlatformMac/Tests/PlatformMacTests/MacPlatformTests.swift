@@ -70,7 +70,7 @@ final class MacPlatformTests: XCTestCase, PlatformSurfacePalette {
         let document = try LoomCompiler.compile(#"ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 20, interactive: true).id("button") }"#)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { Platform.current.glass.loomSurface($0, palette: { self }) }
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 100, height: 100), trust: .app)
         view.updateNow()
         let host = try XCTUnwrap(view.hostedGlassView(id: "button") as? MacGlassSurface)
         XCTAssertTrue(host.superview === view); XCTAssertEqual(host.subviews, [try XCTUnwrap(host.effectView)]); XCTAssertEqual(host.effectView.frame, host.bounds); XCTAssertNil(host.hitTest(.zero))

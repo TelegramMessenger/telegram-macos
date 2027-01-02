@@ -208,10 +208,10 @@ func snapshotPixels(_ image: LoomPixelImage) -> [(red: CGFloat, blue: CGFloat, a
 }
 
 func hiddenTexts(in input: ChatInputTextView) -> [HiddenText] {
-    func layers(of element: Element, in view: LoomView) -> [EditableSpoilerLayer] {
+    func layers(of element: Element, in view: any LoomPageView) -> [EditableSpoilerLayer] {
         ((view.hostedLayers?(element) as? EditableSpoilerLayer).map { [$0] } ?? []) + element.children.flatMap { layers(of: $0, in: view) }
     }
-    return input.editorMount.view.subviews.compactMap { $0 as? LoomView }.flatMap { layers(of: $0.runtime.root, in: $0) }.map {
+    return input.editorMount.view.subviews.compactMap { $0 as? any LoomPageView }.flatMap { layers(of: $0.runtime.root, in: $0) }.map {
         HiddenText(layer: $0.nativeContent, rects: $0.words, rate: $0.rate, color: $0.color)
     }
 }

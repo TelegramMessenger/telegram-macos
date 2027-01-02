@@ -7,11 +7,11 @@ import XCTest
 import LoomTelegram
 
 class InputRowTestCase: XCTestCase {
-    func view(_ source: String) throws -> LoomView {
+    func view(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source)
     }
 
-    func fields(_ view: LoomView) -> [Element] {
+    func fields(_ view: any LoomPageView) -> [Element] {
         var out: [Element] = []
         view.runtime.root.forEachDescendant { if $0.kind == .textField { out.append($0) } }
         return out

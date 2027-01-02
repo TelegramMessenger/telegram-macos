@@ -43,8 +43,8 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
     }
 
     private func label(_ screen: LoomEmbeddedScreen) -> String? {
-        screen.view.updateNow()
-        return screen.view.element(id: "label")?.style.text
+        screen.platformView.updateNow()
+        return screen.platformView.element(withId: "label")?.style.text
     }
 
     func testEditOfAnImportedPartReachesABundledEmbeddedScreen() throws {
@@ -54,16 +54,16 @@ final class LoomEmbeddedCheckoutTests: XCTestCase {
         let bundle = try LoomTestFixtures.bundle(at: root.appendingPathComponent("Demo.bundle"), id: id, binary: bundled.encoded(), source: stackSource)
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard, tooling: LoomHostTooling(sourceDirectories: ["packages"]))
         LoomScreenSource.liveDocuments = (registry.revisions, registry.register)
-        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }).onLoomView }
+        let environment = LoomUIEnvironment(overrides: nil, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) }
         let screen = try XCTUnwrap(LoomEmbeddedScreen(.bundled(id: id, bundle: bundle), environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 320, height: 60)))
         XCTAssertEqual(label(screen), "bundled")
         wait(10) { registry.revisions.snapshot(for: id)?.document != nil }
-        screen.view.runtime.set("selection", .int(42))
+        screen.platformView.runtime.set("selection", .int(42))
 
         try writePart("checkout")
         wait(10) { label(screen) == "checkout" }
         XCTAssertEqual(label(screen), "checkout")
-        XCTAssertEqual(screen.view.runtime.value(of: "selection"), .int(42))
+        XCTAssertEqual(screen.platformView.runtime.value(of: "selection"), .int(42))
         withExtendedLifetime(registry) {}
     }
 }

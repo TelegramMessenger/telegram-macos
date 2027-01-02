@@ -28,12 +28,12 @@ extension SelectorRowTests {
         let idle = fill()
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        let button = LoomView.primaryButtonDown
-        defer { LoomView.primaryButtonDown = button }
-        LoomView.primaryButtonDown = { true }
+        let button = LoomPlatformView.primaryButtonDown
+        defer { LoomPlatformView.primaryButtonDown = button }
+        LoomPlatformView.primaryButtonDown = { true }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        LoomView.primaryButtonDown = { false }
+        LoomPlatformView.primaryButtonDown = { false }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertEqual(fill(), idle)
     }

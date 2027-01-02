@@ -77,7 +77,9 @@ final class ChatLoomHistoryList {
         self.init(attaching: screen.platformView, screen: screen, presentation: theme, owner: owner, context: context, embedded: false)
         root.media = { [weak self] element, _ in self?.mediaControl(element) }
         root.renderMargins = (0, 0)
-        (root as? LoomView)?.mediaFollowsScroll = Self.mediaFollowsScroll
+        #if !os(macOS) || LOOM_PORTABLE
+        screen.application.view.mediaFollowsScroll = Self.mediaFollowsScroll
+        #endif
         screen.bindLazyRowResources = { [weak self] view in
             guard let self else { return }
             _ = self.bindDrawnRows(to: view, owner: owner)
@@ -296,7 +298,9 @@ final class ChatLoomHistoryList {
     static let lazyKeepOverride = env("TG_CHAT_HISTORY_LAZY_KEEP")
     private static let createMarginOverride = env("TG_CHAT_HISTORY_CREATE")
     private static let keepMarginOverride = env("TG_CHAT_HISTORY_KEEP")
+    #if !os(macOS) || LOOM_PORTABLE
     static let mediaFollowsScroll = ProcessInfo.processInfo.environment["TG_CHAT_HISTORY_FOLLOW"] != "0"
+    #endif
     func item(for key: Int) -> HostedRowItem? {
         positions[key].map { lastList[$0] }
     }

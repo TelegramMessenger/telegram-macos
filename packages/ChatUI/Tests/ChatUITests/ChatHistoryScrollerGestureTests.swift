@@ -52,7 +52,7 @@ final class ChatHistoryScrollerGestureTests: XCTestCase {
         XCTAssertFalse(gesture.handle(up, scroller: view) { XCTFail("The content press owns its release") })
     }
 
-    func makeHistory() throws -> (LoomView, TestWindow) {
+    func makeHistory() throws -> (any LoomPageView, TestWindow) {
         UITestBootstrap.install()
         let document = try LoomCompiler.compile("""
         ScrollView(anchor: .bottom) {
@@ -60,14 +60,14 @@ final class ChatHistoryScrollerGestureTests: XCTestCase {
         }
         """)
         let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
-        let view = LoomView(document: document, frame: frame)
+        let view = LoomPlatformView.openPage(document: document, frame: frame)
         let window = UITestBootstrap.window(size: frame.size)
         window.mount(view)
         view.updateNow()
         return (view, window)
     }
 
-    func event(_ kind: PlatformEventKind, point: CGPoint, in view: LoomView) throws -> PlatformInputEvent {
+    func event(_ kind: PlatformEventKind, point: CGPoint, in view: any LoomPageView) throws -> PlatformInputEvent {
         try XCTUnwrap(view.window as? TestWindow).mouseEvent(kind, at: view.convert(point, to: nil))
     }
 }

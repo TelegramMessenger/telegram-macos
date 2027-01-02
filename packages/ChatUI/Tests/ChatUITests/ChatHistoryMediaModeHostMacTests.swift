@@ -31,7 +31,7 @@ extension ChatHistoryMediaModeTests {
         let row = try XCTUnwrap(prepareRows([bubbleTestEntry(message)], interaction: chat.interaction, width: frame.width).first as? ChatCompactTextItem)
         list.set(newestFirst: [row], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
         list.view.updateNow()
-        list.view.rustPage?.flushPendingSync()
+        list.view.updateNow()
         let key = list.key(for: row)
         func registered() throws -> String {
             guard case let .record(data) = list.drawnRows.registration(for: key)?.value, case let .record(chip) = data["reactions"]?.asList?.first else { XCTFail("Missing reaction"); return "" }
@@ -44,7 +44,7 @@ extension ChatHistoryMediaModeTests {
         let media = try registered(), (icon, picture) = try XCTUnwrap(list.drawnReactionIcon(for: row, value: value))
         XCTAssertNotNil(picture())
         let element = try XCTUnwrap(list.realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)))
-        let layers = try XCTUnwrap(list.view.captureLayers(of: element))
+        let layers = try XCTUnwrap((list.root as? LoomMacPageView)?.layers(of: [element])(element).drawn)
         func concealed() -> Bool { layers.contains { layer in (layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" } } }
         let flight = ChatReactionIconHandoff(hide: { icon.hide(for: ChatDrawnReactionFlight.iconSafety) }, show: { icon.show() })
         flight.contentDidDraw()
@@ -111,9 +111,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testVisibleHistoryBubblesSurviveRustUpdates() throws {
-        let old = LoomRustPage.isOn, previous = ProcessInfo.processInfo.environment["TG_RUST_UI"]
-        setenv("TG_RUST_UI", "1", 1); LoomRustPage.isOn = true
-        defer { LoomRustPage.isOn = old; if let previous { setenv("TG_RUST_UI", previous, 1) } else { unsetenv("TG_RUST_UI") } }
         applyMacEnglishStrings()
         let frame = CGRect(x: 0, y: 0, width: 460, height: 420), window = UITestBootstrap.window(size: frame.size, deferred: false)
         defer { window.contentView = nil; window.close() }
@@ -154,10 +151,10 @@ extension ChatHistoryMediaModeTests {
             histories[chat] = rows
             list.set(newestFirst: rows, animated: step > 0, drawnWidth: .init(points: view.bounds.width, epoch: Int(view.bounds.width), isSettled: true), inserted: inserted)
             view.updateNow()
-            let page = try XCTUnwrap(view.rustPage)
-            page.flushPendingSync()
-            page.clock = { start + Double(step + 1) }; page.sync(.motion); page.flushPendingSync()
-            XCTAssertTrue(page.isLive)
+            let page = try XCTUnwrap(view as? LoomMacPageView)
+            _ = page.display.advance(to: start + Double(step + 1))
+            page.updateNow()
+            XCTAssertTrue(page.page != nil)
             let scroll = try XCTUnwrap(list.scrollElement)
             var y = max(0, view.bounds.height - rows.reduce(0) { $0 + ChatLoomHistoryList.height($1) }) - scroll.scrollPosition, checked = 0
             for row in rows.reversed() {
@@ -166,7 +163,7 @@ extension ChatHistoryMediaModeTests {
                 guard y >= 0 && y + height <= view.bounds.height else { continue }
                 let tag = "step \(step) action \(action) key \(key) y \(y)"
                 let element = try XCTUnwrap(list.realizedRowElement(key: key), tag)
-                let layers = page.layers(of: [element])[ObjectIdentifier(element)] ?? []
+                let layers = page.attachmentLayers(id: element.style.id)
                 func painted(_ layer: CALayer) -> Bool {
                     guard !layer.isHidden, layer.opacity > 0.01 else { return false }
                     if layer.contents != nil, let root = view.layer, (y ... y + height).contains(layer.convert(layer.bounds, to: root).midY) { return true }
@@ -250,7 +247,7 @@ extension ChatHistoryMediaModeTests {
         func settle() {
             view.updateNow(); pins.updateNow(); window.showChanges()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.08))
-            view.rustPage?.flushPendingSync(); pins.rustPage?.flushPendingSync()
+            view.updateNow(); pins.updateNow()
         }
         settle()
         let scroll = try XCTUnwrap(list.scrollElement)
@@ -268,9 +265,9 @@ extension ChatHistoryMediaModeTests {
                 XCTAssertEqual(model.count, count + 30)
             }
             settle()
-            if stage == "resync" { view.rustPage?.sync(.update); settle() }
+            if stage == "resync" { view.updateNow(); settle() }
             let tag = "width=\(width) \(stage)"
-            XCTAssertTrue(view.rustPage?.isLive == true, tag)
+            XCTAssertTrue((view as? LoomMacPageView)?.page != nil, tag)
             XCTAssertTrue(view.rustDeferredLayout, tag)
             let measures = view.layoutMeasures
             func send(_ kind: PlatformEventKind, _ point: CGPoint, _ name: String, clicks: Int = 1) {

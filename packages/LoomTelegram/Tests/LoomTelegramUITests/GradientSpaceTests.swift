@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class GradientSpaceTests: XCTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source, 300, 400)
     }
 

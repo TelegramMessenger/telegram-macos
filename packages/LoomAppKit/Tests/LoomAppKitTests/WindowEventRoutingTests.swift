@@ -139,7 +139,7 @@ final class WindowEventRoutingTests: XCTestCase {
         for (text, focused) in [("plain latin 2026", true), ("hi و 2026", true), ("hi و 2026", false)] {
             let window = makeTitledWindow()
             defer { window.close() }
-            let view = LoomView(document: try LoomCompiler.compile("SearchField()"), frame: CGRect(x: 0, y: 0, width: 200, height: 30))
+            let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("SearchField()"), frame: CGRect(x: 0, y: 0, width: 200, height: 30))
             window.contentView?.addSubview(view)
             view.updateNow()
             let input = try XCTUnwrap(view.firstTextInputResponder() as? NSTextView)

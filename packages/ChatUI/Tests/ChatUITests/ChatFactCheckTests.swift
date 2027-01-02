@@ -60,7 +60,7 @@ extension ChatHistoryMediaModeTests {
         var clicks: [EngineMessage.Id] = []
         folded.chatInteraction.revealFactCheck = { clicks.append($0) }
         let frame = CGRect(origin: CGPoint(x: 40, y: 60), size: folded.size)
-        let root = LoomView(document: try LoomCompiler.compile("ZStack {}"), rendersInitially: false)
+        let root = LoomPlatformView.openPage(document: try LoomCompiler.compile("ZStack {}"), rendersInitially: false)
         func click(_ layout: FactCheckMessageLayout, _ x: CGFloat, _ y: CGFloat) -> Bool {
             ChatLoomDrawnRowActions.factCheck(layout, frame: frame, local: CGPoint(x: frame.minX + x, y: frame.minY + y), root: root, rootRect: { $0 })
         }

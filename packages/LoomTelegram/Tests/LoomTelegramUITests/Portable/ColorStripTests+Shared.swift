@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class ColorStripTests: WindowTestCase {
-    func make(_ colors: [String], selected: Int = 0, add: Bool = true, transparent: Bool = false, width: CGFloat = 350) throws -> LoomView {
+    func make(_ colors: [String], selected: Int = 0, add: Bool = true, transparent: Bool = false, width: CGFloat = 350) throws -> any LoomPageView {
         let list = "[" + colors.map { "\"\($0)\"" }.joined(separator: ", ") + "]"
         let doc = try LoomCompiler.compile("""
         state colors = \(list)
@@ -18,13 +18,13 @@ final class ColorStripTests: WindowTestCase {
         on hex(id, text) { seen = seen + ["hex " + text] }
         VStack(spacing: 0, alignment: .leading) { ColorStrip(colors: colors, selected: selected, hex: $hex, add: \(add), transparent: \(transparent), id: "strip").frame(width: \(Int(width))) }
         """, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: width, height: 38), trust: .app)
+        let view = LoomPlatformView.openPage(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: width, height: 38), trust: .app)
         mountWindow(view)
         view.updateNow()
         return view
     }
 
-    func seen(_ view: LoomView) -> [String] {
+    func seen(_ view: any LoomPageView) -> [String] {
         view.runtime.value(of: "seen")?.asList?.compactMap(\.asString) ?? []
     }
 
@@ -37,13 +37,13 @@ final class ColorStripTests: WindowTestCase {
         }
         let view = try make(["#2481cc", "#ff8800"], selected: 0)
         defer { closeLastTestWindow() }
-        let field = try XCTUnwrap(view.element(id: "strip.hex"))
+        let field = try XCTUnwrap(view.element(withId: "strip.hex"))
         XCTAssertEqual(field.style.limit, 7)
         XCTAssertEqual(field.style.allow, "[#0-9a-fA-F]")
     }
 
     func testColorStripIsFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let view = try make(["#2481cc", "#ff8800"], selected: 0)
             view.setAndUpdate("selected", .int(1))
@@ -52,6 +52,6 @@ final class ColorStripTests: WindowTestCase {
         }
         let deadline = Date().addingTimeInterval(1.5)
         while weakView != nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        XCTAssertNil(weakView, "LoomView leaked")
+        XCTAssertNil(weakView, "Page leaked")
     }
 }

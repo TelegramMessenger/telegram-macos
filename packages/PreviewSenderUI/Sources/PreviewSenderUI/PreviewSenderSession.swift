@@ -191,7 +191,9 @@ private final class PreviewSenderRowControl: LoomSlotControl {
             }
             guard let screen = LoomEmbeddedScreen(.bundled(id: "media.preview_album", bundle: .module), environment: provider.loomUI,
                 account: session.context, frame: .zero, images: session.images, media: media) else { return nil }
-            screen.application.view?.nativesFollowPaintOrder = true
+            #if !os(macOS) || LOOM_PORTABLE
+            screen.application.view.nativesFollowPaintOrder = true
+            #endif
             screen.onEvent = { [weak session] event, args in
                 guard ["edit", "paint", "delete", "albumMove", "attachmentMenu", "showEditMenu"].contains(event) else { return }
                 _ = session?.page?.handleTaking(event, args, directInput: true)

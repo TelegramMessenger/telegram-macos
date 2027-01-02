@@ -852,7 +852,7 @@ final class ChatListLoomBody {
             loomView?.hitID(at: point) { banners.contains($0) || $0.hasPrefix("topic-preview-") || $0.hasPrefix("mini-app-") } != nil
         }
         #if !os(macOS) || LOOM_PORTABLE
-        guard let loomView = screen.loomView else { return }
+        guard let loomView = screen.application?.view else { return }
         (loomView.lazyMargin, loomView.fadesOffscreenListMoves, loomView.requiresHorizontalRevealStart) = (0.25, true, true)
         loomView.onClaimedRevealScroll = { [weak self] event in if let event = event.platformEvent { _ = self?.onScrollEvent?(event) } }
         #endif

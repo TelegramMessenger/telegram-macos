@@ -14,9 +14,9 @@ final class TextSelectionTests: XCTestCase {
     }
     """
 
-    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
+    func makeView() throws -> (any LoomPageView, NSWindow) { try makeWindowedView(source) }
 
-    func point(_ view: LoomView, _ e: Element, index: Int, after: Bool = false) throws -> CGPoint {
+    func point(_ view: any LoomPageView, _ e: Element, index: Int, after: Bool = false) throws -> CGPoint {
         let box = try XCTUnwrap(view.textBox(e))
         let line = (0..<box.lines.count).first { NSLocationInRange(index, box.lineRange($0)) } ?? 0
         let x = CTLineGetOffsetForStringIndex(box.lines[line], index, nil) + (after ? 1 : 3)
@@ -24,17 +24,17 @@ final class TextSelectionTests: XCTestCase {
         return CGPoint(x: frame.minX + e.style.padding.leading + box.origins[line].x + x, y: frame.minY + e.style.padding.top + box.origins[line].y - 4)
     }
 
-    func event(_ view: LoomView, _ type: NSEvent.EventType, _ p: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    func event(_ view: any LoomPageView, _ type: NSEvent.EventType, _ p: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: flags, timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
     }
 
-    func drag(_ view: LoomView, from a: CGPoint, to b: CGPoint, count: Int = 1) {
+    func drag(_ view: any LoomPageView, from a: CGPoint, to b: CGPoint, count: Int = 1) {
         view.mouseDown(with: event(view, .leftMouseDown, a, count: count))
         view.mouseDragged(with: event(view, .leftMouseDragged, b, count: count))
         view.mouseUp(with: event(view, .leftMouseUp, b, count: count))
     }
 
-    func click(_ view: LoomView, _ p: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) {
+    func click(_ view: any LoomPageView, _ p: CGPoint, count: Int = 1, flags: NSEvent.ModifierFlags = []) {
         view.mouseDown(with: event(view, .leftMouseDown, p, count: count, flags: flags))
         view.mouseUp(with: event(view, .leftMouseUp, p, count: count, flags: flags))
     }
@@ -48,7 +48,7 @@ final class TextSelectionTests: XCTestCase {
         XCTAssertEqual(view.selectedText, "words ")
         drag(view, from: try point(view, footer, index: 6, after: true), to: try point(view, footer, index: 24, after: true))
         XCTAssertEqual(view.selectedText, "words here\nSecond ")
-        XCTAssertTrue(view.responds(to: #selector(LoomView.copy(_:))))
+        XCTAssertTrue(view.responds(to: #selector(LoomPlatformView.copy(_:))))
         XCTAssertEqual(try drawnSelection(view, footer), NSRange(location: 6, length: 18))
         _ = window
     }
@@ -67,7 +67,7 @@ final class TextSelectionTests: XCTestCase {
 
     func testSelectableAllDoubleClickSelectsTheWholeField() throws {
         let doc = try Document(data: LoomCompiler.compile("VStack { Text(\"1 Infinite Loop, Cupertino\").selectable(\"all\") }").encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+        let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 100))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = view
         view.updateNow()
@@ -89,7 +89,7 @@ final class TextSelectionTests: XCTestCase {
         click(view, CGPoint(x: 390, y: 290))
         XCTAssertNil(view.selectedText)
         XCTAssertNil(try drawnSelection(view, footer))
-        XCTAssertFalse(view.responds(to: #selector(LoomView.copy(_:))))
+        XCTAssertFalse(view.responds(to: #selector(LoomPlatformView.copy(_:))))
 
         click(view, try point(view, footer, index: 8), count: 2)
         XCTAssertTrue(view.resignFirstResponder())
@@ -158,7 +158,7 @@ final class TextSelectionTests: XCTestCase {
 extension TextSelectionTests {
     private func makeOccluderView(front: Bool = true, optIn: Bool = true, clip: Bool = false, trust: LoomTrust = .app,
                                   behindMenu: Bool = false, overlayMenu: Bool = false, overlayDepth: Int? = nil,
-                                  frontText: Bool = false) throws -> (LoomView, NSWindow) {
+                                  frontText: Bool = false) throws -> (any LoomPageView, NSWindow) {
         let paragraph = """
         Text("[Select this long linked paragraph to prove pointer precedence](route)").markdown()
             .font(size: 13).lineLimit(1).selectable(true).id("paragraph").onLink { emit("link") }
@@ -185,7 +185,9 @@ extension TextSelectionTests {
         }.frame(width: 340, height: 32).id("stack")\(stackContextMenu)
         """
         let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, trust: .app).encoded())
-        let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 340, height: 48), trust: trust)
+        let view = LoomPlatformView.openPage(document: document, frame: CGRect(x: 0, y: 0, width: 340, height: 48), startsSources: false, rendersInitially: false)
+        view.runtime.trust = trust
+        view.runtime.activateSources()
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
@@ -195,8 +197,8 @@ extension TextSelectionTests {
 
     func testFrontOccluderPreservesTextOutsideItsBounds() throws {
         let (view, window) = try makeOccluderView()
-        let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
-        let overlay = try XCTUnwrap(view.element(id: "occluder"))
+        let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
+        let overlay = try XCTUnwrap(view.element(withId: "occluder"))
         let inside = try point(view, paragraph, index: 4)
         let outside = try point(view, paragraph, index: 27)
         XCTAssertTrue(view.frameInRoot(overlay).contains(inside))
@@ -229,7 +231,7 @@ extension TextSelectionTests {
         XCTAssertEqual(events, ["reveal", "link", "reveal", "text menu"])
 
         view.setAndUpdate("showOccluder", .bool(false))
-        XCTAssertTrue(try XCTUnwrap(view.element(id: "occluder")).style.hidden)
+        XCTAssertTrue(try XCTUnwrap(view.element(withId: "occluder")).style.hidden)
         XCTAssertTrue(view.selectableText(at: inside)?.0 === paragraph)
         XCTAssertEqual(view.link(at: inside)?.1, "route")
         _ = window
@@ -238,7 +240,7 @@ extension TextSelectionTests {
     func testTextHitIgnoresOccluderBehindOrWithoutTrustedOptIn() throws {
         for (front, optIn, trust) in [(false, true, LoomTrust.app), (true, false, .app), (true, true, .user)] {
             let (view, window) = try makeOccluderView(front: front, optIn: optIn, trust: trust)
-            let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
+            let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
             let inside = try point(view, paragraph, index: 4)
             XCTAssertTrue(view.selectableText(at: inside)?.0 === paragraph)
             XCTAssertEqual(view.link(at: inside)?.1, "route")
@@ -249,7 +251,7 @@ extension TextSelectionTests {
     func testOccluderPreservesExplicitMenus() throws {
         for ownMenu in [false, true] {
             let (view, window) = try makeOccluderView(behindMenu: true, overlayMenu: ownMenu)
-            let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
+            let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
             let inside = try point(view, paragraph, index: 4)
             var events: [String] = []
             view.onEmit = { name, _ in events.append(name) }
@@ -267,7 +269,7 @@ extension TextSelectionTests {
 
     func testShiftClickOverOccluderPreservesTheExistingSelection() throws {
         let (view, window) = try makeOccluderView()
-        let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
+        let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
         let inside = try point(view, paragraph, index: 4)
         let outside = try point(view, paragraph, index: 29)
         var events: [String] = []
@@ -288,8 +290,8 @@ extension TextSelectionTests {
     func testShiftClickOnSeparateFrontTextDoesNotExtendTheCoveredSelection() throws {
         for optIn in [false, true] {
             let (view, window) = try makeOccluderView(optIn: optIn, frontText: true)
-            let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
-            let front = try XCTUnwrap(view.element(id: "frontText"))
+            let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
+            let front = try XCTUnwrap(view.element(withId: "frontText"))
             let overlap = try point(view, paragraph, index: 4)
             XCTAssertTrue(view.selectableText(at: overlap)?.0 === front)
             view.setTextSelection(paragraph, NSRange(location: 20, length: 4))
@@ -303,7 +305,7 @@ extension TextSelectionTests {
     func testOccluderUsesConfiguredPointerDepthOrder() throws {
         for (front, depth) in [(false, 3), (true, -3)] {
             let (view, window) = try makeOccluderView(front: front, overlayDepth: depth)
-            let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
+            let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
             let inside = try point(view, paragraph, index: 4)
             XCTAssertEqual(view.selectableText(at: inside) == nil, depth > 0)
             XCTAssertEqual(view.link(at: inside) == nil, depth > 0)
@@ -314,8 +316,8 @@ extension TextSelectionTests {
     func testOccluderUsesTransformedAndClippedPointerGeometry() throws {
         for clip in [false, true] {
             let (view, window) = try makeOccluderView(clip: clip)
-            let paragraph = try XCTUnwrap(view.element(id: "paragraph"))
-            let overlay = try XCTUnwrap(view.element(id: "occluder"))
+            let paragraph = try XCTUnwrap(view.element(withId: "paragraph"))
+            let overlay = try XCTUnwrap(view.element(withId: "occluder"))
             let inside = try point(view, paragraph, index: 4)
             let moved = CGPoint(x: inside.x + 100, y: inside.y)
             XCTAssertNil(view.selectableText(at: inside))
@@ -338,8 +340,8 @@ extension TextSelectionTests {
 }
 
 private final class OccluderTranslation: LoomViewPlugin {
-    func didRender(_ view: LoomView) {}
-    func detach(_ view: LoomView) {}
+    func didRender(_ view: any LoomPageView) {}
+    func detach(_ view: any LoomPageView) {}
     func hitTransform(for element: Element) -> CATransform3D? {
         element.style.id == "occluder" ? CATransform3DMakeTranslation(100, 0, 0) : nil
     }

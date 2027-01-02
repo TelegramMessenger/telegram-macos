@@ -18,9 +18,9 @@ final class LoomImageButtonTests: XCTestCase {
             var style = LoomTheme.light
             (style.images, style.imageScale) = (TelegramLoomImages.resolver(theme, host: .init()), scale)
             System.updateScaleFactor(3 - scale)
-            let view = LoomView(document: try LoomCompiler.compile("GlassButton(image: \"theme:Icon_Empty_ShowTips:text\").id(\"button\")", prelude: LoomPrelude.telegram), theme: style, frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+            let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("GlassButton(image: \"theme:Icon_Empty_ShowTips:text\").id(\"button\")", prelude: LoomPrelude.telegram), context: .init(theme: style, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 40, height: 40))
             view.updateNow()
-            XCTAssertEqual(try XCTUnwrap(view.element(id: "button")).children.map(view.rect), [CGRect(x: 8, y: 8, width: 24, height: 24)])
+            XCTAssertEqual(try XCTUnwrap(view.element(withId: "button")).children.map(view.rect), [CGRect(x: 8, y: 8, width: 24, height: 24)])
         }
         System.updateScaleFactor(2)
         let images = TelegramLoomImages.resolver(theme, host: .init())
@@ -86,9 +86,9 @@ final class LoomImageButtonTests: XCTestCase {
         let band = try XCTUnwrap(LoomSearchBand(environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }))
         for ink in [PlatformColor(rgb: 0x3366cc), nil] {
             band.applyTheme(LoomSearchBandStyle(background: nil, text: nil, ink: ink))
-            let shown = try XCTUnwrap(band.screen.slotValue("ink")), view = LoomView(document: band.screen.document, theme: .light, frame: CGRect(x: 0, y: 0, width: 360, height: band.height))
+            let shown = try XCTUnwrap(band.screen.slotValue("ink")), view = LoomPlatformView.openPage(document: band.screen.document, context: .init(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 360, height: band.height))
             view.set("ink", shown); view.set("open", true); view.updateNow()
-            let marks = ["search-icon", "search-clear-icon"].map { view.element(id: $0) }
+            let marks = ["search-icon", "search-clear-icon"].map { view.element(withId: $0) }
             XCTAssertEqual(try marks.map { try XCTUnwrap($0).style.tint }, Array(repeating: ink == nil ? nil : ColorRef(shown), count: 2))
         }
     }
@@ -108,7 +108,7 @@ final class LoomImageButtonTests: XCTestCase {
             if text.isEmpty { band.view.mouseDown(with: UITestBootstrap.event(.mouseDown, in: window, at: cross).native()!); band.view.mouseUp(with: UITestBootstrap.event(.mouseUp, in: window, at: cross).native()!) }
             else { UITestBootstrap.press(.P, text, in: window) }
             #else
-            let view = try XCTUnwrap(band.view as? LoomView), editor = try XCTUnwrap(view.element(id: "editor")); view.set("query", .string(text)); view.runtime.perform(action: try XCTUnwrap(editor.style.onChange), on: editor, arguments: [.string(text)])
+            let view = try XCTUnwrap(band.view as? any LoomPageView), editor = try XCTUnwrap(view.element(withId: "editor")); view.set("query", .string(text)); view.runtime.perform(action: try XCTUnwrap(editor.style.onChange), on: editor, arguments: [.string(text)])
             #endif
             band.view.updateNow(); XCTAssertEqual(queries.last, text); XCTAssertTrue(window.firstResponder === band.input)
         }

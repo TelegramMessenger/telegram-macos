@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 extension WindowTestCase {
-    func sliderPaint(_ view: LoomView) throws -> (track: CALayer, fill: [CALayer], knob: CALayer) {
+    func sliderPaint(_ view: any LoomPageView) throws -> (track: CALayer, fill: [CALayer], knob: CALayer) {
         let parts = view.attachmentLayers(id: "slider")
         return try (XCTUnwrap(parts.first), Array(parts.dropFirst().dropLast()), XCTUnwrap(parts.dropFirst().last))
     }
@@ -14,19 +14,19 @@ extension WindowTestCase {
 final class VerticalSliderTests: WindowTestCase {
     private static let volume = "ZStack(alignment: .topLeading) { Slider(value: $v, step: 0.1, vertical: true).id(\"slider\").tint(\"#0000ff\").background(\"#00ff00\").foreground(\"#ffffff\").borderColor(\"#ff0000\").offTint(\"#888888\").padding(h: 6, v: 11).frame(width: 30, height: 100) }.frame(width: 60, height: 140)"
 
-    private func makeView(_ source: String, value: Double = 0.8) throws -> LoomView {
+    private func makeView(_ source: String, value: Double = 0.8) throws -> any LoomPageView {
         try mountTitled(testView("state v = \(value)\n" + source, 60, 140))
     }
 
-    private func value(_ view: LoomView) -> Double { view.value(of: "v")?.asDouble ?? -1 }
+    private func value(_ view: any LoomPageView) -> Double { view.value(of: "v")?.asDouble ?? -1 }
 
-    private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, _ local: CGPoint) -> NSEvent {
+    private func mouse(_ type: NSEvent.EventType, _ view: any LoomPageView, _ e: Element, _ local: CGPoint) -> NSEvent {
         let r = view.rect(of: e)
         let p = view.convert(NSPoint(x: r.minX + local.x, y: r.minY + local.y), to: nil)
         return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
-    private func wheel(_ view: LoomView, _ e: Element, _ delta: Int32) throws {
+    private func wheel(_ view: any LoomPageView, _ e: Element, _ delta: Int32) throws {
         let event = try XCTUnwrap(NSEvent(cgEvent: try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))))
         let r = view.rect(of: e)
         view.scrollWheel(with: event, at: CGPoint(x: r.midX, y: r.midY))
@@ -150,7 +150,7 @@ final class VerticalSliderTests: WindowTestCase {
         let view = try makeView("ZStack(alignment: .topLeading) { Slider(v, vertical: true).padding(h: 6, v: 11).frame(width: 30, height: 100).id(\"target\").onChange { emit(\"volume\", newValue) } }.frame(width: 60, height: 140)", value: 0.5)
         var got: [Double] = []
         view.onEmit = { _, args in got.append(args.first?.asDouble ?? -1) }
-        let e = try XCTUnwrap(view.element(id: "target"))
+        let e = try XCTUnwrap(view.element(withId: "target"))
         try wheel(view, e, 6)
         try wheel(view, e, 200)
         XCTAssertEqual(got.count, 2)

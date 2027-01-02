@@ -33,16 +33,16 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
     }
 
     func boundView(_ document: Document, scope: ChatLoomDrawnRows, theme: LoomTheme, frame: CGRect,
-                           began: ((LoomLazyRowLifetime) -> Void)? = nil, candidate: @escaping (Int) -> ChatLoomDrawnRows.Candidate) throws -> LoomView {
+                           began: ((LoomLazyRowLifetime) -> Void)? = nil, candidate: @escaping (Int) -> ChatLoomDrawnRows.Candidate) throws -> any LoomPageView {
         var context = LoomUIContext(theme: theme, localize: { $0 })
         context.libraries = context.libraries.merged(with: LoomLibraries.rowData(scope))
-        let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: frame, trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: scope.registry)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: frame, trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: scope.registry)
         try bind(view, scope: scope, palette: theme.identity, began: began, candidate: candidate)
         view.startSources()
         return view
     }
 
-    func bind(_ view: LoomView, scope: ChatLoomDrawnRows, palette: Int,
+    func bind(_ view: any LoomPageView, scope: ChatLoomDrawnRows, palette: Int,
                       began: ((LoomLazyRowLifetime) -> Void)? = nil, candidate: @escaping (Int) -> ChatLoomDrawnRows.Candidate) throws {
         let list = try XCTUnwrap(view.runtime.lazyForEaches.first)
         XCTAssertTrue(view.bindLazyRowResources(to: list, prepare: { lifetime, value in
@@ -52,7 +52,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         }, retire: { scope.end($0) }))
     }
 
-    func publish(_ rows: [(key: Int, revision: Int)], in view: LoomView) {
+    func publish(_ rows: [(key: Int, revision: Int)], in view: any LoomPageView) {
         view.runtime.set("rows", .list(rows.map { .record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(60), .int(0), .int($0.key), .int($0.revision), .null])) }))
         view.updateNow()
     }
@@ -63,7 +63,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         return try XCTUnwrap(scope.registration(for: 1)).cost
     }
 
-    private func assertRegisteredPaint(_ row: ChatLoomTextBubble.Registered, key: Int, expectedText: String, in view: LoomView) throws {
+    private func assertRegisteredPaint(_ row: ChatLoomTextBubble.Registered, key: Int, expectedText: String, in view: any LoomPageView) throws {
         let reg = try XCTUnwrap(row.registrations.first)
         let painted = try XCTUnwrap(ChatLiveRowsScene(view).realizedRowPart(key: key, last: true) { part in
             guard part.kind == .text, case let .record(span)? = part.style.spans.asList?.first else { return false }
@@ -159,7 +159,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             publish([(1, 1), (2, revision), (3, revision)], in: view); window.showChanges()
             try assertRegisteredPaint(unaffected, key: 1, expectedText: "Stable", in: view)
             try assertRegisteredPaint(next, key: 2, expectedText: nextCandidate.body.layout.attributedString.string, in: view)
-            XCTAssertTrue(view.element(id: "m3") != nil && view.subviews.isEmpty)
+            XCTAssertTrue(view.element(withId: "m3") != nil && view.subviews.isEmpty)
             scope.finishPublication(previousCount: 4, previousCost: cost)
             XCTAssertTrue(previous.registrations.allSatisfy { scope.registry.entry($0.id) == nil } && scope.registry.count == scope.committedEntryLimit)
             previous = next; prevCandidate = nextCandidate
@@ -208,7 +208,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
     final class TranslatedRow {
         let quoteText = "Fields of Silence\nIsle of Prayer", translatedText: String
         let source: ChatLoomTextBubble, translation: ChatLoomTextBubble
-        let view: LoomView
+        let view: any LoomPageView
         private let scope = ChatLoomDrawnRows()
         private let theme: LoomTheme
         let original: (String?, CGFloat) -> ChatLoomTextBubble
@@ -255,7 +255,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             ChatLiveRowsScene(view).realizedRowPart(key: 1, last: true) { part in
                 guard part.kind == .text, case let .record(span)? = part.style.spans.asList?.first else { return false }
                 return span["text"]?.asString == expected
-            }.flatMap { $0.style.id.isEmpty ? $0 : view.element(id: $0.style.id) }
+            }.flatMap { $0.style.id.isEmpty ? $0 : view.element(withId: $0.style.id) }
         }
     }
 

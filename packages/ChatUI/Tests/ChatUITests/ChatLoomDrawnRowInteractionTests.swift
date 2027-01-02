@@ -21,9 +21,9 @@ final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {
         }
     }
 
-    private func previewWindow() throws -> (TestWindow, LoomView) {
+    private func previewWindow() throws -> (TestWindow, any LoomPageView) {
         let window = UITestBootstrap.window(size: CGSize(width: 300, height: 100))
-        let host = try LoomView(document: LoomCompiler.compile("VStack {}"))
+        let host = try LoomPlatformView.openPage(document: LoomCompiler.compile("VStack {}"))
         window.mount(host)
         return (window, host)
     }
@@ -72,9 +72,9 @@ final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {
         interaction.hoverLink(key: 3, link: link, in: host)
 
         let opened = expectation(description: "Link preview opened")
-        var previews: [(value: String?, view: LoomView)] = []
+        var previews: [(value: String?, view: any LoomPageView)] = []
         body.interactions.longHoverOnLink = { value, view in
-            if let view = view as? LoomView { previews.append((value as? String, view)) }
+            if let view = view as? any LoomPageView { previews.append((value as? String, view)) }
             opened.fulfill()
             return nil
         }
@@ -97,7 +97,7 @@ final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {
 
     func testTooltipsAnswerForEveryTipOfTheHoveredRow() throws {
         let interaction = ChatLoomDrawnRowInteraction()
-        let host = try LoomView(document: LoomCompiler.compile("VStack {}"))
+        let host = try LoomPlatformView.openPage(document: LoomCompiler.compile("VStack {}"))
         interaction.tooltipText = { "date \($0)" }
         let time = CGRect(x: 250, y: 70, width: 40, height: 16)
         let tips = [time, CGRect(x: 40, y: 8, width: 80, height: 16), .zero]

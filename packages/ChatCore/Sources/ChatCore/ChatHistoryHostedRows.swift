@@ -12,7 +12,7 @@ open class ChatHistoryStickItem: HostedRowItem {
     }
 
     open override func viewClass() -> AnyClass {
-        return LoomView.self
+        return LoomPageHostView.self
     }
 
     open override var canBeAnchor: Bool {
