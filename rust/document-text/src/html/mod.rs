@@ -1,6 +1,7 @@
 mod css;
 mod apple;
 mod element;
+mod images;
 mod list;
 mod office;
 mod output;
@@ -180,7 +181,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             if let Some(alt) = tag.alt.filter(|_| !tag.is_hidden) {
                 match slack::emoji(&self.bytes[start..end]) {
                     Some(emoji) => self.picture(&emoji, &tag)?,
-                    None => self.emoji(&decoded(alt), &tag)?,
+                    None => match images::formula(&self.bytes[start..end], &decoded(alt)) {
+                        Some(formula) => self.picture(&formula, &tag)?,
+                        None => self.emoji(&decoded(alt), &tag)?,
+                    },
                 }
             }
             if let Some(is_checked) = tag.checkbox.filter(|_| !tag.is_hidden && !is_closing) {
