@@ -92,6 +92,24 @@ fn a_large_soft_mask_on_a_small_picture_is_sampled_at_the_mask_size() {
 }
 
 #[test]
+fn transfer_functions_of_a_graphics_state_change_the_painted_colors() {
+    let objects = "5 0 obj<</FunctionType 2/Domain[0 1]/C0[1]/C1[0]/N 1>>endobj";
+    let image = "1 0 0 rg q 4 0 0 2 0 0 cm BI/W 1/H 1/BPC 8/CS/RGB/F/AHx ID ff0000> EI Q";
+    let cyan = [0, 255, 255, 255];
+    for (commands, entry, color) in [
+        ("1 0 0 rg 0 0 4 2 re f", "/TR 5 0 R", cyan),
+        ("1 0 0 RG 4 w 0 1 m 4 1 l S", "/TR[5 0 R 5 0 R 5 0 R 5 0 R]", cyan),
+        (image, "/TR2 5 0 R", cyan),
+        ("1 0 0 rg 0 0 4 2 re f", "/TR 5 0 R/TR2/Default", RED),
+    ] {
+        let fields = format!("/Resources<</ExtGState<</T<<{entry}>>>>>>");
+        let data = page(&format!("/T gs {commands}"), "", &fields, objects);
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.pixels(0, 4, 2).unwrap(), color.repeat(8), "{entry} {commands}");
+    }
+}
+
+#[test]
 fn even_odd_clip_is_scoped_to_save_and_restore() {
     let data = page("q 0 0 4 2 re 1 0 2 2 re W* n 1 0 0 rg 0 0 4 2 re f Q 0 0 1 rg 1 0 1 2 re f", "", "/Group<<>>", "");
     let mut doc = Document::open(&data, &()).unwrap();

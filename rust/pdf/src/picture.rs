@@ -319,6 +319,20 @@ impl Picture {
         self.smooth
     }
 
+    pub(crate) fn mapped(&self, curves: &[[u8; 256]; 3], budget: &mut Budget<'_>) -> Option<Picture> {
+        let hold = budget.hold(self.pixels.len())?;
+        if !budget.charge(self.pixels.len() / 4, 2) {
+            return None;
+        }
+        let mut pixels = self.pixels.clone();
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            for (level, curve) in pixel.iter_mut().zip(curves) {
+                *level = curve[usize::from(*level)];
+            }
+        }
+        Some(Picture { pixels, _hold: hold, ..*self })
+    }
+
     fn pixel(&self, x: usize, y: usize, premultiply: bool) -> Color {
         let start = (y * self.width + x) * 4;
         let mut color: Color = std::array::from_fn(|i| LEVELS[usize::from(self.pixels[start + i])]);

@@ -1,10 +1,11 @@
 use super::{
     Canvas, Clip, Color, ColorSpace, DEEPEST, Dict, Ink, Matrix, Object, PageBox, Painter, Reference, Sheet, State,
-    Stream, named, number, polygon,
+    Stream, Transfer, named, number, polygon,
 };
 use crate::{
     budget::{Budget, nearest},
     canvas::Brush,
+    function::{Function, OUTPUTS, truncated},
     shading::Shading,
 };
 use path_raster::Blend;
@@ -126,6 +127,15 @@ impl Brush for Paint<'_> {
     }
 }
 
+pub(super) fn transferred(transfer: &Option<Rc<Transfer>>, mut color: Color) -> Color {
+    if let Some(curves) = transfer {
+        for (level, curve) in color.iter_mut().zip(curves.iter()) {
+            *level = f32::from(curve[usize::from(truncated(*level * 255. + 0.5))]) / 255.;
+        }
+    }
+    color
+}
+
 impl<'a> Painter<'_, 'a> {
     pub(super) fn color(&mut self, word: &str, values: &[Object<'a>], resources: &Dict<'a>) {
         let stroke = word.as_bytes()[0].is_ascii_uppercase();
@@ -164,9 +174,43 @@ impl<'a> Painter<'_, 'a> {
         }
     }
 
+    pub(super) fn transfer(&mut self, object: &Object<'a>) -> Option<Rc<Transfer>> {
+        let value = self.file.resolve(Some(object));
+        if value.name().is_some() {
+            return None;
+        }
+        let parts = match self.file.array(Some(&value)) {
+            Some(list) if list.len() >= 3 => [list[0].clone(), list[1].clone(), list[2].clone()],
+            Some(_) => return None,
+            None => [object.clone(), object.clone(), object.clone()],
+        };
+        let key = match parts.each_ref().map(Object::reference) {
+            [Some(red), Some(green), Some(blue)] => Some([red, green, blue]),
+            _ => None,
+        };
+        if let Some((known, curves)) = &self.curves
+            && Some(*known) == key
+        {
+            return Some(curves.clone());
+        }
+        let mut curves = [[0; 256]; 3];
+        for (curve, part) in curves.iter_mut().zip(&parts) {
+            let function = Function::read(Some(part), self.file)?;
+            let mut output = [0.; OUTPUTS];
+            for (level, out) in curve.iter_mut().enumerate() {
+                let input = [level as f64 / 255.];
+                let value = function.evaluate(&input, &mut output, &mut self.file.budget).first().copied();
+                *out = truncated(value.unwrap_or(input[0]) as f32 * 255. + 0.5);
+            }
+        }
+        let curves = Rc::new(curves);
+        self.curves = key.map(|key| (key, curves.clone()));
+        Some(curves)
+    }
+
     pub(super) fn paint(&mut self, ink: &Ink<'a>, resources: &Dict<'a>) -> Option<Paint<'a>> {
         if !matches!(ink.space.as_ref(), ColorSpace::Pattern(_)) {
-            return Some(Paint::Solid(ink.color));
+            return Some(Paint::Solid(transferred(&self.state.transfer, ink.color)));
         }
         let object = ink.pattern.as_ref();
         let values = self.file.dictionary(object)?;
