@@ -421,11 +421,112 @@ fn tiff(row: &mut [u8], colors: usize, bits: usize) {
             4 => sums::<4>(row),
             _ => step(row, colors),
         },
-        16 => {
-            let words = row.as_chunks_mut::<2>().0;
-            for i in colors..words.len() {
-                words[i] =
-                    u16::from_be_bytes(words[i]).wrapping_add(u16::from_be_bytes(words[i - colors])).to_be_bytes();
+        16 => match colors {
+            1 => sums16::<1>(row),
+            2 => sums16::<2>(row),
+            3 => sums16::<3>(row),
+            4 => sums16::<4>(row),
+            _ => {
+                let words = row.as_chunks_mut::<2>().0;
+                for i in colors..words.len() {
+                    words[i] =
+                        u16::from_be_bytes(words[i]).wrapping_add(u16::from_be_bytes(words[i - colors])).to_be_bytes();
+                }
+            }
+        },
+        _ => tiff_packed(row, colors, bits),
+    }
+}
+
+fn sums16<const COLORS: usize>(row: &mut [u8]) {
+    let mut left = [0u16; COLORS];
+    let (pixels, rest) = row.as_chunks_mut::<2>().0.as_chunks_mut::<COLORS>();
+    for pixel in pixels {
+        for i in 0..COLORS {
+            left[i] = left[i].wrapping_add(u16::from_be_bytes(pixel[i]));
+            pixel[i] = left[i].to_be_bytes();
+        }
+    }
+    for (word, left) in rest.iter_mut().zip(left) {
+        *word = left.wrapping_add(u16::from_be_bytes(*word)).to_be_bytes();
+    }
+}
+
+fn tiff_packed(row: &mut [u8], colors: usize, bits: usize) {
+    match (bits, colors) {
+        (1, 1) => {
+            let mut last = 0u8;
+            for byte in row {
+                let mut x = *byte;
+                x ^= x >> 1;
+                x ^= x >> 2;
+                x ^= x >> 4;
+                x ^= last;
+                *byte = x;
+                last = (x & 1).wrapping_neg();
+            }
+        }
+        (1, 2) => {
+            let mut last = 0u8;
+            for byte in row {
+                let mut x = *byte;
+                x ^= x >> 2;
+                x ^= x >> 4;
+                x ^= last;
+                *byte = x;
+                last = (x & 0x03).wrapping_mul(0x55);
+            }
+        }
+        (1, 4) => {
+            let mut last = 0u8;
+            for byte in row {
+                let mut x = *byte;
+                x ^= x >> 4;
+                x ^= last;
+                *byte = x;
+                let tail = x & 0x0f;
+                last = tail | (tail << 4);
+            }
+        }
+        (2, 1) => {
+            let mut last = 0u8;
+            for byte in row {
+                let b = *byte;
+                let a = last.wrapping_add(b >> 6) & 3;
+                let c = a.wrapping_add(b >> 4) & 3;
+                let d = c.wrapping_add(b >> 2) & 3;
+                last = d.wrapping_add(b) & 3;
+                *byte = (a << 6) | (c << 4) | (d << 2) | last;
+            }
+        }
+        (2, 4) => {
+            let mut last = [0u8; 4];
+            for byte in row {
+                let b = *byte;
+                last[0] = last[0].wrapping_add(b >> 6) & 3;
+                last[1] = last[1].wrapping_add(b >> 4) & 3;
+                last[2] = last[2].wrapping_add(b >> 2) & 3;
+                last[3] = last[3].wrapping_add(b) & 3;
+                *byte = (last[0] << 6) | (last[1] << 4) | (last[2] << 2) | last[3];
+            }
+        }
+        (4, 1) => {
+            let mut last = 0u8;
+            for byte in row {
+                let b = *byte;
+                let hi = last.wrapping_add(b >> 4) & 0x0f;
+                last = hi.wrapping_add(b) & 0x0f;
+                *byte = (hi << 4) | last;
+            }
+        }
+        (4, 2) => {
+            let mut c0 = 0u8;
+            let mut c1 = 0u8;
+            for byte in row {
+                let b = *byte;
+                c0 = c0.wrapping_add(b >> 4) & 0x0f;
+                c1 = c1.wrapping_add(b) & 0x0f;
+                *byte = (c0 << 4) | c1;
             }
         }
         _ => {
@@ -433,11 +534,18 @@ fn tiff(row: &mut [u8], colors: usize, bits: usize) {
             let mut color = 0;
             let mask = (1 << bits) - 1;
             for byte in row {
+                let b = *byte;
                 let mut result = 0;
-                for shift in (0..8).step_by(bits).rev() {
-                    last[color] = last[color].wrapping_add(*byte >> shift) & mask;
-                    result |= last[color] << shift;
-                    color = (color + 1) % colors;
+                let mut shift = 8;
+                while shift > 0 {
+                    shift -= bits;
+                    let next = last[color].wrapping_add(b >> shift) & mask;
+                    last[color] = next;
+                    result |= next << shift;
+                    color += 1;
+                    if color == colors {
+                        color = 0;
+                    }
                 }
                 *byte = result;
             }
@@ -536,6 +644,73 @@ mod tests {
                 tiff(&mut row, colors, 8);
                 assert_eq!(row, expected, "{colors} colours, length {length}");
             }
+        }
+    }
+
+    #[test]
+    fn tiff_predictor_fast_paths_match_reference_for_all_depths() {
+        let mut ref_row = Vec::new();
+        for colors in 1..=6 {
+            for length in 0..50 {
+                let source: Vec<u8> = (0..length).map(|at| ((at * 197 + colors * 91 + at * at) >> 1) as u8).collect();
+                ref_row.clone_from(&source);
+                let words = ref_row.as_chunks_mut::<2>().0;
+                for i in colors..words.len() {
+                    words[i] = u16::from_be_bytes(words[i])
+                        .wrapping_add(u16::from_be_bytes(words[i - colors]))
+                        .to_be_bytes();
+                }
+                let mut row = source;
+                tiff(&mut row, colors, 16);
+                assert_eq!(row, ref_row, "16-bit {colors} colours, length {length}");
+            }
+        }
+        for bits in [1, 2, 4] {
+            let mask = (1u8 << bits) - 1;
+            for colors in [1, 2, 3, 4, 5, 6, 7, 8, 32] {
+                for length in 0..50 {
+                    let source: Vec<u8> =
+                        (0..length).map(|at: usize| at.wrapping_mul(173).wrapping_add(colors * 41 + bits * 19) as u8).collect();
+                    let mut expected = source.clone();
+                    let mut last = [0u8; 32];
+                    let mut color = 0;
+                    for byte in &mut expected {
+                        let mut result = 0;
+                        for shift in (0..8).step_by(bits).rev() {
+                            last[color] = last[color].wrapping_add(*byte >> shift) & mask;
+                            result |= last[color] << shift;
+                            color = (color + 1) % colors;
+                        }
+                        *byte = result;
+                    }
+                    let mut row = source;
+                    tiff(&mut row, colors, bits);
+                    assert_eq!(row, expected, "{bits}-bit {colors} colours, length {length}");
+                }
+            }
+        }
+        for (bits, colors) in [(1, 1), (1, 2), (1, 4), (2, 1), (2, 4), (4, 1), (4, 2)] {
+            let mask = (1u8 << bits) - 1;
+            let mut input = vec![0u8; 256 * 2];
+            for b in 0..256 {
+                input[b * 2] = b as u8;
+                input[b * 2 + 1] = 255u8.wrapping_sub(b as u8);
+            }
+            let mut expected = input.clone();
+            let mut last = [0u8; 32];
+            let mut color = 0;
+            for byte in &mut expected {
+                let mut result = 0;
+                for shift in (0..8).step_by(bits).rev() {
+                    last[color] = last[color].wrapping_add(*byte >> shift) & mask;
+                    result |= last[color] << shift;
+                    color = (color + 1) % colors;
+                }
+                *byte = result;
+            }
+            let mut row = input;
+            tiff(&mut row, colors, bits);
+            assert_eq!(row, expected, "exhaustive {bits}-bit {colors} colours");
         }
     }
 
