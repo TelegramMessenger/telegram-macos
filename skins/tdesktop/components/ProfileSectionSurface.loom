@@ -5,5 +5,5 @@ component ProfileSectionSurface(part, height, first = false, colored = false) {
         if band > 0 {
             ListSectionBand(part: "divider") { Rect().frame(height: band).fillWidth() }
         }
-    }.frame(height: height).fillWidth().background(part == "header" ? (colored ? "clear" : "listBackground") : body).accessibility(role: "none")
+    }.frame(height: part == "membersEnd" ? 28 : height).fillWidth().background(part == "header" ? (colored ? "clear" : "listBackground") : body).accessibility(role: "none")
 }

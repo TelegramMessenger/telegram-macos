@@ -836,6 +836,20 @@ on headerTap(index) {
     if work != nil { await waitInHeader(index, work) }
 }
 
+func addMembersPlace(buttons) {
+    let menu = findIndex(buttons, b => any(b.subItems ?? [], item => item.action == "addMembers"))
+    return ["button": findIndex(buttons, b => b.action == "addMembers"), "menu": menu, "item": menu == -1 ? -1 : findIndex(buttons[menu].subItems, item => item.action == "addMembers")]
+}
+
+on addMembers() {
+    let place = addMembersPlace(header.actions.buttons ?? [])
+    if place.button != -1 { await ui.request(["headerTap", place.button]) }
+    else if place.menu != -1 {
+        ui.publish(["moreOpened", place.menu])
+        await ui.request(["headerPick", place.item])
+    }
+}
+
 on headerPick(item) {
     let index = headerMenu
     let choice = item.folder != nil ? nil : headerMenuItems[item]
@@ -1102,6 +1116,14 @@ ZStack(alignment: .topLeading) {
                         }.padding(leading: memberRowInset + 2, trailing: 9, top: floor((memberHeaderHeight - memberHeaderIcon) / 2) - 2).fillWidth()
                     }.id("sidebarMembersHeader")
                         .onTap { ui.publish(["sidebarMember", "members"]) }.accessibility(l10n("PeerInfo.Members"), role: "button")
+                    let add = addMembersPlace(header.actions.buttons ?? [])
+                    if add.button != -1 || add.menu != -1 {
+                        HStack(spacing: 0) {
+                            Spacer()
+                            HeaderGlyph(icon: "icon.profile_add_member", width: 24, height: 24, id: "addMember")
+                                .accessibility(l10n("PeerInfo.AddMember"), role: "button").onTap { emit("addMembers") }.id("sidebarMembersAdd").margin(trailing: 16)
+                        }.fillWidth()
+                    }
                 }.frame(height: memberHeaderHeight).fillWidth()
                 for participant in sidebarMembers key participant.id {
                     ZStack {
@@ -1109,6 +1131,7 @@ ZStack(alignment: .topLeading) {
                         SidebarMember(row: participant, facts: memberFacts, reduced: env.reduceMotion)
                     }.frame(height: memberRowHeight).fillWidth()
                 }
+                ProfileSectionSurface(part: "membersEnd", height: 0)
             }
         }.fillWidth().loadMore(token: count(memberFacts.rows))
     }.fillHeight().elastic(headerBounce ? "both" : "none")
