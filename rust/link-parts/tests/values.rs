@@ -440,6 +440,30 @@ fn a_top_up_link_needs_only_an_amount() {
 }
 
 #[test]
+fn a_privacy_link_opens_the_row_it_names() {
+    use telegram_link_parts::Settings::*;
+    for (path, row) in [
+        ("messages", "messages"),
+        ("messages/set-price", "messages"),
+        ("passkey", "passkeys"),
+        ("passkey/create", "passkeys"),
+        ("self-destruct", "accountTimeout"),
+        ("archive-and-mute", "archiveAndMute"),
+        ("data-settings/suggest-contacts", "topPeers"),
+        ("data-settings/delete-cloud-drafts", "cloudDraft"),
+        ("data-settings/clear-payment-info", "clearPayments"),
+        ("data-settings/link-previews", "secretPreview"),
+    ] {
+        let destination = Page("settings.privacy", Some(row));
+        assert_eq!(tg(&format!("settings/privacy/{path}")), Some(Link::Settings(destination)), "{path}");
+    }
+    for path in ["data-settings", "data-settings/bot-settings"] {
+        let websites = Link::Settings(Page("sessions.websites", None));
+        assert_eq!(tg(&format!("settings/privacy/{path}")), Some(websites), "{path}");
+    }
+}
+
+#[test]
 fn slug_aliases_and_fallbacks() {
     let routes = [
         ("addtheme", "addtheme", true, Named::Theme),
