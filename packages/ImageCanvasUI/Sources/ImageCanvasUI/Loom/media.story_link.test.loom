@@ -87,3 +87,13 @@ test "spaces added around the label of a link are not an unsaved change" {
     set(label: "Telegram 2")
     expect(hasDraft())
 }
+
+test "spaces around the address are not an edit of the link" {
+    handle("appear")
+    set(address: "  ")
+    expect(!hasDraft())
+    set(address: "telegram.org ")
+    expect(hasDraft())
+    set(address: " ")
+    expect(!hasDraft())
+}
