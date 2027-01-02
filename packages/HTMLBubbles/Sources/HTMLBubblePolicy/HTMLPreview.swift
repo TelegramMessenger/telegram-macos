@@ -10,7 +10,7 @@ package struct HTMLPreview {
 
     package init(_ html: String) {
         source = html
-        let result: [UInt8]? = html.isEmpty ? [0] : telegram_html_preview_plain_text(0, html, html.utf8.count).bytes
+        let result: [UInt8]? = html.isEmpty ? [0] : telegram_html_rules(0, html, html.utf8.count).bytes
         flags = result?.last
         plainText = String(decoding: (result ?? []).dropLast(), as: UTF8.self)
     }

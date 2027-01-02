@@ -197,7 +197,7 @@ loom_bridge::border! {
     answer telegram_pdf_names_tables = pdf::names_tables;
     answer telegram_pdf_open = pdf::open;
     answer telegram_pdf_step = pdf::step;
-    answer telegram_html_preview_plain_text = html_preview::plain_text;
+    answer telegram_html_rules = html_preview::rules;
 
     answer telegram_pixel_open = pixel::open;
     answer telegram_open_type_outlines_create = open_type::outlines_create;

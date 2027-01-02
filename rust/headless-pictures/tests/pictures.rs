@@ -271,6 +271,7 @@ fn enhancement_renders_samples_that_need_conversion_or_resampling() {
 fn a_resized_flat_picture_stays_flat_on_every_side_of_the_thread_limits() {
     for (width, height) in [(5, 3), (64, 64), (300, 129), (700, 501)] {
         let resized = flat(2, 2, RED).resized(width as f64, height as f64);
+        assert_eq!(resized.extent(), Rect::new(0.0, 0.0, width as f64, height as f64));
         assert_pixels(PLAIN, &resized, resized.extent(), &vec![RED; width * height]);
         let smaller = flat(width, height, CYAN).resized(3.0, 2.0);
         assert_pixels(PLAIN, &smaller, smaller.extent(), &[CYAN; 6]);

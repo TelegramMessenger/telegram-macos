@@ -32,13 +32,20 @@ impl Recovery {
             if restarting {
                 return Step::Wait;
             }
-            self.restarts.retain(|&t| now - t < 60.);
-            if self.restarts.len() < 3 {
-                self.restarts.push(now);
+            if self.restart(now) {
                 return Step::Restart;
             }
         }
         if stops::service(reason) { Step::Suspend } else { Step::Crash }
+    }
+
+    pub fn restart(&mut self, now: f64) -> bool {
+        self.restarts.retain(|&t| now - t < 60.);
+        let allowed = self.restarts.len() < 3;
+        if allowed {
+            self.restarts.push(now)
+        }
+        allowed
     }
 
     pub fn suspend(&mut self, start: f64) -> f64 {

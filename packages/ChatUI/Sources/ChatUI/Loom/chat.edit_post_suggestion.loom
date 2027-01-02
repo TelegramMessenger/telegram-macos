@@ -43,7 +43,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func isTon() = currency == "TON"
 func terms() = [currency, stars, starsNanos, nanotons, date]
-func hasDraft() = !submitted && opened != nil && opened != terms()
+func hasDraft() = !submitted && opened != nil && (fractional || opened != terms())
 func dateLabel(seconds) {
     let parts = dateParts(seconds)
     return l10n("Time.PreciseMediumDate_m\(parts.month)", str(parts.day), shortTime(parts.hour, parts.minute))

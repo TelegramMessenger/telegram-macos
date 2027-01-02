@@ -446,14 +446,14 @@ class CheckTests(unittest.TestCase):
     def test_switch_handles_topics_opening_after_the_lab_rows(self):
         self.check_switch(topics=True)
 
-    def check_viewer(self, kind, number, captions, *, native=False):
+    def check_viewer(self, kind, number, captions, *, native=False, toolbar=False):
         chat = dict(elements=[
             node("m5", 0, 200, "@0.1"),
             node("", 0, 169, "@0.1.0", kind="image" if kind == "photo" else "media"),
             node("", 175, 20, "@0.1.1", f"Probe {number}", "text"),
             node("composer.bounds", 208, 40, "@1"),
         ])
-        driver = Mock(page=live.Page(dict(loom=[chat])))
+        driver = Mock(page=live.Page(dict(loom=[chat])), native=native)
         driver.expect.return_value = driver.page
         frames = iter(captions)
 
@@ -462,10 +462,12 @@ class CheckTests(unittest.TestCase):
                 return None if native else driver.page
             text = next(frames, captions[-1])
             panel = dict(elements=[
-                node("captionBox", 0, 40, "@0.0"),
+                node("captionBox", 0, 40, "@0.0", visible=not toolbar or bool(text)),
                 node("captionScroll", 0, 40, "@0.1", kind="scroll", visible=bool(text)),
                 node("caption.7", 8, 20, "@0.1.1", text, "text", visible=bool(text)),
             ])
+            if toolbar:
+                panel["elements"].extend([node("navigation", 0, 400, "@1"), node("background", 300, 100, "@2")])
             return live.Page(dict(loom=[panel] if native else [chat, panel]))
 
         driver.viewer.side_effect = viewer
@@ -473,6 +475,13 @@ class CheckTests(unittest.TestCase):
             clock.monotonic.side_effect = range(10)
             checks.view_media(driver, kind, number)
         driver.close_viewer.assert_called_once_with()
+        if toolbar:
+            hovers = [c.args[0].id for c in driver.press.call_args_list if c.args[1:] == ("hover",)]
+            self.assertEqual(hovers, [] if native else ["background"])
+
+    def test_desktop_gallery_reveals_the_caption_over_the_toolbar(self):
+        for native in (False, True):
+            self.check_viewer("photo", 129, ["", "Probe 129"], native=native, toolbar=True)
 
     def test_gallery_does_not_read_the_probe_from_the_chat_behind_it(self):
         for kind, number in (("photo", 129), ("video", 127)):

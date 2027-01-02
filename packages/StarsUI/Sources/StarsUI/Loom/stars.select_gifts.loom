@@ -31,7 +31,7 @@ func heldGifts() {
     let listed = groupBy(data.gifts, "key")
     return filter(members, id => listed[id] == nil) + map(filter(data.gifts, g => inCollection(g)), "key")
 }
-func hasRoom() = count(filter(heldGifts(), k => !contains(unselected, k))) + count(selected) < (collectionLimit ?? 500)
+func remainingRoom() = (collectionLimit ?? 500) - count(filter(heldGifts(), k => !contains(unselected, k))) - count(selected)
 func pickedGift(g) = displayGift([...g, "toggle": isOn(g)], false, false)
 func tile() = floor((380 - 40 - 20) / 3)
 
@@ -88,7 +88,7 @@ on gift(key) {
         else { unselected = filter(unselected, k => k != key) }
         if isOn(g) {
             if inCollection(g) { unselected.append(key) } else { selected = filter(selected, k => k != key) }
-        } else if !hasRoom() {
+        } else if remainingRoom() <= 0 {
             ui.toast(l10n("Select.Gifts.LimitReached"))
         } else if inCollection(g) {
             unselected = filter(unselected, k => k != key)
@@ -143,7 +143,11 @@ on key(name) {
 
 on primary() {
     if !answered {
-        answered = true
-        ui.done([selected, unselected])
+        if count(selected) > 0 && remainingRoom() < 0 {
+            ui.toast(l10n("Select.Gifts.LimitReached"))
+        } else {
+            answered = true
+            ui.done([selected, unselected])
+        }
     }
 }

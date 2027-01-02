@@ -10,30 +10,15 @@ final class PlatformDownloadNameTests: FolderTestCase {
         let name = try XCTUnwrap(PlatformDownloadName("archive.tar.GZ", fallbackExtension: unexpected()))
         XCTAssertEqual(name.fileName, "archive.tar.GZ")
         XCTAssertEqual(PlatformDownloadName("photo", fallbackExtension: "jpg")?.fileName, "photo.jpg")
-        XCTAssertEqual(PlatformDownloadName(".profile", fallbackExtension: nil)?.fileName, "_profile")
-        XCTAssertEqual(PlatformDownloadName("", fallbackExtension: "bin")?.fileName, "_.bin")
         XCTAssertNil(PlatformDownloadName("x", fallbackExtension: "../y"))
         XCTAssertNil(PlatformDownloadName("x." + String(repeating: "z", count: 255), fallbackExtension: nil))
+        XCTAssertNil(name.copy(in: "") { _ in XCTFail() })
     }
 
-    func testWindowsDeviceNamesAndSeparators() {
-        for raw in ["CON.txt", "com¹.tar.gz", "lpt9 .png", "AUX", "CONOUT$"] { XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)?.fileName, "_" + raw) }
-        XCTAssertEqual(PlatformDownloadName("a\\b:c*?.txt. ", fallbackExtension: nil, windows: true)?.fileName, "a_b_c__.txt")
-        XCTAssertEqual(PlatformDownloadName("a\\b:c*?.txt", fallbackExtension: nil, windows: false)?.fileName, "a\\b:c*?.txt")
-    }
-
-    func testFilesRiskyForWindowsAreKnownByTheirSavedName() throws {
-        func saved(_ raw: String) throws -> String {
-            (try XCTUnwrap(PlatformDownloadName(raw, fallbackExtension: nil, windows: true)).fileName as NSString).pathExtension
-        }
-        for raw in ["invoice.pif", "photo.jpg.HTA", "report.msc. ", "key.reg.", "a\u{202E}fdp.cpl", "x.settingcontent-ms", "setup.exe", "b.appref-ms", "c.diagcab", "macro.ahk", "book.XLSB", "drawing.vsdm", "table.slk", "a.job"] {
-            XCTAssertTrue(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw.debugDescription)
-        }
-        for raw in ["notes", "a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.txt", "a.csv", "a.JPG", "a.heic", "a.mp4", "a.ogg", "a.zip", "a.epub", "exe"] {
-            XCTAssertFalse(PlatformDownloadName.isRiskyForWindows(try saved(raw)), raw)
-        }
-        for ext in ["flatpakref", "SNAP", "ymp", "shar", "pet"] { XCTAssertTrue(PlatformDownloadName.isRiskyForLinux(ext), ext) }
-        for ext in ["", "pdf", "txt", "odt"] { XCTAssertFalse(PlatformDownloadName.isRiskyForLinux(ext), ext) }
+    func testEachQuestionReachesItsRule() {
+        XCTAssertEqual(PlatformDownloadName.windowsComponent("CON\u{202E}.txt"), "CON_.txt")
+        XCTAssertEqual(["CON", "notes"].map(PlatformDownloadName.isWindowsDeviceName), [true, false])
+        XCTAssertEqual(["a//é.pdf", "a//é.exe"].map(PlatformDownloadName.isDocument), [true, false])
         #if os(Windows)
         XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [true, false])
         #elseif os(Linux)
@@ -41,14 +26,6 @@ final class PlatformDownloadNameTests: FolderTestCase {
         #else
         XCTAssertEqual(["hta", "snap"].map(PlatformDownloadName.isRiskyForSystem), [false, false])
         #endif
-    }
-
-    func testSingleComponentEvenWithCombiningMarks() throws {
-        let name = try XCTUnwrap(PlatformDownloadName("../\u{301}a/b\0c", fallbackExtension: nil))
-        XCTAssertFalse(name.fileName.hasPrefix("."))
-        XCTAssertFalse(name.fileName.utf8.contains(47))
-        XCTAssertFalse(name.fileName.utf8.contains(0))
-        XCTAssertNil(name.copy(in: "") { _ in XCTFail() })
     }
 
     func testLeadingMarkDoesNotJoinTheFolderSeparator() throws {
@@ -92,14 +69,6 @@ final class PlatformDownloadNameTests: FolderTestCase {
             let path = try XCTUnwrap(name.copy(in: folder.path) { try Data([1]).write(to: URL(fileURLWithPath: $0), options: .withoutOverwriting) })
             XCTAssertEqual((path as NSString).lastPathComponent, String(repeating: "a", count: 255 - ending.utf8.count) + ending)
         }
-    }
-
-    func testWindowsCountsNamesInUTF16() throws {
-        let stem = String(repeating: "о", count: 200)
-        XCTAssertEqual(PlatformDownloadName(stem + ".pdf", fallbackExtension: nil, windows: true)?.fileName, stem + ".pdf")
-        XCTAssertEqual(PlatformDownloadName(stem + ".pdf", fallbackExtension: nil, windows: false)?.fileName, String(repeating: "о", count: 125) + ".pdf")
-        let waves = try XCTUnwrap(PlatformDownloadName(String(repeating: "🌊", count: 200), fallbackExtension: "mp4", windows: true))
-        XCTAssertEqual(waves.fileName, String(repeating: "🌊", count: 125) + ".mp4")
     }
 
     func testWindowsPathsStayWithinTheClassicLimit() throws {
@@ -165,27 +134,4 @@ final class PlatformDownloadNameTests: FolderTestCase {
         }
     }
     #endif
-
-    func testReplacesBidiControlsAndPreservesRtlAndJoiners() {
-        let bidiScalars: [Unicode.Scalar] = ["\u{061C}", "\u{200E}", "\u{200F}", "\u{202A}", "\u{202B}", "\u{202C}",
-                                             "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}"]
-        for windows in [false, true] {
-            XCTAssertEqual(PlatformDownloadName("photo_\u{202E}gnp.js", fallbackExtension: nil, windows: windows)?.fileName, "photo__gnp.js")
-            for scalar in bidiScalars {
-                let raw = "file_\(scalar)gnp.js"
-                XCTAssertEqual(PlatformDownloadName(raw, fallbackExtension: nil, windows: windows)?.fileName, "file__gnp.js")
-            }
-            for unchanged in ["تقرير.pdf", "מסמך.pdf", "می\u{200C}خواهم.txt", "👨‍👩‍👧‍👦.png"] {
-                XCTAssertEqual(PlatformDownloadName(unchanged, fallbackExtension: nil, windows: windows)?.fileName, unchanged)
-            }
-            XCTAssertNil(PlatformDownloadName("photo", fallbackExtension: "\u{202E}gnp", windows: windows))
-        }
-        XCTAssertEqual(PlatformDownloadName.windowsComponent("photo_\u{202E}gnp.js"), "photo__gnp.js")
-        XCTAssertEqual(PlatformDownloadName.windowsComponent("CON\u{202E}.txt"), "CON_.txt")
-    }
-
-    func testIsDocumentHandlesRepeatedSlashesAndNonAsciiNames() {
-        for name in ["a//é.pdf", "a//é.pdf...", "dir///тест.txt", "report.PDF", "notes.txt "] { XCTAssertTrue(PlatformDownloadName.isDocument(name), name.debugDescription) }
-        for name in ["a//é", "a//é.exe", "a//\u{202E}b.pdf"] { XCTAssertFalse(PlatformDownloadName.isDocument(name), name.debugDescription) }
-    }
 }

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod article;
+mod builtin;
 mod clusters;
 mod commands;
 mod font;
