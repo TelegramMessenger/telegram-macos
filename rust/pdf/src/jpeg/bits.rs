@@ -121,14 +121,14 @@ impl<'a> Reader<'a> {
         if let Some(&next) = self.bytes.get(*at..).and_then(<[u8]>::first_chunk) {
             let word = u64::from_be_bytes(next);
             if word & HIGH & (word & !HIGH).wrapping_add(HIGH >> 7) == 0 {
-                let bytes = (63 - *count) >> 3;
+                let bytes = (56 - *count) >> 3;
                 *held = *held << (bytes * 8) | word >> (64 - bytes * 8);
                 *at += bytes;
                 *count += bytes * 8;
                 return;
             }
         }
-        while *count <= 55 {
+        while *count <= 48 {
             let byte = match self.bytes.get(*at..) {
                 Some([255, 0, ..]) => {
                     *at += 2;
