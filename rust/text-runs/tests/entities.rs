@@ -214,3 +214,69 @@ fn symbol_emoji_end_story_mentions_before_the_next_word() {
         assert_eq!(scan("/start❤️@alice ❤️/start@my_bot"), [8..14]);
     }
 }
+
+#[test]
+fn mentions_end_at_delimiters_and_stay_out_of_commands() {
+    let cases: [(&str, &[std::ops::Range<usize>]); 13] = [
+        ("/start@my_bot hello @alice_123 #tag_1", &[20..30]),
+        ("/cmd @user #tag", &[5..10]),
+        ("@user.name", &[0..5]),
+        ("@a@b#c", &[0..2, 2..4]),
+        ("#tag@user", &[4..9]),
+        ("@user$end next", &[0..9]),
+        ("@user/cmd", &[]),
+        ("@user./cmd", &[0..5]),
+        ("a/b@user", &[3..8]),
+        ("😀/cmd@bot @user", &[11..16]),
+        ("@", &[0..0]),
+        ("no names", &[]),
+        ("", &[]),
+    ];
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        for (text, expected) in cases {
+            let units: Vec<u16> = text.encode_utf16().collect();
+            assert_eq!(mentions(&units, punctuation), expected, "{text}");
+        }
+    }
+}
+
+#[test]
+fn timecodes_fit_the_media_and_stay_out_of_other_entities() {
+    let text = "0:00 intro, (01:30) middle [1:00:00] end 2:00:00 too_far";
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let edge = "x0:10 (0:10) [0:20] 0:30abc 0:40a50 😀0:50";
+    let edge_units: Vec<u16> = edge.encode_utf16().collect();
+    let mixed = "😀 0:10 1:20 2:30";
+    let mixed_units: Vec<u16> = mixed.encode_utf16().collect();
+    let existing = [13..17, 3..7, 9..9];
+    for punctuation in [Punctuation::Unicode15, Punctuation::Unicode16] {
+        assert_eq!(
+            timecodes(&units, &[], 3600.0, punctuation),
+            [
+                Timecode { range: 0..4, seconds: 0 },
+                Timecode { range: 13..18, seconds: 90 },
+                Timecode { range: 28..35, seconds: 3600 },
+            ]
+        );
+        assert!(timecodes(&"no digits here".encode_utf16().collect::<Vec<_>>(), &[], 600.0, punctuation).is_empty());
+        assert!(
+            timecodes(&"12345 without colon".encode_utf16().collect::<Vec<_>>(), &[], 600.0, punctuation).is_empty()
+        );
+        assert_eq!(
+            timecodes(&edge_units, &[], 600.0, punctuation),
+            [
+                Timecode { range: 7..11, seconds: 10 },
+                Timecode { range: 14..18, seconds: 20 },
+                Timecode { range: 20..24, seconds: 30 },
+                Timecode { range: 38..42, seconds: 50 },
+            ]
+        );
+        assert!(timecodes(&"0:10".encode_utf16().collect::<Vec<_>>(), &[0..4], 600.0, punctuation).is_empty());
+        assert_eq!(
+            timecodes(&mixed_units, &existing, 200.0, punctuation),
+            [Timecode { range: 8..12, seconds: 80 }]
+        );
+    }
+    let long: Vec<u16> = format!("{}:59", "0".repeat(10_000)).encode_utf16().collect();
+    assert_eq!(parse_timecode(&long), Some(59));
+}

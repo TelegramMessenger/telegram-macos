@@ -171,3 +171,128 @@ fn a_catalan_hashtag_keeps_its_suggestions_after_the_middle_dot() {
     }
     assert_eq!(query_at("#col·lecció", 4..4, true, &platform), None);
 }
+
+#[test]
+fn chat_interface_input_context_cases_match_swift() {
+    use telegram_input_context::{
+        COMMAND, CONTEXT_REQUEST, EMOJI, EMOJI_FAST, HASHTAG, MENTION, STICKERS, SWAP_EMOJI, query_at,
+    };
+    let platform = line::Recorded::read(include_str!("classes.txt"));
+    let utf16_byte = |text: &str, units: usize| -> usize {
+        let mut left = units;
+        for (at, character) in text.char_indices() {
+            if left == 0 {
+                return at;
+            }
+            match left.checked_sub(character.len_utf16()) {
+                Some(rest) => left = rest,
+                None => return at + 1,
+            }
+        }
+        text.len()
+    };
+    let long_a = format!("@{}", "a".repeat(65));
+    let exact_a = format!("@{}", "a".repeat(64));
+    for (text, cursor, include_context) in [
+        ("", 0, true),
+        ("@alice", 0, true),
+        ("😀", 1, true),
+        ("@ foo", 5, true),
+        ("@gif-bot cats", 13, true),
+        ("@gif cats", 9, false),
+        ("/starthello", 6, true),
+        ("hi /start", 9, true),
+        ("/start@bot", 10, true),
+        ("foo@bar", 7, true),
+        ("foo#bar", 7, true),
+        ("foo:bar", 7, true),
+        ("hi : ", 4, true),
+        ("@alicebob", 6, true),
+        ("#newsflash", 5, true),
+        (":smileface", 6, true),
+        ("hello @a-b", 10, true),
+        (long_a.as_str(), 66, true),
+        ("1", 1, true),
+        ("hello world", 11, true),
+        ("hello1", 6, true),
+        ("snake_case", 10, true),
+        ("john_doe@mail_ru", 16, true),
+        ("/start@my_bot", 13, true),
+        (":thumbs_up", 10, true),
+        ("hi :_", 5, true),
+    ] {
+        let at = utf16_byte(text, cursor);
+        assert_eq!(query_at(text, at..at, include_context, &platform), None, "{text}");
+    }
+    let x_emoji_a = query_at("x😀a", utf16_byte("x😀a", 3)..utf16_byte("x😀a", 4), false, &platform);
+    assert_eq!(
+        x_emoji_a,
+        Some(telegram_input_context::Found { kinds: SWAP_EMOJI, range: 1..5, query: None })
+    );
+    for (text, start, end) in [("😀word", 2, 6), ("😀👍 ok", 2, 7)] {
+        let range = utf16_byte(text, start)..utf16_byte(text, end);
+        assert_eq!(
+            query_at(text, range, false, &platform),
+            Some(telegram_input_context::Found { kinds: SWAP_EMOJI | STICKERS, range: 0..4, query: None }),
+            "{text}"
+        );
+    }
+    let cases: [(&str, Option<(usize, usize)>, bool, &str, u8, Option<&str>); 43] = [
+        ("@gif cats", None, true, "gif", CONTEXT_REQUEST, Some("cats")),
+        ("@Bot_123 ", None, true, "Bot_123", CONTEXT_REQUEST, Some("")),
+        ("@gif @alice", None, false, "alice", MENTION, None),
+        ("@alice bob", Some((6, 6)), false, "alice", MENTION, None),
+        ("@alice bob", Some((6, 6)), true, "alice", CONTEXT_REQUEST, Some("bob")),
+        ("/", Some((1, 1)), true, "", COMMAND, None),
+        ("/start", Some((6, 6)), true, "start", COMMAND, None),
+        ("/cmd_123", Some((8, 8)), true, "cmd_123", COMMAND, None),
+        ("/start hello", Some((6, 6)), true, "start", COMMAND, None),
+        ("@", Some((1, 1)), true, "", MENTION, None),
+        ("@alice", Some((6, 6)), true, "alice", MENTION, None),
+        ("hello @alice", Some((12, 12)), true, "alice", MENTION, None),
+        ("hello\n@alice", Some((12, 12)), true, "alice", MENTION, None),
+        ("hello @alicebob", Some((12, 12)), true, "alice", MENTION, None),
+        (exact_a.as_str(), None, true, &exact_a[1..], MENTION, None),
+        ("@john_", None, true, "john_", MENTION, None),
+        ("hello @_john_smith", None, true, "_john_smith", MENTION, None),
+        ("#", Some((1, 1)), true, "", HASHTAG, None),
+        ("#black_friday", None, true, "black_friday", HASHTAG, None),
+        ("#news", Some((5, 5)), true, "news", HASHTAG, None),
+        ("#news bob", Some((5, 5)), true, "news", HASHTAG, None),
+        ("hi #news123", Some((11, 11)), true, "news123", HASHTAG, None),
+        ("#привет", Some((7, 7)), true, "привет", HASHTAG, None),
+        (":", Some((1, 1)), true, "", EMOJI, None),
+        (":smile", Some((6, 6)), true, "smile", EMOJI, None),
+        ("hi :", Some((4, 4)), true, "", EMOJI, None),
+        ("hi :smile", Some((9, 9)), true, "smile", EMOJI, None),
+        ("hi :a ", Some((4, 4)), true, "", EMOJI, None),
+        ("hi @j😀 ok", Some((5, 10)), false, "j", MENTION, None),
+        ("x😀a", Some((1, 3)), false, "😀", SWAP_EMOJI, None),
+        ("x😀a", Some((3, 3)), false, "😀", SWAP_EMOJI, None),
+        ("hi 😀 there", Some((3, 5)), true, "😀", SWAP_EMOJI, None),
+        ("😀", None, true, "😀", SWAP_EMOJI | STICKERS, None),
+        ("hi 😀", None, true, "😀", SWAP_EMOJI, None),
+        ("👍🏻", None, true, "👍🏻", SWAP_EMOJI | STICKERS, None),
+        ("❤️", None, true, "❤️", SWAP_EMOJI | STICKERS, None),
+        ("👨‍👩‍👧", None, true, "👨‍👩‍👧", SWAP_EMOJI | STICKERS, None),
+        ("a", None, true, "a", EMOJI_FAST, None),
+        ("happy", None, true, "happy", EMOJI_FAST, None),
+        ("привет", None, true, "привет", EMOJI_FAST, None),
+        ("é", None, true, "é", EMOJI_FAST, None),
+        ("e\u{0301}", None, true, "e\u{0301}", EMOJI_FAST, None),
+        ("abcdefghijklmnopqrstuvwxyz", None, true, "fghijklmnopqrstuvwxyz", EMOJI_FAST, None),
+    ];
+    for (text, selection, include_context, expected_query, expected_types, expected_rest) in cases {
+        let end = text.encode_utf16().count();
+        let (start, stop) = selection.unwrap_or((end, end));
+        let range = utf16_byte(text, start)..utf16_byte(text, stop);
+        let found = query_at(text, range, include_context, &platform);
+        assert_eq!(found.as_ref().map(|item| &text[item.range.clone()]), Some(expected_query), "{text}");
+        assert_eq!(found.as_ref().map(|item| item.kinds), Some(expected_types), "{text}");
+        assert_eq!(
+            found.as_ref().and_then(|item| item.query.clone()).map(|query| &text[query]),
+            expected_rest,
+            "{text}"
+        );
+    }
+}
