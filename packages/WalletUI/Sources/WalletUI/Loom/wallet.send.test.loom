@@ -3049,3 +3049,13 @@ test "the decimal mark of another keyboard is typed as the one of the region" {
     handle("amountKey", args: [["kind": "paste", "text": "۵"]])
     expect(amountText == "2,5" && amountRefusals == 0)
 }
+
+test "closing again while the discard question is open does not ask twice" {
+    scenario("slowQuestion")
+    set(amountText: "1")
+    handle("close")
+    handle("close")
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("app.dismissTransfer", count: 1)
+}

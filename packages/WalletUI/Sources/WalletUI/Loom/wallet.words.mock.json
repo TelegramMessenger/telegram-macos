@@ -1,6 +1,7 @@
 {
   "state": {"wordCount": 24, "replacement": false, "backup": false},
   "scenarios": {
+    "slowQuestion": {"state": {"wordCount": 24, "backup": true}, "libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
     "twelve": {"state": {"wordCount": 12}},
     "replacement": {"state": {"wordCount": 24, "replacement": true}},
     "backup": {"state": {"wordCount": 24, "backup": true}},

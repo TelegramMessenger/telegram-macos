@@ -34,7 +34,7 @@ on primary() {
         let answer = await ui.ask(["title": l10n("Wallet.WordsController.AllDoneTitle"), "text": l10n("Wallet.WordsController.AllDoneInfo"), "ok": l10n("Wallet.WordsController.OkSorry"), "single": true, "palette": "wallet"])
     }
 }
-on close() {
+exclusive on close() {
     if backup {
         let answer = await ui.ask(["title": l10n("Wallet.WordsController.CancelDisablingTitle"), "text": l10n("Wallet.WordsController.CancelDisablingInfo"), "ok": l10n("Wallet.WordsController.CancelDisabling"), "cancel": l10n("Wallet.WordsController.Continue"), "palette": "wallet"])
         if answer.ok { ui.done() }

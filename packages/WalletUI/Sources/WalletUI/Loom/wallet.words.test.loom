@@ -27,3 +27,12 @@ test "backup keeps its confirmation and waits before verification" {
     handle("primary")
     expectCall("app.verifySecretTexts", count: 1)
 }
+
+test "closing again while the question about the backup is open does not ask twice" {
+    scenario("slowQuestion")
+    handle("close")
+    handle("close")
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.done", count: 1)
+}

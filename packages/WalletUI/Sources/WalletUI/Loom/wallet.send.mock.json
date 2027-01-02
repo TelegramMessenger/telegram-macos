@@ -5,6 +5,7 @@
     }
   },
   "scenarios": {
+    "slowQuestion": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
     "peer": {
       "state": {
         "locale": {"decimalSeparator": null, "groupingSeparator": null},
