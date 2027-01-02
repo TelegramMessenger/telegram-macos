@@ -47,6 +47,7 @@ func hasDraft() = deferChanges && data.ready && !saved && (count(unapplied(modif
     || (sendRestricted(slowSeconds()) && boosters != data.boosters)
     || (paidAvailable() && price != data.price))
 
+func saving() = deferChanges && slowBusy
 func slowSeconds() = slowShown ?? data.slowMode ?? 0
 func sendRestricted(seconds) = !isPermissionSelected(banSendText) || !isPermissionSelected(banSendMedia) || seconds > 0
 func slowValues() = timer.offered([0, 5, 10, 30, 60, 300, 900, 3600], data.slowMode)
@@ -107,6 +108,7 @@ on change(name) {
 }
 
 on toggle(id) {
+    if saving() { return }
     if id == "chargeStars" {
         let before = price
         price = before != nil ? nil : lastPrice ?? (deferChanges ? min(10, data.maxStars) : 500)
@@ -173,6 +175,7 @@ on upgradeFailed(err, retry) {
 }
 
 on toggleRight(bit) {
+    if saving() { return }
     let flags = effectiveFlags()
     let next = switchRight(flags, bit, !isPermissionSelected(bit))
     let bits = filter(map(singleRights(true), "bit"), item => hasBit(next, item) != hasBit(flags, item))
@@ -221,7 +224,7 @@ on select(id, index) {
             }
             slowBusy = false
         }
-    } else if id == "boostCount" {
+    } else if id == "boostCount" && !saving() {
         boosters = index + 1
         if !deferChanges { emit("sendBoosters", boosters) }
     }
@@ -272,6 +275,7 @@ func saveDeadlineExpired() {
 }
 
 on update(id, value) {
+    if saving() { return }
     if id == "price" {
         price = 1 + floor(value * (data.maxStars - 1))
         if !deferChanges {
