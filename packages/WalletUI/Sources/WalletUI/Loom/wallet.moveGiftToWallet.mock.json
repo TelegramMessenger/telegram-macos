@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "longPath": {"strings": {"AccountViewController.Title": "Налаштування", "Wallet.Controller.Money": "Гроші", "Wallet.Controller.Collectibles": "Колекційні предмети"}},
+    "endlessPath": {"strings": {"AccountViewController.Title": "Very long settings title here", "Wallet.Controller.Money": "Very long money title here", "Wallet.Controller.Collectibles": "Very long collectibles title"}}
+  }
+}

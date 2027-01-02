@@ -27,3 +27,9 @@ test "wallet information draws the diamond as a centred square Lottie frame on I
     set(platform: ["arch": "arm64"])
     expect(element("info_diamond").frame.width == 360 && element("info_diamond").frame.height == 120)
 }
+
+test "a long title of a paragraph takes a second line" {
+    scenario("longTitle")
+    expect(element("title:icon.Wallet_InfoVerified").text == "Every payment is verified by the blockchain")
+    expect(element("title:icon.Wallet_InfoVerified").frame.height == 2 * element("title:icon.Wallet_InfoFast").frame.height)
+}

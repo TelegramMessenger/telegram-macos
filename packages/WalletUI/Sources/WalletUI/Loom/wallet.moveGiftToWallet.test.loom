@@ -106,3 +106,18 @@ test "Return after Cancel does not move the gift" {
     expectCall("ui.done", args: [false], count: 1)
     expectCall("ui.done", args: [true], count: 0)
 }
+
+test "the window grows until the path to the collectibles fits" {
+    scenario("longPath")
+    handle("appear")
+    expect(state("width") == 357)
+    expect(moveGiftPath(pathTitles(), width).items[1].width == 84)
+    expect(moveGiftPath(pathTitles(), width).items[4].width == 35)
+    expect(moveGiftPath(pathTitles(), width).items[7].width == 133)
+}
+
+test "the window for a very long path stops growing at 400" {
+    scenario("endlessPath")
+    handle("appear")
+    expect(state("width") == 400)
+}

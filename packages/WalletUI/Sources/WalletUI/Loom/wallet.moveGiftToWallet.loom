@@ -36,7 +36,7 @@ func updateSheet() {
 }
 on change(name) { if name == "appearance" { updateSheet() } }
 on appear() {
-    width = giftDepositModalWidth()
+    width = max(giftDepositModalWidth(), moveGiftPathWidth(pathTitles()))
     updateSheet()
 }
 func answer(moves) {
@@ -50,6 +50,10 @@ on cancel() { answer(false) }
 on copy() {
     if address == "" { ui.toast(l10n("Wallet.Format.AddressCopied")) } else { ui.copy(address, l10n("Wallet.Format.AddressCopied")) }
 }
+
+func pathTitles() = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
+
+func moveGiftPathWidth(titles) = min(400, sum(titles, title => text.measure(title, 12)[0]) + 24 + 14 * 3 + text.measure("›", 14)[0] * 2 + 25)
 
 func moveGiftPath(titles, width) {
     let measured = map(titles, title => text.measure(title, 12))
@@ -85,7 +89,7 @@ ScrollView {
             Label(text: l10n("Gift.MoveToWallet.Location"), role: .text).textAlign("center").id("appear")
         }.padding(h: infoInset).fillWidth()
         Spacer().frame(height: 4)
-        let titles = [l10n("AccountViewController.Title"), l10n("Wallet.Controller.Money"), l10n("Wallet.Controller.Collectibles")]
+        let titles = pathTitles()
         let path = moveGiftPath(titles, width)
         HStack(spacing: 0, alignment: .center) {
             for item, index in slice(path.items, 0, 8) key index {
