@@ -79,6 +79,43 @@ test "profile animation follows the sticker throughout its full ID range" {
     expect(!element("avatar-animation").exists)
 }
 
+test "agent deletion waits for the profile and a current account of what will be lost" {
+    scenario("agent")
+    handle("more", args: ["delete"])
+    expectCall("ui.confirm", count: 0)
+    set(data: [...data, "loaded": true])
+    handle("open", args: ["delete"])
+    expectCall("ui.confirm", count: 1)
+    set(data: [...data, "routines": [["key": "r1", "kind": "watch", "title": "Deals", "paused": false]]])
+    handle("deleteAgentConfirmed")
+    expectCall("aiAgentProfile.delete", count: 0)
+    handle("more", args: ["delete"])
+    handle("deleteAgentConfirmed")
+    handle("deleteAgentConfirmed")
+    handle("open", args: ["delete"])
+    expectCall("ui.confirm", count: 2)
+    expectCall("aiAgentProfile.delete", count: 1)
+    handle("deleteFailed", args: ["generic"])
+    handle("open", args: ["delete"])
+    expectCall("ui.confirm", count: 3)
+}
+
+test "a routine question cannot delete a different menu target or a renamed routine" {
+    scenario("routines")
+    menu("routine.r1")
+    handle("routineMenu", args: ["delete"])
+    menu("routine.r2")
+    handle("deleteRoutineConfirmed")
+    handle("deleteRoutineConfirmed")
+    expectCall("aiAgentProfile.removeRoutine", args: ["actionFailed", "r1"], count: 1)
+    expectCall("aiAgentProfile.removeRoutine", args: ["actionFailed", "r2"], count: 0)
+    menu("routine.r3")
+    handle("routineMenu", args: ["delete"])
+    set(data: [...data, "routines": [["key": "r3", "kind": "watch", "title": "Trips", "paused": false]]])
+    handle("deleteRoutineConfirmed")
+    expectCall("aiAgentProfile.removeRoutine", count: 1)
+}
+
 test "routine and settings rows reach the library" {
     scenario("routines")
     tap("routine.r1")
