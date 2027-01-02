@@ -366,6 +366,10 @@ impl Reader<'_> {
             list.html.push_str("<li");
             if ordered && let Ok(value) = number.parse::<i32>() {
                 write!(list.html, " value=\"{value}\"").ok()?;
+            } else if ordered && (1..=8).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                write!(list.html, " style=\"list-style-type: '{number}. '\"").ok()?;
+            } else if !ordered && !box_html.is_empty() {
+                list.html.push_str(" style=\"list-style-type: none\"");
             }
             writeln!(list.html, ">{box_html}{}</li>", item.html).ok()?;
             if !item.text.is_empty() {
