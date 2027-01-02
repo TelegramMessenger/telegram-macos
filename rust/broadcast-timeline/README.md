@@ -48,7 +48,7 @@ The speed of the link belongs to all players of the app, and the time of an answ
 - `Order::Keep` comes first after a part that is heard: the app keeps what the part brought until it is given or thrown away. The bridge does not hand it out alone, it marks the order after it with `keeps`. `Order::Clear` throws away all that is kept. It comes after a play has cancelled its requests.
 - The tick of the handoff is a timer with the id 0. The player counts from 1.
 - `Order::State` comes last, and only when the state is not the one told before.
-- After the player asked to join again, a `none` without keep is not heard. The next mode ends the wait: `broadcast` goes on with the same player, any other mode goes to the handoff.
+- After the player asked to join again, a `none` without keep is not heard. Every other mode goes to the handoff. The wait ends with the next `broadcast`, which goes on with the same player, or with the end of the play.
 - After `Event::Stop` the cancels and `Order::Clear` still come, but no state and no tick.
 
 Each is held by a test in `tests/session.rs`.
