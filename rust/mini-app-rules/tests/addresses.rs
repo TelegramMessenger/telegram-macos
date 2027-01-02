@@ -67,6 +67,30 @@ fn only_the_www_counterpart_is_trusted() {
         site("https", "bot.example", None),
         security::Site { scheme: Some("https"), host: None, port: None }
     ));
+    for (launch, target) in [
+        ("https://bot.example/app", "http://bot.example/app"),
+        ("https://bot.example/app", "http://www.bot.example/app"),
+        ("https://bot.example/r?to=evil", "https://evil.example/"),
+        ("https://bot.github.io/", "https://github.io/"),
+        ("https://example.co.uk/", "https://co.uk/"),
+        ("https://bucket.s3.amazonaws.com/", "https://s3.amazonaws.com/"),
+        ("https://example.com/", "https://evil.example.com/"),
+        ("https://app.example.com/", "https://login.example.com/"),
+        ("https://example.com/", "https://www.example.com:8443/"),
+        ("https://example.com/", "https://www.www.example.com/"),
+        ("https://example.com/", "https://wwwexample.com/"),
+        ("https://example.com/", "https://notexample.com/"),
+        ("https://bot.example:8443/", "https://bot.example/"),
+    ] {
+        let parts = |address: &'static str| {
+            let (scheme, rest) = address.split_once("://").unwrap();
+            let authority = rest.split('/').next().unwrap();
+            let (host, port) =
+                authority.split_once(':').map_or((authority, None), |(host, port)| (host, port.parse().ok()));
+            security::Site { scheme: Some(scheme), host: Some(host), port }
+        };
+        assert!(!same(parts(launch), parts(target)), "{launch} {target}");
+    }
 }
 
 #[test]

@@ -494,14 +494,6 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 if !r.rest.is_empty() { return None; }
                 out.push(u8::from(security::permits_response(event, same_origin, &trusted, cur)));
             }
-            31 => {
-                let event = r.str()?;
-                if !r.rest.is_empty() { return None; }
-                match security::rejection(event, payload) {
-                    Some(ev) => { out.push(1); push_event(&mut out, ev); }
-                    None => out.push(0),
-                }
-            }
             32 => {
                 let event = r.str()?;
                 let same_origin = r.bool()?;
