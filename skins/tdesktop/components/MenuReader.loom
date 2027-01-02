@@ -1,0 +1,24 @@
+component MenuReader(photo, title, date = "", reacted = false, enabled = true, size = 30) {
+    Image(photo).frame(width: size, height: size).accessibility(role: "none").margin(leading: -4)
+    Spacer().frame(width: 14)
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 0) {
+            Text(title).font(size: 13).color(enabled ? "text" : "#CCCCCC|#3D4E5C").lineLimit(1)
+            content
+        }.margin(top: date == "" ? (size - 7) / 2 : 3)
+        if date != "" {
+            HStack(spacing: 0) {
+                ZStack(alignment: .leading) {
+                    if reacted {
+                        Svg("<svg viewBox='0 0 22 20'><path d='M11 18 C4 12.5 1.5 9.5 1.5 6.2 C1.5 3.4 3.6 1.5 6.1 1.5 C8.2 1.5 10 2.7 11 4.6 C12 2.7 13.8 1.5 15.9 1.5 C18.4 1.5 20.5 3.4 20.5 6.2 C20.5 9.5 18 12.5 11 18 Z' stroke='currentColor' stroke-width='2.2' stroke-linejoin='round' fill='none'/></svg>")
+                            .color("secondary").hoverTint("#919191|#7C90A4").frame(width: 11, height: 10)
+                    } else {
+                        Svg("<svg viewBox='0 0 26 15'><path d='M1.3 8.8 L5.5 13.2 L16.8 2.5 M10.4 12.3 L12.3 14 L24.3 2.5' stroke='currentColor' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' fill='none'/></svg>")
+                            .color("secondary").hoverTint("#919191|#7C90A4").frame(width: 13, height: 7.5)
+                    }
+                }.frame(width: 15, height: 15)
+                Text(date).font(size: 12).color("secondary").hoverTint("#919191|#7C90A4").lineLimit(1)
+            }.margin(top: 20)
+        }
+    }.frame(height: size + 10)
+}

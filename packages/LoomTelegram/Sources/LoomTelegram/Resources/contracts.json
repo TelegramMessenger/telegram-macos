@@ -466,6 +466,13 @@
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
     },
+    "MenuReader": {
+      "family": "menu", "version": 1, "protected": false,
+      "summary": "A person who read or reacted to a message, in a menu with menuReaderPhoto above 18: the photo of size points, the name with the caller's badge after it and the date under them. reacted tells a date of a reaction from a date of reading.",
+      "parameters": ["photo", "title", "date = \"\"", "reacted = false", "enabled = true", "size = 30"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "photo: \"\", title: \"Alice\", date: \"today at 08:05\""
+    },
     "MenuAvatars": {
       "family": "menu", "version": 1, "protected": false,
       "summary": "Overlapping round avatars of a menu row, the first one trailing and on top. An empty name, or an image still loading, shows a placeholder disc in color. One image is the row's own avatar.",

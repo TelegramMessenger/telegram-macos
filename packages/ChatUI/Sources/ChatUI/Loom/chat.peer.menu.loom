@@ -10,6 +10,8 @@ func receipt(p) = p.time == nil ? nil : dates.relativeTimestampIn(p.time, p.now,
 
 func avatar(id) = "peer:\(id):letters:6.5"
 
+func reader(p) = menuReaderPhoto > 18 && p.title == nil && p.look == nil && p.forward == nil
+
 func premium(p) = ["toast": l10n("Peer.Forward.PremiumRequired", p.shortName ?? p.name), "ok": l10n("Alert.LearnMore")]
 
 func lock(p) = p.locked == true ? ["checked": true, "checkImage": "theme:menu_lock:text"] : [:]
@@ -45,11 +47,12 @@ func peerRow(p) {
     let time = receipt(p)
     return [...lock(p), "title": title(p), "full": true, "wrap": p.wrap, "items": rows, "pending": p.forward?.pending,
         "id": p.moderate == true || p.forward?.community == true ? nil : p.locked == true ? premium(p) : "open",
-        "drawable": ["avatar": p.look ?? avatar(p.id)],
+        "drawable": reader(p) ? ["avatar": "peer:\(p.id):letters:\(round(menuReaderPhoto * 13 / 33))", "size": menuReaderPhoto] : ["avatar": p.look ?? avatar(p.id)],
+        "height": reader(p) ? menuReaderPhoto + 10 : nil,
         "nameMark": p.nameMarks == nil ? nil : peerStatus.nameBadge(p.nameMarks, false, false, true, false, p.stillEmoji == true),
         "accessory": p.artwork != nil ? ["source": p.artwork, "width": 16, "height": 16, "gap": opens ? 6 : 0] : nil, "extra": p.artwork != nil ? 7 : nil,
-        "reserve": time != nil ? ["texts": [time], "weight": "medium"] : nil,
-        "hoverText": opens ? nil : time, "hoverLottie": opens || time == nil ? nil : p.reacted == true ? "menu_reactions" : "menu_seen"]
+        "reserve": time != nil && !reader(p) ? ["texts": [time], "weight": "medium"] : nil,
+        "hoverText": opens && !reader(p) ? nil : time, "hoverLottie": opens && !reader(p) || time == nil ? nil : p.reacted == true ? "menu_reactions" : "menu_seen"]
 }
 
 on menu(p) {

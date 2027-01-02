@@ -14,7 +14,7 @@ public enum LoomPrelude {
     public static let familiesRepositoryPath = "packages/LoomTelegram/Sources/LoomTelegram/Resources/families"
 
     public static let tokenDefaults = ["pageInset": 20, "rowInset": 14, "headerInset": 34, "sectionGap": 20, "listRowHeight": 40, "cardCornerRadius": 20,
-                                       "pickerRowHeight": 42, "pickerRowPhoto": 32, "pickerRowInset": 10, "menuIconGap": 6, "tooltipPadH": 12, "tooltipPadV": 6,
+                                       "pickerRowHeight": 42, "pickerRowPhoto": 32, "pickerRowInset": 10, "menuIconGap": 6, "menuReaderPhoto": 18, "menuReadersPhoto": 18, "menuReadersStep": 16, "tooltipPadH": 12, "tooltipPadV": 6,
                                        "profileCardWidth": 674, "profileCardRadius": 26]
 
     public static func token(_ name: String, in tokens: [String: Int]) -> Int? {
