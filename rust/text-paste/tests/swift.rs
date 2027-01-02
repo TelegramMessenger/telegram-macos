@@ -136,6 +136,38 @@ fn an_ampersand_or_a_plus_in_a_search_term_keeps_the_encoded_link() {
 }
 
 #[test]
+fn a_trailing_slash_in_a_query_or_fragment_is_part_of_the_link() {
+    for (url, first, bold, link) in [
+        ("https://example.org/?prefix=docs/", "https://example.org/?prefix=", 31..35, 3..35),
+        ("https://example.org/#docs/", "example.org/#", 16..20, 3..20),
+        ("https://example.org/?prefix=docs%2F", "example.org/?prefix=", 23..27, 3..27),
+        ("https://example.org/#docs%2f", "https://example.org/#", 24..28, 3..28),
+    ] {
+        let linked = Run { link: Some(url), ..Run::default() };
+        let pasted = paste(&[
+            Run { text: "📎 ", ..Run::default() },
+            Run { text: first, ..linked },
+            Run { text: "docs", bold: true, ..linked },
+        ]);
+        assert_eq!(pasted.text, format!("📎 {first}docs"));
+        assert_eq!(pasted.styles, [(bold, Style::Bold), (link, Style::Url(url))], "{url}");
+        assert!(paste(&[Run { text: url, ..linked }]).styles.is_empty());
+    }
+}
+
+#[test]
+fn matching_query_slashes_and_optional_path_slashes_still_repeat_the_label() {
+    for (url, text) in [
+        ("https://example.org/?prefix=docs%2F", "example.org/?prefix=docs/"),
+        ("https://example.org/#docs/", "example.org/#docs/"),
+        ("https://example.org/docs/", "example.org/docs"),
+        ("https://example.org/%64ocs/", "https://example.org/docs"),
+    ] {
+        assert!(paste(&[Run { text, link: Some(url), ..Run::default() }]).styles.is_empty(), "{url}");
+    }
+}
+
+#[test]
 fn encoded_path_separators_and_literal_escapes_keep_the_original_link() {
     for (url, first, last, bold, link) in [
         ("https://example.org/files/A%2FB.pdf", "https://example.org/files/A", "/B.pdf", 30..36, 3..36),
