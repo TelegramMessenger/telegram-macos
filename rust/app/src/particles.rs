@@ -49,7 +49,10 @@ fn burst_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
 }
 
 fn burst_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(place) = <&mut [u8; 16]>::try_from(output) else {
+    let Some((place, rows)) = output.split_at_mut_checked(16) else {
+        return false;
+    };
+    let (records, []) = rows.as_chunks_mut::<72>() else {
         return false;
     };
     let Some([duration, reduce]) = u64s::<2>(input) else {
@@ -61,34 +64,21 @@ fn burst_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(mut burst) = kept.lock() else {
         return false;
     };
+    if records.len() != burst.pieces().sprite.len() {
+        return false;
+    }
     let done = burst.advance(f64::from_bits(duration), reduce != 0);
-    let count = burst.pieces().sprite.len() as u32;
+    let pieces = burst.pieces();
+    let count = pieces.sprite.len() as u32;
+    let Some(records) = records.get_mut(..count as usize) else {
+        return false;
+    };
     let hidden = u32::from(burst.is_hidden());
     let has_first = u32::from(burst.first_step().is_some());
     place[0..4].copy_from_slice(&u32::from(done).to_le_bytes());
     place[4..8].copy_from_slice(&hidden.to_le_bytes());
     place[8..12].copy_from_slice(&count.to_le_bytes());
     place[12..16].copy_from_slice(&has_first.to_le_bytes());
-    true
-}
-
-fn burst_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() {
-        return false;
-    }
-    let (records, []) = output.as_chunks_mut::<72>() else {
-        return false;
-    };
-    let Some(kept) = find::<KeptBurst>(id) else {
-        return false;
-    };
-    let Ok(burst) = kept.lock() else {
-        return false;
-    };
-    let pieces = burst.pieces();
-    if records.len() != pieces.sprite.len() {
-        return false;
-    }
     for (i, slot) in records.iter_mut().enumerate() {
         slot[0..8].copy_from_slice(&pieces.width[i].to_le_bytes());
         slot[8..16].copy_from_slice(&pieces.height[i].to_le_bytes());
@@ -223,7 +213,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_particles_burst_advance = burst_advance;
-    fill telegram_particles_burst_read = burst_read;
     fill telegram_particles_confirm_advance = confirm_advance;
     fill telegram_particles_confirm_sprites = confirm_sprites;
 }
@@ -249,13 +238,16 @@ mod tests {
         let clone = id(burst_open(burst, &[])).unwrap();
         assert_ne!(burst, clone);
         let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0].into_iter().flat_map(u64::to_le_bytes).collect();
-        let mut status = [0u8; 16];
-        assert!(burst_advance(burst, &step, &mut status));
-        let count = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;
+        let mut answer = vec![0u8; 16 + 150 * 72];
+        assert!(!burst_advance(burst, &step, &mut answer[..16]));
+        assert!(!burst_advance(burst, &step, &mut answer[..16 + 72]));
+        assert!(!burst_advance(burst, &step, &mut answer[..16 + 150 * 72 - 1]));
+        assert!(burst_advance(burst, &step, &mut answer));
+        let count = u32::from_le_bytes(answer[8..12].try_into().unwrap()) as usize;
         assert_eq!(count, 150);
-        let mut records = vec![0u8; count * 72];
-        assert!(burst_read(burst, &[], &mut records));
-        assert!(!burst_read(burst, &[], &mut records[..72]));
+        let mut copied = vec![0u8; answer.len()];
+        assert!(burst_advance(clone, &step, &mut copied));
+        assert_eq!(answer, copied);
 
         assert!(id(confirm_open(1, &[])).is_none());
         let confirm = id(confirm_open(0, &[])).unwrap();
@@ -275,6 +267,50 @@ mod tests {
         let mut sprites = vec![0u8; SPRITES * 32];
         assert!(confirm_sprites(confirm, &[], &mut sprites));
         assert!(!confirm_sprites(confirm, &[], &mut sprites[..32]));
+    }
+
+    #[test]
+    fn burst_advance_returns_the_status_and_every_visible_field() {
+        let sizes = [[720.0, 480.0], [1.0, 1.0], [65_536.0, 65_536.0], [65_537.0, 1.0], [0.0, 0.0], [f64::NAN, 1.0]];
+        let steps = [(0.0, false), (-0.01, false), (1.0 / 120.0, false), (1.0 / 60.0, false), (0.25, false),
+                     (f64::NAN, false), (f64::INFINITY, false), (0.1, true), (0.1, false), (0.0, false)];
+        for flags in 0u64..8 {
+            for size in sizes {
+                for seed in [0, 42, u64::MAX] {
+                    let input = [flags, size[0].to_bits(), size[1].to_bits(), seed].map(u64::to_le_bytes).concat();
+                    let handle = id(burst_open(0, &input)).unwrap();
+                    let effect = if flags & 1 == 0 { Effect::Confetti } else { Effect::Strike };
+                    let mut reference = Burst::new(effect, size, flags & 2 != 0, flags & 4 != 0, seed);
+                    for (dt, reduce) in steps {
+                        let input = [dt.to_bits(), u64::from(reduce)].map(u64::to_le_bytes).concat();
+                        let mut answer = vec![0xA5; 16 + reference.pieces().sprite.len() * 72];
+                        let original = answer.clone();
+                        assert!(!burst_advance(handle, &input[..8], &mut answer));
+                        assert_eq!(answer, original);
+                        let mut extra = vec![0xA5; answer.len() + 72];
+                        assert!(!burst_advance(handle, &input, &mut extra));
+                        assert!(extra.iter().all(|&b| b == 0xA5));
+                        assert!(burst_advance(handle, &input, &mut answer));
+                        let done = reference.advance(dt, reduce);
+                        let pieces = reference.pieces();
+                        let status = [u32::from(done), u32::from(reference.is_hidden()), pieces.sprite.len() as u32,
+                                      u32::from(reference.first_step().is_some())].map(u32::to_le_bytes).concat();
+                        assert_eq!(&answer[..16], status);
+                        for n in 0..pieces.sprite.len() {
+                            let geometry = [pieces.width[n], pieces.height[n], pieces.x[n], pieces.y[n], pieces.scale[n]]
+                                .map(f64::to_le_bytes).concat();
+                            let fields = [u32::from(pieces.sprite[n]), pieces.mass[n].to_bits(), pieces.spin[n].to_bits(),
+                                          pieces.velocity_x[n].to_bits(), pieces.velocity_y[n].to_bits(), pieces.rotation[n].to_bits(),
+                                          pieces.opacity[n].to_bits(), 0].map(u32::to_le_bytes).concat();
+                            let row = &answer[16 + n * 72..16 + (n + 1) * 72];
+                            assert_eq!(&row[..40], geometry);
+                            assert_eq!(&row[40..], fields);
+                        }
+                    }
+                    assert!(loom_bridge::loom_bridge_free(handle));
+                }
+            }
+        }
     }
 
     #[test]
