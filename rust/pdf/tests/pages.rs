@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod support;
+
 use std::cell::Cell;
 use telegram_pdf::{
     Document, File,
@@ -225,6 +227,26 @@ fn the_function_of_a_mesh_is_applied_between_its_corners() {
     let data = page("/S sh", "", "/Resources<</Shading<</S 5 0 R>>>>", &objects);
     let mut doc = Document::open(&data, &()).unwrap();
     assert_eq!(doc.pixels(0, 4, 2).unwrap(), [RED, RED, BLUE, BLUE].concat().repeat(2));
+}
+
+#[test]
+fn a_free_text_note_without_an_appearance_shows_its_text() {
+    let inked = |note: &str| {
+        let note = format!("<</Subtype/FreeText/Rect[0 0 2 2]{note}>>");
+        let data = page("", "", &format!("/Annots[{note}]"), "");
+        let mut doc = Document::open(&data, &support::Blocks).unwrap();
+        let pixels = doc.pixels(0, 40, 20).unwrap();
+        let red = |rows: std::ops::Range<usize>, columns: std::ops::Range<usize>| {
+            rows.flat_map(|y| columns.clone().map(move |x| (y * 40 + x) * 4))
+                .any(|at| pixels[at] > 128 && pixels[at + 1] < 128)
+        };
+        [red(0..10, 0..20), red(10..20, 0..20), red(0..20, 20..40)]
+    };
+    let look = "/DA(/Helv 0.8 Tf 1 0 0 rg)";
+    assert_eq!(inked(&format!("{look}/Contents(A)")), [true, false, false]);
+    assert_eq!(inked(&format!("{look}/Contents(A\\rA)")), [true, true, false]);
+    assert_eq!(inked(&format!("{look}/Contents(AA AA)")), [true, true, false]);
+    assert_eq!(inked(&format!("{look}/Contents()")), [false; 3]);
 }
 
 #[test]

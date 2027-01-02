@@ -147,7 +147,7 @@ impl<'a> Painter<'_, 'a> {
         self.text = self.line;
     }
 
-    fn show(&mut self, bytes: Option<&[u8]>, resources: &Dict<'a>) {
+    pub(super) fn show(&mut self, bytes: Option<&[u8]>, resources: &Dict<'a>) {
         let (Some(bytes), Some(face)) = (bytes, self.state.font.clone()) else { return };
         if self.hidden != 0 {
             return;
