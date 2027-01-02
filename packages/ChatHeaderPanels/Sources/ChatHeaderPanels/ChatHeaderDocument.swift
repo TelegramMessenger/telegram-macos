@@ -13,10 +13,10 @@ public final class ChatHeaderDocumentView {
     static let retireDelay: Double = 0.3
 
     public let view: any LoomPageView
-    private let parts = ChatHeaderDocumentParts()
-    private var retiringParts: Set<String> = []
+    var parts: [String: Part] = [:]
+    var nextKey = 0
+    var retiringParts: Set<String> = []
     private var skinObserver: Any?
-    private var partImages: [String: LoomImageSource] = [:]
     private var records: [String: Value] = [:]
     private var lastPill: LoomRecord?
     private var result: LoomRecord?
@@ -134,57 +134,30 @@ public final class ChatHeaderDocumentView {
         view.updateNow()
     }
 
-    func attach(_ part: ChatHeaderLoomPanelView, key: String?) -> String {
-        let resolved = parts.attach(part, key: key)
-        retiringParts.remove(resolved)
-        partImages[resolved] = part.images
-        return resolved
-    }
-
     func detach(_ key: String) {
-        guard !key.isEmpty, parts[key] == nil else { return }
+        guard !key.isEmpty, parts[key]?.value == nil else { return }
         if Self.barKeys.contains(key) {
-            removePart(key)
+            parts[key] = nil
         } else {
             retire(key)
         }
     }
 
     private func prunePartImages() {
-        for key in partImages.keys where parts[key] == nil {
+        for (key, part) in parts where part.images != nil && part.value == nil {
             detach(key)
         }
-    }
-
-    private func removePart(_ key: String) {
-        parts.remove(key)
-        partImages[key] = nil
     }
 
     private func retire(_ key: String) {
         guard retiringParts.insert(key).inserted else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.retireDelay) { [weak self] in
-            guard let self, self.retiringParts.remove(key) != nil, self.parts[key] == nil else { return }
-            self.removePart(key)
+            guard let self, self.retiringParts.remove(key) != nil, self.parts[key]?.value == nil else { return }
+            self.parts[key] = nil
             guard self.records.removeValue(forKey: key) != nil else { return }
             self.view.set("parts", .record(self.records))
         }
     }
-
-    func routesImages(_ key: String) -> Bool {
-        parts[key] != nil || partImages[key] != nil
-    }
-
-    func imageSource(for key: String) -> LoomImageSource? {
-        parts[key]?.images ?? partImages[key]
-    }
-
-    var imageSources: [LoomImageSource] {
-        parts.imageSources
-    }
-
-    func media(_ element: LoomMediaSlot) -> LoomNativeControl? { parts.media(element) }
-    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? { parts.hostedLayer(element) }
 
     func set(_ part: ChatHeaderLoomPanelView, _ value: Value) {
         let key = part.documentKey
@@ -244,7 +217,7 @@ public final class ChatHeaderDocumentView {
         let key = String(namespace.dropLast())
         if key == "bar" {
             onBarAction?(action)
-        } else if let part = parts[key] {
+        } else if let part = parts[key]?.value {
             part.tappedElementId = pointerElementId(key: key)
             part.perform(action, arguments: arguments)
         }

@@ -836,13 +836,15 @@ struct ChatLoomTextBubble {
 
     static func hostParts(_ parts: [Part], prefix: String, palette: Int, families: ChatLoomBubbleFamilies,
                                  links: inout [String: Link]) -> [(id: String, layout: LoomHostTextLayout)]? {
-        let batch = parts.compactMap { part -> (id: String, layout: LoomHostTextLayout)? in
+        var batch: [(id: String, layout: LoomHostTextLayout)] = []
+        batch.reserveCapacity(parts.count)
+        for part in parts {
             let id = "\(prefix).\(part.suffix)"
             guard let layout = hostLayout(for: part.text, id: id, palette: palette, families: families,
                                           fold: part.text.fold, links: &links) else { return nil }
-            return (id: id, layout: layout)
+            batch.append((id, layout))
         }
-        return batch.count == parts.count ? batch : nil
+        return batch
     }
 
     @inline(__always)
@@ -921,7 +923,6 @@ struct ChatLoomTextBubble {
         var textRuns: [ChatLoomDrawnTextRun] = []
         var texts: [ChatLoomDrawnText] = []
         var anchors: [(id: String, frame: CGRect)] = []
-        var frameRegistrations: [FrameSourceRegistration] = []
 
         func isValid(in registry: LoomHostText, palette: Int) -> Bool {
             registrations.allSatisfy { $0.isValid(in: registry, palette: palette) }
@@ -946,7 +947,7 @@ struct ChatLoomTextBubble {
     }
 
     fileprivate func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages,
-                           inlineEmoji: ChatLoomDrawnInlineEmoji, shape: ChatLoomBubbleShape,
+                           shape: ChatLoomBubbleShape,
                            remainingEntries: Int, remainingCost: Int, previous: Value?,
                            observeAdmission: ((Int) -> Void)?) -> Admission {
         var parts = [("t", body)]
@@ -959,8 +960,6 @@ struct ChatLoomTextBubble {
         guard parts.count <= remainingEntries else { return .textRejected }
         var batch: [(id: String, layout: LoomHostTextLayout)] = []
         var partEmojis: [[Value]] = []
-        var frameRegistrations: [FrameSourceRegistration] = []
-        var seenFrames: [FrameSourceDescriptor: FrameSourceRegistration] = [:]
         batch.reserveCapacity(parts.count)
         partEmojis.reserveCapacity(parts.count)
         for (part, text) in parts {
@@ -975,9 +974,9 @@ struct ChatLoomTextBubble {
             } else {
                 return .unsupported
             }
-            let extracted = inlineEmoji.extractFrames(from: raw, registrations: &frameRegistrations, seen: &seenFrames)
-            batch.append((id, extracted.layout))
-            partEmojis.append(extracted.emojis)
+            let extracted = raw.emojis.isEmpty ? nil : images.extract(raw)
+            batch.append((id, extracted?.layout ?? raw))
+            partEmojis.append(extracted?.emojis ?? [])
         }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
                                                     remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
@@ -1059,7 +1058,6 @@ struct ChatLoomTextBubble {
             registered.textRuns = extras.textRuns
             registered.texts = extras.texts
             registered.anchors = extras.anchors
-            registered.frameRegistrations = frameRegistrations
             return .registered(registered)
         }
     }
@@ -1472,7 +1470,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         case let .bubble(bubble):
             guard let prefix = prefixForFamily(bubble.families) else { return .hosted }
             let admission = bubble.admit(key: key, prefix: prefix, palette: palette, registry: registry,
-                                              images: images, inlineEmoji: inlineEmoji, shape: shape,
+                                              images: images, shape: shape,
                                               remainingEntries: remainingEntries, remainingCost: remainingCost,
                                               previous: previous, observeAdmission: measures ? recordPhysicalPeak : nil)
             return decision(for: admission, diagnostics: .all)
@@ -1524,7 +1522,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
 
     private func release(_ row: ChatLoomTextBubble.Registered) {
         for part in row.registrations { registry.unregister(part.id) }
-        for registration in row.frameRegistrations { registration.cancel() }
         if measures { retiredIDs += row.registrations.count }
     }
 

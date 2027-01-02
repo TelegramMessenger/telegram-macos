@@ -179,7 +179,7 @@ public class ChatHeaderController {
         guard document != nil else { return }
         let translated = language !== appCurrentLanguage
         language = appCurrentLanguage
-        for part in documentParts where ChatHeaderLoomPanels.followsHeaderState(type(of: part).screenId) {
+        for part in documentParts where !(part is ChatTopicTabs) {
             if translated { part.update(with: part.headerState, animated: false) } else { part.push(part.stateRecord()) }
         }
         if let presentation = theme as? TelegramPresentationTheme {
@@ -199,7 +199,7 @@ public class ChatHeaderController {
 
     private var slots: [(facts: Value, resize: ((CGFloat, Bool) -> Void)?)] {
         func slot(_ part: ChatHeaderLoomPanelView?, beside: Bool = false) -> (facts: Value, resize: ((CGFloat, Bool) -> Void)?)? {
-            guard let part, let kind = ChatHeaderLoomPanels.documentKind(part) else { return nil }
+            guard let part, let kind = part.panelKind else { return nil }
             let pinned = part as? ChatPinnedLoomView
             return (["key": .string(part.documentKey), "kind": .string(kind), "beside": .bool(beside)], pinned.map { pinned in { width, _ in pinned.resize(width) } })
         }
@@ -244,7 +244,7 @@ public class ChatHeaderController {
         documentAnimated = animated
         var removed: [ChatHeaderLoomPanelView] = []
 
-        func updatePanel(_ current: ChatHeaderLoomPanelView?, type: ChatHeaderLoomPanelView.Type?, updateOnCreation: Bool = false) -> ChatHeaderLoomPanelView? {
+        func updatePanel(_ current: ChatHeaderLoomPanelView?, type: ChatHeaderLoomPanelView.Type?) -> ChatHeaderLoomPanelView? {
             if let current {
                 if let type, Swift.type(of: current) == type,
                    !(current is ChatHeaderActionsLoomView) || current.headerState.stableId == state.stableId {
@@ -257,9 +257,6 @@ public class ChatHeaderController {
             if let pinned = created as? ChatPinnedLoomView {
                 pinned.updateCopyProtection(isCopyProtectionEnabled)
                 pinnedViews.add(pinned)
-            }
-            if updateOnCreation {
-                created?.update(with: state, animated: false)
             }
             return created
         }
@@ -290,8 +287,8 @@ public class ChatHeaderController {
         }
 
         primaryView = updatePanel(primaryView, type: primaryType)
-        secondView = updatePanel(secondView, type: state.voiceChat == nil ? nil : ChatGroupCallLoomView.self, updateOnCreation: true)
-        thirdView = updatePanel(thirdView, type: state.translate == nil ? nil : ChatTranslateLoomView.self, updateOnCreation: true)
+        secondView = updatePanel(secondView, type: state.voiceChat == nil ? nil : ChatGroupCallLoomView.self)
+        thirdView = updatePanel(thirdView, type: state.translate == nil ? nil : ChatTranslateLoomView.self)
         let fourthType: ChatHeaderLoomPanelView.Type? = state.botAd != nil ? ChatBotAdContent.self : (state.botManager != nil ? ChatBotManagerLoomView.self : nil)
         fourthView = updatePanel(fourthView, type: fourthType)
 
@@ -330,33 +327,5 @@ public struct ChatSearchInteractions {
         self.jump = jump
         self.cancel = cancel
         self.searchRequest = searchRequest
-    }
-}
-
-extension EngineChatList.AdditionalItem.PromoInfo.Content {
-    var title: String {
-        switch self {
-        case .proxy:
-            return L.chat.proxySponsoredCapTitle
-        case .psa:
-            return L.psa.chatTitle
-        }
-    }
-    var text: String {
-        switch self {
-        case .proxy:
-            return L.chat.proxySponsoredCapDesc
-        case let .psa(type, _):
-            return localizedPsa("psa.chat.text", type: type)
-        }
-    }
-    var learnMore: String? {
-        switch self {
-        case .proxy:
-            return nil
-        case let .psa(type, _):
-            let localized = localizedPsa("psa.chat.alert.learnmore", type: type)
-            return localized != localized ? localized : nil
-        }
     }
 }

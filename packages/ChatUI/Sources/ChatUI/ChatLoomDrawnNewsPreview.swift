@@ -14,14 +14,9 @@ final class ChatLoomDrawnNewsPreviewHost: ChatLoomWebpageHost {
 }
 
 enum ChatLoomDrawnNewsPreview {
-    struct Part {
-        let text: LoomHostTextLayout
-        let origin: CGPoint
-    }
-
     struct Prepared {
         let size: CGSize
-        let parts: [Part]
+        let parts: [(text: LoomHostTextLayout, origin: CGPoint)]
         let under: [Value]
         let over: [Value]
         let anchors: [(id: String, frame: CGRect)]
@@ -71,7 +66,7 @@ enum ChatLoomDrawnNewsPreview {
         guard let hosted = ChatLoomTextBubble.hostParts(extras.parts, prefix: "wp", palette: 0, families: chrome.families,
                                                          links: &links) else { return nil }
         let parts = zip(extras.parts, hosted).map { part, hosted in
-            Part(text: hosted.layout.withFixedColors(), origin: part.text.origin)
+            (text: hosted.layout.withFixedColors(), origin: part.text.origin)
         }
         var under: [Value] = []
         var over: [Value] = []

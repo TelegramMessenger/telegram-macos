@@ -314,7 +314,7 @@ final class LoomSkinBox: LoomNavigationHost {
     }
     private func followPage() {
         guard let page = controller as? LoomScreenController else { return }
-        page.onContentHeight = { [weak self, weak page] _ in
+        page.onContentUpdate = { [weak self, weak page] in
             if let self, controller === page { modal?.updateChrome() }
         }
     }

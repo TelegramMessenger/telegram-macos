@@ -13,7 +13,6 @@ import LoomUI
 import PlatformServices
 
 final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.title" }
     private var topic: EmojiFrameRegistration?
     private var topicId: Int64?
     private var topicFades = 0
@@ -25,8 +24,8 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         ChatHeaderTitlePartsImages(account: chatInteraction.interactionContext.account)
     }
 
-    override func initialRecord(_ state: ChatHeaderState) -> Value {
-        installParts()
+    override func stateRecord() -> Value {
+        document?.view.pausesWhenInactive = true
         return .record(ChatHeaderTitleParts.empty)
     }
 
@@ -231,11 +230,6 @@ extension ChatHeaderTitleLoomView {
     static func topicFile(_ presentation: ChatPresentationInterfaceState) -> TelegramMediaFile? {
         guard let threadInfo = presentation.threadInfo, threadInfo.info.icon == nil else { return nil }
         return TopicIcon.file(title: threadInfo.info.title, iconColor: threadInfo.info.iconColor, isGeneral: presentation.chatLocation.threadId == 1)
-    }
-
-    func installParts() {
-        guard let view = document?.view else { return }
-        view.pausesWhenInactive = true
     }
 
     func fillParts(_ state: inout LoomRecord, _ input: ChatHeaderTitlePartsInput) {

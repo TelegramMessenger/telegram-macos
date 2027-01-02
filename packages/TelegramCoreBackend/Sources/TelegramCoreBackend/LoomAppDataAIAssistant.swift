@@ -372,7 +372,10 @@ private final class LoomAISettingsState {
 }
 
 extension LoomAppDataAccountBackend {
-    private func aiScreenObject<T: AnyObject>(_ key: String, call: LoomCall, make: () -> T) -> T { (hooks.screenHostObject(key, call, make) as? T) ?? make() }
+    fileprivate func aiScreenObject<T: AnyObject>(_ key: String, call: LoomCall, make: () -> T) -> T { (hooks.screenHostObject(key, call, make) as? T) ?? make() }
+}
+
+extension LoomAppDataAIAssistant: LoomAssistantFeatures {
     private static func aiChangeAccess(_ key: String, _ f: (inout AIAgentAccess) -> Void) {
         var access = AIAgentAccessStore.shared.access(for: key); f(&access); AIAgentAccessStore.shared.set(access, for: key)
         NotificationCenter.default.post(name: aiAccessChangedNotification, object: nil)
@@ -411,7 +414,7 @@ extension LoomAppDataAccountBackend {
         }
     }
 
-    func aiAssistantObserve(_ requestRead: LoomReadRequest, _ call: LoomCall, _ emit: @escaping (Value) -> Void) -> (() -> Void)? {
+    package static func observe(_ requestRead: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)? {
         switch requestRead.fields {
         case .aiAutomationMarkdown(let inputText):
             let text = inputText ?? ""; emit(LoomAppDataAIAssistant.literalMarkdown(text))
@@ -432,21 +435,21 @@ extension LoomAppDataAccountBackend {
                 emit(.record(["revision": .int(rev), "items": .list($0.map { .record(["id": .int($0.id), "name": .string($0.name)]) }), "error": .null]))
             }, error: { emit(.record(["revision": .int(rev), "items": .null, "error": LoomAppDataAIAssistant.errorValue($0)])) }).dispose
         case .aiPairingStatus:
-            let isPresented = hooks.isModalPresented
-            return aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.observe(isPresented: { isPresented(call) }, update: emit)
+            let isPresented = backend.hooks.isModalPresented
+            return backend.aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.observe(isPresented: { isPresented(call) }, update: emit)
         case .dictatorStatus:
-            let st = aiScreenObject("ai.dictator", call: call) { LoomAIDictatorState() }, installer = DictatorInstaller.shared, service = AIAssistantService.shared, dataFolder = LocalAgentPermissions.defaultURL.deletingLastPathComponent()
+            let st = backend.aiScreenObject("ai.dictator", call: call) { LoomAIDictatorState() }, installer = DictatorInstaller.shared, service = AIAssistantService.shared, dataFolder = LocalAgentPermissions.defaultURL.deletingLastPathComponent()
             if !st.prepared { st.prepared = true; installer.refresh(); if case .available = installer.value.notice {} else if installer.value.task == .idle { installer.clearNotice() } }
             return (combineLatest(installer.state, service.enabled, service.connection) |> deliverOnMainQueue).start(next: { s, enabled, c in
                 var conn = c.status.map(LoomAppDataAIAssistant.connectionFields) ?? [:]; conn["kind"] = .string(LoomAppDataAIAssistant.connectionKind(c))
                 emit(.record(["app": s.app.map { .record(["path": .string($0.url.path), "version": .string($0.version), "build": .int($0.build), "running": .bool($0.running)]) } ?? .null, "task": Self.dictatorTaskValue(s.task), "notice": Self.dictatorNoticeValue(s.notice), "connection": .record(conn), "enabled": .bool(enabled), "managesApp": .bool(DictatorInstaller.managesApp), "dataPath": .string(dataFolder.path), "homePath": .string(FileManager.default.homeDirectoryForCurrentUser.path)]))
             }).dispose
         case .aiTaskDetail(let inputRevision):
-            guard case let .record(initial)? = hooks.screenState("initialTask", call), let id = initial["id"]?.asInt else { return {} }
-            let rev = inputRevision, account = engine.account.peerId.toInt64()
+            guard case let .record(initial)? = backend.hooks.screenState("initialTask", call), let id = initial["id"]?.asInt else { return {} }
+            let rev = inputRevision, account = backend.engine.account.peerId.toInt64()
             return (AIAssistantService.shared.perform(account: account) { $0.taskDetail(id: id) } |> deliverOnMainQueue).start(next: { emit(LoomAppDataAIAssistant.taskReply(revision: rev, detail: $0, now: Int(Date().timeIntervalSince1970))) }, error: { emit(LoomAppDataAIAssistant.taskReply(revision: rev, detail: nil, error: $0, now: 0)) }).dispose
         case .aiTaskMarkdown(let inputTexts):
-            let state = aiScreenObject("ai.task", call: call) { LoomAITaskState() }, inputs = inputTexts
+            let state = backend.aiScreenObject("ai.task", call: call) { LoomAITaskState() }, inputs = inputTexts
             let positions = Dictionary(grouping: inputs.indices.filter { !inputs[$0].isEmpty }) { inputs[$0] }
             state.completed = state.completed.filter { positions[$0.key] != nil }
             var values = inputs.map { state.completed[$0] ?? LoomAppDataAIAssistant.literalMarkdown($0) }, requests: [DocumentCancellation] = []
@@ -463,12 +466,12 @@ extension LoomAppDataAccountBackend {
             }
             emit(.list(values))
             return { [weak state] in state?.subscription = UUID(); requests.forEach { $0.cancel() } }
-        case .aiSettings: return aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.observe(emit)
+        case .aiSettings: return backend.aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.observe(emit)
         default: return nil
         }
     }
 
-    func aiAssistantPerform(_ requestAction: LoomActionRequest, _ call: LoomCall) -> Bool {
+    package static func perform(_ requestAction: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch requestAction.fields {
         case .aiAccessSetLevel(let inputKey, let inputLevel): if let l = AIAgentAccess.Level(rawValue: inputLevel) { Self.aiChangeAccess(inputKey) { $0.level = l } }
         case .aiAccessSetFolders(let inputKey, let inputFolders): Self.aiChangeAccess(inputKey) { $0.folders = (inputFolders ?? []).compactMap { if case let .record(f) = $0, case let .int(id)? = f["folderId"] { return Int32(id) }; return nil } }
@@ -478,40 +481,40 @@ extension LoomAppDataAccountBackend {
         case .aiSaveRoutine(let inputEvent, let inputRoutine, let inputTitle, let inputInstructions, let inputEveryMinutes, let inputNextRun, let inputChats):
             guard let r = LoomAppDataAIAssistant.routineFrom(inputRoutine) else { return true }; let ev = inputEvent
             _ = (Self.aiSaveRoutine(r, title: inputTitle, instructions: inputInstructions, everyMinutes: inputEveryMinutes, nextRun: inputNextRun, chats: inputChats) |> deliverOnMainQueue).start(next: { call.send(ev, [.string(""), LoomAppDataAIAssistant.routineValue($0)]) }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) })
-        case .aiDeclinePairing: (hooks.hostObject("ai.connect", call) as? LoomAIConnectSession)?.end()
+        case .aiDeclinePairing: (backend.hooks.hostObject("ai.connect", call) as? LoomAIConnectSession)?.end()
         case .aiSetAutomationPaused(let inputEvent, let inputId, let inputPaused):
-            let id = inputId; let ev = inputEvent, paused = Value.bool(inputPaused), acc = engine.account.peerId.toInt64()
-            aiScreenObject("ai.automation.req", call: call) { LoomAIRequestBox() }.disposable.set((AIAssistantService.shared.perform(account: acc) { $0.pauseAutomation(id: id, paused: paused.isTruthy) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), paused]) }, completed: { call.send(ev, [.string(""), paused]) }))
+            let id = inputId; let ev = inputEvent, paused = Value.bool(inputPaused), acc = backend.engine.account.peerId.toInt64()
+            backend.aiScreenObject("ai.automation.req", call: call) { LoomAIRequestBox() }.disposable.set((AIAssistantService.shared.perform(account: acc) { $0.pauseAutomation(id: id, paused: paused.isTruthy) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), paused]) }, completed: { call.send(ev, [.string(""), paused]) }))
         case .aiDeleteAutomation(let inputEvent, let inputId):
-            let id = inputId; let ev = inputEvent, acc = engine.account.peerId.toInt64()
-            aiScreenObject("ai.automation.req", call: call) { LoomAIRequestBox() }.disposable.set((AIAssistantService.shared.perform(account: acc) { $0.removeAutomation(id: id) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { call.send(ev, [.string("")]) }))
+            let id = inputId; let ev = inputEvent, acc = backend.engine.account.peerId.toInt64()
+            backend.aiScreenObject("ai.automation.req", call: call) { LoomAIRequestBox() }.disposable.set((AIAssistantService.shared.perform(account: acc) { $0.removeAutomation(id: id) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { call.send(ev, [.string("")]) }))
         case .aiWriteShortcut(let inputEvent, let inputDescription, let inputScript):
             let ev = inputEvent, desc = inputDescription, script = inputScript.isEmpty ? nil : inputScript, sigs = LocalAgentActionService.actionSignatures
             let written: Signal<AIShortcut, LocalAgentError> = AIAssistantService.shared.perform { c in AIShortcutEditing.write(desc, current: script, tools: LocalAgentCatalog.tools) { c.shortcut(description: $0, current: $1, actions: sigs) } }
-            aiScreenObject("ai.shortcut.write", call: call) { LoomAIRequestBox() }.disposable.set((written |> deliverOnMainQueue).start(next: { g in
+            backend.aiScreenObject("ai.shortcut.write", call: call) { LoomAIRequestBox() }.disposable.set((written |> deliverOnMainQueue).start(next: { g in
                 let p = AIShortcutScript.check(g.script, tools: LocalAgentCatalog.tools).map { Value.record(["line": .int($0.line), "message": .string($0.message)]) } ?? .string("")
                 call.send(ev, [.string(""), .record(["title": .string(g.title), "icon": .string(g.icon), "script": .string(g.script), "problem": p])])
             }, error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0), .null]) }))
         case .dictatorOpen: DictatorInstaller.shared.open()
-        case .dictatorCheck: DictatorInstaller.shared.checkForUpdates(account: engine.account)
+        case .dictatorCheck: DictatorInstaller.shared.checkForUpdates(account: backend.engine.account)
         case .dictatorShowInFinder(let inputShowData):
             if let url = inputShowData ? LocalAgentPermissions.defaultURL.deletingLastPathComponent() : DictatorInstaller.shared.value.app?.url, FileManager.default.fileExists(atPath: url.path) { Platform.current.workspace.activateFileViewerSelecting([url]) }
         case .dictatorUninstall: DictatorInstaller.shared.uninstall()
         case .aiStopTask(let inputEvent):
-            guard case let .record(initial)? = hooks.screenState("initialTask", call), let id = initial["id"]?.asInt else { return true }
-            let ev = inputEvent, acc = engine.account.peerId.toInt64()
-            aiScreenObject("ai.task", call: call) { LoomAITaskState() }.stopRequest.set((AIAssistantService.shared.perform(account: acc) { $0.stopTask(id: id) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { call.send(ev, [.null]) }))
-        case .aiSet(let inputKey, let inputOn, let inputEvent): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.set(inputKey, inputOn, event: (inputEvent ?? ""), call: call)
-        case .aiCheckKey(let inputEvent): call.send(inputEvent, [hooks.secretText("ai.settings.key", call).map { .bool($0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } ?? .null])
-        case .aiSaveCredentials(let inputEvent, let inputProvider): aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.saveCredentials(provider: inputProvider, key: hooks.secretText("ai.settings.key", call)?.trimmingCharacters(in: .whitespacesAndNewlines), event: inputEvent, call: call)
-        case .aiDisconnect: aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
+            guard case let .record(initial)? = backend.hooks.screenState("initialTask", call), let id = initial["id"]?.asInt else { return true }
+            let ev = inputEvent, acc = backend.engine.account.peerId.toInt64()
+            backend.aiScreenObject("ai.task", call: call) { LoomAITaskState() }.stopRequest.set((AIAssistantService.shared.perform(account: acc) { $0.stopTask(id: id) } |> deliverOnMainQueue).start(error: { call.send(ev, [LoomAppDataAIAssistant.errorValue($0)]) }, completed: { call.send(ev, [.null]) }))
+        case .aiSet(let inputKey, let inputOn, let inputEvent): backend.aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.set(inputKey, inputOn, event: (inputEvent ?? ""), call: call)
+        case .aiCheckKey(let inputEvent): call.send(inputEvent, [backend.hooks.secretText("ai.settings.key", call).map { .bool($0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } ?? .null])
+        case .aiSaveCredentials(let inputEvent, let inputProvider): backend.aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.saveCredentials(provider: inputProvider, key: backend.hooks.secretText("ai.settings.key", call)?.trimmingCharacters(in: .whitespacesAndNewlines), event: inputEvent, call: call)
+        case .aiDisconnect: backend.aiScreenObject("ai.settings", call: call) { LoomAISettingsState() }.disconnect()
         default: return false
         }
         return true
     }
 
-    func aiAssistantWrite(_ requestWrite: LoomWriteRequest, _ call: LoomCall) -> Bool {
-        if requestWrite.operation == .aiAcceptPairing { aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.accept(call, isPresented: hooks.isModalPresented(call)); return true }
+    package static func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        if requestWrite.operation == .aiAcceptPairing { backend.aiScreenObject("ai.connect", call: call) { LoomAIConnectSession() }.accept(call, isPresented: backend.hooks.isModalPresented(call)); return true }
         return false
     }
 }

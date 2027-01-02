@@ -10,37 +10,23 @@ public struct LoomSearchBandStyle {
     let background: PlatformColor?, text: PlatformColor?, ink: PlatformColor?
     public init(background: PlatformColor?, text: PlatformColor?, ink: PlatformColor?) { (self.background, self.text, self.ink) = (background, text, ink) }
 }
-final class LoomSearchBand {
-    let screen: LoomEmbeddedScreen
-    var view: any LoomPageView { screen.platformView }
-    var height: CGFloat { screen.document.meta["height"]?.asDouble ?? 0 }
-    var input: LoomFocusTarget? { view.textInputResponder(id: "editor") }
-    var onCancel: (() -> Void)?
-    var onQuery: ((String) -> Void)?
-    var onHidden: (() -> Void)?
-    init?(environment: LoomUIEnvironment) {
-        guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero) else { return nil }
-        self.screen = screen
-        view.clipsContent(false)
-        screen.onEvent = { [weak self] event, values in
-            switch event {
-            case "cancel": self?.onCancel?()
-            case "query": self?.onQuery?(values.first?.asString ?? "")
-            default: self?.onHidden?()
-            }
-        }
+extension LoomEmbeddedScreen {
+    var searchBandHeight: CGFloat { document.meta["height"]?.asDouble ?? 0 }
+    var searchInput: LoomFocusTarget? { platformView.textInputResponder(id: "editor") }
+
+    convenience init?(searchBandIn environment: LoomUIEnvironment) {
+        self.init(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero)
+        platformView.clipsContent(false)
     }
-    func applyTheme(_ style: LoomSearchBandStyle? = nil) {
+
+    func applySearchBandStyle(_ style: LoomSearchBandStyle? = nil) {
         func hex(_ color: PlatformColor?) -> Value { .string(color.flatMap { LoomColorHex.clampedSRGB($0.cgColor) } ?? "") }
-        screen.set("embedded", .bool(style != nil))
-        screen.set("fill", hex(style?.background))
-        screen.set("words", hex(style?.text))
-        screen.set("ink", hex(style?.ink))
-        view.updateNow()
+        application.set(["embedded": .bool(style != nil), "fill": hex(style?.background), "words": hex(style?.text), "ink": hex(style?.ink)])
+        platformView.updateNow()
     }
-    func focus() {
-        view.updateNow()
-        _ = view.focusField(id: "editor", selectAll: false)
+    func focusSearchInput() {
+        platformView.updateNow()
+        _ = platformView.focusField(id: "editor", selectAll: false)
     }
 }
 final class LoomPasteHandlerNode {
@@ -111,37 +97,41 @@ extension LoomScreenController {
         guard shown != searchShown, let search = searchBand ?? makeSearchBand() else { return }
         searchShown = shown
         insetSectionsForSearch(shown, animated: animated)
-        if shown { search.view.isHidden = false }
+        if shown { search.platformView.isHidden = false }
         layoutSearchBand()
-        search.screen.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
+        search.handle("present", [.bool(shown), .bool(contentSectionsBar != nil), .bool(animated)])
         if shown {
-            search.focus()
+            search.focusSearchInput()
         } else {
-            if let window, window.focusTarget === search.input { window.makeFirstResponder(nil) }
+            if let window, window.focusTarget === search.searchInput { window.makeFirstResponder(nil) }
             reportQuery("")
         }
     }
-    private func makeSearchBand() -> LoomSearchBand? {
-        guard let band = LoomSearchBand(environment: environment) else { return nil }
+    private func makeSearchBand() -> LoomEmbeddedScreen? {
+        guard let band = LoomEmbeddedScreen(searchBandIn: environment) else { return nil }
         searchBand = band
         layoutSearchBand()
-        band.applyTheme(contentSectionsBar?.searchBandStyle)
-        band.screen.set("loading", .bool(searchIsLoading))
-        band.view.isHidden = true
-        band.onQuery = { [weak self] query in if self?.searchShown == true { self?.reportQuery(query) } }
-        band.onCancel = { [weak self] in
-            guard let self, let slot = self.searchSlot else { return }
-            self.set(slot, .bool(false))
-            self.reportQuery("", force: true)
+        band.applySearchBandStyle(contentSectionsBar?.searchBandStyle)
+        band.set("loading", .bool(searchIsLoading))
+        band.platformView.isHidden = true
+        band.onEvent = { [weak self] event, values in
+            guard let self else { return }
+            switch event {
+            case "query": if self.searchShown { self.reportQuery(values.first?.asString ?? "") }
+            case "cancel":
+                guard let slot = self.searchSlot else { return }
+                self.set(slot, .bool(false))
+                self.reportQuery("", force: true)
+            default: if !self.searchShown { self.searchBand?.platformView.isHidden = true }
+            }
         }
-        band.onHidden = { [weak self, weak band] in if self?.searchShown == false { band?.view.isHidden = true } }
-        view.addSubview(band.view, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? platformView)
+        view.addSubview(band.platformView, positioned: .above, relativeTo: contentSectionsBar?.view ?? sections?.pager.view ?? platformView)
         return band
     }
     func layoutSearchBand() {
-        searchBand?.view.frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.height ?? 0)
+        searchBand?.platformView.frame = sectionsSearchBandFrame(view.bounds.size) ?? NSRect(x: 0, y: contentTopInset, width: view.bounds.width, height: searchBand?.searchBandHeight ?? 0)
     }
-    public func refreshSearchBandStyle() { searchBand?.applyTheme(contentSectionsBar?.searchBandStyle) }
+    public func refreshSearchBandStyle() { searchBand?.applySearchBandStyle(contentSectionsBar?.searchBandStyle) }
     private func reportQuery(_ query: String, force: Bool = false) {
         guard force || query != reportedQuery else { return }
         reportedQuery = query

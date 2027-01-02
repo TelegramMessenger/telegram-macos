@@ -435,7 +435,8 @@ public final class LoomModalSheet: PageEvents {
     private lazy var slot = LoomViewSlot(container)
     private var facts: LoomRecord { didSet { view?.runtime.set("modal", .record(facts)) } }
     private var snapshot: LoomModalMorphContext.Snapshot?
-    private var page: Page?, read: LoomRecord?
+    private var page: Page?
+    private(set) var read: LoomRecord?
     private var isShown = false, stopWaiting: (() -> Void)?
     private var press: CGPoint?
     private var laid = NSSize.zero, curve: LoomCurve?, asked: (values: [String: Value], curve: LoomCurve?)?

@@ -1,3 +1,11 @@
+test "the sticker tutorial draws the traced points in order from the top left and clears the hint" {
+    handle("setStickerHint", args: [["x": 0.5, "y": 0.5, "width": 0.2, "aspect": 1, "angle": 0,
+                                     "points": [[0.75, 0], [0.75, 0.25], [0.25, 0.25], [0.25, 0]]]])
+    expect(stickerHint && hintPath(stickerHintShape) == "M0 0 L0 0 M0.75 0 L0.75 0.25 L0.25 0.25 L0.25 0 Z M1 1")
+    handle("setStickerHint", args: [nil])
+    expect(!stickerHint)
+}
+
 test "the chip keeps the native image pixels, aspect-fitted into the reference point socket" {
     set(size: [370, 220], scale: 2)
     expect(element("chip").frame.width == 54)

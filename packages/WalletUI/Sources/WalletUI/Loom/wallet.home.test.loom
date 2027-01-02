@@ -312,7 +312,7 @@ test "the gram tip sits above the card's gem under a top inset and keeps its pla
 }
 
 test "the Gram tooltip uses the welcome timing, notice cap and visible icon bounds" {
-    handle("gramTipAccount", args: [-2])
+    set(gramTipPeer: -2)
     set(introEnd: 10.7)
     handle("gramTipVisibility", args: [true, 10])
     handle("gramTipLayout", args: ["first", [20, 10, 360, 220], [190, 70, 20, 20], [170, 60, 20, 20], [0, 100, 360, 120], 360, 2, true])
@@ -365,6 +365,26 @@ test "Gram tooltip placement and arrow colors match the prior card overlay" {
     expect(gramTipArrowColor(100, -9) == "#47bafe")
     expect(gramTipArrowColor(100, 91) == "#44b5ff")
     expect(gramTipLimit(0) == 3 && gramTipLimit(1) == 4 && gramTipLimit(-2) == 5 && gramTipLimit(3) == 3)
+}
+
+test "the Gram tooltip waits for appearance, dismisses on exit and resumes on return" {
+    handle("gramTipLayout", args: ["first", [20, 10, 360, 220], [190, 70, 20, 20], [170, 60, 20, 20], [0, 0, 360, 220], 360, 1, true])
+    handle("appeared")
+    expectEvent("homeVisible", count: 1)
+    advance(300)
+    expectEvent("gramTipReadCount", count: 0)
+    handle("disappear")
+    advance(100)
+    expectEvent("gramTipReadCount", count: 0)
+    handle("reappear")
+    expectEvent("homeVisible", count: 2)
+    advance(400)
+    expectEvent("gramTipReadCount", args: [2])
+    handle("gramTipCount", args: [2, 0])
+    expect(gramTipShown)
+    handle("disappear")
+    expect(!gramTipShown && !gramTipReady)
+    expectEvent("gramTipDismissed", count: 1)
 }
 
 test "leaving the wallet during its opening delay cancels the Gram tooltip" {

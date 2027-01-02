@@ -3,21 +3,49 @@ import LoomCore
 import LoomUI
 import LottiePlayer
 import PlatformServices
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
 
-final class WalletLottieLayer: LoomLayerProvider {
+final class WalletLottieLayer: LoomHostedArtwork {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let gram = Bundle.module.url(forResource: "GramDiamondLight", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let staking = Bundle.module.url(forResource: "WalletStakingOk", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
-    private var current: (CGSize, Int, LottiePlayPolicy, LoomColor)?
-    let nativeContent: LoomHostLayer = SimpleLayer()
+    private typealias Playback = (size: CGSize, scale: Int, policy: LottiePlayPolicy, tint: LoomColor?)
+    private var current: Playback?
+    private let collectible: String?
+    private var request: Disposable?
+    private var data: Data?
+    private var wanted: Playback?
     private var player: AnimationPlayerContext?
     private var generation = 0
 
     init() {
+        collectible = nil
+        super.init(playsMedia: false)
         layer.contentsGravity = .resize
     }
 
-    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    @available(macOS 10.15, *)
+    init(context: any AccountContextProtocol, file: TelegramMediaWebFile, address: String, synchronous: Bool) {
+        collectible = "wallet_collectible_\(address)_\(file.resource.id.stringRepresentation)"
+        super.init()
+        layer.contentsGravity = .resize
+        request = walletCollectibleLottieContents(context: context, file: file, synchronous: synchronous) { [weak self] data in
+            self?.data = data
+            self?.playCollectible()
+        }
+    }
+
+    deinit { request?.dispose() }
+
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        if playsMedia {
+            let policy: LottiePlayPolicy = slot.image.contains(":still:") ? .framesCount(1) : .onceEnd
+            wanted = size.width > 0 && size.height > 0 ? (size, scale.animationScale, policy, nil) : nil
+            playCollectible()
+            return
+        }
         let lock = slot.image == "walletCommentLock", gram = slot.image == "walletGramDiamond"
         guard size.width > 0, size.height > 0, let data = gram ? Self.gram : lock ? Self.lock : Self.staking else { return }
         let policy: LottiePlayPolicy
@@ -34,20 +62,36 @@ final class WalletLottieLayer: LoomLayerProvider {
             policy = slot.image == "walletStakingOk:still" ? .framesCount(1) : .onceEnd
         }
         let tint = theme.color(slot.tint, default: "accent")
-        let backing = scale.animationScale
-        if let current, current == (size, backing, policy, tint) { return }
-        current = (size, backing, policy, tint)
-        let key = LottieAnimationEntryKey(key: .bundle(gram ? "GramDiamondLight" : lock ? "WalletCommentLock" : "WalletStakingOk"), size: size, backingScale: backing)
-        play(LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: policy, colors: gram ? [] : [LottieColor(keyPath: "", cgColor: tint)]))
+        play(data, name: gram ? "GramDiamondLight" : lock ? "WalletCommentLock" : "WalletStakingOk", playback: (size, scale.animationScale, policy, tint))
     }
 
-    func stop() -> Bool {
-        generation &+= 1
-        defer { player = nil }
-        return player != nil
+    override func playbackChanged() {
+        guard playsMedia else { return }
+        if isPlayable {
+            playCollectible()
+        } else {
+            generation &+= 1
+            if player != nil { current = nil }
+            player = nil
+        }
     }
 
-    func play(_ animation: LottieAnimation) {
+    func replay() {
+        current = nil
+        playCollectible()
+    }
+
+    private func playCollectible() {
+        guard isPlayable, let data, let collectible, let wanted else { return }
+        play(data, name: collectible, playback: wanted)
+    }
+
+    private func play(_ data: Data, name: String, playback: Playback) {
+        if let current, current == playback { return }
+        current = playback
+        let key = LottieAnimationEntryKey(key: .bundle(name), size: playback.size, backingScale: playback.scale)
+        let colors = name == "GramDiamondLight" ? [] : playback.tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? []
+        let animation = LottieAnimation(compressed: data, key: key, cachePurpose: .none, playPolicy: playback.policy, colors: colors)
         generation &+= 1
         let playing = generation
         withoutLayerActions { layer.contentsScale = CGFloat(animation.backingScale) }

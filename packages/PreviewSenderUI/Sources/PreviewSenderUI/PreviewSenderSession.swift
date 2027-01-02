@@ -577,7 +577,9 @@ private final class PreviewSenderSession {
     func captionWidthDidChange(_ width: CGFloat) {
         guard width > 0, abs(width - captionWidth) > 0.5 else { return }
         captionWidth = width
+        let previous = composerHeight
         recomputeComposerHeight()
+        if composerHeight != previous { publishStateIfReady() }
     }
 
     private func recomputeComposerHeight() {
@@ -586,7 +588,6 @@ private final class PreviewSenderSession {
             : textView.height(for: captionWidth)
         guard let next = policy.composerHeight(caption: height, current: composerHeight) else { return }
         composerHeight = next
-        publishState()
     }
 
     func makeCaptionControl() -> PreviewSenderCaptionControl {
@@ -832,7 +833,7 @@ private final class PreviewSenderSession {
         }
 
         isReady = true
-        publishState()
+        publishStateIfReady()
 
         if scrollAfterTransition {
             scrollAfterTransition = false
@@ -848,9 +849,8 @@ private final class PreviewSenderSession {
 
     private func rebuildRows(from mediaState: PreviewSenderMediaState) {
         let state = mediaState.currentState, shown = mediaState.shown
-        let interactive = shown.map { $0._asMedia().isInteractiveMedia }
-        let starts = ChatAlbumGrid.batches(interactive) { $0 && $1 }.map(\.lowerBound)
-        guard let plan = policy.rows(state, starts: starts, count: shown.count, urls: mediaState.urls.count, windowHeight: previewWindowHeight,
+        let standalone = state.isCollage && state.mode == .media ? shown.indices.filter { !shown[$0]._asMedia().isInteractiveMedia } : []
+        guard let plan = policy.rows(state, standalone: standalone, count: shown.count, urls: mediaState.urls.count, windowHeight: previewWindowHeight,
             composerHeight: composerHeight, singlePreview: LoomSkinHost.token("mediaSendDialog", screen: "media.preview_sender") == 1) else { return }
         let initialSize = CGSize(width: plan.previewWidth, height: 300)
         var nextItems: [String: any PreviewSenderItem] = [:]
@@ -879,7 +879,7 @@ private final class PreviewSenderSession {
                 return (key, item)
             }
             for (row, indices) in plan.parts.enumerated() {
-                guard plan.kind == .album, interactive[indices.lowerBound] else {
+                guard plan.kind == .album, shown[indices.lowerBound]._asMedia().isInteractiveMedia else {
                     let (key, item) = preview(indices.lowerBound, size: initialSize, grouped: false)
                     nextRows.append(PreviewSenderRow(key, item.facts, canHaveCaption: item.media._asMedia().canHaveCaption))
                     continue
@@ -901,8 +901,8 @@ private final class PreviewSenderSession {
         }
     }
 
-    private func cachedSenderOptions(_ urls: [URL]) -> [PreviewOptions] {
-        senderOptionsCache.flatMap { $0.urls == urls ? $0.value : nil } ?? [.file]
+    private var senderOptions: [PreviewOptions] {
+        senderOptionsCache.flatMap { $0.urls == _urls ? $0.value : nil } ?? [.file]
     }
 
     private var canCollage: Bool { senderOptionsCache?.canCollage ?? true }
@@ -924,7 +924,7 @@ private final class PreviewSenderSession {
                     wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: urls.count) else { return }
                 self.sendingState = state
             } else {
-                self.sendingState = self.reconciledCollage(self.sendingState, options: value)
+                self.sendingState = self.policy.reconciled(self.sendingState, canCollage: canCollage, onlyMedia: value == [.media])
             }
             self.submitMediaRequest()
         }))
@@ -932,10 +932,6 @@ private final class PreviewSenderSession {
 
     private var canHideAttachments: Bool {
         appFile == nil && !isSecretChat
-    }
-
-    private func reconciledCollage(_ state: PreviewSenderSendingState, options: [PreviewOptions]) -> PreviewSenderSendingState {
-        policy.reconciled(state, canCollage: canCollage, onlyMedia: options == [.media])
     }
 
     @discardableResult
@@ -951,7 +947,7 @@ private final class PreviewSenderSession {
         guard !sent else { return }
         var requested = sendingState
         update(&requested)
-        sendingState = reconciledCollage(requested, options: cachedSenderOptions(_urls))
+        sendingState = policy.reconciled(requested, canCollage: canCollage, onlyMedia: senderOptions == [.media])
         page?.scrollPage(to: 0, animated: true)
         pendingActions.invalidate()
         submitMediaRequest()
@@ -1517,9 +1513,13 @@ private final class PreviewSenderSession {
         }
 
         let preview = stateValue.with { $0 }, state = preview.currentState, medias = preview.medias, peer = chat.peer, cachedData = chat.presentation.cachedData
-        let check = PreviewSenderSendCheck(count: medias.count, firstTakesCaption: medias.first?._asMedia().canHaveCaption == true, isCollage: state.isCollage,
-            slowMode: chat.presentation.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty)
-        let refusal = check.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chat.presentation.totalBoostNeed : nil,
+        let payStars = peer == nil ? nil : chat.presentation.sendPaidMessageStars
+        guard let delivery = policy.delivery(state, count: medias.count, firstTakesCaption: medias.first?._asMedia().canHaveCaption == true,
+            slowMode: chat.presentation.slowMode.map { $0.hasLocked ? .locked : .active }, typedLength: inputState.length, hasText: !input.inputText.isEmpty,
+            price: payStars?.value, balance: chat.presentation.starsState?.balance.value, commentParts: payStars != nil && inputState.length > 4096 ? chatPaidMessageTextCount(input) : 1) else {
+            return refuse(.preparing, event: event, call: call)
+        }
+        let refusal = delivery.refusal(isReady: isCurrentMedia(preview) && !preview.isPreparing, boosts: cachedData is CachedChannelData ? chat.presentation.totalBoostNeed : nil,
             archive: { (medias[$0].previewFile?.resource as? LocalFileArchiveMediaResource).map(archiveReadiness.state) ?? .ready }, ban: { item, boosts in
                 chat.presentation.sendRefusal(for: item.map { medias[$0]._asMedia() }, cachedData: boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) })
             })
@@ -1537,13 +1537,10 @@ private final class PreviewSenderSession {
                 self.refuse(.preparing, event: event, call: call)
             }
         }
-        let additionalMessage = check.sendsTextApart ? input : nil
+        let additionalMessage = delivery.sendsTextApart ? input : nil
         if additionalMessage != nil { input = ChatTextInputState() }
 
         let spoilers = canHideAttachments ? state.spoilers(preview.urls, count: medias.count, hide: asSpoiler) { Sender.canHaveSpoiler(medias[$0]._asMedia()) } : []
-        guard let delivery = policy.delivery(state, count: medias.count) else {
-            return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer)
-        }
         let effect = draft.presentation.messageEffect, submissionAction = capturePendingSendAction(), submissionContext = analyticsContext
         let invoke: (Bool?) -> Void = { [weak self] alwaysPaidMessage in
             guard let self, !self.pendingActions.isClosed, !self.sent, (self.hostModal?.window ?? self.page?.window) != nil, submissionAction() else { return }
@@ -1572,12 +1569,11 @@ private final class PreviewSenderSession {
             call.send(event, [.string("sent"), .string("")])
         }
 
-        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars,
-              let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value, commentParts: additionalMessage.map(chatPaidMessageTextCount) ?? 0) else { return invoke(nil) }
+        guard let payStars, let payment = delivery.payment, let stars = payment["stars"]?.asInt else { return invoke(nil) }
         let pay: (Bool?) -> Void = { [context] alwaysPaidMessage in
-            if payment.isCovered { return invoke(alwaysPaidMessage) }
+            if payment["covered"] == true { return invoke(alwaysPaidMessage) }
             guard submissionAction() else { return }
-            context.showStars(.buy(amount: Int64(payment.stars)), analyticsContext: submissionContext)
+            context.showStars(.buy(amount: Int64(stars)), analyticsContext: submissionContext)
         }
         if chat.presentation.alwaysPaidMessage { return pay(nil) }
         paymentConfirmation = (submissionContext, { [weak self] result in
@@ -1589,7 +1585,7 @@ private final class PreviewSenderSession {
         }, { [journey = analyticsMediaJourney] in
             if submissionAction() { journey?.discard() }
         })
-        call.send(event, [.string("confirmPayment"), .record(["messages": .int(payment.messages), "stars": .int(payment.stars)])])
+        call.send(event, [.string("confirmPayment"), .record(payment)])
     }
 
     private func checkBeforeSend(_ sources: [(url: URL, size: Int64?)], then: @escaping (Set<URL>?) -> Void) {
@@ -1612,7 +1608,7 @@ private final class PreviewSenderSession {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.publishStateIfReady() }
     }
 
-    private func refuse(_ refusal: PreviewSenderSendCheck.Refusal, event: String, call: LoomCall) {
+    private func refuse(_ refusal: PreviewSenderDelivery.Refusal, event: String, call: LoomCall) {
         switch refusal {
         case .preparing: analyticsMediaJourney?.submissionBlocked(.preparation)
         case .slowMode, .captionInSlowMode:
@@ -1922,24 +1918,19 @@ private final class PreviewSenderSession {
         if input.inputText != oldInput.inputText || input.attributes != oldInput.attributes || changedEffect {
             pendingActions.invalidate()
         }
+        if changedEffect && messageEffect == nil { removeEffectOverlay() }
         if input != oldInput {
             updateInput(input, animated: animated)
-        }
-        if changedEffect {
-            if messageEffect == nil { removeEffectOverlay() }
-            publishStateIfReady()
-        }
-        if input != oldInput {
             captionControl?.requestCaretReveal()
+        } else if changedEffect {
+            publishStateIfReady()
         }
     }
 
     private func applySendRestrictions(slowModeChanged: Bool, paidStarsChanged: Bool, effectiveInputChanged: Bool) {
-        if slowModeChanged {
-            if appFile == nil { updateAttachments { _ in false } }
-            publishStateIfReady()
-        }
-        if paidStarsChanged {
+        if slowModeChanged && appFile == nil {
+            prepareSenderOptions(_urls)
+        } else if slowModeChanged || paidStarsChanged {
             publishStateIfReady()
         }
         if effectiveInputChanged {
@@ -2078,10 +2069,6 @@ private final class PreviewSenderSession {
 
     private func publishStateIfReady() {
         guard isReady else { return }
-        publishState()
-    }
-
-    private func publishState() {
         stateUpdate?(stateValueRecord())
     }
 
@@ -2089,7 +2076,7 @@ private final class PreviewSenderSession {
         let isAppFile = appFile != nil
         let mediaState = stateValue.with { $0 }
         let medias = mediaState.medias
-        let options = isAppFile ? [] : cachedSenderOptions(_urls)
+        let options = isAppFile ? [] : senderOptions
         let peer = chat.peer
         let firstVideo = medias.first?.previewFile
         let cachedData = chat.presentation.cachedData as? CachedChannelData

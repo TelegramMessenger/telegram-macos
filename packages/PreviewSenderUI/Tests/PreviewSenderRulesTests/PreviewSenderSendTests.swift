@@ -3,12 +3,12 @@ import LoomApp
 import XCTest
 @testable import PreviewSenderRules
 
-final class PreviewSenderSendTests: XCTestCase {
-    private func check(_ count: Int, caption: Bool = false, grouped: Bool = false, slow: PreviewSenderSendCheck.SlowMode? = nil, typed: Int = 0, text: Bool = false) -> PreviewSenderSendCheck {
-        PreviewSenderSendCheck(count: count, firstTakesCaption: caption, isCollage: grouped, slowMode: slow, typedLength: typed, hasText: text)
+final class PreviewSenderSendTests: PreviewSenderDocumentTests {
+    private func check(_ count: Int, caption: Bool = false, grouped: Bool = false, slow: PreviewSenderDelivery.SlowMode? = nil, typed: Int = 0, text: Bool = false, price: Int64? = nil, balance: Int64? = nil, parts: Int = 1) -> PreviewSenderDelivery {
+        policy.delivery(.init(mode: .media, isCollage: grouped), count: count, firstTakesCaption: caption, slowMode: slow, typedLength: typed, hasText: text, price: price, balance: balance, commentParts: parts)!
     }
 
-    private func refusal(_ check: PreviewSenderSendCheck, ready: Bool = true, boosts: Int32? = nil, waiting: Set<Int> = [], bans: [Int?: String] = [:], lifted: Set<Int?> = []) -> PreviewSenderSendCheck.Refusal? {
+    private func refusal(_ check: PreviewSenderDelivery, ready: Bool = true, boosts: Int32? = nil, waiting: Set<Int> = [], bans: [Int?: String] = [:], lifted: Set<Int?> = []) -> PreviewSenderDelivery.Refusal? {
         check.refusal(isReady: ready, boosts: boosts, archive: { waiting.contains($0) ? .waiting : .ready }) { item, boosts in
             boosts != nil && lifted.contains(item) ? nil : bans[item]
         }
@@ -17,7 +17,7 @@ final class PreviewSenderSendTests: XCTestCase {
     func testTheFirstReasonWinsInEveryCombination() {
         var seen = 0
         for count in [0, 1, 2, 10, 11] {
-            for slow in [nil, .active, .locked] as [PreviewSenderSendCheck.SlowMode?] {
+            for slow in [nil, .active, .locked] as [PreviewSenderDelivery.SlowMode?] {
                 for waiting in Set([nil, 0, count - 1]) where waiting.map({ (0 ..< count).contains($0) }) ?? true {
                     for bits in 0 ..< 64 {
                         let flags = (0 ..< 6).map { bits >> $0 & 1 == 1 }, last = count - 1
@@ -30,7 +30,7 @@ final class PreviewSenderSendTests: XCTestCase {
                             bans[last] = "file"
                             banned.append(last)
                         }
-                        let reasons: [(Bool, PreviewSenderSendCheck.Refusal)] = [
+                        let reasons: [(Bool, PreviewSenderDelivery.Refusal)] = [
                             (!ready, .preparing), (slow == .locked, .slowMode), (slow == .active && typed && (!hasCaption || count == 11), .captionInSlowMode),
                             (waiting != nil, .archive(waiting ?? 0, .waiting)), (!banned.isEmpty, .banned(textBan && apart ? "text" : "file", items: banned, boosts: nil))
                         ]
@@ -74,47 +74,47 @@ final class PreviewSenderSendTests: XCTestCase {
     }
 
     func testTheAnswersAreTheOnesOfTheDocument() throws {
-        let text = try PreviewSenderPolicyTests.source("media.preview_sender.loom")
-        let answers: [(PreviewSenderSendCheck.Refusal, [Value])] = [
+        let text = try Self.source("media.preview_sender.loom")
+        let answers: [(PreviewSenderDelivery.Refusal, [Value])] = [
             (.preparing, ["sourceInvalid", ""]), (.archive(0, .failed), ["archiveFailed", ""]), (.archive(0, .tooLarge), ["archiveTooLarge", ""]), (.captionInSlowMode, ["slowModeMultiple", ""]), (.banned("no", items: [1], boosts: nil), ["permissionError", "no"]), (.banned("no", items: [1], boosts: 7), ["boostNeeded", "7"])
         ]
         for (refusal, answer) in answers {
             XCTAssertEqual(refusal.answer, answer)
             XCTAssertTrue(text.contains("status == \"\(answer[0].asString ?? "")\""), "\(answer)")
         }
-        XCTAssertEqual([PreviewSenderSendCheck.Refusal.slowMode, .archive(3, .waiting)].map(\.answer), [["blocked", ""], ["blocked", ""]])
+        XCTAssertEqual([PreviewSenderDelivery.Refusal.slowMode, .archive(3, .waiting)].map(\.answer), [["blocked", ""], ["blocked", ""]])
     }
 
     func testTextApartIsPaidAsAMessage() {
-        func price(_ check: PreviewSenderSendCheck, _ price: Int64? = 5, _ balance: Int64? = 1000) -> [Int]? { check.payment(price: price, balance: balance).map { [$0.messages, $0.stars] } }
-        XCTAssertEqual(price(check(3)), [3, 15])
-        XCTAssertEqual(price(check(3, text: true)), [4, 20])
-        XCTAssertEqual(price(check(3, grouped: true, text: true)), [3, 15])
-        XCTAssertEqual(price(check(1, caption: true, text: true)), [1, 5])
-        XCTAssertEqual(price(check(1, text: true)), [2, 10])
-        XCTAssertEqual(price(check(3), 2_000_000_000), [3, 6_000_000_000])
-        XCTAssertNil(price(check(0, text: true)))
-        XCTAssertNil(price(check(3), nil))
-        XCTAssertEqual(price(check(3), 5, nil), [3, 15])
+        func price(_ check: PreviewSenderDelivery) -> [Value]? { check.payment.map { [$0["messages"]!, $0["stars"]!] } }
+        XCTAssertEqual(price(check(3, price: 5, balance: 1000)), [3, 15])
+        XCTAssertEqual(price(check(3, text: true, price: 5, balance: 1000)), [4, 20])
+        XCTAssertEqual(price(check(3, grouped: true, text: true, price: 5, balance: 1000)), [3, 15])
+        XCTAssertEqual(price(check(1, caption: true, text: true, price: 5, balance: 1000)), [1, 5])
+        XCTAssertEqual(price(check(1, text: true, price: 5, balance: 1000)), [2, 10])
+        XCTAssertEqual(price(check(3, price: 2_000_000_000, balance: 1000)), [3, 6_000_000_000])
+        XCTAssertNil(price(check(0, text: true, price: 5, balance: 1000)))
+        XCTAssertNil(price(check(3, balance: 1000)))
+        XCTAssertEqual(price(check(3, price: 5)), [3, 15])
     }
 
     func testTheBalanceMayBeSpentToTheLastStar() {
         for (balance, isCovered) in [(-1, false), (0, false), (19, false), (20, true), (21, true), (nil, true)] as [(Int64?, Bool)] {
-            XCTAssertEqual(check(3, text: true).payment(price: 5, balance: balance)?.isCovered, isCovered, "\(balance as Any)")
+            XCTAssertEqual(check(3, text: true, price: 5, balance: balance).payment?["covered"], .bool(isCovered), "\(balance as Any)")
         }
-        XCTAssertEqual(check(3, text: true).payment(price: 5, balance: nil, commentParts: 2)?.stars, 25)
-        XCTAssertEqual(check(2).payment(price: 0, balance: 0)?.isCovered, true)
+        XCTAssertEqual(check(3, text: true, price: 5, parts: 2).payment?["stars"], 25)
+        XCTAssertEqual(check(2, price: 0, balance: 0).payment?["covered"], true)
     }
 
     func testADeliveryRefusesAPlanThatDoesNotFit() {
         func plan(_ size: Int, album: Bool = true, count: Int = 23, isPaid: Bool = true) -> [Range<Int>]? {
-            PreviewSenderDelivery(["album": .bool(album), "leading": false, "stride": .int(size)], count: count, isPaid: isPaid)?.parts.map(\.items)
+            PreviewSenderDelivery(["album": .bool(album), "leading": false, "stride": .int(size), "separate": false, "blocked": ""], count: count, isPaid: isPaid)?.parts.map(\.items)
         }
         XCTAssertEqual(plan(10), [0 ..< 10, 10 ..< 20, 20 ..< 23])
         XCTAssertEqual(plan(7)?.map(\.count), [7, 7, 7, 2])
         XCTAssertEqual([plan(23, isPaid: false), plan(23, album: false)], [[0 ..< 23], [0 ..< 23]])
         XCTAssertEqual([plan(0), plan(-1), plan(11), plan(10, isPaid: false), plan(22, album: false), plan(10, count: -1)], [nil, nil, nil, nil, nil, nil])
-        XCTAssertNil(PreviewSenderDelivery(["album": true, "stride": 10], count: 3, isPaid: true))
+        XCTAssertNil(PreviewSenderDelivery(["album": true, "stride": 10, "separate": false, "blocked": ""], count: 3, isPaid: true))
         XCTAssertNil(PreviewSenderDelivery(.null, count: 3, isPaid: false))
     }
 

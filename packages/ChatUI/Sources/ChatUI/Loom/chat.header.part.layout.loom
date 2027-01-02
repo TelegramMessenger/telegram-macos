@@ -236,9 +236,11 @@ func headerTrimSuffix(text, suffix) = endsWith(text, suffix) ? substring(text, 0
 func headerTitlePlan(f) {
     let kind = headerKind(f)
     let subject = f.subject
-    let status = headerStatusText(kind, f) ?? (subject == nil ? nil : headerSubjectStatus(subject, f))
+    let overrideStatus = headerStatusText(kind, f)
+    let status = overrideStatus ?? (subject == nil ? nil : headerSubjectStatus(subject, f))
     let label = f.working && status != nil ? headerTrimSuffix(headerTrimSuffix(status, "…"), "...") : status
     let plain = f.connection != "" || kind == "custom"
-    let active = !plain && headerStatusText(kind, f) == nil && subject != nil && headerUserOnline(subject, f)
-    return ["title": headerTitleText(kind, f) ?? (subject == nil ? nil : subject.title), "status": label, "plain": plain, "ink": active ? "accent" : "secondary"]
+    let active = !plain && overrideStatus == nil && subject != nil && headerUserOnline(subject, f)
+    let plan = ["title": headerTitleText(kind, f) ?? (subject == nil ? nil : subject.title), "status": label, "plain": plain, "ink": active ? "accent" : "secondary"]
+    return f.working && (label ?? "") != "" ? [...plan, "measuredStatus": label + "..."] : plan
 }

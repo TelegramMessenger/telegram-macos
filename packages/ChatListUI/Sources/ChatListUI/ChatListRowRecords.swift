@@ -265,11 +265,14 @@ enum ChatListLoomRows {
             let frames = LoomTextMetrics.lineFrames(LoomRichText(string: main.string, runs: main.runs), font: font, width: textWidth, lineLimit: 2)
             firstLine = frames.first ?? .zero
             if let lastLine = frames.last {
-                let rects = ChatListTopicBlock.rects(for: frames)
-                let blockWidth = rects.map(\.width).max() ?? 0
-                let top = Int(rects.first?.minY ?? 0)
+                let blockWidth = max(firstLine.width, lastLine.width) + 10
+                let uniform = frames.count == 2 && abs(firstLine.width - lastLine.width) < 40
+                let top = Int(firstLine.minY - 3)
                 result.blockPlate = .record([
-                    "lines": .list(rects.map { .list([.int(Int($0.minY) - top), .int(Int($0.width)), .int(Int($0.height))]) }),
+                    "lines": .list(frames.map { line in
+                        let width = uniform ? blockWidth : line.width + 10
+                        return .list([.int(Int(line.minY - 3) - top), .int(Int(width)), .int(Int(line.height + 5))])
+                    }),
                     "width": .double(blockWidth), "height": .double(lastLine.maxY - firstLine.minY + 5),
                     "hitHeight": .double(lastLine.maxY + 2), "label": .string((titleText + "\n" + authorPrefix + preview.text).replacingOccurrences(of: clown, with: "").trimmingCharacters(in: .whitespacesAndNewlines))
                 ])

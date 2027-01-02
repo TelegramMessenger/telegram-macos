@@ -103,7 +103,7 @@ final class ChatSearchView {
         let shouldReload = policyRuntime == nil
         #endif
         if shouldReload, let document = try? LoomScreenSource.bundled(id: "chat.header.search-policy", bundle: ChatCoreBundle.bundle).bundledDocument(), policyRuntime?.document != document {
-            policyRuntime = Rules(document: document, libraries: .standard, trust: .app)
+            policyRuntime = Rules(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app)
         }
         return policyRuntime?.run(event, arguments, reading: "output")
     }

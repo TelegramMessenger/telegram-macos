@@ -34,7 +34,6 @@ open class LoomScreenModal: ModalPresentable {
     public var presentation: TelegramPresentationTheme?
     private func refresh(theme: Bool = false) {
         let presented = loaded && screen.view.window != nil
-        lastContentHeight = currentPage.listHeight
         screen.holdsReady = true
         modal?.updateChrome(theme: theme, resizes: presented || loaded && isFixedSize, animated: presented)
         screen.holdsReady = false
@@ -132,10 +131,6 @@ open class LoomScreenModal: ModalPresentable {
         page.view.frame = contentFrame.offsetBy(dx: contentFrame.width, dy: 0)
         page.view.autoresizingMask = []
         container.addSubview(page.view)
-        page.onContentHeight = { [weak self, weak page] height in
-            guard let self, let page, self.currentPage === page, height != self.lastContentHeight else { return }
-            self.refresh()
-        }
         let readiness = MetaDisposable()
         pageReadiness = readiness
         readiness.set((page.ready.get() |> filter { $0 } |> take(1) |> timeout(0.5, queue: .mainQueue(), alternate: .single(true)) |> deliverOnMainQueue).start(next: { [weak self, weak page] _ in
@@ -202,7 +197,6 @@ open class LoomScreenModal: ModalPresentable {
         incoming.viewDidAppear(animated)
         if let responder = incoming.firstResponder() { _ = window?.makeFirstResponder(responder) }
     }
-    private var lastContentHeight: CGFloat = 0
     private var appliedScrollHeaderState: Bool?
     private func applyScrollHeaderState(_ state: Bool, animated: Bool) {
         appliedScrollHeaderState = state
@@ -242,10 +236,6 @@ open class LoomScreenModal: ModalPresentable {
         screen.view.autoresizingMask = []
         refresh()
         screen.readyIfLoaded()
-        screen.onContentHeight = { [weak self] height in
-            guard let self, self.currentPage === self.screen, height != self.lastContentHeight else { return }
-            self.refresh()
-        }
     }
     deinit {
         Analytics.shared.screens.hide(ObjectIdentifier(self))
@@ -354,7 +344,6 @@ open class LoomScreenModal: ModalPresentable {
         }
         guard !isFixedSize else { return }
         measured = size
-        lastContentHeight = currentPage.listHeight
         modal?.updateChrome(resizes: true, forced: true)
         measured = nil
     }

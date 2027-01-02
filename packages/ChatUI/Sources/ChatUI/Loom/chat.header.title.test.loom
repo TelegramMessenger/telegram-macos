@@ -214,3 +214,12 @@ test "title draws theme badges and reserves space for both FrameSource marks" {
     set(panel: mergeRecord(state("panel"), ["nameMarks": nil]))
     expect(!element("left").exists && !element("right").exists)
 }
+
+test "working status reserves exactly three dots without speaking them" {
+    set(panel: ["mode": "custom", "name": "Chat", "working": true, "connection": "", "status": "Thinking…"])
+    expect(headerTitlePlan(panel).status == "Thinking")
+    expect(headerTitlePlan(panel).measuredStatus == "Thinking...")
+    expect(headerTitlePlan([...panel, "status": "Thinking..."]).measuredStatus == "Thinking...")
+    expect(headerTitlePlan([...panel, "status": ""]).measuredStatus == nil)
+    expect(headerTitlePlan([...panel, "working": false]).measuredStatus == nil)
+}

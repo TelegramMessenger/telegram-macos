@@ -134,8 +134,6 @@ func hideGramTip(animated) {
     }
 }
 
-on gramTipAccount(account) { gramTipPeer = account }
-
 func cardWidth() = max(0, width - 2 * (walletCardInset > 0 ? walletCardInset : infoInset))
 func cardHeight() = ceil(cardWidth() * 220 / 370)
 let headHeight = 56
@@ -423,9 +421,12 @@ on openStakingWhenReady() {
     }
 }
 
-on appeared() { emit("homeVisible") }
-on reappear() { emit("homeVisible") }
-on disappear() { emit("homeHidden") }
+on appeared() {
+    emit("gramTipVisibility", true, time.media())
+    emit("homeVisible")
+}
+on reappear() { emit("appeared") }
+on disappear() { emit("gramTipVisibility", false, time.media()) }
 on willAppear() {
     emit("homeOpening")
     visible = true

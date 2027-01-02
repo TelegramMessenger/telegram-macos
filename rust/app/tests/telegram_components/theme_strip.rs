@@ -57,3 +57,29 @@ Card(trailing: 0) { ThemeStrip(themes: themes, selected: selected) }"#;
         1
     );
 }
+
+#[test]
+fn theme_strip_hands_plain_wheel_to_the_page_at_both_ends() {
+    use loom_runtime::controls::{Point, segments_wheel::WheelEvent};
+
+    let source = r#"state themes = [["id": "a", "title": "Day", "image": "theme:a"], ["id": "b", "title": "Night", "image": "theme:b"], ["id": "c", "title": "Tinted", "image": "theme:c"]]
+ThemeStrip(themes: themes, selected: "a")"#;
+    let doc = language::built(source, Some(&prelude()), &[]).unwrap().0.document;
+    let mut view = View::open(&doc, &[], Opening { size: [200., 300.], ..CHAT }, &[], Default::default());
+    let strip = view.first(Kind::HScroll);
+    assert!(!view.tree().is_pager(strip));
+    let instance = view.page.snapshot().unwrap().layout.instance(strip).unwrap();
+    let frame = view.page.inspected_frame(instance).unwrap();
+    let point = Point { x: frame.x + frame.width / 2., y: frame.y + frame.height / 2. };
+    let wheel = |view: &mut View, y| {
+        let event = WheelEvent { delta: Point { x: 0., y }, ..Default::default() };
+        view.page.route_strip_wheel(point, None, event, false, false).unwrap().target.map(|t| t.0)
+    };
+    assert_eq!(wheel(&mut view, -1.), Some(instance));
+    assert_eq!(wheel(&mut view, 1.), None);
+    let end = view.tree().content(strip).width - frame.width;
+    assert!(end > 0.);
+    view.scroll(strip, [end, 0.], false);
+    assert_eq!(view.offset(strip)[0], end);
+    assert_eq!(wheel(&mut view, -1.), None);
+}

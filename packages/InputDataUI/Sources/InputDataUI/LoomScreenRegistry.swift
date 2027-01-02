@@ -101,7 +101,7 @@ public extension LoomScreens {
     static func childDocument(_ id: String, account: AnyObject?, state: [String: Value] = [:], native: [String: Any] = [:]) -> LoomChildDocument? {
         guard let entry = LoomScreenRegistry.entry(id, trust: .app), let document = try? entry.source.bundledDocument(),
               let provider = account as? LoomUIContextProviding,
-              let config = configuration(id, account: account, state: state, native: native) else { return nil }
+              let config = LoomScreenConfiguration(entry.header, document, LoomScreenArguments(environment: provider.loomUI, account: account, state: state, native: native)) else { return nil }
         var context = (config.environment ?? provider.loomUI).context
         if let libraries = config.libraries { context.libraries = context.libraries.merged(with: libraries) }
         return LoomChildDocument(document: document, trust: .app, context: context, images: config.images ?? provider.loomImages, media: Self.media(config.media, fallback: provider.loomMedia), layers: config.layers, initialState: config.state, configure: config.configureView)
@@ -135,7 +135,7 @@ public extension LoomScreens {
             }
             screen.sectionControllers = (screen.meta["sectionScreens"]?.asList ?? []).compactMap { section in
                 guard case let .record(fields) = section, let id = fields["screen"]?.asString else { return nil }
-                return controller(id, environment: environment, account: account, state: fields.reduce(into: [:]) { $0[$1.key] = $1.value }, native: ["analyticsContext": screen.analyticsContext as Any], trust: trust) as? LoomScreenHost
+                return controller(id, environment: environment, account: account, state: fields.dictionary, native: ["analyticsContext": screen.analyticsContext as Any], trust: trust) as? LoomScreenHost
             }
             if let height = screen.meta["barHeight"]?.asDouble { screen.barHeight = CGFloat(height) }
             if let check = native["check"] as? (String) -> Signal<Never, String> { screen.checkSecret(check) }

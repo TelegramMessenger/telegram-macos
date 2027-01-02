@@ -42,11 +42,14 @@ final class ChatSearchController {
     private let interactions: ChatSearchInteractions
     private let chatInteraction: ChatInteraction
     private let parentInteractions: ChatInteraction
-    private let query: ValuePromise<SearchStateQuery> = ValuePromise()
+    private let query = ValuePipe<(String?, SearchMessagesState?)>()
     private let disposable = MetaDisposable()
-    private var contextQueryState: (ChatPresentationInputQuery?, Disposable)?
     private let inputContextHelper: (any ChatSearchInputContextHelper)?
-    private let inputInteraction = CSearchInteraction()
+    private var suggestions: Disposable?
+    private var inputQueryResult: ChatPresentationInputQueryResult?
+    private var input = SearchState(state: .None, request: "")
+    private var sender: EnginePeer.Id?
+    private var results: (messages: [EngineRawMessage], page: SearchMessagesState?, total: Int) = ([], nil, 0)
     private let subscriptions = DisposableSet()
     private var isRemoved = false
     private weak var document: ChatHeaderDocumentView?
@@ -69,26 +72,20 @@ final class ChatSearchController {
         self.chatInteraction.update { $0.updatingHeader { $0.peer = chatInteraction.presentation.peer } }
         self.inputContextHelper = ChatHeaderPanelsHooks.makeSearchInputContextHelper(self.chatInteraction)
 
-        if let initialString {
-            searchView.setString(initialString)
-            query.set(SearchStateQuery(query: initialString, state: nil))
-        }
+        if let initialString { searchView.setString(initialString) }
 
         self.chatInteraction.movePeerToInput = { [weak self] in self?.selectSender(EnginePeer($0)) }
         self.chatInteraction.focusMessageId = { [weak self] fromId, messageId, state in
             guard let self else { return }
-            let results = self.inputInteraction.state.messages.0, index = results.firstIndex { $0.id == messageId.messageId }
-            if let index { self.interactions.jump(EngineMessage(results[index]), state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
-            self.inputInteraction.update { $0.selectedIndex = index ?? -1 }
+            let index = self.results.messages.firstIndex { $0.id == messageId.messageId }
+            if let index { self.interactions.jump(EngineMessage(self.results.messages[index]), state) } else { self.parentInteractions.focusMessageId(fromId, messageId, state) }
+            self.applySearchInput(index: index ?? -1)
             _ = self.searchView.presentationView.window?.makeFirstResponder(nil)
         }
 
-        initialize(state, document: document)
+        initialize(state, document: document, initialString: initialString)
 
         parentInteractions.loadingMessage.set(.single(false))
-        subscriptions.add((inputInteraction.updates.signal() |> deliverOnMainQueue).start(next: { [weak self] value, oldResult, animated in
-            self?.applySearchInput(value, previous: oldResult, animated: animated)
-        }))
         subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.searchView.isLoading = $0 }))
         if let initialPeer { selectSender(initialPeer) }
         var previousLocation = chatInteraction.presentation.chatLocation
@@ -98,9 +95,9 @@ final class ChatSearchController {
             previousLocation = location
             let request = self.searchView.query
             self.parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
-            self.inputInteraction.update { $0.clearResults() }
+            self.clearResults()
             self.parentInteractions.loadingMessage.set(.single(true))
-            self.query.set(SearchStateQuery(query: request, state: nil))
+            self.query.putNext((request, nil))
             self.parentInteractions.setLocationTag(nil)
         }))
     }
@@ -109,14 +106,15 @@ final class ChatSearchController {
         subscriptions.dispose()
         if !isRemoved { parentInteractions.updateSearchRequest(SearchMessagesResultState("", [])) }
         disposable.dispose()
-        contextQueryState?.1.dispose()
+        suggestions?.dispose()
     }
 
-    private func searchControls(_ state: CSearchContextState, token: TokenSearchState) -> LoomRecord? {
+    private func searchControls(index: Int? = nil, token: TokenSearchState) -> LoomRecord? {
         let peer = chatInteraction.presentation.peer
         let mode = chatInteraction.mode
         let facts: LoomRecord = [
-            "loaded": .int(state.messages.0.count), "index": .int(state.selectedIndex), "total": .int(state.totalCount), "answered": .bool(state.messages.1 != nil),
+            "loaded": .int(results.messages.count), "index": index.map(Value.int) ?? .null,
+            "total": .int(results.total), "answered": .bool(results.page != nil),
             "group": .bool(peer?.isGroup == true), "supergroup": .bool(peer?.isSupergroup == true), "monoforum": .bool(peer?.isMonoForum == true),
             "history": .bool(mode == .history), "thread": .bool(mode.isThreadMode), "topic": .bool(mode.isTopicMode),
             "scheduled": .bool(mode == .scheduled), "pinned": .bool(mode == .pinned), "token": .bool(token != .none)
@@ -125,60 +123,62 @@ final class ChatSearchController {
         return controls
     }
 
-    private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView) {
+    private func initialize(_ state: ChatHeaderState, document: ChatHeaderDocumentView, initialString: String?) {
         searchView.onSearch = { [weak self] event, state in
-            guard let self else { return }
+            guard let self, !isRemoved else { return }
             switch event {
             case "searchState":
                 guard state.state == .None else { return }
                 parentInteractions.loadingMessage.set(.single(false))
                 parentInteractions.updateSearchRequest(SearchMessagesResultState(state.request, []))
-                inputInteraction.update {
-                    $0.clearResults()
-                    $0.searchState = state
-                }
+                input = state
+                clearResults()
             case "searchText":
-                inputInteraction.update {
-                    $0.setToken(self.searchView.tokenState)
-                    $0.clearResults()
-                    $0.searchState = state
+                let token = searchView.tokenState
+                switch token {
+                case .from(_, true): break
+                default: sender = nil
                 }
-                updateSearchState()
-                applyEditedQuery(state.request, token: searchView.tokenState)
-            default: inputInteraction.update { $0.searchState = state }
+                input = state
+                clearResults()
+                applyEditedQuery(state.request, token: token)
+            default:
+                guard input != state else { return }
+                input = state
+                applySearchInput()
             }
         }
 
-        let apply = query.get() |> mapToSignal { [weak self] state -> Signal<([EngineRawMessage], SearchMessagesState?, String, Int), NoError> in
-            guard let self, let query = state.query else { return .single(([], nil, "", 0)) }
-            let page = Signal<SearchMessagesState?, NoError>.single(state.state)
-            return (state.state == nil ? page |> delay(0.3, queue: Queue.mainQueue()) : page) |> mapToSignal { [weak self] state in
+        let apply = query.signal() |> mapToSignal { [weak self] query, cursor -> Signal<([EngineRawMessage], SearchMessagesState?, String, Int), NoError> in
+            guard let query else { return .single(([], nil, "", 0)) }
+            let page = Signal<SearchMessagesState?, NoError>.single(cursor)
+            return (cursor == nil ? page |> delay(0.3, queue: Queue.mainQueue()) : page) |> mapToSignal { [weak self] state in
                 guard let self else { return .single(([], nil, "", 0)) }
-                let token = self.inputInteraction.state.tokenState
+                let token = self.searchView.tokenState
                 if token == .none, query.isEmpty { return .single(([], nil, "", 0)) }
                 let tags: [EmojiTag] = if case let .emojiTag(tag) = token { [tag] } else { [] }
-                return self.interactions.searchRequest(query, self.inputInteraction.state.peerId, state, tags) |> map { ($0.0, $0.1, query, Int($0.2)) }
+                return self.interactions.searchRequest(query, self.sender, state, tags) |> map { ($0.0, $0.1, query, Int($0.2)) }
             } |> deliverOnMainQueue
         }
 
         disposable.set(apply.start(next: { [weak self] messages in
             guard let self else { return }
             self.parentInteractions.updateSearchRequest(SearchMessagesResultState(messages.2, messages.0))
-            let previous = self.inputInteraction.state, previousMessages = previous.messages.0
-            let prefixMatches = zip(previousMessages, messages.0).allSatisfy { $0.id == $1.id }
-            let result = self.searchView.searchPolicy("page", [.int(previousMessages.count), .int(messages.0.count), .bool(prefixMatches), .int(previous.selectedIndex)])
+            let previous = self.results.messages
+            let prefixMatches = zip(previous, messages.0).allSatisfy { $0.id == $1.id }
+            let result = self.searchView.searchPolicy("page", [.int(previous.count), .int(messages.0.count), .bool(prefixMatches)])
             let page: LoomRecord? = if case let .record(fields)? = result { fields } else { nil }
-            self.inputInteraction.update { state in
-                state.messages = (messages.0, messages.1)
-                state.totalCount = messages.3
-                if let index = page?["index"]?.asInt { state.selectedIndex = index }
-            }
+            let changed = page?["jump"]?.isTruthy == true || self.results.page != messages.1 || self.results.total != messages.3
+                || previous.count != messages.0.count || !previous.elementsEqual(messages.0, by: isEqualMessages)
+            self.results = (messages.0, messages.1, messages.3)
+            if changed { self.applySearchInput() }
             if page?["jump"]?.isTruthy == true, let first = messages.0.first {
                 self.interactions.jump(EngineMessage(first), nil)
             }
             self.parentInteractions.loadingMessage.set(.single(messages.1 == nil && !messages.0.isEmpty))
         }))
 
+        if let initialString { query.putNext((initialString, nil)) }
         rowLoom = ChatHeaderLoomPanels.make(HeaderInputSlot.self, chatInteraction, document: document)
         rowLoom?.input = searchView.presentationView
         rowLoom?.source = "search:field"
@@ -207,7 +207,7 @@ final class ChatSearchController {
 
     func update(with state: ChatHeaderState, animated: Bool) {
         guard case let .search(_, _, _, tags, tag, _) = state.main else { return }
-        if let controls = searchControls(inputInteraction.state, token: searchView.tokenState) {
+        if let controls = searchControls(token: searchView.tokenState) {
             calendar.hidden = controls["calendar"]?.isTruthy != true
             from.hidden = controls["from"]?.isTruthy != true
         }
@@ -244,18 +244,17 @@ final class ChatSearchController {
         cancel.image = theme.icons[.chat_search_cancel]
         from.image = theme.icons[.chat_search_from]
         searchView.updateTheme(theme)
-        updateSearchState(refreshCounter: true)
+        updateButtons(searchControls(token: searchView.tokenState))
+        pushRow(refreshCounter: true)
     }
 
-    private func updateSearchState(refreshCounter: Bool = false, controls: LoomRecord? = nil) {
-        let state = inputInteraction.state
-        if let controls = controls ?? searchControls(state, token: state.tokenState) {
+    private func updateButtons(_ controls: LoomRecord?) {
+        if let controls {
             prev.enabled = controls["previous"]?.isTruthy == true
             next.enabled = controls["next"]?.isTruthy == true
         }
         next.image = next.enabled ? theme.icons[.chat_search_next] : theme.icons[.chat_search_next_disabled]
         prev.image = prev.enabled ? theme.icons[.chat_search_prev] : theme.icons[.chat_search_prev_disabled]
-        pushRow(refreshCounter: refreshCounter)
     }
 
     func updateLayout(width: CGFloat, animated: Bool) {
@@ -276,15 +275,15 @@ final class ChatSearchController {
         isRemoved = true
         searchView.onSearch = nil
         disposable.set(nil)
-        contextQueryState?.1.dispose()
-        contextQueryState = nil
+        suggestions?.dispose()
+        suggestions = nil
         inputContextHelper?.dismiss()
         parentInteractions.loadingMessage.set(.single(false))
         resetResults()
     }
 
     func selectSender(_ peer: EnginePeer) {
-        inputInteraction.update { $0.peerId = peer.id }
+        sender = peer.id
         searchView.completeToken(peer._asPeer().compactDisplayTitle)
     }
 
@@ -300,7 +299,9 @@ final class ChatSearchController {
     }
 
     private func resetResults() {
-        inputInteraction.reset()
+        sender = nil
+        input = SearchState(state: .None, request: "")
+        clearResults()
         parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
     }
 
@@ -309,17 +310,16 @@ final class ChatSearchController {
     func nextAction() { stepSearchResult(previous: false) }
 
     private func stepSearchResult(previous: Bool) {
-        let state = inputInteraction.state
-        if let index = searchView.searchPolicy("step", [.bool(previous), .int(state.selectedIndex), .int(state.messages.0.count)])?.asInt {
-            inputInteraction.update { $0.selectedIndex = index }
-        }
-        let updated = inputInteraction.state
-        if let page = updated.messages.1, searchView.searchPolicy("wantsOlder", [.bool(previous), .int(updated.selectedIndex), .int(updated.messages.0.count)])?.isTruthy == true {
+        guard case let .record(step)? = searchView.searchPolicy("step", [.bool(previous), .int(results.messages.count)]) else { return }
+        if step["changed"]?.isTruthy == true { applySearchInput() }
+        if let page = results.page, step["wantsOlder"]?.isTruthy == true {
             parentInteractions.loadingMessage.set(.single(true))
-            query.set(SearchStateQuery(query: searchView.query, state: page))
+            query.putNext((searchView.query, page))
         }
         _ = searchView.presentationView.window?.makeFirstResponder(nil)
-        if let currentMessage = inputInteraction.currentMessage { interactions.jump(currentMessage, nil) }
+        if let index = step["index"]?.asInt, results.messages.indices.contains(index) {
+            interactions.jump(EngineMessage(results.messages[index]), nil)
+        }
     }
 
     private func planRow(animated: Bool = false, refresh: Bool = false) -> LoomRecord? {
@@ -366,89 +366,78 @@ final class ChatSearchController {
         return savedTags?.first { $0.file.fileId.id == id }
     }
 
-    private func publishResults(animated: Bool, suggestions: (CSearchContextState) -> [EngineRawPeer] = { _ in [] }) {
-        inputInteraction.update(animated: animated) { [query] state in
-            let messages = state.searchState.responder ? state.messages : ([], nil)
-            let request = state.searchState.request
-            state.inputQueryResult = .searchMessages((messages.0, messages.1, { query.set(SearchStateQuery(query: request, state: $0)) }), suggestions(state), request)
-        }
+    private func clearResults() {
+        results = ([], nil, 0)
+        applySearchInput(index: -1)
     }
 
-    private func applySearchInput(_ value: CSearchContextState, previous oldResult: ChatPresentationInputQueryResult?, animated: Bool) {
-        guard !isRemoved else { return }
-        let controls = searchControls(value, token: value.tokenState)
-        if let current = controls?["current"]?.asInt, let total = controls?["total"]?.asInt, countState != (current, total) {
-            countState = (current, total)
-            placeRow(animated: animated, counts: animated)
-        }
-        updateSearchState(controls: controls)
-        guard let peer = chatInteraction.presentation.peer else { return }
-        if value.inputQueryResult != oldResult, let document {
-            inputContextHelper?.present(result: value.inputQueryResult, in: document, anchor: "glass.panels",
-                                        selectIndex: controls?["suggestionIndex"]?.asInt, animated: animated)
-        }
-        if let controls {
-            from.hidden = controls["from"]?.isTruthy != true
-            if controls["closeCalendar"]?.isTruthy == true { closeCalendarPopover() }
-            calendar.hidden = controls["calendar"]?.isTruthy != true
-        }
-        let field = pushRow()
-        searchView.setWidth(field, animated: animated)
+    private func present(_ result: ChatPresentationInputQueryResult?, index: Int?) {
+        guard !isRemoved, inputQueryResult != result, let document else { return }
+        inputQueryResult = result
+        inputContextHelper?.present(result: result, in: document, anchor: "glass.panels", selectIndex: index, animated: true)
+    }
 
-        let context = chatInteraction.interactionContext
-        switch value.tokenState {
-        case .none where (peer.isSupergroup || peer.isGroup) && chatInteraction.mode == .history:
-            publishResults(animated: animated) { state in
-                if state.searchState.responder, case let .searchMessages(_, peers, _)? = state.inputQueryResult {
-                    return peers
-                }
-                return []
-            }
-            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: value.searchState.request, includeRecent: false), currentQuery: nil, context: context, includeSelf: true) {
-                contextQueryState?.1.dispose()
-                contextQueryState = (updatedQuery, (updates |> deliverOnMainQueue).start(next: { [weak self] result in
-                    self?.publishResults(animated: animated) { state in
-                        let inputQueryResult = result(state.inputQueryResult)
-                        if state.searchState.responder, !state.searchState.request.isEmpty, state.messages.1 != nil,
-                           case let .mentions(peers)? = inputQueryResult {
-                            return peers
-                        }
-                        return []
-                    }
-                }))
-            }
-        case let .from(query, false):
-            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: query, includeRecent: false), currentQuery: nil, context: context, includeSelf: true) {
-                contextQueryState?.1.dispose()
-                var inScope = true
-                var synchronousResult: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?)?
-                let apply: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?) -> Void = { [weak self] result in
-                    self?.inputInteraction.update(animated: animated) {
-                        $0.inputQueryResult = result($0.inputQueryResult)
-                        $0.clearResults()
-                    }
-                }
-                contextQueryState = (updatedQuery, (updates |> deliverOnMainQueue).start(next: { result in
-                    if Thread.isMainThread && inScope {
-                        inScope = false
-                        synchronousResult = result
-                    } else {
-                        apply(result)
-                    }
-                }))
-                inScope = false
-                if let synchronousResult { apply(synchronousResult) }
-            }
-        default:
-            publishResults(animated: animated)
+    private func publishResults(_ peers: [EngineRawPeer], index: Int?) {
+        let request = input.request
+        let messages = input.responder ? results.messages : []
+        let cursor = input.responder ? results.page : nil
+        present(.searchMessages((messages, cursor, { [query] in query.putNext((request, $0)) }), peers, request), index: index)
+    }
+
+    private func applySearchInput(index: Int? = nil) {
+        guard !isRemoved else { return }
+        let token = searchView.tokenState
+        guard let controls = searchControls(index: index, token: token) else { return }
+        if controls["closeCalendar"]?.isTruthy == true { closeCalendarPopover() }
+        from.hidden = controls["from"]?.isTruthy != true
+        calendar.hidden = controls["calendar"]?.isTruthy != true
+        let counts = (controls["current"]?.asInt ?? 0, controls["total"]?.asInt ?? 0)
+        let changed = countState != counts
+        countState = counts
+        updateButtons(controls)
+        if changed {
+            placeRow(animated: true, counts: true)
+        } else {
+            searchView.setWidth(pushRow(), animated: true)
         }
+        guard chatInteraction.presentation.peer != nil else { return }
+
+        suggestions?.dispose()
+        suggestions = nil
+        let selected = controls["suggestionIndex"]?.asInt
+        let member: String?
+        if case let .from(query, false) = token {
+            member = query
+        } else {
+            member = nil
+            let includePeers = controls["suggestMembers"]?.isTruthy == true
+            if includePeers, input.responder, case let .searchMessages(_, peers, _)? = inputQueryResult {
+                publishResults(peers, index: selected)
+            } else {
+                publishResults([], index: selected)
+            }
+            guard includePeers else { return }
+        }
+        let mention = ChatPresentationInputQuery.mention(query: member ?? input.request, includeRecent: false)
+        guard let (_, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], mention, currentQuery: nil, context: chatInteraction.interactionContext, includeSelf: true) else { return }
+        suggestions = (updates |> deliverOnMainQueue).start(next: { [weak self] update in
+            guard let self, !isRemoved else { return }
+            let result = update(inputQueryResult)
+            if member != nil {
+                present(result, index: selected)
+            } else if input.responder, !input.request.isEmpty, results.page != nil, case let .mentions(peers)? = result {
+                publishResults(peers, index: selected)
+            } else {
+                publishResults([], index: selected)
+            }
+        })
     }
 
     private func applyEditedQuery(_ request: String, token: TokenSearchState) {
         let peer = chatInteraction.presentation.peer
         let incompleteSender = if case .from(_, false) = token { true } else { false }
         let facts: LoomRecord = [
-            "request": .string(request), "senderKeyword": .string(L.chat.searchFrom),
+            "request": .string(request),
             "token": .bool(token != .none), "incompleteSender": .bool(incompleteSender),
             "group": .bool(peer?.isGroup == true), "supergroup": .bool(peer?.isSupergroup == true)
         ]
@@ -456,7 +445,7 @@ final class ChatSearchController {
         if let words = plan["words"]?.asString { return searchView.initToken(words: words) }
         parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
         parentInteractions.loadingMessage.set(.single(plan["loading"]?.isTruthy == true))
-        query.set(SearchStateQuery(query: plan["query"]?.asString, state: nil))
+        query.putNext((plan["query"]?.asString, nil))
         if plan["clearTag"]?.isTruthy == true { parentInteractions.setLocationTag(nil) }
     }
 }

@@ -3703,6 +3703,29 @@ test "group call avatars ask for 20 point letters above 40 points and 13 point l
     expect(callAvatar("", 30) == "" && callAvatar("theme:icon", 48) == "theme:icon")
 }
 
+test "the reaction strip falls back to enabled builtins only when there are no recent picks" {
+    fixture("message-composer-reactions")
+    handle("reactionsOffered", args: [[], [["builtin": false], ["builtin": true, "emoji": "🔥"], ["builtin": true, "emoji": "👍"]], true, 40])
+    expect(state("reactionStrip").picks == [["row": 0, "enabled": 1], ["row": 1, "enabled": 2]])
+    expect(state("reactionStrip").size == [140, 60])
+    handle("reactionsOffered", args: [[["kind": "stars"]], [["builtin": true, "emoji": "🔥"]], true, 40])
+    expect(state("reactionStrip") == nil)
+    handle("reactionsOffered", args: [[], [["builtin": false]], false, 40])
+    expect(state("reactionStrip") == nil)
+}
+
+test "closing the composer clears the reaction strip and ignores late focus and expand events" {
+    fixture("message-composer-strip")
+    expect(element("reactions-list").exists)
+    handle("closeMessageInput")
+    handle("focusMessageInput")
+    handle("reactionStripExpand")
+    expect(!state("reactionsReady"))
+    expect(!element("reactions-list").exists)
+    expectCall("ui.focus", args: ["message-input"], count: 0)
+    expectCall("ui.publish", args: [["openReactionPicker"]], count: 0)
+}
+
 test "without Premium the reaction strip keeps enabled builtin reactions, drops custom emoji and stars, and caps at seven" {
     fixture("message-composer-reactions")
     handle("reactionsOffered", args: [[["kind": "builtin", "emoji": "👍"], ["kind": "custom"], ["kind": "stars"], ["kind": "builtin", "emoji": "❤️"], ["kind": "builtin", "emoji": "🚫"], ["kind": "builtin", "emoji": "🔥"], ["kind": "custom"], ["kind": "builtin", "emoji": "🎉"], ["kind": "builtin", "emoji": "😁"], ["kind": "builtin", "emoji": "😢"], ["kind": "builtin", "emoji": "🤔"]], [["builtin": true, "emoji": "❤️"], ["builtin": true, "emoji": "👍"], ["builtin": true, "emoji": "🔥"], ["builtin": true, "emoji": "🎉"], ["builtin": true, "emoji": "😁"], ["builtin": true, "emoji": "😢"], ["builtin": true, "emoji": "🤔"], ["builtin": false]], false, 40])

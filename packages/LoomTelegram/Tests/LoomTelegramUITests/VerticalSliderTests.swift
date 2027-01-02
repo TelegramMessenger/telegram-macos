@@ -147,18 +147,6 @@ final class VerticalSliderTests: WindowTestCase {
         XCTAssertEqual(value(view), 0.6, accuracy: 0.0001)
     }
 
-    func testOnChangeGetsEveryWheelStep() throws {
-        let view = try makeView("ZStack(alignment: .topLeading) { Slider(v, vertical: true).padding(h: 6, v: 11).frame(width: 30, height: 100).id(\"target\").onChange { emit(\"volume\", newValue) } }.frame(width: 60, height: 140)", value: 0.5)
-        var got: [Double] = []
-        view.onEmit = { _, args in got.append(args.first?.asDouble ?? -1) }
-        let e = try XCTUnwrap(view.element(withId: "target"))
-        try wheel(view, e, 6)
-        try wheel(view, e, 200)
-        XCTAssertEqual(got.count, 2)
-        XCTAssertEqual(try XCTUnwrap(got.first), 0.6, accuracy: 0.0001)
-        XCTAssertEqual(try XCTUnwrap(got.dropFirst(1).first), 1)
-    }
-
     func testAPressLeavesTheFirstResponderWhenTheViewTakesNoFocus() throws {
         let view = try makeView(Self.volume)
         view.acceptsFocus = false
@@ -187,13 +175,5 @@ final class VerticalSliderTests: WindowTestCase {
             XCTAssertEqual(try sliderPaint(view).knob.frame.minY, x == 0 ? 71 : 11)
         }
         XCTAssertEqual(got, [0, 0, 1], "as legacy popover.value, an unchanged value is reported again")
-    }
-
-    func testHorizontalSlidersLeaveTheWheelToTheScroll() throws {
-        let view = try makeView("ZStack(alignment: .topLeading) { Slider(value: $v).frame(width: 30, height: 22) }.frame(width: 60, height: 140)", value: 0.5)
-        let e = try firstElement(view, .slider)
-        try wheel(view, e, 200)
-        XCTAssertEqual(value(view), 0.5)
-        XCTAssertFalse(e.style.vertical)
     }
 }

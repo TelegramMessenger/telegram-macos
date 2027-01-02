@@ -46,6 +46,7 @@ state dropTargeted = false
 state session = [
     "ready": false,
     "isAppFile": false,
+    "acceptsMoreMedia": false,
     "mode": "file",
     "isCollage": false,
     "captionAbove": false,
@@ -90,11 +91,9 @@ state session = [
     "empty": false
 ] from messages.attachmentDraft()
 
-func paidStarsTotal(perItem, totalCount) = totalCount > 0 ? perItem * totalCount : 0
 func paidStarsText(n) = n <= 0 ? "" : formatCompactNumber(n)
 func canSpoilerState(isAppFile, canMedia, mode, isSecretChat, hasPayAmount, eligible) = !isAppFile && canMedia && mode == "media" && !isSecretChat && !hasPayAmount && eligible > 0
 func isSpoilerState(eligible, hidden) = eligible > 0 && hidden == eligible
-func canHaveCaptionState(isAppFile, mediaCount, firstCanHaveCaption, isCollage) = isAppFile || (mediaCount == 1 ? firstCanHaveCaption : (isCollage && mediaCount > 0))
 func isSingleVideoState(isAppFile, totalCount, mode, firstIsVideo) = !isAppFile && totalCount == 1 && mode == "media" && firstIsVideo
 func hasVideoCoverState(isAppFile, totalCount, mode, firstIsVideo, firstHasVideoCover) = isSingleVideoState(isAppFile, totalCount, mode, firstIsVideo) && firstHasVideoCover
 func canMakePaidState(isChannel, paidMediaAllowed) = isChannel && paidMediaAllowed
@@ -106,7 +105,7 @@ func isSinglePhotoState(chatComposer, mode, totalCount, rowCount, firstIsImage) 
 func captionPlaceholder(rows) = l10n(count(rows) == 1 && (rows[0].album || rows[0].canHaveCaption)
     ? "PreviewSender.CaptionPlaceholder" : "PreviewSender.CommentPlaceholder")
 
-func effectiveSort() = session.mode == "media" && session.captionAbove ? "up" : "down"
+func effectiveSort() = captionLeads(session.mode, session.captionAbove) ? "up" : "down"
 func eligibleAttachments() = session.spoilerAttachments ?? []
 func spoilerItem(id) = first(filter(eligibleAttachments(), item => item.id == id))
 func sessionCanReorderRows() = count(session.rows) > 1 && count(session.rows) == session.totalCount && !(session.mode == "media" && session.isCollage)
@@ -121,8 +120,8 @@ func sessionCanUseSendMenu() = canUseSendMenuState(session.hasPeer, session.slow
 func sessionCanSendSilent() = canSendSilentState(session.hasPeer, session.isSelfChat)
 func sessionHasMessageEffectsPanel() = !session.isAppFile && hasMessageEffectsPanelState(session.isUserPeer, session.isSelfChat)
 func sessionEffectId() = session.isAppFile ? "" : (session.effectId ?? "")
-func sessionSendsSeparateComment() = !sessionCanHaveCaption() && !session.isCollage && session.mediaCount > 0 && session.captionLength > 0
-func sessionMessageCount() = session.mediaCount + (sessionSendsSeparateComment() ? (session.paidCommentParts ?? 1) : 0)
+func sessionSendsSeparateComment() = separateComment(sessionCanHaveCaption(), session.isCollage, session.mediaCount, session.captionLength > 0)
+func sessionMessageCount() = messageCount(session.mediaCount, sessionSendsSeparateComment(), session.paidCommentParts)
 func sessionPaidMessageStars() = paidStarsTotal(session.paidMessageStarsPerItem, sessionMessageCount())
 func sessionCaptionLimit() = limits != nil ? limits.current.captionLength : 1024
 func captionTooLongText() {
@@ -429,7 +428,7 @@ on sendReady() {
         } else if !session.isAppFile && session.slowModeLocked {
             app.trackMediaStep("blocked:slowMode")
             app.shakeCaption(false)
-        } else if !session.isAppFile && (!sessionCanHaveCaption() || session.mediaCount > 10) && session.slowModeActive && session.captionLength > 0 {
+        } else if !session.isAppFile && slowModeBlocksCaption(session.slowModeActive, sessionCanHaveCaption(), session.mediaCount, session.captionLength) {
             app.trackMediaStep("blocked:slowMode")
             ui.tooltip("sendButton", l10n("SlowMode.Multiple.Error"))
             app.shakeCaption(true)

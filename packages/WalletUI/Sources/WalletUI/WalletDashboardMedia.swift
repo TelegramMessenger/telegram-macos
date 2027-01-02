@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramContext
 import SceneEffects
 import TelegramTheme
+import TelegramUtils
 import FeatureNavigation
 import HiddenChats
 import InputDataUI
@@ -20,7 +21,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     let context: any AccountContextProtocol
     public let walletContext: WalletContext
     let collectables: WalletCollectablesStage
-    let gramTip: WalletHomeGramTip
+    private let gramTipCount = MetaDisposable()
+    private var gramTipInput: PlatformObservation?
     private let cardSession = WalletCardSession()
     private var grid: WalletCollectablesGrid!
     let avatars: any LoomPeerAvatarSource
@@ -52,7 +54,6 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         self.context = context
         self.walletContext = walletContext
         self.collectables = WalletCollectablesStage(context: context, walletContext: walletContext)
-        self.gramTip = WalletHomeGramTip(context: context)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
         let images = LoomImagePipeline()
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
@@ -82,6 +83,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             self?.notify("saveCardFailed")
         }
         actionsDisposable.add(waltBalanceDisposable)
+        actionsDisposable.add(gramTipCount)
         actionsDisposable.add(page)
         actionsDisposable.add(signingAccessDisposable)
     }
@@ -120,7 +122,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         guard !invalidated else { return }
         invalidated = true
         actionsDisposable.dispose()
-        gramTip.invalidate()
+        gramTipInput?.cancel()
+        gramTipInput = nil
         screen?.onScroll = nil
         grid.close()
         collectables.invalidate()
@@ -157,11 +160,28 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         modal.onDeinit = invalidate
         if let analytics, let lifetime { modal.adoptAnalyticsPresentation(analytics, presentation: lifetime) }
         screen.onEvent = { [weak self] event, arguments in
+            guard let self, !invalidated else { return }
             switch event {
-            case "homeOpening": self?.willAppear()
-            case "homeVisible": self?.didAppear()
-            case "homeHidden": self?.didDisappear()
-            default: self?.gramTip.handle(event, arguments: arguments)
+            case "homeOpening": willAppear()
+            case "homeVisible": didAppear()
+            case "gramTipReadCount":
+                guard let request = arguments.first else { return }
+                gramTipCount.set((ApplicationSpecificNotice.getWalletGramTooltip(accountManager: context.sharedContext.accountManager)
+                |> deliverOnMainQueue).start(next: { [weak self] count in
+                    self?.screen?.handle("gramTipCount", [request, .int(Int(count))])
+                }))
+            case "gramTipPresented":
+                _ = ApplicationSpecificNotice.incrementWalletGramTooltip(accountManager: context.sharedContext.accountManager).startStandalone()
+                gramTipInput?.cancel()
+                let window = self.screen?.platformView?.window
+                gramTipInput = Platform.current.input.monitorLocal([.mouseDown, .rightMouseDown, .otherMouseDown, .scroll]) { [weak self, weak window] event in
+                    if let window, event.hostWindow === window { self?.screen?.handle("gramTipInput") }
+                    return event
+                }
+            case "gramTipDismissed":
+                gramTipInput?.cancel()
+                gramTipInput = nil
+            default: break
             }
         }
     }
@@ -169,7 +189,6 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     func attach(_ call: LoomCall) {
         if screen == nil { screen = call.ownerScreen }
         if let view = call.origin as? any LoomPageView {
-            gramTip.attach(view)
             flights.home = view
             cardSession.install(in: view)
         }
@@ -199,9 +218,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func willAppear() {
-        guard let screen = modal?.screen, let view = screen.platformView else { return }
+        guard let screen = modal?.screen, screen.platformView != nil else { return }
         self.screen = screen
-        gramTip.attach(view)
         screen.onScroll = { [weak self] _, _ in
             self?.grid.refreshVisibility()
             self?.flights.track()
@@ -217,13 +235,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     func didAppear() {
         updateStakingVisibility()
-        gramTip.visibilityChanged(true)
         refresh?(appeared)
         appeared = true
-    }
-
-    func didDisappear() {
-        gramTip.visibilityChanged(false)
     }
 
     func showCard(_ balance: Int64?) {
@@ -430,6 +443,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         grid.bind(libraries)
         libraries.bind.app.transferPlace { [weak self] id in self?.flights.place(id) ?? "" }
         start()
+        screen.state["gramTipPeer"] = .int(Int(context.peerId.id._internalGetInt64Value()))
         screen.libraries = libraries
         screen.images = avatars
         screen.media = { [flights] element, _ in

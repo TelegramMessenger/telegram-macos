@@ -67,6 +67,9 @@ final class PeerPickerRulesTests: XCTestCase {
         XCTAssertEqual(find("B"), [anna.id, boris.id])
         XCTAssertEqual(find("ell"), [])
         XCTAssertNil(PeerPickerRules.groupMembers([list[1]], peers: [boris.id: boris], query: "", accountPeerId: anna.id, title: title))
+        let members = list + [.member(id: me.id, invitedBy: anna.id, invitedAt: 1, rank: nil)]
+        let admins = PeerPickerRules.groupMembers(members, peers: [anna.id: anna, boris.id: boris, me.id: me], query: "", accountPeerId: anna.id, adminsOnly: true, title: title)
+        XCTAssertEqual(admins?.map(\.peer.id), [anna.id, boris.id])
     }
 
     func testOwnerSearchKeepsAdminsByAnyWordAndLeavesMembersToTheServer() {

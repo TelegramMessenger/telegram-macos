@@ -419,3 +419,52 @@ fn requested_right_labels_for_groups_channels_and_bots() {
         assert_eq!(label(&["manageWelcomeMessages"], group, true), "Channel.EditAdmin.Permission.SendWelcomeMessages");
     }
 }
+
+#[test]
+fn group_transfer_stays_busy_until_upgrade_and_cancels_on_close() {
+    let mut p = open(creator("group"), Some(&GROUP), true, None);
+    p.tap("addAdmins");
+    p.tap("transfer");
+    assert_eq!(action(&p, "ui.confirm")[0], "transferConfirmed".into());
+    p.handle("transferConfirmed", &[]);
+    let check = request(&p, "channelAdmin.checkTransfer");
+    let row = p.find("transfer").unwrap();
+    assert_eq!(p.value("busy"), "transfer".into());
+    assert_eq!(p.property(row, PropKey::Busy), Some(true.into()));
+    assert_eq!(p.property(row, PropKey::Disabled).unwrap_or(false.into()), false.into());
+    for event in ["transfer", "transferConfirmed", "primary", "dismiss"] {
+        match event {
+            "transfer" | "dismiss" => p.tap(event),
+            _ => p.handle(event, &[]),
+        }
+        assert!(p.calls().is_empty() && p.performed().is_empty());
+        assert!(p.session.awaiting(check.request, check.branch));
+    }
+    p.answer(&check, Err("requestPassword".into()));
+    assert_eq!(p.performed(), [("channelAdmin.upgradeForTransfer".into(), vec!["10".into(), "transferUpgraded".into()])]);
+    assert_eq!(p.value("busy"), "transfer".into());
+    assert_eq!(p.property(p.find("transfer").unwrap(), PropKey::Busy), Some(true.into()));
+    p.handle("transferUpgraded", &["".into()]);
+    assert_eq!(p.value("busy"), "".into());
+    assert_eq!(p.property(p.find("transfer").unwrap(), PropKey::Busy), Some(false.into()));
+    assert_eq!(action(&p, "channelAdmin.transfer")[2], "transferred".into());
+
+    p.handle("transferConfirmed", &[]);
+    p.answer(&request(&p, "channelAdmin.checkTransfer"), Err("adminsTooMuch".into()));
+    assert_eq!(p.value("busy"), "".into());
+    assert_eq!(action(&p, "ui.choose")[1], "Group.TransferOwner.ErrorAdminsTooMuch".into());
+    p.handle("transferConfirmed", &[]);
+    p.answer(&request(&p, "channelAdmin.checkTransfer"), Err("requestPassword".into()));
+    assert_eq!(p.value("busy"), "transfer".into());
+    p.handle("transferUpgraded", &["convert.generic".into()]);
+    assert_eq!(p.value("busy"), "".into());
+    assert_eq!(action(&p, "ui.info")[0], "UnknownError".into());
+
+    p.handle("transferConfirmed", &[]);
+    let last = request(&p, "channelAdmin.checkTransfer");
+    assert!(p.session.awaiting(last.request, last.branch));
+    p.session.cancel_awaits();
+    assert!(!p.session.awaiting(last.request, last.branch));
+    p.answer(&last, Err("requestPassword".into()));
+    assert!(p.calls().is_empty() && p.performed().is_empty());
+}

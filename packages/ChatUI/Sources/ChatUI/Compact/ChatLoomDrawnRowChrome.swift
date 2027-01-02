@@ -389,19 +389,6 @@ struct ChatLoomDrawnRowChrome {
                      cmf: commentsValue).loomValue
     }
 
-    func hostTexts(prefix: String, palette: Int) -> (batch: [(id: String, layout: LoomHostTextLayout)], links: [String: ChatLoomTextBubble.Link])? {
-        let textUse = families.intersection([.links, .entities])
-        var links: [String: ChatLoomTextBubble.Link] = [:]
-        var batch: [(id: String, layout: LoomHostTextLayout)] = []
-        for part in parts {
-            let id = "\(prefix).\(part.suffix)"
-            guard let layout = ChatLoomTextBubble.hostLayout(for: part.text, id: id, palette: palette, families: textUse,
-                                                        links: &links) else { return nil }
-            batch.append((id: id, layout: layout))
-        }
-        return (batch, links)
-    }
-
     static func admitAttachment(_ chrome: Self?, key: Int, prefix: String, palette: Int, images: ChatLoomBubbleImages,
                                 body: ChatLoomAdmittedTexts, links: inout [String: ChatLoomTextBubble.Link]) -> Admitted? {
         guard let chrome else { return emptyAdmission }
@@ -417,8 +404,9 @@ struct ChatLoomDrawnRowChrome {
     func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages,
                remainingEntries: Int = .max, remainingCost: Int = .max) -> Admitted? {
         guard !isEmpty else { return Self.emptyAdmission }
-        guard let texts = hostTexts(prefix: prefix, palette: palette),
-              case let .success(admitted) = ChatLoomAdmittedTexts.admit(texts.batch, in: registry, images: images, remainingEntries: remainingEntries, remainingCost: remainingCost) else { return nil }
+        var links: [String: ChatLoomTextBubble.Link] = [:]
+        guard let batch = ChatLoomTextBubble.hostParts(parts, prefix: prefix, palette: palette, families: families, links: &links),
+              case let .success(admitted) = ChatLoomAdmittedTexts.admit(batch, in: registry, images: images, remainingEntries: remainingEntries, remainingCost: remainingCost) else { return nil }
         var committed = false
         defer {
             if !committed { admitted.unregister(from: registry) }
@@ -431,7 +419,7 @@ struct ChatLoomDrawnRowChrome {
         }
         let published = value(key: key, spans: spans, names: names[...], badges: badges.map { $0.value(key: key, account: account, images: images) })
         committed = true
-        return Admitted(value: published, registrations: admitted.registrations, cost: admitted.cost, links: texts.links)
+        return Admitted(value: published, registrations: admitted.registrations, cost: admitted.cost, links: links)
     }
 
     mutating func addVerification(_ peer: EngineRawPeer, message: EngineRawMessage?, color: PlatformColor, frame: CGRect) {

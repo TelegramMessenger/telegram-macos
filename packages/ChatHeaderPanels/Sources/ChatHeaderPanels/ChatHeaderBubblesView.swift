@@ -63,9 +63,9 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "botForum": .bool((presentation.mainPeer as? TelegramUser)?.botInfo?.flags.contains(.hasForum) == true),
             "thread": .bool(presentation.chatLocation.threadId != nil), "single": .bool(chatInteraction.interactionContext.layout == .single),
             "plugin": number(pluginHeaderWidth),
-            "topic": .bool(avatarHidden), "titled": .bool(measuredTitle != nil),
+            "topic": .bool(avatarHidden), "titled": .bool(hasTitle),
             "companions": .int(loomCompanions.count),
-            "titleText": .string(measuredTitle ?? ""), "statusText": .string(measuredStatus),
+            "titleText": loomState["title"] ?? .string(""), "statusText": measuredStatus,
             "nameMarks": loomState["nameMarks"] ?? .null,
             "lockW": number(titleLockImage?.backingSize.width), "typing": typing, "scheduled": .bool(chatInteraction.mode == .scheduled),
             "badgeCount": .int(badgeCount),
@@ -77,8 +77,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     private var pluginHeaderWidth: CGFloat?
     private var pluginHeaderKnowsPeer = false
     let titleLoom: ChatHeaderTitleLoomView
-    private var measuredTitle: String?
-    private var measuredStatus = ""
+    private var hasTitle = false
+    private var measuredStatus: Value = .string("")
     private var loomState = ChatHeaderTitleParts.empty
 
     private var loomCompanions: [EnginePeer.Id] = []
@@ -435,13 +435,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         avatarHidden = topic != nil
     }
 
-    private struct TitleStatus {
-        let title: String
-        let status: String
-        let statusInk: String
-        let presence: TelegramUserPresence?
-    }
-
     private var modeName: String {
         switch chatInteraction.mode {
         case .history: return "history"
@@ -469,32 +462,6 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case .waitingForNetwork: return "waitingNetwork"
         case .online: return ""
         }
-    }
-
-    private func computeTitleStatus(presentation: ChatPresentationInterfaceState) -> TitleStatus? {
-        guard let peerView, let peer = peerViewMainPeer(peerView) else { return nil }
-        let own = chatInteraction.interactionContext.peerId
-        let custom = chatInteraction.mode.customChatContents
-        let link = chatInteraction.mode.customChatLink
-        let savedPreview = isSavedChatPreview(presentation)
-        let subject = (peer as? TelegramChannel)?.isMonoForum == true ? peerViewMonoforumMainPeer(peerView) : peer
-        let ignoresPresence = presentation.chatMode.isSavedMessagesThread || savedPreview || presentation.chatMode.customChatLink != nil || presentation.isMonoforum
-        let presence = subject is TelegramUser && !ignoresPresence ? subject.flatMap { peerView.peerPresences[$0.id] as? TelegramUserPresence } : nil
-        let facts: LoomRecord = [
-            "mode": .string(modeName), "connection": .string(connectionName), "monoforum": .bool(presentation.isMonoforum),
-            "topic": .bool(presentation.threadInfo != nil && isTopicMode(presentation)), "savedPreview": .bool(savedPreview),
-            "own": .bool(own == peerView.peerId), "notes": .bool(presentation.chatLocation.threadId.map { EnginePeer.Id($0) } == own),
-            "peer": .string(peer.displayTitle), "replies": counters.replies.map { .int(Int($0)) } ?? .null,
-            "chats": .int(presentation.chatLocation.threadId == nil ? presentation.monoforumTopics.count : 0),
-            "pins": .int(presentation.pinnedMessageId?.totalCount ?? 0),
-            "name": .string(link?.name ?? custom?.kind.text ?? presentation.threadInfo?.info.title ?? ""),
-            "status": .string(link?.link ?? custom?.kind.status ?? ""), "working": .bool(custom?.isWorking == true),
-            "subject": subject.map { subjectFacts($0, peerView: peerView, presence: presence) } ?? .null,
-            "now": .int(Int(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)),
-            "timeDifference": .int(Int(chatInteraction.interactionContext.timeDifference)),
-        ]
-        let plan = headerDocument.request("headerTitle", facts)
-        return TitleStatus(title: plan?["title"]?.asString ?? "", status: plan?["status"]?.asString ?? "", statusInk: plan?["ink"]?.asString ?? "secondary", presence: custom == nil ? presence : nil)
     }
 
     private func subjectFacts(_ peer: EngineRawPeer, peerView: EngineRawPeerView, presence: TelegramUserPresence?) -> Value {
@@ -526,38 +493,53 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private func updateStatusText(presentation: ChatPresentationInterfaceState, connectionChanged: Bool = false) {
-        guard let result = computeTitleStatus(presentation: presentation) else {
-            measuredTitle = nil
-            measuredStatus = ""
+        guard let peerView, let peer = peerViewMainPeer(peerView) else {
+            hasTitle = false
+            measuredStatus = .string("")
             loomState["title"] = .string("")
             loomState["status"] = .string("")
             needsLayout = true
             return
         }
-        let previousTitle = measuredTitle
-        let canUpdateStatusInPlace = connectionChanged && !needsLayout && presentation.chatMode.customChatContents == nil
-        updateLoomStatusText(result, presentation: presentation)
-        if canUpdateStatusInPlace, !needsLayout, previousTitle == measuredTitle, headerDocument.request("barFits", barFacts(for: frame.width))?["fits"]?.isTruthy == true {
+        let own = chatInteraction.interactionContext.peerId
+        let custom = chatInteraction.mode.customChatContents
+        let link = chatInteraction.mode.customChatLink
+        let savedPreview = isSavedChatPreview(presentation)
+        let subject = (peer as? TelegramChannel)?.isMonoForum == true ? peerViewMonoforumMainPeer(peerView) : peer
+        let ignoresPresence = presentation.chatMode.isSavedMessagesThread || savedPreview || presentation.chatMode.customChatLink != nil || presentation.isMonoforum
+        let presence = subject is TelegramUser && !ignoresPresence ? subject.flatMap { peerView.peerPresences[$0.id] as? TelegramUserPresence } : nil
+        let facts: LoomRecord = [
+            "mode": .string(modeName), "connection": .string(connectionName), "monoforum": .bool(presentation.isMonoforum),
+            "topic": .bool(presentation.threadInfo != nil && isTopicMode(presentation)), "savedPreview": .bool(savedPreview),
+            "own": .bool(own == peerView.peerId), "notes": .bool(presentation.chatLocation.threadId.map { EnginePeer.Id($0) } == own),
+            "peer": .string(peer.displayTitle), "replies": counters.replies.map { .int(Int($0)) } ?? .null,
+            "chats": .int(presentation.chatLocation.threadId == nil ? presentation.monoforumTopics.count : 0),
+            "pins": .int(presentation.pinnedMessageId?.totalCount ?? 0),
+            "name": .string(link?.name ?? custom?.kind.text ?? presentation.threadInfo?.info.title ?? ""),
+            "status": .string(link?.link ?? custom?.kind.status ?? ""), "working": .bool(custom?.isWorking == true),
+            "subject": subject.map { subjectFacts($0, peerView: peerView, presence: presence) } ?? .null,
+            "now": .int(Int(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)),
+            "timeDifference": .int(Int(chatInteraction.interactionContext.timeDifference)),
+        ]
+        let plan = headerDocument.request("headerTitle", facts)
+        let previousTitle = loomState["title"]
+        let canUpdateInPlace = connectionChanged && hasTitle && !needsLayout && presentation.chatMode.customChatContents == nil
+        let working = presentation.chatMode.customChatContents?.isWorking == true
+        hasTitle = true
+        loomState["title"] = plan?["title"]?.asString.map(Value.string) ?? .string("")
+        loomState["status"] = plan?["status"]?.asString.map(Value.string) ?? .string("")
+        loomState["statusColor"] = plan?["ink"] ?? .string("secondary")
+        loomState["shimmer"] = .bool(working)
+        measuredStatus = plan?["measuredStatus"] ?? loomState["status"] ?? .string("")
+        headerDocument.setStatusDots(working)
+        if custom == nil, let presence {
+            presenceManager?.reset(presence: presence, timeDifference: Int32(chatInteraction.interactionContext.timeDifference))
+        }
+        if canUpdateInPlace, !needsLayout, previousTitle == loomState["title"], headerDocument.request("barFits", barFacts(for: frame.width))?["fits"]?.isTruthy == true {
             titleLoom.update(loomState)
             headerDocument.updatePillStatus(pillStatus)
         } else {
             needsLayout = true
-        }
-    }
-
-    private func updateLoomStatusText(_ result: TitleStatus, presentation: ChatPresentationInterfaceState) {
-        let title = result.title
-        measuredTitle = title
-        loomState["title"] = .string(title)
-        loomState["status"] = .string(result.status)
-        let working = presentation.chatMode.customChatContents?.isWorking == true
-        headerDocument.setStatusDots(working)
-        loomState["shimmer"] = .bool(working)
-        loomState["statusColor"] = .string(result.statusInk)
-        measuredStatus = result.status.isEmpty ? "" : result.status + (working ? "..." : "")
-
-        if let presence = result.presence {
-            self.presenceManager?.reset(presence: presence, timeDifference: Int32(chatInteraction.interactionContext.timeDifference))
         }
     }
 
@@ -591,7 +573,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         guard record["status"]?.asFiniteDouble != nil else { return }
         spokenActivity = record["spokenActivity"]?.asString
         headerDocument.placed(pill: [
-            "label": .string(measuredTitle ?? ""), "value": .string(pillStatus),
+            "label": loomState["title"] ?? .string(""), "value": .string(pillStatus),
             "action": .string(avatarHandler != nil ? (avatarAccessibilityActionName?() ?? "") : ""),
         ])
 

@@ -33,8 +33,12 @@ public extension LoomPageBackend {
     func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 }
 public protocol LoomBackendFeatures: LoomPageBackend {
-    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
     func signal(_ read: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal?
+}
+package protocol LoomAssistantFeatures {
+    static func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)?
+    static func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
+    static func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool
 }
 public struct LoomAppDataAccountHooks {
     public static var unset: (String, LoomCall?) -> Void = { name, call in
@@ -63,7 +67,7 @@ public struct LoomAppDataAccountHooks {
     public typealias MemberPage = (participants: [RenderedChannelParticipant], loading: Bool, more: Bool)
     public var analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
     public weak var context: (any AccountContextProtocol)?
-    public var features: (any LoomBackendFeatures)?
+    package var features: (wallet: (any LoomBackendFeatures)?, assistant: any LoomPageBackend, agent: any LoomAssistantFeatures.Type)?
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
     public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
@@ -130,7 +134,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public static let filters: [String: ProfileGiftsContext.Filters] = ["unlimited": .unlimited, "limitedNonUpgradable": .limitedNonUpgradable,
         "limitedUpgradable": .limitedUpgradable, "unique": .unique, "displayed": .displayed, "hidden": .hidden]
     public func startScoped(_ requestRead: LoomReadRequest, for call: LoomCall, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        if let stop = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, emit) { return stop }
+        if let stop = hooks.features?.wallet?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, emit) { return stop }
         return start(requestRead, emit)
     }
     private let statisticsAds = DisposableDict<EnginePeer.Id>()
@@ -167,12 +171,12 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             return source.observe(engine, keys, emit)
         }
         if requestRead.operation == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
-        if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
+        if let cancel = hooks.features?.agent.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
         if let key = requestRead.operation.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
         return {}
     }
     public func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
-        guard let signal = hooks.features?.signal(requestRead, self) ?? signal(requestRead) else {
+        guard let signal = hooks.features?.wallet?.signal(requestRead, self) ?? signal(requestRead) else {
             emit(.emptyUpdate)
             return {}
         }
@@ -800,7 +804,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         let action = requestAction.operation
         if hooks.page(call)?.perform(requestAction, call, self) == true { return }
-        if hooks.features?.perform(requestAction, call, self) == true { return }
+        if let features = hooks.features, features.agent.perform(requestAction, call, self)
+            || features.assistant.perform(requestAction, call, self) || features.wallet?.perform(requestAction, call, self) == true { return }
         switch requestAction.fields {
         case .playMedia:
             if case let .playMedia(session?, key?) = requestAction.fields { transfers[session]?.activate(key, play: true) }
@@ -892,7 +897,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         }
     }
     public func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        if hooks.features?.write(requestWrite, call, self) == true || hooks.page(call)?.write(requestWrite, call, self) == true { return }
+        if let features = hooks.features, features.agent.write(requestWrite, call, self) || features.wallet?.write(requestWrite, call, self) == true { return }
+        if hooks.page(call)?.write(requestWrite, call, self) == true { return }
         if let key = requestWrite.operation.hostKey {
             if let host = hooks.host(key, call) { host.write(requestWrite, call: call); return }
             switch requestWrite.fields {

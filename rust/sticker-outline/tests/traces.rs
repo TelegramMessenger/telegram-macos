@@ -10,6 +10,54 @@ fn points(pairs: &[(f64, f64)]) -> Option<Vec<Point>> {
     Some(pairs.iter().map(|&(x, y)| Point { x, y }).collect())
 }
 
+fn wallet_outline(side: usize, alpha: impl Fn(usize, usize) -> u8) -> Option<Vec<Point>> {
+    let mut bytes = vec![0];
+    for y in 0..side {
+        for x in 0..side {
+            bytes.extend([0, 0, 0, alpha(x, y)]);
+        }
+    }
+    trace(&bytes[1..], side)
+}
+
+#[test]
+fn wallet_top_left_origin_and_translucent_edges() {
+    let path = wallet_outline(8, |x, y| if (2..6).contains(&x) && y < 2 { 80 } else { 12 });
+    assert_eq!(path, points(&[(0.75, 0.0), (0.75, 0.25), (0.25, 0.25), (0.25, 0.0)]));
+}
+
+#[test]
+fn wallet_outer_bounds_win_over_holes_and_separate_islands() {
+    let path = wallet_outline(16, |x, y| {
+        let island = x < 7 && y < 7;
+        let ring = x >= 8 && (x == 8 || x == 15 || y == 0 || y == 15);
+        if island || ring { 255 } else { 0 }
+    });
+    assert_eq!(path, points(&[(1.0, 0.0), (1.0, 1.0), (0.5, 1.0), (0.5, 0.0)]));
+}
+
+#[test]
+fn wallet_diagonal_contact_does_not_join_components() {
+    let path = wallet_outline(8, |x, y| if (x < 3 && y < 3) || (x >= 3 && y >= 3) { 255 } else { 0 });
+    assert_eq!(path, points(&[(1.0, 0.375), (1.0, 1.0), (0.375, 1.0), (0.375, 0.375)]));
+}
+
+#[test]
+fn wallet_keeps_concavity_and_simplifies_diagonal_steps() {
+    let path = wallet_outline(256, |x, y| if x <= y && (x < 64 || y >= 192) { 255 } else { 0 }).unwrap();
+    assert!(path.contains(&Point { x: 0.25, y: 0.75 }));
+    assert!(path.len() < 16);
+    assert!(path.iter().all(|p| (0.0..=1.0).contains(&p.x) && (0.0..=1.0).contains(&p.y)));
+}
+
+#[test]
+fn wallet_malformed_and_empty_masks() {
+    assert_eq!(trace(&[], isize::MAX as usize), None);
+    assert_eq!(trace(&[0; 15], 2), None);
+    assert_eq!(wallet_outline(8, |_, _| 0), None);
+    assert_eq!(wallet_outline(1, |_, _| 255).unwrap().len(), 4);
+}
+
 #[test]
 fn a_square_gives_its_corners() {
     let square = picture(&["....", ".##.", ".##.", "...."]);

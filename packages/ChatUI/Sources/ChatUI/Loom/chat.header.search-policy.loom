@@ -1,16 +1,19 @@
 state output = nil
+state selection = -1
 
 func chatSearchControls(f) {
     let senderChat = f.group || f.supergroup
+    let index = f.index ?? selection
     return [
-        "previous": f.loaded > 0 && f.index < f.loaded - 1,
-        "next": f.loaded > 0 && f.index > 0,
-        "current": max(0, f.index + 1),
+        "previous": f.loaded > 0 && index < f.loaded - 1,
+        "next": f.loaded > 0 && index > 0,
+        "current": max(0, index + 1),
         "total": f.answered && f.loaded == 0 ? -1 : max(f.total, f.loaded),
-        "suggestionIndex": f.index == -1 ? nil : f.index,
+        "suggestionIndex": index == -1 ? nil : index,
         "from": !f.token && !f.monoforum && senderChat && (f.history || f.thread || f.topic),
         "calendar": !f.token && !f.scheduled && !f.pinned,
-        "closeCalendar": f.token
+        "closeCalendar": f.token,
+        "suggestMembers": !f.token && senderChat && f.history
     ]
 }
 
@@ -25,8 +28,9 @@ func chatSearchStep(previous, index, loaded) = previous ? min(index + 1, loaded 
 func chatSearchWantsOlder(previous, index, loaded) = previous && loaded > 0 && index == loaded - 1
 
 func chatSearchDraft(f) {
-    if !f.token && (f.group || f.supergroup) && f.senderKeyword != "" && endsWith(" " + f.request, " " + f.senderKeyword) {
-        return ["chooseSender": true, "words": trim(substring(f.request, 0, count(f.request) - count(f.senderKeyword)))]
+    let keyword = f.senderKeyword ?? l10n("Chat.SearchFrom")
+    if !f.token && (f.group || f.supergroup) && keyword != "" && endsWith(" " + f.request, " " + keyword) {
+        return ["chooseSender": true, "words": trim(substring(f.request, 0, count(f.request) - count(keyword)))]
     }
     return ["chooseSender": false,
         "query": f.incompleteSender ? nil : f.request,
@@ -34,9 +38,20 @@ func chatSearchDraft(f) {
 }
 
 on draft(f) { output = chatSearchDraft(f) }
-on controls(f) { output = chatSearchControls(f) }
-on page(previousCount, loaded, prefixMatches, index) { output = chatSearchPage(previousCount, loaded, prefixMatches, index) }
-on step(previous, index, loaded) { output = chatSearchStep(previous, index, loaded) }
-on wantsOlder(previous, index, loaded) { output = chatSearchWantsOlder(previous, index, loaded) }
+on controls(f) {
+    if f.index != nil { selection = f.index }
+    output = chatSearchControls(f)
+}
+
+on page(previousCount, loaded, prefixMatches) {
+    output = chatSearchPage(previousCount, loaded, prefixMatches, selection)
+    selection = output.index
+}
+
+on step(previous, loaded) {
+    let index = chatSearchStep(previous, selection, loaded)
+    output = ["index": index, "changed": index != selection, "wantsOlder": chatSearchWantsOlder(previous, index, loaded)]
+    selection = index
+}
 
 Spacer()

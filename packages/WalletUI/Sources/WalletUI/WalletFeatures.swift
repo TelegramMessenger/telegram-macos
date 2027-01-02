@@ -80,10 +80,6 @@ public final class WalletFeatures: LoomBackendFeatures {
         }
     }
 
-    public func observe(_ request: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (Value) -> Void) -> (() -> Void)? {
-        nil
-    }
-
     public func signal(_ request: LoomReadRequest, _ backend: LoomAppDataAccountBackend) -> AppDataSignal? {
         switch request.fields {
         case .staking(let mode, let active):

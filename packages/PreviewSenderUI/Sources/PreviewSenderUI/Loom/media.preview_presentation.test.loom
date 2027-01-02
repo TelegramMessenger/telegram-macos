@@ -20,15 +20,19 @@ test "grouping follows the same availability policy as the options menu" {
     expect(decision == false)
 }
 
-test "an album's rows begin where they are told" {
-    handle("planRows", args: ["media", true, [0, 1, 4, 5], 6, 6, 900, 40, false])
+test "individual files break the album and restart its count" {
+    handle("planRows", args: ["media", true, [0, 4], 6, 6, 900, 40, false])
     expect(decision.kind == "album" && decision.starts == [0, 1, 4, 5])
+    handle("planRows", args: ["media", true, [2, 3, 15, 18], 20, 15, 900, 40, false])
+    expect(decision.count == 15 && decision.starts == [0, 2, 3, 4, 14])
+    handle("planRows", args: ["media", true, [], 0, 0, 900, 40, false])
+    expect(decision.count == 0 && decision.starts == [])
     handle("planRows", args: ["media", false, [0], 3, 3, 900, 40, false])
     expect(decision.kind == "single" && decision.starts == [0, 1, 2])
 }
 
 test "album row spans stop at 10 while files stay individual" {
-    handle("planRows", args: ["media", true, [0, 10], 12, 12, 900, 40, false])
+    handle("planRows", args: ["media", true, [], 12, 12, 900, 40, false])
     expect(decision == ["kind": "album", "count": 12, "starts": [0, 10], "previewWidth": 320, "showsRenderingPreview": true, "maxHeight": nil])
     handle("planRows", args: ["file", true, [0, 1, 2], 3, 3, 900, 40, false])
     expect(decision == ["kind": "single", "count": 3, "starts": [0, 1, 2], "previewWidth": 320, "showsRenderingPreview": false, "maxHeight": nil])
@@ -67,16 +71,16 @@ test "caption height ignores subpixel changes and stays between the layout bound
 }
 
 test "only paid albums are delivered by tens" {
-    handle("delivery", args: ["media", true, 24, false, true])
-    expect(decision == ["album": true, "stride": 24, "leading": true])
-    handle("delivery", args: ["file", true, 24, true, true])
-    expect(decision == ["album": true, "stride": 10, "leading": false])
+    handle("delivery", args: ["media", true, 24, false, true, false, nil, 0, false, nil, nil, 1])
+    expect(decision == ["album": true, "stride": 24, "leading": true, "separate": false, "blocked": "", "payment": nil])
+    handle("delivery", args: ["file", true, 24, true, true, false, nil, 0, false, nil, nil, 1])
+    expect(decision == ["album": true, "stride": 10, "leading": false, "separate": false, "blocked": "", "payment": nil])
 }
 
 test "a single item or an ungrouped selection sends in one call" {
-    handle("delivery", args: ["media", true, 1, false, false])
+    handle("delivery", args: ["media", true, 1, false, false, false, nil, 0, false, nil, nil, 1])
     expect(!decision.album && decision.stride == 1)
-    handle("delivery", args: ["file", false, 24, false, true])
+    handle("delivery", args: ["file", false, 24, false, true, false, nil, 0, false, nil, nil, 1])
     expect(!decision.album && decision.stride == 24 && !decision.leading)
 }
 
@@ -85,4 +89,24 @@ test "a dedicated single preview leaves the grouping preference in place for mul
     expect(decision.kind == "single" && decision.count == 1 && decision.maxHeight == 670)
     handle("planRows", args: ["media", true, [], 2, 2, 900, 40, true])
     expect(decision.kind == "album" && decision.count == 2 && decision.previewWidth == 308)
+}
+
+test "slow mode uses the typed length even when the prepared comment is empty" {
+    handle("delivery", args: ["file", false, 2, false, false, false, "active", 1, false, 5, 10, 1])
+    expect(decision.blocked == "caption" && !decision.separate)
+    expect(decision.payment == ["messages": 2, "stars": 10, "covered": true])
+    handle("delivery", args: ["media", true, 10, false, true, true, "active", 1, true, nil, nil, 1])
+    expect(decision.blocked == "" && decision.leading && !decision.separate)
+    handle("delivery", args: ["media", true, 11, false, true, true, "active", 1, true, nil, nil, 1])
+    expect(decision.blocked == "caption")
+    handle("delivery", args: ["media", true, 11, false, true, true, "locked", 1, true, nil, nil, 1])
+    expect(decision.blocked == "locked")
+}
+
+test "only a separate comment adds its paid parts to the charge" {
+    handle("delivery", args: ["file", false, 3, false, true, true, nil, 4200, true, 5, 24, 2])
+    expect(decision.separate && !decision.leading)
+    expect(decision.payment == ["messages": 5, "stars": 25, "covered": false])
+    handle("delivery", args: ["media", true, 3, false, true, true, nil, 42, true, 2000000000, nil, 1])
+    expect(decision.payment == ["messages": 3, "stars": 6000000000, "covered": true])
 }

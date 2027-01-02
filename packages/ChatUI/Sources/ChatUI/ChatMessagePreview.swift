@@ -1,3 +1,4 @@
+import TelegramRust
 import PlatformServices
 import ChatHistoryModel
 import InlineText
@@ -60,21 +61,16 @@ public enum ChatMessagePreview {
         _ = item.makeSize(min(800, column + item.width - blockWidth), oldWidth: item.width)
         let linesStarted = PlatformClock.now
         guard let contentFrame = item.geometry?.contentFrame, let text = item.previewText, text.lineCount > 0 else { return nil }
-        let layout = text
 
         let cropX = ChatCompactRowGeometry.listLeftInset(avatarColumn: ChatCompactChrome.listAvatarColumn(interaction))
         let cropY = ChatCompactRowGeometry.listTopOffset - 4
         let size = CGSize(width: column, height: max(0, item.height - cropY))
         let textOrigin = CGPoint(x: contentFrame.minX - cropX, y: contentFrame.minY - cropY)
-        let lineBottoms = lineBottoms(for: layout)
-        let collapsed = lineBottoms.count > 10 ? min(size.height, textOrigin.y + lineBottoms[9]) : nil
-        let textLineBottoms = textLineBottoms(for: layout)
-        let shortCollapsed = textLineBottoms.count > 4 ? min(size.height, textOrigin.y + textLineBottoms[2]) : nil
-        let shortLineEnd = shortCollapsed == nil ? nil : textLineEnd(for: layout, index: 2).map { CGPoint(x: textOrigin.x + $0.x, y: textOrigin.y + $0.y) }
+        let cuts = previewCuts(text, origin: textOrigin, height: size.height)
         let linesEnded = PlatformClock.now
         let sections = String(format: "item %.1f size %.1f+%.1f lines %.1f", (firstSizeStarted - itemStarted) * 1000, (secondSizeStarted - firstSizeStarted) * 1000, (linesStarted - secondSizeStarted) * 1000, (linesEnded - linesStarted) * 1000)
         let owners = ChatPreviewNewsOwners()
-        var content = NewsContent(size: size, textOrigin: textOrigin, collapsedHeight: collapsed, shortCollapsedHeight: shortCollapsed, shortCollapsedLineEnd: shortLineEnd, makeView: {
+        var content = NewsContent(size: size, textOrigin: textOrigin, collapsedHeight: cuts.long, shortCollapsedHeight: cuts.short, shortCollapsedLineEnd: cuts.end, makeView: {
             owners.hold(ChatDirectPreviewMount(item: item, frame: CGRect(x: -cropX, y: -cropY, width: item.width, height: item.height), document: document, news: true))
         }, claimOwner: owners.claim)
         content.sections = sections
@@ -136,11 +132,13 @@ public enum ChatMessagePreview {
             .record(LoomRecord(["id": .string(anchor.id), "x": .double(Double(anchor.frame.minX)), "y": .double(Double(anchor.frame.minY)),
                                 "w": .double(Double(anchor.frame.width)), "h": .double(Double(anchor.frame.height))]))
         }
-        let links = ChatLoomDrawnNewsBody.targets(drawn.links)
-        var preview = NewsPreview(size: size, origin: origin, parts: drawn.parts.map { ($0.text, $0.origin) }, under: .list(drawn.under), over: .list(drawn.over),
+        let links = drawn.links.mapValues { (value: $0.value, interactions: $0.layout.interactions) }
+        var preview = NewsPreview(size: size, origin: origin, parts: drawn.parts, under: .list(drawn.under), over: .list(drawn.over),
                                   anchors: .list(anchors), openLink: { target in
             withExtendedLifetime(host) {
-                ChatLoomDrawnNewsBody.open(target, in: links)
+                guard let link = links[target] else { return false }
+                link.interactions.processURL(link.value)
+                return true
             }
         }, open: { anchor in
             ChatLoomDrawnNewsPreview.open(anchor, layout: layout)
@@ -178,74 +176,80 @@ public enum ChatMessagePreview {
         let measureStarted = PlatformClock.now
         let spans = item.textSpans
         let fast = !spans.spoilerRanges.isEmpty || !spans.emojis.isEmpty || ChatCompactTextEntry.hasBlocks(message, replacement: nil) ? nil
-            : ChatLoomDrawnNewsBody.host(spans, width: column, interactions: news.interactions, strokeLinks: presentation.chat.bubble(item.isIncoming, false).strokeLinks)
-        let fastHost = fast?.host
-        let body = fastHost == nil ? item.newsText(width: column) : nil
-        guard fastHost != nil || body.map({ $0.lineCount > 0 }) == true else { return nil }
+            : spans.layout(width: column)?.host
+        let body = fast == nil ? item.newsText(width: column) : nil
         let hostStarted = PlatformClock.now
-        let prepared = fast.map { ChatLoomDrawnNewsBody.prepare($0.host, value: $0.spans, interactions: news.interactions, mayItems: news.mayItems) }
-            ?? body.flatMap(ChatLoomDrawnNewsBody.prepare)
-        guard let drawn = prepared else { return nil }
+        let text: ChatDrawnSelectableText
+        if let fast {
+            let strokes = presentation.chat.bubble(item.isIncoming, false).strokeLinks && !spans.links.isEmpty
+            let decorated = spans.decorated(fast, strokesLink: strokes ? { news.interactions.isDomainLink($0, $1) } : nil)
+            text = ChatHostSelectableText(host: decorated, value: spans, interactions: news.interactions, mayItems: news.mayItems, alwaysStaticItems: true)
+        } else if let body, body.lineCount > 0 {
+            text = body
+        } else {
+            return nil
+        }
+        let table = ChatLoomTextBubble.links(text, prefix: "news")
+        guard let drawn = ChatLoomTextBubble.hostLayout(text, drawingSize: text.layoutSize, paletteIdentity: 0, links: table.ranges) else { return nil }
         let linesStarted = PlatformClock.now
         let rowTop = ChatCompactRowGeometry.listTopOffset
         let cropY = rowTop - newsTextTop
-        let textHeight = fastHost?.size.height ?? body?.layoutSize.height ?? 0
-        let rowHeight = max(ChatCompactRowGeometry.rightHeight + 8, textHeight + rowTop * 2)
+        let rowHeight = max(ChatCompactRowGeometry.rightHeight + 8, text.layoutSize.height + rowTop * 2)
         let size = CGSize(width: column, height: max(0, rowHeight - cropY))
         let textOrigin = CGPoint(x: 0, y: rowTop - cropY)
-        let layout = body.flatMap { $0.lineCount > 4 ? $0 : nil }
-        var lineBottoms: [CGFloat] = []
-        var textLineBottoms: [CGFloat] = []
-        if let fastHost, fastHost.lines.count > 4 {
-            lineBottoms = ChatLoomDrawnNewsBody.lineBottoms(fastHost, textOnly: false)
-            textLineBottoms = ChatLoomDrawnNewsBody.lineBottoms(fastHost, textOnly: true)
-        } else if let layout {
-            lineBottoms = Self.lineBottoms(for: layout)
-            textLineBottoms = Self.textLineBottoms(for: layout)
-        }
-        let collapsed = lineBottoms.count > 10 ? min(size.height, textOrigin.y + lineBottoms[9]) : nil
-        let shortCollapsed = textLineBottoms.count > 4 ? min(size.height, textOrigin.y + textLineBottoms[2]) : nil
-        let lineEnd = shortCollapsed == nil ? nil : fastHost.map { ChatLoomDrawnNewsBody.textLineEnd($0, index: 2) } ?? layout.flatMap { textLineEnd(for: $0, index: 2) }
-        let shortLineEnd = lineEnd.map { CGPoint(x: textOrigin.x + $0.x, y: textOrigin.y + $0.y) }
+        let cuts = previewCuts(body, host: fast, origin: textOrigin, height: size.height)
         let linesEnded = PlatformClock.now
-        let links = ChatLoomDrawnNewsBody.targets(drawn.links)
-        var newsBody = NewsBody(size: size, textOrigin: textOrigin, collapsedHeight: collapsed, shortCollapsedHeight: shortCollapsed,
-                                shortCollapsedLineEnd: shortLineEnd, text: drawn.text, openLink: { target in
-            ChatLoomDrawnNewsBody.open(target, in: links)
+        let links = table.values.mapValues(\.value)
+        let interactions = text.interactions
+        var newsBody = NewsBody(size: size, textOrigin: textOrigin, collapsedHeight: cuts.long, shortCollapsedHeight: cuts.short,
+                                shortCollapsedLineEnd: cuts.end, text: drawn.withFixedColors(), openLink: { target in
+            guard let value = links[target] else { return false }
+            interactions.processURL(value)
+            return true
         }, linkInfo: { target in
-            guard let link = links[target], let value = link.interactions.resolveLink(link.value), !value.isEmpty else { return nil }
-            let type = link.interactions.makeLinkType((link.value, value))
-            return (value, link.interactions.localizeLinkCopy(type))
+            guard let link = links[target], let value = interactions.resolveLink(link), !value.isEmpty else { return nil }
+            let type = interactions.makeLinkType((link, value))
+            return (value, interactions.localizeLinkCopy(type))
         })
         newsBody.sections = String(format: "item %.2f measure %.2f host %.2f lines %.2f", (measureStarted - itemStarted) * 1000, (hostStarted - measureStarted) * 1000,
-                               (linesStarted - hostStarted) * 1000, (linesEnded - linesStarted) * 1000) + (fastHost == nil ? " path layout" : " path fast")
+                               (linesStarted - hostStarted) * 1000, (linesEnded - linesStarted) * 1000) + (fast == nil ? " path layout" : " path fast")
         return newsBody
     }
 
-    private static func textLineEnd(for layout: TelegramTextLayout, index: Int) -> CGPoint? {
-        let lines = layout.lines.filter { hasText($0, in: layout.label.string) }
-        guard lines.indices.contains(index) else { return nil }
-        let line = lines[index]
-        let width = line.line.width - line.line.trailingWhitespace
-        return CGPoint(x: line.frame.minX + max(0, width), y: line.frame.minY)
-    }
-
-    private static func textLineBottoms(for layout: TelegramTextLayout) -> [CGFloat] {
-        layout.lines.compactMap { hasText($0, in: layout.label.string) ? bottom(of: $0, in: layout) : nil }
-    }
-
-    private static func lineBottoms(for layout: TelegramTextLayout) -> [CGFloat] {
-        layout.lines.compactMap { bottom(of: $0, in: layout) }
-    }
-
-    private static func hasText(_ line: TelegramTextLayout.Shape.Line, in string: String) -> Bool {
-        guard line.range.location >= 0, NSMaxRange(line.range) <= (string as NSString).length else { return false }
-        return !(string as NSString).substring(with: line.range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private static func bottom(of line: TelegramTextLayout.Shape.Line, in layout: TelegramTextLayout) -> CGFloat? {
-        let bottom = ceil(line.frame.minY + line.line.metrics.descent)
-        return bottom <= layout.size.height + 1 ? bottom : nil
+    private static func previewCuts(_ layout: TelegramTextLayout?, host: LoomHostTextLayout? = nil, origin: CGPoint, height: CGFloat)
+        -> (long: CGFloat?, short: CGFloat?, end: CGPoint?) {
+        let lines = host?.lines ?? []
+        let origins = host?.origins ?? []
+        let count = layout?.lines.count ?? min(lines.count, origins.count)
+        guard count > 4, let string = layout.map({ $0.label.string as NSString }) ?? host?.string else { return (nil, nil, nil) }
+        let limit = (layout?.size.height ?? host?.size.height ?? 0) + 1
+        func bottom(_ i: Int) -> CGFloat {
+            if let line = layout?.lines[i] { return ceil(line.frame.minY + line.line.metrics.descent) }
+            return ceil(origins[i].y + lines[i].descent)
+        }
+        let ink = CharacterSet.whitespacesAndNewlines.inverted
+        var flags = [UInt8]()
+        flags.reserveCapacity(count)
+        for i in 0 ..< count {
+            let range = layout?.lines[i].range ?? lines[i].stringRange
+            let text = range.location >= 0 && range.length >= 0 && range.length <= string.length - range.location
+                && string.rangeOfCharacter(from: ink, options: [], range: range).location != NSNotFound
+            flags.append((bottom(i) <= limit ? 1 : 0) | (text ? 2 : 0))
+        }
+        var result = [UInt8](repeating: 0, count: 12)
+        guard telegram_news_reader_plan(.max, flags, count, &result, result.count) == TELEGRAM_RUST_DONE else { return (nil, nil, nil) }
+        var cuts = TelegramRustReader(result)
+        func index() -> Int? {
+            guard let n = cuts.count(), n > 0, n <= count else { return nil }
+            return n - 1
+        }
+        let long = index().map { min(height, origin.y + bottom($0)) }
+        let short = index().map { min(height, origin.y + bottom($0)) }
+        guard let i = index() else { return (long, short, nil) }
+        let line = layout?.lines[i].line ?? lines[i]
+        let x = layout?.lines[i].frame.minX ?? origins[i].x
+        let y = layout?.lines[i].frame.minY ?? origins[i].y
+        return (long, short, CGPoint(x: origin.x + (x + max(0, line.width - line.trailingWhitespace)), y: origin.y + y))
     }
 }
 

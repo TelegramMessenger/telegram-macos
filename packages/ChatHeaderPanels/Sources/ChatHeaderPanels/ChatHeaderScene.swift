@@ -35,8 +35,8 @@ public final class ChatHeaderSceneSources: LoomRoutedImages {
     public func perform(_ name: String, _ arguments: [Value]) -> Bool { document?.receive(name, arguments) == true }
 
     private func panel(_ name: String) -> (source: LoomImageSource, name: String)? {
-        guard let routed = ChatHeaderDocumentLayout.route(name), let document, document.routesImages(routed.key),
-              let source = document.imageSource(for: routed.key) ?? fallback else { return nil }
+        guard let routed = ChatHeaderDocumentLayout.route(name), let part = document?.parts[routed.key],
+              part.images != nil || part.value != nil, let source = part.images ?? fallback else { return nil }
         return (source, routed.id)
     }
 

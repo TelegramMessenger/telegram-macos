@@ -66,7 +66,7 @@ scenario "connection-publication" {
         "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connecting", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
-        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "messagesEnabled": true, "hasChat": true, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
         "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
         "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
         "participants": [
@@ -79,7 +79,7 @@ scenario "connection-publication" {
         "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
-        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "messagesEnabled": true, "hasChat": true, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
         "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
         "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
         "participants": [
@@ -98,7 +98,7 @@ scenario "live-facts" {
         "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
-        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "messagesEnabled": true, "hasChat": true, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
         "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
         "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
         "participants": [
@@ -119,7 +119,7 @@ scenario "live-facts-wide" {
         "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
         "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
         "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
-        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "messagesEnabled": true, "hasChat": true, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
         "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
         "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
         "participants": [
@@ -489,11 +489,11 @@ scenario "message-composer" {
 }
 
 scenario "message-composer-reactions" {
-    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10, "reactionsReady": true])
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10], reactionsReady: true)
 }
 
 scenario "message-composer-strip" {
-    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10, "reactionsReady": true],
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10], reactionsReady: true,
           reactionStrip: ["picks": [], "reveal": true, "size": [340, 60]])
 }
 

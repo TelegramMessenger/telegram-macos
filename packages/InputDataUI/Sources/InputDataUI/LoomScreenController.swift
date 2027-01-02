@@ -35,7 +35,7 @@ public final class LoomUIEnvironment {
     private let retheme: ((inout LoomUIContext) -> Void)?
     private var appliedThemeKey: AnyHashable?
     private var storedContext: LoomUIContext
-    public var context: LoomUIContext { currentContext }
+    public var context: LoomUIContext { tracksTheme ? refreshTheme() : storedContext }
     public private(set) var contextBuilds = 1
     public private(set) var themeBuilds = 0
     public let resolver: LoomScreenResolver
@@ -80,7 +80,6 @@ public final class LoomUIEnvironment {
         retheme(&storedContext); themeBuilds += 1; appliedThemeKey = key; return storedContext
     }
     public var tracksTheme: Bool { themeKey != nil && retheme != nil }
-    var currentContext: LoomUIContext { tracksTheme ? refreshTheme() : storedContext }
     public func derived(_ make: @escaping () -> LoomUIContext) -> LoomUIEnvironment {
         LoomUIEnvironment(overrides: resolver.directory, signer: resolver.signer, requireSignatures: resolver.requireSignatures, overrideTrust: resolver.overrideTrust, make)
     }
@@ -681,8 +680,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public private(set) var isFinishing = false
     private var isDispatchingRemoval = false
-    var searchBand: LoomSearchBand?
-    public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.screen.set("loading", .bool(searchIsLoading)) } } }
+    var searchBand: LoomEmbeddedScreen?
+    public var searchIsLoading = false { didSet { if oldValue != searchIsLoading { searchBand?.set("loading", .bool(searchIsLoading)) } } }
     var searchShown = false
     var reportedQuery = ""
     var barButtons: [LoomBarButtonSpec]?
@@ -873,9 +872,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     open override func viewDidLoad() {
         super.viewDidLoad()
         if images == nil { images = (account as? LoomUIContextProviding)?.loomImages }
-        if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
-        if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
-        guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
+        guard let hosted = source.openPage(document, meta: meta, context: viewContext(environment.context), state: pending, frame: self.view.bounds, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
         application = hosted
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)
@@ -885,7 +882,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.appliedAppearance = appearance
             self.applyAppearance(appearance.presentation)
         }))
-        hosted.onEvent = { [weak self] in $0 == "focusSearch" && self?.searchShown == true ? self?.searchBand?.focus() : self?.onEvent?($0, $1) }
+        hosted.onEvent = { [weak self] in $0 == "focusSearch" && self?.searchShown == true ? self?.searchBand?.focusSearchInput() : self?.onEvent?($0, $1) }
         mount.sounds = sounds
         mount.onUpdate = { [weak self] metrics in
             guard let self else { return }
@@ -900,7 +897,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.pageHost?.screenChromeDidUpdate(self)
             self.readyIfLoaded()
             self.syncScrollAfterUpdate()
-            self.onContentHeight?(self.listHeight)
+            self.onContentUpdate?()
             self.guardLimits(metrics)
         }
         mount.passScroll { [weak self] in self?.pageExternalScroll?($0) }
@@ -994,8 +991,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         application?.handle("disappear")
         LoomScreenOverlayHooks.didDisappear?(self)
     }
-    private var widthSlot: String? { meta["widthState"]?.asString }
-    private var heightSlot: String? { meta["heightState"]?.asString }
     var popoverHeightSlot: String? { isPopoverScreen ? meta["popoverHeightState"]?.asString : nil }
     private var readySlot: StateSlot? { (popoverHeightSlot ?? meta["ready"]?.asString).flatMap { name in document.state.first { $0.name == name } } }
     private(set) lazy var hostState = LoomHostState()
@@ -1048,7 +1043,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         #if !os(macOS) || LOOM_PORTABLE
         application?.view.trust = trust
         #endif
-        application?.reload(context: viewContext(environment.currentContext), document: doc)
+        application?.reload(context: viewContext(environment.context), document: doc)
     }
     private let appearanceDisposable = MetaDisposable()
     private var appliedAppearance: Appearance?
@@ -1088,7 +1083,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         application?.reload(context: viewContext(environment.context), document: bundled, preservingInteraction: false)
         platformView?.updateNow()
     }
-    private var bottomInset: CGFloat = 0
     public var isModalScreen = false, closesWithBack = false
     open override var enableBack: Bool { navigationOptions["back"]?.isTruthy ?? !isModalScreen }
     open override var removeAfterDisapper: Bool {
@@ -1113,7 +1107,14 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var modalTopInset: CGFloat = 0 { didSet { applyInsets() } }
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
-    public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
+    var onContentUpdate: (() -> Void)?
+    public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentUpdate = { [weak self] in self?.sectionDidUpdate() } } }
+    func sectionDidUpdate() {
+        if let host = pageHost, host.currentPage === self {
+            if case let .record(facts)? = host.modal?.read?[self === host.screen ? "root" : "page"], facts["list"]?.asDouble == Double(listHeight) { return }
+            host.screenChromeDidUpdate(self)
+        } else { onContentUpdate?() }
+    }
     public var listHeight: CGFloat {
         if let height = (sizingSection ?? sizingTab)?.listHeight { return height > 0 ? height + max(0, (contentBarFrame(.zero)?.maxY ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { application?.value(of: $0) }
@@ -1121,14 +1122,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
-        if let slot = widthSlot { application?.set([slot: .int(Int(size.width))]) }
-        if let slot = heightSlot { application?.set([slot: .int(Int(size.height))]) }
+        platformView?.runtime.publishViewSize(size)
         platformView?.frame = NSRect(origin: .zero, size: size)
         layoutSections(size)
         layoutSearchBand()
         applyPageClip()
     }
-    public var onContentHeight: ((CGFloat) -> Void)?
     public var onScroll: ((CGFloat, CGFloat) -> Void)?
     var boxHeaderHeight: CGFloat? {
         guard let height = meta["boxHeaderHeight"]?.asDouble, height.isFinite, height > 0, navigationController?.hidesBarChrome(of: self) == true else { return nil }
@@ -1148,7 +1147,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if embeddedScrollView != nil {
             navigationSession?.pageLayout(bounds, previous: nil, inset: contentTopInset, curve: nil)
         } else {
-            platformView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : bottomInset))
+            platformView?.setScrollInsets(top: embeddedInsets?.top ?? contentTopInset, bottom: embeddedInsets?.bottom ?? (isModalScreen ? modalBottomInset : containerContentInsets.bottom))
         }
         if embeddedInsets == nil { layoutSearchBand() }
     }
@@ -1195,7 +1194,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         super.updateContainerContentInsets(insets)
         sections?.updateInsets(sectionsContainerInsets)
         if contentSectionsBar != nil, isLoaded() { layoutSections(view.bounds.size) }
-        bottomInset = insets.bottom
         if let slot = meta["containerBottomState"]?.asString {
             set(slot, .double(insets.bottom))
             handle("hostInsetsChanged")
@@ -1295,7 +1293,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override func firstResponder() -> LoomFocusTarget? {
         if let navigationSession { return navigationSession.firstResponder() }
-        if searchShown, let input = searchBand?.input {
+        if searchShown, let input = searchBand?.searchInput {
             if window?.focusTarget === input { return input }
             if !(ownsResponder(window?.focusTarget) && Self.editsText(in: window)), !Self.isVerticalArrowEvent { return input }
         }
@@ -1327,7 +1325,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            application?.update(context: styled(environment.currentContext), themeOnly: true)
+            application?.update(context: styled(environment.context), themeOnly: true)
             LoomEmbeddedScreen.releaseUnusedOverrideContext()
         }
     }
@@ -1359,8 +1357,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
 }
 extension LoomScreenSource {
-    func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
-        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText)
+    func openPage(_ document: Document, meta: LoomRecord, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
+        var initialState = state
+        if let slot = meta["widthState"]?.asString { initialState[slot] = .int(Int(frame.width)) }
+        if let slot = meta["heightState"]?.asString { initialState[slot] = .int(Int(frame.height)) }
+        let page = LoomApplicationPage(id: id, document: document, context: context, initialState: initialState, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText)
         guard page.platformView != nil, page.page != nil else { return nil }
         return page
     }
@@ -1379,7 +1380,7 @@ extension LoomScreenController {
     public var pageInsets: NSEdgeInsets {
         get {
             if embeddedScrollView != nil, let embeddedInsets { return embeddedInsets }
-            return platformView?.pageScroll.map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets(top: contentTopInset, left: 0, bottom: isModalScreen ? modalBottomInset : bottomInset, right: 0)
+            return platformView?.pageScroll.map { NSEdgeInsets(top: $0.contentInsetTop, left: 0, bottom: $0.contentInsetBottom, right: 0) } ?? embeddedInsets ?? NSEdgeInsets(top: contentTopInset, left: 0, bottom: isModalScreen ? modalBottomInset : containerContentInsets.bottom, right: 0)
         }
         set {
             embeddedInsets = newValue

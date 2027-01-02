@@ -82,19 +82,22 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             (surface.context, surface.canCopy) = (context, false)
             weak var applied: TranslateRichLayout?
             return LoomScreenView(surface.view) { slot, _, _ in
-                guard let preview = self.richPreview(slot.image, width: slot.frame.width, limited: slot.maxHeight != nil) else { return }
-                surface.canCopy = preview.canCopy && slot.isSelectable
-                if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
+                guard let layout = self.layoutRich(key: richKey(slot.image), width: slot.frame.width) else { return }
+                surface.canCopy = self.canCopy && slot.isSelectable
+                if applied !== layout { applied = layout; surface.update(layout: layout.layout, theme: layout.theme) }
             }
         }
-        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element.image, width: width, limited: element.maxHeight != nil).map { CGSize(width: width, height: ceil($0.height)) } }
+        screen.mediaMeasure = { [weak self] slot, width in
+            guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width) else { return nil }
+            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsedHeight : layout.fullHeight))
+        }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case let .translateBegin(width, collapsed, minimum):
             (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-            call.send("prepared", [richPage.map { .double(Double(layoutRich(key: "original", page: $0, width: CGFloat(width)).fullHeight)) } ?? .null])
+            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width)).map { .double(Double($0.fullHeight)) } ?? .null])
             begin(call)
         case let .translateRemember(language): if inputMode { UserDefaults.settings.set(language, forKey: "translate_input_last_to_lang") }
         case let .translateTone(id): origin.withPresentation { onToneChanged?(TranslationTone(rawValue: id) ?? .neutral) }
@@ -127,12 +130,8 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             }
         }
     }
-    fileprivate func richPreview(_ name: String, width: CGFloat, limited: Bool) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
-        guard let key = richKey(name), let page = key == "original" ? richPage : translatedPage else { return nil }
-        let layout = layoutRich(key: key, page: page, width: width)
-        return (layout, key == "original" && limited ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
-    }
-    private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> TranslateRichLayout {
+    private func layoutRich(key: String?, width: CGFloat) -> TranslateRichLayout? {
+        guard let key, let page = key == "original" ? richPage : translatedPage else { return nil }
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
         if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey { return cached.layout }
         let layout = TranslateRichLayout(page, width: available, collapsedLimit: collapsedHeight, presentation: theme)
@@ -158,6 +157,6 @@ private final class TranslateRichLayout {
                 }
             } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
         }
-        collapsedHeight = snapped > 0 ? snapped + 2 : collapsedLimit
+        collapsedHeight = min(fullHeight, snapped > 0 ? snapped + 2 : collapsedLimit)
     }
 }

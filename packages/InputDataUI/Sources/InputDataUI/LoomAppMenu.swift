@@ -105,15 +105,13 @@ public final class LoomAppMenu {
             options.onClose?()
             return
         }
-        let images = self.images, fallback = LoomAppMenuHooks.media
+        let fallback = LoomAppMenuHooks.media
         let media: LoomNativeControlFactory = { [weak self] element, changed in
             let source = element.image.split(separator: ":")
             guard source.first == "menuview", source.count > 1 else { return fallback?(element, changed) }
             return Int(source[1]).flatMap { self?.items[$0].customImage }
         }
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), options: options, over: window, mode: appearMode, maxHeight: 600) { document, context, state in
-            LoomPlatformView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: images, media: media, trust: .app)
-        }
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: LoomSkinHost.typography(base), options: options, over: window, mode: appearMode, maxHeight: 600, images: images, media: media)
         (presenter.name, presenter.rootSource) = (menu.name, menu)
         if options.announceAccessibility == nil { presenter.announceAccessibility = { $0.announceLayoutChange() } }
         presenter.sidePanelWindow = options.sideWindow as? LoomHostWindow
@@ -195,7 +193,9 @@ public final class LoomAppMenu {
     }
 
     private func entry(_ item: ContextMenuItem) -> LoomMenuEntry {
-        guard !item.isSeparatorItem else { return item.entry }
+        if item.isSeparatorItem {
+            return LoomMenuEntry(title: item.title, enabled: item.isEnabled, separator: true, data: .record(["separator": true]))
+        }
         let id = ids[ObjectIdentifier(item)] ?? items.count, size = CGSize(width: 18, height: 18)
         if id == items.count {
             items.append(item)
@@ -274,14 +274,12 @@ extension LoomMenuPresenter {
         self.onHover = onHover.map { hover in { _, entry in Self.pickId(of: entry).map(hover) } }
         Platform.current.cursor.set(.arrow)
         let motion = LoomMenuPanel.motion, morph = surface != nil && anchorRect != nil
-        weak var menuView: (any LoomPageView)?
         if morph {
-            onLevel = { [weak self, configure = onLevel] view, level in configure?(view, level); if level === self?.rootSource { menuView = view } }
             LoomMenuPanel.motion = LoomMenuMotion(show: 0, hide: motion?.hide)
         }
         if let event = event.loomEvent { show(event: event, from: anchor) }
         if morph { LoomMenuPanel.motion = motion }
-        if let surface, let menuView, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView) }
+        if morph, let surface, let menuView = levels.first?.content, !isClosed { presentSurface(in: surface, anchor: glassAnchor, buttonSource: button, view: menuView) }
         if menuFrame == nil {
             LoomModalMorphContext.clearOwner(anchor)
             shownMenuPresenters.removeAll { $0 === self }

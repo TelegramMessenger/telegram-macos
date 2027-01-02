@@ -80,3 +80,14 @@ test "Promo centers the themed dismiss icon on the pixel grid" {
     set(panel: ["dismissIcon": ["width": 19, "height": 21, "scale": 1], "label": ""])
     expect(element("dismiss").frame.y == 7)
 }
+
+test "promo kinds resolve the localized title and preserve the cloud message" {
+    set(panel: ["promo": "proxy", "backingScale": 2, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("title").text == "Proxy Sponsor")
+    expect(element("text").text == "This channel is shown by your proxy server")
+    set(panel: ["promo": "psa", "text": "Stay safe", "backingScale": 2, "dismissIcon": ["width": 24, "height": 24, "scale": 2]])
+    expect(element("title").text == "Public Service Announcement")
+    expect(element("text").text == "Stay safe")
+    tap("open")
+    expectCall("ui.ask", count: 0)
+}

@@ -205,11 +205,18 @@ component HeaderPendingRequests(p, width, ns) {
         .onTap { emit("openPendingRequests", ns) }
 }
 
+func headerPromoData(p) {
+    if p.title != nil { return p }
+    if p.promo == "psa" { return [...p, "title": l10n("psa.chat.title")] }
+    return p.promo == "proxy" ? [...p, "title": l10n("Chat.ProxySponsored.CapTitle"), "text": l10n("Chat.ProxySponsored.CapDesc")] : p
+}
+
 component HeaderPromo(p, width, ns) {
+    let data = headerPromoData(p)
     ZStack(alignment: .topLeading) {
         let dismissWidth = p.dismissIcon == nil ? p.dismissWidth : p.dismissIcon.width
         let dismissY = p.dismissIcon == nil ? p.dismissY : headerIconY(36, p.dismissIcon.height, p.dismissIcon.scale)
-        PromoContent(p: p, width: width, ns: ns).accessibility(role: "none")
+        PromoContent(p: data, width: width, ns: ns).accessibility(role: "none")
         Picture(name: "icon.chatHeaderDismiss")
             .margin(leading: width - 10 - dismissWidth, top: dismissY)
             .pressOpacity(1)
@@ -219,13 +226,13 @@ component HeaderPromo(p, width, ns) {
     }.frame(width: width, height: 36)
         .pressOpacity(1)
         .id(ns + "open")
-        .accessibility(promoLabel(p), role: "groupWithChildren")
+        .accessibility(promoLabel(data), role: "groupWithChildren")
         .onTap {
-            if p.promo == "proxy" {
+            if data.promo == "proxy" {
                 let answer = await ui.ask(["title": l10n("Chat.ProxySponsored.AlertHeader"), "text": l10n("Chat.ProxySponsored.AlertText"), "third": l10n("Chat.ProxySponsored.AlertSettings")])
                 if answer.button == "third" { emit("openPromo", ns) }
-            } else if p.promo == "psa" && (p.learnMore ?? "") != "" {
-                let answer = await ui.ask(["title": p.title, "text": p.text, "third": p.learnMore])
+            } else if data.promo == "psa" && (data.learnMore ?? "") != "" {
+                let answer = await ui.ask(["title": data.title, "text": data.text, "third": data.learnMore])
                 if answer.button == "third" { emit("openPromo", ns) }
             }
         }

@@ -7,11 +7,13 @@ enum ChatHeaderDocumentLayout {
         return (String(id[..<bar]), String(id[id.index(after: bar)...]))
     }
 }
-final class ChatHeaderDocumentParts {
-    private struct WeakPart { weak var value: ChatHeaderLoomPanelView? }
-    private var parts: [String: WeakPart] = [:]
-    private var nextKey = 0
-    subscript(key: String) -> ChatHeaderLoomPanelView? { parts[key]?.value }
+
+extension ChatHeaderDocumentView {
+    struct Part {
+        weak var value: ChatHeaderLoomPanelView?
+        let images: LoomImageSource?
+    }
+
     func attach(_ part: ChatHeaderLoomPanelView, key: String?) -> String {
         let resolved: String
         if let key {
@@ -20,10 +22,11 @@ final class ChatHeaderDocumentParts {
             nextKey += 1
             resolved = "p\(nextKey)"
         }
-        parts[resolved] = WeakPart(value: part)
+        retiringParts.remove(resolved)
+        parts[resolved] = Part(value: part, images: part.images)
         return resolved
     }
-    func remove(_ key: String) { parts[key] = nil }
+
     var imageSources: [LoomImageSource] { parts.keys.sorted().compactMap { parts[$0]?.value?.images } }
     func media(_ element: LoomMediaSlot) -> LoomNativeControl? { resolve(element) { $0.media(element) } }
     func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? { resolve(element) { $0.hostedLayer(element) } }

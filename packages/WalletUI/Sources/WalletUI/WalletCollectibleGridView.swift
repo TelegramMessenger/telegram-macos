@@ -222,8 +222,8 @@ enum WalletCollectibleImages {
         return walletCollectiblePhoto(file, context: context, size: size, scale: scale, actualDimensions: use != "tile", deliver: deliver)
     }
 
-    static func lottie(_ element: LoomMediaSlot, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletCollectibleLottieLayer? {
+    static func lottie(_ element: LoomMediaSlot, context: any AccountContextProtocol, synchronous: Bool, item: (String) -> WalletContext.Collectible?) -> WalletLottieLayer? {
         guard element.image.hasPrefix(baked), let key = key(element.image), key.kind == "lottie", let file = walletCollectibleWebFile(item(key.address)?.lottie) else { return nil }
-        return WalletCollectibleLottieLayer(context: context, file: file, address: key.address, synchronous: synchronous)
+        return WalletLottieLayer(context: context, file: file, address: key.address, synchronous: synchronous)
     }
 }

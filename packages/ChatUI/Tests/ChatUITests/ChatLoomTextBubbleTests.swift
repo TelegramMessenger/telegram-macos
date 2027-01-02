@@ -444,6 +444,17 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         publish([], in: view)
         XCTAssertTrue(stub.active == 0 && stub.cancelled == 2)
 
+        var shared = rowBubble([loop])
+        var chrome = ChatLoomDrawnRowChrome(families: .richText)
+        chrome.parts.append(.init(suffix: "author", text: shared.body))
+        shared.chrome = chrome
+        let lifetime = NSObject()
+        scope.begin(lifetime, key: 2, revision: 1, palette: palette, candidate: .bubble(shared))
+        XCTAssertEqual(scope.registration(for: 2)?.registrations.count, 3)
+        XCTAssertEqual(stub.active, 1)
+        scope.end(lifetime)
+        XCTAssertEqual(stub.active, 0)
+
         func field(_ value: Value?, _ key: String) -> Value? {
             guard case let .record(record)? = value else { return nil }
             return record[key]

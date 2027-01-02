@@ -117,19 +117,20 @@ public enum LoomMenuDocument {
 
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
-    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, options: LoomMenuOptions, dark: Bool = false, over window: PlatformWindow? = nil, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> any LoomPageView) -> (LoomMenuPresenter, () -> CGFloat) {
+    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, options: LoomMenuOptions, dark: Bool = false, over window: PlatformWindow? = nil, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, make: ((Document, LoomUIContext, [String: Value]) -> any LoomPageView)? = nil) -> (LoomMenuPresenter, () -> CGFloat) {
         let stage = isStage(window), followsTheme = options.presentation == nil && options.context == nil && !dark && !stage
         let style = style(stage ? darkAppearance.colors : options.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors), stage: stage)
         var context = styled(base), skin = skinState(dark: style.dark, stage: stage), panel = style
         if stage, let hover = LoomSkinHost.menu?.stage["hover"].flatMap(LoomSkinMenuStyle.color) { context.theme.colors["menuHover"] = hover }
-        let levels = NSHashTable<LoomPlatformView>.weakObjects()
         if followsTheme {
             context.theme.colors["menuBackground"] = style.fill
             panel.fill = PlatformColor.clear.cgColor
         }
         var current = document, prepared: (any LoomPageView)?
         func makeView(_ items: Value) -> any LoomPageView {
-            make(current, context, ["items": items, "skin": skin, "rowHeight": LoomSkinHost.menu?.itemHeight.map(Value.int) ?? .null, "menuIcons": iconSettings])
+            let state = ["items": items, "skin": skin, "rowHeight": LoomSkinHost.menu?.itemHeight.map(Value.int) ?? .null, "menuIcons": iconSettings]
+            if let make { return make(current, context, state) }
+            return LoomPlatformView.openPage(id: "ui.menu", document: current, context: context, initialState: state, images: images, media: media, trust: .app)
         }
         func measuredWidth() -> CGFloat {
             let menu = prepared ?? makeView(.list(entries.map { $0.data }))
@@ -142,12 +143,14 @@ public enum LoomMenuDocument {
         }
         (presenter.bottomAnchor, presenter.betterInside, presenter.blocksParentInput, presenter.announceAccessibility) = (options.bottomAnchor, options.betterInside, options.blocksParentInput, options.announceAccessibility)
         if followsTheme {
-            let binding = LoomChromeTheme { theme in
+            let binding = LoomChromeTheme { [weak presenter] theme in
                 guard let base = InputDataUIHooks.loomEnvironment(theme)?.refreshTheme() ?? LoomAppMenuHooks.context?(theme) else { return }
                 context = styled(LoomSkinHost.typography(base))
                 context.theme.colors["menuBackground"] = Self.style().fill
                 skin = skinState(dark: theme.colors.isDark)
-                for case let view as any LoomPageView in levels.allObjects {
+                guard let presenter else { return }
+                for level in presenter.levels {
+                    let view = level.content
                     view.set("skin", skin)
                     view.set("menuIcons", iconSettings)
                     view.update(theme: context)
@@ -155,8 +158,7 @@ public enum LoomMenuDocument {
                 }
             }
             presenter.onLevel = { [binding] view, _ in
-                withExtendedLifetime(binding) { levels.add(view) }
-                view.backgroundToken = "menuBackground"
+                withExtendedLifetime(binding) { view.backgroundToken = "menuBackground" }
             }
         }
         #if DEBUG
@@ -294,9 +296,7 @@ public extension LoomPageView {
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let window = presentation.event.hostWindow ?? presentation.view.hostWindow, glass = Platform.current.glass.enabled && buttonFrame != nil
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), options: options ?? LoomMenuOptions(), dark: dark, over: window) { [images = self.images ?? owner?.images] document, context, state in
-            LoomPlatformView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
-        }
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), options: options ?? LoomMenuOptions(), dark: dark, over: window, images: options?.images ?? images ?? owner?.images, media: media)
         var trigger = presentation.event
         if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.pageRect(id: $0) }), let window = source.window as? HandlerWindow {
             let inset = measuredWidth() + LoomMenuSurface.inset - 18 - (buttonFrame == nil ? CGFloat(position["anchorX"]?.asDouble ?? 0) : frame.width)

@@ -54,7 +54,7 @@ class ChatMediaPanel: ChatHeaderLoomPanelView {
 }
 
 final class ChatPinnedLoomView: ChatMediaPanel {
-    override class var screenId: String { "chat.header.pinned" }
+    override var panelKind: String? { "pinned" }
     private var current: ChatPinnedMessage?
     private var translation: ChatLiveTranslateContext.State.Result?
     private var motion = LoomRecord()
@@ -174,7 +174,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
 }
 
 final class ChatTopicTabs: ChatMediaPanel {
-    override class var screenId: String { "chat.header.monoforum" }
+    override var panelKind: String? { "monoforum" }
     private var frames: [Int64: EmojiFrameRegistration] = [:]
 
     override func prepare(_ state: ChatHeaderState, animated: Bool) {
@@ -223,7 +223,7 @@ final class ChatTopicTabs: ChatMediaPanel {
 }
 
 final class ChatBotAdContent: ChatMediaPanel {
-    override class var screenId: String { "chat.header.botad" }
+    override var panelKind: String? { "botad" }
     private let menuDisposable = MetaDisposable()
 
     override func prepare(_ state: ChatHeaderState, animated: Bool) {
@@ -371,7 +371,7 @@ final class ChatBotAdContent: ChatMediaPanel {
         let icon = theme.icons[.chat_header_story_close]
         let name = (images as? ChatHeaderPanelContentImages)?.named.name("dismiss", image: icon)
         return .record([
-            "ad": .string(L.chat.botAdAd), "what": .string(L.chat.adWhatThis), "header": .string(message.author?._asPeer().displayTitle ?? ""),
+            "header": .string(message.author?._asPeer().displayTitle ?? ""),
             "body": .string(message.text), "entities": LoomInputRichText.displayRecords(message._asMessage().entities),
             "mediaCount": .int(message.media.count), "dismiss": .string(name ?? ""),
             "dismissWidth": .double(icon.backingSize.width), "dismissHeight": .double(icon.backingSize.height),
