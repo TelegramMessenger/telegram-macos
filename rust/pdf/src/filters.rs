@@ -131,17 +131,60 @@ fn ascii_hex(bytes: &[u8]) -> Vec<u8> {
     output
 }
 
+#[inline(always)]
+fn ascii85_group(chunk: &[u8; 5]) -> Option<u32> {
+    let d0 = chunk[0].wrapping_sub(b'!');
+    let d1 = chunk[1].wrapping_sub(b'!');
+    let d2 = chunk[2].wrapping_sub(b'!');
+    let d3 = chunk[3].wrapping_sub(b'!');
+    let d4 = chunk[4].wrapping_sub(b'!');
+    if d0 < 85 && d1 < 85 && d2 < 85 && d3 < 85 && d4 < 85 {
+        Some(
+            u32::from(d0)
+                .wrapping_mul(52_200_625)
+                .wrapping_add(u32::from(d1).wrapping_mul(614_125))
+                .wrapping_add(u32::from(d2).wrapping_mul(7_225))
+                .wrapping_add(u32::from(d3).wrapping_mul(85))
+                .wrapping_add(u32::from(d4)),
+        )
+    } else {
+        None
+    }
+}
+
 fn ascii85(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
     let append = |output: &mut Vec<u8>, bytes: &[u8]| {
         (bytes.len() <= limit - output.len()).then(|| output.extend_from_slice(bytes))
     };
     let mut output = Vec::with_capacity((bytes.len() / 5 * 4).min(limit));
     let (mut group, mut count) = (0u32, 0);
-    for &byte in bytes {
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
         match byte {
             b'~' => break,
-            b'z' if count == 0 => append(&mut output, &[0; 4])?,
+            b'z' if count == 0 => {
+                append(&mut output, &[0; 4])?;
+                index += 1;
+            }
             b'!'..=b'u' => {
+                if count == 0
+                    && limit - output.len() >= 4
+                    && let Some(chunk) = bytes[index..].first_chunk::<5>()
+                    && let Some(value) = ascii85_group(chunk)
+                {
+                    output.extend_from_slice(&value.to_be_bytes());
+                    index += 5;
+                    while limit - output.len() >= 4
+                        && let Some(next) = bytes[index..].first_chunk::<5>()
+                        && let Some(value) = ascii85_group(next)
+                    {
+                        output.extend_from_slice(&value.to_be_bytes());
+                        index += 5;
+                    }
+                    continue;
+                }
+                index += 1;
                 group = group.wrapping_mul(85).wrapping_add(u32::from(byte - b'!'));
                 count += 1;
                 if count == 5 {
@@ -150,7 +193,16 @@ fn ascii85(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
                     group = 0;
                 }
             }
-            _ => {}
+            _ => {
+                index += 1;
+                while index < bytes.len()
+                    && bytes[index] != b'~'
+                    && bytes[index] != b'z'
+                    && !(b'!'..=b'u').contains(&bytes[index])
+                {
+                    index += 1;
+                }
+            }
         }
     }
     if count > 1 {
@@ -407,5 +459,87 @@ mod tests {
         check(b"z!!", 4, None);
         check(b"9jqo^", 4, Some(b"Man "));
         check(b"9jqo^", 3, None);
+    }
+
+    #[test]
+    fn ascii85_fast_path_matches_scalar_decoder() {
+        let scalar = |bytes: &[u8], limit: usize| -> Option<Vec<u8>> {
+            let mut output = Vec::new();
+            let (mut group, mut count) = (0u32, 0usize);
+            for &byte in bytes {
+                match byte {
+                    b'~' => break,
+                    b'z' if count == 0 => {
+                        if limit - output.len() < 4 {
+                            return None;
+                        }
+                        output.extend_from_slice(&[0; 4]);
+                    }
+                    b'!'..=b'u' => {
+                        group = group.wrapping_mul(85).wrapping_add(u32::from(byte - b'!'));
+                        count += 1;
+                        if count == 5 {
+                            if limit - output.len() < 4 {
+                                return None;
+                            }
+                            output.extend_from_slice(&group.to_be_bytes());
+                            count = 0;
+                            group = 0;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if count > 1 {
+                for _ in count..5 {
+                    group = group.wrapping_mul(85).wrapping_add(84);
+                }
+                if limit - output.len() < count - 1 {
+                    return None;
+                }
+                output.extend_from_slice(&group.to_be_bytes()[..count - 1]);
+            }
+            Some(output)
+        };
+        let cases: &[&[u8]] = &[
+            b"",
+            b"~>",
+            b"!",
+            b"!!",
+            b"!!!",
+            b"!!!!",
+            b"9jqo^",
+            b"9jqo^~>",
+            b"9jqo^!~>",
+            b"9jqo^9jqo^",
+            b"9jqo^!!!!",
+            b"9jqo^z9jqo^BlbD-BleB1~>",
+            b"9jq\no^Bl\nbD-BleB1~>",
+            b"9jvqo^BlbD-!z!!~>",
+            b"9j~qo^",
+            b"uuuuu9jqo^uuuuu~>",
+            b"zzzzz~>",
+            b"   9jqo^   BlbD-   ",
+        ];
+        for &input in cases {
+            for limit in [0, 1, 2, 3, 4, 5, 7, 8, 16, 1024, usize::MAX] {
+                assert_eq!(ascii85(input, limit), scalar(input, limit), "input={input:?} limit={limit}");
+            }
+        }
+        let mut long = Vec::new();
+        for i in 0..1000usize {
+            long.push(b'!' + ((i * 37 + (i >> 2)) % 85) as u8);
+            if i % 72 == 71 {
+                long.push(b'\n');
+            } else if i % 53 == 0 {
+                long.push(b'z');
+            } else if i % 89 == 0 {
+                long.push(b'v');
+            }
+        }
+        long.extend_from_slice(b"~>");
+        for limit in [0, 3, 4, 63, 64, 65, 512, 4096] {
+            assert_eq!(ascii85(&long, limit), scalar(&long, limit), "long limit={limit}");
+        }
     }
 }
