@@ -81,9 +81,11 @@ on done() {
                     if !saveReplyOutcome(reply).saved { saveFailed(reply); return }
                     ui.done(upgraded)
                 } else if history.linked == true {
-                    let answer = await ui.ask(["title": nil, "text": l10n("PreHistory.Confirm.Unlink", history.title ?? "")])
-                    if answer.ok && history.canUnlink != true { ui.info(l10n("Channel.Error.DontHavePermissions")) }
-                    if answer.ok && history.canUnlink == true {
+                    let named = history.title ?? ""
+                    let answer = await ui.ask(["title": nil, "text": l10n("PreHistory.Confirm.Unlink", named)])
+                    let agreed = answer.ok && history.linked == true && (history.title ?? "") == named
+                    if agreed && history.canUnlink != true { ui.info(l10n("Channel.Error.DontHavePermissions")) }
+                    if agreed && history.canUnlink == true {
                         bar = ["loading": true]
                         let late = await race(peers.unlinkDiscussion(peerId), time.sleep(saveReplyTimeout))
                         if late == true { saveFailed("timeout"); return }

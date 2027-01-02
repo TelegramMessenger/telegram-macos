@@ -89,6 +89,23 @@ test "declining the unlink question gives Done back and writes nothing" {
     expect(state("saving") == false)
 }
 
+test "another linked chat while the unlink question is open is not unlinked" {
+    scenario("unlinkAnsweredLate")
+    set(peerId: "42", group: false, history: ["visible": true, "linked": true, "title": "Daily News", "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    set(history: ["visible": true, "linked": true, "title": "Evening News", "canUnlink": true])
+    advance(100)
+    expectCall("peers.unlinkDiscussion", count: 0)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expect(state("saving") == false)
+    handle("done")
+    set(history: ["visible": false, "linked": true, "title": "Evening News", "canUnlink": true])
+    advance(100)
+    expectCall("ui.ask", count: 2)
+    expectCall("peers.unlinkDiscussion", args: ["42"], count: 1)
+}
+
 test "agreeing without the rights to unlink says so and writes nothing" {
     scenario("unlinkConfirmed")
     set(peerId: "42", group: false, history: ["visible": true, "linked": true, "title": "Daily News", "canUnlink": false])
