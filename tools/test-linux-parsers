@@ -152,6 +152,7 @@ SUITES = [
     {"package": "GalleryUI", "suite": "GalleryRecognitionModelTests", "submodules": []},
     {"package": "GalleryUI", "suite": "FilePreviewRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "LocalAnimations", "suite": "LocalAnimationsCoreTests", "rust_bridge": True, "submodules": [], "optimized": False},
+    {"crate": "animation-catalog", "suite": "telegram-animation-catalog", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "InputTextView", "suite": "RichTextPasteCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "InputTextView", "suite": "CaptionTextTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "InputTextView", "suite": "MessageSelectionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
