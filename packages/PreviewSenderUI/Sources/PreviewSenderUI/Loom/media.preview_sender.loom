@@ -26,6 +26,7 @@ import "./media.preview_toolbar.loom"
 import sizes from "telegram:sizes"
 
 state limits = nil from account.limits()
+state paidPostLimit = nil from account.config("stars_paid_post_amount_max")
 state largePhotos = false from settings.get("media.send_large_photos")
 state includeDialogChrome = mediaSendDialog == 1
 state measuresControls = true
@@ -417,6 +418,9 @@ on sendReady() {
             }
         } else if session.sendMode == "disabled" {
             pendingSend = nil
+        } else if session.payAmount != nil && paidPostLimit != nil && session.payAmount > paidPostLimit {
+            pendingSend = nil
+            ui.info(amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", paidPostLimit), paidPostLimit))
         } else if (session.sendMode == "scheduled" || pendingSend.schedule != "") && !messagesAreFree() {
             pendingSend = nil
             ui.shake("sendButton")
