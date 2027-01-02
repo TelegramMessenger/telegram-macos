@@ -35,7 +35,8 @@ state data = [
     "groups": [],
     "loadError": "",
 ] from aiAgentProfile.state()
-state pickedRoutine = ["key": "", "title": "", "isHook": false]
+state pickedRoutine = ["key": "", "title": "", "isHook": false, "paused": false]
+state chatListShown = nil
 state routineRemoval = nil
 state agentRemoval = nil
 state deletingAgent = false
@@ -124,12 +125,19 @@ on speedPicked(value) {
 }
 on more(choice) {
     if choice == "access" { aiAgentProfile.openAccess() }
-    if choice == "chatList" { aiAgentProfile.toggleChatList() }
+    if choice == "chatList" {
+        let shown = chatListShown
+        chatListShown = nil
+        if shown == nil || shown == data.chatList { aiAgentProfile.toggleChatList() }
+    }
     if choice == "delete" { emit("confirmDeleteAgent") }
 }
 on routineMenu(choice) {
     if choice == "edit" { aiAgentProfile.openRoutine(pickedRoutine.key) }
-    if choice == "toggle" { aiAgentProfile.toggleRoutine("actionFailed", pickedRoutine.key) }
+    if choice == "toggle" {
+        let now = find(data.routines, routine => routine.key == pickedRoutine.key)
+        if now != nil && (now.paused ?? false) == pickedRoutine.paused { aiAgentProfile.toggleRoutine("actionFailed", pickedRoutine.key) }
+    }
     if choice == "delete" {
         routineRemoval = pickedRoutine
         ui.confirm("deleteRoutineConfirmed", pickedRoutine.isHook ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", pickedRoutine.title), l10n("AIAgent.ProfileController.Delete"))
@@ -197,6 +205,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
             ProfileAction(title: l10n("AIAgent.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiAgentProfile.message() }
             ProfileAction(title: l10n("AIAgent.ProfileController.Edit"), symbol: "pencil").onTap { aiAgentProfile.edit() }
             ProfileAction(title: l10n("AIAgent.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
+                chatListShown = data.chatList
                 ui.menu("more", [
                     aiMenuEntry(l10n("AIAgent.ProfileController.AgentAccess"), "access", "menu_lock"),
                     aiMenuEntry(data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), "chatList", "menu_folder"),
@@ -218,7 +227,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
             Card {
                 for routine in data.routines key routine.key {
                     RoutineRow(routine: routine).onTap { aiAgentProfile.openRoutine(routine.key) }.onMenu {
-                        pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook"]
+                        pickedRoutine = ["key": routine.key, "title": routineTitle(routine), "isHook": routine.kind == "hook", "paused": routine.paused ?? false]
                         ui.menu("routineMenu", [
                             aiMenuEntry(l10n("AIAgent.ProfileController.Edit"), "edit", "menu_edit"),
                             aiMenuEntry(routine.paused ? l10n("AIAgent.ProfileController.TurnOn") : l10n("AIAgent.ProfileController.TurnOff"), "toggle", routine.paused ? "menu_play" : "menu_pause"),

@@ -92,3 +92,15 @@ test "an agent whose removal gets no answer can be removed again after 30 second
     expect(!contains(changing, 3))
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "an old chat menu sets the pin it showed, not the opposite of the current one" {
+    set(id: 7, chat: ["ready": true, "title": "Trip", "mainTitle": "General", "main": false, "project": "", "projects": [], "pinned": false, "chatList": false, "peer": false])
+    tap("action.ellipsis")
+    expectCall("ui.menu", count: 1)
+    set(chat: [...chat, "pinned": true])
+    handle("more", args: ["pin"])
+    expectCall("aiProfile.setPinned", args: [7, true], count: 1)
+    tap("action.ellipsis")
+    handle("more", args: ["pin"])
+    expectCall("aiProfile.setPinned", args: [7, false], count: 1)
+}

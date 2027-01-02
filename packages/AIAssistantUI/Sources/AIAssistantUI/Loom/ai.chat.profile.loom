@@ -25,13 +25,18 @@ func pickedAgentName() = first(filterEq(chat.agents, "id", picked)).name != "" ?
 state picked = 0
 state changing = []
 state attempts = [:]
+state pinShown = nil
 
 func confirmDeleteChat() {
     ui.confirm("deleteChat", l10n("AIConversation.ProfileController.DeleteChat"), l10n("AIConversation.ProfileController.DeleteChatConfirm", chat.title), l10n("AIConversation.ProfileController.Delete"))
 }
 
 on more(choice) {
-    if choice == "pin" { aiProfile.setPinned(id, !chat.pinned) }
+    if choice == "pin" {
+        let shown = pinShown ?? chat.pinned
+        pinShown = nil
+        aiProfile.setPinned(id, !shown)
+    }
     if choice == "delete" { confirmDeleteChat() }
 }
 on deleteChat() { aiProfile.deleteChat(id) }
@@ -115,6 +120,7 @@ FormPage(sections: [
                 ProfileAction(title: l10n("AIConversation.ProfileController.Message"), symbol: "bubble.left.fill").onTap { aiProfile.openChat(id) }
                 ProfileAction(title: l10n("AIConversation.ProfileController.Rename"), symbol: "pencil").onTap { aiProfile.renameChat(id) }
                 ProfileAction(title: l10n("AIConversation.ProfileController.More"), symbol: "ellipsis").tapOnPress().onTap {
+                    pinShown = chat.pinned
                     ui.menu("more", [aiMenuEntry(l10n(chat.pinned ? "AIConversation.ProfileController.Unpin" : "AIConversation.ProfileController.Pin"), "pin", chat.pinned ? "menu_unpin" : "menu_pin")] + (chat.main ? [] : [aiMenuSep(), aiMenuDanger(l10n("AIConversation.ProfileController.DeleteChat"), "delete", "menu_delete")]))
                 }
             }

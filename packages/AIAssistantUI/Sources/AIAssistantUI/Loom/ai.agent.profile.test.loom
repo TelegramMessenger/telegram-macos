@@ -222,3 +222,23 @@ test "agent avatar uses shared media and hides after the current final frame" {
     advance(251)
     expect(state("finishedAvatar") == "fox" && !element("avatar-animation").exists)
 }
+
+test "an old agent menu cannot flip the chat list or a routine that changed meanwhile" {
+    scenario("routines")
+    expect(element("action.ellipsis").exists)
+    tap("action.ellipsis")
+    expectCall("ui.menu", count: 1)
+    set(data: [...data, "chatList": !data.chatList])
+    handle("more", args: ["chatList"])
+    expectCall("aiAgentProfile.toggleChatList", count: 0)
+    tap("action.ellipsis")
+    handle("more", args: ["chatList"])
+    expectCall("aiAgentProfile.toggleChatList", count: 1)
+    menu("routine.r1")
+    set(data: [...data, "routines": [[...data.routines[0], "paused": !data.routines[0].paused]]])
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", count: 0)
+    menu("routine.r1")
+    handle("routineMenu", args: ["toggle"])
+    expectCall("aiAgentProfile.toggleRoutine", args: ["actionFailed", "r1"], count: 1)
+}
