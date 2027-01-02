@@ -49,7 +49,7 @@ package = Package(
         .target(name: "ChatCore", dependencies: [
             "AlbumGeometry", "ChatMessageRules",
             "HistoryPointer", "SharedCore", "AppAnalytics", "TelegramMedia", "OnDeviceSpeech", "ChatHistoryModel", "ChatHistoryPosition", "ChatModeTypes",
-            "FeatureNavigation", "HiddenChats", "HostedRows", "InlineStickerLayer", "InputDataUI", "InputTextView",
+            "FeatureNavigation", "HiddenChats", "HostedRows", .product(name: "InlineText", package: "InlineStickerLayer"), "InputDataUI", "InputTextView",
             "InstantPageRendering", "LocalAnimations", "TelegramContext",
             "TelegramLinks", "TelegramTheme", "TelegramUtils",
             "DraftSaves",

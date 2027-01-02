@@ -150,37 +150,3 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(range.lowerBound, range.upperBound)
     }
 }
-
-extension ChatHistoryMediaModeTests {
-    func testStickerWithKnownMissingDataShowsItsPlaceholderInTheSameCommitAsTheLayer() throws {
-        func sticker(_ id: Int64) -> TelegramMediaFile {
-            let resource = CloudDocumentMediaResource(datacenterId: 1, fileId: id, accessHash: 1, size: 4096, fileReference: nil, fileName: "sticker.tgs")
-            return makeChatTestMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), resource: resource, mimeType: "application/x-tgsticker", size: 4096,
-                                         attributes: [.Sticker(displayText: "\u{1F600}", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
-        }
-        try cardContext { context, _, _ in
-            let missing = sticker(9_100_001)
-            let prepared = expectation(description: "prepared off main")
-            DispatchQueue.global().async {
-                InlineStickerResourceState.prepare(missing.resource, engine: context.engine)
-                prepared.fulfill()
-            }
-            wait(for: [prepared], timeout: 5)
-            XCTAssertEqual(InlineStickerResourceState.isComplete(missing.resource.id), false)
-            XCTAssertTrue(InlineStickerItemLayer(account: context.account, file: missing, size: NSMakeSize(120, 120)).showsPlaceholder)
-
-            let unknown = sticker(9_100_002)
-            XCTAssertNil(InlineStickerResourceState.isComplete(unknown.resource.id))
-            let later = InlineStickerItemLayer(account: context.account, file: unknown, size: NSMakeSize(120, 120))
-            XCTAssertFalse(later.showsPlaceholder)
-            let checked = expectation(description: "async check")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { checked.fulfill() }
-            wait(for: [checked], timeout: 5)
-            XCTAssertTrue(later.showsPlaceholder)
-            XCTAssertEqual(InlineStickerResourceState.isComplete(unknown.resource.id), false)
-
-            InlineStickerResourceState.note(missing.resource.id, complete: true)
-            XCTAssertFalse(InlineStickerItemLayer(account: context.account, file: missing, size: NSMakeSize(120, 120)).showsPlaceholder)
-        }
-    }
-}

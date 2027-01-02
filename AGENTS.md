@@ -115,7 +115,7 @@ These are the modules you will touch most. Find anything else with `grep -rn "fu
 | `FoundationUtils`, `Strings`, `DateUtils`, `ObjcUtils` | Pure helpers with no Telegram UI |
 | `TelegramMedia`, `TelegramMediaResources` | Players, media fetching and saving, media resources |
 | `ImageDecodeXPC`, `MediaDecodeXPC`, `DocumentXPC`, `TelegramXPC`, `WidgetRenderXPC`, ... | Clients of the XPC helper services |
-| `AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineStickerLayer` | Alerts, avatars, peer rows, peer pickers, text input, inline custom emoji |
+| `AlertsUI`, `AvatarUI`, `ShortPeerRow`, `SelectPeersUI`, `InputView`, `InlineText` | Alerts, avatars, peer rows, peer pickers, text input, inline custom emoji |
 | `ChatModeTypes`, `ChatHistoryModel` | Chat and message model shared by several screens |
 | `ChatUI`, `ChatListUI`, `SettingsUI`, `PeerInfoUI` | The big screens: chat, chat list, settings, peer info |
 | `PremiumUI`, `StarsUI`, `StoriesUI`, `CallsUI`, `GalleryUI`, `WalletUI`, ... | One `*UI` package per feature |

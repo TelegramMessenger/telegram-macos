@@ -1,8 +1,0 @@
-{
-  "state": {"silhouette": {"width": 24, "height": 24, "foreground": "#748391FF", "baseAlpha": 0.2, "shineAlpha": 0.35, "image": "", "radius": 6}},
-  "width": 24,
-  "height": 24,
-  "scenarios": {
-    "dark": {"theme": "dark"}
-  }
-}

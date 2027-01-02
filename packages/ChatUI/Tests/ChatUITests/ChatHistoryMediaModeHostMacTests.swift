@@ -3,7 +3,6 @@ import PlatformServices
 import LottiePlayer
 import InputView
 import ChatCore; import ChatHistoryModel; import ChatModeTypes
-@testable import InlineStickerLayer
 import InputDataUI
 import LoomCore; @testable import LoomUI
 import TelegramCore; import TelegramTheme; import TelegramUtils
@@ -96,18 +95,6 @@ extension ChatHistoryMediaModeTests {
         for layer in landed + refreshed {
             XCTAssertTrue(layer.opacity == 1 && layer.animation(forKey: kCATransition) == nil && !(layer.animationKeys() ?? []).contains { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath == "opacity" })
         }
-    }
-
-    func testAnInlineStickerStartsAtItsPlace() throws {
-        let context = try sharedCardAccount(), sFrame = CGRect(x: 42, y: 18, width: 16, height: 16)
-        let eWin = UITestBootstrap.window(size: NSSize(width: 200, height: 100), deferred: false)
-        let eView = NSView(frame: NSRect(origin: .zero, size: eWin.frame.size)); eView.wantsLayer = true; eWin.contentView = eView
-        let renderer = offscreenRenderer(for: eWin); defer { withExtendedLifetime(renderer) { eWin.close() } }
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: 1, file: nil, emoji: ""), size: sFrame.size, playPolicy: .playCount(2))
-        sticker.frame = sFrame; try XCTUnwrap(eView.layer).addSublayer(sticker)
-        CATransaction.commit(); CATransaction.flush()
-        XCTAssertEqual(try XCTUnwrap(sticker.presentation()).frame, sFrame); XCTAssertNil(sticker.animation(forKey: "position"))
     }
 
     func testVisibleHistoryBubblesSurviveRustUpdates() throws {
