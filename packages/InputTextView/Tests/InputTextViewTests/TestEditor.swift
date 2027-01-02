@@ -112,7 +112,7 @@ extension LoomInputFactoryTests {
             host.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: host,
                                              keyPress: 48, modifiers: modifiers, location: .zero))
         }
-        XCTAssertTrue(view.focusField(id: "title"))
+        XCTAssertTrue(view.focusField(id: "title", selectAll: false))
         tab()
         XCTAssertEqual(view.focusedFieldId, "about")
         tab(.shift)
