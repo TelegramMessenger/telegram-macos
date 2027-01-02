@@ -27,7 +27,7 @@ pub(crate) fn ends_alone(text: &str, end: usize) -> bool {
     !text[end..].chars().next().is_some_and(joins_the_last)
 }
 
-fn starts_alone(text: &str, start: usize) -> bool {
+pub(crate) fn starts_alone(text: &str, start: usize) -> bool {
     !text[..start].chars().next_back().is_some_and(joins_the_next)
 }
 

@@ -1,3 +1,4 @@
+use crate::address::{has_subdomain, web_path};
 use crate::{Action, Link, Query, SendGrams, Wallpaper};
 
 #[derive(Default)]
@@ -212,6 +213,15 @@ impl Fields {
                 self.maybe_number(*message);
                 self.number(*opens_chat);
             }
+            Link::BotInvite { name } => {
+                self.number(27);
+                self.text(name);
+            }
+            Link::Contact { token, free } => {
+                self.number(28);
+                self.text(token);
+                self.maybe_text(free.as_ref());
+            }
         }
     }
 }
@@ -220,6 +230,29 @@ pub fn encode_link(link: &Link) -> Vec<u8> {
     let mut fields = Fields::default();
     fields.link(link);
     fields.0
+}
+
+pub fn encode_address(link: &str) -> Vec<u8> {
+    let mut fields = Fields::default();
+    fields.text(link);
+    fields.number(has_subdomain(link));
+    fields.maybe_number(web_path(link).and_then(|length| i64::try_from(length).ok()));
+    fields.0
+}
+
+pub fn fields(mut input: &[u8]) -> Option<Vec<Option<&str>>> {
+    let mut parts = Vec::new();
+    while !input.is_empty() {
+        let (length, rest) = input.split_first_chunk::<4>()?;
+        let length = u32::from_le_bytes(*length);
+        let (part, rest) = if length == u32::MAX { (None, rest) } else {
+            let (part, rest) = rest.split_at_checked(usize::try_from(length).ok()?)?;
+            (Some(std::str::from_utf8(part).ok()?), rest)
+        };
+        parts.push(part);
+        input = rest;
+    }
+    Some(parts)
 }
 
 pub fn encode_query(query: &Query) -> Vec<u8> {
