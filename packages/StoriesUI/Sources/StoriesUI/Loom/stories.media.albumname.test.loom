@@ -210,3 +210,15 @@ test "a second album save after a refusal has its own limit" {
     advance(1)
     expectCall("ui.info", count: 2)
 }
+
+test "a refused album title moves the keyboard back to the title" {
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    handle("appear")
+    set(name: padEnd("", 17, "a"))
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+    expectCall("ui.publish", count: 0)
+}
