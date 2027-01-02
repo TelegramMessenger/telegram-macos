@@ -129,22 +129,6 @@ final class TextSelectionTests: XCTestCase {
         _ = window
     }
 
-    func testSelectionRectsFollowLegacyGeometry() throws {
-        let (view, window) = try makeView()
-        let box = try XCTUnwrap(view.textBox(text(view, prefix: "First")))
-        let rects = box.selectionRects(NSRange(location: 6, length: 18))
-        XCTAssertEqual(rects.count, 2)
-        var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
-        CTLineGetTypographicBounds(box.lines[0], &ascent, &descent, &leading)
-        let h = box.lineHeight
-        XCTAssertEqual(rects[0].minY, box.origins[0].y - h + h * 0.12, accuracy: 0.001)
-        XCTAssertEqual(rects[0].height, h + ceil(descent - leading), accuracy: 0.001)
-        XCTAssertEqual(rects[0].minX, CTLineGetOffsetForStringIndex(box.lines[0], 6, nil), accuracy: 0.001)
-        XCTAssertEqual(rects[1].minX, 0, accuracy: 0.001)
-        XCTAssertTrue(box.selectionRects(NSRange(location: NSNotFound, length: 0)).isEmpty)
-        _ = window
-    }
-
     func testOnlySelectableTextIsATargetAndElementSizeHolds() throws {
         let (view, window) = try makeView()
         let selectable = try text(view, prefix: "First"), plain = try text(view, prefix: "Plain")

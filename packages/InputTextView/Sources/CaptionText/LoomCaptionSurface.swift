@@ -21,13 +21,9 @@ public struct LoomCaptionSurface {
                 plain: () -> (font: LoomFont, color: LoomColor),
                 draw: (_ blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], _ spoilers: [CGRect]) -> Draw) {
         let lines = shape.lines.map(\.line)
-        let linePens = shape.lines.map { ruler.pen($0.line, $0.flush, shape.size.width) }
-        let positioned = zip(shape.lines, linePens).map { line, pen in
-            CGPoint(x: pen + line.frame.minX, y: line.frame.minY)
-        }
-        let origins = zip(shape.lines, positioned).map { line, origin in
+        let origins = shape.lines.map { line in
             let indentation: CGFloat = line.flush == 1 && shape.blocks.contains(where: { $0.frame.contains(line.frame.origin) }) ? 28 : 0
-            return CGPoint(x: origin.x - indentation, y: origin.y)
+            return CGPoint(x: ruler.pen(line.line, line.flush, shape.size.width) + line.frame.minX - indentation, y: line.frame.minY)
         }
         let spoilers = shape.covers(content.spoilers)
         self.spoilers = spoilers
@@ -36,18 +32,8 @@ public struct LoomCaptionSurface {
             guard content.blockData[block.index].header != nil else { return nil }
             return (CGRect(x: block.frame.minX, y: block.frame.minY, width: block.frame.width, height: 22), block.firstLine)
         }
-        let selectionGeometry: LoomHostTextDecoration.SelectionGeometry? = content.blocks.isEmpty ? nil : .init(
-            paintX: { index, origin in
-                let line = shape.lines[index]
-                let x = origin.x - origins[index].x + linePens[index]
-                let inside = blocks.contains { $0.0.contains(CGPoint(x: x, y: origin.y)) }
-                return inside ? x + (line.flush == 1 ? -20 : 8) : x
-            },
-            dragX: { positioned[$0].x },
-            constrainsLeadingEdge: { shape.lines[$0].flush == 1 }
-        )
-        let decoration: LoomHostTextDecoration? = selectionGeometry == nil && spoilers.isEmpty ? nil : .init(
-            bounds: CGRect(origin: .zero, size: shape.size), selectionGeometry: selectionGeometry, draw: draw(blocks, spoilers.map(\.rect))
+        let decoration: LoomHostTextDecoration? = content.blocks.isEmpty && spoilers.isEmpty ? nil : .init(
+            bounds: CGRect(origin: .zero, size: shape.size), draw: draw(blocks, spoilers.map(\.rect))
         )
         hosted = LoomHostTextLayout(lines: lines, origins: origins, size: shape.size, lineHeight: shape.lineHeight,
                                     string: content.shaped.string, paletteIdentity: 0, supported: true, links: includesLinks ? content.hitLinks : [],
