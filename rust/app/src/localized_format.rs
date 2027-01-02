@@ -57,6 +57,9 @@ pub(crate) fn run(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         }
         &stack[..arg_count]
     } else {
+        if arg_count > (input.len() - cursor) / 4 {
+            return false;
+        }
         heap.reserve(arg_count);
         for _ in 0..arg_count {
             let Some(len) = read_u32(input, &mut cursor) else {
@@ -126,5 +129,15 @@ mod tests {
         assert_eq!(u32::from_le_bytes(count_out), 2);
         assert!(!run(2, b"", &mut out));
         assert!(!run(0, b"\x01", &mut out));
+    }
+
+    #[test]
+    fn refuses_arg_count_exceeding_remaining_input_without_reserving() {
+        let mut input = Vec::new();
+        input.extend_from_slice(&0u32.to_le_bytes());
+        input.extend_from_slice(&0u32.to_le_bytes());
+        input.extend_from_slice(&u32::MAX.to_le_bytes());
+        let mut out = [0u8; 16];
+        assert!(!run(0, &input, &mut out));
     }
 }
