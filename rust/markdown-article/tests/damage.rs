@@ -57,8 +57,16 @@ fn runs_that_do_not_cover_the_text_are_refused() {
         is_accepted(&draft.message())
     };
     assert!(shows("ab", &[(0, 1), (1, 1)]));
-    let refused: [&[_]; 7] =
-        [&[(0, 1)], &[(0, 3)], &[(1, 1)], &[(0, 2), (1, 1)], &[(0, u32::MAX)], &[(0, 0), (0, 2)], &[(0, 2), (2, 1)]];
+    let refused: [&[_]; 8] = [
+        &[(0, 1)],
+        &[(0, 3)],
+        &[(1, 1)],
+        &[(0, 2), (1, 1)],
+        &[(0, u32::MAX)],
+        &[(0, u32::MAX), (0, 2)],
+        &[(0, 0), (0, 2)],
+        &[(0, 2), (2, 1)],
+    ];
     assert!(refused.iter().all(|runs| !shows("ab", runs)));
     assert!(shows("\u{1F986}", &[(0, 2)]) && !shows("\u{1F986}", &[(0, 1), (1, 1)]));
 }
