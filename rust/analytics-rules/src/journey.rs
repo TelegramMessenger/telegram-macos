@@ -1,4 +1,4 @@
-//! What the journeys of `recording` and `sticker` share: the effects of an event and the shape of an answer.
+//! What the journeys of `recording`, `sticker` and `media_edit` share: the effects of an event and the shape of an answer.
 //!
 //! A message is the journey's state (none before it starts and after it ends), an event and its arguments.
 //! The answer is the new state and the effects in the order the caller applies them.
@@ -44,9 +44,25 @@ impl Effects {
         self.text(outcome);
     }
 
+    /// Counts one more retry of a journey and records it.
+    pub(crate) fn retry(&mut self, retries: &mut u8) {
+        *retries = (*retries + 1).min(4);
+        self.set_text("retry_count", bucket(u16::from(*retries)));
+        self.step("retry");
+    }
+
     pub(crate) fn end(&mut self, step: &str, outcome: &str) {
         self.step(step);
         self.finish(outcome);
+    }
+}
+
+/// How many of something were counted, as far as an event tells.
+pub(crate) fn bucket(count: u16) -> &'static str {
+    match count {
+        1 => "1",
+        2 | 3 => "2_3",
+        _ => "4_plus",
     }
 }
 

@@ -111,16 +111,7 @@ impl Journey {
         self.stage = SUBMITTING;
         if self.bits & RETRY_PENDING != 0 {
             self.bits &= !RETRY_PENDING;
-            self.retries = (self.retries + 1).min(4);
-            effects.set_text(
-                "retry_count",
-                match self.retries {
-                    1 => "1",
-                    2 | 3 => "2_3",
-                    _ => "4_plus",
-                },
-            );
-            effects.step("retry");
+            effects.retry(&mut self.retries);
         }
         effects.step("submit");
         effects.0.extend_from_slice(&[GRANT, 0]);
