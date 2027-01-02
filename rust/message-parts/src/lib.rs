@@ -141,6 +141,10 @@ fn fragment(units: &mut [u16], mut styled: bool) -> Range<usize> {
     range
 }
 
+fn is_code(mark: &Mark) -> bool {
+    matches!(mark.kind, Kind::Pre | Kind::Code)
+}
+
 fn same_language(languages: &[Cow<str>], a: usize, b: usize) -> bool {
     let name = |i: usize| languages.get(i).map_or("", Cow::as_ref);
     a == b || telegram_characters::is_same(name(a), name(b))
@@ -265,10 +269,11 @@ fn split_parts<'a>(
         };
         indent = 0;
         let next_code = |at: usize| {
-            let code = *groups
+            groups
                 .iter()
-                .find(|group| group.first().is_some_and(|m| m.kind == Kind::Pre))?;
-            code.get(code.partition_point(|m| m.end <= at as isize))
+                .filter(|group| group.first().is_some_and(|m| is_code(m)))
+                .filter_map(|group| group.get(group.partition_point(|m| m.end <= at as isize)))
+                .min_by_key(|m| m.start)
         };
         let at = protected.partition_point(|(span, _)| span.end <= end);
         if let Some((span, kind)) = protected.get(at)
@@ -303,10 +308,6 @@ fn split_parts<'a>(
             && !range.is_empty()
             && let Some(mark) = next_code(range.start)
             && mark.start < range.start as isize
-            && (start != 0
-                || mark.end as usize == units.len()
-                || newline(units[mark.end as usize - 1])
-                || newline(units[mark.end as usize]))
         {
             let indent = start.max(mark.start as usize);
             range.start = units[indent..range.start]
@@ -350,11 +351,7 @@ fn split_parts<'a>(
         }
         let applied = &messages.text[text_start..];
         let mut keep = trim(applied);
-        if !keep.is_empty()
-            && formatted
-                .iter()
-                .any(|m| m.kind == Kind::Pre && m.start == 0)
-        {
+        if !keep.is_empty() && formatted.iter().any(|m| is_code(m) && m.start == 0) {
             keep.start = applied[..keep.start]
                 .iter()
                 .rposition(|&u| newline(u))

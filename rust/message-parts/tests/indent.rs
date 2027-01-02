@@ -49,3 +49,30 @@ fn formatted_code_keeps_the_same_first_indent_as_pasted_code() {
         }
     }
 }
+
+#[test]
+fn inline_code_and_a_block_with_a_note_beside_it_keep_their_first_indent() {
+    for indent in ["    ", "\t"] {
+        for code in ["print('🚀')", "if ready:\n        return"] {
+            let code = format!("{indent}{code}");
+            for (kind, language) in [(Kind::Code, vec![]), (Kind::Pre, vec!["python"])] {
+                for note in ["", " is the line", "\nRun this."] {
+                    let draft = format!("{code}{note}");
+                    let mark = Mark {
+                        kind,
+                        start: 0,
+                        end: code.encode_utf16().count() as isize,
+                        payload: 0,
+                    };
+                    let sent = split(&draft, &[mark], &language, 4096);
+                    assert_eq!(String::from_utf16_lossy(&sent.text), draft);
+                    assert_eq!(sent.marks, [mark]);
+                }
+            }
+        }
+    }
+    let typed = split("  `    return x` ends it ", &[], &[], 4096);
+    assert_eq!(String::from_utf16_lossy(&typed.text), "    return x ends it");
+    let marks: Vec<_> = typed.marks.iter().map(|m| (m.kind, m.start, m.end)).collect();
+    assert_eq!(marks, [(Kind::Code, 0, 12)]);
+}
