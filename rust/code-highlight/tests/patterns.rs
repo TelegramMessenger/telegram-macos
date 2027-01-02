@@ -7,9 +7,15 @@ fn spans(tokenizer: &mut Tokenizer, code: &str) -> Option<Vec<Span>> {
     decode(&tokenizer.tokenize("javascript", code)?, code)
 }
 
+fn bilingual(pattern: &str) -> Vec<u8> {
+    grammar(&[pattern.into()], &[vec![Rules { name: "keyword", patterns: vec![0] }]], &[("javascript", 0), ("swift", 0)])
+}
+
 fn found(pattern: &str, code: &str) -> Option<Vec<String>> {
     let units: Vec<_> = code.encode_utf16().collect();
-    spans(&mut Tokenizer::new(single(pattern))?, code)?.into_iter().map(|span| String::from_utf16(&units[span.range]).ok()).collect()
+    let [one, two] = [single(pattern), bilingual(pattern)].map(|data| spans(&mut Tokenizer::new(data)?, code));
+    assert_eq!(one, two, "{pattern}");
+    one?.into_iter().map(|span| String::from_utf16(&units[span.range]).ok()).collect()
 }
 
 #[test]
@@ -98,7 +104,6 @@ fn large_choices_and_capture_numbers() {
 fn broken_patterns_and_grammars() {
     let rules = |patterns| [vec![Rules { name: "keyword", patterns }]];
     let names = [("javascript", 0), ("swift", 0)];
-    let bilingual = |pattern: &str| grammar(&[pattern.into()], &rules(vec![0]), &names);
     for pattern in [
         "/[/,,",
         "/a(/,,",
@@ -285,11 +290,12 @@ fn random_patterns_agree_with_a_plain_matcher() {
     for _ in 0..3000 {
         let expression = node(&mut random, 3);
         let pattern = format!("/{}/y,,", expression.source());
-        let mut tokenizer = Tokenizer::new(single(&pattern)).unwrap();
+        let mut tokenizers = [single(&pattern), bilingual(&pattern)].map(|data| Tokenizer::new(data).unwrap());
         for _ in 0..4 {
             let code: String = (0..=random.below(12)).map(|_| char::from(b"abc ab"[random.below(6)])).collect();
             let first = (0..code.len()).find_map(|start| expression.ends(&code, start).first().map(|&end| start..end));
-            let actual = spans(&mut tokenizer, &code).unwrap();
+            let [actual, other] = tokenizers.each_mut().map(|tokenizer| spans(tokenizer, &code).unwrap());
+            assert_eq!(actual, other, "{pattern} in {code}");
             match first {
                 Some(range) if !range.is_empty() => {
                     assert_eq!(actual.first().map(|s| s.range.start), Some(range.start), "{pattern} in {code}")
