@@ -83,7 +83,6 @@ final class ChatRichTextMarkerTests: XCTestCase {
 extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
     func testInlineAndModalRichEditorsSharePaletteAndStockMediaTiles() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let oldThemeContext = ChatLoomHistoryList.themeContext
         ChatLoomHistoryList.themeContext = { _ in .init(theme: .light, localize: { $0 }) }
@@ -180,7 +179,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheFieldOfAnArticleGrowsWhenItsRoomIsKnownLater() throws {
-        UITestBootstrap.install()
         installChatInputPanelHooksIfNeeded()
         let context = try makeLoomContext(), field = TextView_Interactions(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let composer = try XCTUnwrap(ChatInputDocumentComposer(frame: CGRect(x: 0, y: 0, width: 400, height: 50), chatInteraction: chat, textInteractions: field))
@@ -193,7 +191,6 @@ extension ChatHistoryMediaModeTests {
 
     @available(macOS 12, *)
     func testTheArticleEditorAsksOnlyBeforeItDropsAChangedMessage() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         ChatLoomScreens.register()
         var calls: [Value] = [], ui = LoomUIContext(theme: .light, localize: { $0 })
@@ -224,7 +221,6 @@ extension ChatHistoryMediaModeTests {
 
     @available(macOS 12, *)
     func testTheArticleEditorAnswersWhenItsPageAsksToSend() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount(), session = EditorSession(context: context, initialDocument: nil, initialDraft: nil)
         var answer: (String, [Value])?
         let call = LoomCall(trust: .app) { answer = ($0, $1) }, backend = LoomAppDataAccountBackend(engine: context.engine, hooks: .init(visibility: .never()))

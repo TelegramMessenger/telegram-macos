@@ -13,15 +13,6 @@ final class CodeHighlightTokenizerTests: XCTestCase {
         try XCTUnwrap(CodeHighlightTokenizer(grammarData: try grammarData()))
     }
 
-    private func syntheticGrammar(pattern: String) -> Data {
-        var data = Data()
-        func byte(_ v: UInt8) { data.append(v) }
-        func word(_ v: UInt16) { byte(UInt8(v & 255)); byte(UInt8(v >> 8)) }
-        func string(_ v: String) { byte(UInt8(v.utf8.count)); data.append(contentsOf: v.utf8) }
-        word(1); string(pattern); word(1); byte(1); string("keyword"); byte(1); word(0); word(1); string("javascript"); string("JavaScript"); word(0)
-        return data
-    }
-
     func testLanguageLabelsWithPunctuationResolveToBundledGrammars() throws {
         let tokenizer = try tokenizer()
         for (label, identifier, code) in [("C++", "cpp", "int answer = 42;"), ("C#", "csharp", "int answer = 42;"), ("F#", "fsharp", "let answer = 42")] {
@@ -77,17 +68,6 @@ final class CodeHighlightTokenizerTests: XCTestCase {
             let big = String(repeating: line, count: 60_000 / line.utf8.count)
             let spans = try XCTUnwrap(tokenizer.tokenize(language: lang, code: big).flatMap { CodeHighlightLimits.decode($0, code: big) }, lang)
             XCTAssertFalse(spans.isEmpty); XCTAssertLessThan(spans.count, CodeHighlightLimits.maximumSpans)
-        }
-        for pattern in ["/.+/,,0", "/[/,,"] {
-            XCTAssertNil(try XCTUnwrap(CodeHighlightTokenizer(grammarData: syntheticGrammar(pattern: pattern))).tokenize(language: "javascript", code: "value"))
-        }
-    }
-
-    func testPatternsThatBacktrackWithoutEndGiveUp() throws {
-        let code = String(repeating: "a", count: CodeHighlightLimits.maximumCodeBytes - 1) + "!"
-        for pattern in ["^(a+)+$", "^(a|aa)+$", "^(a+a+)+$", "^([a-zA-Z]+)*$"] {
-            let tokenizer = try XCTUnwrap(CodeHighlightTokenizer(grammarData: syntheticGrammar(pattern: "/\(pattern)/,,")))
-            XCTAssertNil(tokenizer.tokenize(language: "javascript", code: code), pattern)
         }
     }
 

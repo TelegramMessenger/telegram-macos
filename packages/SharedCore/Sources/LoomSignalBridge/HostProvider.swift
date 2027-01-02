@@ -17,7 +17,7 @@ public protocol HostProvider: AnyObject {
     var controlsInset: CGFloat { get }
     var flipsScreenY: Bool { get }
     func controlClickHandled()
-    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
+    func routeFocusedEvents(_ route: @escaping (any LoomPageView) -> (LoomInputEvent) -> Bool)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
     func layOut(_ host: LoomPlatformView)
@@ -39,7 +39,6 @@ public protocol HostProvider: AnyObject {
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface
-    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject?
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
@@ -156,9 +155,9 @@ public enum Hosts {
 #if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
-public extension AssistantContextResolver {
-    static func resolve(in window: PlatformWindow, atWindowPoint point: CGPoint) -> AssistantDropTarget? {
-        (window as? LoomPlatformWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
+public extension PlatformWindow {
+    func assistantTarget(at point: CGPoint) -> AssistantDropTarget? {
+        (self as? LoomPlatformWindow).flatMap { AssistantContextResolver.resolve(in: $0, atWindowPoint: point) }
     }
 }
 #endif

@@ -1,6 +1,5 @@
 import PlatformServices
 import Foundation
-import HostedRows
 import LoomCore; import LoomApp; import FoundationUtils
 import ChatMessageContent
 import TelegramCore
@@ -52,11 +51,11 @@ extension ChatControllerView {
         header.updateCopyProtection(enabled)
     }
 
-    func findItem(by messageId: EngineMessage.Id) -> HostedRowItem? {
-        var found: HostedRowItem? = nil
+    func findItem(by messageId: EngineMessage.Id) -> ChatHistoryMessageRow? {
+        var found: ChatHistoryMessageRow?
         self.history.enumerateVisibleItems(with: { item in
-            if (item as? ChatHistoryMessageRow)?.message?.id == messageId {
-                found = item
+            if let row = item as? ChatHistoryMessageRow, row.message?.id == messageId {
+                found = row
             }
             return found == nil
         })

@@ -1,6 +1,48 @@
 mod line;
 
 #[test]
+fn shuffled_options_keep_their_order_and_votes() {
+    use telegram_poll_rules::{Poll, Rules, Vote, Voter};
+
+    let options: &[&[u8]] = &[&[0], &[1], &[2], &[3], &[4], &[5], &[6], &[7]];
+    let order = |id, voted| {
+        let voters: Vec<_> = options
+            .iter()
+            .map(|&id| Voter { id, selected: voted && id == [0], count: Some(i32::from(id[0]) + 1), correct: false })
+            .collect();
+        let poll = Poll {
+            id,
+            options,
+            voters: &voters,
+            total_voters: Some(36),
+            deadline_timeout: None,
+            is_quiz: false,
+            is_multiple: false,
+            is_closed: false,
+            is_public: false,
+            hides_results_until_close: false,
+            shuffles_answers: true,
+            takes_open_answers: false,
+            is_from_the_cloud: true,
+        };
+        let answers = Rules::new(&poll, &Vote::default()).answers;
+        if voted {
+            for answer in &answers {
+                assert_eq!(answer.vote_count, i32::from(options[answer.option][0]) + 1);
+            }
+        }
+        let order: Vec<_> = answers.iter().map(|answer| options[answer.option]).collect();
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, options);
+        order
+    };
+    let orders = [1, 2, 3, 4].map(|id| order(id, true));
+    assert_eq!(orders[0], order(1, false));
+    assert!(orders[1..].iter().any(|other| other != &orders[0]));
+}
+
+#[test]
 fn a_closed_multiple_choice_poll_allows_viewing_votes_without_a_pick() {
     use telegram_poll_rules::{Poll, Rules, Tap, Vote};
 

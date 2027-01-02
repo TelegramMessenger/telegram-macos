@@ -7,21 +7,7 @@ import ChatModeTypes
 import ChatHistoryPosition
 import SwiftSignalKit
 
-public struct ChatHistoryPositionWindow: Equatable {
-    public var containsOldest: Bool
-    public var containsNewest: Bool
-
-    public init(containsOldest: Bool, containsNewest: Bool) {
-        self.containsOldest = containsOldest
-        self.containsNewest = containsNewest
-    }
-
-    public static let whole = ChatHistoryPositionWindow(containsOldest: true, containsNewest: true)
-
-    public var edges: WindowEdges {
-        WindowEdges(containsOldest: containsOldest, containsNewest: containsNewest)
-    }
-}
+public typealias ChatHistoryPositionWindow = WindowEdges
 
 public enum ChatHistoryPromptRole {
     case liveDraft
@@ -37,20 +23,6 @@ public final class ChatHistoryPositionBridge {
     public static var highlightStarts = 0
     public static let traces = ChatHistoryTrace.enabled
     #endif
-
-    public struct Focus {
-        public let innerId: AnyHashable?
-        public let text: String?
-        public let range: NSRange?
-        public let action: (() -> Void)?
-
-        public init(innerId: AnyHashable?, text: String?, range: NSRange?, action: (() -> Void)?) {
-            self.innerId = innerId
-            self.text = text
-            self.range = range
-            self.action = action
-        }
-    }
 
     public struct Glide {
         let id: IntentId?
@@ -73,13 +45,12 @@ public final class ChatHistoryPositionBridge {
     private var timers: [TimerKind: PendingTimer] = [:]
     private var timerToken: UInt64 = 0
     private var completions: [IntentId: (Bool) -> Void] = [:]
-    private var focuses: [IntentId: Focus] = [:]
+    private var focuses: [IntentId: TableScrollFocus] = [:]
     private var glideToken = 0
     public private(set) var glide: Glide?
     public private(set) var tracking: UserInputKind?
     public private(set) var depth = 0
     private(set) var slackChanged = false
-    var windowEdges = WindowEdges.whole
     public var onLoadWindow: ((WindowTarget) -> Bool)?
     public var composerInset: Atomic<CGFloat>?
     public var sectionGap: CGFloat = 0
@@ -288,7 +259,7 @@ public final class ChatHistoryPositionBridge {
                         presentedOffsetPx: presented, top: top, isVisible: model.container.window != nil)
     }
 
-    func makeIntent(_ kind: IntentKind, focus: Focus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {
+    func makeIntent(_ kind: IntentKind, focus: TableScrollFocus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {
         let intent = Intent(id: engine.mintIntentId(), kind: kind)
         focuses[intent.id] = focus
         completions[intent.id] = completion
@@ -305,8 +276,10 @@ public final class ChatHistoryPositionBridge {
                             skipsWhenFullyVisible: skipsWhenVisible)
             return makeIntent(.jump(jump), focus: focus(value, innerId: innerId), completion: completion)
         }
-        func focus(_ value: TableScrollFocus, innerId: AnyHashable?) -> Focus? {
-            value.focus ? Focus(innerId: innerId ?? value.innerId, text: value.string, range: value.range, action: value.action) : nil
+        func focus(_ value: TableScrollFocus, innerId: AnyHashable?) -> TableScrollFocus? {
+            guard value.focus else { return nil }
+            guard let innerId else { return value }
+            return TableScrollFocus(focus: true, string: value.string, range: value.range, innerId: innerId, action: value.action)
         }
         func highlight(_ value: TableScrollFocus, innerId: AnyHashable?) -> HighlightRequest? {
             guard value.focus else { return nil }
@@ -329,7 +302,7 @@ public final class ChatHistoryPositionBridge {
         case let .bottom(id, innerId, animated, value, _):
             guard let key = existingKey(id) else { return nil }
             if opening {
-                if windowEdges.containsNewest, !value.focus {
+                if model.positionWindow.containsNewest, !value.focus {
                     return makeIntent(.open(Opening(placement: .newest)), completion: completion)
                 }
                 return open(.anchorOnly(key), value, innerId: innerId)
@@ -363,7 +336,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     func defaultOpening() -> Intent {
-        makeIntent(.open(Opening(placement: windowEdges.containsNewest ? .newest : .oldest)))
+        makeIntent(.open(Opening(placement: model.positionWindow.containsNewest ? .newest : .oldest)))
     }
 
     var hasRows: Bool { engine.rowCount > 0 }
@@ -378,17 +351,13 @@ public final class ChatHistoryPositionBridge {
         }
         let rows = changes.flatMap { changedRows($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
         var resolutions = extra
+        let windowEdges = model.positionWindow
         var resolvedWindow = false
         if let awaiting = awaitingWindow {
             switch awaiting.target {
-            case .newest where windowEdges.containsNewest:
-                if let last = edgeKey(newest: true) {
-                    resolutions.append(.found(awaiting.id, last, nil))
-                }
-                resolvedWindow = true
-            case .oldest where windowEdges.containsOldest:
-                if let first = edgeKey(newest: false) {
-                    resolutions.append(.found(awaiting.id, first, nil))
+            case .newest where windowEdges.containsNewest, .oldest where windowEdges.containsOldest:
+                if let key = edgeKey(newest: awaiting.target == .newest) {
+                    resolutions.append(.found(awaiting.id, key, nil))
                 }
                 resolvedWindow = true
             default:
@@ -433,9 +402,9 @@ public final class ChatHistoryPositionBridge {
         guard let awaiting = awaitingWindow else { return false }
         switch (awaiting.target, state) {
         case (.newest, .down):
-            return windowEdges.containsNewest
+            return model.positionWindow.containsNewest
         case (.oldest, .up):
-            return windowEdges.containsOldest
+            return model.positionWindow.containsOldest
         default:
             return false
         }
@@ -596,7 +565,7 @@ public final class ChatHistoryPositionBridge {
                 #endif
                 ChatHistoryTrace.log("engine.highlight start key=\(start.key.raw) id=\(start.id)")
                 let focus = focuses[start.id]
-                model.playEngineFocus(item, innerId: focus?.innerId, text: focus?.text, range: focus?.range, action: focus?.action)
+                model.playEngineFocus(item, innerId: focus?.innerId, text: focus?.string, range: focus?.range, action: focus?.action)
             case let .clear(_, id):
                 focuses.removeValue(forKey: id)
             case .moved, .fadeOut:

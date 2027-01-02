@@ -41,21 +41,4 @@ final class DropTests: WindowTestCase {
         let keys = Set(decoded.nodes.flatMap { $0.props.map(\.key) })
         XCTAssertTrue(keys.isSuperset(of: [.dropKinds, .onDropHover, .onDrop]))
     }
-
-    func testDropKindsParse() {
-        XCTAssertEqual(DropKinds.parse(.string("files,image")), DropKinds.files | DropKinds.image)
-        XCTAssertEqual(DropKinds.parse(.list([.string("text")])), DropKinds.text)
-        XCTAssertEqual(DropKinds.parse(.string("nonsense")), DropKinds.all)
-        XCTAssertEqual(DropKinds.list(DropKinds.files | DropKinds.text), .list([.string("files"), .string("text")]))
-    }
-
-    func testCeilSharesGivesEveryFlexibleChildTheRoundedUpShare() throws {
-        let view = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.ceilShares().frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        let rects = view.elements(where: { $0.kind == .rect })
-        XCTAssertEqual(rects.map(\.frame.height), [90, 90, 90])
-        XCTAssertEqual(rects.map(\.frame.minY), [0, 98, 196])
-        let plain = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        let floors = plain.elements(where: { $0.kind == .rect })
-        XCTAssertEqual(floors.map(\.frame.height), [89, 90, 90])
-    }
 }

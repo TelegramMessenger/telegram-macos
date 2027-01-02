@@ -3,6 +3,7 @@ meta structuralAnimation = 0.2
 meta background = "clear"
 
 import ui
+import text
 import theme
 import nameMark from "telegram:peerStatus"
 import webApps
@@ -16,7 +17,6 @@ state view = [
     "headerColorKey": nil,
     "bottomBarColor": nil,
     "isBackButton": false,
-    "backCaption": nil,
     "backingScale": 2,
     "nameMarks": nil,
     "inProgress": true,
@@ -66,8 +66,12 @@ func headerFill(page) = page.headerColorKey == "bg_color" ? pageFill(page)
 
 func pixelFloor(value, scale) = floor(value * scale) / scale
 
-func backButtonFrame(page, icon) {
-    let caption = page.backCaption ?? ["width": 0, "height": 0]
+func backCaption(page) {
+    let size = page.isBackButton ? text.measure(l10n("Navigation.back"), 14) : [0, 0]
+    return ["width": size[0], "height": size[1]]
+}
+
+func backButtonFrame(page, caption, icon) {
     let width = l10n("Navigation.back") == "" ? icon[0] : (caption.width > 0 ? icon[0] + 6 + caption.width : 0)
     let height = caption.height > 0 ? caption.height : icon[1]
     return ["width": width, "height": height,
@@ -84,8 +88,8 @@ func headerView(page, fills) {
     let closeSize = imageSize(closeIcon) ?? [14, 14]
     let backSize = imageSize(backIcon) ?? [10, 16]
     let moreSize = imageSize(moreIcon) ?? [20, 20]
-    let back = backButtonFrame(page, backSize)
-    let captionInk = light ? "black" : "white"
+    let caption = backCaption(page)
+    let back = backButtonFrame(page, caption, backSize)
     let badges = nameMark.rowBadges(page.nameMarks, false, env.reduceMotion || page.nameMarks.liteEmoji == true, false)
     return [
         "title": page.title,
@@ -96,10 +100,8 @@ func headerView(page, fills) {
         "backButtonWidth": back.width,
         "backButtonHeight": back.height,
         "backButtonAnchor": back.anchor,
-        "backLabelWidth": page.backCaption.width ?? 0,
-        "backLabelHeight": page.backCaption.height ?? 0,
-        "backCaptionHost": "back." + captionInk,
-        "backCaptionGeneration": page.backCaption.generations[captionInk] ?? 0,
+        "backLabelWidth": caption.width,
+        "backLabelHeight": caption.height,
         "nameMarks": badges,
         "closeIcon": closeIcon,
         "closeIconWidth": closeSize[0],

@@ -111,6 +111,34 @@ fn inline_code_at_the_start_of_a_list_item_stays_literal() {
 }
 
 #[test]
+fn a_whole_task_example_in_backticks_stays_code() {
+    use corpus::message::*;
+
+    let parts = [part(3, PARAGRAPH), Part { value: 1, ..part(2, ITEM) }, part(1, BULLETS)];
+    for (sample, done) in [("[x] done", true), ("[ ] open", false), ("[X]\tsent", true)] {
+        for literal in [true, false] {
+            let mut draft = Draft::default();
+            let style = if literal { INLINE_CODE } else { 0 };
+            draft.run(sample, Look { style, ..Look::default() }, &parts);
+            let bytes = draft.message();
+            let message = Message::read(&bytes).unwrap();
+            let bytes = article(&message, |_| None).unwrap().write(&message);
+            let mut reader = Reader { rest: &bytes };
+            reader.optional_string();
+            reader.optional_string();
+            assert_eq!(reader.integer(), 0);
+            assert_eq!(reader.integer(), 0);
+            let blocks = reader.many(Reader::block);
+            let [Block::List { items, .. }] = &blocks[..] else { panic!() };
+            let Entry::Text(text) = &items[0].entry else { panic!() };
+            assert_eq!(items[0].label, if literal { Label::None } else { Label::Task { is_done: done } });
+            assert_eq!(text.plain(), if literal { sample } else { &sample[4..] });
+            assert_eq!(text.pieces[0].style, if literal { style::FIXED } else { 0 });
+        }
+    }
+}
+
+#[test]
 fn the_written_article_reads_back() {
     let mut count = 0;
     for case in corpus::cases(2, 1) {

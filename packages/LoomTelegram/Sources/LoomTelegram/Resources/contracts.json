@@ -212,6 +212,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"sidebar\""
     },
+    "PickerHeadingText": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "The words of a section heading in the emoji panel: strong is true for a category of ordinary emoji and false for a pack or a group's pack.",
+      "parameters": ["title", "strong = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "title: \"Smileys & People\", strong: true"
+    },
     "PickerSurface": {
       "family": "picker", "version": 1, "protected": false,
       "summary": "The fill behind the picker's bars, section headers and grids: card, clear on glass and menu panels, or blur in a blurred reaction popup. footer is true for the pack bar along the panel's bottom edge, which a skin may fill apart from the rest.",
@@ -251,7 +258,7 @@
     },
     "PickerSearchPill": {
       "family": "picker", "version": 1, "protected": false,
-      "summary": "The 30-point search pill of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
+      "summary": "The search pill, pickerSearchHeight points high, of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
       "parameters": ["fill = \"surface\""],
       "allowedValues": {"fill": ["surface", "picker", "window", "tint", "tintMenu"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
@@ -2213,8 +2220,8 @@
     },
     "EmojiCell": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance.",
-      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt"],
+      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance. height is the height of its row, 0 for the usual one.",
+      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt", "height = 0"],
       "events": {"animatedTap": [3], "animatedLongPress": [2], "animatedMenu": [4], "animatedDrag": [4]}, "ids": [], "roles": [], "sizes": {},
       "sample": "sectionId: nil, packId: nil, isBig: nil, isRecent: nil, item: nil, order: nil, carried: nil, cellW: nil, sel: nil, popupReaction: nil, animatedTint: nil, reactionIsLocked: nil, appearScale: nil, appearDelay: nil, appearAt: nil"
     },
@@ -3219,8 +3226,8 @@
     },
     "VideoPlayerBar": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
-      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\""],
+      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts, and over, the id of the slider under the pointer. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
+      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\"", "over = \"\""],
       "events": {"sliderScrub": [3], "sliderChange": [2], "videoControl": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 510, position: 0.4, elapsed: \"00:01\", remaining: \"00:02\", volume: 0.8"
     },
@@ -3601,7 +3608,7 @@
       "summary": "The header of a standalone mini app: its title with the verification and emoji status marks derived from the bot record, the mini app subtitle, a back button with its caption or a close button (both emit leftAction) and a more button (openMenu), in the colours the mini app asked for. The web content below stays a native slot.",
       "parameters": ["view"],
       "events": {"leftAction": [0], "openMenu": [0]}, "ids": ["header", "header-title", "header-subtitle", "header-close", "header-more"], "roles": [], "sizes": {},
-      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backCaptionGeneration\": 0, \"backButtonAnchor\": nil, \"nameMarks\": nil, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
+      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backButtonAnchor\": nil, \"nameMarks\": nil, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
     },
     "CalendarPickerTitle": {
       "family": "picker", "version": 1, "protected": false,

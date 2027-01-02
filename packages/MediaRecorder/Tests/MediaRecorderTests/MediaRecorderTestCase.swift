@@ -28,7 +28,7 @@ class MediaRecorderTestCase: XCTestCase {
         return path
     }
 
-    func stored(_ frames: [[UInt8]], by codec: OpusVoiceCodec = OpusVoiceCodec()) -> String {
+    func stored(_ frames: [[UInt8]], by codec: OggOpusVoiceCodec = OggOpusVoiceCodec(packets: VoicePackets.codec)) -> String {
         let file = VoiceFile(path: temporaryPath("stored")), encoder = codec.encoder(into: file)
         for frame in frames { XCTAssertEqual(encoder?.write(frame), true) }
         XCTAssertEqual(encoder?.finish(), true)
@@ -54,10 +54,10 @@ class MediaRecorderTestCase: XCTestCase {
         return samples
     }
 
-    func started(_ path: String) -> ManagedAudioRecorder {
-        let recorder = ManagedAudioRecorder(liveUploading: nil, path: path)
-        recorder.perform { $0.start() }
-        _ = first(recorder.previewData())
+    func started(_ path: String) -> ChatRecordingAudioState {
+        let recorder = ChatRecordingAudioState(path: path, upload: nil, autohold: false)
+        recorder.start()
+        _ = first(recorder.previewData)
         return recorder
     }
 }

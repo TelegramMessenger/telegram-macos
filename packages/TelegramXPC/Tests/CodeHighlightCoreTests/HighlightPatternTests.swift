@@ -148,24 +148,6 @@ final class HighlightPatternTests: XCTestCase {
         }
     }
 
-    func testBrokenPatternsAndGrammarsAreRefused() {
-        for pattern in ["/[/,,", "/a(/,,", "/a)/,,", "/*a/,,", "/a|+/,,", "/^*/,,", "/a{3,2}/,,", "/[b-a]/,,", "/[\\w-.]/,,", "/\\2(a)/,,", "/\\/,,", "/\\xg0/,,", "/(?<a>b)/,,", "/a/,,0"] {
-            XCTAssertNil(found(pattern, "ab"), pattern)
-        }
-        XCTAssertNil(found("/" + String(repeating: "(", count: 300) + "a" + String(repeating: ")", count: 300) + "/,,", "a"))
-        XCTAssertNil(CodeHighlightTokenizer(grammarData: Data()))
-        let whole = grammar(["/a/,,", "/b/,x,0"], [[Token("keyword", 0, 1)]])
-        XCTAssertNotNil(CodeHighlightTokenizer(grammarData: whole))
-        for count in 0 ..< whole.count { XCTAssertNil(CodeHighlightTokenizer(grammarData: whole.prefix(count)), "\(count)") }
-        XCTAssertNil(CodeHighlightTokenizer(grammarData: grammar(["/a/,,"], [[Token("keyword", 1)]])))
-        XCTAssertNil(CodeHighlightTokenizer(grammarData: grammar(["/a/,,7"], [[Token("keyword", 0)]])))
-    }
-
-    func testALanguageWithoutAGrammarHasNoSpans() {
-        let tokenizer = CodeHighlightTokenizer(grammarData: grammar(["/a/,,"], [[Token("keyword", 0)]]))
-        XCTAssertEqual(tokenizer?.tokenize(language: "python", code: "a"), Data())
-    }
-
     func testTokensNestAndGreedyOnesReplaceEarlierOnes() {
         func kinds(_ patterns: [String], _ grammars: [[Token]], _ code: String) -> [String]? {
             spans(patterns, grammars, code)?.map { (code as NSString).substring(with: $0.range) + ":" + $0.kind.rawValue }

@@ -1,13 +1,7 @@
 import EditorButtonLayout
 import Foundation
-import PlatformServices
 import RichTextEditorCore
-
-private let plainTypeface = Platform.current.fonts.typeface(named: "Helvetica", size: 12)
-
-func richTextStringIsSingleEmoji(_ string: String) -> Bool {
-    isSingleButtonEmoji(string) { plainTypeface.glyphCount(in: $0) }
-}
+import Strings
 
 @available(macOS 12, *)
 func richTextButtonBadgeReserve(_ button: ButtonRef, metrics: RichTextButtonMetrics) -> CGFloat {
@@ -16,7 +10,7 @@ func richTextButtonBadgeReserve(_ button: ButtonRef, metrics: RichTextButtonMetr
     let largeIconReserve = 10.0 + inset * 2.0
     switch button.action {
     case let .url(url):
-        return richTextStringIsSingleEmoji(url) ? 0.0 : smallIconReserve
+        return url.isSingleEmoji ? 0.0 : smallIconReserve
     case .copyText:
         return smallIconReserve
     case .userProfile:

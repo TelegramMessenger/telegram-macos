@@ -64,7 +64,7 @@ public struct LoomScreenConfiguration {
     public var onResult: ((Value) -> Void)?
     public var onClose: (() -> Void)?
     public var configure: ((LoomPresentable) -> Void)?
-    public var configureView: ((LoomView) -> Void)?
+    public var configureView: ((any LoomPageView) -> Void)?
     public internal(set) var hosts: [LoomScreenLibrary] = []
 
     public init(environment: LoomUIEnvironment? = nil, title: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, hostTextRegistry: LoomHostText? = nil, meta: [String: Value] = [:], onClose: (() -> Void)? = nil, configure: ((LoomPresentable) -> Void)? = nil) {

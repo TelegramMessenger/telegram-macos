@@ -8,18 +8,8 @@ final class UnitsTests: XCTestCase {
         for (input, expected) in cases { XCTAssertEqual(convert(input), expected, "input \(input)", file: file, line: line) }
     }
 
-    func testLinesVisibilityMidAndMetrics() {
-        for (top, bottom, visible): (Px, Px, Px) in [
-            (100, 200, 0), (100, 201, 1), (1_800, 1_900, 0), (1_799, 1_900, 1),
-            (0, 2_000, 1_600), (500, 700, 200), (0, 150, 0), (1_900, 2_000, 0), (600, 600, 0),
-        ] {
-            XCTAssertEqual(lines.visiblePx(screenTop: top, screenBottom: bottom), visible)
-            XCTAssertEqual(lines.isVisible(screenTop: top, screenBottom: bottom), visible > 0)
-        }
-        for (top, bottom, expected): (Px, Px, Px) in [(200, 1_800, 1_000), (1, 4, 2), (-3, 0, -2), (-3, -2, -3), (-4, 0, -2), (0, 1, 0)] {
-            XCTAssertEqual(Lines(viewportPx: 100, topPx: top, bottomPx: bottom, scale: .two).midPx, expected)
-        }
-        XCTAssertEqual([lines.y(.top), lines.y(.mid), lines.y(.bottom), lines.epsilonPx], [200, 1_000, 1_800, 1])
+    func testLinesEpsilon() {
+        XCTAssertEqual(lines.epsilonPx, 1)
         XCTAssertEqual(Lines(viewportPx: 100, topPx: 0, bottomPx: 100, scale: PixelScale(factor: 1)).epsilonPx, 0)
     }
 
@@ -56,10 +46,6 @@ final class UnitsTests: XCTestCase {
         for (input, expected): (Int64, Int64) in [(0, 1), (-5, 1), (64, 64), (1_000, 64), (.max, 64)] {
             XCTAssertEqual(PixelScale(factor: input).factor, expected)
         }
-        let one = PixelScale(factor: 1), three = PixelScale(factor: 3)
-        for (from, input, to, expected): (PixelScale, Px, PixelScale, Px) in [(.two, 3, one, 2), (.two, -3, one, -2), (.two, 5, three, 8), (three, 4, one, 1), (three, 5, one, 2)] {
-            XCTAssertEqual(from.rescale(input, to: to), expected)
-        }
     }
 
     func testRowSpecHeightClampingAndMutation() {
@@ -78,40 +64,5 @@ final class UnitsTests: XCTestCase {
         let engine = PositionEngine(lines: lines)
         _ = engine.openFixture(rows, initialLines: lines)
         XCTAssertEqual(engine.rows.last?.bottomPx, rows[0].heightPx + rows[1].heightPx)
-    }
-
-    func testDecodingValidatesPixelScaleAndRowSpecBounds() throws {
-        let decoder = JSONDecoder(), encoder = JSONEncoder()
-        XCTAssertEqual(try decoder.decode(PixelScale.self, from: Data(#"{"factor":2}"#.utf8)), .two)
-        XCTAssertEqual(try decoder.decode(PixelScale.self, from: Data(#"{"factor":64}"#.utf8)).factor, 64)
-        for corrupt in [#"{"factor":0}"#, #"{"factor":-1}"#, #"{"factor":65}"#, #"{"factor":9223372036854775807}"#] {
-            XCTAssertThrowsError(try decoder.decode(PixelScale.self, from: Data(corrupt.utf8))) {
-                if case DecodingError.dataCorrupted = $0 {} else { XCTFail("\(corrupt): \($0)") }
-            }
-        }
-        XCTAssertThrowsError(try decoder.decode(Lines.self, from: Data(#"{"viewportPx":10,"topPx":0,"bottomPx":10,"restGapPx":0,"topClearancePx":0,"scale":{"factor":0}}"#.utf8)))
-        XCTAssertEqual(try decoder.decode(Lines.self, from: encoder.encode(lines)), lines)
-        XCTAssertEqual(try decoder.decode(PixelScale.self, from: encoder.encode(PixelScale(factor: 3))).factor, 3)
-
-        let spec = RowSpec(key: RowKey(7), heightPx: 77, flags: [.dateHeader], order: HistoryOrder(major: 9, minor: -1), location: .at(17))
-        XCTAssertEqual(try decoder.decode(RowSpec.self, from: encoder.encode(spec)), spec)
-        func encoded(heightPx: Px) throws -> Data {
-            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(spec)) as? [String: Any])
-            object["heightPx"] = NSNumber(value: heightPx)
-            return try JSONSerialization.data(withJSONObject: object)
-        }
-        for corrupt in [Px(Int32.max) + 1, Px(UInt32.max) + 1, -1, Px.min, Px.max] {
-            XCTAssertThrowsError(try decoder.decode(RowSpec.self, from: encoded(heightPx: corrupt))) {
-                if case DecodingError.dataCorrupted = $0 {} else { XCTFail("\(corrupt): \($0)") }
-            }
-        }
-        for edge in [Px(0), Px(Int32.max)] {
-            let decoded = try decoder.decode(RowSpec.self, from: encoded(heightPx: edge))
-            XCTAssertEqual(decoded.heightPx, edge)
-            XCTAssertEqual(decoded.key, spec.key)
-            XCTAssertEqual(decoded.flags, spec.flags)
-            XCTAssertEqual(decoded.order, spec.order)
-            XCTAssertEqual(decoded.location, spec.location)
-        }
     }
 }

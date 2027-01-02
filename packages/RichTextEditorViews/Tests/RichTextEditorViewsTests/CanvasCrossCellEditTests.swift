@@ -19,12 +19,12 @@ final class CanvasCrossCellEditTests: XCTestCase {
 
         v.setCaret(global: rA.globalStart)
         v.commitText("🤝🏽")
-        v.deleteBackward(nil)
+        v.performDeleteBackward()
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
         XCTAssertEqual(v.head, rA.globalStart)
 
         v.setCaret(global: rA.globalStart + 2)
-        v.insertNewline(nil)
+        v.insertNewline()
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 2)
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
         XCTAssertEqual(cellInfo(v, 0, 1)?.blocks, 1)
@@ -33,7 +33,7 @@ final class CanvasCrossCellEditTests: XCTestCase {
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
 
-        v.setCaret(global: rA.globalStart + 2); v.insertNewline(nil)
+        v.setCaret(global: rA.globalStart + 2); v.insertNewline()
         let regions = v.allLeafRegions()
         let i = regions.firstIndex { $0.ref == .paragraph(BlockID("ap")) }!
         v.selectedGlobalRange = (regions[i].globalStart + 1, regions[i + 1].globalStart + 1)
@@ -69,7 +69,7 @@ final class CanvasCrossCellEditTests: XCTestCase {
                 view.replace(globalRange: range, withText: "Z")
             } else {
                 view.selectedGlobalRange = range
-                if action == "type" { view.commitText("Z") } else { view.insertNewline(nil) }
+                if action == "type" { view.commitText("Z") } else { view.insertNewline() }
             }
             XCTAssertTrue(hasTable(view), action)
             XCTAssertEqual(cellInfo(view, 0, 0)?.blocks, action == "enter" ? 2 : 1, action)

@@ -30,7 +30,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         let page = LoomView(document: document, context: context, frame: window.contentView!.bounds, trust: .app)
         window.contentView?.addSubview(page)
         page.updateNow()
-        var options = LoomMenuOptions(event: UITestBootstrap.event(.mouseDown, in: window)), menu: LoomView?, picks: [Value] = []
+        var options = LoomMenuOptions(event: UITestBootstrap.event(.mouseDown, in: window)), menu: (any LoomPageView)?, picks: [Value] = []
         options.announceAccessibility = { menu = $0 }
         page.withMenu(options) {
             page.showMenu([LoomMenuItem(title: "Info", reply: .string("info"))], context: context, media: nil, hasIcon: { _ in false },
@@ -42,7 +42,8 @@ final class LoomAppMenuInputTests: XCTestCase {
         view.mouseDown(with: try XCTUnwrap(UITestBootstrap.event(.mouseDown, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
         view.mouseUp(with: try XCTUnwrap(UITestBootstrap.event(.mouseUp, in: view.hostWindow, at: point).loomEvent as? LoomPlatformEvent))
         #else
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.interactiveElement(at: CGPoint(x: row.midX, y: row.midY)))))
+        let old = try XCTUnwrap(view as? LoomView)
+        XCTAssertTrue(old.automationTap(try XCTUnwrap(old.interactiveElement(at: CGPoint(x: row.midX, y: row.midY)))))
         #endif
         XCTAssertEqual(picks, [.string("info")])
     }

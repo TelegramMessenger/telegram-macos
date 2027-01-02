@@ -46,7 +46,7 @@ Destructive actions and assistant retain Ask because both actually had Lockdown 
 | EXTENDED | Boost chat and gift-code message; statistics message, both variants | `BoostHooksInstall`, `GiftLinkModalController`, `StatisticsHooksInstall` |
 | EXTENDED | Passkeys appeal/support; wallet chat and onramp callbacks | `PasskeysHooksInstall`, `WalletUIIntegration` |
 | EXTENDED | Chat-list appeal/custom links and birthdays | `ChatListController`, `ChatListBirthdayItem` |
-| EXTENDED | Terms proceed-bot; storage Show in Chat | `TermsModalController`, `StorageUsage_Block_MediaList` |
+| EXTENDED | Terms proceed-bot; storage Show in Chat | `TermsModalController`, [`storage.medialist`](../packages/SettingsUI/Sources/SettingsUI/Loom/storage.medialist.loom) and [`StorageUsageTab`](../packages/SettingsUI/Sources/SettingsUI/DataUsage/StorageUsagePage.swift) |
 | EXTENDED | Settings support/search/logout destinations | `AccountViewController`, `SettingsSearchableItems`, `LogoutViewController` |
 | EXTENDED | Reply/forward destination factories | `ShareModalController`; existing stack destination is exempt |
 | EXTENDED | Agent resolved-link callback; wallet completion/support/business links | `LocalAgentHooksInstall`, `InAppLinks` navigation-only helper |

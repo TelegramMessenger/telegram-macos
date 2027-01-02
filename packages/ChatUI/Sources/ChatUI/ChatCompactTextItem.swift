@@ -1215,9 +1215,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let blockRanges = foldedBody.blockRanges
         families.formUnion(foldedBody.families)
         if let streamWindow {
-            let reveals = ChatCompactStreamReveal.blocks(streamWindow, ranges: blockRanges, at: PlatformClock.now).map { reveal in
-                reveal.map { ChatLoomDrawnTextReveal(from: $0.from, to: $0.to, duration: $0.duration, restart: $0.restart) }
-            }
+            let reveals = ChatCompactStreamReveal.blocks(streamWindow, ranges: blockRanges, at: PlatformClock.now)
             for index in blocks.indices where reveals.indices.contains(blocks[index].fold.index) {
                 blocks[index].fold.reveal = reveals[blocks[index].fold.index]
             }

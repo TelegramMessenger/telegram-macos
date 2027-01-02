@@ -69,6 +69,30 @@ fn ranked_search_matches_either_sigma_and_keeps_the_original_snippet() {
 }
 
 #[test]
+fn ranked_search_matches_the_micro_sign_and_greek_mu_in_measurements() {
+    let texts = ["10µm 10µm", "10μm 10μm", "10ΜM 10ΜM", "10mm 10mm"];
+    let buffer = texts.concat();
+    let mut start = 0;
+    let messages = texts.map(|text| {
+        let end = start + text.len();
+        let message = Message { text: start..end, title: text, ..Message::default() };
+        start = end;
+        message
+    });
+    let batch = Batch::new(&buffer, &messages).unwrap();
+    for query in ["10µm", "10μm", "10ΜM"] {
+        let page = batch.search(&Search { query, ..Search::default() });
+        assert_eq!(page.hits.len(), 3, "{query}");
+        for (hit, text) in page.hits.iter().zip(texts) {
+            assert_eq!(hit.snippet, text);
+            assert_eq!(hit.score, page.hits[0].score);
+        }
+    }
+    assert_eq!(snippets("📏 10µm", "10μm"), ["📏 10µm"]);
+    assert!(snippets("10µm", "10mm").is_empty());
+}
+
+#[test]
 fn ranking_counts_both_sigmas_in_words_phrases_and_titles() {
     let texts = ["ΝΈΟΣ ΚΌΣΜΟΣ κόσμος", "νέος κόσμος κόσμος", "νέος κόσμος άλλος"];
     let buffer = texts.concat();

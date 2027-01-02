@@ -91,7 +91,7 @@ extension LoomScreenController {
     }
 
     var keptField: LoomPlatformResponder? {
-        guard let id = hostState.field, let page = hostState.page, let platformView, page.isDescendant(of: platformView), !page.isHiddenOrHasHiddenAncestor, page.pageRect(id: id) != nil, (page as? LoomView)?.visualStyle(ofElement: id)?.disabled != true else { return nil }
+        guard let id = hostState.field, let page = hostState.page, let platformView, page.isDescendant(of: platformView), !page.isHiddenOrHasHiddenAncestor, page.pageRect(id: id) != nil, page.visualStyle(ofElement: id)?.disabled != true else { return nil }
         return page.textInputResponder(id: id)
     }
 

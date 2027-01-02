@@ -220,7 +220,10 @@ final class EmojiFramesTests: XCTestCase {
                 started.fulfill()
                 return EmptyDisposable
             } },
-            decode: { FrameSourceLoaded(data: $1, tintable: EmojiFrames.isTintable($0)) },
+            decode: {
+                XCTAssertFalse(resourcesQueue.isCurrent())
+                return FrameSourceLoaded(data: $1, tintable: EmojiFrames.isTintable($0))
+            },
             deliver: { item in if delayed.modify({ $0 + [item] }).count == 1 { delivered.fulfill() } }
         )
         wait(for: [outline, started], timeout: 2.0)
@@ -362,13 +365,22 @@ final class EmojiFramesTests: XCTestCase {
         XCTAssertEqual(requests, [73, 73])
         XCTAssertEqual(first, [nil, 73])
         XCTAssertEqual(second, [nil, 73, 73])
+        time = 200
+        files.load(fileId: 73).start(next: { XCTAssertTrue($0 === sticker) }).dispose()
+        XCTAssertEqual(requests, [73, 73])
 
         var missReqs = [Int64]()
         let limited = EmojiFrames.Files(unusedLimit: 1, scheduleFlush: { $0() }) { ids in
             missReqs.append(contentsOf: ids)
             return .single([:])
         }
-        for id: Int64 in [10, 10, 20, 20, 10] { limited.load(fileId: id).start().dispose() }
+        let miss = limited.load(fileId: 10)
+        let overlapping = [miss.start(), miss.start()]
+        overlapping.forEach { $0.dispose() }
+        var misses = 0
+        for _ in 0..<30 { miss.start(next: { if $0 == nil { misses += 1 } }).dispose() }
+        XCTAssertEqual(misses, 30)
+        for id: Int64 in [20, 20, 10] { limited.load(fileId: id).start().dispose() }
         XCTAssertEqual(missReqs, [10, 20, 10])
     }
 
@@ -392,24 +404,14 @@ final class EmojiFramesTests: XCTestCase {
         XCTAssertNil(delivered[5])
         for id: Int64 in [1, 2, 3, 4, 6, 7, 8, 9, 10] { XCTAssertEqual(delivered[id]??.fileId.id, id) }
 
-        var dedupBatches = [[Int64]]()
-        let dedup = EmojiFrames.Files(unusedLimit: 64) { ids in
-            dedupBatches.append(ids)
-            return .single(Dictionary(uniqueKeysWithValues: ids.map { ($0, self.makeFile(id: $0)) }))
-        }
-        dedup.load(fileId: 42).start().dispose()
-        var count = 0
+        files.load(fileId: 42).start().dispose()
+        var results = [Int64?]()
         let once = expectation(description: "once")
-        let sub = dedup.load(fileId: 42).start(next: { file in
-            XCTAssertEqual(file?.fileId.id, 42)
-            count += 1
-            if count == 1 { once.fulfill() }
-        })
+        let sub = files.load(fileId: 42).start(next: { results.append($0?.fileId.id); once.fulfill() })
         wait(for: [once], timeout: 2)
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         sub.dispose()
-        XCTAssertEqual(dedupBatches, [[42]])
-        XCTAssertEqual(count, 1)
+        XCTAssertEqual(Array(batches.dropFirst()), [[42]])
+        XCTAssertEqual(results, [42])
 
         var cancellations = 0
         let started = expectation(description: "started")
@@ -426,6 +428,35 @@ final class EmojiFramesTests: XCTestCase {
         XCTAssertEqual(cancellations, 0)
         d2.dispose()
         XCTAssertEqual(cancellations, 1)
+    }
+
+    func testFilesRejoinLiveBatchAndIgnoreStaleResultsAfterRemember() {
+        var flush: (() -> Void)?, batches = [[Int64]](), cancellations = 0
+        let pipe = ValuePipe<[Int64: TelegramMediaFile]>()
+        let files = EmojiFrames.Files(scheduleFlush: { flush = $0 }) { ids in
+            batches.append(ids)
+            return pipe.signal() |> afterDisposed { cancellations += 1 }
+        }
+        let ids = Array(Int64(1)...101), group = DisposableSet()
+        let first = files.load(fileId: 1).start(next: { _ in XCTFail("cancelled") })
+        for id in ids.dropFirst() { group.add(files.load(fileId: id).start()) }
+        flush?()
+        first.dispose()
+        var received: [TelegramMediaFile?] = []
+        group.add(files.load(fileId: 1).start(next: { received.append($0) }))
+        flush?()
+        XCTAssertEqual(batches, [ids])
+        let live = makeFile(id: 2)
+        files.remember(live)
+        XCTAssertEqual(cancellations, 0)
+        pipe.putNext([1: makeFile(id: 1), 2: makeFile(id: 2)])
+        XCTAssertEqual(received.map { $0?.fileId.id }, [1])
+        XCTAssertTrue(files.cached(fileId: 2) === live)
+        var cached = [Int64]()
+        files.load(fileIds: [1, 2, 2, 3]).start(next: { cached = $0.keys.sorted() }).dispose()
+        XCTAssertEqual(cached, [1, 2])
+        XCTAssertEqual(cancellations, 1)
+        group.dispose()
     }
 
     func testFilesRememberWakesWaitingSubscribersAndAnswersSynchronously() {

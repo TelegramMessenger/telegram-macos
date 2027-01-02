@@ -11,37 +11,6 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils; import PlatformServices
 
-private final class PeerMediaGiftsChipImages {
-    private weak var context: (any AccountContextProtocol)?
-    private var files: [Int32: TelegramMediaFile] = [:]
-
-    init(context: any AccountContextProtocol) {
-        self.context = context
-    }
-
-    func update(collections: [StarGiftCollection]) {
-        files = Dictionary(collections.compactMap { item in
-            item.icon.map { (item.id, $0) }
-        }, uniquingKeysWith: { _, last in last })
-    }
-
-    func source(fallback: LoomImageSource?) -> LoomImageSource {
-        let prefix = "emoji:giftColl."
-        return LoomChainedImageSource(.prefix(prefix), fallback: fallback, forwardsInlineMedia: false) { [self] name, size, scale, _, update in
-            guard let context, let id = Int32(name.dropFirst(prefix.count)), let file = files[id],
-                  let frame = EmojiFrames.register(file: file, context: context),
-                  let request = EmojiFrames.firstFrame(key: frame.key, size: size, scale: scale, completion: { update($0, false) }) else {
-                update(nil, false)
-                return nil
-            }
-            return LoomImageRequest {
-                request.cancel()
-                frame.cancel()
-            }
-        }
-    }
-}
-
 extension GiftAlbumAssets {
     public convenience init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer("peerId") else { return nil }
@@ -58,8 +27,23 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     let profile: ProfileGiftsContext?
     let limit: Int32
     private let embedded: Bool
-    private let chipImages: PeerMediaGiftsChipImages
-    let giftCards: GiftCardsLoom
+    var collectionIcons: [Int32: TelegramMediaFile] = [:]
+    private lazy var giftCards: GiftCardsLoom = {
+        let prefix = "emoji:giftColl."
+        let images = LoomChainedImageSource(.prefix(prefix), fallback: (context as? LoomUIContextProviding)?.loomImages, forwardsInlineMedia: false) { [weak self] name, size, scale, _, update in
+            guard let self, let id = Int32(name.dropFirst(prefix.count)), let file = collectionIcons[id],
+                  let frame = EmojiFrames.register(file: file, context: context),
+                  let request = EmojiFrames.firstFrame(key: frame.key, size: size, scale: scale, completion: { update($0, false) }) else {
+                update(nil, false)
+                return nil
+            }
+            return LoomImageRequest {
+                request.cancel()
+                frame.cancel()
+            }
+        }
+        return GiftCardsLoom(context: context, fallback: images, profileGrid: true)
+    }()
     private weak var presentedGiftModal: ModalPresentable?
     private weak var screen: LoomScreenController?
     private var surface, label: PlatformColor?
@@ -71,9 +55,6 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
     init(context: any AccountContextProtocol, peerId: EnginePeer.Id, profile: ProfileGiftsContext?, embedded: Bool) {
         (self.context, self.peerId, self.profile, self.embedded) = (context, peerId, profile, embedded)
         limit = context.appConfiguration.getGeneralValue("stargifts_collections_limit", orElse: 10)
-        chipImages = PeerMediaGiftsChipImages(context: context)
-        let fallback = chipImages.source(fallback: (context as? LoomUIContextProviding)?.loomImages)
-        giftCards = GiftCardsLoom(context: context, fallback: fallback, profileGrid: true)
     }
 
     public func setAlbum(_ id: Int32) {
@@ -93,11 +74,10 @@ public final class GiftAlbumAssets: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    func artwork(_ peer: EnginePeer?, _ items: [StarGiftCollection], _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord {
+    func artwork(_ peer: EnginePeer?, _ keys: Set<String>, _ options: LoomRecord) -> LoomRecord {
         let model = peer?._asPeer()
         menu = .record(options.merging(["creator": .bool(creator(peer)), "channel": .bool(model?.isChannel == true),
                                        "canManageGifts": .bool(model?.groupAccess.canManageGifts == true)]))
-        chipImages.update(collections: items)
         giftCards.keep(keys)
         return ["linkPrefix": .string(context.meUrlPrefix), "boostLevel": .optionalInt((model as? TelegramChannel)?.approximateBoostLevel), "inProfile": .bool(embedded), "liquidGlass": .bool(Platform.current.glass.enabled),
                 "profileCardColor": surface.map { LoomColorComponents.rgbaRecord($0.sRGB) } ?? .null,

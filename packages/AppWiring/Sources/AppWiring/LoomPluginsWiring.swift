@@ -497,7 +497,6 @@ public final class PluginMount: LoomScreenLibrary {
     private weak var widgets: TelegramLoomPluginAccount?
     private let item: LoomPluginContribution?
     private var session: LoomPluginSession?
-    private var widgetView: LoomView?
     private let appearance = MetaDisposable()
     private static let arrowKeys: [KeyboardKey] = [.UpArrow, .DownArrow, .LeftArrow, .RightArrow]
     public private(set) var page: LoomPluginPage?
@@ -563,12 +562,12 @@ public final class PluginMount: LoomScreenLibrary {
     private func content(_ element: any LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == "plugin:content" else { return nil }
         if let widgets, let item {
-            if let view = widgetView { return LoomHostedControl(view) }
+            if let view = session?.liveView { return LoomHostedControl(view) }
             guard let session = try? widgets.runtime.open(item, context: .widget(nil, size: item.widgetSize ?? .medium)) else { return nil }
             guard let view = session.makeView(theme: widgets.themeProvider(), frame: element.frame) else { session.cancel(); return nil }
-            (self.session, widgetView) = (session, view)
+            self.session = session
             appearance.set((themeSignal |> deliverOnMainQueue).start(next: { [weak widgets, weak view] _ in
-                if let widgets { view?.theme = LoomPluginRuntime.sandboxedTheme(widgets.themeProvider()) }
+                if let widgets { view?.replaceTheme(LoomPluginRuntime.sandboxedTheme(widgets.themeProvider())) }
             }))
             session.onCancel = { [weak self] in self?.ended() }
             return LoomHostedControl(view)
@@ -582,7 +581,7 @@ public final class PluginMount: LoomScreenLibrary {
     }
 
     private func ended() {
-        (page, session, widgetView) = (nil, nil, nil)
+        (page, session) = (nil, nil)
         appearance.set(nil)
         DispatchQueue.main.async { [weak self] in
             guard let self, self.page == nil, self.session == nil else { return }

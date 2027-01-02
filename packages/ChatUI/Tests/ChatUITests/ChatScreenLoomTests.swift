@@ -146,14 +146,14 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertEqual(try field(XCTUnwrap(nav(plan()).first), "y")?.asDouble, try field(XCTUnwrap(nav(first).first), "y")?.asDouble.map { $0 - 60 })
         facts.inputHeight = 52; facts.overflow = 52; let shifted = try plan()
         XCTAssertTrue(shifted.rect("bar")?.minY == 52 && shifted.rect("header")?.minY == 114 && shifted.number("content") == 154 && shifted.number("stick") == 164 && shifted.rect("input") == first.rect("input") && shifted.rect("wallpaper") == first.rect("wallpaper") && nav(shifted) == nav(first))
-        XCTAssertEqual(try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument().meta["extendsBehindNavigationHeaders"], .bool(true))
+        XCTAssertEqual(try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument().meta["extendsBehindNavigationHeaders"], .bool(true))
     }
 }
 
 func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> LoomView {
     var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = LoomTelegramLibraries.registry()
     for name in context.libraries.unimplemented where context.libraries.function(name, kind: .source) != nil { context.libraries.implementSource(name) { _, _, _ in {} } }
-    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatUIResources.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
+    let root = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
     root.media = { [slots] element, _ in slots.control(named: element.style.image) }
     _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])

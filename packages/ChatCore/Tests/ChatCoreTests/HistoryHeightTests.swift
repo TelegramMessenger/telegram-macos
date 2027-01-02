@@ -13,9 +13,9 @@ final class HistoryHeightTests: XCTestCase {
     }
 
     private final class Surface: ChatLoomHistorySurface {
-        let surfaceView: any LoomPageView = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-        let surfaceHasLoomScroll = true
-        var surfaceDistance: CGFloat? = 0, height: CGFloat = 800
+        private let page = LoomApplicationPage(id: "test.history.height", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 400, height: 800), trust: .app)
+        var surfaceView: any LoomPageView { page.platformView }
+        let surfaceHasLoomScroll = true; var surfaceDistance: CGFloat? = 0, height: CGFloat = 800
         func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {
             let offset = scale.px(Double(2000 - height - surfaceDistance!))
             return (offset, offset)

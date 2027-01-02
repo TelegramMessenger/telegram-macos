@@ -3,12 +3,10 @@ import CallsUI
 import ChatExportUI
 import FeatureScreensUI
 import GalleryUI
-import GroupCallScreenUI
 import InAppSettings
 import InputDataUI
 import LoomApp
 import PlatformServices
-import PrivateCallScreen
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
@@ -111,7 +109,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
 
     public func closeCallWindowModals() {
         if let window = peerCall?.window { LoomModals.closeAll(in: window) }
-        if let window = getCrossAccountGroupCall()?.window.window { LoomModals.closeAll(in: window) }
+        if let window = getCrossAccountGroupCall()?.window { LoomModals.closeAll(in: window) }
     }
 
     public func dropCrossCall() {
@@ -125,18 +123,20 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     open func showCall(with call: PCallSession) {
         _ = session.swap(call)
         quietForCall()
-        openWindows.forEach { showNavigationCall(call, in: $0) }
+        openWindows.forEach { CallNavigationLoomContent.show(in: $0.bindings.rootNavigation(), environment: $0.loomUI, call: call) }
     }
 
     public func showGroupCall(with call: GroupCallContext) {
-        openWindows.forEach { showNavigationCall(call, in: $0) }
+        openWindows.forEach { CallNavigationLoomContent.show(in: $0.bindings.rootNavigation(), environment: $0.loomUI, call: call) }
         _ = groupCall.swap(call)
         quietForCall()
     }
 
     public func showRunning(in context: any AppAccountContext) {
-        for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
-        getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+        let navigation = context.bindings.rootNavigation()
+        if let call = getCrossAccountCallSession() { CallNavigationLoomContent.show(in: navigation, environment: context.loomUI, call: call) }
+        if let call = getCrossAccountGroupCall() { CallNavigationLoomContent.show(in: navigation, environment: context.loomUI, call: call) }
+        getCrossInlinePlayer()?.show(in: navigation)
         showExportBanner(in: context)
     }
 
@@ -191,15 +191,4 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         value?.controller.stop()
         openWindows.forEach { $0.bindings.rootNavigation().hideHeader(.audio, animated: animated) }
     }
-}
-
-private func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
-    let binding: CallNavigationLoomContent.Binding
-    if let group = call as? GroupCallContext {
-        binding = .init(facts: group.call.barFacts, audioLevel: group.call.barLevel(isVisible: group.window.window.unoccluded), canBeRemoved: group.call.canBeRemoved, isFlat: group.call.sharedContext.isLite(.blur),
-                        open: { [weak group] in group?.present() }, mute: { [weak group] in group?.call.toggleIsMuted() }, leave: { [weak group] in group?.leave() })
-    } else if let session = call as? PCallSession {
-        binding = CallNavigationLoomContent.binding(for: session)
-    } else { return }
-    CallNavigationLoomContent.show(in: context.bindings.rootNavigation(), environment: context.loomUI, session: call, binding: binding)
 }

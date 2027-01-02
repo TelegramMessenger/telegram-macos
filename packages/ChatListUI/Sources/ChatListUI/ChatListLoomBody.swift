@@ -436,7 +436,7 @@ final class ChatListLoomBody {
         publishStateRows()
         keepSessionSpoken()
         #if !os(macOS) || LOOM_PORTABLE
-        screen.loomView.map(configureScrollPrefetch)
+        screen.platformView.map(configureScrollPrefetch)
         #endif
         if !result.peers.isEmpty { screenResources.avatars.update(result.peers) }
         autohide = result.autohide
@@ -782,7 +782,7 @@ final class ChatListLoomBody {
     }
 
     #if !os(macOS) || LOOM_PORTABLE
-    private func configureScrollPrefetch(_ loomView: LoomView) {
+    private func configureScrollPrefetch(_ loomView: any LoomPageView) {
         let defersPreparation = order.count >= Self.deferredPreparationMinimum
         (loomView.lazyViewportPadding, loomView.lazyKeep) = defersPreparation ? (0, 4) : (0.25, 10)
     }

@@ -47,7 +47,7 @@ final class BubbleProjectTests: StudioTestCase {
         view.frame.size.height = session.height(for: 360, fixed: 0)
         view.updateNow()
         XCTAssertEqual(view.trust, .untrusted)
-        XCTAssertEqual(view.element(id: "score")?.style.text, "0 pts")
+        XCTAssertEqual(view.element(withId: "score")?.style.text, "0 pts")
         XCTAssertTrue(try XCTUnwrap(view.runtime.libraries).libraries.keys.allSatisfy { !["telegram", "store", "network", "plugin"].contains($0) })
 
         try XCTSkipUnless(StudioCaptureSupport.hasSoftwareSnapshot, "LoomView.snapshotPNG returns nil without a software rasterizer")

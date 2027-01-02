@@ -239,3 +239,22 @@ test "browser marks use two frame sources and keep the old loaded badge per tab"
     expect(shownTabBadges["tab:1.after"].source == "frames:status.9:once:count=2:end=first:tint")
     expect(shownTabBadges["tab:2.after"].source == "frames:status.10:once:count=2:end=first:tint")
 }
+
+test "browser toolbar rests on entry and plays only for button changes and menu taps" {
+    expect(backMedia(false) == "frames:app.browser_back_to_close:still:end=last:tint:rate=60")
+    expect(moreMedia() == "frames:app.browser_more:still:end=last:tint:rate=60")
+    set(data: ["fullscreen": false, "tabs": [["id": "one", "selected": true, "isBackButton": true]]])
+    handle("change", args: ["data"])
+    expect(backMedia(true) == "frames:app.browser_close_to_back:once:end=last:tint:rate=60")
+    handle("openMenu")
+    expect(moreMedia() == "frames:app.browser_more:once:play=1:end=last:tint:rate=60")
+    handle("openMenu")
+    expect(moreMedia() == "frames:app.browser_more:once:play=2:end=last:tint:rate=60")
+    set(data: ["fullscreen": true, "tabs": [["id": "one", "selected": true, "isBackButton": true]]])
+    handle("change", args: ["data"])
+    expect(backMedia(true) == "frames:app.browser_close_to_back:still:end=last:tint:rate=60")
+    expect(morePulse == 0)
+    set(data: ["fullscreen": true, "tabs": [["id": "one", "selected": true, "isBackButton": false]]])
+    handle("change", args: ["data"])
+    expect(backMedia(false) == "frames:app.browser_back_to_close:once:end=last:tint:rate=60")
+}

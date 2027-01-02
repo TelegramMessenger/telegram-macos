@@ -20,7 +20,7 @@
     "packages/EntertainmentUI/Sources/EntertainmentUI/Loom/stickers.set.loom": {"loop": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/boost.giveaway.loom": {"loop": 1},
     "packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/widget.stickers.loom": {"loop": 1},
-    "packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.loom": {"loop": 1},
+    "packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.loom": {"loop": 1},
     "packages/SettingsUI/Sources/SettingsUI/Loom/settings.root.loom": {"loop": 1},
     "packages/StoriesUI/Sources/StoriesUI/Loom/stories.media.albums.loom": {"loop": 1},
     "packages/WalletUI/Sources/WalletUI/Loom/wallet.tonconnect.preview.loom": {"loop": 2}

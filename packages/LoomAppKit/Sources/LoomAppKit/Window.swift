@@ -405,7 +405,7 @@ open class Window: NSWindow, PlatformNamedWindow {
             }
         }
 
-        if sheets.isEmpty, let responder = firstResponder as? LoomView {
+        if sheets.isEmpty, let responder = firstResponder as? any LoomPageView {
             switch event.type {
             case .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                  .scrollWheel, .magnify, .rotate, .swipe:

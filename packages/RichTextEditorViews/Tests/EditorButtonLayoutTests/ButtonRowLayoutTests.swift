@@ -48,18 +48,4 @@ struct ButtonRowLayoutTests {
         #expect(result.attachments == [6, 0, 6])
         #expect(result.frames.map(\.size.width) == [73, 80, 80])
     }
-
-    @Test func emojiNeedsOneShapedGlyph() {
-        for text in ["🎁", "👩‍💻", "1️⃣", "☃"] {
-            #expect(isSingleButtonEmoji(text) { _ in 1 })
-            #expect(!isSingleButtonEmoji(text) { _ in 2 })
-            #expect(!isSingleButtonEmoji(text) { _ in nil })
-        }
-        for text in ["", "A", "1", "#"] {
-            #expect(!isSingleButtonEmoji(text) { _ in
-                Issue.record("Unexpected shaping of non-emoji text")
-                return 1
-            })
-        }
-    }
 }

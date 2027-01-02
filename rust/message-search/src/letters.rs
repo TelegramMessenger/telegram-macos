@@ -50,7 +50,7 @@ pub(crate) struct Lowered<'a> {
     pub stand_alone: bool,
 }
 
-pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
+pub(crate) fn lowered<'a, const FOLD_GREEK: bool>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
     buffer.clear();
     if text.is_ascii() {
         buffer.push_str(text);
@@ -60,8 +60,10 @@ pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut
     let (mut copied, mut place, mut marks) = (0, 0, STEADY | ALONE);
     while place < text.len() {
         let mut letter = letter_at(text, place);
-        if FOLD_SIGMA && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
+        if FOLD_GREEK && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
             letter.change = 'ς' as u16 ^ 'σ' as u16;
+        } else if FOLD_GREEK && text.as_bytes()[place..].starts_with("µ".as_bytes()) {
+            letter.change = 'µ' as u16 ^ 'μ' as u16;
         }
         marks &= letter.marks;
         if letter.change != 0 {

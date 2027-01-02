@@ -80,19 +80,6 @@ final class DocumentExternalPreviewTests: XCTestCase {
         XCTAssertNil(DocumentFilePreview.format(extension: "png", mimeType: "image/png"))
     }
 
-    func testPreparedSVGRejectsInvalidDimensionsAndTruncation() throws {
-        let validate = try XCTUnwrap(DocumentParser.previews.preparedSVG).validate
-        let header = Data([0, 16, 0, 0, 1, 0, 0, 0])
-        XCTAssertTrue(validate(header + [3, 7]))
-        XCTAssertFalse(validate(Data([1, 16, 0, 0, 1, 0, 0, 0])))
-        XCTAssertFalse(validate(header + [6, 0, 0]))
-        XCTAssertFalse(validate(header + [4, 0, 0, 128, 127, 0, 0, 0, 0]))
-        for bytes in [Data(), Data(repeating: 255, count: 8), Data([1, 0, 0, 0, 1, 0, 0, 0, 255])] {
-            let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 90, height: 90), scale: 2, allowSVG: true)
-            XCTAssertNil(DocumentParser.reply(to: .preparedSVG, data: DocumentWire.encode(input) ?? Data()))
-        }
-    }
-
     func testCompressedWallpaperInflatesInsideDocumentService() throws {
         let bytes = try XCTUnwrap(Data(base64Encoded: "H4sIAAAAAAAC/7MpLktXqMjNySu2VcooKSmw0tcvLy/XKzfWyy9K1zcyMDDQB6pQUijPTCnJsFUyUVLISM1MzygBMe1silKTS7BK6dvZgPTZAQAT6jFqXwAAAA=="))
         let value = try XCTUnwrap(DocumentParser.wallpaperSVG(.init(data: bytes, size: CGSize(width: 4, height: 4), pattern: nil, render: true)))

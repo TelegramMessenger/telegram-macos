@@ -1,5 +1,4 @@
 import Foundation
-import TelegramContext
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
@@ -10,7 +9,6 @@ import TelegramCore
 import PlatformServices
 
 final class ChatInputStagedFilesProvider {
-    static let height = ChatInputStagedFilesView.height
     private struct File: LoomEncodableRecord {
         let id: Int, image, local: Bool, thumb, name: String
         var address: String?, coordinates: [Double]?, itemCount: Int?, duration: Double?, size: Int64?, `extension`: String?
@@ -56,12 +54,8 @@ final class ChatInputStagedFilesProvider {
     private var loading: Set<String> = []
     private var files: [ChatCustomStagedFile] = []
 
-    init?(context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        let value = Self.record([], previousCount: 0, images: images)
-        let frame = NSRect(x: 0, y: 0, width: 100, height: Self.height)
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.staged", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame, state: ["s": value], images: images) else { return nil }
-        self.screen = screen
+    init() {
+        screen = ChatInputPartScreen(kind: "staged", state: [:], images: images)
         screen.onEvent = { [weak self] name, args in
             guard let self, let id = args.last?.asInt, let file = self.images.files[id] else { return }
             switch name {
@@ -71,30 +65,15 @@ final class ChatInputStagedFilesProvider {
             default: break
             }
         }
-        screen.role = "staged"
     }
-
-    private static func key(_ file: ChatCustomStagedFile) -> String { file.isLocal ? file.url.path : "\(file.id)" }
 
     func update(_ files: [ChatCustomStagedFile], animated: Bool) {
-        let previous = self.files.count
+        let previousCount = self.files.count
         self.files = files
-        let value = Self.record(files, previousCount: previous, images: images) { file, key in
-            if let duration = file.duration ?? self.durations[key] { return duration }
-            if file.isLocal, Self.timedExtensions.contains(file.url.pathExtension.lowercased()), self.loading.insert(key).inserted {
-                self.loadDuration(file.url, key: key)
-            }
-            return nil
-        }
-        if animated { screen.handle("update", [value]) }
-        else { inCATransaction { screen.handle("update", [value]) } }
-    }
-
-    private static func record(_ files: [ChatCustomStagedFile], previousCount: Int, images: Images, duration: (ChatCustomStagedFile, String) -> Double? = { _, _ in nil }) -> Value {
         images.files = Dictionary(files.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var thumbs = Set<String>()
         let records = files.map { file in
-            let key = Self.key(file)
+            let key = file.isLocal ? file.url.path : "\(file.id)"
             let thumb = "chatStaged:\(file.isImage ? "thumb" : "icon"):\(file.id):\(UInt(bitPattern: key.hashValue))"
             thumbs.insert(thumb)
             var facts = File(id: file.id, image: file.isImage, local: file.isLocal, thumb: thumb, name: file.name)
@@ -105,7 +84,11 @@ final class ChatInputStagedFilesProvider {
                 facts.coordinates = [map.latitude, map.longitude]
             case let todo as TelegramMediaTodo: facts.itemCount = todo.items.count
             default:
-                facts.duration = duration(file, key).flatMap { $0.isFinite ? $0 : nil }
+                if let duration = file.duration ?? durations[key] {
+                    facts.duration = duration.isFinite ? duration : nil
+                } else if file.isLocal, Self.timedExtensions.contains(file.url.pathExtension.lowercased()), loading.insert(key).inserted {
+                    loadDuration(file.url, key: key)
+                }
                 facts.size = file.size
                 facts.extension = file.name.pathWithSingleSlashes.pathExtension
             }
@@ -113,11 +96,13 @@ final class ChatInputStagedFilesProvider {
         }
         images.prune(thumbs)
         let removeSize = images.remove?.systemSize ?? .zero
-        return [
+        let value: Value = [
             "files": records.loomValue, "previousCount": .int(previousCount),
             "remove": .string(images.remove == nil ? "" : "chatStaged:remove"),
             "removeW": loomD(removeSize.width), "removeH": loomD(removeSize.height)
         ]
+        if animated { screen.handle("update", [value]) }
+        else { inCATransaction { screen.handle("update", [value]) } }
     }
 
     private func loadDuration(_ url: URL, key: String) {

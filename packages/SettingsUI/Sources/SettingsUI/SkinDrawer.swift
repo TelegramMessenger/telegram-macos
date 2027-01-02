@@ -45,7 +45,7 @@ final class SkinDrawer {
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in self?.drawer?.removeImmediately() }
     }
 
-    private func page(_ document: Document, width: Double, height: Double) -> LoomView? {
+    private func page(_ document: Document, width: Double, height: Double) -> (any LoomPageView)? {
         guard let context, let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         appliedTheme = ObjectIdentifier(theme)
         var base = TelegramSkins.shared.drawerContext(environment.refreshTheme(), package: package)
@@ -100,7 +100,7 @@ final class SkinDrawer {
             guard let self, let avatar = self.avatarNames[name], size.width > 0, size.height > 0, size.width <= 120, size.height <= 120 else { return nil }
             return self.avatars.loadImage(avatar, size: size, scale: scale, update: update)
         }
-        return LoomView(document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
+        return LoomView.openPage(id: "skin.drawer", document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
             element.style.image != "skin.status" ? nil : self?.peer.flatMap { peer in context.map { LoomEmojiStatusLayer(peer: peer, account: $0.account, context: $0, isBig: false, selected: false) } }
         }, trust: .user)
     }

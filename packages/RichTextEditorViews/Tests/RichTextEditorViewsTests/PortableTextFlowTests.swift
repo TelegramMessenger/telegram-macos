@@ -187,7 +187,7 @@ final class PortableTextFlowTests: AppKitTestCase {
         XCTAssertGreaterThan(canvas.boxes[1].frame.minY, below)
         XCTAssertLessThan(after.maxY, canvas.boxes[1].frame.minY + 1)
         XCTAssertTrue(window.firstResponder === canvas.view)
-        canvas.effectiveUndoManager?.undo()
+        canvas.undoManager?.undo()
         canvas.layoutSubtreeIfNeeded()
         XCTAssertEqual(canvas.boxes[1].frame.minY, below, accuracy: 0.01)
     }

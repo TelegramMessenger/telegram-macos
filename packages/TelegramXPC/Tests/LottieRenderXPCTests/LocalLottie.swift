@@ -5,11 +5,11 @@ import LottieRenderCore
 final class LocalLottie {
     private let helper = LottieHelper()
     private var colors: [LottieColorValue] = []
-    private let animation: LottieOpenReply
+    private let animation: LottieIsolatedAnimation
 
     init?(json: String, options: LottieRenderOptions = LottieRenderOptions()) {
         guard let encoded = try? JSONEncoder().encode(options),
-              let reply = Self.answer(helper, .open(input: Data(json.utf8), options: encoded)).flatMap({ LottieOpenReply($0) }) else { return nil }
+              let reply = Self.answer(helper, .open(input: Data(json.utf8), options: encoded)).flatMap({ LottieIsolatedAnimation($0) }) else { return nil }
         animation = reply
     }
 

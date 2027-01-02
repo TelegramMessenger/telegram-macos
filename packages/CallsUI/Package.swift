@@ -9,10 +9,20 @@ let portableOnly = true
 #endif
 let onMac = TargetDependencyCondition.when(platforms: [.macOS])
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "LoomAppKit", path: "../LoomAppKit")]
-let windowProducts: [Target.Dependency] = [portableOnly ? .product(name: "LoomSignalBridge", package: "SharedCore") : .product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac)]
+let macTests = ["CallVideoSourceDemandTests.swift", "CallWindowSourceTests.swift", "MetalCallVideoTests.swift", "PeerCallChromeLazyMacTests.swift",
+                "PeerCallFrameMacTests.swift", "PeerCallLoomAvatarMacTests.swift", "PeerCallScreenAccessibilityTests.swift",
+                "GroupVideoCoverageTests.swift", "PushToTalkReleaseTests.swift"]
+let windowProducts: [Target.Dependency] = portableOnly
+    ? [.product(name: "LoomSignalBridge", package: "SharedCore")]
+    : [.product(name: "LoomAppKit", package: "LoomAppKit", condition: onMac), .product(name: "CallEngine", package: "TelegramCallsCore", condition: onMac)]
 let linksCalls = !portableOnly || Context.environment["CLIENT_CALLS_LIBRARY"]?.isEmpty == false
 
 let deps: [(String, String)] = [
+    ("HiddenChats", "../HiddenChats"),
+    ("TelegramMedia", "../TelegramMedia"),
+    ("InputTextView", "../InputTextView"),
+    ("InputView", "../InputView"),
+    ("ChatModeTypes", "../ChatModeTypes"),
     ("AppAnalytics", "../AppAnalytics"),
     ("SharedCore", "../SharedCore"),
     ("TelegramTheme", "../TelegramTheme"),
@@ -23,7 +33,6 @@ let deps: [(String, String)] = [
     ("LottiePlayer", "../LottiePlayer"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("TelegramCallsCore", "../TelegramCallsCore"),
-    ("PrivateCallScreen", "../PrivateCallScreen"),
     ("CallVideoLayer", "../CallVideoLayer"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputDataUI", "../InputDataUI"),
@@ -35,8 +44,10 @@ let packages: [Package.Dependency] = [
     .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
 ]
 let products: [Target.Dependency] = [
+    .product(name: "CallEngine", package: "TelegramCallsCore"),
+    .product(name: "ChatPermissions", package: "ChatModeTypes"),
     .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
-    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+    .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
     .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
 let screens: Target = .target(
@@ -44,16 +55,26 @@ let screens: Target = .target(
     dependencies: products + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
     path: "Sources/CallsUI",
     exclude: ["Loom"],
-    swiftSettings: portableOnly ? [] : [.unsafeFlags(["-Xcc", "-DWEBRTC_MAC=1"])], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
+    plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")])
 let testProducts: [Target.Dependency] = [
     "CallsUI",
+    .product(name: "FeatureNavigation", package: "FeatureNavigation"),
+    .product(name: "HiddenChats", package: "HiddenChats"),
+    .product(name: "LoomCompiler", package: "Loom"),
+    .product(name: "LottiePlayer", package: "LottiePlayer"),
+    .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
+    .product(name: "RepliesPeerIds", package: "TelegramUtils"),
+    .product(name: "TelegramUtils", package: "TelegramUtils"),
+    .product(name: "CallVideoLayer", package: "CallVideoLayer"),
     .product(name: "InputDataUI", package: "InputDataUI"),
     .product(name: "LoomApp", package: "Loom"),
+    .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomTelegram", package: "LoomTelegram"),
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "SharedCore", package: "SharedCore"),
     .product(name: "TelegramCallsCore", package: "TelegramCallsCore"), .product(name: "TelegramContext", package: "TelegramContext"),
-    .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
+    .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "PlatformServices", package: "PlatformServices"),
 ]
 let nativeFolders = ["webrtc/build/webrtc", "openssl/build/openssl/lib", "ffmpeg/build/ffmpeg/lib", "OpenH264/build/output/lib", "libvpx/build/libvpx/lib", "dav1d/build/dav1d/lib",
                      "libopus/build/libopus/lib", "Mozjpeg/build", "tde2e/build/tde2e/lib"]
@@ -61,7 +82,7 @@ let nativeLibraries = ["mac_framework_objc_static", "ssl", "crypto", "avformat",
 let callLinks: [LinkerSetting] = [.unsafeFlags(nativeFolders.map { "-L\(Context.packageDirectory)/../../core-xprojects/\($0)" } + nativeLibraries.map { "-l" + $0 })]
     + ["VideoToolbox", "CoreMedia", "AudioToolbox", "CoreAudio", "AVFoundation", "ScreenCaptureKit"].map { .linkedFramework($0) }
     + ["z", "bz2", "iconv", "c++"].map { .linkedLibrary($0) }
-let tests: Target = .testTarget(name: "CallsUITests", dependencies: testProducts + windowProducts, linkerSettings: portableOnly ? [] : callLinks)
+let tests: Target = .testTarget(name: "CallsUITests", dependencies: testProducts + windowProducts, exclude: portableOnly ? macTests : [], linkerSettings: portableOnly ? [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))] : callLinks)
 
 let package = Package(
     name: "CallsUI",

@@ -34,8 +34,8 @@ final class DocumentReplayTests: DrawnEditorTestCase {
     }
 
     private func scroll(_ canvas: DocumentCanvasSession, to offset: CGFloat) throws {
-        let view = try XCTUnwrap(shownView(in: testWindow(of: canvas.view)) as? LoomView)
-        view.scroll(try XCTUnwrap(view.element(withId: "editor-scroll")), toOffset: offset, animated: false)
+        let view = try XCTUnwrap(shownView(in: testWindow(of: canvas.view)) as? any LoomPageView)
+        XCTAssertNotNil(view.pageRect(id: "editor-scroll")); view.scrollPage(to: offset, animated: false)
     }
 
     private func systemBlue(_ dark: Bool) -> PlatformColor { Platform.current.application.systemColor(.blue, appearance: dark ? .dark : .light) }

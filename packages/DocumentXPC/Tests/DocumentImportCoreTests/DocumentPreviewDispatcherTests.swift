@@ -27,17 +27,17 @@ final class DocumentPreviewDispatcherTests: XCTestCase {
 
     func testVectorAndWallpaperUseTheBoundedWireFormats() throws {
         let image = DocumentImagePreview(data: pixel, width: 1, height: 1, size: size)
-        dispatcher.favicon = { [size, svg] input, target in
-            XCTAssertEqual(target, size)
+        dispatcher.favicon = { [size, svg] input in
+            XCTAssertEqual(input.size, size)
             return input.allowSVG && input.data == svg ? image : nil
         }
-        let request = DocumentRequestKind.native(.sizedImage)
+        let request = DocumentRequestKind.native(.favicon)
         let bytes = try input(svg)
         guard case let .bytes(result) = dispatcher.reply(to: request, data: bytes) else { return XCTFail() }
         XCTAssertEqual(DocumentImageWire.decodePreview(result)?.data, pixel)
         rejected(dispatcher.reply(to: request, data: bytes.dropLast()))
         rejected(dispatcher.reply(to: request, data: try input(pixel)))
-        dispatcher.favicon = { [size] _, _ in DocumentImagePreview(data: Data(count: 3), width: 1, height: 1, size: size) }
+        dispatcher.favicon = { [size] _ in DocumentImagePreview(data: Data(count: 3), width: 1, height: 1, size: size) }
         rejected(dispatcher.reply(to: request, data: bytes))
 
         let wallpaper = DocumentWallpaperInput(data: svg, size: size, pattern: image, render: true)
@@ -48,20 +48,7 @@ final class DocumentPreviewDispatcherTests: XCTestCase {
         rejected(dispatcher.reply(to: .native(.wallpaper), data: payload.dropLast()))
     }
 
-    func testPreparedCommandsAndPageBounds() throws {
-        let header = Data([1, 0, 0, 0, 1, 0, 0, 0])
-        let truncated = header + [6, 0, 0]
-        var checked = false
-        dispatcher.preparedSVG = (validate: { data in
-            checked = true
-            XCTAssertEqual(data, truncated)
-            return false
-        }, render: { _ in
-            XCTFail()
-            return nil
-        })
-        rejected(dispatcher.reply(to: .native(.preparedSVG), data: try input(truncated)))
-        XCTAssertTrue(checked)
+    func testPageBounds() throws {
         let pdf = Data("%PDF-1.7\n".utf8)
         dispatcher.receivedPDF = { bytes, reject in
             XCTAssertEqual(bytes, pdf)

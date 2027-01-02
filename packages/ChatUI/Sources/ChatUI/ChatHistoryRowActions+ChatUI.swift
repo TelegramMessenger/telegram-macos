@@ -340,7 +340,6 @@ extension ChatHistoryRowActions {
             let width = compact ? 269 : ContextAddReactionsListView.width(for: available.count, maxCount: 7, allowToAll: accessToAll) + 20
             let aboveText = menu["tagHint"]?.asString.map { ContextAddReactionsListView.premiumHint($0, width: width, compact: compact, openPremium: openSavedTagsPremium) }
             let rect = NSMakeRect(0, 0, width, 60 + (aboveText.map { $0.frame.height + (compact ? 5 : 4) } ?? 0))
-            let panel = Hosts.current.popupPanel(rect, holding: nil)
             let recentCustomIds = reactions.compactMap { item -> Value? in
                 guard case let .custom(file) = item.content else { return nil }
                 return reactionMediaId(file.fileId)
@@ -376,11 +375,12 @@ extension ChatHistoryRowActions {
             }
             let revealHandlers = accessToAll ? makeRevealHandlers(context: context, message: message, isTags: isTags, reactions: reactions, messageReactions: messageReactions ?? [], submit: submit) : nil
             let allowLarge = menu["allowLarge"]?.isTruthy == true
-            let view = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
+            let page = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
                 submit(.init(gesture: .quick, value: value.toUpdate(), sourceRect: fromRect))
             }, addLarge: allowLarge ? { value, fromRect in
                 submit(.init(gesture: .large, value: value.toUpdate(), sourceRect: fromRect, isLarge: true))
-            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: EngineMessage(message))
+            } : nil, canSendReactions: reactionPermission, revealReactions: revealHandlers?.reveal, prepareReveal: revealHandlers?.prepare, aboveText: aboveText, message: EngineMessage(message)), view = page.platformView!
+            let panel = Hosts.current.popupPanel(rect, holding: page)
             view.autoresizingMask = [.width, .height]
             panel.contentHost?.attachSlot(view, below: nil)
             return panel
@@ -462,7 +462,7 @@ extension ChatHistoryRowActions {
                     if case let .custom(fileId) = reaction { return fileId }
                     return nil
                 }
-                return context.engine.stickers.resolveInlineStickers(fileIds: fileIds) |> map { files in
+                return EmojiFrames.files(for: context.engine).load(fileIds: fileIds) |> map { files in
                     let result: [RecentReactionItem] = used.compactMap { reaction in
                         switch reaction {
                         case let .builtin(emoji): return RecentReactionItem(.builtin(emoji))

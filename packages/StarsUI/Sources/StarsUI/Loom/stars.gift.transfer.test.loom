@@ -39,6 +39,12 @@ test "A blank recipient query keeps directory actions" {
     expectCall("ui.publish", args: ["3"])
 }
 
+test "A transfer that still waits for Telegram says so and is not accepted again" {
+    handle("transferPending")
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "a stale recipient cannot start a confirmation" {
     set(query: "new")
     set(search: ["query": "old", "peers": [["id": "3", "kind": "user"]]])

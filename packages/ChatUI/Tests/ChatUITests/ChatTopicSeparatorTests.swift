@@ -43,7 +43,6 @@ final class ChatTopicSeparatorTests: ChatUITestCase {
 
 extension ChatHistoryMediaModeTests {
     func testDrawnTopicKeepsOnePressTargetAndServiceRowsNeverMountViews() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount(), revisions = LoomLiveRevisions()
         LoomScreenSource.liveDocuments = (revisions, { _, _ in })
         defer { LoomScreenSource.liveDocuments = nil }

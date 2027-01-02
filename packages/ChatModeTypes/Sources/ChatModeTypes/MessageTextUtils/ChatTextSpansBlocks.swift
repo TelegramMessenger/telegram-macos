@@ -104,21 +104,15 @@ extension ChatTextSpans {
         let source = text as NSString
         let length = source.length
         let entities = separatingBlocks(original.map { isBlock($0.type) ? MessageTextEntity(range: $0.range.clamped(to: 0 ..< length), type: $0.type) : $0 }, length: length)
-        var quotes: [(range: NSRange, language: String?, isPre: Bool)] = []
+        var quotes: [NSRange] = []
         for entity in concatMessageAttributes(entities) where isBlock(entity.type) {
-            let lower = min(max(0, entity.range.lowerBound), length)
-            let upper = min(max(lower, entity.range.upperBound), length)
-            guard lower < upper else { continue }
-            if case let .Pre(language) = entity.type {
-                quotes.append((NSRange(location: lower, length: upper - lower), language, true))
-            } else {
-                quotes.append((NSRange(location: lower, length: upper - lower), nil, false))
-            }
+            let range = entity.range.clamped(to: 0 ..< length)
+            if !range.isEmpty { quotes.append(NSRange(range)) }
         }
         guard !quotes.isEmpty else { return (text, entities, []) }
         guard let blocks else { return nil }
-        quotes.sort { $0.range.location < $1.range.location }
-        for (previous, next) in zip(quotes, quotes.dropFirst()) where next.range.location < NSMaxRange(previous.range) { return nil }
+        quotes.sort { $0.location < $1.location }
+        for (previous, next) in zip(quotes, quotes.dropFirst()) where next.location < NSMaxRange(previous) { return nil }
         var syntax: [(range: NSRange, color: PlatformColor)] = []
         if let highlight = blocks.syntax {
             var pres: [(range: NSRange, language: String)] = []
@@ -133,7 +127,7 @@ extension ChatTextSpans {
             }
         }
         guard blocks.separatesParagraphs else { return (text, entities, syntax) }
-        return placingBlockParagraphs(text, ranges: quotes.map(\.range), entities: entities, syntax: syntax)
+        return placingBlockParagraphs(text, ranges: quotes, entities: entities, syntax: syntax)
     }
 
     private static func placingBlockParagraphs(_ text: String, ranges: [NSRange], entities: [MessageTextEntity], syntax: [(range: NSRange, color: PlatformColor)])

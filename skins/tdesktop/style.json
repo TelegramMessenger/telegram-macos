@@ -192,6 +192,17 @@
     "emojiPanelOverhang": 36,
     "emojiPanelGap": 13,
     "emojiPanelReveal": 1,
+    "emojiCellWidth": 37,
+    "emojiCellHeight": 35,
+    "emojiGridInset": 6,
+    "stickerCellSize": 64,
+    "pickerHeadingHeight": 33,
+    "pickerSearchHeight": 33,
+    "pickerSearchTop": 11,
+    "pickerSearchBottom": 5,
+    "pickerTabWidth": 30,
+    "pickerTabsInset": 0,
+    "pickerMoreHeight": 19,
     "emojiSidebarInset": 0,
     "topicColumnWidth": 64,
     "scrollButtonDistance": 480,
@@ -394,7 +405,8 @@
     "padding": 5,
     "itemHeight": 34,
     "day": {"background": "#FFFFFF", "separator": "#F1F1F1", "text": "#000000", "icon": "#222222"},
-    "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
+    "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"},
+    "stage": {"background": "#292D33", "separator": "#343940", "text": "#FFFFFF", "icon": "#FFFFFF", "hover": "#343940"}
   },
   "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 3, "bottom": 3, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
   "accents": {

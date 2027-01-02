@@ -169,7 +169,7 @@ final class ModelPreviewSceneTests: XCTestCase {
             if case .record = element.style.scene3d { return element.style.scene3d }
             return element.children.lazy.compactMap(shown).first
         }
-        func ticks() throws -> Bool { try LoomRecordFields(XCTUnwrap(shown(runtime.root))).flag("ticks") }
+        func ticks() throws -> Bool { try LoomRecordFields.flag(LoomRecordFields(XCTUnwrap(shown(runtime.root)))["ticks"]) }
         func run(_ seconds: Double) throws {
             for _ in 0 ..< Int((seconds / 0.05).rounded()) {
                 if try ticks() { runtime.handle("tick", [.double(0.05)]) }

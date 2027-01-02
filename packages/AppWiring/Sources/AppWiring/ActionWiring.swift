@@ -4,9 +4,7 @@ import ChatHistoryModel
 import ChatListUI
 import ChatModeTypes
 import ChatUI
-import DataUsageUI
 import EntertainmentUI
-import GroupCallScreenUI
 import InstantPageRendering
 import InstantPageUI
 import FeatureNavigation
@@ -15,6 +13,7 @@ import Foundation
 import GalleryUI
 import FoundationUtils
 import HTMLBubbles
+import ImageCanvasUI
 import InputDataUI
 import InputTextView
 import Localization
@@ -80,7 +79,9 @@ public enum AppHooks {
 
     public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
-        connectPeerPicker()
+        PeerPickerHooks.openChat = { $0.openChat(.peer($1)) }
+        PeerPickerHooks.stringForRight = { stringForRight(right: $0, isGroup: $1, defaultBannedRights: $2) }
+        PeerPickerHooks.createGroupDirectly = { createGroupDirectly(with: $0, selectedPeers: $1, requires: $2, onCreate: $3) }
         connectSharing()
         installPages()
         installModelPreviews()
@@ -97,7 +98,12 @@ public enum AppHooks {
         }
         AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
         installNews()
-        installSettings()
+        AppActions.register(.chatPreview) { ChatLoomAppearancePreview(context: $0, layout: $1) }
+        SettingsHooks.install()
+        AppActions.register(.featureSelectVideoAvatar) { selectVideoAvatar(context: $0, path: $1.path, localize: $1.caption, signal: $1.signal, confirm: $1.confirm) }
+        AppActions.register(.featureShowAvatarConstructor) { context, input in
+            presentAvatarConstructor(context: context, for: input.window, photo: input.photo, video: input.video)
+        }
         register(.chatListFilterContextMenuItems, or: []) { filterContextMenuItems($1.0, unreadCount: $1.1, includeAllMuted: $1.2, context: $0, environment: $0) }
         AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0._asMessage(), entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
         register(.galleryCaptionLink, or: nil) { context, input in

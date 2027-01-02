@@ -135,7 +135,7 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
         }
         view.onHostSecondaryPointer = { [weak self] event, point in self?.showMenu(event, at: point) ?? false }
         textLayout.onInvalidate = { [weak self] in self?.host?.editorLayoutInvalidated() }
-        (view as? LoomView)?.copyAttributedText = { [weak self] _ in
+        (view as? any LoomPageView)?.copyAttributedText = { [weak self] _ in
             guard let host = self?.host else { return false }
             var isCopied = true
             host.copySelection { isCopied = false }

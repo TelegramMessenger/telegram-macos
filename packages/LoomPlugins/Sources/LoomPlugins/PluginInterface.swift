@@ -498,7 +498,7 @@ public final class LoomPluginInterface {
         return page
     }
 
-    public func badge(for peer: LoomPluginPeer) -> LoomView? {
+    public func badge(for peer: LoomPluginPeer) -> (any LoomPageView)? {
         guard let label = runtime.badgeTitle(for: peer) else { return nil }
         return Self.view("plugin.badge", theme: theme(), state: ["title": .string(label)], size: CGSize(width: 70, height: 16))
     }
@@ -1334,8 +1334,8 @@ public final class LoomPluginInterface {
 
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
                      size: CGSize = CGSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
-                     images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> LoomView {
-        LoomView(document: document(id), context: context(theme, localize, natives), initialState: state,
+                     images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> any LoomPageView {
+        LoomView.openPage(id: id, document: document(id), context: context(theme, localize, natives), initialState: state,
                  frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
     }
 

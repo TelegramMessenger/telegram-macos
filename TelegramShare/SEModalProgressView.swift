@@ -47,7 +47,7 @@ final class ShareUploadProgress {
     private static let document = ShareExtensionDocumentLoader.bundled("share.extension.progress", in: bundle)
 
     private let animation = ShareUploadAnimationControl()
-    let view: LoomView?
+    let view: (any LoomPageView)?
     var cancelImpl: (() -> Void)?
 
     init(frame: CGRect) {
@@ -56,10 +56,10 @@ final class ShareUploadProgress {
             return
         }
         let animation = self.animation
-        let loomView = LoomView(
+        let loomView = LoomView.openPage(id: "share.extension.progress",
             document: document,
             context: shareExtensionLoomContext(theme),
-            initialState: ["smoothText": .bool(LoomView.shareSmoothText)],
+            initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],
             frame: frame,
             media: { element, _ in
                 element.style.image == "shareExtension:uploadAnimation" ? animation : nil
@@ -79,11 +79,11 @@ final class ShareUploadProgress {
     }
 
     func set(progress: Double) {
-        view?.handle("updateProgress", [.double(progress)])
+        view?.dispatch("updateProgress", [.double(progress)])
     }
 
     func markFailed() {
-        view?.handle("fail", [])
+        view?.dispatch("fail", [])
     }
 
     func markComplete() {

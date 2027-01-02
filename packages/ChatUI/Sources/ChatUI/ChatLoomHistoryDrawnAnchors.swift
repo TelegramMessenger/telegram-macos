@@ -23,7 +23,7 @@ extension ChatLoomHistoryList {
     }
 
     func drawnGlow(for item: HostedRowItem) -> (host: any LoomPageView, rect: NSRect, radius: CGFloat)? {
-        guard let root = loomView, root.window != nil, let target = drawnTarget(for: item) else { return nil }
+        guard root.window != nil, let target = drawnTarget(for: item) else { return nil }
         let content = drawnContentFrame(target)
         let rect = content.bubbled ? content.frame : content.frame.insetBy(dx: -6, dy: -4)
         guard rect.width > 0, rect.height > 0, rect.intersects(root.bounds) else { return nil }
@@ -31,7 +31,7 @@ extension ChatLoomHistoryList {
     }
 
     func drawnDust(for item: HostedRowItem, _ apply: (CGRect, LoomPixelImage) -> Bool) {
-        guard let root = loomView, let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key, forMotion: true) else { return }
+        guard let target = drawnTarget(for: item), let row = realizedRowElement(key: target.key, forMotion: true) else { return }
         let backing = LoomElementBacking(row, in: root, withHosted: true)
         guard let shown = backing.displayed(in: drawnContentFrame(target).frame), apply(root.convert(shown.frame, to: nil), shown.image) else { return }
         backing.hide()
@@ -50,7 +50,7 @@ extension ChatLoomHistoryList {
               let effective = first.message.effectiveReactions(first.context.peerId, isTags: first.context.peerId == first.message.id.peerId),
               let peer = effective.recentPeers.first(where: { $0.isUnseen || !checkUnseen }),
               let reaction = layout.reactions.first(where: { $0.value.value == peer.value }),
-              let root = loomView, let target = drawnTarget(for: item),
+              let target = drawnTarget(for: item),
               let frame = target.regions.last(where: { $0.region == .reactions })?.frame,
               root.visibleRect.contains(target.rootRect(frame)) else { return }
         reaction.runEffect(peer.value, peer.isLarge)
@@ -60,12 +60,12 @@ extension ChatLoomHistoryList {
     }
 
     func replaySticker(_ item: HostedRowItem) {
-        guard let key = drawnKey(for: item), let view = loomView, view.window != nil else { return }
-        view.dispatch("replaySticker", [.int(key)])
+        guard let key = drawnKey(for: item), root.window != nil else { return }
+        root.dispatch("replaySticker", [.int(key)])
     }
 
     func drawnMediaAnchor(for item: HostedRowItem) -> (view: any LoomPageView, rect: NSRect)? {
-        guard let root = loomView, root.window != nil, let target = drawnTarget(for: item),
+        guard root.window != nil, let target = drawnTarget(for: item),
               let frame = target.regions.last(where: { $0.region == .media })?.frame else { return nil }
         let rect = target.rootRect(frame)
         guard rect.width > 0, rect.height > 0, rect.intersects(root.visibleRect) else { return nil }
@@ -73,10 +73,10 @@ extension ChatLoomHistoryList {
     }
 
     func drawnScreenEffectRect(for item: HostedRowItem) -> NSRect? {
-        guard let root = loomView, root.window != nil, let target = drawnTarget(for: item) else { return nil }
+        guard root.window != nil, let target = drawnTarget(for: item) else { return nil }
         var frame = target.regions.last(where: { $0.region == .effect })?.frame ?? target.regions.last(where: { $0.region == .media })?.frame
-        if frame == nil, let owner = drawnOwner {
-            frame = (owner.visual.regions[target.key] ?? []).first(where: { $0.kind == .media })?.frame
+        if frame == nil {
+            frame = (drawnRows.visual.regions[target.key] ?? []).first(where: { $0.kind == .media })?.frame
         }
         let rect = frame.map { target.rootRect($0) } ?? drawnContentFrame(target).frame
         guard rect.width > 0, rect.height > 0, rect.intersects(root.visibleRect) else { return nil }
@@ -84,27 +84,26 @@ extension ChatLoomHistoryList {
     }
 
     func drawnFile(atWindow point: NSPoint) -> QuickPreviewTarget? {
-        guard let root = loomView, root.window != nil else { return nil }
+        guard root.window != nil else { return nil }
         let rootPoint = root.convert(point, from: nil)
         guard let target = drawnTarget(atRoot: rootPoint), let preview = drawnPreview(target, atRoot: rootPoint) else { return nil }
         return (preview.media, QuickPreviewAnchor(view: root, rect: preview.frame))
     }
 
     func previewDrawnMedia(_ preview: ChatLoomDrawnPreview, target: ChatLoomDrawnRowTarget) -> Bool {
-        guard let root = loomView, let window = root.handlerWindow, window.isKeyWindow,
+        guard let window = root.handlerWindow, window.isKeyWindow,
               let model = root.enclosingChatHistoryModel else { return false }
         return startModalPreviewHandle(model, window: window, context: target.item.context,
                                        initial: preview.media, anchor: QuickPreviewAnchor(view: root, rect: preview.frame))
     }
 
     func drawnPreview(_ target: ChatLoomDrawnRowTarget, atRoot rootPoint: NSPoint) -> ChatLoomDrawnPreview? {
-        guard let root = loomView, let owner = drawnOwner else { return nil }
         let local = target.local(rootPoint)
         let item = target.item
         guard let message = item.message.map(EngineMessage.init), Self.allowsPreview(message) else { return nil }
 
-        if let region = owner.visual.regions[target.key]?.last(where: { $0.kind == .media && $0.frame.contains(local) }),
-           let (media, parent) = ChatLoomDrawnRowActions.visualPreview(region, item: item, owner: owner),
+        if let region = drawnRows.visual.regions[target.key]?.last(where: { $0.kind == .media && $0.frame.contains(local) }),
+           let (media, parent) = ChatLoomDrawnRowActions.visualPreview(region, item: item, owner: drawnRows),
            let preview = Self.quickPreview(EngineMedia(media), message: EngineMessage(parent)) {
             return ChatLoomDrawnPreview(preview, target.rootRect(region.frame))
         }

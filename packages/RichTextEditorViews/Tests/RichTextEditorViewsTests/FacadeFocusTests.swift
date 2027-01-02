@@ -95,7 +95,7 @@ final class FacadeFocusTests: AppKitTestCase {
 
         XCTAssertTrue(editor.canvas === canvas)
         XCTAssertTrue(editor.inputResponder === canvas.view)
-        XCTAssertNotNil(editor.view.element(withId: "editor-scroll"))
+        XCTAssertNotNil(editor.view.pageRect(id: "editor-scroll"))
         XCTAssertTrue(editor.canvas.view.isDescendant(of: editor.view), "re-enabling scrolling must keep the canvas in the scrolled document")
     }
 }

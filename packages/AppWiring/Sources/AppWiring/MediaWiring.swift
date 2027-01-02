@@ -21,19 +21,24 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
     public static var bundledAnimations: [String: () -> URL?] = [:]
     public static let menuIcons = MenuIconFrames()
 
-    public func setPlayable(_ playable: Bool) { content.playable = playable }
-    private let content: LoomMediaContent
-    public var view: LoomPlatformView { content.slot.view }
+    private let slot = LoomLayerSlot()
+    private var size: CGSize = .zero
+    private var tint: PlatformColor?
+    private var playable = false
+    public var view: LoomPlatformView { slot.view }
     public var nativeHost: LoomHost { view }
-    private var hasOpacityKeyframes = false
+    public private(set) var followsAncestorOpacity = false
+    public var onPlaybackEvent: ((Value) -> Void)?
 
-    public var followsAncestorOpacity: Bool { hasOpacityKeyframes }
-    public var onPlaybackEvent: ((Value) -> Void)? {
-        didSet { (content as? LoomInlineLottieMedia)?.onPlaybackEvent = onPlaybackEvent }
+    private init(_ source: LoomMediaSource) {
+        dataSource = source
+        slot.onMove = { [weak self] _ in self?.reloadData() }
     }
 
-    fileprivate init(_ content: LoomMediaContent) {
-        self.content = content
+    public func setPlayable(_ playable: Bool) {
+        guard self.playable != playable else { return }
+        self.playable = playable
+        reloadData()
     }
 
     public static func menuFactory(_ context: (any AppAccountContext)?) -> LoomNativeControlFactory {
@@ -42,7 +47,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
 
     public static func make(_ element: any LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
         let control = make(element.image, context: context)
-        (control as? LoomMediaControl)?.hasOpacityKeyframes = element.animatesOpacity
+        (control as? LoomMediaControl)?.followsAncestorOpacity = element.animatesOpacity
         (control as? LoomFrameMedia)?.followsAncestorOpacity = element.animatesOpacity
         return control
     }
@@ -54,7 +59,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         switch kind {
         case "premiumVideo": return PremiumDemoPhone.giftMedia(source, context: context)
         case "lottie":
-            return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl(LoomInlineLottieMedia($0)) : nil }
+            return LoomMediaSource(source).flatMap { $0.isData ? LoomMediaControl($0) : nil }
         case "menuEmoji":
             guard let id = value.split(separator: ":").first.flatMap({ Int64($0) }) else { return nil }
             return LoomFrameMedia(context: context, emoji: id, menu: true)
@@ -70,44 +75,25 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
 
     public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let tint = element.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
-        if let lottie = content as? LoomInlineLottieMedia, let source = LoomMediaSource(element.image) { lottie.updateData(source) }
-        content.update(size: element.frame.size, tint: tint)
-        hasOpacityKeyframes = element.animatesOpacity
+        if let source = LoomMediaSource(element.image) { updateData(source) }
+        update(size: element.frame.size, tint: tint)
+        followsAncestorOpacity = element.animatesOpacity
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
     }
-}
 
-private class LoomMediaContent {
-    let slot = LoomLayerSlot()
-    private(set) var size: CGSize = .zero
-    private(set) var tint: PlatformColor?
-
-    init() {
-        slot.onMove = { [weak self] windowChanged in
-            if windowChanged { self?.viewDidMoveToWindow() }
-            else { self?.playbackChanged() }
-        }
-    }
-
-    func update(size: CGSize, tint: PlatformColor?) {
-        slot.view.layer?.sublayers?.forEach { $0.contentsScale = System.backingScale }
+    private func update(size: CGSize, tint: PlatformColor?) {
+        view.layer?.sublayers?.forEach { $0.contentsScale = System.backingScale }
         guard size != self.size || tint != self.tint, size.width > 0, size.height > 0 else { return }
         self.size = size
         self.tint = tint
-        load(size)
+        dataPlayer?.layer.removeFromSuperlayer()
+        let player = LottieLayerPlayer(frame: size.bounds)
+        view.layer?.addSublayer(player.layer)
+        dataPlayer = player
+        shownData = nil
+        reloadData()
     }
 
-    func load(_ size: CGSize) {}
-    func playbackChanged() {}
-
-    var playable = false {
-        didSet { if playable != oldValue { playbackChanged() } }
-    }
-
-    func viewDidMoveToWindow() { playbackChanged() }
-}
-
-private final class LoomInlineLottieMedia: LoomMediaContent {
     private struct DataPlayback: Equatable {
         let id: String
         let revision: Int
@@ -120,28 +106,13 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
     private var dataSource: LoomMediaSource
     private var dataPlayer: LottieLayerPlayer?
     private var shownData: DataPlayback?
-    var onPlaybackEvent: ((Value) -> Void)?
 
-    init(_ source: LoomMediaSource) {
-        dataSource = source
-        super.init()
-    }
-
-    func updateData(_ source: LoomMediaSource) {
+    private func updateData(_ source: LoomMediaSource) {
         guard source.isData else { return }
         if source.payload == nil, let bytes = LoomMediaControl.bundledAnimations[source.name]?().flatMap({ try? Data(contentsOf: $0) }) ?? LocalAnimatedSticker(rawValue: source.name)?.data {
             LoomMediaData.register(bytes, id: source.name)
         }
         dataSource = source
-        reloadData()
-    }
-
-    override func load(_ size: CGSize) {
-        dataPlayer?.layer.removeFromSuperlayer()
-        let player = LottieLayerPlayer(frame: size.bounds)
-        slot.view.layer?.addSublayer(player.layer)
-        dataPlayer = player
-        shownData = nil
         reloadData()
     }
 
@@ -176,8 +147,6 @@ private final class LoomInlineLottieMedia: LoomMediaContent {
         }
         player.set(animation, reset: true)
     }
-
-    override func playbackChanged() { reloadData() }
 }
 
 private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {

@@ -23,7 +23,7 @@ func barStart() = env.rtl ? w - barX - barW : barX
 ZStack(alignment: .topLeading) {
     if surface {
         if blur && env.reduceTransparency {
-            Rect().frame(width: max(0, w), height: max(0, h)).background("background").hitThrough().accessibility(role: "none").id("navigation.backing")
+            ColorFill(color: "background").frame(width: max(0, w), height: max(0, h)).hitThrough().accessibility(role: "none").id("navigation.backing")
         }
         NavigationBarSurface(width: max(0, w), height: max(0, h), inset: clamp(inset, 0, max(0, h)), blur: blur && blurEnabled && !env.reduceTransparency)
     }

@@ -27,7 +27,7 @@ final class BrowserRecentAppsTests: XCTestCase {
 
     func testTheLatestAppIsFirstAndListedOnce() throws {
         for id in [1, 2, 3, 1] as [Int64] { add(app(id)) }
-        XCTAssertEqual(try state().recentlyMenu.map(\.tab.unique), [1, 3, 2].map { .webapp(personId($0).toInt64()) })
+        XCTAssertEqual(try state().recentlyMenu.map(\.unique), [1, 3, 2].map { .webapp(personId($0).toInt64()) })
     }
 
     func testPagesOpenedByAButtonAndTheAgeCheckAreNotRemembered() throws {
@@ -51,9 +51,9 @@ final class BrowserRecentAppsTests: XCTestCase {
     func testAnOpenAppIsNotInTheRecentMenu() throws {
         add(app(1)); add(app(2))
         let state = try state(opened: [app(2)])
-        XCTAssertEqual(state.recentlyMenu.map(\.tab.unique), [app(1).unique])
+        XCTAssertEqual(state.recentlyMenu.map(\.unique), [app(1).unique])
         XCTAssertEqual(state.opened, [app(2)])
-        XCTAssertEqual(state.state.recentlyUsed.count, 2)
+        XCTAssertEqual(state.recentlyUsed.count, 2)
     }
 
     func testRecentAppsLeaveOutHiddenChatsAndBotsWithoutAnApp() throws {

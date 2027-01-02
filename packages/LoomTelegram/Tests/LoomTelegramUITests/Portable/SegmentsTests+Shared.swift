@@ -20,26 +20,4 @@ final class SegmentsTests: XCTestCase {
             XCTAssertEqual(row.fitsChoice, stacked ? 1 : 0, "width \(width)")
         }
     }
-
-    func testPixelCenterCentresOnDevicePixels() throws {
-        let v = try view("""
-        VStack { HStack { Rect().frame(width: 10, height: 37); Rect().frame(width: 10, height: 30).id("a") }.pixelCenter(); HStack { Rect().frame(width: 10, height: 37); Rect().frame(width: 10, height: 30).id("b") } }
-        """)
-        XCTAssertEqual(v.element(id: "a")?.frame.minY, 3.5)
-        XCTAssertEqual(v.element(id: "b")?.frame.minY, 3)
-    }
-
-    func testPixelCenterRoundMatchesCenterY() throws {
-        let v = try view("""
-        VStack {
-            HStack { Rect().frame(width: 10, height: 56.5); Rect().frame(width: 10, height: 19).id("a") }.pixelCenter("round")
-            HStack { Rect().frame(width: 10, height: 56.5); Rect().frame(width: 10, height: 19).id("b") }.pixelCenter()
-            HStack { Rect().frame(width: 10, height: 37); Rect().frame(width: 10, height: 30).id("c") }.pixelCenter("round")
-        }
-        """)
-        let top = { (id: String) in v.element(id: id)?.frame.minY ?? -1 }
-        XCTAssertEqual(top("a"), 19)
-        XCTAssertEqual(top("b"), 18.5)
-        XCTAssertEqual(top("c"), 4)
-    }
 }

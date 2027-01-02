@@ -89,8 +89,8 @@ public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
 
     public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .transferGift(inputId) = action.fields else { return false }
-        let signal: Signal<Never, TransferStarGiftError> = if let owned, let gift = transferable[inputId], case let .unique(unique) = gift.gift {
-            owned.transferStarGift(prepaid: (gift.transferStars ?? 0) == 0, reference: gift.reference ?? .peer(peerId: context.account.peerId, id: unique.id), peerId: peerId)
+        let signal: Signal<Never, TransferStarGiftError> = if let owned, let gift = transferable[inputId], case let .unique(unique) = gift.gift, !PendingPurchases.shared.waits(.init(context.account, .slug("transfer/\(unique.id)"))) {
+            PendingPurchases.shared.payment(.init(context.account, .slug("transfer/\(unique.id)")), blocked: .fail(.generic)) { [context, peerId] in owned.transferStarGift(prepaid: (gift.transferStars ?? 0) == 0, reference: gift.reference ?? .peer(peerId: context.account.peerId, id: unique.id), peerId: peerId) }
         } else { .fail(.generic) }
         startStarGiftTransfer(signal, window: { [window = context.hostWindow] in window })
         return true

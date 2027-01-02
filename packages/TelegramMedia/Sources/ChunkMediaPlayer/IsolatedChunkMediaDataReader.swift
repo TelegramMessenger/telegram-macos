@@ -26,6 +26,7 @@ final class IsolatedChunkMediaDataReader {
     private var openBusyAttempts = 0
     private var readBusy = MediaDecodeBackoff(initial: 0.002, maximum: 0.032)
     private(set) var isOpening = true
+    var isFinished = false
 
     var hasAudio: Bool { !isVideo && failure == nil }
 

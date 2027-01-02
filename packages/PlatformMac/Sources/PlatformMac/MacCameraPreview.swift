@@ -21,7 +21,7 @@ final class MacCameraPreview: PlatformCameraPreview {
         }
     }
 
-    private final class LayerHold {
+    final class LayerHold {
         var layer: AVCaptureVideoPreviewLayer?
         init(_ layer: AVCaptureVideoPreviewLayer) { self.layer = layer }
     }

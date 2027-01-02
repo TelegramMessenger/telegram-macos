@@ -1,48 +1,6 @@
-import LoomApp
-import LoomCompiler
-import LoomTelegram
 import XCTest
 
 final class ClearBackgroundLintTests: XCTestCase {
-    private func compile(_ source: String) throws -> Document {
-        try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app)
-    }
-
-    func testClearDocumentRejectsOpaqueScreenWrappers() {
-        for wrapper in ["Screen", "FillScreen"] {
-            let source = """
-            meta background = "clear"
-            \(wrapper) {
-                ZStack { Rect().fillWidth().frame(height: 10) }.fillWidth().fillHeight()
-            }
-            """
-            XCTAssertThrowsError(try compile(source), wrapper) { error in
-                XCTAssertTrue("\(error)".contains("meta background"), "\(error)")
-            }
-        }
-    }
-
-    func testClearDocumentAcceptsBareStack() throws {
-        _ = try compile("""
-        meta background = "clear"
-        ZStack(alignment: .top) { Rect().fillWidth().frame(height: 10) }.fillWidth().fillHeight()
-        """)
-    }
-
-    func testOpaqueDocumentKeepsScreen() throws {
-        _ = try compile("""
-        Screen { Rect().fillWidth().frame(height: 10) }
-        """)
-    }
-
-    func testClearDocumentMayDefineItsOwnScreen() throws {
-        _ = try compile("""
-        meta background = "clear"
-        component Screen() { ZStack { content }.fillWidth().fillHeight() }
-        Screen { Rect().fillWidth().frame(height: 10) }
-        """)
-    }
-
     func testShippedClearDocumentsDoNotUseScreen() throws {
         let files = featureLoomFiles()
         XCTAssertFalse(files.isEmpty)

@@ -15,18 +15,16 @@ extension DocumentEditor {
         if let media = imageBox(atGap: position)?.box {
             return forward ? media.textStart : adjacentSlot(to: position, forward: false) ?? 0
         }
-        if let row = buttonRowBox(atAtom: position) {
-            let first = row.nodeStart + 1
-            let last = row.nodeStart + max(1, row.buttons.count)
-            if forward, position < last { return position + 1 }
-            if !forward, position > first { return position - 1 }
+        if let (row, index) = buttonRowPill(at: position) {
+            if forward, index + 1 < row.buttons.count { return position + 1 }
+            if !forward, index > 0 { return position - 1 }
             return adjacentSlot(to: position, forward: forward) ?? position
         }
         return forward ? min(position + 1, documentSize) : max(position - 1, 0)
     }
 
     func isRenderablePosition(_ pos: Int) -> Bool {
-        leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowBox(atAtom: pos) != nil
+        leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowPill(at: pos) != nil
     }
 
     public func moveCaretToEnd() {
@@ -68,10 +66,10 @@ extension DocumentEditor {
     }
 
     func verticalPosition(from pos: Int, down: Bool) -> Int {
-        if let row = buttonRowBox(atAtom: pos) ?? buttonRowBox(atBoundary: pos) {
+        if let row = buttonRow(containing: pos) {
             let target = down ? min(row.nodeStart + row.nodeSize, documentSize) : max(0, row.nodeStart - 1)
             let landed = snapToRenderable(target, forward: down)
-            return buttonRowBox(atAtom: landed) === row ? pos : landed
+            return buttonRowPill(at: landed)?.box === row ? pos : landed
         }
         guard let (region, local) = leafRegion(containingGlobal: pos) else { return pos }
         let caret = region.layout.caretRect(atOffset: local).offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y)

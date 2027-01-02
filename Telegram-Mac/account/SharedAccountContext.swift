@@ -14,7 +14,6 @@ import AppWiring
 import ChatListUI
 import TelegramContext
 import TelegramMedia
-import FeatureScreensUI
 import TelegramCallsCore
 import TelegramUtils
 import WebAppUI
@@ -106,7 +105,6 @@ final class SharedAccountContext: SharedAccountContextBase {
 
         #if !SHARE
         connectSpeech()
-        #endif
 
         let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [EnginePeer.Id : CGImage]), NoError> in
             let photos:[Signal<(EnginePeer.Id, CGImage?), NoError>] = accounts.map { info in
@@ -124,7 +122,6 @@ final class SharedAccountContext: SharedAccountContextBase {
             
         } |> deliverOnMainQueue
         
-        #if !SHARE
         let spotlights = SpotlightAccounts()
         
         _ = signal.start(next: { (primary, accounts, photos) in

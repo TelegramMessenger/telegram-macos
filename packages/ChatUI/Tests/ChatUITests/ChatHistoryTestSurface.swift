@@ -6,9 +6,9 @@ import PlatformServices
 @testable import ChatUI
 
 class ChatHistoryTestSurface: ChatLoomHistorySurface {
-    let surfaceView: any LoomPageView = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 400, height: 400))
-    weak var model: ChatLoomHistoryModel?
-    var distance: CGFloat = 0
+    private let page = LoomApplicationPage(id: "test.history.surface", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
+    var surfaceView: any LoomPageView { page.platformView }
+    weak var model: ChatLoomHistoryModel?; var distance: CGFloat = 0
     var motions: [ChatLoomHistoryMotion] = []
     var removing: [Set<AnyHashable>] = []
     var insertSignals: [Set<AnyHashable>] = []

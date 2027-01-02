@@ -19,8 +19,7 @@ public struct DocumentPreviewDispatcher<Surface> {
     private let layout: (Surface) -> DocumentSurfaceLayout
     public var receivedPDF: ((Data, () -> Void) -> (metadata: Data, surface: Surface, colorSpaces: Int)?)?
     public var naturalPDF: ((Data, Int, Bool) -> Data?)?
-    public var favicon: ((DocumentFaviconInput, CGSize?) -> DocumentImagePreview?)?
-    public var preparedSVG: (validate: (Data) -> Bool, render: (DocumentFaviconInput) -> DocumentImagePreview?)?
+    public var favicon: ((DocumentFaviconInput) -> DocumentImagePreview?)?
     public var wallpaper: ((DocumentWallpaperInput) -> DocumentWallpaperResult?)?
     public var boundedImage: ((DocumentFaviconInput) -> Data?)?
     public var recognize: ((Surface, DocumentRecognitionMode, ((Double) -> Void)?, @escaping Register) throws -> [DocumentRecognition]?)?
@@ -93,16 +92,10 @@ public struct DocumentPreviewDispatcher<Surface> {
             guard let input = DocumentWallpaperWire.decodeInput(data), let result = wallpaper(input),
                   let bytes = DocumentWallpaperWire.encode(result) else { return .malformedInput }
             return .bytes(bytes)
-        case .favicon, .sizedImage:
+        case .favicon:
             guard let favicon else { return .unavailable }
-            guard let input = DocumentImageWire.decodeInput(data), kind != .sizedImage || (input.size.width >= 1 && input.size.height >= 1),
-                  let image = favicon(input, kind == .sizedImage ? input.size : nil), let bytes = DocumentImageWire.encode(image) else { return .malformedInput }
-            return .bytes(bytes)
-        case .preparedSVG:
-            guard let preparedSVG else { return .unavailable }
-            guard let input = DocumentImageWire.decodeInput(data), input.data.count <= 8 * 1024 * 1024,
-                  preparedSVG.validate(input.data), let image = preparedSVG.render(input),
-                  let bytes = DocumentImageWire.encode(image) else { return .malformedInput }
+            guard let input = DocumentImageWire.decodeInput(data),
+                  let image = favicon(input), let bytes = DocumentImageWire.encode(image) else { return .malformedInput }
             return .bytes(bytes)
         case .boundedImage:
             guard let boundedImage else { return .unavailable }

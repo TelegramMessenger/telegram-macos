@@ -139,7 +139,8 @@ final class ChatInputDocumentComposer {
             stagedFilesProvider?.screen.detach(fade: 0.2)
             stagedFilesProvider = nil
         } else {
-            if stagedFilesProvider == nil, let provider = ChatInputStagedFilesProvider(context: chatInteraction.context) {
+            if stagedFilesProvider == nil {
+                let provider = ChatInputStagedFilesProvider()
                 provider.onRemove = { [weak self] in self?.chatInteraction.mode.customChatContents?.removeStagedFile($0) }
                 provider.onEdit = { [weak self] in self?.chatInteraction.mode.customChatContents?.editStagedFile($0) }
                 stagedFilesProvider = provider

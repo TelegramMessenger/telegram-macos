@@ -1,8 +1,8 @@
 import CallsUI
+import ChatListUI
 import CallVideoLayer
 import ChatCore
 import Foundation
-import GroupCallScreenUI
 import InputDataUI
 import PlatformServices
 import SwiftSignalKit
@@ -11,6 +11,13 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 
+func connectGroupCalls() {
+    CallsUIHooks.forceUpdateStatusBarIconByDockTile = forceUpdateStatusBarIconByDockTile
+    CallsUIHooks.selectGroupCallJoiner = { context, peerId, completion, canBeScheduled in
+        selectGroupCallJoiner(context: context, peerId: peerId, completion: completion, canBeScheduled: canBeScheduled, waiting: ambientInlineWait(context.window, bound: true))
+    }
+}
+
 public func installCalls() {
     CallsCoreHooks.shared.presentScreenCapturePicker = presentDesktopCapturerWindow
     CallsCoreHooks.shared.makeVideoSource = { CallVideoPictures(frames: $0) }
@@ -18,10 +25,9 @@ public func installCalls() {
     CallsCoreHooks.shared.streamPlayer = LiveMediaPartsPlayer.self
     AppActions.register(.callsCorePresentUpgradedConferenceCall) { context, input in
         guard let shared = input.0 as? AppShared, let window = input.2 as? CallWindow else { return }
-        let call = GroupCallContext(call: input.1, peerMemberContextsManager: context.peerChannelMemberCategoriesContextsManager, window: window)
+        let call = GroupCallContext(call: input.1, window: window)
         shared.dropCrossCall()
-        shared.peerCall?.contextObject = nil
-        shared.peerCall?.onCompletion?()
+        shared.peerCall?.detach()
         applyGroupCallResult(call)
     }
     AppActions.register(.chatInterfaceMakeGroupCallPanelData) { context, input in

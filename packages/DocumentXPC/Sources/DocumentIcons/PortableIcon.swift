@@ -21,7 +21,7 @@ public struct PortableIcon {
         return reader.count() ?? 0
     }
 
-    public func preview(fitting size: CGSize?, pixelLimit: Int, frameIndex: Int? = nil) -> DocumentImagePreview? {
+    public func preview(pixelLimit: Int, frameIndex: Int? = nil) -> DocumentImagePreview? {
         guard pixelLimit > 0 else { return nil }
         var flags = UInt64(min(pixelLimit, Int(Int64.max >> 2)))
         var request: [UInt8] = []
@@ -30,18 +30,14 @@ public struct PortableIcon {
             flags |= UInt64(1) << 63
             request.reserveCapacity(4 + data.count)
             request.append(littleEndian: UInt32(frameIndex))
-        } else if let size {
-            flags |= UInt64(1) << 62
-            request.reserveCapacity(16 + data.count)
-            request.append(littleEndian: Double(size.width).bitPattern)
-            request.append(littleEndian: Double(size.height).bitPattern)
         }
         request.append(contentsOf: data)
-        guard var raw = telegram_ico_preview(flags, request, request.count).bytes, raw.count >= 8 else { return nil }
-        var reader = TelegramRustReader(Array(raw.suffix(8)))
+        guard let raw = telegram_ico_preview(flags, request, request.count).bytes, raw.count >= 8 else { return nil }
+        var reader = TelegramRustReader(raw)
+        let pixelBytes = raw.count - 8
+        reader.offset = pixelBytes
         guard let width = reader.count(), let height = reader.count() else { return nil }
-        raw.removeLast(8)
-        guard width > 0, height > 0, width <= pixelLimit / height, width <= raw.count / 4 / height, raw.count == width * height * 4 else { return nil }
-        return DocumentImagePreview(data: Data(raw), width: width, height: height, size: size ?? CGSize(width: CGFloat(width), height: CGFloat(height)))
+        guard width > 0, height > 0, width <= pixelLimit / height, width <= pixelBytes / 4 / height, pixelBytes == width * height * 4 else { return nil }
+        return DocumentImagePreview(data: Data(raw.prefix(pixelBytes)), width: width, height: height, size: CGSize(width: CGFloat(width), height: CGFloat(height)))
     }
 }

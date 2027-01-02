@@ -162,7 +162,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(focused == 2 && opened == [source.id, source.id] && protSurf.selectedPageText == nil)
         rebind(row, item); XCTAssertTrue(previewReplySurface(in: row) != nil && surface.subviews.isEmpty)
 
-        let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
+        let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: LoomChatRows.bundle).bundledDocument()
         func photoReply(id: Int64, msgId: Int32, prot: Bool) -> ReplyModel {
             let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
             let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

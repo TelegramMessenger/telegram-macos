@@ -28,7 +28,7 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
         let a = try reg(c, "r0c0p0"), b = try reg(c, "r0c1p0"), d = try reg(c, "r1c0p0"), e = try reg(c, "r1c1p0")
         let before = c.currentBlocks()
         for range in [(a.globalStart, e.globalStart + e.length), (e.globalStart + e.length, a.globalStart)] {
-            c.selectedGlobalRange = range; c.copy(nil)
+            c.selectedGlobalRange = range; c.copySelectionToPasteboard()
             XCTAssertEqual(pb.string, "111\t333\n222\t444")
             XCTAssertEqual(c.text(inGlobalRange: range.0, range.1), "111333222444")
             XCTAssertEqual(c.currentBlocks(), before)
@@ -42,38 +42,38 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
             ((a.globalStart, b.globalStart), "111"),
             ((a.globalStart + a.length, b.globalStart + b.length), "333"),
         ] {
-            c.selectedGlobalRange = range; c.copy(nil)
+            c.selectedGlobalRange = range; c.copySelectionToPasteboard()
             XCTAssertEqual(pb.string, expected)
         }
 
-        c.setCaret(global: a.globalStart); pb.string = "keep"; c.copy(nil)
+        c.setCaret(global: a.globalStart); pb.string = "keep"; c.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "keep")
 
         let (cu, pbu) = canvas([table([[["A𝄞B\r\nC\tD"], ["other"]]])])
         let cell = try reg(cu, "r0c0p0")
-        cu.selectedGlobalRange = (cell.globalStart + 1, cell.globalStart + cell.length - 1); cu.copy(nil)
+        cu.selectedGlobalRange = (cell.globalStart + 1, cell.globalStart + cell.length - 1); cu.copySelectionToPasteboard()
         XCTAssertEqual(pbu.string, "𝄞B\r\nC\t")
     }
 
     func test_emptyCellsMultiParagraphsAndStructuralCopy() throws {
         let (c1, pb1) = canvas([table([[[""], ["A"], []], [[], [""], []], [["B"], [], [""]]])])
-        c1.selectAllText(); c1.copy(nil)
+        c1.selectAllText(); c1.copySelectionToPasteboard()
         XCTAssertEqual(pb1.string, "\tA\t\n\t\t\nB\t\t")
 
         let (c2, pb2) = canvas([table([[[""], ["A"], [""]]])])
-        c2.selectedGlobalRange = (try reg(c2, "r0c0p0").globalStart, try reg(c2, "r0c2p0").globalStart); c2.copy(nil)
+        c2.selectedGlobalRange = (try reg(c2, "r0c0p0").globalStart, try reg(c2, "r0c2p0").globalStart); c2.copySelectionToPasteboard()
         XCTAssertEqual(pb2.string, "\tA\t")
 
         let (ce, pbe) = canvas([table([[[""], [""]], [[""], [""]]])])
-        ce.selectAllText(); ce.copy(nil); XCTAssertEqual(pbe.string, "\t\n\t")
-        ce.setCaret(global: try reg(ce, "r0c0p0").globalStart); ce.selectTable(.rows(0...1)); ce.copy(nil)
+        ce.selectAllText(); ce.copySelectionToPasteboard(); XCTAssertEqual(pbe.string, "\t\n\t")
+        ce.setCaret(global: try reg(ce, "r0c0p0").globalStart); ce.selectTable(.rows(0...1)); ce.copySelectionToPasteboard()
         XCTAssertEqual(pbe.string, "\t\n\t")
 
         let (cm, pbm) = canvas([table([[["first", "", "last"], [""]], [["next"], ["right"]]])])
         cm.setCaret(global: try reg(cm, "r0c0p0").globalStart)
-        cm.selectTable(.rows(0...0)); cm.copy(nil); XCTAssertEqual(pbm.string, "first\n\nlast\t")
-        cm.selectTable(.columns(0...0)); cm.copy(nil); XCTAssertEqual(pbm.string, "first\n\nlast\nnext")
-        cm.selectedGlobalRange = (try reg(cm, "r0c0p0").globalStart + 2, try reg(cm, "r0c0p2").globalStart + 2); cm.copy(nil)
+        cm.selectTable(.rows(0...0)); cm.copySelectionToPasteboard(); XCTAssertEqual(pbm.string, "first\n\nlast\t")
+        cm.selectTable(.columns(0...0)); cm.copySelectionToPasteboard(); XCTAssertEqual(pbm.string, "first\n\nlast\nnext")
+        cm.selectedGlobalRange = (try reg(cm, "r0c0p0").globalStart + 2, try reg(cm, "r0c0p2").globalStart + 2); cm.copySelectionToPasteboard()
         XCTAssertEqual(pbm.string, "rst\n\nla")
 
         let (cs, pbs) = canvas([table()])
@@ -84,7 +84,7 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
             (.rows(0...1), "111\t333\n222\t444"),
             (.columns(0...1), "111\t333\n222\t444"),
         ] {
-            cs.selectTable(sel); cs.copy(nil); XCTAssertEqual(pbs.string, expected)
+            cs.selectTable(sel); cs.copySelectionToPasteboard(); XCTAssertEqual(pbs.string, expected)
         }
     }
 
@@ -95,7 +95,7 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
                 let (view, pasteboard) = canvas([para("a", "one"), para("e"), para("b", "two"), quote, para("f", "five")])
                 let texts = view.allLeafRegions()
                 view.selectedGlobalRange = (texts[from].globalStart, texts[to].globalStart + texts[to].length)
-                if cuts { view.cut() } else { view.copy(nil) }
+                if cuts { view.cut() } else { view.copySelectionToPasteboard() }
                 XCTAssertEqual(pasteboard.string, expected)
             }
         }
@@ -103,14 +103,14 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
 
     func test_nestedSurroundingFormattingAndPullQuoteCoexistence() throws {
         let (cn, pbn) = canvas([para("before", "before"), .blockQuote(BlockQuote(id: BlockID("outer"), children: [table()], collapsed: false)), para("after", "after")])
-        cn.selectedGlobalRange = (try reg(cn, "r0c0p0").globalStart + 1, try reg(cn, "r1c1p0").globalStart + 2); cn.copy(nil)
+        cn.selectedGlobalRange = (try reg(cn, "r0c0p0").globalStart + 1, try reg(cn, "r1c1p0").globalStart + 2); cn.copySelectionToPasteboard()
         XCTAssertEqual(pbn.string, "11\t333\n222\t44")
         let docN = try DocumentCodec.decode(XCTUnwrap(pbn.richFragment))
         guard case let .blockQuote(outer) = docN.blocks.first, case let .table(copied) = outer.children.first else { return XCTFail() }
         XCTAssertTrue((copied.rowCount, copied.columnCount) == (2, 2))
 
         let (cp, pbp) = canvas([para("before", "before"), table(), para("after", "after")])
-        cp.selectAllText(); cp.copy(nil)
+        cp.selectAllText(); cp.copySelectionToPasteboard()
         XCTAssertEqual(pbp.string, "before\n111\t333\n222\t444\nafter")
 
         let (cf, pbf) = canvas([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)], rows: [
@@ -118,7 +118,7 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
                 .paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "a"), TextRun(text: "BC", attributes: CharacterAttributes(underline: true))]))
             ])])
         ]))])
-        let r = try reg(cf, "p"); cf.selectedGlobalRange = (r.globalStart + 1, r.globalStart + 2); cf.copy(nil)
+        let r = try reg(cf, "p"); cf.selectedGlobalRange = (r.globalStart + 1, r.globalStart + 2); cf.copySelectionToPasteboard()
         XCTAssertEqual(pbf.string, "B")
         let docF = try DocumentCodec.decode(XCTUnwrap(pbf.richFragment))
         guard case let .table(t) = docF.blocks.first, case let .paragraph(p) = t.rows[0].cells[0].blocks.first else { return XCTFail() }
@@ -129,13 +129,13 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
             .blockQuote(BlockQuote(id: BlockID("outer"), children: [quote, table()], collapsed: false)),
             .pullQuote(PullQuote(id: BlockID("after"), runs: [TextRun(text: "Other")], author: [TextRun(text: "Grace")]))
         ])
-        cq.selectAllText(); cq.copy(nil)
+        cq.selectAllText(); cq.copySelectionToPasteboard()
         XCTAssertEqual(pbq.string, "Quote\nAda\n111\t333\n222\t444\nOther\nGrace")
 
         let (cx, pbx) = canvas([table(), quote])
         let r10 = try reg(cx, "r1c0p0"), auth = try XCTUnwrap(region(cx, .quoteAuthor(BlockID("q"))))
         for range in [(r10.globalStart + 1, auth.globalStart + 2), (auth.globalStart + 2, r10.globalStart + 1)] {
-            cx.selectedGlobalRange = range; cx.copy(nil)
+            cx.selectedGlobalRange = range; cx.copySelectionToPasteboard()
             XCTAssertEqual(pbx.string, "22\t444\nQuote\nAd")
         }
     }

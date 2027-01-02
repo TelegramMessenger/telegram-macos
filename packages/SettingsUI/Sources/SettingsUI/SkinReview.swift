@@ -114,19 +114,19 @@ struct SkinReview {
                                           "accounts": [["id": "1", "name": "Alex Morgan"], ["id": "2", "name": "Design Studio"]]]
                         }
                     }
-                    let view = LoomView(document: sample.document, context: offline, initialState: state, frame: frame,
-                                        trust: sample.restricted ? .user : .app, startsSources: false)
-                    view.updateNow()
-                    guard let data = LoomPlatformView.withSoftwareSnapshot({ view.snapshotPNG(scale: 2) }), data.count <= remaining else {
+                    let page = LoomApplicationPage(id: sample.id, document: sample.document, context: offline, initialState: state, frame: frame,
+                                                   trust: sample.restricted ? .user : .app)
+                    page.platformView?.updateNow()
+                    guard let data = LoomPlatformView.withSoftwareSnapshot({ page.platformView?.snapshotPNG(scale: 2) }), data.count <= remaining else {
                         throw LoomOverrideError("Cannot capture \(sample.id) within 4 MiB. Request fewer screens.")
                     }
                     remaining -= data.count
                     let label = sample.id + " " + name
                     labels.append(label)
                     if let base = try? host(sample.id).0 {
-                        let original = LoomView(document: base, context: LoomUIContext(theme: theme, localize: context.localize), initialState: sample.state, frame: frame, trust: .app, startsSources: false)
-                        original.updateNow()
-                        changes[label] = LoomElementDiff.compare(original.agentTree(limit: 5000, details: true, tokens: 64000), view.agentTree(limit: 5000, details: true, tokens: 64000), limit: 20)
+                        let originalPage = LoomApplicationPage(id: sample.id, document: base, context: LoomUIContext(theme: theme, localize: context.localize), initialState: sample.state, frame: frame, trust: .app)
+                        originalPage.platformView.updateNow()
+                        changes[label] = LoomElementDiff.compare(originalPage.platformView.agentTree(limit: 5000, details: true, tokens: 64000), page.platformView.agentTree(limit: 5000, details: true, tokens: 64000), limit: 20)
                     }
                     results.append(["base64": data.base64EncodedString()])
                 }

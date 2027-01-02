@@ -63,10 +63,10 @@ func presentGiftTransfer(
                 context.showStars(.buy(amount: transferStars), in: window, analyticsContext: transferContext)
                 return
             }
+            let key = PendingPurchases.Key(context.account, .slug("transfer/\(gift.id)"))
+            if PendingPurchases.shared.waits(key) { _ = screen?.handle("transferPending"); return }
             _ = screen?.handle("transferAccepted")
-            if let signal = transfer(starGiftTransferIsPrepaid(transferStars), peer.id) {
-                startStarGiftTransfer(signal, analytics: transferContext, window: { context.hostWindow })
-            }
+            if let signal = transfer(starGiftTransferIsPrepaid(transferStars), peer.id) { startStarGiftTransfer(PendingPurchases.shared.payment(key, blocked: .fail(.generic)) { signal }, analytics: transferContext, window: { context.hostWindow }) }
             transferred()
         }
         page.onDeinit = { lifetime.end() }

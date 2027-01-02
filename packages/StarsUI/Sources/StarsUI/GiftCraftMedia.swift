@@ -19,7 +19,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     private let backdrops: UniqueGiftLoomImages
     private var outcome: ((StarGift.UniqueGift?) -> Void)?, pending: (() -> Void)?
     private var gifts: [String: OwnedGift] = [:], initial: OwnedGift?, collection: StarGift.Gift?
-    private var stickers: [Int64: TelegramMediaFile] = [:], fetched = Set<Int64>()
+    private var fetched = Set<Int64>()
     private let fetches = DisposableSet()
     private weak var screen: LoomScreenController?
     private var crafting = false, closed = false
@@ -114,12 +114,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         fetches.add(freeMediaFileInteractiveFetched(context: context, fileReference: .standalone(media: file)).startStandalone())
     }
 
-    private func sticker(_ file: TelegramMediaFile) -> String {
-        stickers[file.fileId.id] = file
-        screen?.stickerFiles.register(file)
-        return LoomStickerFiles.name(file)
-    }
-
     public func models(_ call: LoomCall) {
         LoomScreens.present("stars.gift_model_builder", context: context, state: ["onlyCrafted": true], native: ["gift": StarGift.unique(gift)],
                             source: call.ownerScreen?.platformView.map { .element("craft.viewModels", in: $0) } ?? .automatic, window: call.window(in: context))
@@ -152,26 +146,24 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
 
     private func state(_ owned: CraftGiftsContext.State?, _ attributes: [StarGift.UniqueGift.Attribute]?, _ collection: StarGift.Gift?) -> Value {
         self.collection = collection
-        let ownedGifts = (owned?.gifts ?? []).filter { $0.gift.unique?.file != nil }
         var first: Value = .null
         if demo {
             first = record(.placeholder(gift: gift), demoOnly: true) ?? .null
         } else if !pickFirst {
-            if let found = ownedGifts.first(where: { $0.gift.unique?.id == gift.id }) {
+            if let found = owned?.gifts.first(where: { $0.gift.unique?.id == gift.id && $0.gift.unique?.file != nil }) {
                 self.initial = found
             }
             first = record(self.initial ?? .placeholder(gift: gift, reference: .slug(slug: gift.slug))) ?? .null
         }
         let candidates: [Value] = (attributes ?? []).compactMap { attribute in
-            guard case let .model(name, file, rarity, crafted) = attribute, crafted else { return nil }
+            guard case let .model(name, file, _, true) = attribute else { return nil }
             prefetch(file)
-            return modelRecord(name, file, rarity)
+            return modelRecord(name, file)
         }
         let collectionValue: Value = collection.map { collection in
             .record([
-                "id": .string(String(collection.id)),
                 "title": .string(collection.title ?? ""),
-                "sticker": .string(sticker(collection.file)),
+                "sticker": .optionalString(screen?.stickerFiles.register(collection.file)),
             ])
         } ?? .null
         return .record([
@@ -190,15 +182,12 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         ])
     }
 
-    private func modelRecord(_ name: String, _ file: TelegramMediaFile, _ rarity: StarGift.UniqueGift.Attribute.Rarity, crafted: Bool? = nil) -> Value {
-        var fields: [String: Value] = [
+    private func modelRecord(_ name: String, _ file: TelegramMediaFile) -> Value {
+        .record([
             "name": .string(name),
-            "rarity": LoomAppDataAccountBackend.rarity(rarity),
-            "sticker": .string(sticker(file)),
+            "sticker": .optionalString(screen?.stickerFiles.register(file)),
             "image": .string("giftCraft:model:\(file.fileId.id):512"),
-        ]
-        if let crafted { fields["crafted"] = .bool(crafted) }
-        return .record(fields)
+        ])
     }
 
     private func record(_ owned: OwnedGift, demoOnly: Bool = false) -> Value? {
@@ -208,8 +197,8 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         var symbol: Value = .null
         for attribute in unique.attributes {
             switch attribute {
-            case let .model(name, file, rarity, crafted):
-                model = modelRecord(name, file, rarity, crafted: crafted)
+            case let .model(name, file, _, _):
+                model = modelRecord(name, file)
             case .backdrop:
                 backdrop = backdropRecord(attribute) ?? .null
             case .pattern:
@@ -226,8 +215,6 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
             "title": .string(unique.title),
             "number": .int(Int(unique.number)),
             "chancePermille": unique.craftChancePermille.map { .int(Int($0)) } ?? .null,
-            "canCraftAt": owned.canCraftAt.map { .int(Int($0)) } ?? .null,
-            "onchain": .bool(unique.giftAddress != nil),
             "ref": .bool(!demoOnly && owned.reference != nil),
             "demoOnly": .bool(demoOnly),
             "model": model,
@@ -237,28 +224,22 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     }
 
     private func backdropRecord(_ attribute: StarGift.UniqueGift.Attribute) -> Value? {
-        guard case let .backdrop(name, id, innerColor, outerColor, patternColor, textColor, rarity) = attribute else { return nil }
+        guard case let .backdrop(name, id, innerColor, outerColor, patternColor, _, _) = attribute else { return nil }
         return .record([
             "id": .int(Int(id)),
             "name": .string(name),
-            "rarity": LoomAppDataAccountBackend.rarity(rarity),
             "center": colorValue(innerColor),
             "edge": colorValue(outerColor),
             "pattern": colorValue(patternColor),
-            "text": colorValue(textColor),
         ])
     }
 
     private func symbolRecord(_ attribute: StarGift.UniqueGift.Attribute) -> Value? {
-        guard case let .pattern(name, file, rarity) = attribute else { return nil }
+        guard case let .pattern(name, file, _) = attribute else { return nil }
         backdrops.registerPattern(.file(file))
-        stickers[file.fileId.id] = file
         return .record([
             "id": .string(String(file.fileId.id)),
             "name": .string(name),
-            "rarity": LoomAppDataAccountBackend.rarity(rarity),
-            "emoji": .string(LoomMessageImages.name(emoji: file.fileId.id)),
-            "image": .string("uniqueGiftGlyph:\(file.fileId.id)"),
         ])
     }
 
@@ -270,7 +251,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         let pipeline = LoomImagePipeline(), prefix = "giftCraft:model:"
         LoomMessageImages.register(pipeline, prefix: prefix) { [weak self] name, scale in
             let parts = name.dropFirst(prefix.count).split(separator: ":", omittingEmptySubsequences: false)
-            guard let self, parts.count == 2, parts[1] == "512", let id = Int64(parts[0]), let file = self.stickers[id] else { return .single(nil) }
+            guard let self, parts.count == 2, parts[1] == "512", let id = Int64(parts[0]), let file = self.screen?.stickerFiles.file(id: id) else { return .single(nil) }
             return .single(LoomMessageImages.stillSticker(account: self.context.account, reference: .standalone(media: file), scale: scale, pixels: 512))
         }
         return LoomChainedImageSource(.prefix(prefix), fallback: backdrops, localTransforms: pipeline.appliesTransforms) { name, size, scale, options, update in

@@ -442,6 +442,20 @@ test "a refusal that comes after Close leaves no error for the next visit" {
     expect(!unlistedError && !fetchingUnlisted)
 }
 
+test "attribute menus name the model and symbol images and leave backdrop gradients to the host" {
+    set(data: ["market": false, "selected": [], "attributes": [
+        ["id": "model:7", "name": "Gold", "count": 12],
+        ["id": "symbol:8", "name": "Sun", "count": 3],
+        ["id": "backdrop:9", "name": "Blue", "count": 5]
+    ]])
+    handle("openFilter", args: ["model", false])
+    expectCall("app.giftAttributeMenu", args: ["attributePicked", [["id": "model:7", "title": "Gold (12)", "checked": true, "image": "marketplaceAttribute:model:7"]]], count: 1)
+    handle("openFilter", args: ["symbol", false])
+    expectCall("app.giftAttributeMenu", args: ["attributePicked", [["id": "symbol:8", "title": "Sun (3)", "checked": true, "image": "marketplaceAttribute:symbol:8"]]], count: 1)
+    handle("openFilter", args: ["backdrop", false])
+    expectCall("app.giftAttributeMenu", args: ["attributePicked", [["id": "backdrop:9", "title": "Blue (5)", "checked": true, "image": ""]]], count: 1)
+}
+
 test "a resale already waiting for its answer says so and gives the window back" {
     handle("resaleState", args: ["paying", nil])
     handle("resaleState", args: ["idle", nil])

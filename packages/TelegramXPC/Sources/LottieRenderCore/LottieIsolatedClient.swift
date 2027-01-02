@@ -2,16 +2,6 @@ import Foundation
 import PlatformServices
 import TelegramRust
 
-public struct LottieIsolatedAnimation: Hashable {
-    public let id: Int64
-    public let start: Int32
-    public let end: Int32
-    public let fps: Int32
-    public let width: Int32
-    public let height: Int32
-    package let key: Int
-}
-
 public final class LottieIsolatedClient {
     public typealias Completion<Value> = (Result<Value, IsolatedServiceError>) -> Void
 
@@ -113,16 +103,7 @@ public final class LottieIsolatedClient {
         }
         return submit(.open(input: input, options: encoded), key: key, while: "opening it") { [self] result in
             completion(result.flatMap { body in
-                guard let reply = LottieOpenReply(body) else { return .failure(.invalidReply) }
-                let animation = LottieIsolatedAnimation(
-                    id: reply.id,
-                    start: reply.start,
-                    end: reply.end,
-                    fps: reply.fps,
-                    width: reply.width,
-                    height: reply.height,
-                    key: key
-                )
+                guard let animation = LottieIsolatedAnimation(body, key: key) else { return .failure(.invalidReply) }
                 guard lock.withLock({ live.insert(animation).inserted }) else { return .failure(.invalidReply) }
                 guard hasTerminalFailure(key) else { return .success(animation) }
                 close(animation)

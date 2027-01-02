@@ -42,7 +42,7 @@ private struct TableMenuFacts: LoomEncodableRecord {
 extension DocumentEditor {
     func geometricTableHandleHit(at point: CGPoint) -> (box: TableBlockBox, kind: TableStructuralSelection)? {
         let slack: CGFloat = 8
-        for t in boxes.compactMap({ $0 as? TableBlockBox }) {
+        for case let t as TableBlockBox in boxes {
             let gridBottom = t.frame.maxY - TableBlockBox.bottomSpacing
             if point.x >= 0, point.x < t.frame.minX + 4, point.y >= t.frame.minY - slack, point.y < gridBottom {
                 let r = t.rowIndex(atY: min(max(point.y, t.frame.minY), gridBottom - 1))
@@ -76,7 +76,7 @@ extension DocumentEditor {
 
     func tableStructuralSelectionRegions() -> [LeafTextRegion]? {
         guard let sel = tableSelection,
-              let box = boxes.compactMap({ $0 as? TableBlockBox }).first(where: { $0.id == sel.table }) else { return nil }
+              let box = boxes.lazy.compactMap({ $0 as? TableBlockBox }).first(where: { $0.id == sel.table }) else { return nil }
         return sel.kind.cells(in: box).joined().flatMap { $0.leafRegions() }
     }
 
@@ -98,7 +98,7 @@ extension DocumentEditor {
     }
 
     func performTableMenuAction(_ id: String) {
-        guard tableMenuFacts() != nil else { return }
+        guard let selection = tableSelection, activeTable()?.box.id == selection.table else { return }
         switch id {
         case "addColumnLeft": insertTableColumnLeft()
         case "addColumnRight": insertTableColumnRight()
@@ -118,7 +118,7 @@ extension DocumentEditor {
 
     func extendTableSelection(end: TableRangeEnd, toward point: CGPoint) {
         guard let sel = tableSelection,
-              let box = boxes.compactMap({ $0 as? TableBlockBox }).first(where: { $0.id == sel.table }) else { return }
+              let box = boxes.lazy.compactMap({ $0 as? TableBlockBox }).first(where: { $0.id == sel.table }) else { return }
         let range = sel.kind.range
         let isColumn = sel.kind.isColumn
         let index = isColumn ? box.columnIndex(atX: point.x) : box.rowIndex(atY: point.y)

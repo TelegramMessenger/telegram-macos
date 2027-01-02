@@ -92,8 +92,6 @@ final class PortableDocumentPDF: DocumentPicture {
         (selectedPage, size) = (page, pageSize(of: page) ?? .zero)
     }
 
-    func fitted(to _: CGSize) -> PortableDocumentPDF? { nil }
-
     func contents(ofPage page: Int, includeText: Bool) -> (text: String, pageCount: Int, size: CGSize)? {
         guard page >= 0, page < totalPages else { return nil }
         return pageSize(of: page).map { (includeText ? text(ofPage: page) : "", totalPages, $0) }

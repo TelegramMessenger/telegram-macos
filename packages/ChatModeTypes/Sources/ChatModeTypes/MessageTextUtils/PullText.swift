@@ -32,12 +32,13 @@ func listPreview(_ media: EngineRawMedia?, innerSubject: EngineMessageReplyInner
     return ("☑️ ", todo.text, todo.textEntities)
 }
 
-func pullTextComponents(from message: EngineRawMessage, mediaViewType: MessageTextMediaViewType = .emoji, album: [EngineRawMessage] = [], notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String) {
+func pullTextComponents(from message: EngineRawMessage, mediaViewType: MessageTextMediaViewType = .emoji, album: [EngineRawMessage] = [], notifications: Bool = false,
+                        innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String, entities: [MessageTextEntity]) {
     let shown = message.shownText
     var messageText = shown.text
     if messageText.isEmpty {
         if message.textEntities?.entities.isEmpty == false {
-            return (text: "", justSpoiled: "")
+            return (text: "", justSpoiled: "", entities: shown.entities)
         }
         if let rich = message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute {
             messageText = instantPagePreviewText(rich.instantPage, concealSpoilers: !showsSpoilers)
@@ -157,22 +158,15 @@ func pullTextComponents(from message: EngineRawMessage, mediaViewType: MessageTe
                     messageText = L.chatList.story
                 }
             }
-        case let webpage as TelegramMediaWebpage:
-            if case let .Loaded(content) = webpage.content {
-                if let _ = content.image {
-                    if mediaViewType == .emoji {
-                        messageText = ("🖼 " + messageText)
-                    }
-                } else if let file = content.file {
-                    if (file.isVideo && !file.isInstantVideo)  {
-                        if mediaViewType == .emoji {
-                            messageText = ("📹 " + messageText)
-                        }
-                    } else if file.isGraphicFile {
-                        if mediaViewType == .emoji {
-                            messageText = ("🖼 " + messageText)
-                        }
-                    }
+        case let webpage as TelegramMediaWebpage where mediaViewType == .emoji:
+            guard case let .Loaded(content) = webpage.content else { continue }
+            if content.image != nil {
+                messageText = "🖼 " + messageText
+            } else if let file = content.file {
+                if file.isVideo && !file.isInstantVideo {
+                    messageText = "📹 " + messageText
+                } else if file.isGraphicFile {
+                    messageText = "🖼 " + messageText
                 }
             }
         case _ as TelegramMediaWidget:
@@ -189,9 +183,9 @@ func pullTextComponents(from message: EngineRawMessage, mediaViewType: MessageTe
     }
     
     if notifications, message.flags.contains(.Incoming), message.storyAttribute != nil {
-        return (text: L.notification.storyReply(messageText), justSpoiled: justSpoiled)
+        return (text: L.notification.storyReply(messageText), justSpoiled: justSpoiled, entities: shown.entities)
     }
     
-    return (text: messageText, justSpoiled: justSpoiled)
+    return (text: messageText, justSpoiled: justSpoiled, entities: shown.entities)
     
 }

@@ -15,7 +15,6 @@ import FoundationUtils; import Colors
 
 extension ChatHistoryMediaModeTests {
     func testMidRunSplitKeepsThePhotoWithTheNewestPartAndMovesItWithItsRows() throws {
-        UITestBootstrap.install()
         let groupId = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(7001))
         let alice = makeChatTestUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(501)), firstName: "Alice")
         let group = makeChatTestChannel(id: groupId, title: "Group", info: .group(.init(flags: [])))

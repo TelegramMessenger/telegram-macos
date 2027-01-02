@@ -456,3 +456,106 @@ fn a_formula_glued_to_a_bare_address_is_read() {
         assert_eq!(found, formulas, "{text}");
     }
 }
+
+#[test]
+fn html_block_text_and_code_boundaries() {
+    let short_tag = format!("<{}>a", "b".repeat(64));
+    let long_tag = format!("<{}>", "b".repeat(65));
+    let short_entity = format!("&#{}65;", "0".repeat(29));
+    let long_entity = format!("&#{}65;", "0".repeat(30));
+    for (html, blocks) in [
+        ("<p title='a > b'>One</p><p title=\"it's\">Two</p>", vec!["One", "Two"]),
+        ("<p title='a>One</p>Two", vec!["One", "Two"]),
+        ("<p title='<b>One</p>'>Two", vec!["Two"]),
+        ("a <b 'c' d", vec!["a <b 'c' d"]),
+        ("<pre>\r\n\n a\n\n b \r\n\n</pre>\n c", vec!["code: a\n\n b ", "c"]),
+        ("<pre>\n\r\n</pre>", vec![]),
+        ("<pre>&#10;\na&#10;</pre>", vec!["code:a"]),
+        ("<pre>a<br>\nb<div>\n</div></pre>", vec!["code:a", "code:b"]),
+        ("<pre>\n<!-- a -->\nb", vec!["code:b"]),
+        ("a<!-- b --> c <!-- d", vec!["a c"]),
+        ("a<?b?>c<![CDATA[d]]>e<!doctype f>g<!h", vec!["aceg"]),
+        ("a<!->b", vec!["a<!->b"]),
+        ("a<script>b</scripts></ SCRIPT></SCRIPT c>d<style>e", vec!["ad"]),
+        ("a<script>b</script", vec!["a"]),
+        ("a<script>b</", vec!["a"]),
+        ("<td>a<td>b<th>c</th></td>d", vec!["a b cd"]),
+        (&short_tag, vec!["a"]),
+        (&long_tag, vec![long_tag.as_str()]),
+        ("&amp;&lt;&#65;&#x42;&#X43;&nbsp;&#0;&#xD800;&;&no;& a;", vec!["&<ABC\u{a0}&#0;&#xD800;&;&no;& a;"]),
+        (&short_entity, vec!["A"]),
+        (&long_entity, vec![long_entity.as_str()]),
+    ] {
+        let mut actual = Vec::new();
+        markdown::html_blocks(html.as_bytes(), |bytes, code| {
+            let prefix = if code { "code:" } else { "" };
+            actual.push(format!("{prefix}{}", std::str::from_utf8(bytes).unwrap()));
+        });
+        assert_eq!(actual, blocks, "{html:?}");
+    }
+}
+
+#[test]
+fn html_block_unclosed_attributes_do_not_expand_text() {
+    for html in [format!("<div>{}</div>", "<a title=\"x> ".repeat(40000)), format!("<div>{}", "<b ".repeat(60000))] {
+        let mut units = 0;
+        markdown::html_blocks(html.as_bytes(), |bytes, _| units += std::str::from_utf8(bytes).unwrap().encode_utf16().count());
+        assert!(units <= html.encode_utf16().count());
+    }
+}
+
+#[test]
+fn fence_indentation_and_quote_boundaries() {
+    let tabs = "\t".repeat(24);
+    let quotes = "> ".repeat(64);
+    for (prefix, accepted) in [
+        (format!("{tabs}{quotes}"), true),
+        (format!("{tabs} {quotes}"), false),
+        (format!("{tabs}{quotes}>"), false),
+        (format!("{tabs}{quotes}>\u{301}"), true),
+        (format!("{tabs} \u{301}"), true),
+    ] {
+        assert_eq!(markdown::prepare(format!("{prefix}text").as_bytes()).is_some(), accepted, "{prefix:?}");
+    }
+}
+
+#[test]
+fn fence_preflight_limits_and_html_blocks() {
+    let indent = " ".repeat(97) + "hello";
+    let quote = "> ".repeat(65) + "hello";
+    for line in [&indent, &quote] {
+        assert!(markdown::prepare(format!("~~~~\n~~~\n{line}\n~~~~").as_bytes()).is_some());
+        assert!(markdown::prepare(format!("~~~~\n~~~~\n{line}").as_bytes()).is_none());
+        assert!(markdown::prepare(format!("    ~~~~\n{line}").as_bytes()).is_none());
+        assert!(markdown::prepare(line.as_bytes()).is_none());
+    }
+    assert!(markdown::prepare(format!("~~~~\n{}\n~~~~", "a".repeat(32769)).as_bytes()).is_none());
+    assert!(markdown::prepare(format!("<div>\n~~~~\n~~~\n{indent}\n</div>").as_bytes()).is_none());
+    assert!(markdown::prepare(format!("<div>\n~~~\n~~~suffix\n{quote}\n</div>").as_bytes()).is_none());
+}
+
+#[test]
+fn fence_depth_only_counts_containers_outside_literal_text() {
+    let quotes = "> ".repeat(65);
+    let nested = format!("{quotes}~~~\n{quotes}x\n{quotes}~~~");
+    assert!(markdown::prepare(nested.as_bytes()).is_none());
+    let literal = format!("~~~\n{quotes}x\n~~~");
+    assert_eq!(markdown::prepare(literal.as_bytes()).unwrap().text, literal.as_bytes());
+}
+
+#[test]
+fn fence_openings_and_line_endings_control_formula_recognition() {
+    for opening in ["    ~~~", "\t~~~", "```bad`info"] {
+        let input = format!("{opening}\n\n\\(y\\)");
+        let prepared = markdown::prepare(input.as_bytes()).unwrap();
+        assert_eq!(prepared.formulas.len(), 1);
+        assert_eq!(prepared.formulas[0].latex, b"y");
+    }
+    let unclosed = b"~~~\n\\(x\\)";
+    let literal = markdown::prepare(unclosed).unwrap();
+    assert_eq!(literal.text, unclosed.as_slice());
+    assert!(literal.formulas.is_empty());
+    let prepared = markdown::prepare(b"~~~\r\n\\(x\\)\r\n~~~\r\n\\(y\\)").unwrap();
+    assert_eq!(prepared.formulas.len(), 1);
+    assert_eq!(prepared.formulas[0].latex, b"y");
+}

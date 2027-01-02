@@ -1,18 +1,35 @@
 import FeatureNavigation
 import Foundation
-import PlatformServices
-import TelegramCore
-import SwiftSignalKit
-import TelegramContext
-import TelegramCallsCore
-import TelegramTheme
-import PrivateCallScreen
 import InputDataUI
-import TelegramUtils
-import LoomApp; import TelegramEngineBackend
+import LoomApp
+import PlatformServices
+import SwiftSignalKit
+import TelegramCallsCore
+import TelegramContext
+import TelegramCore
+import TelegramTheme
 
-public protocol PhoneCallScreenHost: CallHost {
+public extension AppAction {
+    static var groupCallIsExternalChatOpen: AppAction<Void, Bool> { .init("groupCall.isExternalChatOpen") }
+}
+
+public protocol CallScreenHost: CallHost {
     var peerCall: PeerCallScreen? { get set }
+    var groupCallContext: Signal<GroupCallContext?, NoError> { get }
+    func getCrossAccountGroupCall() -> GroupCallContext?
+    func showGroupCall(with call: GroupCallContext)
+    func updateCurrentGroupCallValue(_ value: GroupCallContext?)
+}
+
+public enum CallsUIHooks {
+    public static var forceUpdateStatusBarIconByDockTile: (any SharedAccountContextProtocol) -> Void = { _ in }
+    public static var onGroupCallChanged: (GroupCallContext?) -> Void = { _ in }
+    public static var groupCallContext: (any SharedAccountContextProtocol) -> Signal<GroupCallContext?, NoError> = { ($0 as? any CallScreenHost)?.groupCallContext ?? .single(nil) }
+    public static var currentCall: (any SharedAccountContextProtocol) -> CallSessionInternalId? = { $0.callHost.currentGroupCall?.call.internalId ?? $0.callHost.getCrossAccountCallSession()?.internalId }
+    public static var makeNewVoiceChatConfirmation: (any AccountContextProtocol, EnginePeer.Id?) -> Signal<Bool, NoError> = {
+        makeNewCallConfirmation(accountContext: $0, newPeerId: $1, newCallType: .voiceChat)
+    }
+    public static var selectGroupCallJoiner: (any AccountContextProtocol, EnginePeer.Id, @escaping (EnginePeer.Id, Date?, Bool) -> Void, Bool) -> Void = { _, _, _, _ in }
 }
 
 public func callActionBlockedByPasscodeLock(_ lock: AppLockState, _ window: PlatformWindow?) -> Bool {
@@ -21,23 +38,16 @@ public func callActionBlockedByPasscodeLock(_ lock: AppLockState, _ window: Plat
     return true
 }
 
-enum GroupCallIdentity {
-    static func records(_ peers: [FoundPeer], account: EnginePeer, chat: EnginePeer) -> Value {
-        let rawChat = chat._asPeer()
-        return .record([
-            "ready": true, "isGroup": .bool(rawChat.isGroup), "isSupergroup": .bool(rawChat.isSupergroup),
-            "account": peerRecord(account, subscribers: nil),
-            "peers": .list(peers.map { peerRecord($0.peer, subscribers: $0.subscribers) })
-        ])
-    }
+public func showCallNotice(_ event: String, _ arguments: [String], for window: PlatformWindow, onResult: @escaping (String?) -> Void) {
+    var answer: String?
+    CallNotices.show(event, arguments.map(Value.string), for: window, onResult: { answer = $0.asString }, onClose: { onResult(answer) })
+}
 
-    static func peerRecord(_ peer: EnginePeer, subscribers: Int32?) -> Value {
-        let raw = peer._asPeer()
-        return LoomAppDataInviteRecords.peerName(peer, id: peer.id.toInt64(), avatar: LoomPeerAvatars.name(peer.id), fields: [
-            "isChannel": .bool(raw.isChannel), "isGroup": .bool(raw.isGroup), "isSupergroup": .bool(raw.isSupergroup),
-            "subscribers": subscribers.map { .int(Int($0)) } ?? .null,
-            "isScam": .bool(raw.isScam), "isFake": .bool(raw.isFake), "isVerified": .bool(raw.isVerified),
-            "verificationIcon": raw.verificationIconFileId.map { .int(Int($0)) } ?? .null,
-        ])
+enum CallNotices {
+    static func show(_ event: String, _ arguments: [Value] = [], id: String = "calls.notices", environment: LoomUIEnvironment? = InputDataUIHooks.loomEnvironment(theme), libraries: LoomLibraries? = nil, for window: PlatformWindow, onResult: ((Value) -> Void)? = nil, onClose: (() -> Void)? = nil) {
+        guard let environment, LoomScreens.notice(.bundled(id: id, bundle: .module), environment: environment, account: nil, event: event, arguments: arguments, libraries: libraries, for: window, onResult: onResult, onClose: onClose) else {
+            onClose?()
+            return
+        }
     }
 }

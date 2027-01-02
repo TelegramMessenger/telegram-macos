@@ -2,9 +2,10 @@ import TelegramRust
 
 enum PDFNames {
     private static let loaded: (standard: [String], scalars: [String: Unicode.Scalar], names: [Unicode.Scalar: String], standardCodes: [Int: String], windows: [Int: Unicode.Scalar], mac: [Int: Unicode.Scalar], symbol: [Int: Unicode.Scalar], dingbats: [Int: Unicode.Scalar], macOrder: [String]) = {
-        guard let bytes = telegram_pdf_names_tables(0, [], 0).bytes, var wire = PDFWire(bytes) else {
+        guard let bytes = telegram_pdf_names_tables(0, [], 0).bytes else {
             return ([], [:], [:], [:], [:], [:], [:], [:], [])
         }
+        var wire = TelegramRustReader(bytes)
         func encoding() -> [Int: Unicode.Scalar] {
             var map: [Int: Unicode.Scalar] = [:]
             for code in 0 ..< 256 {

@@ -106,7 +106,7 @@ public final class ArticlePreview {
             paragraphs.removeAll(keepingCapacity: true)
             publishButtons(current.layout, theme: current.theme)
             refreshText()
-            publishHosted(current.layout, theme: current.theme)
+            publishHosted(current.layout, theme: current.theme, attachments: screen.slotValue("attachments") ?? .list([]))
         }
     }
 
@@ -183,7 +183,7 @@ public final class ArticlePreview {
         publishButtons(layout, theme: theme)
         refreshText()
         publishSelection()
-        publishHosted(layout, theme: theme)
+        publishHosted(layout, theme: theme, attachments: .list(facts.attachments))
     }
 
     private func set(_ name: String, _ value: Value) { screen.set(name, value) }
@@ -328,7 +328,7 @@ private extension ArticlePreview {
 }
 
 private extension ArticlePreview {
-    func publishHosted(_ layout: InstantPageV2Layout, theme: InstantPageTheme) {
+    func publishHosted(_ layout: InstantPageV2Layout, theme: InstantPageTheme, attachments: Value) {
         var kept: [Int: ArticlePreview] = [:]
         var frames: [Value] = []
         for case let .details(item) in layout.items where item.isExpanded {
@@ -350,17 +350,17 @@ private extension ArticlePreview {
         set("bodies", .list(frames))
         set("mediaReady", .bool(context != nil && mediaContentConfig != nil))
         set("liteEmoji", .bool(context?.isLite(.emoji) == true))
-        screen.handle("mediaChanged", [.list(layout.attachments)])
+        screen.handle("mediaChanged", [attachments])
         view.updateNow()
     }
 
     func hosted(_ element: any LoomMediaSlot) -> (any LoomNativeControl)? {
-        let fields = element.image.split(separator: ":").map(String.init)
+        let fields = element.image.split(separator: ":")
         switch fields.first {
         case "articleBody":
-            return fields.last.flatMap(Int.init).flatMap { bodies[$0] }.map { ArticleAttachment($0.view, $0) }
+            return fields.last.flatMap { Int($0) }.flatMap { bodies[$0] }.map { ArticleAttachment($0.view, $0) }
         case "articleMedia":
-            guard let item = item(element) else { return nil }
+            guard let item = item(fields) else { return nil }
             if case .mediaPlaceholder = item {
                 return ArticleSlides(frame: item.frame).map {
                     ArticleAttachment($0.view, $0, apply: { [weak self] in self?.showSlides($0, element: $1) }, clean: { $0.clean() })
@@ -374,27 +374,35 @@ private extension ArticlePreview {
         }
     }
 
-    func item(_ element: any LoomMediaSlot) -> InstantPageV2LaidOutItem? {
-        let fields = element.image.split(separator: ":")
+    func item(_ fields: [Substring]) -> InstantPageV2LaidOutItem? {
         guard fields.count == 5, let index = Int(fields[1]), let items = current?.layout.items, items.indices.contains(index) else { return nil }
         return items[index]
     }
 
     func showSlides(_ slides: ArticleSlides, element: any LoomMediaSlot) {
-        guard let context, let mediaContentConfig, case let .mediaPlaceholder(item)? = item(element) else { return }
+        guard let context, let mediaContentConfig, case let .mediaPlaceholder(item)? = item(element.image.split(separator: ":")) else { return }
         slides.cornerRadius = item.cornerRadius
         slides.configure(medias: item.slideshowMedias, context: context, config: mediaContentConfig, size: item.frame.size)
     }
 
     func showMedia(_ view: any ChatMediaHostView, element: any LoomMediaSlot) {
-        guard let context, let item = item(element).flatMap(ArticleMedia.init) else { return }
-        guard let (parent, parameters) = mediaContentConfig?(item.media, item.frame.size, item.index, item.isFile) else {
+        let fields = element.image.split(separator: ":")
+        guard let context, let item = item(fields) else { return }
+        let media: InstantPageMedia
+        let isFile: Bool
+        switch item {
+        case let .mediaImage(image): (media, isFile) = (image.media, false)
+        case let .mediaVideo(video): (media, isFile) = (video.media, video.isFile)
+        case let .mediaMap(map): (media, isFile) = (map.media, false)
+        default: return
+        }
+        let value = EngineMedia(media.media)
+        guard let (parent, parameters) = mediaContentConfig?(value, item.frame.size, media.index, isFile) else {
             view.clear()
             return
         }
-        let fields = element.image.split(separator: ":")
-        view.update(with: item.media, size: item.frame.size, context: context, parent: parent, parameters: parameters,
-                    spoiler: fields[3] == "1", payAmount: nil, squareCorners: fields[4] == "1", isFile: item.isFile)
+        view.update(with: value, size: item.frame.size, context: context, parent: parent, parameters: parameters,
+                    spoiler: fields[3] == "1", payAmount: nil, squareCorners: fields[4] == "1", isFile: isFile)
     }
 }
 

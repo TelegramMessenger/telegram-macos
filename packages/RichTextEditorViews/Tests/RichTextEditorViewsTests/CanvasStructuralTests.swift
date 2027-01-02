@@ -39,7 +39,7 @@ final class CanvasStructuralTests: AppKitTestCase {
 
     func test_enterSplitsParagraph_intoTwoBlocks() {
         let v = paragraphs(para("a", "Alpha"), para("b", "Beta"), offset: 2)
-        v.insertNewline(nil)
+        v.insertNewline()
         XCTAssertEqual(v.boxes.count, 3)
         XCTAssertEqual(v.currentParagraphs().map(\.text), ["Al", "pha", "Beta"])
         XCTAssertEqual(v.boxes[0].id, BlockID("a"))
@@ -49,7 +49,7 @@ final class CanvasStructuralTests: AppKitTestCase {
 
     func test_enterAtEnd_appendsEmptyParagraph_inheritingList() {
         let v = paragraphs(para("a", "Item", list: ListMembership(marker: .bullet)), offset: 4)
-        v.insertNewline(nil)
+        v.insertNewline()
         XCTAssertEqual(v.boxes.count, 2)
         XCTAssertEqual((v.boxes[1] as! BlockBox).currentParagraph().text, "")
         XCTAssertEqual((v.boxes[1] as! BlockBox).listMembership?.marker, .bullet)
@@ -57,7 +57,7 @@ final class CanvasStructuralTests: AppKitTestCase {
 
     func test_enterSplit_undoRestoresSingleBlockWithOriginalID() {
         let v = paragraphs(para("a", "Alpha"), offset: 2)
-        let um = withUndo(v) { v.insertNewline(nil) }
+        let um = withUndo(v) { v.insertNewline() }
         XCTAssertEqual(v.boxes.count, 2)
         um.undo()
         XCTAssertEqual(v.boxes.count, 1)
@@ -67,7 +67,7 @@ final class CanvasStructuralTests: AppKitTestCase {
 
     func test_enterAtBlockStart_insertsEmptyParagraphAbove() {
         let v = paragraphs(para("a", "Alpha"))
-        v.insertNewline(nil)
+        v.insertNewline()
         XCTAssertEqual(v.boxes.count, 2)
         XCTAssertEqual(v.currentParagraphs().map(\.text), ["", "Alpha"])
         XCTAssertEqual(v.boxes[0].id, BlockID("a"))

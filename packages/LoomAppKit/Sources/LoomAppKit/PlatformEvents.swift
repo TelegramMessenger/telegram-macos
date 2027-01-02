@@ -3,7 +3,7 @@ import PlatformServices
 import Strings
 
 public extension LoomView {
-    static var focusedEventRoute: (LoomView) -> (NSEvent) -> Bool = { $0.routeCapturedPointer }
+    static var focusedEventRoute: (any LoomPageView) -> (LoomInputEvent) -> Bool = { $0.routeCapturedPointer }
 }
 
 public extension PlatformResponder {

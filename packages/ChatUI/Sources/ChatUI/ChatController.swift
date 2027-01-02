@@ -769,8 +769,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let list = genericView.loomHistoryList.list
         for row in historyMessages() {
             guard let message = row.message, isOwnAgentMessage(EngineMessage(message)), message.text.trimmingCharacters(in: .whitespacesAndNewlines) == pending.text else { continue }
-            if row.view == nil { list.refreshRowViews() }
-            guard row.view == nil, let drawn = list.drawnGlow(for: row) else { continue }
+            list.refreshRowViews()
+            guard let drawn = list.drawnGlow(for: row) else { continue }
             guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return }
             agentGlowText = nil
             let glow = ChatAgentGlow(host: drawn.host, rect: drawn.rect, cornerRadius: drawn.radius, environment: environment)
@@ -1029,9 +1029,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         isAdChat = if case .ad = initialAction { true } else { false }
         opensWithAction = initialAction != nil
 
-        var takeTableItem: ((EngineMessage.Id) -> (any ChatHistoryMessageRow)?)? = nil
-
-        self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext, takeHistoryItem: { takeTableItem?($0) })
+        self.emojiEffects = EmojiScreenEffect(context: chatInteraction.interactionContext)
         if let profile {
             chatInteraction.openInfoWithAnalytics = profile.openInfoWithAnalytics
             chatInteraction.openInfo = profile.openInfo
@@ -1130,23 +1128,9 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             return self?.chatLocationContextHolder ?? Atomic(value: nil)
         }
 
-        takeTableItem = { [weak self] msgId in
-            guard let self, self.isLoaded() else {
-                return nil
-            }
-            return self.genericView.findItem(by: msgId) as? ChatHistoryMessageRow
-        }
-        emojiEffects.screenEffectRect = { [weak self] item, mode in
+        emojiEffects.chat = { [weak self] in
             guard let self, self.isLoaded() else { return nil }
-            let list = self.genericView.loomHistoryList.list
-            switch mode {
-            case .effect: return list.drawnScreenEffectRect(for: item)
-            case let .reaction(value): return list.drawnReactionRect(for: item, value: value)
-            }
-        }
-        emojiEffects.replaySticker = { [weak self] item in
-            guard let self, self.isLoaded() else { return }
-            self.genericView.loomHistoryList.list.replaySticker(item)
+            return self.genericView
         }
 
         page.analyticsScreen = ChatController.resolveAnalyticsScreen(mode: mode, chatLocation: chatLocation, accountPeerId: context.peerId)
@@ -1214,7 +1198,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     func playUnseenReactions(_ messageIds: Set<EngineMessage.Id>, checkUnseen: Bool = false) {
-        for row in historyMessages() where row.view == nil && row.firstMessage.map({ messageIds.contains($0.id) }) == true {
+        for row in historyMessages() where row.firstMessage.map({ messageIds.contains($0.id) }) == true {
             genericView.loomHistoryList.list.playUnseenDrawnReaction(for: row, checkUnseen: checkUnseen, effects: emojiEffects)
         }
     }
@@ -1367,14 +1351,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 let file = message.anyMedia as? TelegramMediaFile
                 let sticker = file?.isPremiumSticker == true
                 let emoji = file?.isPremiumEmoji == true && (file?.isEmojiAnimatedSticker == true || file?.isCustomEmoji == true)
-                let effect = item.historyMessageEffect != nil
+                let effect = item.entry.additionalData.messageEffect != nil
                 guard sticker || emoji || effect, !played.contains(message.id) else { return true }
-                if let view = item.view?.view {
-                    guard view.visibleRect == view.bounds else { return true }
-                } else {
-                    let height = genericView.history.visibleHeight(of: item)
-                    guard height > 0, height >= item.height, genericView.loomHistoryList.list.drawnScreenEffectRect(for: item) != nil else { return true }
-                }
+                let height = genericView.history.visibleHeight(of: item)
+                guard height > 0, height >= item.height, genericView.loomHistoryList.list.drawnScreenEffectRect(for: item) != nil else { return true }
                 rows.append(.record([
                     "index": .int(messages.count), "sticker": .bool(sticker), "emoji": .bool(emoji), "effect": .bool(effect),
                     "blocked": .bool(file?.noPremium == true || context.premiumIsBlocked),

@@ -26,7 +26,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
     }
 
     private func copiedQuote(_ c: DocumentCanvasSession, _ pb: FakePasteboard) throws -> PullQuote {
-        c.copy(nil)
+        c.copySelectionToPasteboard()
         let doc = try DocumentCodec.decode(XCTUnwrap(pb.richFragment))
         XCTAssertEqual(doc.blocks.count, 1)
         return try XCTUnwrap(doc.blocks.compactMap { if case let .pullQuote(q) = $0 { return q }; return nil }.first)
@@ -49,7 +49,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         let dest = canvas([para("p")], pasteboard: pb)
         let before = dest.currentBlocks()
         dest.setCaret(global: dest.boxes[0].textStart)
-        let undo = withUndo(dest) { dest.paste(nil) }
+        let undo = withUndo(dest) { dest.pasteFromPasteboard() }
         guard case let .pullQuote(pasted) = dest.currentBlocks().first else { return XCTFail() }
         XCTAssertEqual(pasted.runs, quote.runs)
         XCTAssertEqual(pasted.author, quote.author)
@@ -87,35 +87,35 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         let (c, pb) = quoteCanvas()
         let s = try regions(c)
         c.selectedGlobalRange = (s.body.globalStart + s.body.length, s.author.globalStart + 3)
-        c.copy(nil)
+        c.copySelectionToPasteboard()
         XCTAssertEqual(pb.string, "Ada")
 
         let pb2 = FakePasteboard()
         let raw = canvas([.pullQuote(PullQuote(id: BlockID("q"), runs: [TextRun(text: "one\r\ntwo\n")], author: [TextRun(text: "\nAda\tLovelace")]))], pasteboard: pb2)
         raw.selectAllText()
-        raw.copy(nil)
+        raw.copySelectionToPasteboard()
         XCTAssertEqual(pb2.string, "one\r\ntwo\n\n\nAda\tLovelace")
 
         pb2.string = "keep"
         raw.setCaret(global: raw.boxes[0].textStart)
-        raw.copy(nil)
+        raw.copySelectionToPasteboard()
         XCTAssertEqual(pb2.string, "keep")
     }
 
     func test_authorOnlyCopyCutAndPaste() throws {
         for range in [0..<12, 4..<7] {
             let (source, pb) = quoteCanvas()
-            source.selectAllText(); source.copy(nil)
+            source.selectAllText(); source.copySelectionToPasteboard()
             XCTAssertNotNil(pb.richFragment)
             let s = try regions(source)
             source.selectedGlobalRange = (s.author.globalStart + range.lowerBound, s.author.globalStart + range.upperBound)
             let expected = ("Ada Lovelace" as NSString).substring(with: NSRange(location: range.lowerBound, length: range.count))
-            source.copy(nil)
+            source.copySelectionToPasteboard()
             XCTAssertEqual(pb.string, expected)
             XCTAssertNil(pb.richFragment)
             let dest = canvas([para("p")], pasteboard: pb)
             dest.setCaret(global: dest.boxes[0].textStart)
-            dest.paste(nil)
+            dest.pasteFromPasteboard()
             XCTAssertEqual(dest.currentParagraphs().map(\.text), [expected])
         }
 
@@ -129,7 +129,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         XCTAssertEqual(quote.authorLength, 0)
         XCTAssertEqual(quote.textLayout.attributedString.string, "Quoted words")
         c.setCaret(global: quote.authorRegionStart)
-        c.paste(nil)
+        c.pasteFromPasteboard()
         XCTAssertEqual(quote.authorLayout.attributedString.string, "Ada Lovelace")
         XCTAssertEqual(quote.textLayout.attributedString.string, "Quoted words")
     }
@@ -143,7 +143,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
             let pb = FakePasteboard()
             let q = PullQuote(id: BlockID("q"), runs: body.isEmpty ? [] : [TextRun(text: body)], author: author.isEmpty ? [] : [TextRun(text: author)])
             let c = canvas([.pullQuote(q)], pasteboard: pb)
-            c.selectAllText(); c.copy(nil)
+            c.selectAllText(); c.copySelectionToPasteboard()
             XCTAssertEqual(pb.richFragment != nil, expRich)
             if let expPlain { XCTAssertEqual(pb.string, expPlain) }
         }
@@ -164,7 +164,7 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         ], pasteboard: pbN)
         let sN = try regions(nested)
         nested.selectedGlobalRange = (sN.body.globalStart, sN.author.globalStart + sN.author.length)
-        nested.copy(nil)
+        nested.copySelectionToPasteboard()
         let docN = try DocumentCodec.decode(XCTUnwrap(pbN.richFragment))
         guard case let .blockQuote(outer) = docN.blocks.first,
               case let .pullQuote(copied) = outer.children.first else { return XCTFail() }
@@ -175,14 +175,14 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         let cross = canvas(original.currentBlocks() + [para("p", "After")], pasteboard: pbX)
         let sX = try regions(cross)
         cross.selectedGlobalRange = (sX.author.globalStart + 4, cross.boxes[1].textStart + 2)
-        cross.copy(nil)
+        cross.copySelectionToPasteboard()
         let docX = try DocumentCodec.decode(XCTUnwrap(pbX.richFragment))
         let paras = docX.blocks.compactMap { if case let .paragraph(p) = $0 { return p }; return nil }
         XCTAssertEqual(paras.map(\.text), ["Lovelace", "Af"])
         XCTAssertEqual(paras.first?.runs.filter { $0.attributes.underline }.map(\.text).joined(), "Lovelace")
         let dest = canvas([para("destination")], pasteboard: pbX)
         dest.setCaret(global: dest.boxes[0].textStart)
-        dest.paste(nil)
+        dest.pasteFromPasteboard()
         XCTAssertEqual(dest.currentParagraphs().map(\.text), ["Lovelace", "Af"])
     }
 }

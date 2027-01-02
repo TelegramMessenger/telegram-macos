@@ -176,3 +176,59 @@ fn a_cut_or_mislabelled_icon_has_no_pictures() {
         assert!(icns::pictures(&wrong, MOST).is_none(), "{size}");
     }
 }
+
+#[test]
+fn representation_size_boundaries() {
+    let data = icon(&[
+        icns_element(b"ic10", b"1024"),
+        icns_element(b"ic07", b"128"),
+        icns_element(b"icp4", b"16"),
+        icns_element(b"ic09", b"512"),
+    ]);
+    for (pixels, expected) in
+        [(1, "16"), (16, "16"), (17, "128"), (128, "128"), (129, "512"), (513, "1024"), (1024, "1024")]
+    {
+        assert_eq!(&data[icns::representation(&data, pixels).unwrap()], expected.as_bytes(), "{pixels}");
+    }
+    assert_eq!(icns::representation(&data, 1025), None);
+}
+
+#[test]
+fn representation_uses_first_nonempty_tie_and_skips_unknown_elements() {
+    let retina = icns_element(b"ic13", b"retina");
+    let plain = icns_element(b"ic08", b"plain");
+    let first = icon(&[icns_element(b"ic08", b""), retina.clone(), plain.clone()]);
+    let second = icon(&[plain, retina]);
+    assert_eq!(&first[icns::representation(&first, 200).unwrap()], b"retina");
+    assert_eq!(&second[icns::representation(&second, 200).unwrap()], b"plain");
+    let other = icon(&[
+        icns_element(b"TOC ", b"table"),
+        icns_element(&[1, 2, 3, 4], b""),
+        icns_element(b"ic07", b"128"),
+        icns_element(b"icp6", b""),
+        icns_element(b"info", b"plist"),
+    ]);
+    assert_eq!(&other[icns::representation(&other, 60).unwrap()], b"128");
+}
+
+#[test]
+fn representation_rejects_empty_or_wrong_containers() {
+    let mut wrong = icon(&[icns_element(b"ic07", b"128")]);
+    wrong[..4].copy_from_slice(b"ICNS");
+    for data in [vec![], b"icns".to_vec(), icon(&[]), icon(&[icns_element(b"ic07", b"")]), wrong] {
+        assert_eq!(icns::representation(&data, 16), None);
+    }
+}
+
+#[test]
+fn representation_keeps_prior_choice_at_a_broken_length() {
+    let first = icns_element(b"ic09", b"512");
+    for length in [0u32, 7, 12, 0x7fff_ffff, u32::MAX] {
+        let mut broken = icns_element(b"ic07", b"128");
+        broken[4..8].copy_from_slice(&length.to_be_bytes());
+        let data = icon(&[first.clone(), broken]);
+        assert_eq!(&data[icns::representation(&data, 60).unwrap()], b"512", "{length}");
+    }
+    let data = icon(&[first, b"ic07".to_vec()]);
+    assert_eq!(&data[icns::representation(&data, 60).unwrap()], b"512");
+}

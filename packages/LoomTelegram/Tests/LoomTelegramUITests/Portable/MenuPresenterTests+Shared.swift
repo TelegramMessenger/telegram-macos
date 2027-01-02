@@ -98,7 +98,7 @@ final class MenuPresenterTests: XCTestCase {
         menu.onPick = { picked.append($0) }
         menu.onClose = { closed += 1 }
         let level = try open(menu, in: window, from: view)
-        let content = level.content
+        let content = try XCTUnwrap(level.content as? LoomView)
         let row = try XCTUnwrap(content.element(id: "menu.1"))
         let rect = content.rect(of: row)
         sendClick(content, CGPoint(x: rect.midX, y: rect.midY))
@@ -273,18 +273,18 @@ final class MenuPresenterTests: XCTestCase {
         }
     }
 
-    private func icon(_ content: LoomView, _ row: Int) throws -> Element {
-        let icons = content.elements(in: "menu.\(row)", where: { $0.kind == .media })
+    private func icon(_ content: any LoomPageView, _ row: Int) throws -> Element {
+        let icons = try XCTUnwrap(content as? LoomView).elements(in: "menu.\(row)", where: { $0.kind == .media })
         XCTAssertEqual(icons.count, 1)
         return try XCTUnwrap(icons.first)
     }
 
-    func menuText(_ content: LoomView, _ row: Int) throws -> Element {
-        let element = try XCTUnwrap(content.element(id: "menu.\(row)"))
-        return try XCTUnwrap(content.elements(in: element.style.id, where: { $0.kind == .text }, limit: 1).first)
+    func menuText(_ content: any LoomPageView, _ row: Int) throws -> Element {
+        let view = try XCTUnwrap(content as? LoomView), element = try XCTUnwrap(view.element(id: "menu.\(row)"))
+        return try XCTUnwrap(view.elements(in: element.style.id, where: { $0.kind == .text }, limit: 1).first)
     }
 
-    func textX(_ content: LoomView, _ row: Int) throws -> CGFloat { try content.rect(of: menuText(content, row)).minX }
+    func textX(_ content: any LoomPageView, _ row: Int) throws -> CGFloat { try XCTUnwrap(content as? LoomView).rect(of: menuText(content, row)).minX }
 
     func testLottieIconsTakeTheirBlocksIconSpaceAndPlayWhenHovered() throws {
         let (window, view) = host()
@@ -342,13 +342,13 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let delete = LoomMenuEntry(title: "Delete", data: .record(["title": "Delete", "lottie": "menu_delete", "destructive": true]))
         let menu = iconPresenter([entry("Copy", lottie: "menu_copy"), delete])
-        let level = try open(menu, in: window, from: view)
+        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? LoomView)
         defer { menu.close() }
-        level.content.runtime.set("menuIcons", .record(["templates": ["menu_copy"], "still": true]))
-        level.content.updateNow()
+        content.runtime.set("menuIcons", .record(["templates": ["menu_copy"], "still": true]))
+        content.updateNow()
         hover(menu, level, 0)
-        XCTAssertTrue(level.content.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
-        XCTAssertEqual(level.content.elements(in: "menu.0", where: { $0.style.image == "menu_copy" }).count, 1)
+        XCTAssertTrue(content.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
+        XCTAssertEqual(content.elements(in: "menu.0", where: { $0.style.image == "menu_copy" }).count, 1)
         hover(menu, level, 1)
         let icon = try icon(level.content, 1)
         XCTAssertEqual(icon.style.image, "frames:menu.menu_delete:once:end=first:tint:rate=60:play=0")
@@ -359,14 +359,13 @@ final class MenuPresenterTests: XCTestCase {
         let (window, view) = host()
         let item = LoomMenuEntry(title: "Live Captions", data: .record(["title": "Live Captions", "hoverText": "Enabled", "lottie": "menu_voice"]))
         let menu = iconPresenter([item])
-        let level = try open(menu, in: window, from: view)
+        let level = try open(menu, in: window, from: view), content = try XCTUnwrap(level.content as? LoomView)
         defer { menu.close() }
         for hovered in [false, true, false] {
             hover(menu, level, hovered ? 0 : nil)
-            let row = try XCTUnwrap(level.content.element(id: "menu.0"))
-            XCTAssertEqual(level.content.rect(of: row).height, 28)
+            XCTAssertEqual(content.pageRect(id: "menu.0")?.height, 28)
             var labels: [String: CGFloat] = [:]
-            let items = level.content.elements(in: "menu.0", where: { $0.kind == .hstack || $0.kind == .text })
+            let items = content.elements(in: "menu.0", where: { $0.kind == .hstack || $0.kind == .text })
             for (stack, label) in zip(items, items.dropFirst()) where stack.kind == .hstack && label.kind == .text {
                 labels[label.style.text] = stack.style.opacity
             }
@@ -461,7 +460,7 @@ final class MenuPresenterTests: XCTestCase {
         XCTAssertEqual(try menuText(level.content, 1).style.spans, .null)
         XCTAssertTrue(menu.handleKeyDown(key(13, "wo", window: window)))
         XCTAssertEqual(level.selected, 0)
-        XCTAssertEqual(level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.0"))).height, 28)
+        XCTAssertEqual(level.content.pageRect(id: "menu.0")?.height, 28)
         menu.close()
     }
 
@@ -471,7 +470,7 @@ final class MenuPresenterTests: XCTestCase {
         let wrapped = [Value.null, [["text": .string(info), "weight": "bold"]]].map { LoomMenuEntry(title: info, enabled: false, data: .record(["title": .string(info), "enabled": .bool(false), "wrap": .int(240), "spans": $0])) }
         let menu = presenter(wrapped + [entry("Automatic")])
         let level = try open(menu, in: window, from: view)
-        let heights = try (0...2).map { level.content.rect(of: try XCTUnwrap(level.content.element(id: "menu.\($0)"))).height }
+        let heights = try (0...2).map { try XCTUnwrap(level.content.pageRect(id: "menu.\($0)")).height }
         XCTAssertGreaterThan(min(heights[0], heights[1]), 28 * 2)
         XCTAssertEqual(heights[2], 28)
         XCTAssertLessThanOrEqual(level.surface.panel.frame.width, 240)

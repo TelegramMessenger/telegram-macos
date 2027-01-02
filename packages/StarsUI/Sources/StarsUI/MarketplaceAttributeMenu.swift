@@ -6,43 +6,32 @@ import TelegramContext
 import TelegramMediaImages
 import TelegramTheme
 import LoomApp
+import LoomTelegram
 import InputDataUI
 
 final class MarketplaceAttributeImages {
-    private static let prefix = "marketplaceAttribute:"
+    static let prefix = "marketplaceAttribute:"
     private static let side = CGSize(width: 18, height: 18)
 
     private let context: any AccountContextProtocol
-    private var stickers: [String: (file: TelegramMediaFile, pattern: Bool)] = [:]
+    var collections: [String: TelegramMediaFile] = [:]
 
     init(context: any AccountContextProtocol) {
         self.context = context
     }
 
-    func register(_ attribute: StarGift.UniqueGift.Attribute, id: String) -> String {
-        switch attribute {
-        case let .model(_, file, _, _): return register(file, id: id)
-        case let .pattern(_, file, _): stickers[id] = (file, true)
-        default: stickers[id] = nil
-        }
-        return Self.prefix + id
-    }
-
-    func register(_ file: TelegramMediaFile, id: String) -> String {
-        stickers[id] = (file, false)
-        return Self.prefix + id
-    }
-
-    func source(fallback: LoomImageSource? = nil) -> LoomImageSource {
-        LoomChainedImageSource(.prefix(Self.prefix), fallback: fallback) { [self] name, size, _, _, update in
-            guard let (file, pattern) = stickers[String(name.dropFirst(Self.prefix.count))] else {
+    func source(_ attributes: [String: StarGift.UniqueGift.Attribute]? = nil, fallback: LoomImageSource? = nil) -> LoomImageSource {
+        LoomChainedImageSource(.prefix(Self.prefix), fallback: fallback) { [self, catalog = attributes == nil ? nil : collections] name, size, _, _, update in
+            let id = String(name.dropFirst(Self.prefix.count))
+            let attribute = attributes?[id]
+            guard let file = attribute?.file ?? (catalog ?? collections)[id] else {
                 update(nil, false)
                 return nil
             }
             let side = size.width > 0 && size.height > 0 ? size : Self.side
             let aspectSize = file.dimensions?.size.aspectFitted(side) ?? side
             let signal = LoomMessageImages.stillSticker(account: context.account, reference: .standalone(media: file), scale: System.backingScale, pixels: Int(max(side.width, side.height).rounded(.up)) * 2).signal
-            let ink = pattern ? theme.colors.text.cgColor : nil
+            let ink = attribute?.attributeType == .pattern ? theme.colors.text.cgColor : nil
             let images = signal |> map { $0.execute(.init(corners: .init(), imageSize: side, boundingSize: aspectSize, emptyColor: ink.map { .fill($0) }), $0.data)?.makeImage() } |> deliverOnMainQueue
             let disposable = images.start(next: { image in
                 if let image { update(image, false) }
@@ -51,8 +40,8 @@ final class MarketplaceAttributeImages {
         }
     }
 
-    static func backdropColors(_ attribute: StarGift.UniqueGift.Attribute) -> [PlatformColor]? {
+    static func backdropColors(_ attribute: StarGift.UniqueGift.Attribute?) -> Value? {
         guard case let .backdrop(_, _, inner, outer, _, _, _) = attribute else { return nil }
-        return [PlatformColor(UInt32(inner)), PlatformColor(UInt32(outer))]
+        return .list([inner, outer].map { .string(LoomColorHex.clampedSRGB(PlatformColor(UInt32($0)))) })
     }
 }

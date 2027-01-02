@@ -1,4 +1,4 @@
-#if canImport(OpusBinding) || MEDIA_RECORDER_OPUS_PACKETS
+#if MEDIA_RECORDER_OPUS_PACKETS
 import Foundation
 import PlatformServices
 import SwiftSignalKit
@@ -41,11 +41,11 @@ final class VoiceMessageTests: MediaRecorderTestCase {
     func testPauseTrimAndGoingOnGiveOneMessage() throws {
         let path = temporaryPath(), recorder = started(path)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        recorder.perform { $0.pause() }
-        XCTAssertEqual(try XCTUnwrap(first(recorder.previewData())).duration, 1, accuracy: 0.001)
-        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
-        recorder.perform { $0.resume() }
-        _ = first(recorder.previewData())
+        recorder.pause()
+        XCTAssertEqual(try XCTUnwrap(first(recorder.previewData)).duration, 1, accuracy: 0.001)
+        XCTAssertTrue(first(recorder.performTrim(0.25 ..< 0.75)))
+        recorder.resume()
+        _ = first(recorder.previewData)
         XCTAssertEqual(devices.opened.map(\.isStopped), [true, false])
         devices.opened[1].playTone(seconds: 0.5, amplitude: 8000)
         let voice = try XCTUnwrap(first(recorder.takenRecordedData(notStored: { _, _ in XCTFail("stored") })))
@@ -58,24 +58,24 @@ final class VoiceMessageTests: MediaRecorderTestCase {
         let recorder = started(temporaryPath()), id = UUID()
         devices.opened[0].playTone(seconds: 0.2, amplitude: 8000)
         var heard = Data()
-        XCTAssertFalse(try XCTUnwrap(first(recorder.query(nil) { $0.beginPCMTap(id: id) { heard.append($0) } })).isEmpty)
+        XCTAssertFalse(try XCTUnwrap(first(recorder.beginPCMTap(id: id) { heard.append($0) })).isEmpty)
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
-        heard.append(first(recorder.query(Data()) { $0.endPCMTap(id: id) }))
+        heard.append(first(recorder.finishPCMTap(id: id)))
         XCTAssertEqual(Double(heard.count) / 96000, 1, accuracy: 0.021)
     }
 
     func testAMicrophoneThatGoesAwayLeavesAMessageOfWhatWasSaid() throws {
         let path = temporaryPath(), recorder = started(path)
-        var states: [AudioRecordingState] = []
+        var states: [ChatRecordingStatus] = []
         devices.opened[0].playTone(seconds: 1, amplitude: 8000)
         devices.unplug("a")
-        recorder.recordingState.start(next: { states.append($0) }).dispose()
+        recorder.status.start(next: { states.append($0) }).dispose()
         guard case let .interrupted(problem, duration)? = states.last else { return XCTFail("\(states)") }
         XCTAssertEqual(problem, .microphone)
         XCTAssertEqual(duration, 1, accuracy: 0.021)
-        recorder.perform { $0.resume() }
-        XCTAssertEqual(try XCTUnwrap(first(recorder.previewData())).duration, 1, accuracy: 0.021)
-        XCTAssertTrue(first(recorder.query(false) { $0.applyTrim(0.25 ..< 0.75) }))
+        recorder.resume()
+        XCTAssertEqual(try XCTUnwrap(first(recorder.previewData)).duration, 1, accuracy: 0.021)
+        XCTAssertTrue(first(recorder.performTrim(0.25 ..< 0.75)))
         let voice = try XCTUnwrap(first(recorder.takenRecordedData(notStored: { _, _ in XCTFail("stored") })))
         XCTAssertGreaterThan(voice.duration, 0.499)
         XCTAssertEqual(Double(samples(in: path).count) / 48000, voice.duration, accuracy: 0.001)

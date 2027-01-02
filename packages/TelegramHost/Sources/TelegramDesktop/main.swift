@@ -7,10 +7,8 @@ import TelegramStart
 import PlatformMac
 #elseif os(Linux)
 import LinuxPortal
-import LinuxServices
 #elseif os(Windows)
 import PlatformWindows
-import WindowsServices
 #endif
 
 #if os(Windows)

@@ -147,12 +147,6 @@ extension ChatCompactCardGeometry {
         }
     }
 
-    static func todo(_ card: ChatCompactTodoCard, rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, right: Row.Right, reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil) -> Self? {
-        Self(rowWidth: rowWidth, isIncoming: isIncoming, chrome: chrome, content: card.contentSize, right: right, captionHeight: 0, reply: reply, reactions: reactions) { content, right in
-            card.forceRightLine(content, right: right)
-        }
-    }
-
     static func giveaway(_ card: ChatCompactGiveawayCard, rowWidth: CGFloat, isIncoming: Bool, chrome: Chrome, right: Row.Right,
                         reply: ChatCompactReply? = nil, reactions: ChatReactionsLayout? = nil) -> Self? {
         Self(rowWidth: rowWidth, isIncoming: isIncoming, chrome: chrome, content: card.contentSize, right: right, captionHeight: 0, reply: reply, reactions: reactions,

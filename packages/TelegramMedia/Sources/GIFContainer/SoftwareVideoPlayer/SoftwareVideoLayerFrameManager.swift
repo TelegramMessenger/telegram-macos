@@ -9,10 +9,8 @@ private let applyQueue = Queue()
 private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
 
 final class SoftwareVideoLayerFrameManager {
-    static var usesHardwareDecoding: Bool = true
-    
-    private var dataDisposable = MetaDisposable()
-    private let source = Atomic<IsolatedVideoSource?>(value: nil)
+    private let dataDisposable = MetaDisposable()
+    private var source: IsolatedVideoSource?
     private let openCancelled = Atomic<Bool>(value: false)
     private var sourceFailed = false
     private var path: String?
@@ -38,21 +36,12 @@ final class SoftwareVideoLayerFrameManager {
     var onFailure:(()->Void)?
     
     init(account: Account, fileReference: FileMediaReference, layerHolder: SampleBufferLayer) {
-        var resource = EngineMediaResource(fileReference.media.resource)
-        var secondaryResource: EngineMediaResource?
-        self.hintVP9 = fileReference.media.mimeType == "video/webm"
-        for attribute in fileReference.media.attributes {
-            if case .Video = attribute {
-                if let thumbnail = fileReference.media.videoThumbnails.first {
-                    resource = EngineMediaResource(thumbnail.resource)
-                    secondaryResource = EngineMediaResource(fileReference.media.resource)
-                }
-            }
-        }
-        
+        let file = fileReference.media
+        let thumbnail = file.isVideo ? file.videoThumbnails.first : nil
+        self.hintVP9 = file.mimeType == "video/webm"
         self.account = account
-        self.resource = resource
-        self.secondaryResource = secondaryResource
+        self.resource = EngineMediaResource(thumbnail?.resource ?? file.resource)
+        self.secondaryResource = thumbnail == nil ? nil : EngineMediaResource(file.resource)
         self.queue = ThreadPoolQueue(threadPool: workers)
         self.layerHolder = layerHolder
     }
@@ -63,34 +52,14 @@ final class SoftwareVideoLayerFrameManager {
     }
     
     func start() {
-        let secondarySignal: Signal<String?, NoError>
-        if let secondaryResource = self.secondaryResource {
-            secondarySignal = TelegramEngine(account: self.account).resources.data(resource: secondaryResource)
-                |> map { data -> String? in
-                    if data.isComplete {
-                        return data.storagePath
-                    } else {
-                        return nil
-                    }
-            }
-        } else {
-            secondarySignal = .single(nil)
-        }
-        
-        let firstReady: Signal<String, NoError> = combineLatest(
-            TelegramEngine(account: self.account).resources.data(resource: self.resource),
-            secondarySignal
-            )
-            |> mapToSignal { first, second -> Signal<String, NoError> in
-                if let second = second {
-                    return .single(second)
-                } else if first.isComplete {
-                    return .single(first.storagePath)
-                } else {
-                    return .complete()
-                }
-            }
-        
+        let resources = TelegramEngine(account: account).resources
+        let original: Signal<String?, NoError> = secondaryResource.map { resource in
+            resources.data(resource: resource) |> map { $0.isComplete ? $0.storagePath : nil }
+        } ?? .single(nil)
+        let firstReady = combineLatest(resources.data(resource: resource), original)
+            |> filter { first, second in first.isComplete || second != nil }
+            |> map { first, second in second ?? first.storagePath }
+
         self.dataDisposable.set((firstReady |> deliverOn(applyQueue)).start(next: { [weak self] path in
             self?.open(path: path)
         }))
@@ -101,7 +70,7 @@ final class SoftwareVideoLayerFrameManager {
         self.openGeneration += 1
         let generation = self.openGeneration
         let openCancelled = self.openCancelled
-        IsolatedVideoSource.open(path: path, hardware: SoftwareVideoLayerFrameManager.usesHardwareDecoding && !self.hintVP9, capacity: 3, isCancelled: { openCancelled.with { $0 } }) { [weak self] source in
+        IsolatedVideoSource.open(path: path, hardware: !self.hintVP9, capacity: 3, isCancelled: { openCancelled.with { $0 } }) { [weak self] source in
             applyQueue.async {
                 guard let strongSelf = self, generation == strongSelf.openGeneration else {
                     return
@@ -109,8 +78,8 @@ final class SoftwareVideoLayerFrameManager {
                 if let source {
                     strongSelf.sourceFailed = false
                     strongSelf.resetTimeline()
-                    let _ = strongSelf.source.swap(source)
-                } else if strongSelf.source.with({ $0 == nil }) {
+                    strongSelf.source = source
+                } else if strongSelf.source == nil {
                     strongSelf.sourceDidFail()
                 }
             }
@@ -126,7 +95,7 @@ final class SoftwareVideoLayerFrameManager {
     
     private func sourceDidFail() {
         self.sourceFailed = true
-        let _ = self.source.swap(nil)
+        self.source = nil
         self.resetTimeline()
         if self.hasRendered {
             self.hasRendered = false
@@ -155,19 +124,9 @@ final class SoftwareVideoLayerFrameManager {
             }
             
             if let baseTimestamp = self.baseTimestamp {
-                var index = 0
-                var latestFrameIndex: Int?
-                while index < self.frames.count {
-                    if baseTimestamp + self.frames[index].endSeconds <= timestamp {
-                        latestFrameIndex = index
-                    }
-                    index += 1
-                }
-                if let latestFrameIndex = latestFrameIndex {
+                if let latestFrameIndex = self.frames.lastIndex(where: { baseTimestamp + $0.endSeconds <= timestamp }) {
                     let frame = self.frames[latestFrameIndex]
-                    for i in (0 ... latestFrameIndex).reversed() {
-                        self.frames.remove(at: i)
-                    }
+                    self.frames.removeFirst(latestFrameIndex + 1)
                     if self.layerHolder.video?.hasFailed == true {
                         self.layerHolder.video?.flush()
                     }
@@ -186,7 +145,7 @@ final class SoftwareVideoLayerFrameManager {
     private var polling = false
     
     private func poll() {
-        if self.frames.count < 2 && !self.polling, !self.sourceFailed, let source = self.source.with({ $0 }) {
+        if self.frames.count < 2 && !self.polling, !self.sourceFailed, let source = self.source {
             self.polling = true
             let loopState = self.loopState
             self.queue.addTask(ThreadPoolTask { [weak self] state in
@@ -197,27 +156,20 @@ final class SoftwareVideoLayerFrameManager {
                     return
                 }
                 if self != nil {
-                    let result = source.readLoopFrame(state: loopState)
-                    let frameAndLoop: (IsolatedVideoFrame?, CGFloat, CGFloat, Bool)? = (result.0, result.1, result.2, result.3)
-                    let failed = result.4
-                    let hadLoop = result.3
-                    
+                    let (frame, _, _, hadLoop, failed) = source.readLoopFrame(state: loopState)
                     applyQueue.async {
                         if let strongSelf = self {
                             strongSelf.polling = false
-                            guard strongSelf.source.with({ $0 === source }) else {
+                            guard strongSelf.source === source else {
                                 strongSelf.poll()
                                 return
                             }
-                            var noFrame = false
-                            if let frame = frameAndLoop?.0 {
+                            if let frame {
                                 strongSelf.loopState.record(frame)
                                 strongSelf.frames.append(frame)
                                 strongSelf.frames.sort(by: { lhs, rhs in
                                     lhs.isEarlier(than: rhs)
                                 })
-                            } else {
-                                noFrame = true
                             }
                             if hadLoop {
                                 strongSelf.loopState.advanceLoop()
@@ -225,7 +177,7 @@ final class SoftwareVideoLayerFrameManager {
                             }
                             if failed {
                                 strongSelf.sourceDidFail()
-                            } else if noFrame && !hadLoop {
+                            } else if frame == nil && !hadLoop {
                                 applyQueue.queue.asyncAfter(deadline: .now() + strongSelf.waitBackoff.next()) { [weak strongSelf] in strongSelf?.poll() }
                             } else {
                                 strongSelf.waitBackoff.reset()

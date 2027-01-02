@@ -470,7 +470,7 @@ public final class TelegramSkins {
         LoomSkinHost.chat = style.map { LoomChatStyle(tokens: $0.tokens ?? [:], bubbles: $0.bubbles, header: $0.chatHeader?.layout, headerAvatar: $0.chatHeader?.avatar, panels: $0.chatHeader?.panels, composer: $0.composer?.layout, composerPanels: $0.composer?.panels, titleActionWidth: $0.chatListButtons == "title" ? 38 : 0) }
         LoomSkinHost.windowMaterial = style?.glass
         MessageBubbleStyle.apply(style.map { MessageBubbleStyle(tokens: $0.tokens ?? [:], tail: $0.bubbleTail) } ?? .standard)
-        LoomSkinHost.menu = style?.menu.map { LoomSkinMenuStyle(radius: $0.radius, padding: $0.padding, itemHeight: $0.itemHeight, day: colors ? $0.day ?? [:] : [:], night: colors ? $0.night ?? [:] : [:]) }
+        LoomSkinHost.menu = style?.menu.map { LoomSkinMenuStyle(radius: $0.radius, padding: $0.padding, itemHeight: $0.itemHeight, day: colors ? $0.day ?? [:] : [:], night: colors ? $0.night ?? [:] : [:], stage: colors ? $0.stage ?? [:] : [:]) }
         LoomSkinHost.toast = LoomRecord(["fadeIn": style?.toast?.fadeIn, "fadeOut": style?.toast?.fadeOut, "duration": style?.toast?.duration].compactMapValues { $0.map(Value.int) })
         let motion = style?.motion
         LoomSkinHost.applyMotion(curve: motion?.curve, layer: motion?.layer, section: motion?.section, sectionShift: motion?.sectionShift, header: motion?.header, menuShow: motion?.menuShow, menuHide: motion?.menuHide)

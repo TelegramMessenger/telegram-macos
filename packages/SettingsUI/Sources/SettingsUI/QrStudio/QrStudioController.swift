@@ -321,7 +321,7 @@ public enum QrCard {
                     let stream = initial |> mapToSignal { cached -> Signal<([Int64: TelegramMediaFile], Bool), NoError> in
                         let missing = files.filter { cached[$0] == nil }
                         guard !missing.isEmpty else { return .single((cached, false)) }
-                        return .single((cached, true)) |> then(engine.stickers.resolveInlineStickers(fileIds: missing) |> take(1) |> map { ($0, false) })
+                        return .single((cached, true)) |> then(EmojiFrames.files(for: engine).load(fileIds: missing) |> map { ($0, false) })
                     }
                     resolve.set((stream |> deliverOnMainQueue).start(next: { [weak self] items, loading in
                         self?.customEmojiFiles.merge(items, uniquingKeysWith: { _, new in new })

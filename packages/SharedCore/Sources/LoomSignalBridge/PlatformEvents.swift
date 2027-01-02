@@ -79,8 +79,8 @@ public extension LoomPageView {
         #if os(macOS) && !LOOM_PORTABLE
         return false
         #else
-        guard let view = self as? LoomView, let point, let event = event.loomEvent, view.surface.scroll(event, at: point) else { return false }
-        view.updateIfPending()
+        guard let point, let event = event.loomEvent, surface.scroll(event, at: point) else { return false }
+        if hasPendingUpdate { updateNow() }
         return true
         #endif
     }

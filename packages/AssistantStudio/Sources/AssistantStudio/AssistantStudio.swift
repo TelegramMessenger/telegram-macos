@@ -468,8 +468,8 @@ public final class AssistantStudio {
         let (package, stamped) = try self.package(id, files: files)
         if let entry = package.manifest.messageEntry, params.string("entry").map({ $0 == entry.id }) ?? (package.manifest.extensions.first { !$0.point.background }?.point == .message) {
             let bubble = StudioBubbleRenderer.render(try bubbleDocument(stamped, manifest: package.manifest), dark: dark, width: min(width, 600), actions: actions)
-            defer { bubble.view.setPlaybackActive(false) }
-            var out = try StudioBubbleRenderer.capture(bubble.view, directory: environment.renderDirectory, name: id.replacingOccurrences(of: ".", with: "-"))
+            defer { bubble.page.platformView.setPlaybackActive(false) }
+            var out = try StudioCapture.describe(bubble.page.platformView, directory: environment.renderDirectory, name: id.replacingOccurrences(of: ".", with: "-"))
             out["id"] = id
             out["entry"] = entry.id
             out["point"] = entry.point.rawValue

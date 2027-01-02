@@ -23,7 +23,11 @@ final class DocumentTokenizer {
     }
 
     func wordRange(atGlobal pos: Int) -> (Int, Int)? {
-        enclosingWord(at: canvas.clampGlobal(pos))
+        guard let (region, local) = canvas.leafRegion(containingGlobal: canvas.clampGlobal(pos)) else { return nil }
+        let text = region.layout.attributedString.string as NSString
+        let words = text.wordRanges(in: NSRange(location: 0, length: text.length))
+        guard let word = words.first(where: { local >= $0.location && local <= NSMaxRange($0) }) else { return nil }
+        return (region.globalStart + word.location, region.globalStart + NSMaxRange(word))
     }
 
     func paragraphRange(atGlobal pos: Int) -> (Int, Int)? {
@@ -40,29 +44,16 @@ final class DocumentTokenizer {
             return r.globalStart + LoomTextEdit(r.layout.attributedString.string, multiline: true).dictionaryWord(from: local, forward: true, on: system)
         }
         let ranges = s.wordRanges(in: NSRange(location: 0, length: s.length))
-        if fwd {
-            if let end = ranges.map({ $0.location + $0.length }).filter({ $0 > local }).min() {
-                return r.globalStart + end
-            }
-            let regionEnd = r.globalStart + r.length
-            let next = canvas.nextTextPosition(after: regionEnd)
-            if next == regionEnd || canvas.isGapPosition(next) { return next }
-            return wordBoundary(from: next, forward: true)
-        } else {
-            if let start = ranges.map({ $0.location }).filter({ $0 < local }).max() {
-                return r.globalStart + start
-            }
-            let prev = canvas.prevTextPosition(before: r.globalStart)
-            if prev == r.globalStart || canvas.isGapPosition(prev) { return prev }
-            return wordBoundary(from: prev, forward: false)
+        if fwd, let word = ranges.first(where: { NSMaxRange($0) > local }) {
+            return r.globalStart + NSMaxRange(word)
         }
-    }
-
-    private func enclosingWord(at pos: Int) -> (Int, Int)? {
-        guard let (r, local) = canvas.leafRegion(containingGlobal: pos) else { return nil }
-        let s = r.layout.attributedString.string as NSString
-        return s.wordRanges(in: NSRange(location: 0, length: s.length)).first { local >= $0.location && local <= $0.location + $0.length }
-            .map { (r.globalStart + $0.location, r.globalStart + $0.location + $0.length) }
+        if !fwd, let word = ranges.last(where: { $0.location < local }) {
+            return r.globalStart + word.location
+        }
+        let edge = fwd ? r.globalStart + r.length : r.globalStart
+        let next = fwd ? canvas.nextTextPosition(after: edge) : canvas.prevTextPosition(before: edge)
+        if next == edge || canvas.isGapPosition(next) { return next }
+        return wordBoundary(from: next, forward: fwd)
     }
 
     private func boundaryOutsideText(from pos: Int, forward fwd: Bool) -> Int {

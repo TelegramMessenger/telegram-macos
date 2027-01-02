@@ -1,3 +1,4 @@
+import AppAnalytics
 import Foundation; import PlatformServices
 import TelegramCore
 import SwiftSignalKit
@@ -42,21 +43,26 @@ enum CallHistory {
     }
 }
 
+func presentGroupInviteLinkModal(context: any AccountContextProtocol, link: String, info: GroupCallInfo, shareMode: Bool, presentation: TelegramPresentationTheme, analyticsScreen: AnalyticsScreen? = nil, for window: PlatformWindow) {
+    let state: [String: Value] = ["link": .string(link), "shareMode": .bool(shareMode), "conference": .string("\(info.id):\(info.accessHash)"), "canRevoke": .bool(info.isCreator)]
+    guard let environment = InputDataUIHooks.loomEnvironment(presentation),
+          let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: state, native: ["presentation": presentation]) as? LoomScreenModal else { return }
+    controller.screen.onPublish = { [weak controller] value in
+        let window = controller?.window ?? context.window
+        guard value.asString != nil, !callActionBlockedByPasscodeLock(context.sharedContext.lockState, window) else { return }
+        LoomScreens.present("share.modal", context: context, state: ["link": value], native: ["presentation": presentation], window: window)
+    }
+    if let analyticsScreen { controller.screen.analyticsScreen = analyticsScreen }
+    LoomScreens.present(controller, for: window)
+}
+
 public func showNewCallModal(context: any AccountContextProtocol) {
     let window = context.window
     let limit = context.appConfiguration.getGeneralValue("conference_call_size_limit", orElse: 10)
     let createLink: () -> Void = { [weak window] in
         LoomModals.closeAll(in: window)
         _ = pendingToast(context.engine.calls.createConferenceCall(), for: context.window).startStandalone(next: { groupCall in
-            if let environment = InputDataUIHooks.loomEnvironment(theme),
-               let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["conference": "\(groupCall.callInfo.id):\(groupCall.callInfo.accessHash)", "canRevoke": groupCall.callInfo.isCreator, "presentation": theme]) as? LoomScreenModal {
-                controller.screen.onPublish = { [weak controller] value in
-                    let window = controller?.window ?? context.window
-                    guard value.asString != nil, !callActionBlockedByPasscodeLock(context.sharedContext.lockState, window) else { return }
-                    LoomScreens.present("share.modal", context: context, state: ["link": value], window: window)
-                }
-                LoomScreens.present(controller, for: context.window)
-            }
+            presentGroupInviteLinkModal(context: context, link: groupCall.link, info: groupCall.callInfo, shareMode: false, presentation: theme, for: context.window)
         }, error: { _ in CallNotices.show("createFailed", for: context.window) })
     }
     let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")

@@ -1,0 +1,766 @@
+title "NewPoll.Title"
+meta presentation = "modal"
+meta host = "FeatureScreensUI.PollScreen"
+meta button = "Modal.Send"
+meta closeButton = true
+meta returnKey = "returnPressed"
+meta height = 300
+meta titleState = "titleKey"
+meta buttonState = "button"
+meta analytics = existingOptions == nil ? "chat.poll_create" : "chat.poll_add_option"
+requires account
+
+import "./poll.text.loom"
+import account
+import app
+import messages
+import ui
+
+state appLocale = nil from app.locale()
+state preset = ["isChannel": false, "isQuiz": nil]
+state existingOptions = nil
+state configuredLimit = nil from account.config("poll_answers_max")
+func optionsLimit() = configuredLimit ?? 10
+state countriesLimit = nil from account.config("poll_countries_max")
+state limits = nil from account.limits()
+state isPremium = false from account.isPremium()
+state attachments = [:] from messages.pollAttachments()
+
+state titleKey = "NewPoll.Title"
+state button = ["title": "Modal.Send", "enabled": false]
+
+state question = ""
+state questionEntities = []
+state description = ""
+state descriptionEntities = []
+state explanation = ""
+state explanationEntities = []
+
+func emptyOption(id) = ["id": id, "text": "", "entities": [], "selected": false]
+state options = [emptyOption("opt_1"), emptyOption("opt_2")]
+state nextOptionId = 3
+state rightAnswer = ""
+
+state beforeQuiz = ["mode": "normal", "adding": false]
+state mode = "normal"
+state isAnonymous = true
+state allowAddingOptions = false
+state allowRevoting = false
+state shuffleOptions = false
+state limitDuration = false
+state deadlineTimeout = nil
+state deadlineDate = nil
+state hideResults = false
+state restrictToSubscribers = false
+state limitByCountry = false
+state countries = []
+state pendingAttachSlot = ""
+state pendingRewrite = nil
+state adding = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func moved(list, from, to) = from < to
+    ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list))
+    : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
+
+func isAddOption() = existingOptions != nil
+func isUploading() = any(attachments, entry => (entry.key != "solution" || mode == "quiz") && entry.value.uploading == true)
+func hasSelectedQuizOption() = any(options, o => o.selected == true)
+func missingAnswer(o) = (attachments[o.id] != nil || (mode == "quiz" && o.selected == true)) && trim(o.text) == ""
+func textLimit(id) = id == "question" ? 255
+    : (id == "description" ? (limits.current.captionLength ?? 1024)
+    : (id == "explanation" ? 200 : 100))
+func tooLong(id, text) = utf16(text) > textLimit(id)
+func longFields() = (tooLong("question", trim(question)) ? ["question"] : [])
+    + (tooLong("description", description) ? ["description"] : [])
+    + map(filter(options, o => tooLong(o.id, trim(o.text))), "id")
+    + (mode == "quiz" && tooLong("explanation", explanation) ? ["explanation"] : [])
+func settingsChanged() = !isAddOption() && (
+    mode != (preset.isQuiz == true ? "quiz" : "normal") || !isAnonymous || allowAddingOptions
+    || allowRevoting || shuffleOptions || limitDuration
+    || (preset.isChannel && (restrictToSubscribers || limitByCountry))
+    || (mode == "quiz" && hasSelectedQuizOption())
+)
+func hasDraft() = settingsChanged() || trim(question) != "" || trim(description) != "" || (mode == "quiz" && trim(explanation) != "")
+    || any(options, o => trim(o.text) != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
+
+func canSubmit() = count(longFields()) == 0 && (isAddOption()
+    ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
+    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))))
+
+func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
+func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
+
+func clockPattern() = datePattern("jm")
+func closingTime(seconds, pattern, clock, language, zone) = formatDate(seconds, ["pattern": replace(pattern, "HH:mm", clock)], language, zone)
+
+func deadlineText() = deadlineDate != nil
+    ? closingTime(deadlineDate, l10n("NewPoll.DateFormat"), clockPattern(), appLocale.language, nil)
+    : (deadlineTimeout == 3600 ? l10n("NewPoll.Duration.1Hour")
+    : (deadlineTimeout == 10800 ? l10n("NewPoll.Duration.3Hours")
+    : (deadlineTimeout == 28800 ? l10n("NewPoll.Duration.8Hours")
+    : (deadlineTimeout == 259200 ? l10n("NewPoll.Duration.72Hours")
+    : (deadlineTimeout == 86400 || deadlineTimeout == nil ? l10n("NewPoll.Duration.24Hours")
+    : l10n("NewPoll.Duration.Hours_other", floor(deadlineTimeout / 3600)))))))
+
+func countrySummary() = count(countries) == 0
+    ? l10n("NewPoll.CountriesNone")
+    : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
+
+func rewriteMedia() = [attachments.description.image, mode == "quiz" ? attachments.solution.image : nil] + map(options, o => attachments[o.id].image)
+
+func pollDraft() = [
+    "question": question,
+    "questionEntities": questionEntities,
+    "description": trimmedInput(description, descriptionEntities).text,
+    "descriptionEntities": trimmedInput(description, descriptionEntities).entities,
+    "options": mode == "quiz" ? options : map(options, o => mergeRecord(o, ["selected": false])),
+    "mode": mode,
+    "isAnonymous": isAnonymous,
+    "explanation": mode == "quiz" ? trimmedInput(explanation, explanationEntities).text : "",
+    "explanationEntities": mode == "quiz" ? trimmedInput(explanation, explanationEntities).entities : [],
+    "allowAddingOptions": allowAddingOptions,
+    "allowRevoting": allowRevoting,
+    "shuffleOptions": shuffleOptions,
+    "limitDuration": limitDuration,
+    "deadlineTimeout": limitDuration && deadlineDate == nil ? deadlineTimeout : nil,
+    "deadlineDate": limitDuration ? deadlineDate : nil,
+    "hideResults": limitDuration && hideResults,
+    "restrictToSubscribers": restrictToSubscribers,
+    "limitByCountry": limitByCountry,
+    "countries": limitByCountry ? map(countries, c => c.id) : []
+]
+
+func rewriteOptions(list, rewritten) = reduce(list, ["idx": 0, "items": []], (acc, o) =>
+    trim(o.text) != "" && acc.idx < count(rewritten)
+        ? ["idx": acc.idx + 1, "items": acc.items + [["id": o.id, "text": rewritten[acc.idx], "entities": [], "selected": o.selected]]]
+        : ["idx": acc.idx, "items": acc.items + [o]]
+).items
+
+func applyRewrite(draft, replacement) = replacement == nil
+    ? draft
+    : mergeRecord(draft, [
+        "question": replacement.question,
+        "questionEntities": [],
+        "options": rewriteOptions(draft.options, replacement.options)
+    ])
+
+func previewType(media) = media.isSticker == true ? "sticker"
+    : media.isVideo == true ? "video"
+    : media.isLocation == true ? "location"
+    : media.isFile == false ? "other"
+    : media.hasFilePreview == true ? "file"
+    : media.hasThumbnail == true ? "thumb" : "icon"
+
+func previewLabel(type) = l10n([
+    "sticker": "VoiceOver.Common.Sticker",
+    "thumb": "VoiceOver.Common.Location",
+    "location": "VoiceOver.Common.Location",
+    "video": "VoiceOver.Common.Video",
+    "file": "VoiceOver.Common.File"
+][type] ?? "VoiceOver.Common.Photo")
+func attachLabel(type, name) = (type == "icon" ? l10n("TouchBar.Attach") : previewLabel(type)) + ", " + name
+func spokenName(value, a11y, placeholder) = a11y == "" ? placeholder : (trim(value) != "" ? value : a11y)
+
+on change(name) {
+    if name == "attachments" || name == "limits" { button = buttonFor() }
+}
+
+on appear() {
+    if preset.isQuiz == true { mode = "quiz" }
+    if isAddOption() {
+        options = [emptyOption("opt_1")]
+        nextOptionId = 2
+    }
+    titleKey = isAddOption() ? "NewPoll.AddOptionTitle" : (preset.isQuiz == true ? "NewPoll.Title.Quiz" : "NewPoll.Title")
+    button = buttonFor()
+}
+
+on fieldInput(id, raw, entities) {
+    if adding { return }
+    if id == "question" {
+        let filtered = filterText("question", raw, entities)
+        question = filtered.text
+        questionEntities = filtered.entities
+    } else if id == "description" {
+        description = raw
+        descriptionEntities = entities
+    } else if id == "explanation" {
+        let filtered = filterText("singleLine", raw, entities)
+        explanation = filtered.text
+        explanationEntities = filtered.entities
+    } else {
+        let idx = findIndex(options, o => o.id == id)
+        if idx >= 0 {
+            let filtered = filterText("singleLine", raw, entities)
+            options[idx].text = filtered.text
+            options[idx].entities = filtered.entities
+        }
+    }
+    button = buttonFor()
+}
+
+on paste(id, text) {
+    let idx = findIndex(options, o => o.id == id)
+    let room = optionsLimit() - idx
+    var pasted = []
+    if !adding && !isAddOption() && idx >= 0 && all(slice(options, idx, count(options)), o => o.text == "" && attachments[o.id] == nil) {
+        pasted = pasteTasks(text, room + 1, textLimit(id) + 1)
+    }
+    if count(pasted) > 1 {
+        let lines = map(slice(pasted, 0, room), line => sendablePrefix(line, textLimit(id)))
+        let filled = map(lines, (line, i) => idx + i < count(options)
+            ? mergeRecord(options[idx + i], ["text": line, "entities": []])
+            : mergeRecord(emptyOption("opt_" + str(nextOptionId + idx + i - count(options))), ["text": line]))
+        nextOptionId += max(0, idx + count(lines) - count(options))
+        options = slice(options, 0, idx) + filled + slice(options, idx + count(lines), count(options))
+        button = buttonFor()
+        if count(pasted) > room || any(pasted, line => utf16(line) > textLimit(id)) { ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached")) }
+    } else {
+        ui.pass()
+    }
+}
+
+on openAttach(slotKey) {
+    if adding { return }
+    pendingAttachSlot = slotKey
+    let isOption = slotKey != "description" && slotKey != "solution"
+    var items = [["id": "photoVideo", "title": l10n("NewPoll.AttachPhotoVideo"), "icon": "menu_shared_media"]]
+    if !isOption {
+        items = items + [["id": "file", "title": l10n("NewPoll.AttachFile"), "icon": "menu_file"]]
+    }
+    if isOption {
+        items = items + [["id": "sticker", "title": l10n("NewPoll.AttachSticker"), "icon": "menu_smile"]]
+    }
+    items = items + [["id": "location", "title": l10n("NewPoll.AttachLocation"), "icon": "menu_location"]]
+    if attachments[slotKey] != nil {
+        items = items + [["separator": true], ["id": "delete", "title": l10n("NewPoll.AttachDelete"), "icon": "menu_delete", "destructive": true]]
+    }
+    ui.menu("attachPicked", items)
+}
+
+on attachPicked(choice) {
+    let slot = pendingAttachSlot
+    if !adding && slot != "" {
+        if choice == "delete" {
+            messages.removePollMedia(slot)
+        } else if choice == "sticker" {
+            ui.publish(["slot": slot, "kind": "sticker", "anchor": "attach." + slot])
+        } else {
+            ui.publish(["slot": slot, "kind": choice])
+        }
+    }
+}
+
+on selectQuiz(id) {
+    rightAnswer = id
+    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": o.id == id])
+    button = buttonFor()
+}
+
+on addOption() {
+    if count(options) < optionsLimit() {
+        let id = "opt_" + str(nextOptionId)
+        nextOptionId += 1
+        options = options + [emptyOption(id)]
+        button = buttonFor()
+        ui.reveal(id, false)
+        ui.focus(id)
+    }
+}
+
+on toggleShowWhoVoted() {
+    isAnonymous = !isAnonymous
+    if isAnonymous {
+        allowAddingOptions = false
+    }
+}
+
+on toggleMultiple() {
+    if mode == "quiz" {
+        allowAddingOptions = beforeQuiz.adding && !isAnonymous
+    }
+    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": false])
+    mode = mode == "multiple" ? "normal" : "multiple"
+    button = buttonFor()
+}
+
+on toggleAllowAddingOptions() {
+    allowAddingOptions = !allowAddingOptions
+    if allowAddingOptions {
+        isAnonymous = false
+    }
+}
+
+on quizHint() {
+    ui.publish(["visible": map(options, o => o.id)])
+}
+
+on prepared(slot) { messages.uploadPollMedia(slot) }
+
+on quizAnchor(id) {
+    if id != "" {
+        after(0.2) {
+            if mode == "quiz" && !hasSelectedQuizOption() {
+                ui.tooltip("quiz." + id, l10n("NewPoll.QuizTooltip"))
+            }
+        }
+    }
+}
+
+on toggleQuiz() {
+    let wasQuiz = mode == "quiz"
+    options = map(options, o => ["id": o.id, "text": o.text, "entities": o.entities, "selected": !wasQuiz && o.id == rightAnswer])
+    if wasQuiz {
+        mode = beforeQuiz.mode
+        allowAddingOptions = beforeQuiz.adding && !isAnonymous
+    } else {
+        beforeQuiz = ["mode": mode, "adding": allowAddingOptions]
+        mode = "quiz"
+        allowAddingOptions = false
+    }
+    button = buttonFor()
+    if !wasQuiz && count(options) > 0 {
+        emit("quizHint")
+    }
+}
+
+on toggleLimitDuration() {
+    limitDuration = !limitDuration
+    if limitDuration && deadlineTimeout == nil && deadlineDate == nil {
+        deadlineTimeout = 86400
+    }
+}
+
+func deadlineMenu() = map([
+    ["id": 3600, "title": l10n("NewPoll.Duration.1Hour")],
+    ["id": 10800, "title": l10n("NewPoll.Duration.3Hours")],
+    ["id": 28800, "title": l10n("NewPoll.Duration.8Hours")],
+    ["id": 86400, "title": l10n("NewPoll.Duration.24Hours")],
+    ["id": 259200, "title": l10n("NewPoll.Duration.72Hours")],
+    ["id": "custom", "title": l10n("NewPoll.Custom")]
+], item => [...item, "checked": item.id == (deadlineDate != nil ? "custom" : deadlineTimeout ?? 86400)])
+
+on openDeadlineMenu() { ui.menu("deadlinePicked", deadlineMenu()) }
+
+on deadlinePicked(choice) {
+    if choice == "custom" {
+        ui.pickDate("customDeadlinePicked", deadlineDate, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), deadlineDate == nil ? 86400 : 0)
+    } else {
+        deadlineTimeout = choice
+        deadlineDate = nil
+    }
+}
+
+on customDeadlinePicked(seconds) {
+    deadlineDate = seconds
+    deadlineTimeout = nil
+}
+
+on toggleLimitByCountry() {
+    limitByCountry = !limitByCountry
+}
+
+on countriesPicked(selected) {
+    countries = selected
+}
+
+on shakeFields(ids) {
+    for id in ids {
+        ui.shake(id)
+    }
+}
+
+on submit(id) {
+    let at = findIndex(options, o => o.id == id)
+    if !isAddOption() && (id == "question" || id == "description" || at >= 0) {
+        if at < 0 {
+            ui.focus(id == "question" ? "description" : options[0].id)
+        } else if at < count(options) - 1 {
+            ui.focus(options[at + 1].id)
+        } else if trim(options[at].text) != "" {
+            emit("addOption")
+        }
+    } else if isAddOption() {
+        if canSubmit() {
+            emit("primary")
+        } else if count(options) > 0 {
+            ui.shake(options[0].id)
+            ui.focus(options[0].id)
+        }
+    } else if canSubmit() {
+        emit("primary")
+    } else if count(longFields()) > 0 {
+        let fields = longFields()
+        emit("shakeFields", fields)
+        ui.reveal(fields[0], false)
+        ui.focus(fields[0])
+    } else {
+        var empty = []
+        if trim(question) == "" { empty = empty + ["question"] }
+        let required = filter(options, o => missingAnswer(o))
+        empty = empty + map(count(required) > 0 ? required : filter(options, o => trim(o.text) == ""), "id")
+        if count(empty) > 0 {
+            emit("shakeFields", empty)
+            ui.focus(empty[0])
+        } else if count(options) < 2 {
+            emit("addOption")
+        }
+    }
+}
+
+on returnPressed() {
+    emit("submit", focusedField ?? "")
+}
+
+func expiredDeadline() = limitDuration && deadlineDate != nil && deadlineDate <= (app.now() ?? 0)
+
+on expired() {
+    messages.cancelPollRewrite()
+    pendingRewrite = nil
+    ui.reveal("deadline", false)
+    ui.shake("deadline")
+    ui.pickDate("customDeadlinePicked", nil, l10n("NewPoll.Deadline"), l10n("NewPoll.SetDeadline"), 86400)
+}
+
+on primary() {
+    if isUploading() {
+        ui.toast(l10n("NewPoll.MediaUploading"))
+    } else if isAddOption() {
+        if canSubmit() && !adding {
+            adding = true
+            button = buttonFor()
+            messages.addPollOption(options[0])
+        }
+    } else if canSubmit() {
+        if mode == "quiz" && !hasSelectedQuizOption() {
+            ui.reveal(options[0].id, false, false)
+            emit("quizHint")
+        } else if preset.isChannel && limitByCountry && count(countries) == 0 {
+            ui.reveal("allowedCountries", false)
+            ui.shake("allowedCountries")
+        } else if expiredDeadline() {
+            emit("expired")
+        } else if pendingRewrite != nil {
+            messages.cancelPollRewrite()
+            pendingRewrite = nil
+            messages.sendPoll(pollDraft())
+        } else {
+            let draft = pollDraft()
+            pendingRewrite = ["draft": draft, "media": rewriteMedia()]
+            messages.rewritePoll(draft)
+        }
+    } else if mode == "quiz" && !hasSelectedQuizOption() {
+        ui.reveal(options[0].id, false, false)
+        emit("quizHint")
+    }
+}
+
+on optionRefused() {
+    adding = false
+    button = buttonFor()
+}
+
+on rewriteFinished(replacement) {
+    let requested = pendingRewrite
+    pendingRewrite = nil
+    if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
+        if expiredDeadline() { emit("expired") } else { messages.sendPoll(applyRewrite(requested.draft, replacement)) }
+    }
+}
+
+on key(name, modifiers) {
+    if name == "tab" && count(modifiers ?? []) == 0 && !isAddOption() && count(options) > 0 && count(options) < optionsLimit() {
+        let answer = options[count(options) - 1]
+        if focusedField == answer.id && trim(answer.text) != "" {
+            emit("addOption")
+            return
+        }
+    }
+    ui.pass()
+}
+
+on fieldKey(name, id) {
+    if name == "delete" && !isAddOption() && count(options) > 1 {
+        let emptyIds = map(filter(options, o => o.text == "" && attachments[o.id] == nil), "id")
+        let target = contains(emptyIds, id) ? id : ""
+        if target != "" {
+            let idx = findIndex(options, o => o.id == target)
+            if idx >= 0 && count(options) > 1 {
+                options = slice(options, 0, idx) + slice(options, idx + 1, count(options))
+                messages.removePollMedia(target)
+                let focusIdx = idx == 0 ? 0 : idx - 1
+                button = buttonFor()
+                ui.focus(options[focusIdx].id)
+            } else {
+                ui.pass()
+            }
+        } else {
+            ui.pass()
+        }
+    } else {
+        ui.pass()
+    }
+}
+
+on close() {
+    pendingRewrite = nil
+    messages.cancelPollRewrite()
+    ui.done()
+}
+
+component PollAttachButton(slotKey, att, type, name) {
+    PollAttachTile(slotKey: slotKey, att: att, type: type, previewLabel: attachLabel(type, name))
+}
+
+component PollInputRow(id, value, entities, placeholder, limit, counter = true, a11y = "", leftIcon = "", leftWidth = 0, leftSelectable = false, leftId = "", leftSelected = false, attachKey = "", att = nil) {
+    let type = att == nil ? "icon" : previewType(att)
+    let hasAttach = attachKey != ""
+    let name = spokenName(value, a11y, placeholder)
+    let leadingPad = rowInset + (leftWidth > 0 ? leftWidth + 14 : 0)
+    let rightTextInset = !hasAttach ? 0 : (type == "icon" ? 35 : (type == "thumb" ? 29 : 26))
+    let trailingPad = 18 + (isPremium ? 24 : 0) + rightTextInset
+    ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                TextFieldFrame(focused: focusedField == id, placeholder: placeholder, filled: value != "", inline: true, rich: true) {
+                    slot input(fill, hint) {
+                        CountedRichField(value: value, id: id, limit: limit, counter: counter) {
+                            RichFieldInput(placeholder: hint, value: value, options: ["entities": entities, "transforms": false, "linkHosts": []], limit: limit, id: id, fill: fill)
+                                .accessibility(a11y != "" ? a11y : placeholder)
+                                .fillWidth()
+                                .onChange { emit("fieldInput", id, newValue.text ?? newValue, newValue.entities ?? entities) }
+                                .onTap { emit("submit", id) }
+                        }
+                    }
+                }
+            }.padding(leading: leadingPad, top: 12, bottom: 12, trailing: trailingPad).fillWidth()
+
+            if leftSelectable || leftIcon != "" {
+                HStack(spacing: 0) {
+                    if leftSelectable {
+                        IconButtonFrame(image: "icon.chatToggleSelected", selected: leftSelected) {
+                            if leftSelected { Icon(name: "icon.chatToggleSelected") }
+                            else {
+                                ZStack {
+                                    EmptySelectionRing()
+                                }.frame(width: 22, height: 22).pixelCenter().accessibility(role: "none")
+                            }
+                        }
+                            .spacing(0).pressOpacity(1)
+                            .onTap { emit("selectQuiz", id) }
+                            .id(leftId)
+                            .accessibility(l10n("VoiceOver.Common.Select") + ", " + name, role: "radioButton", value: leftSelected)
+                    } else {
+                        Icon(name: leftIcon)
+                    }
+                }.padding(leading: rowInset).pixelCenter("round").fillHeight()
+            }
+        }.fillWidth()
+
+        if isPremium {
+            ImageButton(image: "theme:Icon_CustomEmoji_Small:grayIcon", width: 20, height: 20, scale: 1.03)
+                .onTap { ui.insertEmoji(id, "emoji." + id) }
+                .id("emoji." + id)
+                .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                .margin(top: 9, trailing: hasAttach ? 43 : 14)
+        }
+
+        if hasAttach {
+            PollAttachButton(slotKey: attachKey, att: att, type: type, name: name)
+                .margin(top: 7, trailing: 14)
+        }
+    }.fillWidth().id("inputRow." + id)
+}
+
+func settingIcon(id) = ["showWhoVoted": "theme:Icon_Poll_eye", "multipleChoice": "theme:Icon_Poll_multiple", "allowAddingOptions": "theme:Icon_Poll_plus", "allowRevoting": "theme:Icon_Poll_rotate", "shuffleOptions": "theme:Icon_Poll_shuffle", "quiz": "theme:Icon_Poll_checkbox", "limitDuration": "theme:Icon_Poll_stopwatch", "restrictToSubscribers": "theme:Icon_Poll_Subscribers", "limitByCountry": "theme:Icon_Poll_Country"][id]
+
+on open(id) {
+    if id == "showWhoVoted" {
+        emit("toggleShowWhoVoted")
+    } else if id == "multipleChoice" {
+        emit("toggleMultiple")
+    } else if id == "allowAddingOptions" {
+        emit("toggleAllowAddingOptions")
+    } else if id == "allowRevoting" {
+        allowRevoting.toggle()
+    } else if id == "shuffleOptions" {
+        shuffleOptions.toggle()
+    } else if id == "quiz" {
+        emit("toggleQuiz")
+    } else if id == "limitDuration" {
+        emit("toggleLimitDuration")
+    } else if id == "restrictToSubscribers" {
+        restrictToSubscribers.toggle()
+    } else if id == "limitByCountry" {
+        emit("toggleLimitByCountry")
+    } else if id == "allowedCountries" {
+        ui.modal("app.country_picker", ["selected": countries, "limit": countriesLimit ?? 12], "countriesPicked")
+    } else if id == "hideResults" {
+        hideResults.toggle()
+    }
+}
+
+component PollSettingRow(id, icon, title, desc, on) {
+    Row(id: id, height: 48) {
+        RowIcon(name: icon)
+        RowTitleDesc(title: title, desc: desc, descColor: "secondary").padding(trailing: 18)
+        Spacer()
+        RowSwitch(on: on, controlled: true).onTap { emit("open", id) }
+            .accessibility(title, role: "switch", value: on).id(id + ".switch")
+    }
+}
+
+FormPage(sections: [
+    ["id": "addOption", "hidden": !isAddOption(), "gap": 0, "header": l10n("NewPoll.OptionsHeader")],
+    ["id": "question", "hidden": isAddOption(), "gap": 0, "header": utf16(question) > 170 ? l10n("NewPoll.QuestionHeaderLimit", 255 - utf16(question)) : l10n("NewPoll.QuestionHeader")],
+    ["id": "options", "hidden": isAddOption(), "header": l10n("NewPoll.OptionsHeader")],
+    ["hidden": isAddOption(), "header": l10n("NewPoll.SettingsHeader"), "footer": limitDuration ? l10n("NewPoll.HideResultsDesc") : nil, "inset": 34, "rows": [
+        ["kind": "setting", "id": "showWhoVoted", "title": l10n("NewPoll.ShowWhoVoted"), "value": l10n("NewPoll.ShowWhoVotedDesc"), "on": !isAnonymous, "hidden": preset.isChannel],
+        ["kind": "setting", "id": "multipleChoice", "title": l10n("NewPoll.AllowMultipleAnswers"), "value": l10n("NewPoll.AllowMultipleDesc"), "on": mode == "multiple", "hidden": preset.isQuiz == true],
+        ["kind": "setting", "id": "allowAddingOptions", "title": l10n("NewPoll.AllowAddingOptions"), "value": l10n("NewPoll.AllowAddingDesc"), "on": allowAddingOptions, "hidden": preset.isChannel || mode == "quiz"],
+        ["kind": "setting", "id": "allowRevoting", "title": l10n("NewPoll.AllowRevoting"), "value": l10n("NewPoll.AllowRevotingDesc"), "on": allowRevoting],
+        ["kind": "setting", "id": "shuffleOptions", "title": l10n("NewPoll.ShuffleOptions"), "value": l10n("NewPoll.ShuffleDesc"), "on": shuffleOptions],
+        ["kind": "setting", "id": "quiz", "title": l10n("NewPoll.SetCorrectAnswer"), "value": l10n("NewPoll.CorrectAnswerDescSingle"), "on": mode == "quiz", "hidden": preset.isQuiz != nil],
+        ["kind": "setting", "id": "limitDuration", "title": l10n("NewPoll.LimitDuration"), "value": l10n("NewPoll.LimitDurationDesc"), "on": limitDuration],
+        ["kind": "setting", "id": "restrictToSubscribers", "title": l10n("NewPoll.RestrictToSubscribers"), "value": l10n("NewPoll.RestrictToSubscribersDesc"), "on": restrictToSubscribers, "hidden": !preset.isChannel],
+        ["kind": "setting", "id": "limitByCountry", "title": l10n("NewPoll.LimitByCountry"), "value": l10n("NewPoll.LimitByCountryDesc"), "on": limitByCountry, "hidden": !preset.isChannel],
+        ["kind": "countries", "id": "allowedCountries", "title": l10n("NewPoll.AllowedCountries"), "value": countrySummary(), "hidden": !(preset.isChannel && limitByCountry)],
+        ["kind": "deadline", "id": "deadline", "title": deadlineDate != nil ? l10n("NewPoll.PollEnds") : l10n("NewPoll.Duration"), "value": deadlineText(), "hidden": !limitDuration],
+        ["kind": "toggle", "id": "hideResults", "title": l10n("NewPoll.HideResults"), "on": hideResults, "hidden": !limitDuration]]],
+    ["id": "explanation", "hidden": isAddOption() || mode != "quiz", "header": l10n("NewPoll.Explanation.Header"), "footer": l10n("NewPoll.Explanation.Desc")]
+]) {
+    slot row(r) {
+        if r.kind == "setting" {
+            PollSettingRow(id: r.id, icon: settingIcon(r.id), title: r.title, desc: r.value, on: r.on)
+        } else if r.kind == "deadline" {
+            RowSurface(variant: .pressable, height: 40) {
+                Spacer().frame(width: 34)
+                RowTitle(text: r.title)
+                Spacer()
+                RowValue(text: r.value)
+                RowNext()
+            }.tapOnPress().onTap { emit("openDeadlineMenu") }.onMenu { emit("openDeadlineMenu") }.id("deadline")
+        } else if r.kind == "countries" {
+            Row(id: r.id) {
+                Spacer().frame(width: 34)
+                RowTitle(text: r.title)
+                Spacer()
+                RowValue(text: r.value)
+                RowNext()
+            }
+        } else {
+            Row(id: r.id) {
+                Spacer().frame(width: 34)
+                RowTitle(text: r.title)
+                Spacer()
+                RowSwitch(on: r.on, controlled: true).onTap { emit("open", r.id) }
+                    .accessibility(r.title, role: "switch", value: r.on).id(r.id + ".switch")
+            }
+        }
+    }
+    slot section(s) {
+        if s.id == "addOption" {
+            Card(trailing: 0) {
+                for text, i in existingOptions key str(i) {
+                    Row(id: "existing." + str(i)) {
+                        RowTitle(text: text, color: "secondary")
+                        Spacer()
+                    }
+                    RowSeparator()
+                }
+                if count(options) > 0 {
+                    let opt = options[0]
+                    PollInputRow(
+                        id: opt.id,
+                        value: opt.text,
+                        entities: opt.entities,
+                        placeholder: l10n("NewPoll.OptionsPlaceholder"),
+                        limit: textLimit(opt.id),
+                        counter: true,
+                        leftIcon: "icon.pollAddOption",
+                        leftWidth: 20,
+                        attachKey: opt.id,
+                        att: attachments[opt.id]
+                    )
+                }
+            }.busy(adding)
+        } else if s.id == "question" {
+            Card(trailing: 0) {
+                PollInputRow(
+                    id: "question",
+                    value: question,
+                    entities: questionEntities,
+                    placeholder: l10n("NewPoll.QuestionPlaceholder"),
+                    limit: textLimit("question"),
+                    counter: true
+                )
+                RowSeparator().margin(top: -1)
+                PollInputRow(
+                    id: "description",
+                    value: description,
+                    entities: descriptionEntities,
+                    placeholder: l10n("NewPoll.DescriptionPlaceholder"),
+                    limit: textLimit("description"),
+                    counter: true,
+                    attachKey: "description",
+                    att: attachments["description"]
+                )
+            }.id("questionCard")
+        } else if s.id == "options" {
+            Card(trailing: count(options) < optionsLimit() ? 1 : 0) {
+                for opt, i in options key opt.id {
+                    PollInputRow(
+                        id: opt.id,
+                        value: opt.text,
+                        entities: opt.entities,
+                        placeholder: l10n("NewPoll.OptionsPlaceholder"),
+                        limit: textLimit(opt.id),
+                        counter: true,
+                        a11y: l10n("NewPoll.OptionsPlaceholder") + " " + str(i + 1),
+                        leftIcon: "icon.resort",
+                        leftWidth: mode == "quiz" ? 22 : 16,
+                        leftSelectable: mode == "quiz",
+                        leftId: "quiz." + opt.id,
+                        leftSelected: opt.selected,
+                        attachKey: opt.id,
+                        att: attachments[opt.id]
+                    )
+                    if i < count(options) - 1 || count(options) < optionsLimit() {
+                        RowSeparator(inset: mode == "quiz" ? 36 : 30).margin(top: -1)
+                    }
+                }.onMove {
+                    if from != to {
+                        options = moved(options, from, to)
+                    }
+                }
+                if count(options) < optionsLimit() {
+                    Row(id: "addOption") {
+                        RowIcon(name: "icon.pollAddOption")
+                        RowTitle(text: l10n("NewPoll.OptionsAddOption"), color: "accent")
+                        Spacer()
+                    }.onTap { emit("addOption") }
+                }
+            }
+            Footer(
+                text: count(options) >= optionsLimit()
+                    ? l10n("NewPoll.OptionsDescriptionLimitReached")
+                    : l10n("NewPoll.OptionsDescription_other", optionsLimit() - count(options)),
+                bold: false
+            ).id("optionsHint")
+        } else {
+            Card(trailing: 0) {
+                PollInputRow(
+                    id: "explanation",
+                    value: explanation,
+                    entities: explanationEntities,
+                    placeholder: l10n("NewPoll.Explanation.Placeholder"),
+                    limit: textLimit("explanation"),
+                    counter: true,
+                    attachKey: "solution",
+                    att: attachments["solution"]
+                )
+            }
+        }
+    }
+}

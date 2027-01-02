@@ -7,20 +7,18 @@ import TelegramUtils
 import TelegramContext
 import AppAnalytics
 
-public enum PCallResult { case success(PCallSession), fail, samePeer(PCallSession) }
-
-public func phoneCall(context: any AccountContextProtocol, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+public func phoneCall(context: any AccountContextProtocol, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallSession?, NoError> {
     phoneCall(account: context.account, sharedContext: context.sharedContext, window: context.window, peerId: peerId, ignoreSame: ignoreSame, isVideo: isVideo)
 }
 
-func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallResult, NoError> {
+func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol, window: PlatformWindow?, peerId: EnginePeer.Id, ignoreSame: Bool = false, isVideo: Bool = false) -> Signal<PCallSession?, NoError> {
     let alertWindow = window ?? sharedContext.callHost.activeWindow
     let permissions: Signal<(Bool, Bool?), NoError> = combineLatest(queue: .mainQueue(), requestMicrophonePermission(), isVideo ? (requestCameraPermission() |> map(Optional.init)) : .single(nil))
     typealias Item = TelegramEngine.EngineData.Item
     let isVideoPossible = TelegramEngine(account: account).data.get(Item.Configuration.App(), Item.Peer.CachedData(id: peerId)) |> map { appConfig, cached in
         (VideoCallsConfiguration(appConfiguration: appConfig).videoCallsSupport == .full || isVideo) && ((cached as? CachedUserData)?.videoCallsAvailable ?? true)
     }
-    return combineLatest(queue: .mainQueue(), permissions, isVideoPossible, sharedContext.activeAccounts |> take(1)) |> mapToSignal { permissions, isVideoPossible, activeAccounts -> Signal<PCallResult, NoError> in
+    return combineLatest(queue: .mainQueue(), permissions, isVideoPossible, sharedContext.activeAccounts |> take(1)) |> mapToSignal { permissions, isVideoPossible, activeAccounts -> Signal<PCallSession?, NoError> in
         if activeAccounts.accounts.contains(where: { $0.1.peerId == peerId }) {
             if let alertWindow { CallNotices.show("sameDevice", for: alertWindow) }
             return .complete()
@@ -35,7 +33,7 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
         }
         return getPrivateCallSessionData(account, sharedContext: sharedContext, peerId: peerId)
             |> deliverOnMainQueue
-            |> mapToSignal { data -> Signal<PCallResult, NoError> in
+            |> mapToSignal { data -> Signal<PCallSession?, NoError> in
                 let host = sharedContext.callHost
                 let (currentCall, currentGroupCall) = (host.getCrossAccountCallSession(), host.currentGroupCall)
                 let isRecall = ignoreSame && currentGroupCall == nil && currentCall?.peerId == peerId && currentCall?.account.id == account.id
@@ -48,17 +46,17 @@ func phoneCall(account: Account, sharedContext: any SharedAccountContextProtocol
                         return sharedContext.endCurrentCall()
                     }
                     |> filter { $0 } |> take(1) |> deliverOnMainQueue
-                    |> mapToSignal { _ -> Signal<PCallResult, NoError> in
-                        guard canClaimCallSlot() else { return .single(.fail) }
+                    |> mapToSignal { _ -> Signal<PCallSession?, NoError> in
+                        guard canClaimCallSlot() else { return .single(nil) }
                         let (id, requestResolved) = (CallSessionInternalId(), Atomic(value: false))
                         let dropRequest = { account.callSessionManager.drop(internalId: id, reason: .disconnect, debugLog: .single(nil)) }
                         return account.callSessionManager.request(peerId: peerId, isVideo: isVideo, enableVideo: isVideoPossible, internalId: id)
                             |> deliverOnMainQueue
-                            |> map { id -> PCallResult in
-                                guard !requestResolved.swap(true) else { return .fail }
-                                guard canClaimCallSlot() else { dropRequest(); return .fail }
+                            |> map { id -> PCallSession? in
+                                guard !requestResolved.swap(true) else { return nil }
+                                guard canClaimCallSlot() else { dropRequest(); return nil }
                                 Analytics.shared.send(AnalyticsEvents.callStart(video: isVideo))
-                                return .success(PCallSession(sharedContext: sharedContext, account: account, isOutgoing: true, incomingConferenceSource: nil, incomingParticipants: [], peerId: peerId, id: id, initialState: nil, startWithVideo: isVideo, isVideoPossible: isVideoPossible, data: data))
+                                return PCallSession(sharedContext: sharedContext, account: account, isOutgoing: true, incomingConferenceSource: nil, incomingParticipants: [], peerId: peerId, id: id, initialState: nil, startWithVideo: isVideo, isVideoPossible: isVideoPossible, data: data)
                             }
                             |> afterDisposed { if !requestResolved.swap(true) { dropRequest() } }
                     }

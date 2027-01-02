@@ -47,30 +47,6 @@ final class DocumentFaviconTests: XCTestCase {
         XCTAssertEqual(preview.size, try XCTUnwrap(NSImage(data: svg)).size)
     }
 
-    func testSizedVectorMatchesNativePreviewRasterAndLogicalSize() throws {
-        let bytes = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"80\" height=\"40\"><rect width=\"80\" height=\"40\" fill=\"red\"/><circle cx=\"25\" cy=\"17\" r=\"11\" fill=\"blue\"/></svg>".utf8)
-        let size = CGSize(width: 60, height: 60)
-        let native = try XCTUnwrap(NSImage(data: bytes))
-        let preview = NSImage(size: size)
-        preview.addRepresentation(try XCTUnwrap(native.bestRepresentation(for: CGRect(origin: .zero, size: size), context: nil, hints: nil)))
-        let expected = try XCTUnwrap(preview.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let input = DocumentFaviconInput(data: bytes, size: size, scale: 1, allowSVG: false)
-        let reply = try XCTUnwrap(DocumentParser.reply(to: .sizedImage, data: XCTUnwrap(DocumentWire.encode(input))))
-        let output = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
-        XCTAssertEqual(output.size, size)
-        XCTAssertEqual(output.width, expected.width)
-        XCTAssertEqual(output.height, expected.height)
-        XCTAssertEqual(output.data, try normalizeRGBA(expected))
-    }
-
-    func testSizedImageIdentityOmitsSizeAndWireHints() throws {
-        let bytes = Data("fatal icon PDF".utf8)
-        for size in [CGSize(width: 60, height: 60), CGSize(width: 120, height: 120)] {
-            let input = DocumentFaviconInput(data: bytes, size: size, scale: 1, allowSVG: false)
-            XCTAssertEqual(DocumentNativeKind.sizedImage.content(of: try XCTUnwrap(DocumentWire.encode(input))), bytes)
-        }
-    }
-
     func testFaviconPreservesNativeColoursAndUncroppedDimensions() throws {
         let data = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"100\"><rect width=\"400\" height=\"100\" fill=\"red\"/><rect x=\"400\" width=\"400\" height=\"100\" fill=\"blue\"/></svg>".utf8)
         let original = try XCTUnwrap(NSImage(data: data))

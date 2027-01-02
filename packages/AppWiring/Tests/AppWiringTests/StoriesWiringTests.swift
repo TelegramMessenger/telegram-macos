@@ -38,7 +38,7 @@ final class StoriesWiringTests: WiringTestCase {
     func testThePageOfStoriesShowsItsSelectionAndAlbumsAndLoadsMore() throws {
         let context = try account(), stories = OwnStories(context.peerId), call = LoomCall(trust: .app) { _, _ in }
         AppHooks.install { nil }
-        let owner = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let owner = wiringUser(context.peerId, "Ada")
         _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([owner], update: { $1 }) }.start()
         let page = try XCTUnwrap(LoomScreens.controller("stories.media.grid", context: context, native: ["peerId": context.peerId, "list": stories]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 600))

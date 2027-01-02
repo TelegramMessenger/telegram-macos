@@ -1,0 +1,115 @@
+meta host = "SettingsUI.DataStoragePage"
+meta titleState = "heading"
+meta navigationTitleState = "heading"
+meta done = "Navigation.Edit"
+meta doneState = "bar"
+meta ready = "data"
+meta analytics = "settings.storage_usage.exceptions"
+meta priority = "medium"
+
+import storage
+import ui
+import people from "telegram:people"
+
+state heading = "StorageExceptions.Title.Private"
+state category = "privateChats"
+state data = ["ready": false, "items": []] from storage.exceptions()
+state editing = false
+state bar = ["hidden": true]
+state menuId = ""
+state picking = false
+state removing = [:]
+
+func peerTitle(p) = p.user == nil ? ((p.title ?? "") == "" ? " " : p.title)
+    : people.longName(p.user)
+func inCategory(e) = category == "channels" ? e.kind == "channel" : category == "groups" ? e.kind == "group" : e.kind == "user"
+func addTitle() = category == "channels" ? l10n("StorageExceptions.Add.Channel") : category == "groups" ? l10n("StorageExceptions.Add.Group") : category == "stories" ? l10n("StorageExceptions.Title.Stories") : l10n("StorageExceptions.Add.Private")
+func keep(t) = t <= 86400 ? l10n("Timer.Days_other", 1) : t <= 604800 ? l10n("Timer.Weeks_other", 1) : t <= 2678400 ? l10n("Timer.Months_other", 1) : l10n("Timer.Never")
+func keepMenu(timeout) = map([
+    ["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"],
+    ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"],
+    ["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"],
+    ["title": l10n("Timer.Never"), "id": 2147483647, "icon": "menu_forever"]
+], item => [...item, "checked": item.id == timeout]) + [
+    ["separator": true],
+    ["title": l10n("StorageExceptions.Remove"), "id": 0, "destructive": true, "icon": "menu_delete"]
+]
+
+func setEditing(active) {
+    let empty = !any(data.items, e => inCategory(e))
+    editing = active && !empty
+    bar = ["title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": empty]
+}
+on change(name) { if name == "data" { setEditing(editing) } }
+on done() { setEditing(!editing) }
+on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pass() } }
+on menu(id) {
+    let row = first(data.items, e => e.id == id && inCategory(e))
+    if row != nil {
+        menuId = id
+        ui.menu("keepPicked", keepMenu(row.timeout))
+    }
+}
+on keepPicked(seconds) {
+    let target = menuId
+    menuId = ""
+    if any(data.items, e => e.id == target && inCategory(e)) {
+        if seconds == 0 { storage.removeExceptions([target]) } else { storage.setExceptionTimeout(target, seconds) }
+    }
+}
+on remove(id) {
+    if any(data.items, e => e.id == id && inCategory(e)) { storage.removeExceptions([id]) }
+}
+on add() {
+    let kinds = ["privateChats": ["users", "bots"], "groups": ["groups"], "channels": ["channels"], "stories": ["users", "bots"]][category]
+    if !picking && kinds != nil {
+        picking = true
+        var picked = nil
+        try {
+            picked = await ui.pickChats(["kinds": kinds, "exclude": map(data.items, "id"), "excludeSelf": category == "groups" || category == "channels", "single": true])
+        } catch _ {}
+        picking = false
+        if picked != nil && count(picked) > 0 { storage.addExceptions(picked) }
+    }
+}
+on removeAllConfirmed() {
+    let targets = filter(data.items, e => inCategory(e) && removing[e.id] != nil && first(removing[e.id]).timeout == e.timeout)
+    removing = [:]
+    if count(targets) > 0 { storage.removeExceptions(map(targets, "id")) }
+}
+
+SettingsScreen {
+    if data.ready {
+        let items = filter(data.items, e => inCategory(e))
+        Spacer().frame(height: sectionGap)
+        Header(text: l10n("StorageUsage.KeepMedia.Header"))
+        Card {
+            Row(id: "add") {
+                Icon(name: "icon.proxyAddProxy").padding(top: 2)
+                RowTitle(text: addTitle(), color: "accent").padding(leading: 10)
+                Spacer()
+            }.onTap { emit("add") }
+            List(spacing: 0) {
+                for e, i in items key e.id {
+                    VStack(spacing: 0) {
+                        RowSeparator(inset: editing && i > 0 ? 78 : 40)
+                        PeerRow(id: e.id, avatar: e.avatar, title: peerTitle(e), value: keep(e.timeout), height: 42, photo: 30, deleting: editing).onTap { if !editing { emit("menu", e.id) } }
+                    }.fillWidth().hardEdges()
+                }
+            }.fillWidth()
+        }
+        SectionGap()
+        if count(items) > 0 {
+            Card {
+                Row(id: "removeAll") {
+                    Icon(name: "icon.generalDelete").padding(top: 2)
+                    RowTitle(text: l10n("StorageExceptions.RemoveAll"), color: "red").padding(leading: 10)
+                    Spacer()
+                }.onTap {
+                    removing = groupBy(items, "id")
+                    ui.confirm("removeAllConfirmed", nil, l10n("StorageExceptions.RemoveAll.Confirm"), l10n("Alert.Yes"))
+                }
+            }
+        }
+    }
+}

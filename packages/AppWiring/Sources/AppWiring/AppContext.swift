@@ -3,7 +3,7 @@ import CaptureExclusion
 import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
-import DataUsageUI
+import SettingsUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation

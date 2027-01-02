@@ -1,6 +1,6 @@
 use super::style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE};
 
-const LONGEST_KNOWN_NAME: usize = 10;
+const LONGEST_KNOWN_NAME: usize = 14;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum Element {
@@ -161,6 +161,7 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"script" | b"style" | b"noscript" | b"template" | b"title" => (Other, HIDDEN | IN_HEAD, plain),
         b"iframe" | b"object" | b"svg" | b"canvas" | b"video" | b"audio" => (Other, HIDDEN, plain),
         b"embed" => (Other, HIDDEN | VOID, plain),
+        b"annotation" | b"annotation-xml" => (Other, HIDDEN, plain),
         b"link" | b"meta" | b"base" => (Other, DROPPED | IN_HEAD, plain),
         b"img" | b"image" | b"source" | b"track" | b"input" | b"frame" | b"frameset" | b"applet" | b"param"
         | b"area" | b"map" | b"picture" | b"portal" => (Other, DROPPED, plain),

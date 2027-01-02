@@ -76,3 +76,12 @@ test "keys that the emoji pack search does not use go to the page" {
     expect(query == "cat")
     expectCall("ui.pass", count: 1)
 }
+
+test "Find again keeps the emoji pack search open and asks to focus it" {
+    handle("rightButton")
+    expect(searching)
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching)
+    expectEvent("focusSearch", count: 1)
+    expectCall("ui.pass", count: 0)
+}

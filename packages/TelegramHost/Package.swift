@@ -13,8 +13,8 @@ let shared = ["ChatListUI", "ChatUI", "FeatureScreensUI", "ImageCanvasUI", "WebA
 let screens = shared + ["ChannelSettingsUI", "InstantPageUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformLinux", package: "PlatformServices")]
 let link = ["-rpath=$ORIGIN", "-rpath=" + hostLibrary]
-let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC"), .product(name: "LinuxServices", package: "LinuxServices")]
-let securityKeys: [Target.Dependency] = [.product(name: "SecurityKeyFixtures", package: "PlatformServices")]
+let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC"), .product(name: "IsolatedProcess", package: "PlatformIsolation")]
+let securityKeys: [Target.Dependency] = [.product(name: "PlatformTestSupport", package: "PlatformServices"), .product(name: "SecurityKeyFixtures", package: "PlatformServices")]
 #elseif os(macOS)
 let screens = shared + ["ChannelSettingsUI", "InstantPageUI"]
 let services: [Target.Dependency] = androidLibrary == nil ? [.product(name: "PlatformMac", package: "PlatformMac")] : []
@@ -26,8 +26,8 @@ let screens = shared + ["ChannelSettingsUI"]
 let services: [Target.Dependency] = [.product(name: "PlatformWindows", package: "PlatformServices")]
 let manifest = Context.packageDirectory + "/Windows/Telegram.exe.manifest"
 let link = ["/STACK:8388608", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:" + manifest]
-let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC")]
-let securityKeys: [Target.Dependency] = []
+let ownStart: [Target.Dependency] = [.product(name: "AudioDecodeXPC", package: "TelegramXPC"), .product(name: "IsolatedProcess", package: "PlatformIsolation")]
+let securityKeys: [Target.Dependency] = [.product(name: "PlatformTestSupport", package: "PlatformServices")]
 #else
 let screens = shared
 let services: [Target.Dependency] = []
@@ -37,8 +37,8 @@ let securityKeys: [Target.Dependency] = []
 #endif
 
 #if os(Windows)
-let platformPackages: [Package.Dependency] = [.package(name: "WindowsServices", path: "../WindowsServices")]
-let platform: [Target.Dependency] = services + [.product(name: "WindowsServices", package: "WindowsServices")]
+let platformPackages: [Package.Dependency] = []
+let platform: [Target.Dependency] = services
 let ownFilms: [String] = []
 let linuxTests = ["CodeColoursTests.swift", "FormulaTextTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift"]
 #elseif os(macOS)
@@ -47,8 +47,8 @@ let platform: [Target.Dependency] = services
 let ownFilms = androidLibrary == nil ? ["StartFilms.swift"] : []
 let linuxTests = ["AccountMediaTests.swift", "CallsTests.swift", "CodeColoursTests.swift", "DraftTests.swift", "FilmLayerTests.swift", "FirstChatsTests.swift", "FormulaTextTests.swift", "GalleryWiringTests.swift", "LoomAppsTests.swift", "LottieHooksTests.swift", "PictureHelperTests.swift", "RunningCallTests.swift", "SendWindowSizeTests.swift", "SpeechTests.swift", "StartArrivalsTests.swift", "StartChatWindowsTests.swift"]
 #else
-let platformPackages: [Package.Dependency] = [.package(name: "LinuxServices", path: "../LinuxServices")]
-let platform: [Target.Dependency] = services + [.product(name: "LinuxServices", package: "LinuxServices"), .product(name: "LinuxPortal", package: "LoomDesktop")]
+let platformPackages: [Package.Dependency] = []
+let platform: [Target.Dependency] = services + [.product(name: "LinuxPortal", package: "LoomDesktop")]
 let ownFilms: [String] = []
 let linuxTests: [String] = []
 #endif
@@ -63,6 +63,7 @@ let helperTests: [Target.Dependency] = [
     .product(name: "IsolatedProcess", package: "PlatformIsolation"), .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
     .product(name: "LoomAppsBridge", package: "LoomApps"),
     .product(name: "LoomAppsCore", package: "LoomApps"),
+    .product(name: "LoomRenderer", package: "Loom"),
     .product(name: "LoomAssetHelperServer", package: "LoomCompilerXPC"),
     .product(name: "LoomCompilerServer", package: "LoomCompilerXPC"),
     .product(name: "ModelPreviewServer", package: "TelegramXPC"),

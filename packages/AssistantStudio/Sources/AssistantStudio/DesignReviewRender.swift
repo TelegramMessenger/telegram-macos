@@ -83,14 +83,14 @@ extension LoomDesignReview {
                     let localize = context.localize
                     offline.localize = { strings[$0]?.asString ?? localize($0) }
                 }
-                let view = LoomView(document: document, context: offline, initialState: initialState,
-                                    frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
-                view.updateNow()
-                guard let png = LoomPlatformView.withSoftwareSnapshot({ view.snapshotPNG(scale: scale) }) else {
+                let page = LoomApplicationPage(id: sourceID, document: document, context: offline, initialState: initialState,
+                                               frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
+                page.startSources(); page.platformView?.updateNow()
+                guard let png = LoomPlatformView.withSoftwareSnapshot({ page.platformView?.snapshotPNG(scale: scale) }) else {
                     errors.append("\(name) \(width) pt could not be captured")
                     continue
                 }
-                renders.append(Render(theme: name, width: width, height: height, png: png, layout: Array(view.layoutFindings().prefix(40))))
+                renders.append(Render(theme: name, width: width, height: height, png: png, layout: Array(page.platformView.layoutFindings().prefix(40))))
             }
         }
         return (renders, errors)

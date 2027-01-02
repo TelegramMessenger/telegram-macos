@@ -88,8 +88,7 @@ func chatListHasUnreadIncomingGramTransfer(_ messages: [EngineRawMessage], readS
     } ?? false
 }
 
-protocol ChatListCustomMenuRow {}
-public class ChatListRowItem: ChatListRow {
+public final class ChatListRowItem: ChatListRow {
     
 
     private var messages:[EngineRawMessage]
@@ -121,16 +120,6 @@ public class ChatListRowItem: ChatListRow {
     }
     
     
-    public override var stableId: AnyHashable {
-        switch entryId {
-        case let .chatId(id, peerId, _):
-            return UIChatListEntryId.chatId(id, peerId, -1)
-        default:
-            return entryId
-        }
-    }
-    
-    public let entryId: UIChatListEntryId
     private var savedMessagesParentPeerId: EnginePeer.Id?
     
     public var isForum: Bool {
@@ -190,7 +179,6 @@ public class ChatListRowItem: ChatListRow {
         return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
     }
     
-    public let isFailed: Bool
     static func isFailed(_ messages: [EngineRawMessage], inFailedChat: Bool) -> Bool { inFailedChat || messages.contains { $0.flags.contains(.Failed) } }
     public let hideContent: Bool
     public let pinnedType:ChatListPinnedType
@@ -200,7 +188,7 @@ public class ChatListRowItem: ChatListRow {
     public let hideStatus: ItemHideStatus?
     
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, messages: [EngineMessage], unreadCount: Int, animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, hasFailed: Bool = false, filter: ChatListFilter = .allChats, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil) {
+    public init(context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, messages: [EngineMessage], unreadCount: Int, animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, filter: ChatListFilter = .allChats, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil) {
         self.groupId = groupId
         self.peer = nil
         self.mode = .chat
@@ -212,18 +200,15 @@ public class ChatListRowItem: ChatListRow {
         self.displayAsTopics = false
         self.openStory = openStory
         self.storyState = storyState
-        self.entryId = stableId
         self.pinnedType = pinnedType
         self.renderedPeer = nil
         self.associatedGroupId = .root
-        self.appearMode = appearMode
         self.isMuted = false
         self.hideStatus = hideStatus
         self.hideContent = hideContent
         self.filter = filter
-        self.isFailed = hasFailed
         self.canPreviewChat = false
-        super.init(initialSize)
+        super.init(stableId: stableId)
 
         if case .hidden(true) = hideStatus {
             isAutohidden = true
@@ -257,7 +242,6 @@ public class ChatListRowItem: ChatListRow {
     }
 
     public let mode: Mode
-    public let appearMode: PeerListState.AppearMode
 
 
     public let storyState: EngineStorySubscriptions?
@@ -272,7 +256,7 @@ public class ChatListRowItem: ChatListRow {
 
     public let canPreviewChat: Bool
 
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
+    public init(context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasUnreadMentions: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
         let messages = messages.map { $0._asMessage() }
 
@@ -287,13 +271,10 @@ public class ChatListRowItem: ChatListRow {
         self.storyState = storyState
         self.peer = renderedPeer.chatMainPeer?._asPeer()
         self.groupId = .root
-        self.isFailed = Self.isFailed(messages, inFailedChat: hasFailed)
         self.filter = filter
         self.displayAsTopics = displayAsTopics
         self.hideContent = hideContent
-        self.appearMode = appearMode
         self.associatedGroupId = associatedGroupId
-        self.entryId = stableId
         self.canPreviewChat = canPreviewChat
 
         self.hasBadge = showBadge && (readState?.count ?? 0) > 0
@@ -302,7 +283,7 @@ public class ChatListRowItem: ChatListRow {
         self.isMuted = isMuted
         self.readState = readState
 
-        super.init(initialSize)
+        super.init(stableId: stableId)
 
         if case .hidden(true) = hideStatus {
             isAutohidden = true
@@ -454,9 +435,6 @@ public class ChatListRowItem: ChatListRow {
     }
     
     private var analyticsMenuScreen: AnalyticsScreen {
-        if self is ChatListMessageRowItem {
-            return .search
-        }
         switch self.mode {
         case .topic:
             return .chatForumTopics
@@ -471,9 +449,9 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    func loomMenu() -> Signal<ChatListRowMenu?, NoError> {
+    func loomMenu(screen: AnalyticsScreen? = nil) -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
-        let screen = self.analyticsMenuScreen
+        let screen = screen ?? self.analyticsMenuScreen
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let hiddenPeerId: EnginePeer.Id? = self.peerId.flatMap { hiddenChats.current.privatePeerIds?.contains($0) == true ? $0 : nil }
         let plugins = ChatListRowMenuPlugins(self.peerId.flatMap { ChatListPluginHooks.menu?(context, $0) } ?? [], handler: "row")

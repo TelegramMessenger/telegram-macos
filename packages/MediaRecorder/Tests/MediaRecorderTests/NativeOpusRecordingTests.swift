@@ -18,7 +18,7 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
 
     func testDefaultNativeCodecRecordsAndTrimsRealOpus() throws {
         let path = temporaryPath("native-voice")
-        let recorder = VoiceRecorder(path: path, queue: .main, codec: OpusVoiceCodec(), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
+        let recorder = VoiceRecorder(path: path, queue: .main, codec: OggOpusVoiceCodec(packets: VoicePackets.codec), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
         let samples = 24000 + 17
         recorder.consumePCM([UInt8](repeating: 3, count: samples * 2))
         let finished = try XCTUnwrap(recorder.takeData())
@@ -36,21 +36,21 @@ final class NativeOpusRecordingTests: MediaRecorderTestCase {
         let original = VoicePackets.codec
         defer { VoicePackets.codec = original }
         VoicePackets.codec = PlainPackets()
-        let snapshot = OpusVoiceCodec()
+        let snapshot = OggOpusVoiceCodec(packets: VoicePackets.codec)
         VoicePackets.codec = nil
-        XCTAssertNil(OpusVoiceCodec().encoder(into: VoiceFile(path: temporaryPath("disabled"))))
+        XCTAssertNil(OggOpusVoiceCodec(packets: VoicePackets.codec).encoder(into: VoiceFile(path: temporaryPath("disabled"))))
 
         let decoder = try XCTUnwrap(snapshot.decoder(path: stored([frame], by: snapshot)))
-        var buffer = [UInt8](repeating: 0, count: voiceFrameSamples * 2)
-        var decoded = [UInt8]()
+        var buffer = [Int16](repeating: 0, count: voiceFrameSamples)
+        var decoded = [Int16]()
         while true {
-            let count = decoder.read(into: &buffer, samples: voiceFrameSamples)
+            let count = decoder.read(&buffer)
             guard count >= 0 else { XCTFail("decode failed"); return }
             if count == 0 { break }
-            decoded.append(contentsOf: buffer.prefix(count * 2))
-            guard decoded.count <= voiceFrameSamples * 2 else { XCTFail("extra samples"); return }
+            decoded.append(contentsOf: buffer.prefix(count))
+            guard decoded.count <= voiceFrameSamples else { XCTFail("extra samples"); return }
         }
-        XCTAssertEqual(decoded, frame)
+        XCTAssertEqual(recorderPCM16Data(decoded), Data(frame))
     }
 }
 #endif

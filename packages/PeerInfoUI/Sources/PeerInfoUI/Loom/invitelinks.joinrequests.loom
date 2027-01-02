@@ -91,7 +91,9 @@ on search(text) {
 
 on key(name, modifiers, repeated) {
     if name == "search" && (hasRequests() || searching) {
-        emit("toggleSearch")
+        if searching { emit("focusSearch") } else { emit("toggleSearch") }
+    } else if name == "escape" && searching && query != "" {
+        emit("search", "")
     } else {
         let ids = searching && (searchQuery() == "" || matches?.query == query) ? map(pendingRequests(), "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)

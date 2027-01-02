@@ -34,9 +34,9 @@ final class StepSliderTests: XCTestCase {
         let found = sliders(rt.root)
         XCTAssertEqual(found.count, 2)
         XCTAssertEqual(found[0].style.value, 1)
-        XCTAssertEqual(found[0].style.stepCount, 3)
-        XCTAssertTrue(found[0].style.stepsTitled)
-        XCTAssertFalse(found[1].style.stepsTitled)
+        XCTAssertEqual(found[0].style.steps.asList?.count, 3)
+        XCTAssertEqual(found[0].style.steps.asList?.first, .string("Never"))
+        XCTAssertEqual(found[1].style.steps.asList?.first?.asRecord?["label"], .string("11"))
         XCTAssertEqual(found[1].style.markers, .list([.int(11), .int(15)]))
         XCTAssertEqual(found[0].style.padding, Insets(top: 12, leading: 14, bottom: 12, trailing: 14))
 

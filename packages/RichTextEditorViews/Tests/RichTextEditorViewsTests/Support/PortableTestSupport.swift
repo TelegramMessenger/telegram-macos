@@ -28,7 +28,7 @@ func makeEditorWindow(_ view: LoomHostView, dark: Bool) -> PortableWindow {
 }
 
 func testWindow(of view: LoomHostView) -> LoomViewWindow? { view.window }
-func shownView(in window: LoomViewWindow?) -> LoomHostView? { window?.root.subviews.first { $0 is LoomView } }
+func shownView(in window: LoomViewWindow?) -> LoomHostView? { window?.root.subviews.first { $0 is any LoomPageView } }
 
 func show(_ view: LoomHostView, in window: LoomViewWindow?) {
     shownView(in: window)?.removeFromSuperview()
@@ -110,7 +110,7 @@ final class TestEvent: RawTestEvent, PlatformInputEvent {
     }
 }
 
-extension LoomView {
+extension LoomPageView {
     private var canvas: DocumentCanvasSession { documentTextInput as! DocumentCanvasSession }
 
     func selectedRange() -> NSRange { canvas.selection }
@@ -162,7 +162,7 @@ class DrawnEditorTestCase: AppKitTestCase {
 
     func snapshot(_ session: DocumentCanvasSession) -> EditorPicture { snapshot(session.view) }
 
-    func snapshot(_ view: LoomView) -> EditorPicture {
+    func snapshot(_ view: any LoomPageView) -> EditorPicture {
         view.layoutSubtreeIfNeeded()
         return EditorPicture(image: view.capture(scale: 1))
     }

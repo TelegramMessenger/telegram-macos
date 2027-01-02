@@ -142,3 +142,16 @@ fn text_without_a_definition_is_read_as_before() {
     assert_eq!(error(r"\default"), Some(ErrorCode::InvalidCommand));
     same(r"\left\{x\right\}\\a", r"\left\{x\right\}\\a");
 }
+
+#[test]
+fn escaped_hashes_in_a_definition_stay_literal_while_parameters_after_line_breaks_expand() {
+    same(r"\newcommand{\hash}{\#}\hash", r"\#");
+    same(r"\def\hash{\#}\hash", r"\#");
+    same(r"\newcommand{\card}[1]{\# #1}\card{S}", r"\# S");
+    same(r"\newcommand{\card}[1]{\#1 = #1}\card{S}", r"\#1 = S");
+    same(r"\newcommand{\twohashes}{\#\#}\twohashes", r"\#\#");
+    same(r"\newcommand{\pair}[2]{#1\\#2}\pair{a}{b}", r"a\\b");
+    same(r"\newcommand{\escaped}[1]{\\\#1}\escaped{x}", r"\\\#1");
+    assert_eq!(error(r"\newcommand{\bad}{\##}\bad"), Some(ErrorCode::InvalidCommand));
+    assert_eq!(error(r"\newcommand{\bad}{\\#}\bad"), Some(ErrorCode::InvalidCommand));
+}

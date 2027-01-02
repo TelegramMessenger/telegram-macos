@@ -129,19 +129,19 @@ enum ChatCompactThinkingLine {
         return children
     }
 
-    static func observe(stableId: AnyHashable, key: Int, owner: ChatLoomDrawnRows, list: ChatLoomHistoryList, tick: @escaping () -> String?) {
+    static func observe(_ stableId: AnyHashable, key: Int, list: ChatLoomHistoryList) {
         guard case let .record(plan)? = tracks[stableId]?.plan, let dotsSince = plan["dotsSince"]?.asDouble,
               let interval = planner?.value(of: "dotInterval")?.asDouble else { return }
-        let state = owner.cardState
+        let state = list.drawnRows.cardState
         state.list = list
-        state.observe(key, "\(observeId).\(dotsSince)", signal: { ticks(interval: interval, tick: tick) })
+        state.observe(key, "\(observeId).\(dotsSince)", signal: { ticks(interval: interval, key: key, list: list) })
     }
 
-    private static func ticks(interval: Double, tick: @escaping () -> String?) -> Signal<String, NoError> {
-        Signal { subscriber in
+    private static func ticks(interval: Double, key: Int, list: ChatLoomHistoryList) -> Signal<String, NoError> {
+        Signal { [weak list] subscriber in
             var timer: SwiftSignalKit.Timer?
             timer = SwiftSignalKit.Timer(timeout: interval, repeat: true, completion: {
-                guard let value = tick() else {
+                guard let value = (list?.item(for: key) as? ChatCompactTextItem)?.thinkingTick() else {
                     timer?.invalidate()
                     timer = nil
                     subscriber.putCompletion()

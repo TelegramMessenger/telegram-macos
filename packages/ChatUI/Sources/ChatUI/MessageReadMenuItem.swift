@@ -118,7 +118,7 @@ final class MessageReadMenuItem: LoomMenuHostLiveItem {
             let customIds = message.effectiveReactions(isTags: isTags)?.compactMap { reaction -> Int64? in
                 if case let .custom(fileId) = reaction.value { fileId } else { nil }
             } ?? []
-            let packs = context.engine.stickers.resolveInlineStickers(fileIds: customIds) |> map { $0.values.compactMap(\.emojiReference).uniqueElements }
+            let packs = EmojiFrames.files(for: context.engine).load(fileIds: customIds) |> map { $0.values.compactMap(\.emojiReference).uniqueElements }
             return combineLatest(list.state, context.engine.messages.messageReadStats(id: message.id), packs) |> map { (message, $0, $1, $2) }
         }
         let latest = loaded |> mapToSignal { message, state, stats, packs -> Signal<(EngineRawMessage, EngineMessageReactionListContext.State, MessageReadStats?, [StickerPackReference], [EnginePeer.Id: EngineRawPeer]), NoError> in

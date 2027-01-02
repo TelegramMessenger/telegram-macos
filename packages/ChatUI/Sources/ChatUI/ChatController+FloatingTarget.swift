@@ -31,9 +31,8 @@ extension ChatLoomHistoryList {
     }()
 
     func floatingMessageTarget(atWindowPoint point: NSPoint) -> ChatFloatingMessageTarget? {
-        guard let view = loomView else { return nil }
-        let local = view.convert(point, from: nil)
-        guard view.visibleRect.contains(local),
+        let local = root.convert(point, from: nil)
+        guard root.visibleRect.contains(local),
               let hit = realizedRow(at: local),
               let item = item(for: hit.key) as? ChatHistoryMessageRow else { return nil }
 
@@ -49,11 +48,11 @@ extension ChatLoomHistoryList {
         let bubble = space.root(item.drawnBubbleFrame(rowWidth: hit.rect.width))
         let target = Self.dropLayout.evaluate("target", [
             ChatLoomDrawnRecord.rect(hit.rect), ChatLoomDrawnRecord.rect(bubble), cellFrame,
-            ChatLoomDrawnRecord.rect(view.visibleRect), ChatLoomDrawnRecord.bubbleFacts(item), .bool(space.rightToLeft)
+            ChatLoomDrawnRecord.rect(root.visibleRect), ChatLoomDrawnRecord.bubbleFacts(item), .bool(space.rightToLeft)
         ])
         guard target["visible"] == .bool(true) else { return nil }
         let shape = target["shape"].flatMap { $0 == .null ? nil : $0 }
-        return ChatFloatingMessageTarget(message: EngineMessage(message), rect: view.convert(target.frame("rect"), to: nil), view: view,
+        return ChatFloatingMessageTarget(message: EngineMessage(message), rect: root.convert(target.frame("rect"), to: nil), view: root,
                                          cornerRadius: target.dimension("radius"), bubble: shape)
     }
 }

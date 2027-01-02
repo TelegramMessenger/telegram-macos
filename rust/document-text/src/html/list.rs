@@ -54,6 +54,8 @@ pub(super) enum Marker {
     Disc,
     Circle,
     Square,
+    Checked,
+    Unchecked,
     Decimal,
     DecimalLeadingZero,
     Numerals(u32),
@@ -114,6 +116,8 @@ impl Marker {
             Self::Disc => '•',
             Self::Circle => '◦',
             Self::Square => '▪',
+            Self::Checked => '☑',
+            Self::Unchecked => '☐',
             Self::Decimal
             | Self::DecimalLeadingZero
             | Self::Numerals(_)

@@ -667,7 +667,7 @@ public final class ChatPresentationInterfaceState: Equatable {
 
         #if APP_STORE
         if peer is TelegramChannel, restrictionInfo?.rules.contains(where: { $0.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default) }) == true {
-            return .action(L.chat.inputClose, { $0.back() }, right: nil, left: nil)
+            return .action(L.chat.inputClose, { _ in }, right: nil, left: nil)
         }
         #endif
 

@@ -66,19 +66,26 @@ extension ChatLoomDrawnRichText {
     static func panels(_ items: [InstantPageV2UnsupportedItem], context: any AccountContextProtocol, origin: CGPoint, chrome: inout ChatLoomDrawnChrome) -> Bool {
         let blurred = !context.isLite(.blur)
         var index = 0
+        func panel(_ rect: CGRect, radius: CGFloat, color: PlatformColor, tint: PlatformColor? = nil, mask: LoomPixelImage? = nil) -> Bool {
+            index += 1
+            let frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+            var element = ChatLoomDrawnElement.rect("rtPanel\(index)", frame, color: blurred ? .clear : color, radius: radius)
+            element.continuous = false
+            if blurred { element.material = tint ?? color }
+            if let mask {
+                element.custom = "rtMaskPanel"
+                element.extra = ["mn": .string(ChatLoomDrawnGeneratedImages.name(mask))]
+            }
+            return chrome.element(element)
+        }
         for unsupported in items {
             guard let layout = unsupported.layout as? ChatUnsupportedPapercutLayout else { return false }
-            for panel in layout.frostedPanels(in: unsupported.frame, offsetBy: origin) {
-                index += 1
-                var element = ChatLoomDrawnElement.rect("rtPanel\(index)", panel.rect, color: blurred ? .clear : panel.flatColor, radius: panel.cornerRadius)
-                element.continuous = false
-                if blurred { element.material = panel.blurTint }
-                if let mask = panel.mask {
-                    element.custom = "rtMaskPanel"
-                    element.extra = ["mn": .string(ChatLoomDrawnGeneratedImages.name(mask))]
-                }
-                guard chrome.element(element) else { return false }
-            }
+            let rect = unsupported.frame
+            let style = layout.style
+            guard panel(layout.panelRect(in: rect), radius: layout.panelCornerRadius, color: style.panelColor, tint: style.panelBlurTint),
+                  panel(layout.iconRect(in: rect), radius: 0, color: style.pillColor, mask: papercutIconMask()) else { return false }
+            let pill = layout.pillRect(in: rect)
+            if pill.width > 0, pill.height > 0, !panel(pill, radius: pill.height / 2, color: style.pillColor) { return false }
         }
         return true
     }

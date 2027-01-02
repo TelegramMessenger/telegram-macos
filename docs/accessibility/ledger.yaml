@@ -62,7 +62,7 @@ screens:
     sources: ["inputdata:SettingsUI/SuspiciousRevokeModal"]
   app.low_disk_space:
     status: static
-    sources: ["system_alert:DataUsageUI/showOutOfMemoryWarning"]
+    sources: ["system_alert:SettingsUI/showOutOfMemoryWarning"]
   app.no_chat_selected:
     status: live
     sources: ["class:FeatureScreensUI/EmptyChatViewController"]
@@ -173,10 +173,10 @@ screens:
     sources: ["class:WebAppUI/WebsiteController"]
   call.active:
     status: static
-    sources: ["class:PrivateCallScreen/PeerCallScreen"]
+    sources: ["class:CallsUI/PeerCallScreen"]
   call.conference_incoming:
     status: static
-    sources: ["class:PrivateCallScreen/PeerCallScreen"]
+    sources: ["class:CallsUI/PeerCallScreen"]
   call.feedback:
     status: static
     sources: ["inputdata:CallsUI/CallFeedbackController"]
@@ -215,10 +215,10 @@ screens:
     sources: ["class:ChatUI/Wrap"]
   chat.checklist_add_task:
     status: static
-    sources: ["inputdata:PollResultsUI/NewTodoController"]
+    sources: ["inputdata:FeatureScreensUI/NewTodoController"]
   chat.checklist_create:
     status: live
-    sources: ["inputdata:PollResultsUI/NewTodoController"]
+    sources: ["inputdata:FeatureScreensUI/NewTodoController"]
   chat.contact_card:
     status: static
     sources: ["inputdata:ChatUI/VCardModalController"]
@@ -263,22 +263,22 @@ screens:
     sources: ["window_site:EntertainmentUI/ReactionsWindowController.makeView"]
   chat.message_stats:
     status: live
-    sources: ["inputdata:StatisticsUI/MessageStatsController"]
+    sources: ["inputdata:FeatureScreensUI/MessageStatsController"]
   chat.pinned:
     status: live
     sources: ["class:ChatUI/ChatController"]
   chat.poll_add_option:
     status: static
-    sources: ["inputdata:PollResultsUI/NewPollController"]
+    sources: ["inputdata:FeatureScreensUI/NewPollController"]
   chat.poll_create:
     status: live
-    sources: ["inputdata:PollResultsUI/NewPollController"]
+    sources: ["inputdata:FeatureScreensUI/NewPollController"]
   chat.poll_results:
     status: live
-    sources: ["inputdata:PollResultsUI/PollResultController"]
+    sources: ["inputdata:FeatureScreensUI/PollResultController"]
   chat.poll_stats:
     status: static
-    sources: ["inputdata:PollResultsUI/MessagePollStatsController"]
+    sources: ["inputdata:FeatureScreensUI/MessagePollStatsController"]
   chat.preview:
     status: live
     sources: ["class:ChatUI/ChatController"]
@@ -317,7 +317,7 @@ screens:
     sources: ["class:ChatUI/ChatController"]
   chat.sponsored_info:
     status: static
-    sources: ["inputdata:StatisticsUI/adsInfoController"]
+    sources: ["inputdata:FeatureScreensUI/adsInfoController"]
   chat.suggested_post.editor:
     status: static
     sources: ["inputdata:ChatUI/EditPostSuggestionController"]
@@ -503,7 +503,7 @@ screens:
     sources: ["inputdata:StarsUI/StarGift_Nft_Controller"]
   group_call.active:
     status: static
-    sources: ["class:GroupCallScreenUI/GroupCallUIController"]
+    sources: ["class:CallsUI/GroupCallLoomSession"]
   group_call.conference_invitation:
     status: static
     sources: ["inputdata:CallsUI/JoinGroupCallController"]
@@ -518,13 +518,13 @@ screens:
     sources: ["inputdata:CallsUI/GroupCallInviteLinkController"]
   group_call.settings:
     status: static
-    sources: ["class:GroupCallScreenUI/GroupCallSettingsController"]
+    sources: ["class:CallsUI/GroupCallSettingsInput"]
   group_call.share_link:
     status: static
     sources: ["inputdata:CallsUI/GroupCallInviteLinkController"]
   group_call.stream_setup:
     status: static
-    sources: ["inputdata:GroupCallScreenUI/RTMPStartController"]
+    sources: ["inputdata:CallsUI/RTMPStartController"]
   instant_view:
     status: live
     sources: ["class:WebAppUI/InstantViewInBrowser"]
@@ -605,7 +605,7 @@ screens:
     sources: ["inputdata:StarsUI/Affiliate_StartController"]
   peer_info.boosts:
     status: live
-    sources: ["inputdata:StatisticsUI/ChannelBoostStatsController"]
+    sources: ["inputdata:FeatureScreensUI/ChannelBoostStatsController"]
   peer_info.bot_usernames:
     status: static
     sources: ["inputdata:PeerInfoUI/EditBotUsernameController"]
@@ -614,7 +614,7 @@ screens:
     sources: ["inputdata:ChannelSettingsUI/GigagroupLandingController"]
   peer_info.collectible:
     status: static
-    sources: ["inputdata:StatisticsUI/FragmentUsernameController"]
+    sources: ["inputdata:FeatureScreensUI/FragmentUsernameController"]
   peer_info.color:
     status: live
     sources: ["inputdata:SettingsUI/SelectColorController"]
@@ -713,10 +713,10 @@ screens:
     sources: ["class:PeerModerationUI/ChannelMembersViewController"]
   peer_info.monetization:
     status: live
-    sources: ["inputdata:StatisticsUI/FragmentMonetizationController"]
+    sources: ["inputdata:FeatureScreensUI/FragmentMonetizationController"]
   peer_info.monetization.about:
     status: live
-    sources: ["inputdata:StatisticsUI/FragmentMonetizationPromoController"]
+    sources: ["inputdata:FeatureScreensUI/FragmentMonetizationPromoController"]
   peer_info.permissions:
     status: live
     sources: ["class:PeerModerationUI/ChannelPermissionsController"]
@@ -743,13 +743,13 @@ screens:
     sources: ["class:PeerModerationUI/ChannelBlacklistViewController"]
   peer_info.stars_balance:
     status: live
-    sources: ["inputdata:StatisticsUI/FragmentStarMonetizationController"]
+    sources: ["inputdata:FeatureScreensUI/FragmentStarMonetizationController"]
   peer_info.stars_balance.withdraw:
     status: static
-    sources: ["inputdata:StatisticsUI/withdraw", "inputdata:StatisticsUI/withdrawStarBalance"]
+    sources: ["inputdata:FeatureScreensUI/withdraw", "inputdata:FeatureScreensUI/withdrawStarBalance"]
   peer_info.stats:
     status: live
-    sources: ["inputdata:StatisticsUI/ChannelStatsViewController", "inputdata:StatisticsUI/GroupStatsViewController"]
+    sources: ["inputdata:FeatureScreensUI/ChannelStatsViewController", "inputdata:FeatureScreensUI/GroupStatsViewController"]
   peer_info.sticker_set:
     status: live
     sources: ["class:ChannelSettingsUI/GroupStickerSetController"]
@@ -803,7 +803,7 @@ screens:
     sources: ["class:ChatListUI/SearchController"]
   search.ad_info:
     status: static
-    sources: ["inputdata:StatisticsUI/adsInfoController"]
+    sources: ["inputdata:FeatureScreensUI/adsInfoController"]
   search.hashtag:
     status: live
     sources: ["class:ChatListUI/SearchController", "class:ChatUI/ChatController"]
@@ -857,61 +857,61 @@ screens:
     sources: ["class:PremiumUI/PremiumBoardingController"]
   settings.business.away:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessMessageController"]
+    sources: ["inputdata:SettingsUI/BusinessMessageController"]
   settings.business.away.messages:
     status: static
     sources: ["class:ChatUI/ChatController"]
   settings.business.chatbots:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessChatbotController"]
+    sources: ["inputdata:SettingsUI/BusinessChatbotController"]
   settings.business.greeting:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessMessageController"]
+    sources: ["inputdata:SettingsUI/BusinessMessageController"]
   settings.business.greeting.messages:
     status: static
     sources: ["class:ChatUI/ChatController"]
   settings.business.hours:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessHoursController"]
+    sources: ["inputdata:SettingsUI/BusinessHoursController"]
   settings.business.hours.day:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessdayHoursController"]
+    sources: ["inputdata:SettingsUI/BusinessdayHoursController"]
   settings.business.intro:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessIntroController"]
+    sources: ["inputdata:SettingsUI/BusinessIntroController"]
   settings.business.links:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessLinksController"]
+    sources: ["inputdata:SettingsUI/BusinessLinksController"]
   settings.business.links.message:
     status: static
     sources: ["class:ChatUI/ChatController"]
   settings.business.links.name:
     status: static
-    sources: ["inputdata:BusinessUI/BusinessLinkRenameController"]
+    sources: ["inputdata:SettingsUI/BusinessLinkRenameController"]
   settings.business.location:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessLocationController"]
+    sources: ["inputdata:SettingsUI/BusinessLocationController"]
   settings.business.quick_replies:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessQuickReplyController"]
+    sources: ["inputdata:SettingsUI/BusinessQuickReplyController"]
   settings.business.quick_replies.messages:
     status: static
     sources: ["class:ChatUI/ChatController"]
   settings.business.quick_replies.name:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessAddQuickReply"]
+    sources: ["inputdata:SettingsUI/BusinessAddQuickReply"]
   settings.business.timezone:
     status: live
-    sources: ["inputdata:BusinessUI/BusinessTimezonesController"]
+    sources: ["inputdata:SettingsUI/BusinessTimezonesController"]
   settings.calls:
     status: live
     sources: ["inputdata:CallsUI/CallSettingsController"]
   settings.data_storage:
     status: live
-    sources: ["class:DataUsageUI/DataAndStorageViewController"]
+    sources: ["class:SettingsUI/DataAndStorageViewController"]
   settings.data_storage.auto_download:
     status: live
-    sources: ["class:DataUsageUI/DownloadSettingsViewController"]
+    sources: ["class:SettingsUI/DownloadSettingsViewController"]
   settings.devices:
     status: live
     sources: ["class:SettingsUI/RecentSessionsController"]
@@ -950,7 +950,7 @@ screens:
     sources: ["inputdata:SettingsUI/LogoutViewController"]
   settings.network_usage:
     status: live
-    sources: ["inputdata:DataUsageUI/networkUsageStatsController"]
+    sources: ["inputdata:SettingsUI/networkUsageStatsController"]
   settings.notifications:
     status: live
     sources: ["inputdata:SettingsUI/NotificationPreferencesController"]
@@ -1073,13 +1073,13 @@ screens:
     sources: ["class:SettingsUI/FeaturedStickerPacksController"]
   settings.storage_usage:
     status: live
-    sources: ["class:DataUsageUI/StorageUsageController"]
+    sources: ["class:SettingsUI/StorageUsageController"]
   settings.storage_usage.chat:
     status: live
-    sources: ["class:DataUsageUI/StorageUsageController"]
+    sources: ["class:SettingsUI/StorageUsageController"]
   settings.storage_usage.exceptions:
     status: live
-    sources: ["inputdata:DataUsageUI/DataStorageExceptions"]
+    sources: ["inputdata:SettingsUI/DataStorageExceptions"]
   share.extension:
     status: static
     sources: ["class:TelegramShare/SESelectController"]
@@ -1145,7 +1145,7 @@ screens:
     sources: ["inputdata:StoriesUI/StoryFoundListController"]
   stories.stats:
     status: static
-    sources: ["inputdata:StatisticsUI/MessageStatsController"]
+    sources: ["inputdata:FeatureScreensUI/MessageStatsController"]
   stories.stealth_mode:
     status: static
     sources: ["class:StoriesUI/StoryStealthModeController"]

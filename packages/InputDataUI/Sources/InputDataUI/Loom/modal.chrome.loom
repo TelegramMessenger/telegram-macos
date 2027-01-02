@@ -406,7 +406,7 @@ component ModalBox(w, h) {
                 if header != nil && masked {
                     if filled && env.reduceTransparency {
                         if !edgeHidden {
-                            Rect().frame(width: w, height: headerH).background("modalContainer").hitThrough().accessibility(role: "none").aboveNatives().id("modal.headerBacking")
+                            ColorFill(color: "modalContainer").frame(width: w, height: headerH).hitThrough().accessibility(role: "none").aboveNatives().id("modal.headerBacking")
                         }
                     } else {
                         EdgeFade(width: w, height: headerH, alpha: 0, fade: max(1, headerH * 0.6), blur: edgeBlur ? 1 : 0)

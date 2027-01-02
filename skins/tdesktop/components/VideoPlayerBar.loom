@@ -1,4 +1,4 @@
-component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "") {
+component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "", over = "") {
     ZStack(alignment: .bottom) {
         if compact || limited {
             MediaPlayerBar { content }.fillWidth().fillHeight()
@@ -7,75 +7,69 @@ component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [
             let played = startsWith(elapsed, "0") ? substring(elapsed, 1) : elapsed
             let left = remaining == "--:--" ? remaining : "−" + (startsWith(remaining, "0") ? substring(remaining, 1) : remaining)
             ZStack(alignment: .topLeading) {
-                ZStack {
-                    ImageButton(image: volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1, animated: false)
-                    .onTap { emit("videoControl", "mute") }
-                    .accessibility(l10n(volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
-                    .id("volumeToggle")
-                }.frame(width: 32, height: 32).margin(leading: 6, top: 6)
+                ImageButton(image: "td_audio_player_mini_" + (volume == 0 ? "off" : volume < 0.66 ? "half" : "full"), width: 32, height: 32, radius: 16, tint: "#c7c7c7", hoverTint: "#ffffff", animated: false).ripple("#ffffff14")
+                .onTap { emit("videoControl", "mute") }
+                .accessibility(l10n(volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
+                .margin(leading: 6, top: 6)
+                .id("volumeToggle")
                 Slider(volume, min: 0, max: 1, lineWidth: 3)
-                .linear(["align": "center", "round": true, "scrubber": "icon.videoPlayerScrubber", "live": true])
-                .tint("#c7c7c7").background("#252525")
+                .linear(["align": "center", "round": true, "scrubber": over == "volumeSlider" ? "theme:td_video_seek:white" : "", "live": true])
+                .tint(over == "volumeSlider" ? "#ffffff" : "#c7c7c7").background("#252525")
                 .onScrub { emit("sliderScrub", "volumeSlider", phase, value) }
                 .onChange { emit("sliderChange", "volumeSlider", newValue) }
                 .id("volumeSlider")
                 .frame(width: 75, height: 12)
                 .accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round(volume * 100))%")
                 .margin(leading: 41, top: 16)
-                ZStack {
-                    ImageButton(image: playing ? "icon.videoPlayerPause" : "icon.videoPlayerPlay", scale: 1, enabled: enabled, animated: false)
-                    .onTap { emit("videoControl", "playOrPause") }
-                    .accessibility(l10n(playing ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button")
-                    .id("playOrPause")
-                }.frame(width: 40, height: 40).margin(leading: floor((bar - 40) / 2), top: 2)
-                HStack(spacing: pip ? 4 : 0, alignment: .center) {
+                ImageButton(image: playing ? "icon.videoPlayerPause" : "icon.videoPlayerPlay", width: 40, height: 40, radius: 20, tint: "#c7c7c7", hoverTint: "#ffffff", enabled: enabled, animated: false).ripple("#ffffff14")
+                .onTap { emit("videoControl", "playOrPause") }
+                .accessibility(l10n(playing ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button")
+                .margin(leading: floor((bar - 40) / 2), top: 2)
+                .id("playOrPause")
+                HStack(spacing: 4, alignment: .center) {
                     Spacer()
                     if !pip {
-                        ZStack {
-                            ImageButton(image: fullscreen ? "icon.videoPlayerExitFullScreen" : "icon.videoPlayerEnterFullScreen", scale: 1, animated: false)
-                            .onTap { emit("videoControl", "toggleFullscreen") }
-                            .accessibility(l10n(fullscreen ? "VoiceOver.Common.ExitFullscreen" : "VoiceOver.Common.Fullscreen"), role: "button")
-                            .id("toggleFullscreen")
-                        }.frame(width: 40, height: 32)
+                        ImageButton(image: fullscreen ? "icon.videoPlayerExitFullScreen" : "icon.videoPlayerEnterFullScreen", width: 32, height: 32, radius: 16, tint: "#c7c7c7", hoverTint: "#ffffff", animated: false).ripple("#ffffff14")
+                        .onTap { emit("videoControl", "toggleFullscreen") }
+                        .accessibility(l10n(fullscreen ? "VoiceOver.Common.ExitFullscreen" : "VoiceOver.Common.Fullscreen"), role: "button")
+                        .id("toggleFullscreen")
                     }
-                    ZStack {
-                        ImageButton(image: pip ? "icon.videoPlayerPIPOut" : "icon.videoPlayerPIPIn", scale: 1, animated: false)
-                        .onTap { emit("videoControl", "togglePip") }
-                        .accessibility(l10n("VoiceOver.Common.PictureInPicture"), role: "button")
-                        .id("togglePip")
-                    }.frame(width: 32, height: 32)
+                    ImageButton(image: pip ? "icon.videoPlayerPIPOut" : "icon.videoPlayerPIPIn", width: 32, height: 32, radius: 16, tint: "#c7c7c7", hoverTint: "#ffffff", animated: false).ripple("#ffffff14")
+                    .onTap { emit("videoControl", "togglePip") }
+                    .accessibility(l10n("VoiceOver.Common.PictureInPicture"), role: "button")
+                    .id("togglePip")
                     if pip {
-                        ZStack {
-                            ImageButton(image: "icon.videoPlayerClose", scale: 1, animated: false)
-                            .onTap { emit("videoControl", "closePip") }
-                            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
-                            .id("toggleFullscreen")
-                        }.frame(width: 32, height: 32)
+                        ImageButton(image: "icon.videoPlayerClose", width: 32, height: 32, radius: 16, tint: "#c7c7c7", hoverTint: "#ffffff", animated: false).ripple("#ffffff14")
+                        .onTap { emit("videoControl", "closePip") }
+                        .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                        .id("toggleFullscreen")
                     } else {
-                        ZStack {
-                            Icon(name: "theme:Icon_VideoSettings:white", size: 24)
-                            if speed != "" {
-                                ZStack(alignment: .topLeading) { VideoSettingsBadge(label: speed, badgeId: "videoSpeedBadge") }.frame(width: 40, height: 34)
-                            }
-                            if quality != "" {
-                                ZStack(alignment: .bottomTrailing) { VideoSettingsBadge(label: quality, badgeId: "videoQualityBadge") }.frame(width: 40, height: 34)
-                            }
-                        }.frame(width: 40, height: 34)
+                        PlainButton {
+                            ZStack {
+                                Image("theme:Icon_VideoSettings:white").tint("#c7c7c7").hoverTint("#ffffff").contentMode("fit").frame(width: 24, height: 24).accessibility(role: "none")
+                                if speed != "" {
+                                    ZStack(alignment: .topLeading) { VideoSettingsBadge(label: speed, badgeId: "videoSpeedBadge") }.frame(width: 32, height: 32)
+                                }
+                                if quality != "" {
+                                    ZStack(alignment: .bottomTrailing) { VideoSettingsBadge(label: quality, badgeId: "videoQualityBadge") }.frame(width: 32, height: 32)
+                                }
+                            }.frame(width: 32, height: 32)
+                        }.spacing(0).frame(width: 32, height: 32).cornerRadius(16).ripple("#ffffff14").pressScale(1)
                         .onTap { emit("videoControl", "options") }
                         .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
                         .id("options")
                     }
                 }
-                .padding(trailing: pip ? 8 : 4)
+                .padding(trailing: 8)
                 .frame(width: bar)
-                .margin(top: pip ? 6 : 5)
+                .margin(top: 6)
                 HStack(spacing: 10, alignment: .center) {
                     Text(played).font(size: 12).fontWeight(.semibold).color("#ffffffc7").lineLimit(1)
-                    .frame(height: 16).id("currentTime")
+                    .frame(height: 16).offset(y: -1).id("currentTime")
                     Slider(position, min: 0, max: 1, lineWidth: 3)
-                    .linear(["align": "center", "round": true, "fetchingColor": "#c7c7c766", "ranges": ranges, "scrubber": "icon.videoPlayerScrubber", "live": false, "scrubUsesControlWidth": true])
+                    .linear(["align": "center", "round": true, "fetchingColor": "#474747", "ranges": ranges, "scrubber": over == "progress" ? "theme:td_video_seek:white" : "", "live": false, "scrubUsesControlWidth": true])
                     .playback(playback)
-                    .tint("#c7c7c7").background("#252525")
+                    .tint(over == "progress" ? "#ffffff" : "#c7c7c7").background("#252525")
                     .onScrub { emit("sliderScrub", "progress", phase, value) }
                     .onChange { emit("sliderChange", "progress", newValue) }
                     .id("progress")
@@ -84,7 +78,7 @@ component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [
                     .disabled(!enabled)
                     .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(played) / \(left)")
                     Text(left).font(size: 12).fontWeight(.semibold).color("#ffffffc7").lineLimit(1)
-                    .frame(height: 16).id("durationText")
+                    .frame(height: 16).offset(y: -1).id("durationText")
                 }
                 .padding(h: 14)
                 .frame(width: bar, height: 16)

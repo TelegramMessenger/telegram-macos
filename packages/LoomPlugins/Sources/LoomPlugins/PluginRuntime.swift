@@ -1128,7 +1128,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private let package: LoomPluginPackage
     private let document: Document
     private weak var runtime: (any LoomStateSession)?
-    private weak var view: LoomView?
+    private var page: LoomApplicationPage?
     private var headless: LoomRustSession?
     private var completion: (() -> Void)?
     private var watchdog: DispatchWorkItem?
@@ -1176,7 +1176,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
 
     fileprivate var usesImages: Bool { document.has(.image) }
 
-    public var liveView: LoomView? { view }
+    public var liveView: (any LoomPageView)? { page?.platformView }
 
     func canSeePeer(_ identifier: String) -> Bool {
         guard active, !faulted, let peer = LoomPluginPeer(identifier) else { return false }
@@ -1188,9 +1188,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
 
     var socketHub: LoomPluginSockets? { owner?.allowsNetwork == true && owner?.available == true ? owner?.sockets : nil }
 
-    func composerLayoutChanged() {
-        owner?.composerLayoutChanged?()
-    }
+    func composerLayoutChanged() { owner?.composerLayoutChanged?() }
 
     func chromeInsetsChanged(_ insets: LoomPluginChromeInsets) {
         guard insets != chromeInsets else { return }
@@ -1204,19 +1202,17 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         for emit in windowStateEmitters.values { emit(state) }
     }
 
-    func windowStateValue() -> Value {
-        owner?.panelWindowState?(self) ?? .null
-    }
+    func windowStateValue() -> Value { owner?.panelWindowState?(self) ?? .null }
 
     private func forwardComposerEvent(_ name: String, _ args: [Value] = [], directInput: Bool = false) {
-        guard active, !faulted, let view else { return }
-        if view.handle(name, args, directInput: directInput) { view.updateNow() }
+        guard active, !faulted, let view = liveView else { return }
+        if view.dispatch(name, args, directInput: directInput) { view.updateNow() }
     }
 
     func composerCommand(_ text: String) { forwardComposerEvent("composerCommand", [.string(text)], directInput: true) }
     func composerInput(_ text: String) { forwardComposerEvent("composerInput", [.string(text)]) }
     func composerKey(_ name: String, text: String) -> Bool {
-        active && !faulted && view?.handleTaking("composerKey", [.string(name), .string(text)], directInput: true) == true
+        active && !faulted && liveView?.handleTaking("composerKey", [.string(name), .string(text)], directInput: true) == true
     }
     func composerDidLeave() { forwardComposerEvent("composerLeave") }
     func composerDidSend(_ peer: LoomPluginPeer) { forwardComposerEvent("composerSent", [.string(peer.id)]) }
@@ -1260,9 +1256,9 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     }
 
     fileprivate func receiveOverlaySignal(_ name: String, _ payload: Value) {
-        guard active, !faulted, context.point == .overlay, let view else { return }
+        guard active, !faulted, context.point == .overlay, let view = liveView else { return }
         let start = ProcessInfo.processInfo.systemUptime
-        view.handle("overlay", [.string(name), payload])
+        view.dispatch("overlay", [.string(name), payload])
         view.updateNow()
         check(milliseconds: (ProcessInfo.processInfo.systemUptime - start) * 1000)
     }
@@ -1273,9 +1269,9 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         context = nextContext
         let value = context.value(allows)
         recordContext()
-        view?.publish("context", value)
-        view?.handle("invoke", [value])
-        view?.updateNow()
+        liveView?.publish("context", value)
+        page?.handle("invoke", [value])
+        liveView?.updateNow()
     }
 
     func permissionsChanged() {
@@ -1287,9 +1283,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         scheduledNotificationsChanged()
         composer?.revalidate()
         runtime.activateSources()
-        if let view, !package.importedModels.isEmpty, allows(LoomPluginManifest.modelAssetsPermission) {
-            view.updateNow()
-        }
+        if !package.importedModels.isEmpty, allows(LoomPluginManifest.modelAssetsPermission) { liveView?.updateNow() }
     }
 
     func scheduledNotificationsChanged() {
@@ -1312,13 +1306,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     }
 
     private func currentGrantsValue() -> Value {
-        let granted = manifest.requestedGrants.filter { allows($0) }.sorted()
-        return .list(granted.map(Value.string))
-    }
-
-    private func sessionTheme(_ theme: LoomTheme) -> LoomTheme {
-        let sandboxed = LoomPluginRuntime.sandboxedTheme(theme)
-        return context.point == .overlay ? LoomPluginOverlayProfile.clearTheme(sandboxed) : sandboxed
+        .list(manifest.requestedGrants.filter { allows($0) }.sorted().map(Value.string))
     }
 
     static func makeUIContext(theme: LoomTheme, texts: LoomPluginTexts, locale: Locale, libraries: LoomLibraries) -> LoomUIContext {
@@ -1328,29 +1316,45 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         return ui
     }
 
+    private var elementLimit: Int {
+        switch context.point {
+        case .chatInputAccessory: return LoomPluginLimits.accessoryLiveElements
+        case .overlay: return LoomPluginLimits.overlayLiveElements
+        default: return LoomPluginLimits.liveElements
+        }
+    }
+
     func uiContext(theme: LoomTheme) -> LoomUIContext {
-        var ui = Self.makeUIContext(theme: sessionTheme(theme), texts: package.texts(locale: activeLocale), locale: activeLocale,
-                                    libraries: view?.pageLibraries ?? libraries())
+        let sandboxed = LoomPluginRuntime.sandboxedTheme(theme)
+        let colors = context.point == .overlay ? LoomPluginOverlayProfile.clearTheme(sandboxed) : sandboxed
+        var ui = Self.makeUIContext(theme: colors, texts: package.texts(locale: activeLocale), locale: activeLocale,
+                                    libraries: liveView?.pageLibraries ?? libraries())
+        ui.maximumElements = elementLimit
         if context.point == .overlay { ui.pageRules = "overlay" }
         return ui
     }
 
-    public func makeView(theme: LoomTheme, locale requested: Locale? = nil, frame: CGRect) -> LoomView? {
-        guard active, runtime == nil, owner?.canExpose(context) == true else { return nil }
+    public func makeView(theme: LoomTheme, locale requested: Locale? = nil, frame: CGRect, preview: Bool = false) -> (any LoomPageView)? {
+        guard active, !context.point.background, runtime == nil, owner?.canExpose(context) == true else { return nil }
         activeLocale = requested ?? owner?.appLocale() ?? .current
-        let ui = uiContext(theme: theme)
+        var ui = uiContext(theme: theme)
+        let game = document.uses(.physics, .game, .scene3d)
+        if context.point == .overlay {
+            ui.sandboxHost = game ? .sceneOverlay : (preview ? .studioOverlay : .addonOverlay)
+        } else {
+            ui.sandboxHost = game ? .game : (preview ? .studioPreview : .addon)
+        }
         let start = ProcessInfo.processInfo.systemUptime
-        let images = LoomPluginImages(
-            files: package.files,
-            hostProvider: owner?.hostImageProvider,
-            canSeePeer: { [weak self] in self?.canSeePeer($0) ?? false },
-            allows: { [weak self] in self?.allows($0) ?? false }
-        )
+        let images = LoomPluginImages(files: package.files, hostProvider: owner?.hostImageProvider,
+                                      canSeePeer: { [weak self] in self?.canSeePeer($0) == true },
+                                      allows: { [weak self] in self?.allows($0) == true })
         let models = LoomPluginModels(scope: package.digest, models: package.importedModels) { [weak self] in
             self?.allows(LoomPluginManifest.modelAssetsPermission) == true
         }
-        let view = LoomView(document: document, context: ui, initialState: ["context": context.value(allows)], frame: frame,
-                            images: images, models: models, trust: package.trust, startsSources: false, rendersInitially: false)
+        let page = LoomApplicationPage(id: ui.sandboxHost?.rawValue, document: document, context: ui, initialState: ["context": context.value(allows)],
+                                       frame: frame, images: images, models: models, trust: package.trust)
+        guard let view = page.platformView else { return nil }
+        if let exceeded = view.limitExceeded { fault(exceeded); return nil }
         if context.point == .overlay { view.backgroundToken = "clear" } else {
             view.effectBudget = context.point.hostsGames ? .pluginGame : .plugin
             view.routesKeys = true
@@ -1358,24 +1362,19 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         }
         #if canImport(AppKit) && !LOOM_PORTABLE
         view.hapticBudget = .plugin
-        view.shapesOffMain = false
         #endif
         view.inputCaptureHint = owner?.inputCaptureHint
         view.sounds = LoomPluginSounds(scope: package.digest, sounds: package.importedSounds) { [weak self] in
             self?.allows(LoomPluginManifest.audioPermission) == true
         }
-        self.view = view
+        self.page = page
         runtime = view.pageSession
         view.defaultAwaitTimeout = 45
-        view.onUpdate = { [weak self] metrics in
-            self?.check(milliseconds: metrics.lastFlush + metrics.lastLayout + metrics.lastRender)
-        }
-        view.onEmit = { [weak self] name, args in
-            self?.recordEvent(name, args)
-        }
+        view.onUpdate = { [weak self] in self?.check(milliseconds: $0.lastFlush + $0.lastLayout + $0.lastRender) }
+        page.onEvent = { [weak self] in self?.recordEvent($0, $1) }
         recordContext()
-        view.startSources()
-        view.handle("invoke", [context.value(allows)])
+        page.startSources()
+        page.handle("invoke", [context.value(allows)])
         view.updateNow()
         check(milliseconds: (ProcessInfo.processInfo.systemUptime - start) * 1000)
         guard active, !faulted else { return nil }
@@ -1438,7 +1437,8 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         runtime?.cancelScheduledActions()
         runtime?.cancelPendingAwaits()
         runtime?.detachDelegate()
-        view?.removeFromSuperview()
+        liveView?.removeFromSuperview()
+        page = nil
         headless = nil
         pendingReads.removeAll()
         let cancel = onCancel
@@ -1480,12 +1480,6 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     private func check(milliseconds: Double, strict: Bool = false) {
         guard active, let runtime else { return }
         if let exceeded = runtime.exceeded { fault(exceeded); return }
-        let elementLimit: Int
-        switch context.point {
-        case .chatInputAccessory: elementLimit = LoomPluginLimits.accessoryLiveElements
-        case .overlay: elementLimit = LoomPluginLimits.overlayLiveElements
-        default: elementLimit = LoomPluginLimits.liveElements
-        }
         if runtime.liveElements > elementLimit {
             fault("Extension exceeded its memory budget: more than \(elementLimit) elements on screen at once; use List in a ScrollView or show fewer rows")
             return
@@ -1654,7 +1648,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             self.registry.access(self.id, permission: LoomPluginManifest.composePermission, operation: "composer.setText",
                                  allowed: composer.setCommandText(text))
         }
-        result.implementAction("plugin.passKey") { [weak self] _, _ in self?.view?.passEvent() }
+        result.implementAction("plugin.passKey") { [weak self] _, _ in self?.liveView?.passEvent() }
         stringAction("plugin.copyText") { $0.copyText($1, text: $2) }
         withOwner("plugin.snapshot", unavailable: { $0.reply(.null) }) { owner, session, args, call in
             owner.snapshot(session, viewId: args.first?.asString, scale: args.count > 1 ? args[1].asDouble : nil, call: call)

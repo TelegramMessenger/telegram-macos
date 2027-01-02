@@ -312,3 +312,58 @@ fn lockdown_marks_only_links_that_cannot_close() {
     }
     assert_eq!(marked(&many).len(), 1000);
 }
+
+#[test]
+fn page_triggers_for_headings_lists_formulas_and_tables() {
+    assert!(!inline::wants_page(&"plain text line without markdown triggers\n".repeat(500)));
+    for (text, expected) in [
+        ("# Heading", true),
+        ("###### Heading", true),
+        ("#nospace", false),
+        ("#\tTab", false),
+        ("#  TwoSpaces", false),
+        ("# ", false),
+        ("####### TooDeep", false),
+        ("- only one", false),
+        ("- first\n* second", true),
+        ("  + first\n12) second", true),
+        ("1. first\n2. second", true),
+        ("1.nospace\n-  double", false),
+        ("- outside\n```\n- inside\n- inside2\n```", false),
+        ("$$\nx^2\n$$", true),
+        ("  \\[x + 1\\]", true),
+        ("a | b\n--- | ---", true),
+        ("| a | b |\n| :--- | ---: |", true),
+        ("no pipe\n--- | ---", false),
+        ("a | b\n-- | --", false),
+        ("```\na | b\n```\n--- | ---", false),
+        ("a | b\n```\nc\n```\n--- | ---", true),
+    ] {
+        assert_eq!(inline::wants_page(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn page_triggers_preserve_line_breaks_and_character_boundaries() {
+    for (text, expected) in [
+        ("Text\n\n# Heading\n", true),
+        ("Text\r\n\n# Heading", true),
+        ("Text\r\n# Heading", false),
+        ("a | b\r\n--- | ---", false),
+        ("- one\n- two", true),
+        ("- one\r\n- two", false),
+        ("a |\u{301} b\n--- | ---", false),
+        ("- one\n\u{a0}```\n- two\n ```", false),
+        ("Один\n\u{3000}- два\n٣. три", true),
+        ("\n# Heading", true),
+        ("a | b\n\n--- | ---", false),
+        ("a | b\nтекст\n--- | ---", false),
+        ("```\n$$x$$\n# Heading\n```", false),
+        ("```\n# Heading\n```\n\u{b}# Heading\nтекст $x^2$", true),
+        ("\t \u{b}- one\n\u{c}+ two", true),
+        ("", false),
+    ] {
+        assert_eq!(inline::wants_page(text), expected, "{text:?}");
+    }
+    assert!(inline::wants_page(&("plain text\n".repeat(500) + "$$x$$")));
+}

@@ -24,7 +24,14 @@ fn links_and_body() {
     assert_eq!(content(" \0HTTPS://a.com\n"), Ok(Some("HTTPS://a.com")));
     assert_eq!(content("https:x\ny"), Ok(None));
     assert_eq!(chat("chat:a?k=%zz"), Err(Fallback::UrlComponents));
+    assert_eq!(chat("https://example.com"), Ok(None));
+    let link = chat("chat:send?text=hello&empty").unwrap().unwrap();
+    assert_eq!(link.command, "send");
+    assert_eq!(link.params["text"], "hello");
+    assert_eq!(link.params["empty"], "");
     assert_eq!(markup::escape("a<&>\r\n"), "a&lt;&amp;&gt;\r<br>");
+    assert_eq!(markup::escape("<b>a & c</b>\nd"), "&lt;b&gt;a &amp; c&lt;/b&gt;<br>d");
+    assert_eq!(markup::escape("<\u{338}img>&\u{301}\n\u{301}"), "&lt;\u{338}img&gt;&amp;\u{301}<br>\u{301}");
     assert_eq!(markup::wrap("x", true, false, &["b"]).unwrap(), "<!doctype html><body class=\"lc-dark lc-in on-b\">x");
     assert_eq!(stops::needs_script("عربي"), Err(Fallback::SwiftText));
 }

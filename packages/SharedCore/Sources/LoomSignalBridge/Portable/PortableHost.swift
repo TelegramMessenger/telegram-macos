@@ -52,7 +52,7 @@ extension LoomHostView: @retroactive PlatformHost {
 
     public func deliver(_ event: PlatformInputEvent) {
         guard let event = event.loomEvent else { return }
-        guard event.eventKind == .keyDown, let input = (self as? LoomView)?.documentTextInput else { return deliver(event) }
+        guard event.eventKind == .keyDown, let input = (self as? any LoomPageView)?.documentTextInput else { return deliver(event) }
         input.type(event)
     }
 
@@ -531,10 +531,9 @@ final class PortableHosts: HostProvider {
     func removeSystemGlass(from context: inout LoomUIContext) {}
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage? { LoomImage(symbol: name, size: size, weight: weight)?.precomposed(color.cgColor) }
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }
-    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
-    func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { (view as? LoomView)?.hostTooltips(rects, text) }
+    func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { view.hostTooltips(rects, text) }
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
-        guard (view as? LoomView)?.dragFiles([path], picture: (image, frame)) == true else { return nil }
+        guard view.dragFiles([path], picture: (image, frame)) == true else { return nil }
         let completion = DispatchWorkItem(block: ended)
         DispatchQueue.main.async(execute: completion)
         return completion
@@ -569,7 +568,7 @@ final class PortableHosts: HostProvider {
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter? { RainPainter(vertex: vertex, fragment: fragment, images: images) }
 
     func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?) {
-        (view as? LoomView)?.accessibility.role = role?.rawValue
+        view.accessibility.role = role?.rawValue
     }
 
     func popover(_ content: LoomHost, in parent: LoomHost, frame: CGRect, corner: CGFloat, background: LoomColor) -> PopoverPanel {
@@ -633,7 +632,7 @@ final class PortableHosts: HostProvider {
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
     func layOut(_ host: LoomPlatformView) {
-        if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
+        if let view = host as? any LoomPageView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
     }
 
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval { host.transitionEnd(from: now) }
@@ -643,9 +642,9 @@ final class PortableHosts: HostProvider {
         return item.cancel
     }
 
-    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) {
+    func routeFocusedEvents(_ route: @escaping (any LoomPageView) -> (LoomInputEvent) -> Bool) {
         focusedEvents = LoomPlatformView.input.monitor([.keyDown, .keyUp, .primaryDown, .secondaryDown, .moved, .primaryDragged, .secondaryDragged, .otherDragged, .scroll, .swipe, .magnify, .rotate]) { event in
-            guard let view = (event.eventWindow as? LoomViewWindow)?.focusTarget as? LoomView, let event = event.platformEvent else { return false }
+            guard let view = (event.eventWindow as? LoomViewWindow)?.focusTarget as? any LoomPageView else { return false }
             return route(view)(event)
         }
     }

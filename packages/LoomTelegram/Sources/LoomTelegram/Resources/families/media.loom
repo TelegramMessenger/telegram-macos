@@ -278,7 +278,7 @@ component SeekBar(id, position, kind = "seek", ranges = [], playback = nil) {
 component MediaPlayerBar() {
     ZStack(alignment: .topLeading) { content }.backdrop(material: "dark").cornerRadius(15)
 }
-component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "") {
+component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "", over = "") {
     MediaPlayerBar {
         slot content() {
             slot content() {

@@ -57,7 +57,7 @@ struct ComposerTestHarness {
     let page: LoomPluginPage
     let window: PluginTestWindow
     var surface: LoomPluginSurfaceView { page.surface }
-    var plugin: LoomView { page.surface.pluginView }
+    var plugin: any LoomPageView { page.surface.pluginView }
     var composer: LoomPluginComposer { page.surface.composer! }
 }
 
@@ -77,8 +77,8 @@ extension XCTestCase {
         return ComposerTestHarness(registry: runtime.registry, runtime: runtime, interface: interface, page: page, window: window)
     }
 
-    func tapComposer(_ view: LoomView, _ id: String, direct: Bool = true) throws {
-        let button = try XCTUnwrap(view.element(id: id))
+    func tapComposer(_ view: any LoomPageView, _ id: String, direct: Bool = true) throws {
+        let button = try XCTUnwrap(view.element(withId: id))
         view.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, directInput: direct)
         view.updateNow()
     }
@@ -121,7 +121,7 @@ final class PluginComposerTests: XCTestCase {
         )
     }
 
-    private func tap(_ view: LoomView, _ id: String, direct: Bool = true) throws { try tapComposer(view, id, direct: direct) }
+    private func tap(_ view: any LoomPageView, _ id: String, direct: Bool = true) throws { try tapComposer(view, id, direct: direct) }
 
     private func type(_ h: ComposerTestHarness, _ text: String) {
         h.composer.view.publish("text", .string(text))
@@ -129,14 +129,14 @@ final class PluginComposerTests: XCTestCase {
     }
 
     private func pressReturn(_ h: ComposerTestHarness) throws {
-        let field = try XCTUnwrap(h.composer.view.element(id: "composer-field"))
+        let field = try XCTUnwrap(h.composer.view.element(withId: "composer-field"))
         h.composer.view.runtime.perform(action: try XCTUnwrap(field.style.onTap), on: field,
                                          arguments: [h.composer.view.runtime.value(of: "text") ?? .null], directInput: true)
     }
 
     private func composerText(_ h: ComposerTestHarness, _ id: String) -> String? {
         h.composer.view.updateNow()
-        return h.composer.view.element(id: id)?.style.text
+        return h.composer.view.element(withId: id)?.style.text
     }
 
     func testComposerIsAppDrawnBelowTheClippedPluginView() throws {
@@ -157,7 +157,7 @@ final class PluginComposerTests: XCTestCase {
     func testTargetChangesOnlyOnADirectUserAction() throws {
         let h = try harness()
         XCTAssertNil(h.composer.target, "on invoke is not a user action")
-        XCTAssertTrue(h.plugin.handle("target", [.string("peer:0:7")]))
+        XCTAssertTrue(h.plugin.dispatch("target", [.string("peer:0:7")]))
         XCTAssertNil(h.composer.target, "a handler run by the plugin itself is not a user action")
         try tap(h.plugin, "alice", direct: false)
         XCTAssertNil(h.composer.target, "an automation tap is not a user action")
@@ -277,7 +277,7 @@ final class PluginComposerTests: XCTestCase {
         h.composer.view.updateNow()
         XCTAssertTrue(h.composer.isReadOnly)
         XCTAssertEqual(h.composer.view.runtime.value(of: "placeholder"), .string("Sending messages is not allowed in this group."))
-        XCTAssertEqual(h.composer.view.element(id: "composer-field")?.style.disabled, true)
+        XCTAssertEqual(h.composer.view.element(withId: "composer-field")?.style.disabled, true)
         XCTAssertFalse(h.composer.submit("hello"))
         XCTAssertTrue(h.runtime.writeJournal.entries(for: pluginID).contains { $0.decision == .denied && $0.errorCode == .permissionDenied })
 

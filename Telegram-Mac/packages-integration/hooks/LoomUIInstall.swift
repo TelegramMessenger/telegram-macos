@@ -126,7 +126,7 @@ let telegramLoomLibraries: LoomLibraries = {
     return libraries
 }()
 
-let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { telegramLoomRetheme(&$0, theme) }) {
+let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { telegramLoomRetheme(&$0, telegramLoomTheme(theme)) }) {
     telegramLoomContext(theme)
 }
 
@@ -134,8 +134,7 @@ func telegramLoomEnvironment(_ presentation: TelegramPresentationTheme) -> LoomU
     presentation === theme ? telegramLoomUI : telegramLoomUI.derived { telegramLoomContext(presentation, tracksTheme: false) }
 }
 
-func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: TelegramPresentationTheme) {
-    let loomTheme = telegramLoomTheme(presentation)
+private func telegramLoomRetheme(_ context: inout LoomUIContext, _ loomTheme: LoomTheme) {
     context.theme = loomTheme
     context.previewNativeControl = { element, size, scale in
         element.kind == .textField && !LoomRichInputControl.isRich(element) ? LoomInputControl.preview(element, size: size, scale: scale, theme: loomTheme) : nil
@@ -198,7 +197,8 @@ private func bundledIconsContext(_ context: LoomUIContext) -> LoomUIContext {
 func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme { AppTheme.loomTheme(presentation, images: loomImageHost, bundledIcons: bundledIcons) }
 
 func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Bool = true) -> LoomUIContext {
-    var context = AppTheme.context(telegramLoomTheme(selected), libraries: telegramLoomLibraries)
+    let loomTheme = telegramLoomTheme(selected)
+    var context = AppTheme.context(loomTheme, libraries: telegramLoomLibraries)
     #if DEBUG
     context.liveAppearance = LoomLiveRegistry.shared?.liveAppearance
     context.localize = { LoomDebugEditor.checkoutLocalization($0) ?? AppScreenUpdates.localized($0) }
@@ -211,7 +211,7 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
     context.makeGlass = { Platform.current.glass.loomSurface($0, palette: tracksTheme ? { presentation.colors } : { selected.colors }) }
     context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
     LoomControlLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
-    telegramLoomRetheme(&context, selected)
+    telegramLoomRetheme(&context, loomTheme)
     return context
 }
 func installModalChrome() {

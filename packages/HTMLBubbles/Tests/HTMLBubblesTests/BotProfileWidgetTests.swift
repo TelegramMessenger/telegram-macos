@@ -91,12 +91,12 @@ final class BotProfileWidgetTests: XCTestCase {
         let state = HTMLWidgetStore.makeProfileState(widget: widget, context: context, viewportHeight: 700, safeArea: WidgetSafeArea(top: 1, right: 2, bottom: 3, left: 4), contentSafeArea: WidgetContentSafeArea(top: 60, bottom: 72))
         XCTAssertTrue(state.isProfilePage)
         XCTAssertTrue(state.isWidgetMessage)
-        XCTAssertEqual(state.widgetViewportHeight, 700)
-        XCTAssertEqual(state.widgetSafeArea, WidgetSafeArea(top: 1, right: 2, bottom: 3, left: 4))
+        XCTAssertEqual(state.widgetLayout.viewport, 700)
+        XCTAssertEqual(state.widgetLayout.safeArea, WidgetSafeArea(top: 1, right: 2, bottom: 3, left: 4))
         XCTAssertEqual(state.widgetContentSafeArea, WidgetContentSafeArea(top: 60, bottom: 72))
         state.configureProfilePage(viewportHeight: 500, safeArea: WidgetSafeArea(), contentSafeArea: WidgetContentSafeArea(top: 60))
-        XCTAssertEqual(state.widgetViewportHeight, 500)
-        XCTAssertEqual(state.widgetSafeArea, WidgetSafeArea())
+        XCTAssertEqual(state.widgetLayout.viewport, 500)
+        XCTAssertEqual(state.widgetLayout.safeArea, WidgetSafeArea())
         XCTAssertEqual(state.widgetContentSafeArea.bottom, 0)
     }
 
@@ -105,8 +105,8 @@ final class BotProfileWidgetTests: XCTestCase {
         let state = HTMLWidgetStore.preview(widget: media)
         state.configureProfilePage(viewportHeight: 700, safeArea: WidgetSafeArea(top: 5), contentSafeArea: WidgetContentSafeArea(top: 60))
         XCTAssertFalse(state.isProfilePage)
-        XCTAssertEqual(state.widgetViewportHeight, 0)
-        XCTAssertEqual(state.widgetSafeArea, WidgetSafeArea())
+        XCTAssertEqual(state.widgetLayout.viewport, 0)
+        XCTAssertEqual(state.widgetLayout.safeArea, WidgetSafeArea())
     }
 
     func testWidgetDataCarriesBothStatesOfTheProfileWidget() {
@@ -129,11 +129,11 @@ final class BotProfileWidgetTests: XCTestCase {
         first.configureProfilePage(viewportHeight: 648, safeArea: safeArea, contentSafeArea: contentSafeArea)
         let second = store.profileState(widget: profileWidget(chatData: Data("c".utf8)), context: context, viewportHeight: 700, safeArea: safeArea, contentSafeArea: contentSafeArea)
         XCTAssertTrue(first === second)
-        XCTAssertEqual(second.widgetViewportHeight, 648)
+        XCTAssertEqual(second.widgetLayout.viewport, 648)
         XCTAssertEqual(second.widgetData.chatData, "c")
 
         second.configureProfilePage(viewportHeight: 580, safeArea: safeArea, contentSafeArea: contentSafeArea)
-        XCTAssertEqual(first.widgetViewportHeight, 580)
+        XCTAssertEqual(first.widgetLayout.viewport, 580)
     }
 
     func testProfileStateIsRebuiltWhenThePayloadOrTheFlagsChange() {

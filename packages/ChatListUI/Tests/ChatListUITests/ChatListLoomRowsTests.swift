@@ -69,7 +69,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
 
     func testCoalescedRemovalCancelsOnlyEarlierWritesForThatRow() {
         let rows = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(3), base: 1_700_000_000))
-        let first = ChatListRow(.zero, stableId: "a"), other = ChatListRow(.zero, stableId: "b")
+        let first = ChatListRow(stableId: rows[0].entry.stableId), other = ChatListRow(stableId: rows[1].entry.stableId)
         var pending = ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[0]), ("b", rows[1])], upsertedLegacy: [("a", first), ("b", other)], removedLegacy: [], orderOps: [.insert(0, "a"), .insert(1, "b")], pinnedKeys: ["a"], preload: nil)
         pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: ["a"], upsertedEntries: [], upsertedLegacy: [], removedLegacy: ["a"], orderOps: [.remove(0)], pinnedKeys: [], preload: nil))
 
@@ -77,7 +77,7 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         ChatListLoomRows.apply(pending, entries: &entries, legacy: &legacy, order: &order)
         XCTAssertEqual(order, ["b"]); XCTAssertEqual(Set(entries.keys), Set(order)); XCTAssertTrue(legacy["b"] === other); XCTAssertEqual(pending.pinnedKeys, [])
 
-        let replacement = ChatListRow(.zero, stableId: "a")
+        let replacement = ChatListRow(stableId: rows[0].entry.stableId)
         pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[2])], upsertedLegacy: [("a", replacement)], removedLegacy: [], orderOps: [.insert(1, "a")], pinnedKeys: nil, preload: nil))
         entries.removeAll(); legacy.removeAll(); order.removeAll()
         ChatListLoomRows.apply(pending, entries: &entries, legacy: &legacy, order: &order)
@@ -487,9 +487,12 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         XCTAssertEqual(assistant.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: true, card: true))
         guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = assistant.entry else { return XCTFail() }
         XCTAssertEqual(item.messages.first?._asMessage().text, "Ask me"); XCTAssertEqual(item.readCounters?.count, 2)
-        XCTAssertNil(AIAssistantChatListRowItem.readState(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: -1)))
-        XCTAssertTrue(AIAssistantChatListRowItem.previewMessages(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: 0)).isEmpty)
-        XCTAssertNil(AIChatListRowItem.readState(ChatListAIChatItem(id: 5, peer: peer, title: "B", preview: "", timestamp: 1, unread: -2)))
+        XCTAssertTrue(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: 0).previewMessages.isEmpty)
+        for entry in [UIChatListEntry.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "", timestamp: 1, unread: -1)),
+                      .aiChat(ChatListAIChatItem(id: 5, peer: peer, title: "B", preview: "", timestamp: 1, unread: -2), appearMode: .normal, hideContent: false)] {
+            guard case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _)? = ChatListLoomRows.synthesized(entry)?.entry else { return XCTFail() }
+            XCTAssertNil(chat.readCounters)
+        }
         XCTAssertEqual(ChatListSyntheticPreview.messages(peer: peer._asPeer(), text: "", id: 5, timestamp: 100, allowEmpty: true).first?.stableId, 5)
 
         let pinnedChat = ChatListAIChatItem(id: 7, peer: peer, title: "Trip", preview: "Draft", timestamp: 1_700_000_100, unread: 3, pinned: 1)

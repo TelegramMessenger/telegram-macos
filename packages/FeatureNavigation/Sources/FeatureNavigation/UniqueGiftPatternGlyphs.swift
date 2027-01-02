@@ -85,7 +85,7 @@ public final class UniqueGiftPatternGlyphs {
         case let .file(value):
             file = .single(value)
         case let .fileId(id):
-            file = context.engine.stickers.resolveInlineStickers(fileIds: [id]) |> map { $0[id] } |> take(1)
+            file = EmojiFrames.file(id: id, context: context) |> take(1)
         }
         let engine = context.engine
         return file |> mapToSignal { file -> Signal<LoomPixelImage, NoError> in

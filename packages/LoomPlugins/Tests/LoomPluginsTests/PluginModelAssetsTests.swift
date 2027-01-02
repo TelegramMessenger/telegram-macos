@@ -242,8 +242,7 @@ final class PluginModelAssetsTests: PluginArchiveTestCase {
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 320, height: 260)))
         XCTAssertNil(view.models?.modelPayloadData(named: "hero.usdz"))
         #if canImport(AppKit)
-        let clock = view.frameClock ?? LoomFrameClock(view: view)
-        view.frameClock = clock
+        let clock = try XCTUnwrap((view as? LoomMacPageView)?.frameClock)
         clock.drive(period: 0.02, from: Date().timeIntervalSince1970)
         let step = { (seconds: Double) in clock.advanceManual(to: clock.frameTarget + seconds); view.updateNow() }
         for _ in 0 ..< 4 { step(0.08) }

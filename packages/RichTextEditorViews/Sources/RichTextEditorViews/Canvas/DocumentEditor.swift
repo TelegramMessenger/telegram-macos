@@ -79,8 +79,7 @@ public class DocumentEditor {
     lazy var tokenizer = DocumentTokenizer(canvas: self)
     var undoManagerOverride: UndoManager?
     private let ownUndoManager = UndoManager()
-    var effectiveUndoManager: UndoManager? { undoManagerOverride ?? ownUndoManager }
-    public var undoManager: UndoManager? { effectiveUndoManager }
+    public var undoManager: UndoManager? { undoManagerOverride ?? ownUndoManager }
 
     enum UndoCoalescing { case typing, deleting, none }
     var openUndoRun: (kind: UndoCoalescing, caret: Int)?

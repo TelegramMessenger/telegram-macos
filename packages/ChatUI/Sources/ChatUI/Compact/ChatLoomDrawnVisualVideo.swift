@@ -99,7 +99,7 @@ extension ChatLoomVisualBubble {
         let label = TelegramTextLayout(LoomCoreTextBackend.Label(string, font: font, color: .white), width: width, lineLimit: multiline ? 2 : 1).selectable(alwaysStaticItems: true)
         let size = ChatHistoryStatus.size
         guard case let .record(plan)? = accessoryLayout.value("place", [.record(m), size(label.layoutSize), size(image?.backingSize), .double(System.backingScale)], slot: "layout"),
-              let point = ChatLoomDrawnSeparatorLayout.point(plan["text"]) else { return nil }
+              let point = ChatScreenLoomLayout.point(plan["text"]) else { return nil }
         let frame = ChatLoomDrawnSeparatorLayout.frame
         let caption = m["counter"]?.isTruthy == true
             ? downloadCounter(layout: label, string: string, font: font, width: width, origin: point, multiline: multiline)

@@ -1,5 +1,5 @@
 import Foundation
-import LoomApp; import LoomUI
+import LoomApp
 import TelegramRust
 import TelegramUtils
 
@@ -147,14 +147,15 @@ final class AIDuckFrost {
     }
 
     static func mirrored(_ mask: LoomPixelImage) -> LoomPixelImage? {
-        picture(mask, mirrored: true).image()
+        filtered(mask) { telegram_pixel_mirror(UInt64(mask.width * 4) << 32 | UInt64(mask.width), $0, $0.count, &$1, $1.count) }
     }
 
-    private static func picture(_ image: LoomPixelImage, mirrored: Bool = false) -> LoomPictureDrawing {
-        var picture = LoomPictureDrawing(size: image.pixelSize, space: image.colorSpace ?? LoomColorSpace(name: LoomColorSpace.sRGB))
-        if mirrored { picture.mirror(horizontally: true) }
-        picture.draw(image, in: picture.bounds, quality: .none, blend: .copy)
-        return picture
+    private static func filtered(_ image: LoomPixelImage, _ filter: ([UInt8], inout [UInt8]) -> UInt32) -> LoomPixelImage? {
+        guard let data = image.dataProvider?.data as Data?, data.count == image.width * image.height * 4 else { return nil }
+        var output = [UInt8](repeating: 0, count: data.count)
+        guard filter([UInt8](data), &output) == TELEGRAM_RUST_DONE else { return nil }
+        let pixels = AIDuckPixels(premultipliedBGRA: Data(output), width: image.width, height: image.height, space: AIDuckRemote.wireSpace(image.colorSpace))
+        return AIDuckRemote.makeImage(pixels, target: image.colorSpace)
     }
 
     private static func appendU32(_ value: Int, to out: inout [UInt8]) {
@@ -172,18 +173,16 @@ final class AIDuckFrost {
             return nil
         }
         let radius = erosion * CGFloat(still.width) / size.width
-        return picture(still, mirrored: mirrored).image { pixels, width, height, row in
+        let mask = filtered(still) { pixels, output in
             var input = [UInt8]()
             input.reserveCapacity(20 + pixels.count)
-            appendU32(width, to: &input)
-            appendU32(height, to: &input)
-            appendU32(row, to: &input)
+            appendU32(still.width, to: &input)
+            appendU32(still.height, to: &input)
+            appendU32(still.width * 4, to: &input)
             appendF64(Double(radius), to: &input)
             input.append(contentsOf: pixels)
-            var output = [UInt8](repeating: 0, count: row * height)
-            if telegram_frost_mask(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE {
-                pixels = output
-            }
+            return telegram_frost_mask(0, input, input.count, &output, output.count)
         }
+        return mirrored ? mask.flatMap(AIDuckFrost.mirrored) : mask
     }
 }

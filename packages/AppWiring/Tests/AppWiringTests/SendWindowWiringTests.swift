@@ -119,7 +119,6 @@ final class SendWindowWiringTests: WiringTestCase {
 
     private final class Dots: LoomInkBackend {
         func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
-        func draw(_ scene: LoomInkScene, in context: LoomDrawingContext, dirtyRect: CGRect) -> Bool { false }
         func image(of scene: LoomInkScene, width: Int, height: Int, space: LoomColorSpace?, over _: LoomPixelImage?) -> LoomPixelImage? {
             var drawing = LoomPictureDrawing(size: CGSize(width: width, height: height), space: space), elements = [scene.root]
             while let element = elements.popLast() {

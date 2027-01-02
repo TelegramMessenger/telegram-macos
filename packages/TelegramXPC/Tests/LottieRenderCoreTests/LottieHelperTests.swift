@@ -34,7 +34,7 @@ final class LottieHelperTests: XCTestCase {
         let helper = LottieHelper()
         let json = Data(#"{"v":"5","fr":30,"ip":0,"op":10,"w":64,"h":64,"layers":[]}"#.utf8)
         let opened = try helper.answer(request(.open(input: json, options: JSONEncoder().encode(LottieRenderOptions())))).get()
-        let id = try XCTUnwrap(LottieOpenReply(opened)).id
+        let id = try XCTUnwrap(LottieIsolatedAnimation(opened)).id
         let batch = try XCTUnwrap(LottieFrameBatch(frame: 0, count: 4, step: 1, width: 8, height: 8, bytesPerRow: 32))
         let frames = try helper.answer(request(.render(id: id, batch: batch, colors: []))).get()
         XCTAssertEqual(frames.count, batch.byteCount + LottieRenderReply.timingBytes)

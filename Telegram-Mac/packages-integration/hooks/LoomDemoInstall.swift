@@ -2,8 +2,6 @@ import AppWiring
 import Foundation
 import ImageDecodeXPC
 import LoomStore
-import LoomTelegramAPI
-import TelegramCoreBackend
 import LoomTools
 import SettingsUI
 
@@ -18,7 +16,6 @@ enum LoomDemoBrowser {
     }
 
     static func previewConfiguration(_ page: LoomGalleryPage) -> LoomEditorConfiguration? {
-        telegramLoomUI.refresh()
         let account = appDelegate?.activeContext(for: nil)
         #if DEBUG
         var page = page

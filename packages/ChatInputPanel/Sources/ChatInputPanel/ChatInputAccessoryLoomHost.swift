@@ -3,7 +3,6 @@ import Foundation
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
-import TelegramTheme
 import Localization
 import ChatModeTypes
 import InputDataUI
@@ -50,7 +49,7 @@ final class ChatInputAccessoryProvider {
     private var displayed: ChatInputAccessoryResolution?
     private let images = Images()
     private var emojiFrames: [String: EmojiFrameRegistration] = [:]
-    private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel, appearance: Appearance)
+    private typealias Update = (size: NSSize, publication: ChatInputAccessoryResolution, model: ChatAccessoryModel)
     private var publishing = false
     private var pending: Update?
 
@@ -60,7 +59,6 @@ final class ChatInputAccessoryProvider {
         let context = chatInteraction.context
         guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
         guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.accessory", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, images: images, automaticallyUpdatesAppearance: false) else { return nil }
-        screen.role = "accessory"
         self.chatInteraction = chatInteraction
         self.screen = screen
         screen.onEvent = { [weak self] name, args in
@@ -76,26 +74,23 @@ final class ChatInputAccessoryProvider {
 
     private func apply(_ update: Update) {
         let publication = update.publication, model = ChatInputAccessoryLoomContent.eligible(update.model) ? update.model : nil
-        screen.performPresentationUpdate(appearance: update.appearance) { _ in
-            displayed = publication
-            screen.updateStandaloneFrame(NSRect(origin: .zero, size: update.size))
-            images.thumbs.prepare(model, key: ChatInputAccessoryThumbs.key(update.model))
-            images.quote = model?.quoteIcon
-            images.poll = (model as? ReplyModel)?.pollIcon
-            let content = model.map { ChatInputAccessoryLoomContent.make($0, scale: backingScale) }
-            let context = chatInteraction?.context
-            emojiFrames = content?.emojis.compactMapValues { emoji in
-                context.flatMap { EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: $0, explicitColor: emoji.color) }
-            } ?? [:]
-            let value: Value = [
-                "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
-                "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
-                "emojiFrames": .record(LoomRecord(emojiFrames.mapValues { ["key": .string($0.key), "ink": $0.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null] })),
-                "liteEmoji": .bool(context?.isLite(.emoji) == true),
-                "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
-            ]
-            if screen.value(of: "acc") != value { screen.handle("update", [value]) }
-        }
+        displayed = publication
+        images.thumbs.prepare(model, key: ChatInputAccessoryThumbs.key(update.model))
+        images.quote = model?.quoteIcon
+        images.poll = (model as? ReplyModel)?.pollIcon
+        let content = model.map { ChatInputAccessoryLoomContent.make($0, scale: backingScale) }
+        let context = chatInteraction?.context
+        emojiFrames = content?.emojis.compactMapValues { emoji in
+            context.flatMap { EmojiFrames.register(fileId: emoji.fileId, file: emoji.file, context: $0, explicitColor: emoji.color) }
+        } ?? [:]
+        let value: Value = [
+            "width": loomD(update.size.width), "height": loomD(update.size.height), "canDismiss": true,
+            "menu": publication.menu, "hasTap": .bool(publication.tap != nil), "content": content?.value ?? .string(""), "thumb": .string(images.thumbs.name),
+            "emojiFrames": .record(LoomRecord(emojiFrames.mapValues { ["key": .string($0.key), "ink": $0.tint.map { .string(ChatTextSpans.loomColor($0)) } ?? .null] })),
+            "liteEmoji": .bool(context?.isLite(.emoji) == true),
+            "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
+        ]
+        if screen.value(of: "acc") != value { screen.handle("update", [value]) }
     }
 
     func attach(to document: ChatInputDocumentHost) {
@@ -154,7 +149,7 @@ final class ChatInputAccessoryProvider {
 
     func updateLayout(_ size: NSSize) {
         layoutSize = size
-        guard !screen.isAttached || publishedLayout != currentLayout || publishedLayoutPublication !== publication else { return }
+        guard screen.isAttached, publishedLayout != currentLayout || publishedLayoutPublication !== publication else { return }
         publish()
     }
 
@@ -164,17 +159,15 @@ final class ChatInputAccessoryProvider {
     }
 
     func publish() {
-        guard let publication, screen.presenter != nil else { return }
+        guard let publication, screen.isAttached else { return }
         guard let model = publication.model else {
             displayed = publication
             return
         }
         guard publication.ready, publication.measuredWidth != nil, layoutSize.height > 0 else { return }
-        if screen.isAttached {
-            publishedLayout = currentLayout
-            publishedLayoutPublication = publication
-        }
-        pending = (size: layoutSize, publication: publication, model: model, appearance: appAppearance)
+        publishedLayout = currentLayout
+        publishedLayoutPublication = publication
+        pending = (size: layoutSize, publication: publication, model: model)
         guard !publishing else { return }
         publishing = true
         defer { publishing = false }

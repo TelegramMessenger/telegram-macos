@@ -312,7 +312,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             }
         case .peek:
             guard let view = call.origin as? any LoomPageView, let window = view.hostWindow else { return }
-            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.anchor(name) as? PlatformHost }) { [weak self] name in
+            let preview = PickerPressPreview(view: view, picker: .grid, cell: { [weak self] name in self?.anchor(name) }) { [weak self] name in
                 self?.file(media: name)
             }
             guard let name = preview.media(at: window.pointerLocation) else { return }
@@ -332,7 +332,7 @@ public final class StickerGridMedia: LoomBoundLibrary, LoomAppDataHost {
             case let .emoji(id): return EmojiFrames.register(fileId: id, context: context)
             case let .loading(signal):
                 guard let id = name.split(separator: ":").last.flatMap({ Int64($0) }) else { return nil }
-                return EmojiFrames.register(fileId: id, context: context, resolveFile: { _ in signal })
+                return EmojiFrames.register(fileId: id, context: context, packFile: signal)
             default: return nil
             }
         }

@@ -21,7 +21,13 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     private var cards: [String: (frame: EmojiFrameRegistration?, peer: EnginePeer?)] = [:]
     private var inventory: ProfileGiftsContext?
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
-    private let records = GiftRecordCache<Value>()
+    private var records: [String: (
+        input: Any,
+        theme: TelegramPresentationTheme,
+        language: TelegramLocalization,
+        liquidGlass: Bool,
+        value: Value
+    )] = [:]
 
     public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .inventory(peer) = read.fields, let context, let id = backend.peerId(peer) else { return nil }
@@ -73,11 +79,22 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     }
 
     public func record<Input: Equatable>(key: String, input: Input, build: () -> Value) -> Value {
-        records.value(key, input: input, environment: .init(theme: theme, language: appCurrentLanguage, liquidGlass: Platform.current.glass.enabled), build: build)
+        let presentation = theme
+        let language = appCurrentLanguage
+        let glass = Platform.current.glass.enabled
+        if let entry = records[key], entry.theme === presentation, entry.language === language,
+           entry.liquidGlass == glass, let previous = entry.input as? Input, previous == input {
+            return entry.value
+        }
+        let value = build()
+        records[key] = (input, presentation, language, glass, value)
+        return value
     }
 
     public func keep(_ keys: Set<String>) {
-        records.keep(keys)
+        for key in records.keys.filter({ !keys.contains($0) }) {
+            records.removeValue(forKey: key)
+        }
         if cards.keys.contains(where: { !keys.contains($0) }) { cards = cards.filter { keys.contains($0.key) } }
         senders?.replacePeers(cards.values.compactMap { $0.peer?._asPeer() })
     }

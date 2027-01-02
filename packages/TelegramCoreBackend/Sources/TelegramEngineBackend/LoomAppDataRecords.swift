@@ -190,8 +190,7 @@ public struct LoomAppDataRecords {
             "markedUnread": .bool(counters?.markedUnread ?? false), "muted": .bool(muted),
             "date": .int(Int(top?.timestamp ?? 0)), "text": .string(top.map { String($0.text.prefix(512)) } ?? "")]
     }
-    func message(_ engineMessage: EngineMessage) -> Value {
-        let message = engineMessage._asMessage()
+    func message(_ message: EngineRawMessage) -> Value {
         var editDate = 0, replyTo = 0, views: Value = .null
         for attribute in message.attributes {
             if let edited = attribute as? EditedMessageAttribute { editDate = Int(edited.date) }

@@ -46,13 +46,13 @@ public func expandSharedMediaMessages(_ messages: [EngineRawMessage], where pred
             medias.reverse()
         }
         for (index, media) in medias.enumerated() {
-            var synthetic = message.withUpdatedMedia([media])
-            if index > 0 {
+            if index == 0 {
+                result.append(message.withUpdatedMedia([media]))
+            } else {
                 let id = EngineMessage.Id(peerId: message.id.peerId, namespace: richSharedMediaNamespaceBase &+ Int32(index), id: message.id.id)
                 let stableId: UInt32 = 0x8000_0000 | (UInt32(truncatingIfNeeded: index) << 24) | (message.stableId & 0x00FF_FFFF)
-                synthetic = synthetic.withUpdatedId(id).withUpdatedStableId(stableId)
+                result.append(message.withUpdatedStableId(stableId, id: id, media: [media]))
             }
-            result.append(synthetic)
         }
     }
     return result
@@ -63,8 +63,12 @@ public extension EngineRawMessage {
         return self.effectiveMedia.filter(predicate)
     }
 
-    func withUpdatedStableId(_ stableId:UInt32) -> EngineRawMessage {
-        return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: id, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)
+    func withUpdatedStableId(_ stableId: UInt32, id: EngineMessage.Id? = nil, media: [EngineRawMedia]? = nil, groupingKey: Int64? = nil) -> EngineRawMessage {
+        return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: id ?? self.id, globallyUniqueId: globallyUniqueId,
+                                groupingKey: groupingKey ?? self.groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp,
+                                flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo,
+                                author: author, text: text, attributes: attributes, media: media ?? self.media, peers: peers, associatedMessages: associatedMessages,
+                                associatedMessageIds: associatedMessageIds, associatedMedia: associatedMedia, associatedThreadInfo: associatedThreadInfo, associatedStories: associatedStories)
     }
     func withUpdatedId(_ messageId:EngineMessage.Id) -> EngineRawMessage {
         return EngineRawMessage(stableId: stableId, stableVersion: stableVersion, id: messageId, globallyUniqueId: globallyUniqueId, groupingKey: groupingKey, groupInfo: groupInfo, threadId: threadId, timestamp: timestamp, flags: flags, tags: tags, globalTags: globalTags, localTags: localTags, customTags: [], forwardInfo: forwardInfo, author: author, text: text, attributes: attributes, media: media, peers: peers, associatedMessages: associatedMessages, associatedMessageIds: associatedMessageIds, associatedMedia: self.associatedMedia, associatedThreadInfo: self.associatedThreadInfo, associatedStories: self.associatedStories)

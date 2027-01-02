@@ -7,7 +7,7 @@ extension LottieOperation {
     var byteLimits: (request: Int, reply: Int) {
         switch self {
         case .open:
-            return (8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize, LottieOpenReply.byteCount)
+            return (8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize, LottieIsolatedAnimation.byteCount)
         case .render:
             return (36 + LottieRenderLimits.maximumColors * (28 + LottieRenderLimits.maximumKeyPathLength), IsolatedFrame.maximumPayloadBytes)
         case .close: return (8, 0)

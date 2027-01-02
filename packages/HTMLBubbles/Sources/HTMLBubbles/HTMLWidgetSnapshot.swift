@@ -27,7 +27,7 @@ public final class HTMLWidgetSnapshot {
         let htmlBytes = html.utf8.count
         let dataBytes = data?.utf8.count ?? 0
         guard LoomPlatform.supportsUntrustedContent, LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never,
-              htmlBytes > 0, htmlBytes <= HTMLWidgetPayload.maximumHTMLSize, dataBytes <= 64 * 1024,
+              htmlBytes > 0, htmlBytes <= WidgetPayloadDecoder.maximumBytes, dataBytes <= 64 * 1024,
               pending.count < 64, htmlBytes + dataBytes <= maxPendingBytes - pendingBytes else {
             DispatchQueue.main.async { completion(nil, .zero) }
             return

@@ -188,6 +188,11 @@ impl Expander {
         let mut out = String::new();
         let mut rest = body;
         while let Some(at) = rest.find('#') {
+            if rest.as_bytes()[..at].iter().rev().take_while(|&&byte| byte == b'\\').count() % 2 == 1 {
+                self.append(&mut out, &rest[..at + 1])?;
+                rest = &rest[at + 1..];
+                continue;
+            }
             self.append(&mut out, &rest[..at])?;
             let after = &rest[at + 1..];
             match after.bytes().next() {

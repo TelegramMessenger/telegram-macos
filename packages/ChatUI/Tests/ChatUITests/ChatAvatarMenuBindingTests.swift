@@ -159,7 +159,6 @@ final class ChatAvatarMenuBindingTests: ChatUITestCase {
 
 extension ChatHistoryMediaModeTests {
     func testInlineHistoryAndStickerMountsShareTheLoomAvatar() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         saveEffects()
         let chat = makeChatTestGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(330)), title: "Mock group", participantCount: 3)

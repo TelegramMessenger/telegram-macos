@@ -1,6 +1,6 @@
 import ChatListUI
 import ColorPalette
-import DataUsageUI
+import SettingsUI
 import FeatureNavigation
 import Foundation
 import InputDataUI; import InputTextView

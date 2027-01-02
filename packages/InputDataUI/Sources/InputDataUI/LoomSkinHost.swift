@@ -32,9 +32,9 @@ public struct LoomChatStyle: Equatable {
 
 public struct LoomSkinMenuStyle: Equatable {
     public var radius, padding, itemHeight: Int?
-    public var day, night: [String: String]
-    public init(radius: Int?, padding: Int?, itemHeight: Int?, day: [String: String], night: [String: String]) {
-        (self.radius, self.padding, self.itemHeight, self.day, self.night) = (radius, padding, itemHeight, day, night)
+    public var day, night, stage: [String: String]
+    public init(radius: Int?, padding: Int?, itemHeight: Int?, day: [String: String], night: [String: String], stage: [String: String] = [:]) {
+        (self.radius, self.padding, self.itemHeight, self.day, self.night, self.stage) = (radius, padding, itemHeight, day, night, stage)
     }
     public static func color(_ hex: String) -> LoomColor? {
         let digits = hex.dropFirst()
@@ -43,10 +43,10 @@ public struct LoomSkinMenuStyle: Equatable {
         func channel(_ shift: UInt64) -> CGFloat { CGFloat((rgba >> shift) & 0xFF) / 255 }
         return .loomSRGB(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
     }
-    public func record(dark: Bool) -> Value {
-        var fields = (dark ? night : day).mapValues(Value.string)
+    func record(dark: Bool, stage: Bool) -> LoomRecord {
+        var fields = (stage ? self.stage : dark ? night : day).mapValues(Value.string)
         if let padding { fields["padding"] = .int(padding) }
-        return .record(LoomRecord(fields))
+        return LoomRecord(fields)
     }
 }
 

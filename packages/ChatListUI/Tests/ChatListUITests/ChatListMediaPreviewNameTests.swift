@@ -138,7 +138,7 @@ final class ChatListMediaPreviewNameTests: XCTestCase {
             let key = EngineMessageCounterKey(peerId: peer.id, threadId: thread, kind: .mention)
             _ = try context.chats.value(context.account.postbox.transaction { $0.updatePeersInternal([peer]) { $1 }; $0.resetMessageCounter(key, holeUpperBound: 1, count: 1, confirmed: true, answerMessageIds: []) })
             if let thread { ChatListRowItem.markTopicAsRead(context: context, peerId: peer.id, threadId: thread) } else {
-                ChatListRowItem(CGSize(width: 320, height: 70), context: context, stableId: .empty, mode: .chat, messages: [EngineMessage(message)], renderedPeer: .init(peer: .init(peer)), hasUnreadMentions: true).toggleUnread()
+                ChatListRowItem(context: context, stableId: .empty, mode: .chat, messages: [EngineMessage(message)], renderedPeer: .init(peer: .init(peer)), hasUnreadMentions: true).toggleUnread()
             }
             RunLoop.main.run(until: Date() + 0.5)
             XCTAssertTrue(try context.chats.value(context.account.postbox.transaction { $0.getMessageCounterStats(key)?.count == 0 && $0.getCombinedPeerReadState(peer.id)?.isUnread != true }), thread == nil ? "chat" : "topic")

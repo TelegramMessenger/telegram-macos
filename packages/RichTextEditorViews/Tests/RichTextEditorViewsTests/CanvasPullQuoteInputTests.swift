@@ -128,7 +128,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
     func test_returnPathsInQuoteBodyAndSelectionAndDoubleReturn() throws {
         let triggers: [(DocumentCanvasSession) -> Void] = [
             { pressReturn($0, keyCode: 36) }, { pressReturn($0, keyCode: 76) },
-            { $0.insertNewline(nil) }, { XCTAssertTrue($0.performCommand("insertNewline:")) },
+            { $0.insertNewline() }, { XCTAssertTrue($0.performCommand("insertNewline:")) },
         ]
         for trigger in triggers {
             for (anchor, head, expected) in [(0, 0, "\nQuote"), (2, 2, "Qu\note"), (5, 5, "Quote\n"), (4, 1, "Q\ne")] {
@@ -152,7 +152,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
 
     private func checkReturn(_ c: DocumentCanvasSession, viaSelector: Bool, check: () throws -> Void = {}) rethrows {
         let before = c.currentModelBlocks(), beforeHead = c.head
-        let undo = withUndo(c) { if viaSelector { c.insertNewline(nil) } else { pressReturn(c) } }
+        let undo = withUndo(c) { if viaSelector { c.insertNewline() } else { pressReturn(c) } }
         try check()
         let after = c.currentModelBlocks()
         undo.undo()
@@ -184,7 +184,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             c.setCaret(global: q.textStart + 2)
             var count = 0
             c.onReturnKey = { count += 1; return consumed }
-            c.insertNewline(nil)
+            c.insertNewline()
             XCTAssertEqual(count, 1)
             XCTAssertEqual(q.layout.attributedString.string, consumed ? "Quote" : "Qu\note")
         }
@@ -205,7 +205,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
 
             let (empty, eq) = canvas(body: "", author: "")
             empty.setCaret(global: eq.textStart)
-            if viaSelector { empty.insertNewline(nil) } else { pressReturn(empty) }
+            if viaSelector { empty.insertNewline() } else { pressReturn(empty) }
             XCTAssertEqual(empty.boxes.count, 1)
             XCTAssertTrue(empty.boxes.first is BlockBox)
         }
@@ -218,7 +218,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             let (c, _) = canvas(body: body, author: author, underlineAuthor: true)
             let before = try currentQuote(c)
             setup(c)
-            c.insertNewline(nil)
+            c.insertNewline()
             let after = try currentQuote(c)
             XCTAssertEqual(after.id, before.id)
             XCTAssertEqual(after.author, before.author)
@@ -248,7 +248,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         let outer = try XCTUnwrap(cNest.boxes.first as? BlockQuoteBox)
         let nested = try XCTUnwrap(outer.children.boxes.first as? PullQuoteBox)
         cNest.setCaret(global: nested.textStart + 2)
-        cNest.insertNewline(nil)
+        cNest.insertNewline()
         XCTAssertEqual(nested.layout.attributedString.string, "Qu\note")
         XCTAssertEqual(outer.children.boxes.count, 1)
     }
@@ -257,7 +257,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         for keyCode: UInt16? in [36, 76, nil] {
             let (c, q) = canvas(author: "Ada")
             c.setCaret(global: q.authorRegionStart + 1)
-            if let keyCode { pressReturn(c, keyCode: keyCode) } else { c.insertNewline(nil) }
+            if let keyCode { pressReturn(c, keyCode: keyCode) } else { c.insertNewline() }
             XCTAssertEqual(q.authorLayout.attributedString.string, keyCode == nil ? "Ada" : "A\nda")
             XCTAssertEqual(q.layout.attributedString.string, "Quote")
         }
@@ -267,7 +267,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
         for viaSelector in [false, true] {
             let c = makeCanvas([para("p", "Body")], width: 400)
             c.setCaret(global: c.boxes[0].textStart + 2)
-            if viaSelector { c.insertNewline(nil) } else { pressReturn(c) }
+            if viaSelector { c.insertNewline() } else { pressReturn(c) }
             XCTAssertEqual(c.currentParagraphs().map(\.text), viaSelector ? ["Bo", "dy"] : ["Bo\ndy"])
         }
     }
@@ -277,7 +277,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             let c = makeCanvas([codeBlock("c", language: "swift", "code")], width: 400)
             let code = c.boxes[0]
             c.setCaret(global: code.textStart + 2)
-            if viaSelector { c.insertNewline(nil) } else { pressReturn(c) }
+            if viaSelector { c.insertNewline() } else { pressReturn(c) }
             XCTAssertEqual(code.textLayout.attributedString.string, viaSelector ? "code" : "co\nde")
         }
     }

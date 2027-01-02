@@ -6,7 +6,7 @@ import XCTest
 final class ChatListSearchCaptionLayoutTests: XCTestCase {
     func testCollapsedArchiveTakesAWholeRowInTheNarrowList() {
         let context = SearchCaptionTestContext(peerId: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)))
-        let archive = ChatListRowItem(CGSize(width: 90, height: 70), context: context, stableId: .groupId(.archive), pinnedType: .none, groupId: .archive, messages: [], unreadCount: 0, hideStatus: .collapsed)
+        let archive = ChatListRowItem(context: context, stableId: .groupId(.archive), pinnedType: .none, groupId: .archive, messages: [], unreadCount: 0, hideStatus: .collapsed)
         XCTAssertEqual([LoomSplitState.dual, .minimisize].map { context.split = $0; return archive.height }, [35, 70])
     }
 }

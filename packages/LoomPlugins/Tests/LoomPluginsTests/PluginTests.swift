@@ -252,9 +252,9 @@ final class PluginTests: PluginExampleTestCase {
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 300, height: 180)))
         XCTAssertEqual(mock.reads, [])
         XCTAssertEqual(view.runtime.value(of: "grants"), .list([]))
-        XCTAssertTrue(view.handle("save"))
+        XCTAssertTrue(view.dispatch("save"))
         XCTAssertNil(registry.storeSession(package.manifest.id).get("key"))
-        XCTAssertTrue(view.handle("ask"))
+        XCTAssertTrue(view.dispatch("ask"))
         XCTAssertTrue(waitFor { view.runtime.value(of: "answer") == .bool(true) && view.runtime.value(of: "grants") == .list([.string("contacts.read")]) })
         XCTAssertEqual(view.runtime.trust, .user)
         XCTAssertEqual(mock.reads, [.contactsList])
@@ -365,7 +365,7 @@ final class PluginTests: PluginExampleTestCase {
         let netSession = try netRt.open(try XCTUnwrap(netRt.contributions(LoomPluginPoint.settings).first), context: .settings)
         let netView = try XCTUnwrap(netSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 220, height: 100)))
         for url in ["https://example.com", "https://sub.example.com", "http://example.com", "https://example.com:444", "https://name@example.com"] {
-            XCTAssertTrue(netView.handle("fetch", [.string(url)])); pump(0.02)
+            XCTAssertTrue(netView.dispatch("fetch", [.string(url)])); pump(0.02)
         }
         XCTAssertFalse(netRt.registry.journal(netPkg.manifest.id).contains(where: \.allowed))
         XCTAssertNil(LoomPluginNetwork.url("https://example.com@other.com"))
@@ -565,13 +565,13 @@ final class PluginTests: PluginExampleTestCase {
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first)
         let session = try runtime.open(item, context: .settings)
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
-        XCTAssertTrue(view.handle("sendNow")); pump()
+        XCTAssertTrue(view.dispatch("sendNow")); pump()
         XCTAssertEqual(view.runtime.value(of: "errCode"), .string("ERR_PERMISSION_DENIED"))
         XCTAssertTrue(writes.executed.isEmpty)
 
         try runtime.registry.allow("messages.write", plugin: package.manifest.id, digest: package.digest)
-        func confirmSheet() -> LoomView? { pluginTestModals().first { $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message" } }
-        XCTAssertTrue(view.handle("sendNow"))
+        func confirmSheet() -> (any LoomPageView)? { pluginTestModals().first { $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message" } }
+        XCTAssertTrue(view.dispatch("sendNow"))
         XCTAssertTrue(waitFor { confirmSheet() != nil })
         let firstSheet = try XCTUnwrap(confirmSheet())
         XCTAssertEqual(firstSheet.runtime.trust, .app)
@@ -584,11 +584,11 @@ final class PluginTests: PluginExampleTestCase {
         let runtime2 = LoomPluginRuntime(registry: runtime.registry, backend: { reads }, writeBackend: { writes }, isPeerVisible: { _ in true })
         let session2 = try runtime2.open(item, context: .settings)
         let view2 = try XCTUnwrap(session2.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
-        XCTAssertTrue(view2.handle("sendNow")); pump()
+        XCTAssertTrue(view2.dispatch("sendNow")); pump()
         XCTAssertEqual(view2.runtime.value(of: "errCode"), .string("ERR_CONFIRMATION_UNAVAILABLE"))
 
         runtime2.confirmWrite = { proposal, authority, completion in completion(proposal.approve(hostAuthority: authority)) }
-        XCTAssertTrue(view2.handle("sendNow"))
+        XCTAssertTrue(view2.dispatch("sendNow"))
         XCTAssertTrue(waitFor { view2.runtime.value(of: "status") == .string("executed") })
         XCTAssertEqual(writes.executed.count, 1)
         XCTAssertEqual(writes.executed.last?.values, ["peer:0:42", "Exact preview body"])
@@ -597,7 +597,7 @@ final class PluginTests: PluginExampleTestCase {
 
         let interface2 = try pluginTestInterface(runtime2, directoryPrefix: "loom-plugin-write-", dock: { _, _ in true }).interface
         interface2.openPluginTestModals()
-        XCTAssertTrue(view2.handle("sendNow"))
+        XCTAssertTrue(view2.dispatch("sendNow"))
         XCTAssertTrue(waitFor { confirmSheet() != nil })
         let approveSheet = try XCTUnwrap(confirmSheet())
         approveSheet.onEmit?("confirm", []); pump()
@@ -674,13 +674,13 @@ final class PluginTests: PluginExampleTestCase {
         var seen: [(String, String, String)] = []
         var replyValue = true
         runtime.confirmAction = { record, title, _, button, _, done in seen.append((record.manifest.name, title, button)); done(replyValue) }
-        XCTAssertTrue(view.handle("act"))
+        XCTAssertTrue(view.dispatch("act"))
         XCTAssertTrue(waitFor { view.runtime.value(of: "confirmed") == .string("yes") })
         XCTAssertEqual(seen.first?.0, "Example")
         XCTAssertEqual(seen.first?.1, "Mark read")
         XCTAssertEqual(seen.first?.2, "Mark Read")
         replyValue = false
-        XCTAssertTrue(view.handle("act"))
+        XCTAssertTrue(view.dispatch("act"))
         XCTAssertTrue(waitFor { view.runtime.value(of: "confirmed") == .string("no") })
         session.cancel()
 
@@ -701,17 +701,17 @@ final class PluginTests: PluginExampleTestCase {
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(.sidePanel(peer)).first), context: .sidePanel(peer))
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 100)))
         XCTAssertEqual(runtime.badgeTitle(for: peer), "Example")
-        XCTAssertTrue(view.handle("mark", [.string(peer.id), .string("3 unread")]))
+        XCTAssertTrue(view.dispatch("mark", [.string(peer.id), .string("3 unread")]))
         XCTAssertTrue(waitFor { allow != nil })
         XCTAssertEqual(runtime.badgeTitle(for: peer), "Example")
         allow?(true); allow = nil
         XCTAssertEqual(runtime.badgeTitle(for: peer), "3 unread")
         XCTAssertNil(runtime.badgeTitle(for: LoomPluginPeer(namespace: 0, id: 43)))
-        XCTAssertTrue(view.handle("mark", [.string(hiddenPeer.id), .string("secret")]))
+        XCTAssertTrue(view.dispatch("mark", [.string(hiddenPeer.id), .string("secret")]))
         pump()
         XCTAssertNil(allow)
         XCTAssertNil(runtime.badgeTitle(for: hiddenPeer))
-        XCTAssertTrue(view.handle("mark", [.string(peer.id), .string("")]))
+        XCTAssertTrue(view.dispatch("mark", [.string(peer.id), .string("")]))
         XCTAssertTrue(waitFor { allow != nil })
         allow?(true)
         XCTAssertNil(runtime.badgeTitle(for: peer))
@@ -726,19 +726,19 @@ final class PluginTests: PluginExampleTestCase {
         let item = try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first)
         let session = try runtime.open(item, context: .floatingPanel(peer))
         let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "ru"), frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
-        XCTAssertEqual(view.element(id: "title")?.style.text, "Список чтения")
-        XCTAssertEqual(view.element(id: "plural")?.style.text, "2 записи")
+        XCTAssertEqual(view.element(withId: "title")?.style.text, "Список чтения")
+        XCTAssertEqual(view.element(withId: "plural")?.style.text, "2 записи")
         view.publish("n", .int(5)); view.updateNow()
-        XCTAssertEqual(view.element(id: "plural")?.style.text, "5 записей")
+        XCTAssertEqual(view.element(withId: "plural")?.style.text, "5 записей")
         view.update(theme: session.uiContext(theme: .dark)); view.updateNow()
-        XCTAssertEqual(view.element(id: "title")?.style.text, "Список чтения")
-        XCTAssertEqual(view.element(id: "plural")?.style.text, "5 записей")
+        XCTAssertEqual(view.element(withId: "title")?.style.text, "Список чтения")
+        XCTAssertEqual(view.element(withId: "plural")?.style.text, "5 записей")
         session.cancel()
 
         runtime.appLocale = { Locale(identifier: "ru") }
         let panel = try runtime.open(item, context: .floatingPanel(peer))
         let followed = try XCTUnwrap(panel.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
-        XCTAssertEqual(followed.element(id: "title")?.style.text, "Список чтения")
+        XCTAssertEqual(followed.element(withId: "title")?.style.text, "Список чтения")
         panel.cancel()
     }
 
@@ -751,11 +751,11 @@ final class PluginTests: PluginExampleTestCase {
         for (language, two, twentyOne) in [("pl_PL", "2 pliki", "21 plików"), ("ru", "2 files", "21 files")] {
             let session = try runtime.open(item, context: .floatingPanel(peer))
             let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: language), frame: CGRect(x: 0, y: 0, width: 280, height: 140)))
-            XCTAssertEqual(view.element(id: "files")?.style.text, two)
+            XCTAssertEqual(view.element(withId: "files")?.style.text, two)
             view.publish("n", .int(21)); view.updateNow()
-            XCTAssertEqual(view.element(id: "files")?.style.text, twentyOne)
+            XCTAssertEqual(view.element(withId: "files")?.style.text, twentyOne)
             view.publish("n", .int(.min)); view.updateNow()
-            XCTAssertEqual(view.element(id: "files")?.style.text.hasPrefix("\(Int.min) "), true)
+            XCTAssertEqual(view.element(withId: "files")?.style.text.hasPrefix("\(Int.min) "), true)
             session.cancel()
         }
     }
@@ -796,11 +796,11 @@ final class PluginTests: PluginExampleTestCase {
 
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(.floatingPanel(peer)).first), context: .floatingPanel(peer))
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
-        for h in ["navVisible", "navHidden", "navSecret", "urlHttps"] { XCTAssertTrue(view.handle(h)) }
+        for h in ["navVisible", "navHidden", "navSecret", "urlHttps"] { XCTAssertTrue(view.dispatch(h)) }
         XCTAssertTrue(waitFor { approveURL != nil })
         XCTAssertTrue(openedURLs.isEmpty)
         approveURL?(true); approveURL = nil
-        XCTAssertTrue(view.handle("urlLocal") && view.handle("urlLoop"))
+        XCTAssertTrue(view.dispatch("urlLocal") && view.dispatch("urlLoop"))
         pump(); view.updateNow()
 
         XCTAssertEqual(view.runtime.value(of: "openedChat"), .bool(true))
@@ -814,11 +814,11 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(view.runtime.value(of: "openedLocal"), .bool(false))
         XCTAssertEqual(view.runtime.value(of: "openedLoop"), .bool(false))
 
-        XCTAssertTrue(view.handle("copy", [.string("scripted")]) && view.handle("timeCopy"))
-        let button = try XCTUnwrap(view.element(id: "copy"))
+        XCTAssertTrue(view.dispatch("copy", [.string("scripted")]) && view.dispatch("timeCopy"))
+        let button = try XCTUnwrap(view.element(withId: "copy"))
         XCTAssertTrue(view.automationTap(button))
         for id in ["deferred", "resume"] {
-            let el = try XCTUnwrap(view.element(id: id))
+            let el = try XCTUnwrap(view.element(withId: id))
             view.runtime.perform(action: try XCTUnwrap(el.style.onTap), on: el, directInput: true)
         }
         pump()
@@ -829,18 +829,18 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(copied, ["hello"])
 
         for deniedURL in ["https://other.example.com/denied", "tg://join?invite=abc"] {
-            XCTAssertTrue(view.handle("selectedURL", [.string(deniedURL)]) && view.handle("openSelected"))
+            XCTAssertTrue(view.dispatch("selectedURL", [.string(deniedURL)]) && view.dispatch("openSelected"))
             pump()
             XCTAssertNil(approveURL)
         }
         runtime.telegramLinkAllowed = { !$0.absoluteString.contains("proxy") }
-        XCTAssertTrue(view.handle("selectedURL", [.string("tg://proxy?server=a.example&port=443&secret=00")]) && view.handle("openSelected"))
+        XCTAssertTrue(view.dispatch("selectedURL", [.string("tg://proxy?server=a.example&port=443&secret=00")]) && view.dispatch("openSelected"))
         pump()
         XCTAssertNil(approveURL)
-        XCTAssertTrue(view.handle("selectedURL", [.string("https://t.me/durov")]) && view.handle("openSelected"))
+        XCTAssertTrue(view.dispatch("selectedURL", [.string("https://t.me/durov")]) && view.dispatch("openSelected"))
         XCTAssertTrue(waitFor { approveURL != nil })
         approveURL?(true); approveURL = nil; pump()
-        XCTAssertTrue(view.handle("selectedURL", [.string("http://example.com/late")]) && view.handle("openSelected"))
+        XCTAssertTrue(view.dispatch("selectedURL", [.string("http://example.com/late")]) && view.dispatch("openSelected"))
         XCTAssertTrue(waitFor { approveURL != nil })
         session.cancel()
         approveURL?(true)
@@ -885,7 +885,7 @@ final class PluginTests: PluginExampleTestCase {
         let widgetSession = try runtime.open(widgetItem, context: .widget(peer, size: .compact))
         let widgetView = try XCTUnwrap(widgetSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 290, height: 156)))
         XCTAssertEqual(field(widgetView.runtime.value(of: "context") ?? .null, "widgetSize"), .string("compact"))
-        for handler in ["drill", "drillHidden", "drillHuge"] { XCTAssertTrue(widgetView.handle(handler)) }
+        for handler in ["drill", "drillHidden", "drillHuge"] { XCTAssertTrue(widgetView.dispatch(handler)) }
         pump()
         XCTAssertEqual(openedPanels.count, 1)
 
@@ -916,13 +916,13 @@ final class PluginTests: PluginExampleTestCase {
         let parent = pluginTestWindow(CGRect(x: 0, y: 0, width: 480, height: 420))
         let interface = LoomPluginInterface(runtime: runtime, parent: parent, placementFile: try scratch().appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
         let handle = try XCTUnwrap(interface.inputAccessory(for: peer, prefix: "/ty"))
-        let hostedView = try XCTUnwrap(handle.view as? LoomView)
-        XCTAssertEqual(hostedView.element(id: "prefix")?.style.text, "/ty")
+        let hostedView = handle.view
+        XCTAssertEqual(hostedView.element(withId: "prefix")?.style.text, "/ty")
         handle.updatePrefix("/type")
         XCTAssertTrue(handle.isActive())
-        XCTAssertEqual(hostedView.element(id: "prefix")?.style.text, "/type")
+        XCTAssertEqual(hostedView.element(withId: "prefix")?.style.text, "/type")
         handle.updatePrefix(String(repeating: "名", count: 100))
-        XCTAssertEqual(hostedView.element(id: "prefix")?.style.text.utf8.count, 255)
+        XCTAssertEqual(hostedView.element(withId: "prefix")?.style.text.utf8.count, 255)
         handle.close()
         XCTAssertFalse(handle.isActive())
     }
@@ -1010,27 +1010,27 @@ final class PluginTests: PluginExampleTestCase {
 
         let uiSession = try runtime.open(.floatingPanel(peer))
         let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
-        XCTAssertTrue(uiView.handle("ping"))
+        XCTAssertTrue(uiView.dispatch("ping"))
         pump()
         uiView.updateNow()
         XCTAssertEqual(uiView.runtime.value(of: "firstNotify"), .bool(true))
         XCTAssertEqual(uiView.runtime.value(of: "secondNotify"), .bool(false))
         XCTAssertEqual(shown.count, 3)
 
-        XCTAssertTrue(uiView.handle("sched", [.string("declined"), .int(nowEpoch + 60), .string("Exact title")]))
+        XCTAssertTrue(uiView.dispatch("sched", [.string("declined"), .int(nowEpoch + 60), .string("Exact title")]))
         XCTAssertTrue(waitFor { !notificationPreview.isEmpty })
         XCTAssertTrue(runtime.registry.scheduledNotifications(plugin: "org.example.batch").isEmpty)
         XCTAssertEqual(notificationPreview.map(\.value).suffix(2), ["Exact title", "Detail"])
         approve = true
         for i in 0..<32 {
-            XCTAssertTrue(uiView.handle("sched", [.string("rem-\(i)"), .int(nowEpoch + 60 + i), .string("Remind \(i)")]))
+            XCTAssertTrue(uiView.dispatch("sched", [.string("rem-\(i)"), .int(nowEpoch + 60 + i), .string("Remind \(i)")]))
             pump(0.01)
         }
         XCTAssertEqual(runtime.registry.scheduledNotifications(plugin: "org.example.batch").count, 32)
-        XCTAssertTrue(uiView.handle("sched", [.string("rem-overflow"), .int(nowEpoch + 200), .string("Overflow")]))
+        XCTAssertTrue(uiView.dispatch("sched", [.string("rem-overflow"), .int(nowEpoch + 200), .string("Overflow")]))
         pump(0.02)
         XCTAssertEqual(uiView.runtime.value(of: "added"), .bool(false))
-        XCTAssertTrue(uiView.handle("cancel", [.string("rem-1")]))
+        XCTAssertTrue(uiView.dispatch("cancel", [.string("rem-1")]))
         XCTAssertTrue(waitFor { runtime.registry.scheduledNotifications(plugin: "org.example.batch").count == 31 })
 
         runtime.setBackgroundSuspended(true)
@@ -1082,7 +1082,7 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(asked, 1)
     }
 
-    private func settingsFixture(_ program: String, grants: [String] = ["store"], points: [LoomPluginPoint] = [.settings]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
+    private func settingsFixture(_ program: String, grants: [String] = ["store"], points: [LoomPluginPoint] = [.settings]) throws -> (LoomPluginRuntime, LoomPluginSession, any LoomPageView) {
         let members = try files(source: program, grants: grants, entries: points.map { entry($0) })
         let runtime = try pluginTestRuntime(LoomPluginPackage(files: members), consent: Set(grants))
         let session = try runtime.open(try XCTUnwrap(runtime.contributions(LoomPluginPoint.settings).first), context: .settings)
@@ -1096,18 +1096,18 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: program, grants: ["store", "store.sync"])))
         let (runtime, session, view) = try settingsFixture(program)
         let storage = runtime.registry.storeSession(session.id)
-        XCTAssertTrue(view.handle("save"))
+        XCTAssertTrue(view.dispatch("save"))
         pump()
         XCTAssertNil(storage.get("note"))
         var decisions: [(Bool) -> Void] = []
         var displayed: [TelegramWritePreviewField] = []
         runtime.confirmLocalWrite = { _, fields, done in displayed = fields; decisions.append(done) }
-        XCTAssertTrue(view.handle("save"))
+        XCTAssertTrue(view.dispatch("save"))
         XCTAssertTrue(waitFor { decisions.count == 1 })
         XCTAssertEqual(displayed.map(\.value), [#"["hello","world"]"#, #""stale""#])
         decisions[0](false)
         XCTAssertNil(storage.get("note"))
-        XCTAssertTrue(view.handle("save"))
+        XCTAssertTrue(view.dispatch("save"))
         XCTAssertTrue(waitFor { decisions.count == 2 })
         decisions[1](true)
         XCTAssertEqual(storage.get("note"), .list([.string("hello"), .string("world")]))
@@ -1119,27 +1119,27 @@ final class PluginTests: PluginExampleTestCase {
         let (runtime, session, view) = try settingsFixture(program)
         try runtime.registry.setStoreAutosave(true, plugin: session.id)
         let storage = runtime.registry.storeSession(session.id)
-        XCTAssertTrue(view.handle("mixed"))
+        XCTAssertTrue(view.dispatch("mixed"))
         pump()
         XCTAssertNil(storage.get("draft"))
         var decisions: [(Bool) -> Void] = []
         runtime.confirmLocalWrite = { _, _, done in decisions.append(done) }
-        XCTAssertTrue(view.handle("set"))
+        XCTAssertTrue(view.dispatch("set"))
         XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
         XCTAssertTrue(decisions.isEmpty)
         for event in ["mixed", "remove", "clear"] {
-            XCTAssertTrue(view.handle(event))
+            XCTAssertTrue(view.dispatch(event))
             XCTAssertTrue(waitFor { decisions.count == 1 })
             pump()
             XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
             try XCTUnwrap(decisions.popLast())(false)
             XCTAssertEqual(storage.get("draft"), .string("Meet at 5"))
         }
-        XCTAssertTrue(view.handle("mixed"))
+        XCTAssertTrue(view.dispatch("mixed"))
         XCTAssertTrue(waitFor { decisions.count == 1 })
         try XCTUnwrap(decisions.popLast())(true)
         XCTAssertTrue(waitFor { storage.get("draft") == nil })
-        XCTAssertTrue(view.handle("set"))
+        XCTAssertTrue(view.dispatch("set"))
         XCTAssertTrue(waitFor { storage.get("draft") == .string("Meet at 5") })
         XCTAssertTrue(decisions.isEmpty)
         session.cancel()
@@ -1154,17 +1154,17 @@ final class PluginTests: PluginExampleTestCase {
             review = metadata
             decisions.append(done)
         }
-        XCTAssertTrue(view.handle("remove"))
+        XCTAssertTrue(view.dispatch("remove"))
         XCTAssertTrue(waitFor { decisions.count == 1 })
         XCTAssertEqual(review?.title, "Delete note?")
         XCTAssertEqual(review?.action, "Delete")
         XCTAssertEqual(review?.preview, "Trip notes")
         decisions[0](false)
-        XCTAssertTrue(view.handle("twice"))
+        XCTAssertTrue(view.dispatch("twice"))
         XCTAssertTrue(waitFor { decisions.count == 2 })
         XCTAssertEqual(review?.preview, "Trip notes\nTrip notes")
         decisions[1](false)
-        XCTAssertTrue(view.handle("mixed", [.string(peer.id)]))
+        XCTAssertTrue(view.dispatch("mixed", [.string(peer.id)]))
         XCTAssertTrue(waitFor { decisions.count == 3 })
         XCTAssertNil(review?.title)
         decisions[2](false)
@@ -1199,7 +1199,7 @@ final class PluginTests: PluginExampleTestCase {
 
         let uiSession = try runtime.open(try XCTUnwrap(runtime.contributions(.floatingPanel(targetPeer)).first), context: .floatingPanel(targetPeer))
         let uiView = try XCTUnwrap(uiSession.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 240, height: 120)))
-        XCTAssertTrue(uiView.handle("approve"))
+        XCTAssertTrue(uiView.dispatch("approve"))
         pump()
         uiView.updateNow()
         XCTAssertEqual(uiView.runtime.value(of: "approved"), .bool(true))
@@ -1219,7 +1219,7 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(timerSession.recentEvents.first(where: { $0.name == "writeResult" })?.args, [.string("ERR_CONFIRMATION_UNAVAILABLE")])
         XCTAssertTrue(proposals.isEmpty)
 
-        XCTAssertTrue(uiView.handle("writeMute"))
+        XCTAssertTrue(uiView.dispatch("writeMute"))
         XCTAssertTrue(waitFor { approveWrite != nil })
         XCTAssertEqual(proposals.first?.targetPeerId, targetPeer.id)
         XCTAssertTrue(proposals.first?.fields.contains(.init(label: "Policy", value: "Saved quiet hours")) == true)
@@ -1270,15 +1270,16 @@ private final class DeferredContactRead: TelegramReadBackend {
     }
 }
 
-private var openModals: [LoomView] = []
+private var openModals: [any LoomPageView] = []
 
-private func pluginTestModals() -> [LoomView] { openModals }
+private func pluginTestModals() -> [any LoomPageView] { openModals }
 
 extension LoomPluginInterface {
     func openPluginTestModals() {
         presentModal = { request, event, _ in
             let view = Self.view(request.id, theme: .light, state: request.state)
             view.onEmit = event
+            view.dispatch("appear")
             openModals.append(view)
             return LoomPluginModalPresentation(view: view) { openModals.removeAll { $0 === view } }
         }

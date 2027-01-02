@@ -37,11 +37,6 @@ public enum BroadcastPartKind: Hashable {
 public struct BroadcastPartRequest: Hashable {
     public var timestampMs: Int64
     public var kind: BroadcastPartKind
-
-    public init(timestampMs: Int64, kind: BroadcastPartKind) {
-        self.timestampMs = timestampMs
-        self.kind = kind
-    }
 }
 
 // What the environment read from a loaded part without decoding it.
@@ -90,18 +85,9 @@ public struct BroadcastVideoChannelRequest: Equatable {
 
 // One second of broadcast, all of its parts loaded.
 public struct BroadcastSegment: Equatable {
-    public var timestampMs: Int64
+    public var timestampMs: Int64 { primary.timestampMs }
     // The audio part (listener format) or the unified part.
     public var primary: BroadcastPartRequest
     // Endpoint → video part (listener format only).
     public var video: [String: BroadcastPartRequest]
-    // The primary part's info.
-    public var info: BroadcastPartInfo
-
-    public init(timestampMs: Int64, primary: BroadcastPartRequest, video: [String: BroadcastPartRequest], info: BroadcastPartInfo) {
-        self.timestampMs = timestampMs
-        self.primary = primary
-        self.video = video
-        self.info = info
-    }
 }

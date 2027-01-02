@@ -109,9 +109,9 @@ enum ChatListLoomRows {
         }
         switch entry {
         case let .aiAssistant(item):
-            return (chat(item.peer, AIAssistantChatListRowItem.previewMessages(item), readState: AIAssistantChatListRowItem.readState(item)), Synthetic(title: nil, pinned: true, card: true))
+            return (chat(item.peer, item.previewMessages, readState: ChatListSyntheticPreview.readState(unread: item.unread)), Synthetic(title: nil, pinned: true, card: true))
         case let .aiChat(item, appearMode, hideContent):
-            return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
+            return (chat(item.peer, item.previewMessages, readState: ChatListSyntheticPreview.readState(unread: item.unread), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
         default:
             return nil
         }
@@ -787,7 +787,7 @@ enum ChatListLoomRows {
         var online = false
         if let presence = item.presence?._asPresence(), context.peerId != renderedPeer.peerId, renderedPeer.peerId != servicePeerId {
             let timestamp = Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970
-            if case .online = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp))) {
+            if readUserPresence(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp))).isOnline {
                 online = true
             }
         }

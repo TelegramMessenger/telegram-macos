@@ -294,33 +294,29 @@ extension InstantPageV2RevealCostMap {
             }
         }
         guard let bytes = telegram_reveal_plan(0, words, words.count * 8).bytes else { return nil }
-        var offset = 0
-        func next() -> UInt64? {
-            guard bytes.count - offset >= 8 else { return nil }
-            defer { offset += 8 }
-            return (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + $1]) << (8 * $1) }
-        }
-        guard let first = next(), let width = next(), let height = next(), let bottom = next() else { return nil }
-        let size = CGSize(width: Double(bitPattern: width), height: Double(bitPattern: height))
-        let itemsMaxY = CGFloat(Double(bitPattern: bottom))
+        var reader = TelegramRustReader(bytes)
+        guard let first = reader.u64(), let width = reader.f64(),
+              let height = reader.f64(), let bottom = reader.f64() else { return nil }
+        let size = CGSize(width: width, height: height)
+        let itemsMaxY = CGFloat(bottom)
         let delay = first == 0 ? nil : Double(bitPattern: first)
-        if bytes.count == offset && !pieces.isEmpty { return InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: nil, animations: [:]) }
+        if bytes.count == reader.offset && !pieces.isEmpty { return InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: nil, animations: [:]) }
         var kept: [Int] = [], animations: [Int: [(time: Double, count: Int)]] = [:]
         kept.reserveCapacity(pieces.count)
         for index in pieces.indices {
-            guard let count = next() else { return nil }
+            guard let count = reader.u64() else { return nil }
             if count == UInt64.max { continue }
             kept.append(index)
             if count == 0 { continue }
-            guard pieces[index].kind == 1, count <= (bytes.count - offset) / 16 else { return nil }
+            guard pieces[index].kind == 1, count <= (bytes.count - reader.offset) / 16 else { return nil }
             var track: [(time: Double, count: Int)] = []
             track.reserveCapacity(Int(count))
             for _ in 0 ..< count {
-                guard let time = next(), let value = next(), let n = Int(exactly: value) else { return nil }
-                track.append((Double(bitPattern: time), n))
+                guard let time = reader.f64(), let value = reader.u64(), let n = Int(exactly: value) else { return nil }
+                track.append((time, n))
             }
             animations[index] = track
         }
-        return offset == bytes.count ? InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: kept, animations: animations) : nil
+        return reader.offset == bytes.count ? InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: kept, animations: animations) : nil
     }
 }

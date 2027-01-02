@@ -162,9 +162,8 @@ final class CallVideoLayerTests: XCTestCase {
     }
 
     func testTheDocumentShowsTheVideoLayerItsCallerSizes() {
-        let video = MetalCallVideo()
-        let view = MetalVideoMakeView(video)
-        XCTAssertTrue(view.passesThroughNonInteractive)
+        let page = MetalVideoMakeView(MetalCallVideo())
+        XCTAssertTrue(page.platformView.passesThroughNonInteractive)
     }
 
     func testPicturesOfACallAreTurnedAndMirroredInTheirSlot() throws {

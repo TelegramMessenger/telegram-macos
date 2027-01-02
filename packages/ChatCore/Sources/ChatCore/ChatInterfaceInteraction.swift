@@ -57,10 +57,7 @@ public final class ReplyMarkupInteractions {
     
 }
 
-public struct ChatPresentationUpdate: Equatable {
-    public let value: ChatPresentationInterfaceState
-    public let animated: Bool
-}
+public typealias ChatPresentationUpdate = ChatPresentationSliceUpdate<ChatPresentationInterfaceState>
 
 public final class ChatFilePicks {
     private final class Pick {
@@ -808,8 +805,6 @@ public final class ChatInteraction {
     public var freezeAccountAlert:()->Void = { }
     
     public var openFocusedMedia:(Int32?)->Void = { _ in return }
-    
-    public var back:()->Void = { }
     
     public var openPinnedMessages: (EngineMessage.Id)->Void = { _ in }
     public var unpinAllMessages: ()->Void = {}

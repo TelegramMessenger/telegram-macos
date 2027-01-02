@@ -38,7 +38,7 @@ final class DocumentPoison {
 }
 
 extension DocumentRequest.Kind {
-    private static let sharedSourceKinds: Set<DocumentNativeKind> = [.sizedImage, .favicon, .wallpaper, .preparedSVG, .boundedImage]
+    private static let sharedSourceKinds: Set<DocumentNativeKind> = [.favicon, .wallpaper, .boundedImage]
 
     func identity(_ data: Data, image: PlatformImage?) -> DocumentIdentity? {
         switch self {
@@ -62,7 +62,7 @@ extension DocumentRequest.Kind {
 extension DocumentNativeKind {
     func content(of data: Data) -> Data {
         switch self {
-        case .favicon, .sizedImage, .preparedSVG, .boundedImage:
+        case .favicon, .boundedImage:
             guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid else { return data }
             return input.data
         case .wallpaper:

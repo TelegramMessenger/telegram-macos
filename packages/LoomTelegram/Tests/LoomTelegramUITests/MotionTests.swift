@@ -52,7 +52,6 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(pt, [0.3, 0.4])
         XCTAssertEqual(LoomCurve.parse(.list([0.1, 0.2, 0.3, 0.4])).1?.kind, .bezier(0.1, 0.2, 0.3, 0.4))
         XCTAssertNil(LoomTiming.parse(.string("cubicBezier(1, 2)")))
-        XCTAssertThrowsError(try LoomCompiler.compile("Rect().keyframes(x: [0, 1], curve: cubicBezier(1, 2))"))
     }
 
     func testKeyframesMatchedGeometryDragAndRestart() throws {

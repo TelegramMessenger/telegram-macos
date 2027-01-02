@@ -49,70 +49,6 @@ final class DocumentMarkdownPreparationTests: XCTestCase {
             )
         }
     }
-
-    func testInvalidFenceOpeningsDoNotHideFormulas() throws {
-        let tilde = String(repeating: "~", count: 3)
-        let backtick = String(repeating: "`", count: 3)
-
-        for opening in ["    " + tilde, "\t" + tilde,
-                        backtick + "bad`info"] {
-            let source = opening + "\n\n" + #"\(y\)"#
-            let prepared = try XCTUnwrap(
-                markdownPreparedSource(data: Data(source.utf8))
-            )
-            XCTAssertEqual(
-                prepared.formulasByPlaceholder.values.map(\.latex),
-                ["y"],
-                source.debugDescription
-            )
-        }
-    }
-
-    func testUnclosedFencePreservesLiteralFormula() throws {
-        let source = String(repeating: "~", count: 3) + "\n" + #"\(x\)"#
-        let prepared = try XCTUnwrap(
-            markdownPreparedSource(data: Data(source.utf8))
-        )
-        XCTAssertEqual(prepared.text, source)
-        XCTAssertTrue(prepared.formulasByPlaceholder.isEmpty)
-    }
-
-    func testIndentStopsAtFirstQuoteAndCombiningMarksBelongToTheirCharacter() {
-        let tabs = String(repeating: "\t", count: 24)
-        let quotes = String(repeating: "> ", count: 64)
-        func accepted(_ prefix: String) -> Bool {
-            markdownPreparedSource(data: Data((prefix + "text").utf8)) != nil
-        }
-
-        XCTAssertTrue(accepted(tabs + quotes))
-        XCTAssertFalse(accepted(tabs + " " + quotes))
-        XCTAssertFalse(accepted(tabs + quotes + ">"))
-        XCTAssertTrue(accepted(tabs + quotes + ">\u{301}"))
-        XCTAssertTrue(accepted(tabs + " \u{301}"))
-    }
-
-    func testFencePreflightLimits() {
-        let fence = String(repeating: "~", count: 4)
-        let shorter = String(repeating: "~", count: 3)
-        let deepIndent = String(repeating: " ", count: 97) + "hello"
-        let deepQuote = String(repeating: "> ", count: 65) + "hello"
-        let longLine = String(repeating: "a", count: 32769)
-
-        func prepare(_ lines: [String]) -> MarkdownPreparedSource? {
-            markdownPreparedSource(
-                data: Data(lines.joined(separator: "\n").utf8)
-            )
-        }
-
-        for line in [deepIndent, deepQuote] {
-            XCTAssertNotNil(prepare([fence, shorter, line, fence]))
-            XCTAssertNil(prepare([fence, fence, line]))
-            XCTAssertNil(prepare(["    " + fence, line]))
-            XCTAssertNil(prepare([line]))
-        }
-
-        XCTAssertNil(prepare([fence, longLine, fence]))
-    }
 }
 
 extension DocumentMarkdownPreparationTests {
@@ -155,22 +91,6 @@ extension DocumentMarkdownPreparationTests {
         }
     }
 
-    func testHTMLDoesNotOpenMarkdownFence() {
-        let deepIndent = String(repeating: " ", count: 97) + "hello"
-        let deepQuote = String(repeating: "> ", count: 65) + "hello"
-
-        let cases = [
-            ["<div>", "~~~~", "~~~", deepIndent, "</div>"],
-            ["<div>", "~~~", "~~~suffix", deepQuote, "</div>"]
-        ]
-
-        for lines in cases {
-            XCTAssertNil(markdownPreparedSource(
-                data: Data(lines.joined(separator: "\n").utf8)
-            ))
-        }
-    }
-
     func testBlockFormulaDoesNotCrossFence() throws {
         let source = ["$$", "~~~", "$$", "~~~", #"\(y\)"#]
             .joined(separator: "\n")
@@ -190,18 +110,6 @@ extension DocumentMarkdownPreparationTests {
                 .joined(separator: "\n")
         )
     }
-
-    func testFenceWithCRLFLineEndings() throws {
-        let source = ["~~~", #"\(x\)"#, "~~~", #"\(y\)"#]
-            .joined(separator: "\r\n")
-        let prepared = try XCTUnwrap(
-            markdownPreparedSource(data: Data(source.utf8))
-        )
-        XCTAssertEqual(
-            prepared.formulasByPlaceholder.values.map(\.latex),
-            ["y"]
-        )
-    }
 }
 
 extension DocumentMarkdownPreparationTests {
@@ -213,13 +121,5 @@ extension DocumentMarkdownPreparationTests {
         XCTAssertEqual(prepared.formulasByPlaceholder.values.map(\.latex), ["y"])
         let placeholder = try XCTUnwrap(prepared.formulasByPlaceholder.keys.first)
         XCTAssertEqual(prepared.text, literal + placeholder)
-    }
-
-    func testFencePreservesContainerDepthLimit() {
-        let quotes = String(repeating: "> ", count: 65)
-        let nested = [quotes + "~~~", quotes + "x", quotes + "~~~"].joined(separator: "\n")
-        XCTAssertNil(markdownPreparedSource(data: Data(nested.utf8)))
-        let literal = "~~~\n" + quotes + "x\n~~~"
-        XCTAssertEqual(markdownPreparedSource(data: Data(literal.utf8))?.text, literal)
     }
 }

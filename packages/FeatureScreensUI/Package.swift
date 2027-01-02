@@ -11,6 +11,11 @@ let portableOnly = true
 
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
 
+let pollDraftTargets: [Target] = [
+    .target(name: "PollDraftRules"),
+    .testTarget(name: "PollDraftRulesTests", dependencies: ["PollDraftRules"]),
+]
+
 let crashSignalMarker: [Target] = [
     .target(name: "CrashSignalMarker"),
     .executableTarget(name: "CrashSignalMarkerChild", dependencies: ["CrashSignalMarkerCrashes"], path: "Tests/CrashSignalMarkerChild"),
@@ -59,10 +64,13 @@ let screens: [Target] = [
     .target(
         name: "FeatureScreensUI",
         dependencies: [
-            "AdminLogFacts", "AppRecovery", "NotificationsCore",
+            "AdminLogFacts", "AppRecovery", "NotificationsCore", "PollDraftRules",
+            .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LoomApp", package: "Loom"),
+            .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
+            .product(name: "PeerDisplayName", package: "TelegramUtils"),
             .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
@@ -101,10 +109,10 @@ package = Package(
         editor,
         .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
     ] + named + (drawsPictures ? [.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop")] : []),
-    targets: (portableOnly ? crashSignalMarker : macCrashSignalMarker) + rules + screens
+    targets: (portableOnly ? crashSignalMarker : macCrashSignalMarker) + pollDraftTargets + rules + screens
 )
 } else {
-package = Package(name: "FeatureScreensUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: crashSignalMarker + [
+package = Package(name: "FeatureScreensUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: crashSignalMarker + pollDraftTargets + [
     .target(name: "FeatureScreensUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/FeatureScreensUI/Portable"),
     .testTarget(name: "FeatureScreensUITests", dependencies: ["FeatureScreensUI"], path: "Tests/FeatureScreensUITests/Portable"),
 ])

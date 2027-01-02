@@ -69,6 +69,10 @@ final class BroadcastHandoffTests: XCTestCase {
                 XCTAssertEqual(live.requests.last, first + 41_000)
                 try XCTUnwrap(live.answer)(ready)
                 XCTAssertEqual(player.positionMs, first + 40_250)
+                for playing in [false, true, false, false] {
+                    player.updatePlayback(positionMs: first + 40_250, isPlaying: playing)
+                }
+                XCTAssertEqual(player.stallCount, 1)
             }
         }
     }

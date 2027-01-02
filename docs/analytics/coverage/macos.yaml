@@ -56,10 +56,10 @@ items:
   "class:ChatUI/Wrap": chat.birthday_suggestion
   "class:ChatListUI/ChannelIntroViewController": create.channel.intro
   "class:ChatListUI/CreateGroupViewController": create.group
-  "class:DataUsageUI/DataAndStorageViewController": settings.data_storage
-  "class:DataUsageUI/DownloadSettingsViewController": settings.data_storage.auto_download
-  "class:DataUsageUI/StorageUsageBlockController": {ignore: embedded, note: "lists inside settings.storage_usage"}
-  "class:DataUsageUI/StorageUsageController": [settings.storage_usage, settings.storage_usage.chat]
+  "class:SettingsUI/DataAndStorageViewController": settings.data_storage
+  "class:SettingsUI/DownloadSettingsViewController": settings.data_storage.auto_download
+  "class:SettingsUI/StorageUsageBlockController": {ignore: embedded, note: "lists inside settings.storage_usage"}
+  "class:SettingsUI/StorageUsageController": [settings.storage_usage, settings.storage_usage.chat]
   "class:FeatureScreensUI/DateSelectorModalController": [app.date_picker, chat.schedule_message]
   "class:EntertainmentUI/EmojiesController": {screens: [chat.input.emoji, premium.emoji_status, app.emoji_picker], note: "chat.input.emoji inside the input panel (entertainment.panel, including story replies) and as the input emoji button popover while editing a message or in a business chat-link chat; premium.emoji_status as the .channelStatus popover; app.emoji_picker as any standalone picker popover (.backgroundIcon, AI style icon, emoji insert in the rich editor, text fields and gift messages); every other mode is embedded in its host screen"}
   "class:EntertainmentUI/EntertainmentSidebarController": {ignore: container, note: "Attaches the existing entertainment controller and forwards its lifecycle; the child owns the picker screens."}
@@ -72,8 +72,8 @@ items:
   "class:GalleryUI/ModernPictureInPictureVideoWindow": media_viewer.pip
   "class:GalleryUI/SVideoController": {ignore: embedded, note: "video player inside media_viewer"}
   "class:GalleryUI/SaveModalController": {ignore: transient}
-  "class:GroupCallScreenUI/GroupCallSettingsController": group_call.settings
-  "class:GroupCallScreenUI/GroupCallUIController": group_call.active
+  "class:CallsUI/GroupCallSettingsInput": group_call.settings
+  "class:CallsUI/GroupCallLoomSession": group_call.active
   "class:ImageCanvasUI/EditImageCanvasController": media_editor.drawing
   "class:ImageCanvasUI/EditImageCutoutController": media_editor.image.cutout
   "class:ImageCanvasUI/EditVideoController": media_editor.video
@@ -105,7 +105,7 @@ items:
   "class:PremiumUI/PremiumLimitController": premium.limit
   "class:PremiumUI/PremiumLockModalController": {ignore: transient, note: "lock overlay during a purchase"}
   "class:PreviewSenderUI/PreviewSenderController": chat.media_composer
-  "class:PrivateCallScreen/PeerCallScreen": [call.active, call.conference_incoming]
+  "class:CallsUI/PeerCallScreen": [call.active, call.conference_incoming]
   "class:SettingsUI/QrStudioController": app.qr_studio
   "class:ChatListUI/AltTabSwitcherController": macos.chat_switcher
   "class:ChatListUI/QuickSwitcherModalController": [macos.quick_switcher, macos.account_switcher]
@@ -128,8 +128,8 @@ items:
   "class:FeatureScreensUI/ShareModalController": [share.peer_picker, app.peer_picker]
   "class:FeatureScreensUI/ChatListFilterFolderIconController": settings.folders.icon
   "class:StarsUI/GridController": {ignore: embedded, note: "grid inside gifts.attributes"}
-  "class:StatisticsUI/ChannelStatisticsController": {ignore: dead_code, note: "only a typealias refers to it"}
-  "class:StatisticsUI/ChannelStatsSegmentController": {ignore: container, note: "hosts peer_info.stats, .boosts, .monetization, .stars_balance"}
+  "class:FeatureScreensUI/ChannelStatisticsController": {ignore: dead_code, note: "only a typealias refers to it"}
+  "class:FeatureScreensUI/ChannelStatsSegmentController": {ignore: container, note: "hosts peer_info.stats, .boosts, .monetization, .stars_balance"}
   "class:SettingsUI/ArchivedStickerPacksController": settings.stickers_emoji.archived
   "class:SettingsUI/FeaturedStickerPacksController": settings.stickers_emoji.trending
   "class:SettingsUI/InstalledStickerPacksController": settings.stickers_emoji
@@ -187,17 +187,17 @@ items:
   "inputdata:FeatureScreensUI/BoostReassignController": boosts.reassign
   "inputdata:FeatureScreensUI/GiftLinkModalController": boosts.gift_link
   "inputdata:FeatureScreensUI/GiveawayModalController": boosts.giveaway_create
-  "inputdata:BusinessUI/BusinessAddQuickReply": settings.business.quick_replies.name
-  "inputdata:BusinessUI/BusinessChatbotController": settings.business.chatbots
-  "inputdata:BusinessUI/BusinessHoursController": settings.business.hours
-  "inputdata:BusinessUI/BusinessIntroController": settings.business.intro
-  "inputdata:BusinessUI/BusinessLinkRenameController": settings.business.links.name
-  "inputdata:BusinessUI/BusinessLinksController": settings.business.links
-  "inputdata:BusinessUI/BusinessLocationController": settings.business.location
-  "inputdata:BusinessUI/BusinessMessageController": [settings.business.greeting, settings.business.away]
-  "inputdata:BusinessUI/BusinessQuickReplyController": settings.business.quick_replies
-  "inputdata:BusinessUI/BusinessTimezonesController": settings.business.timezone
-  "inputdata:BusinessUI/BusinessdayHoursController": settings.business.hours.day
+  "inputdata:SettingsUI/BusinessAddQuickReply": settings.business.quick_replies.name
+  "inputdata:SettingsUI/BusinessChatbotController": settings.business.chatbots
+  "inputdata:SettingsUI/BusinessHoursController": settings.business.hours
+  "inputdata:SettingsUI/BusinessIntroController": settings.business.intro
+  "inputdata:SettingsUI/BusinessLinkRenameController": settings.business.links.name
+  "inputdata:SettingsUI/BusinessLinksController": settings.business.links
+  "inputdata:SettingsUI/BusinessLocationController": settings.business.location
+  "inputdata:SettingsUI/BusinessMessageController": [settings.business.greeting, settings.business.away]
+  "inputdata:SettingsUI/BusinessQuickReplyController": settings.business.quick_replies
+  "inputdata:SettingsUI/BusinessTimezonesController": settings.business.timezone
+  "inputdata:SettingsUI/BusinessdayHoursController": settings.business.hours.day
   "inputdata:CallsUI/CallFeedbackController": call.feedback
   "inputdata:CallsUI/CallSettingsController": settings.calls
   "inputdata:CallsUI/GroupCallDisplayAsController": group_call.display_as
@@ -242,10 +242,10 @@ items:
   "inputdata:FeatureScreensUI/CommunityViewController": community
   "inputdata:ChatListUI/CreateBotModalController": create.bot
   "inputdata:ChatListUI/CreateChannelController": create.channel
-  "inputdata:DataUsageUI/DataStorageExceptions": settings.storage_usage.exceptions
-  "inputdata:DataUsageUI/StorageUsage_Block_Chats": {ignore: embedded, note: "chat list inside settings.storage_usage"}
-  "inputdata:DataUsageUI/StorageUsage_Block_MediaList": {ignore: embedded, note: "media list inside settings.storage_usage"}
-  "inputdata:DataUsageUI/networkUsageStatsController": settings.network_usage
+  "inputdata:SettingsUI/DataStorageExceptions": settings.storage_usage.exceptions
+  "inputdata:SettingsUI/StorageUsage_Block_Chats": {ignore: embedded, note: "chat list inside settings.storage_usage"}
+  "inputdata:SettingsUI/StorageUsage_Block_MediaList": {ignore: embedded, note: "media list inside settings.storage_usage"}
+  "inputdata:SettingsUI/networkUsageStatsController": settings.network_usage
   "inputdata:FeatureScreensUI/TimeRangeSelectorController": app.time_range_picker
   "inputdata:FeatureScreensUI/EditTagLabelController": chat.saved_tag_name
   "inputdata:FeatureScreensUI/UserTagInfoModalController": chat.member_tag_info
@@ -256,7 +256,7 @@ items:
   "inputdata:ChannelSettingsUI/ForumSettingsController": peer_info.topics
   "inputdata:ChannelSettingsUI/ForumTopicInfoController": chat.forum_topic_editor
   "inputdata:ChannelSettingsUI/GigagroupLandingController": peer_info.broadcast_group_intro
-  "inputdata:GroupCallScreenUI/RTMPStartController": group_call.stream_setup
+  "inputdata:CallsUI/RTMPStartController": group_call.stream_setup
   "inputdata:PeerInfoUI/GroupsInCommonViewController": {screens: [peer_info.media.groups_in_common, peer_info.groups_in_common], note: "peer_info.media.groups_in_common as a profile tab; peer_info.groups_in_common when pushed on its own from a chat (standalone: true)"}
   "inputdata:ChannelSettingsUI/InactiveChannelsController": app.too_many_chats
   "inputdata:InputDataUI/InputPasswordController": app.password_prompt
@@ -273,13 +273,13 @@ items:
   "inputdata:PeerInfoUI/RequestJoinMemberListController": peer_info.join_requests
   "inputdata:FeatureScreensUI/LocationModalPreview@LiveLocationViewController.swift": chat.location_preview
   "inputdata:FeatureScreensUI/LocationModalPreview@LocationPreviewController.swift": {ignore: dead_code, note: "overload without callers"}
-  "inputdata:StatisticsUI/FragmentMonetizationController": {screens: [peer_info.monetization], note: "includes the TON-only mode opened from a bot profile (onlyTonContext)"}
-  "inputdata:StatisticsUI/FragmentMonetizationPromoController": peer_info.monetization.about
-  "inputdata:StatisticsUI/FragmentStarMonetizationController": peer_info.stars_balance
-  "inputdata:StatisticsUI/FragmentUsernameController": peer_info.collectible
-  "inputdata:StatisticsUI/adsInfoController": [chat.sponsored_info, search.ad_info]
-  "inputdata:StatisticsUI/withdraw": peer_info.stars_balance.withdraw
-  "inputdata:StatisticsUI/withdrawStarBalance": peer_info.stars_balance.withdraw
+  "inputdata:FeatureScreensUI/FragmentMonetizationController": {screens: [peer_info.monetization], note: "includes the TON-only mode opened from a bot profile (onlyTonContext)"}
+  "inputdata:FeatureScreensUI/FragmentMonetizationPromoController": peer_info.monetization.about
+  "inputdata:FeatureScreensUI/FragmentStarMonetizationController": peer_info.stars_balance
+  "inputdata:FeatureScreensUI/FragmentUsernameController": peer_info.collectible
+  "inputdata:FeatureScreensUI/adsInfoController": [chat.sponsored_info, search.ad_info]
+  "inputdata:FeatureScreensUI/withdraw": peer_info.stars_balance.withdraw
+  "inputdata:FeatureScreensUI/withdrawStarBalance": peer_info.stars_balance.withdraw
   "inputdata:FeatureScreensUI/PasscodeController": [settings.privacy.passcode.setup, wallet.protection]
   "inputdata:SettingsUI/FrozenAccountController": app.frozen_account
   "inputdata:SettingsUI/PasskeysController": settings.privacy.passkeys
@@ -301,10 +301,10 @@ items:
   "inputdata:PeerMediaUI/SendAudioModalController": chat.attach.audio
   "inputdata:PeerModerationUI/ChannelParticipantController": peer_info.member
   "inputdata:PeerModerationUI/RestrictedModalController": peer_info.permissions.exception
-  "inputdata:PollResultsUI/MessagePollStatsController": chat.poll_stats
-  "inputdata:PollResultsUI/NewPollController": [chat.poll_create, chat.poll_add_option]
-  "inputdata:PollResultsUI/NewTodoController": [chat.checklist_create, chat.checklist_add_task]
-  "inputdata:PollResultsUI/PollResultController": chat.poll_results
+  "inputdata:FeatureScreensUI/MessagePollStatsController": chat.poll_stats
+  "inputdata:FeatureScreensUI/NewPollController": [chat.poll_create, chat.poll_add_option]
+  "inputdata:FeatureScreensUI/NewTodoController": [chat.checklist_create, chat.checklist_add_task]
+  "inputdata:FeatureScreensUI/PollResultController": chat.poll_results
   "inputdata:PremiumUI/PremiumShowStatusController": premium.privacy_upsell
   "inputdata:PreviewSenderUI/MediaPaidSetterController": chat.media_composer.price
   "inputdata:SettingsUI/addProxyController": settings.proxy.server
@@ -373,10 +373,10 @@ items:
   "inputdata:StarsUI/sellNft": gifts.sale
   "inputdata:StarsUI/giftTransferConfirmController": gifts.transfer.confirmation
   "inputdata:StarsUI/showGiftTransfer": gifts.transfer.recipient
-  "inputdata:StatisticsUI/ChannelBoostStatsController": peer_info.boosts
-  "inputdata:StatisticsUI/ChannelStatsViewController": peer_info.stats
-  "inputdata:StatisticsUI/GroupStatsViewController": peer_info.stats
-  "inputdata:StatisticsUI/MessageStatsController": [chat.message_stats, stories.stats]
+  "inputdata:FeatureScreensUI/ChannelBoostStatsController": peer_info.boosts
+  "inputdata:FeatureScreensUI/ChannelStatsViewController": peer_info.stats
+  "inputdata:FeatureScreensUI/GroupStatsViewController": peer_info.stats
+  "inputdata:FeatureScreensUI/MessageStatsController": [chat.message_stats, stories.stats]
   "inputdata:SettingsUI/CustomEmojiController": settings.stickers_emoji.custom_emoji
   "inputdata:StoriesUI/SelectStoryModalController": stories.album_picker
   "inputdata:StoriesUI/StoryFoundListController": stories.search_results
@@ -413,7 +413,7 @@ items:
   "inputdata:WebAppUI/WebbotEmojisetModal": bot.mini_app.emoji_status_request
   "inputdata:WebAppUI/WebbotShareMessageModal": bot.mini_app.share_message
   "system_alert:FeatureScreensUI/CrashRecoveryWindowController.confirmReset": app.crash_recovery.reset_confirmation
-  "system_alert:DataUsageUI/showOutOfMemoryWarning": app.low_disk_space
+  "system_alert:SettingsUI/showOutOfMemoryWarning": app.low_disk_space
   "system_alert:Telegram-Mac/AuthorizedApplicationContext.init": app.server_notice
   "system_alert:WebAppUI/WebpageModalController.handleScriptMessage": bot.mini_app.popup
   "system_panel:ChatUI/RichTextEditorCoordinator.presentAddToGroupPicker": system.file_picker
@@ -441,11 +441,11 @@ items:
   "window_site:GalleryUI/VideoPlayerLabSession.runLegacyAutoplay": {ignore: lab}
   "window_site:GalleryUI/VideoPlayerLabSession.runLegacyStorm": {ignore: lab}
   "window_site:GalleryUI/VideoPlayerLabSession.runVideo": {ignore: lab}
-  "window_site:GroupCallScreenUI/makeGroupWindow": {ignore: container, note: "hosts group_call.active"}
-  "window_site:GroupCallScreenUI/reactionsValues": {ignore: transient, note: "reaction picker in a group call"}
+  "window_site:CallsUI/makeGroupWindow": {ignore: container, note: "hosts group_call.active"}
+  "window_site:CallsUI/reactionsValues": {ignore: transient, note: "reaction picker in a group call"}
   "window_site:InstantPageUI/InstantViewController.init": {ignore: dead_code, note: "window of the unused InstantViewController"}
   "window_site:PreviewSenderUI/PreviewSenderController.viewDidLoad": {ignore: transient, note: "message effect picker"}
-  "window_site:PrivateCallScreen/PeerCallScreen.init": {ignore: container, note: "window of call.active"}
+  "window_site:CallsUI/PeerCallScreen.init": {ignore: container, note: "window of call.active"}
   "window_site:StoriesUI/StoryRecorderOverlayWindowController.init#1": {ignore: transient, note: "story reply recording overlay"}
   "window_site:StoriesUI/StoryRecorderOverlayWindowController.init#2": {ignore: transient, note: "story reply recording lock overlay"}
   "window_site:StoriesUI/storyReactionsValues": {ignore: transient, note: "reaction picker in the story viewer"}

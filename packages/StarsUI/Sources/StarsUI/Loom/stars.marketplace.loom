@@ -445,7 +445,7 @@ on openFilter(kind, owned) {
         let selected = data.selectedCollections
         let all = count(selected) == 0
         let items = map(sortBy(data.collections, item => -item.count), item =>
-            ["id": item.id, "title": "\(item.name) (\(item.count))", "checked": all || contains(selected, item.id)])
+            ["id": item.id, "title": "\(item.name) (\(item.count))", "image": item.image, "checked": all || contains(selected, item.id)])
         let reset = all ? [] : [["id": "all", "title": l10n("Gift.Marketplace.SelectAll")], ["separator": true]]
         app.giftAttributeMenu("attributePicked", reset + items)
     } else if kind == "sort" {
@@ -460,7 +460,7 @@ on openFilter(kind, owned) {
         let selected = selectedFor(kind, ownedFilter)
         let all = count(selected) == 0
         let items = map(sortBy(filter(data.attributes, item => inGroup(item.id, kind)), item => -item.count), item =>
-            ["id": item.id, "title": "\(item.name) (\(item.count))", "checked": all || contains(selected, item.id)])
+            ["id": item.id, "title": "\(item.name) (\(item.count))", "image": kind == "backdrop" ? "" : "marketplaceAttribute:" + item.id, "checked": all || contains(selected, item.id)])
         let reset = all ? [] : [["id": "all", "title": l10n("Gift.Marketplace.SelectAll")], ["separator": true]]
         app.giftAttributeMenu("attributePicked", reset + items)
     }

@@ -11,18 +11,13 @@ import FoundationUtils
 
 public final class CallNavigationLoomContent {
     private weak var navigation: LoomNavigationHost?
-    private var session: Any?
 
-    public struct Binding {
+    private struct Binding {
         let facts: Signal<LoomRecord, NoError>
         let audioLevel: Signal<Float, NoError>
         let canBeRemoved: Signal<Bool, NoError>
         let isFlat: Bool
         let open, mute, leave: () -> Void
-
-        public init(facts: Signal<LoomRecord, NoError>, audioLevel: Signal<Float, NoError>, canBeRemoved: Signal<Bool, NoError>, isFlat: Bool, open: @escaping () -> Void, mute: @escaping () -> Void, leave: @escaping () -> Void) {
-            (self.facts, self.audioLevel, self.canBeRemoved, self.isFlat, self.open, self.mute, self.leave) = (facts, audioLevel, canBeRemoved, isFlat, open, mute, leave)
-        }
     }
 
     private let screen: LoomEmbeddedScreen
@@ -59,16 +54,15 @@ public final class CallNavigationLoomContent {
         if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }
 
-    public static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, session: Any, binding: Binding) {
+    private static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, binding: Binding) {
         guard let content = navigation.headerOwners[.call] as? CallNavigationLoomContent ?? CallNavigationLoomContent(navigation, environment: environment) else { return }
         navigation.headerOwners[.call] = content
-        content.session = session
         content.stopObserving()
         content.binding = binding
         content.observeState(binding)
     }
 
-    public static func binding(for session: PCallSession) -> Binding {
+    public static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, call session: PCallSession) {
         let account = session.account
         let engine = TelegramEngine(account: account)
         let peer = Signal<EnginePeer?, NoError>.single(session.peer.map(EnginePeer.init))
@@ -78,12 +72,22 @@ public final class CallNavigationLoomContent {
         let facts = combineLatest(queue: .mainQueue(), session.state, peer, accountPeer, accountCount) |> map {
             callBarFacts($0, title: $1?._asPeer().displayTitle, accountName: $2?._asPeer().compactDisplayTitle, accountUsername: $2?._asPeer().addressName, accountCount: $3)
         }
-        return Binding(
+        show(in: navigation, environment: environment, binding: Binding(
             facts: facts, audioLevel: session.audioLevel, canBeRemoved: session.canBeRemoved, isFlat: session.sharedContext.isLite(.blur),
-            open: { [weak session] in if let session { showCallWindow(session) } },
-            mute: { [weak session] in session?.toggleMute() },
-            leave: { [weak session] in session?.hangUpCurrentCall() }
-        )
+            open: { showCallWindow(session) },
+            mute: session.toggleMute,
+            leave: { _ = session.hangUpCurrentCall() }
+        ))
+    }
+
+    public static func show(in navigation: LoomNavigationHost, environment: LoomUIEnvironment, call group: GroupCallContext) {
+        show(in: navigation, environment: environment, binding: Binding(
+            facts: group.call.barFacts, audioLevel: group.call.barLevel(isVisible: group.window.unoccluded),
+            canBeRemoved: group.call.canBeRemoved, isFlat: group.call.sharedContext.isLite(.blur),
+            open: { group.present() },
+            mute: group.call.toggleIsMuted,
+            leave: group.leave
+        ))
     }
 
     private func windowChanged(attached: Bool) {
@@ -94,7 +98,6 @@ public final class CallNavigationLoomContent {
     private func hide() {
         stopObserving()
         binding = nil
-        session = nil
         navigation?.hideHeader(.call, animated: true)
     }
 
@@ -136,7 +139,7 @@ public final class CallNavigationLoomContent {
     }
 
     private func perform(_ event: String) {
-        guard let binding, facts != nil, session != nil else { return }
+        guard let binding, facts != nil else { return }
         switch event {
         case "open": binding.open()
         case "mute": binding.mute()
@@ -166,5 +169,63 @@ public final class CallNavigationLoomContent {
         guard contentSize != size else { return }
         contentSize = size
         screen.platformView.dispatch("resize", [.double(size.width), .double(size.height)])
+    }
+}
+
+func callBarFacts(_ state: CallState, title: String?, accountName: String?, accountUsername: String?, accountCount: Int) -> LoomRecord {
+    var facts: LoomRecord = [
+        "chatTitle": title.map(Value.string) ?? .null,
+        "accountCount": .int(accountCount),
+        "accountUsername": accountUsername.map(Value.string) ?? .null,
+        "accountName": accountName.map(Value.string) ?? .null,
+        "muted": .bool(state.isMuted),
+    ]
+    switch state.state {
+    case .waiting: facts["phase"] = "waiting"
+    case .ringing: facts["phase"] = "ringing"
+    case let .requesting(reached): (facts["phase"], facts["reached"]) = ("requesting", .bool(reached))
+    case .connecting: facts["phase"] = "connecting"
+    case let .active(start, _, _): (facts["phase"], facts["start"]) = ("active", .double(start + Date.timeIntervalBetween1970AndReferenceDate))
+    case .reconnecting: facts["phase"] = "reconnecting"
+    case .terminating: facts["phase"] = "terminating"
+    case let .terminated(_, reason, _):
+        facts["phase"] = "terminated"
+        facts["canRecall"] = .bool(reason?.recall == true)
+        if case .ended(.busy)? = reason { facts["reason"] = "busy" }
+        if case .error? = reason { facts["reason"] = "error" }
+    }
+    return facts
+}
+
+private extension GroupCallSession {
+    var barFacts: Signal<LoomRecord, NoError> {
+        let summary = summaryState |> filter { $0 != nil } |> map { $0! }
+        return combineLatest(queue: .mainQueue(), state, isMuted, summary, members) |> map { [peer] state, isMuted, summary, members -> LoomRecord in
+            let top: [Value] = summary.topParticipants.compactMap(\.peer).map { peer in
+                .record(["name": .string(peer._asPeer().compactDisplayTitle), "speaking": .bool(members?.speakingParticipants.contains(peer.id) ?? false)])
+            }
+            return [
+                "group": true,
+                "callTitle": state.title.map(Value.string) ?? .null,
+                "chatTitle": peer.map { .string($0.displayTitle) } ?? .null,
+                "connected": .bool(state.networkState == .connected),
+                "schedule": state.scheduleTimestamp.map { .int(Int($0)) } ?? .null,
+                "top": .list(top),
+                "count": .int(summary.participantCount),
+                "isStream": .bool(state.isStream),
+                "muted": .bool(isMuted),
+                "canUnmute": .bool(state.muteState?.canUnmute ?? true),
+            ]
+        }
+    }
+
+    func barLevel(isVisible: Signal<Bool, NoError>) -> Signal<Float, NoError> {
+        combineLatest(isVisible, .single([]) |> then(audioLevels))
+            |> map { isVisible, audioLevels -> Float in
+                guard isVisible, !audioLevels.isEmpty else { return 0 }
+                let level = audioLevels.reduce(0) { $0 + $1.2 } / Float(audioLevels.count)
+                return (level * 50).rounded() / 50
+            }
+            |> distinctUntilChanged
     }
 }

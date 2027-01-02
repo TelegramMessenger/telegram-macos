@@ -38,7 +38,7 @@ final class ChatWidgetSurfaceControl: ChatSurfaceControl, LoomNativePlaybackCont
         container.captureHint = L.plugins.pressEscToExit
         container.released = release
         container.focusMoved = { [weak history] in _ = history?.dispatch("widgetFocus", [.int(key), .bool($0)]) }
-        container.display(Hosts.current.widgetSurface(view))
+        container.display(view)
     }
 
     func setPlayable(_ playable: Bool) { container.setPlayable(playable) }

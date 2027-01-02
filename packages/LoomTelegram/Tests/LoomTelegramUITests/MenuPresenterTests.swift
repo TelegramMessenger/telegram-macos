@@ -359,7 +359,7 @@ extension MenuPresenterTests {
         let (window, view) = host()
         defer { window.close() }
         let menu = presenter([entry("Copy Link"), entry("Share")])
-        var announcedContent: LoomView?
+        var announcedContent: (any LoomPageView)?
         var announcedLabel: String?
         menu.announceAccessibility = { content in
             announcedContent = content
@@ -497,7 +497,7 @@ extension MenuPresenterTests {
     func testClosedMenusAreReleased() {
         let (window, view) = host()
         weak var weakPresenter: LoomMenuPresenter?
-        weak var weakContent: LoomView?
+        weak var weakContent: (any LoomPageView)?
         weak var weakWindow: NSWindow?
         autoreleasepool {
             let menu = presenter([entry("Reply"), entry("More", submenu: [entry("One")])])

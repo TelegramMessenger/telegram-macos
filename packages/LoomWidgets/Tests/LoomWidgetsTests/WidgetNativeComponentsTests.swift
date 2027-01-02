@@ -79,7 +79,7 @@ final class WidgetNativeComponentsTests: XCTestCase {
         window.contentView = view
         view.updateNow()
         for id in Self.ids {
-            let element = try XCTUnwrap(view.element(id: id), id)
+            let element = try XCTUnwrap(view.element(withId: id), id)
             XCTAssertGreaterThan(element.frame.width, 0, id)
             XCTAssertGreaterThan(element.frame.height, 0, id)
         }

@@ -22,21 +22,19 @@ public final class RichTextEditorView {
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
     private let page: LoomApplicationPage
-    public let view: LoomView
+    public var view: any LoomPageView { page.platformView }
     public let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
     private var previousMaskBounds: Bool?
     private var viewport: Value = .null
 
     public init(frame: NSRect = .zero) {
-        page = LoomApplicationPage(id: nil, document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
-                                   initialState: [:], frame: frame, trust: .app, mountsPlatformView: false)
-        view = page.view
+        page = LoomApplicationPage(id: "rich.editor.viewport", document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: frame, trust: .app)
         page.startSources()
         view.backgroundToken = Self.viewportDocument.meta["background"]?.asString ?? "clear"
         view.acceptsFocus = false
         view.usesAppKitAccessibility = true
-        view.hostedViewsFollowScroll = true
         view.media = { [weak self] element, _ in
             element.style.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
         }

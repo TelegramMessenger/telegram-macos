@@ -79,6 +79,24 @@ fn a_capital_x_starts_no_number() {
 }
 
 #[test]
+fn reads_wallpaper_links_in_any_case() {
+    for url in [
+        "HTTPS://t.me/bg/Sample?mode=blur",
+        "HTTP://t.me/bg/Sample",
+        "T.ME/BG/Sample",
+        "HtTpS://T.Me/Bg/Sample",
+    ] {
+        let json = format!(r#"{{"name":"Upper","wallpaper":"{url}","colors":{{}}}}"#);
+        let file = read(json.as_bytes()).expect("read");
+        assert_eq!(file.wallpaper, Some(Wallpaper::Url(url.to_owned())), "{url}");
+    }
+    for bad in ["HTTPS://t.me/bg", "HTTP://t.me/bga", "HTTPS://t.me/bg/\u{301}Sample", "T.ME/bg/\u{200d}Sample"] {
+        let json = format!(r#"{{"name":"Bad","wallpaper":"{bad}","colors":{{}}}}"#);
+        assert_eq!(refusal(&json), "wallpaper", "{bad:?}");
+    }
+}
+
+#[test]
 fn long_and_unclosed_parts_are_refused_at_once() {
     for size in [1 << 20, 2 << 20] {
         for start in [r#"{"name":""#, r#"{"name":"\"#, "[", "{"] {

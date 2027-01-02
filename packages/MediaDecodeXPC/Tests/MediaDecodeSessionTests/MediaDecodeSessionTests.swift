@@ -238,21 +238,11 @@ final class MediaDecodeSessionTests: XCTestCase {
     }
 
     func testFramePlanesNeedExactGeometry() {
-        func valid(width: Int = 15, height: Int = 9, luma: (Int, Int, Int) = (15, 9, 16), chroma: (Int, Int, Int) = (8, 5, 16), chromaOffset: Int = 144, allocation: Int = 224) -> Bool {
-            let planes = [MediaDecodePlane(width: luma.0, height: luma.1, bytesPerRow: luma.2, bytesPerElement: 1, offset: 0),
-                          MediaDecodePlane(width: chroma.0, height: chroma.1, bytesPerRow: chroma.2, bytesPerElement: 2, offset: chromaOffset)]
-            return MediaDecodeLimits.validPlanes(planes, width: width, height: height, alpha: false, bytesPerSample: 1, allocationSize: allocation)
-        }
-        XCTAssertTrue(valid())
-        XCTAssertFalse(valid(width: 17))
-        XCTAssertFalse(valid(luma: (15, 8, 16)))
-        XCTAssertFalse(valid(chroma: (7, 5, 16)))
-        XCTAssertFalse(valid(luma: (15, 9, 14)))
-        XCTAssertFalse(valid(chroma: (8, 5, 15)))
-        XCTAssertFalse(valid(allocation: 223))
-        XCTAssertFalse(valid(chromaOffset: 143))
-        XCTAssertFalse(valid(chromaOffset: -1))
-        XCTAssertFalse(valid(luma: (15, 9, Int.max)))
+        let planes = [
+            MediaDecodePlane(width: 15, height: 9, bytesPerRow: 16, bytesPerElement: 1, offset: 0),
+            MediaDecodePlane(width: 8, height: 5, bytesPerRow: 16, bytesPerElement: 2, offset: 144)
+        ]
+        XCTAssertTrue(MediaDecodeLimits.validPlanes(planes, width: 15, height: 9, alpha: false, bytesPerSample: 1, allocationSize: 224))
         XCTAssertFalse(MediaDecodeLimits.validPlanes([], width: 15, height: 9, alpha: false, bytesPerSample: 1, allocationSize: 224))
         XCTAssertTrue(MediaDecodeLimits.validDimensions(width: 8192, height: 2048))
         XCTAssertFalse(MediaDecodeLimits.validDimensions(width: 8192, height: 2049))

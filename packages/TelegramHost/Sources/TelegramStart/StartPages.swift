@@ -112,7 +112,7 @@ final class StartPages {
         if let path = page.path {
             guard page.calm >= (page.before == nil ? 7 : 10) || page.steps >= Self.mostSteps else { return }
             let menu = LoomMenuPresenter.isShown, documents = Self.documents(in: page.screen)
-            let pending = documents.reduce(0) { $0 + $1.pendingAwaitCount }
+            let pending = documents.reduce(0) { $0 + $1.runtime.pendingAwaitCount }
             if !path.isEmpty {
                 guard page.before == nil || menu else { return reportAndClose(page, ["answer": "menu unavailable"]) }
                 let targets = controls(page.screen, menu: menu)
@@ -145,7 +145,7 @@ final class StartPages {
                 if page.steps < 20 { return }
                 if pending > before.pending { return reportAndClose(page, ["answer": "awaiting reply"]) }
                 if before.target.focused { return reportAndClose(page, ["answer": "already focused"]) }
-                if !before.target.selected, let focus = start.window.firstResponder, !(focus is LoomView), before.focus != ObjectIdentifier(focus) {
+                if !before.target.selected, let focus = start.window.firstResponder, !(focus is any LoomPageView), before.focus != ObjectIdentifier(focus) {
                     return reportAndClose(page, ["answer": "focus changed"])
                 }
             }
@@ -223,7 +223,7 @@ final class StartPages {
         let views = menu ? Self.inside(start.window.root).filter { view in
             sequence(first: view as LoomHostView, next: { $0.superview }).contains { $0 is LoomMenuPanel }
         } : Self.documents(in: screen)
-        for view in views {
+        for case let view as LoomView in views {
             let rows = view.inspectionRows()
             for (index, row) in rows.enumerated() where row["visible"] as? Bool == true && row["disabled"] as? Bool != true {
                 guard let frame = row["frame"] as? [Int], let path = row["path"] as? String else { continue }
@@ -246,19 +246,19 @@ final class StartPages {
         return result
     }
 
-    private func snapshot(_ views: [LoomView]) -> [Value] {
+    private func snapshot(_ views: [any LoomPageView]) -> [Value] {
         views.filter { $0.window != nil }.flatMap { view -> [Value] in
             view.inspectionRows().filter { $0["visible"] as? Bool == true }.map { row -> Value in
                 Value.string(["kind", "id", "text", "value", "selected", "focused", "disabled"].map { String(describing: row[$0]) }.joined(separator: "|"))
-            } + view.pageDocument.state.map { view.value(of: $0.name) ?? .null }
+            } + view.runtime.document.state.map { view.runtime.value(of: $0.name) ?? .null }
         }
     }
 
-    fileprivate static func inside(_ view: LoomHostView) -> [LoomView] {
-        ((view as? LoomView).map { [$0] } ?? []) + view.subviews.flatMap(inside)
+    fileprivate static func inside(_ view: LoomHostView) -> [any LoomPageView] {
+        ((view as? any LoomPageView).map { [$0] } ?? []) + view.subviews.flatMap(inside)
     }
 
-    private static func documents(in screen: LoomPresentable) -> [LoomView] {
+    private static func documents(in screen: LoomPresentable) -> [any LoomPageView] {
         ((screen as? LoomScreenModal)?.screen ?? screen as? LoomScreenHost).map { inside($0.view) } ?? []
     }
 
@@ -274,11 +274,11 @@ final class StartPages {
     private func functions(of screen: LoomPresentable) -> [String: [String]] {
         var missing: Set<String> = [], answered: Set<String> = [], silent: Set<String> = []
         for view in Self.documents(in: screen) {
-            let libraries = view.context.libraries, unimplemented = Set(libraries.unimplemented), document = view.pageDocument
+            let libraries = view.runtime.libraries ?? .standard, unimplemented = Set(libraries.unimplemented), document = view.runtime.document
             missing.formUnion(document.functions.filter { !$0.hasPrefix("store.") && (libraries.functions(named: $0).isEmpty || unimplemented.contains($0)) })
             for source in document.sources {
                 let slot = document.state[Int(source.slot)], name = document.functions[Int(source.function)]
-                if view.value(of: slot.name) == slot.initial { silent.insert(name) } else { answered.insert(name) }
+                if view.runtime.value(of: slot.name) == slot.initial { silent.insert(name) } else { answered.insert(name) }
             }
         }
         return ["missing": missing.sorted(), "answered": answered.sorted(), "silent": silent.sorted()]

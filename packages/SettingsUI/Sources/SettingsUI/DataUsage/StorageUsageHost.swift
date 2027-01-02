@@ -1,0 +1,94 @@
+import AppAnalytics
+import DataUsageRules
+import Foundation
+import InputDataUI
+import LoomApp
+import PlatformServices; import FoundationUtils
+import LoomUI
+import SwiftSignalKit
+import TelegramContext
+import TelegramCore
+import TelegramMedia
+import TelegramMediaImages
+import TelegramTheme
+import TelegramUtils
+
+final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomFixedControl {
+    private static let topInset: CGFloat = 64
+    private let page: LoomScreenController, shown: (Bool) -> Void
+    private var playable = false
+    var nativeHost: LoomHost { page.view }
+    var playsInBackgroundWindow: Bool { true }
+    init(page: LoomScreenController, shown: @escaping (Bool) -> Void) { (self.page, self.shown) = (page, shown) }
+    deinit { if playable { shown(false) } }
+    func setPlayable(_ playable: Bool) { guard playable != self.playable else { return }; self.playable = playable; shown(playable) }
+    static func handOff(_ event: PlatformInputEvent, page: LoomScreenController, outer: LoomScreenController) -> Bool {
+        guard let top = outer.platformView?.pageRect(id: "segments")?.minY else { return false }
+        let inner = page.pageOffset.y
+        switch StorageUsageScrollHandoff.plan(paneTop: Double(top), topInset: Double(topInset), innerOffsetY: Double(inner), outerOffsetY: Double(outer.pageOffset.y), scrollingDeltaY: Double(event.scrollingDeltaY)) {
+        case .ignore:
+            return false
+        case let .forwardToOuter(scrollOuterToY):
+            if let scrollOuterToY { outer.pageScroll(toY: CGFloat(scrollOuterToY)) }
+            outer.pageScrollWheel(with: event)
+            return true
+        }
+    }
+}
+final class StorageUsageInstantVideo: LoomSlotLayer {
+    let nativeContent: LoomHostLayer = SimpleLayer(), playsMedia = true, playbackVisibleAncestorID: String?
+    private let player = GIFPlayer(), disposable = MetaDisposable()
+    private let thumbnail: Signal<ImageDataTransformation, NoError>
+    private var playable = false, data: AVGifData?, size: CGSize = .zero
+    init(engine: TelegramEngine, message: EngineRawMessage, file: TelegramMediaFile) {
+        playbackVisibleAncestorID = LoomMediaImages.key(message.id)
+        let image = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 0), representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        thumbnail = chatMessagePhoto(account: engine.account, imageReference: .message(message: MessageReference(message), media: image), scale: System.backingScale)
+        layer.addSublayer(player.layer)
+        disposable.set((engine.resources.data(id: .init(file.resource.id)) |> deliverOnResourceQueue |> map { $0.isComplete ? AVGifData.dataFrom($0.storagePath) : nil } |> deliverOnMainQueue).start(next: { [weak self] data in
+            self?.data = data; self?.player.set(data: self?.playable == true ? data : nil)
+        }))
+    }
+    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+        guard size.width > 0, size.height > 0, size != self.size else { return }
+        self.size = size; player.resize(size)
+        player.thumbnailLayer.display(thumbnail, arguments: TransformImageArguments(corners: LoomImageOptions(radius: 20), imageSize: size, boundingSize: size))
+    }
+    func setPlayable(_ playable: Bool) { self.playable = playable; player.set(data: playable ? data : nil) }
+    deinit { disposable.dispose() }
+}
+
+private final class LowDiskWarningOwner {}
+private weak var openLowDiskWarning: LowDiskWarningOwner?
+
+public func showOutOfMemoryWarning<Context: AccountContextProtocol>(freeSpace: UInt64, context: Context) {
+    guard openLowDiskWarning == nil else { return }
+    showLowDiskWarning("space", .int(Int(freeSpace)), context: context)
+}
+
+public func showVoiceNotStoredWarning<Context: AccountContextProtocol>(sentDuration: Double?, context: Context) {
+    showLowDiskWarning("voice", sentDuration.map(Value.double) ?? .null, context: context)
+}
+
+public func showVideoNotStoredWarning<Context: AccountContextProtocol>(duration: Double?, isSent: Bool, context: Context) {
+    showLowDiskWarning("video", duration.map(Value.double) ?? .null, isSent: isSent, context: context)
+}
+
+private func showLowDiskWarning<Context: AccountContextProtocol>(_ kind: String, _ value: Value, isSent: Bool = false, context: Context) {
+    guard let document = try? LoomScreenSource.bundled(id: "storage.notices", bundle: .module).bundledDocument(),
+          case let .record(text)? = Rules(document: document, environment: LoomStrings.shared, libraries: .standard, trust: .app).run("warn", [.string(kind), value, .bool(isSent)], reading: "result"),
+          let title = text["title"]?.asString, let info = text["info"]?.asString, let ok = text["ok"]?.asString, let third = text["third"]?.asString
+    else { preconditionFailure("Could not evaluate storage.notices") }
+    let owner = LowDiskWarningOwner()
+    openLowDiskWarning = owner
+    Analytics.shared.screens.showStandalone(.appLowDiskSpace, owner: owner)
+    LoomAppUI.ask(info, title: title, ok: ok, third: third, for: context.window, closed: { Analytics.shared.screens.hideStandalone(owner: owner) }) { answer in
+        if answer.third { LoomScreens.open("storage.usage", context: context, presentation: .push) }
+    }
+}
+
+public enum StorageUsageLoomImages {
+    public static let checks: [String: TelegramLoomImages.Spec] = Dictionary(uniqueKeysWithValues: StorageUsageCategory.allCases.map { category in
+        ("icon.storageUsage.check.\(category)", .made { _ in generateChatGroupToggleSelected(foregroundColor: category.color, backgroundColor: .white) })
+    })
+}

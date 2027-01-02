@@ -304,6 +304,7 @@ $(SRCROOT)/skins/tdesktop/components/PickerBadge.loom
 $(SRCROOT)/skins/tdesktop/components/PickerClip.loom
 $(SRCROOT)/skins/tdesktop/components/PickerFill.loom
 $(SRCROOT)/skins/tdesktop/components/PickerGlassPanel.loom
+$(SRCROOT)/skins/tdesktop/components/PickerHeadingText.loom
 $(SRCROOT)/skins/tdesktop/components/PickerPacksDock.loom
 $(SRCROOT)/skins/tdesktop/components/PickerPages.loom
 $(SRCROOT)/skins/tdesktop/components/PickerRim.loom
@@ -797,6 +798,7 @@ $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_collapse.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_expand.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_profile.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_search.svg
+$(SRCROOT)/skins/tdesktop/icons/td_video_seek.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_close.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_close_shadow.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_fast_save.svg

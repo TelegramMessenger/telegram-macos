@@ -25,7 +25,7 @@ public final class LoomPluginSurfaceView {
     let content = LoomLayerSlot(flipped: false, interactive: true).view
     private lazy var composerPage = LoomPluginInterface.overlay(theme: pluginView.theme)
     var composerHost: any LoomPageView { composerPage.platformView }
-    public let pluginView: LoomView
+    public let pluginView: any LoomPageView
     let session: LoomPluginSession
     var onBack: (() -> Void)?
     public private(set) var floatingChrome: LoomPluginFloatingChrome?
@@ -66,7 +66,7 @@ public final class LoomPluginSurfaceView {
         root.needsLayout = true
     }
 
-    init(session: LoomPluginSession, pluginView: LoomView, page: LoomApplicationPage) {
+    init(session: LoomPluginSession, pluginView: any LoomPageView, page: LoomApplicationPage) {
         self.session = session
         self.pluginView = pluginView
         self.page = page
@@ -151,7 +151,7 @@ public final class LoomPluginSurfaceView {
         return found.map { ($0, composerAncestors[$0.node]!.compactMap { latest[$0] }) }
     }
 
-    private static func problem(_ element: Element, in ancestors: [Element], frame: CGRect, of view: LoomView, slot: LoomPluginComposerSlot) -> LoomPluginComposerSlotProblem? {
+    private static func problem(_ element: Element, in ancestors: [Element], frame: CGRect, of view: any LoomPageView, slot: LoomPluginComposerSlot) -> LoomPluginComposerSlotProblem? {
         for current in [element] + ancestors {
             let style = current.style
             if style.hidden { return .hidden }

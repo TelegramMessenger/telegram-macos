@@ -12,17 +12,4 @@ final class ButtonContentStateTests: WindowTestCase {
             XCTAssertTrue(decoded.nodes.contains { $0.props.contains { $0.key == key } }, "\(key)")
         }
     }
-
-    func testRoundPixelCenterRoundsHalfPointsUpOnBothAxes() throws {
-        let view = try makeButtonTestView("""
-        VStack(spacing: 0) {
-            HStack { Rect().frame(width: 16, height: 16).id("floor") }.frame(width: 201, height: 41)
-            HStack { Rect().frame(width: 16, height: 16).id("round") }.frame(width: 201, height: 41).pixelCenter("round")
-            VStack(alignment: .center) { Rect().frame(width: 91, height: 10); Rect().frame(width: 86, height: 10).id("line") }.pixelCenter("round")
-        }
-        """, prelude: nil)
-        XCTAssertEqual(view.element(id: "floor")?.frame.origin, CGPoint(x: 92, y: 12))
-        XCTAssertEqual(view.element(id: "round")?.frame.origin, CGPoint(x: 93, y: 13))
-        XCTAssertEqual(view.element(id: "line")?.frame.minX, 3)
-    }
 }

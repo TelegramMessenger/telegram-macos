@@ -293,7 +293,8 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
         return (file.isVideo && !file.isInstantVideo) || file.isGraphicFile
     }
 
-    var (messageText, justSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
+    var (messageText, justSpoiled, entities) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album,
+                                                                notifications: notifications, innerSubject: innerSubject)
     if !applyUserName, !messageText.isEmpty {
         let sameText = justSpoiled == messageText
         messageText = messageText.replacingOccurrences(of: "\n", with: " ")
@@ -358,7 +359,7 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
             }
         }
     }
-    var entities = effective.shownText.entities
+    if effective !== message { entities = effective.shownText.entities }
     var hasCustomEmoji = false
     var hasStyle = false
     for entity in entities {

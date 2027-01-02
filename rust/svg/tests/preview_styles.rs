@@ -114,3 +114,14 @@ fn an_animated_shape_is_not_drawn_at_its_css_start() {
     let body = r##"<style>@keyframes pop{to{scale:1}}</style><rect width="20" height="20" style="scale:0;animation:pop 1s forwards"/>"##;
     assert_eq!(alpha(body, 10, 10), 255);
 }
+
+#[test]
+fn css_rotate_accepts_angle_units_regardless_of_case() {
+    for angle in ["90DEG", "90Deg", "100GRAD", "0.25TURN", "1.57079633RAD"] {
+        let moved = format!(r##"<rect x="0" y="-20" width="10" height="10" style="rotate: {angle}"/>"##);
+        assert_eq!(alpha(&moved, 15, 5), 255, "{angle}");
+        assert_eq!(alpha(&moved, 5, 5), 0, "{angle}");
+    }
+    let bad = r##"<rect x="0" y="0" width="10" height="10" style="rotate: 90DEGfoo"/>"##;
+    assert_eq!(alpha(bad, 5, 5), 255);
+}

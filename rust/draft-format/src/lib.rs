@@ -29,6 +29,10 @@ fn covered(marks: &mut &[Mark], at: isize, end: &mut isize) -> bool {
     covered
 }
 
+fn line_break(unit: u16) -> bool {
+    matches!(unit, 10 | 0x2028 | 0x2029)
+}
+
 fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind) -> Option<bool> {
     let group = |k| &marks[marks.partition_point(|m| m.kind < k)..marks.partition_point(|m| m.kind <= k)];
     let mut style = group(kind);
@@ -41,7 +45,7 @@ fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind
         let styled = covered(&mut style, start, &mut end);
         if covered(&mut animated, start, &mut end) {
             emoji = Some(emoji.unwrap_or(true) && styled);
-        } else if kind != Kind::Quote || units[start as usize..end as usize].iter().any(|&u| u != 10) {
+        } else if kind != Kind::Quote || units[start as usize..end as usize].iter().any(|&u| !line_break(u)) {
             if !styled {
                 return Some(false);
             }
@@ -111,7 +115,7 @@ fn line_breaks(
     }
     let needs_break = |at: isize| {
         let i = at as usize;
-        let inside_line = i > 0 && i < units.len() && units[i - 1] != 10 && units[i] != 10 && !crlf(at);
+        let inside_line = i > 0 && i < units.len() && !line_break(units[i - 1]) && !line_break(units[i]) && !crlf(at);
         inside_line
             && !(removing && matches!((units[i - 1], units[i]), (0xd800..=0xdbff, 0xdc00..=0xdfff)))
             && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))
@@ -151,7 +155,8 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
     let mut units = Vec::new();
     let len = match command {
         Command::Toggle(Kind::Quote) => {
-            units = text.encode_utf16().collect();
+            units.reserve(text.len() + 2);
+            units.extend(text.encode_utf16());
             units.len()
         }
         _ if text.is_ascii() => text.len(),
@@ -182,6 +187,7 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
                     });
                 marks = remove(&marks, &range, kind);
                 if splits_quote {
+                    units.reserve(len + 2);
                     units.extend(text.encode_utf16());
                     line_breaks(&mut units, &mut marks, &range, &mut selection, true);
                 }

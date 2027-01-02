@@ -169,6 +169,7 @@ let package = Package(
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "LoomModelPayload", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
         ]),
         .target(name: "ModelPreviewServer", dependencies: [
             "ModelPreviewCore",

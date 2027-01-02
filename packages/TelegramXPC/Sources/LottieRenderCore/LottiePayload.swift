@@ -75,16 +75,17 @@ package enum LottiePayload: Equatable {
     }
 }
 
-package struct LottieOpenReply: Equatable {
+public struct LottieIsolatedAnimation: Hashable {
     package static let byteCount = 28
-    package let id: Int64
-    package let start: Int32
-    package let end: Int32
-    package let fps: Int32
-    package let width: Int32
-    package let height: Int32
+    public let id: Int64
+    public let start: Int32
+    public let end: Int32
+    public let fps: Int32
+    public let width: Int32
+    public let height: Int32
+    package let key: Int
 
-    package init?(_ body: Data) {
+    package init?(_ body: Data, key: Int = 0) {
         guard var row = LottieRow.reply(.open, body), let id = row.u64(), let start = row.u32(), let end = row.u32(),
               let fps = row.u32(), let width = row.u32(), let height = row.u32() else { return nil }
         self.id = Int64(bitPattern: id)
@@ -93,6 +94,7 @@ package struct LottieOpenReply: Equatable {
         self.fps = Int32(bitPattern: fps)
         self.width = Int32(bitPattern: width)
         self.height = Int32(bitPattern: height)
+        self.key = key
     }
 }
 
@@ -127,7 +129,7 @@ package enum LottieRow {
     }
 
     static func reply(_ operation: LottieOperation, _ body: Data, frameBytes: Int = 0) -> TelegramRustReader? {
-        answer(33, operation, [body.count, frameBytes], body.suffix(LottieOpenReply.byteCount))
+        answer(33, operation, [body.count, frameBytes], body.suffix(LottieIsolatedAnimation.byteCount))
     }
 
     package static func accepts(_ operation: LottieOperation, reply body: Data, request: Data) -> Bool {

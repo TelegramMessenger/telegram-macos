@@ -303,7 +303,7 @@ Build, test, and baseline evidence is in the T-00273 task logs.
 
 ## Calls
 
-Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/PrivateCallScreen`, `packages/GroupCallScreenUI` (with `PushToTalk/`), `packages/CallVideoLayer` (nothing stateful worth a machine there), the ring rule and the hooks in `packages/AppWiring` (`IncomingCalls.swift`, `CallWiring.swift`), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
+Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/CallVideoLayer` (nothing stateful worth a machine there), the ring rule and the hooks in `packages/AppWiring` (`IncomingCalls.swift`, `CallWiring.swift`), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
 TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Signal_Dispatch.swift` were read only for semantics. Two of those semantics matter below:
 - `deliverOnMainQueue` runs **synchronously** when the caller is already on main (`Queue.async` checks `isCurrent()`).
 - `CallSessionState.switchedToConference` is terminal. Calling `drop` on a `.dropping`, `.terminated` or `.switchedToConference` context does nothing (`CallSessionManager.swift:864-866`).
@@ -366,11 +366,11 @@ Several side flags and objects also encode lifecycle:
 Files:
 - `Telegram-Mac/account/SharedAccountContext.swift:618-628, 722-772`
 - `packages/AppWiring/Sources/AppWiring/IncomingCalls.swift`
-- `packages/CallsUI/Sources/CallsUI/CallScreenController.swift:170-344`
+- `packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`
 - `packages/AppWiring/Sources/AppWiring/CallWiring.swift`
-- `packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallWindow.swift:70-221`
+- `packages/CallsUI/Sources/CallsUI/GroupCallLaunch.swift`
 
-**States.** `Idle` (both nil), `P2P(session)` (`crossCallSession` set), `Group(ctx)` (`crossGroupCall` set). Associated UI: `sharedContext.peerCall` (a `PeerCallScreen` whose `onCompletion != nil` means it is live and reusable), the call header in each main window, and the `GroupCallContext` window.
+**States.** `Idle` (both nil), `P2P(session)` (`crossCallSession` set), `Group(ctx)` (`crossGroupCall` set). Associated UI: `sharedContext.peerCall` (the reusable `PeerCallScreen`), the call header in each main window, and the `GroupCallContext` window.
 
 **Invariants:**
 1. At most one of `crossCallSession` and `crossGroupCall` is set.
@@ -384,14 +384,14 @@ Files:
 |---|---|---|
 | `PCallSession.init` | Register `crossCallSession` on main before updating call headers. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift), [SharedAccountContext](../Telegram-Mac/account/SharedAccountContext.swift) |
 | incoming ringing state | if `hasActiveCall` is false, create a `PCallSession` and `showCallWindow`; otherwise drop the incoming call as `.missed` unless `p2pCall.internalId == state.id` | `IncomingCalls.swift` |
-| `callScreen(result)` | reuse `sharedContext.peerCall` if `onCompletion != nil`; set `contextObject = session` and `onCompletion = { peerCall = nil }` | `CallScreenController.swift:309-332` |
+| `callScreen(result)` | reuse `sharedContext.peerCall` if present and bind the session | `PeerCallScreen.swift` |
 | `PCallSession.didSetCanBeRemoved = true` | `dropCrossCall()`, which nils **both** slots | `PCallSession.swift:372-378`; `SharedAccountContext.swift:730-733` |
 | `endCurrentCall()` | group: `leaveSignal()`; p2p: `swap(nil)`, then `hangUpCurrentCall() \|> filter{$0} \|> take(1)` | `SharedAccountContext.swift:735-742` |
 | `showGroupCall(ctx)` | `crossGroupCall = ctx` | `:755-761` |
-| `GroupCallContext.readyPresent` | `updateCurrentGroupCallValue(self)` (unconditional set) | `GroupCallWindow.swift:196-198`; `SharedAccountContext.swift:763-765` |
-| `GroupCallContext.invikeClose(last: true)` | `updateCurrentGroupCallValue(nil)` (unconditional clear) | `GroupCallWindow.swift:158-161` |
-| `GroupCallContext` canBeRemoved | `readyClose(last: true)`, deferred until fullscreen exit if the window is fullscreen | `GroupCallWindow.swift:105-113, 147-157` |
-| conference ready | `dropCrossCall()`, `peerCall.contextObject = nil`, `peerCall.onCompletion?()`, `applyGroupCallResult` | `CallsCoreHooksInstall.swift:11-19` |
+| `GroupCallContext.present` | `updateCurrentGroupCallValue(self)` (unconditional set) | `GroupCallLaunch.swift`; `SharedAccountContext.swift:763-765` |
+| `GroupCallContext.close(last: true)` | clear only if the slot still belongs to this call or is empty | `GroupCallLaunch.swift` |
+| `GroupCallContext` canBeRemoved | `close(last: true)`, deferred until fullscreen exit if the window is fullscreen | `GroupCallLaunch.swift` |
+| conference ready | `dropCrossCall()`, `peerCall?.detach()`, `applyGroupCallResult` | `CallsCoreHooksInstall.swift:11-19` |
 | call header hang-up | `session.hangUpCurrentCall()` | `CallNavigationHeaderView.swift:381-383` |
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
@@ -431,7 +431,7 @@ File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swi
 
 #### CALL-M4. Push-to-talk
 Files:
-- `packages/GroupCallScreenUI/Sources/GroupCallScreenUI/PushToTalk/PushToTalk.swift`
+- `packages/CallsUI/Sources/CallsUI/PushToTalk.swift`
 - [GroupCallController.swift:973, 2136-2190, 2298](https://github.com/TelegramMessenger/telegram-macos/blob/9a404110bc87975a38ad11dca176aff56005938f/packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallController.swift)
 
 **States.**
@@ -479,25 +479,11 @@ The `calls.inputLevel` source in [CallSettingsLoomLibrary.swift](https://github.
 Tests: `MicroListenerTests` in `CallsUITests`.
 
 #### CALL-M6. `PeerCallScreen` presentation (no confirmed bug of its own)
-Files: `packages/PrivateCallScreen/Sources/PeerCallScreen.swift`, `packages/PrivateCallScreen/Sources/PeerCallLogic.swift`
+Files: `packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`
 
-**States.**
-- `Live`: `onCompletion != nil`, window shown
-- `Presenting`: `presentTransition != nil`
-- `Closed`: `onCompletion == nil`, window ordered out or dismissed
+The shared context holds the live screen in `peerCall`. On success or redial, `callScreen` reuses that window and `bindSession` replaces the subscriptions. The screen holds the display awake while it is shown. During the opening animation, `presentTransition` guards against presenting twice.
 
-The screen-sleep assertion is held while `success != nil`.
-
-**Transitions:**
-- `show`: `PeerCallScreen.swift:435-490`
-- `setState` (actions are rebuilt from `peerCallActionSpecs`, `PeerCallLogic.swift:12-55`): `:101-127`
-- close on `externalState.canBeRemoved`: `:405-429`
-- reuse by `callScreen`: `CallScreenController.swift:309-332`
-
-**Invariant:** `sharedContext.peerCall === screen` ⇔ `screen.onCompletion != nil`. The conference hand-off breaks it harmlessly: `CallsCoreHooksInstall.swift:17-18` calls `onCompletion?()` without nil-ing it.
-
-The recall UI (Redial + End, End enabled while `!canBeRemoved`) comes from `PeerCallLogic.swift:31-53`. Bugs CALL-B4 and CALL-B5 depend on it.
-
+`call.peer.loom` derives the actions, including Redial and End, from the call facts. When the current session becomes removable, the screen dismisses its modals, closes the window, releases the display assertion and detaches. A conference upgrade detaches the private session and hands the same window to the group call.
 
 ### Bugs
 
@@ -594,7 +580,7 @@ Evidence:
    - `makeNewCallConfirmation` sees `hasActiveCall` and asks (`PCallLaunch.swift:125-192`). On Yes → `endCurrentCall()` (`PCallLaunch.swift:84`, `GroupCallLaunch.swift:88/120`).
    - `endCurrentCall()` → `crossCallSession.swap(nil)` → `hangUpCurrentCall() |> filter { $0 } |> take(1)` (`SharedAccountContext.swift:738-739`) never emits. The new call or join never happens.
    - The registry slot was already cleared, so a second click proceeds without confirmation while the old screen lingers.
-6. The only exit is the End button on the call window (`CallScreenController.swift:251-255` → `setToRemovableState`).
+6. The only exit is the End button on the call window (`PeerCallScreen.swift` → `setToRemovableState`).
 
 **Suggested minimal fix.** At the top of `hangUpCurrentCall`, if `sessionState?.state` is `.terminated` (or `presentationState` is `.terminated`), call `setToRemovableState()` and return `.single(true)`. More generally: become removable whenever the drop cannot cause a further state change.
 
@@ -609,8 +595,8 @@ Evidence:
 2. Concrete path:
    - Call A ends `.error(.disconnected)`. The recall screen stays open, A stays in `crossCallSession` (CALL-B4 steps 1-2).
    - The user clicks "Join voice chat": confirmation → Yes → `endCurrentCall` swaps A out and hangs (CALL-B4 step 5).
-   - The user clicks "Join" again: `hasActiveCall == false` → `endCurrentCall` returns `.single(true)` → `applyGroupCallResult` → `showGroupCall(G)` → `crossGroupCall = G` (`GroupCallLaunch.swift:86-97`, `GroupCallWindow.swift:217-221`, `SharedAccountContext.swift:755-761`).
-   - The user closes A's lingering window with End → `setToRemovableState()` (`CallScreenController.swift:252-255`; `PCallSession.swift:1308-1311`) → `didSetCanBeRemoved = true` → `dropCrossCall()` → `crossGroupCall = nil` while G is live.
+   - The user clicks "Join" again: `hasActiveCall == false` → `endCurrentCall` returns `.single(true)` → `applyGroupCallResult` → `showGroupCall(G)` → `crossGroupCall = G` (`GroupCallLaunch.swift:86-97`, `GroupCallLaunch.swift`, `SharedAccountContext.swift:755-761`).
+   - The user closes A's lingering window with End → `setToRemovableState()` (`PeerCallScreen.swift`; `PCallSession.swift:1308-1311`) → `didSetCanBeRemoved = true` → `dropCrossCall()` → `crossGroupCall = nil` while G is live.
 
 The same over-clear also runs from `CallsCoreHooksInstall.swift:16`. That one is correct by design, because it clears before `applyGroupCallResult`.
 
@@ -661,7 +647,7 @@ Original event sequence:
 1. `PCallSession.init` registers itself via `DispatchQueue.main.async { showCall(self) }` (`PCallSession.swift:647-649`). Until that block runs, `hasActiveCall` is false.
 2. **Incoming path.** `SharedWakeupManager` guards only on `hasActiveCall` and does not dedupe by `state.id` (`SharedWakeupManager.swift:145-163`). Its signal re-emits on every `isUpdating` change and every `ringingStatesUpdated` (`CallSessionManager.swift:594-614, 719-724`). Suppose two deliveries are queued on main before the first handler's async `showCall` runs. The second handler then creates a second `PCallSession` with the same `internalId`.
 3. **Outgoing path.** An incoming call can arrive between `callSessionManager.request` (which returns immediately, `CallSessionManager.swift:1525-1538`) and `showCall(A)`, so the incoming B is created because `hasActiveCall` is still false.
-4. **Effect in both cases.** `callScreen` reuses the live screen (`CallScreenController.swift:309-323`) and swaps `contextObject` to the second session. Then `showCall(first)` and `showCall(second)` run in order, `crossCallSession` ends up holding the second session, and the first session loses its last strong reference. Its `deinit` calls `drop(.disconnect)` (`PCallSession.swift:1169-1172`):
+4. **Effect in both cases.** `callScreen` reuses the live screen (`PeerCallScreen.swift`) and binds the second session. Then `showCall(first)` and `showCall(second)` run in order, `crossCallSession` ends up holding the second session, and the first session loses its last strong reference. Its `deinit` calls `drop(.disconnect)` (`PCallSession.swift:1169-1172`):
    - in the incoming duplicate case, that drops the very call being shown (same `internalId`);
    - in the outgoing race, it silently cancels the user's outgoing call.
 
@@ -672,15 +658,15 @@ Original event sequence:
 
 Evidence:
 1. Call G1 is fullscreen. The user joins G2 from the main window (`requestOrJoinGroupCall` → confirm → `endCurrentCall` → `leaveSignal` → `endGroupCall` → `G1.leave`, `GroupCallLaunch.swift:86-97`; `SharedAccountContext.swift:736-737, 767-769`).
-2. `G1.leave` → `markAsCanBeRemoved` runs synchronously (`PresentationGroupCall.swift:2797-2799, 2812`). G1's `removeDisposable` fires synchronously (deliverOnMainQueue on main) → `readyClose(last: true)` → the window is fullscreen, so the close is deferred to `_windowDidExitFullScreen` (`GroupCallWindow.swift:105-113, 147-152`).
-3. G2 is shown at once (`applyGroupCallResult` → `showGroupCall`, `GroupCallWindow.swift:217-221`). Once its controller is ready, `readyPresent` → `updateCurrentGroupCallValue(G2)` (`:196-198`).
+2. `G1.leave` → `markAsCanBeRemoved` runs synchronously (`PresentationGroupCall.swift:2797-2799, 2812`). G1's `removeDisposable` fires synchronously (deliverOnMainQueue on main) → `close(last: true)` → the window is fullscreen, so the close is deferred to `_windowDidExitFullScreen` (`GroupCallLaunch.swift`).
+3. G2 is shown at once (`applyGroupCallResult` → `showGroupCall`, `GroupCallLaunch.swift`). Once its controller is ready, `readyPresent` → `updateCurrentGroupCallValue(G2)` (`:196-198`).
 4. When G1's fullscreen exit finishes after that, `invikeClose(last: true)` → `updateCurrentGroupCallValue(nil)` (`:158-161`). This is an unconditional `crossGroupCall.modify { _ in nil }` (`SharedAccountContext.swift:763-765`), so G2 becomes untracked.
 
 **Suggested minimal fix.** Clear the slot only if it still points at this context: `crossGroupCall.modify { $0 === self ? nil : $0 }`, via an `updateCurrentGroupCallValue(ifCurrent:)` variant.
 
 **Testability:** Only through the same `CallRegistry` extraction as CALL-B5.
 
-**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
+**Status: FIXED.** `GroupCallContext.close(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
 
 
 #### CALL-B10. An accepted incoming conference invite stays in `ringingStates`, and the wakeup manager later declines it as "missed" while the user is in the conference

@@ -8,7 +8,7 @@ component GifPanelTab(item, selected) {
         } else {
             Media(item.media + ":inline").frame(width: 24, height: 24).cornerRadius(4).clip().margin(leading: 6, top: 6)
         }
-    }.frame(width: 36, height: 36).cornerRadius(8).hoverColor("chatListHover").ripple("track").id("tab." + item.id)
+    }.frame(width: 36, height: 36).cornerRadius(8).hoverColor("track").ripple("track").id("tab." + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.GIFs"), role: "button")
         .pressOpacity(1)
         .onTap { emit("selectTab", item.id) }

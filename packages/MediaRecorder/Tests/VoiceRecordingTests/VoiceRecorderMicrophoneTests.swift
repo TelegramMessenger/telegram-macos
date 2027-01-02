@@ -19,7 +19,7 @@ final class VoiceRecorderMicrophoneTests: VoiceRecordingTestCase {
 
     private var duration: Double {
         switch states.last {
-        case let .paused(duration), let .recording(duration, _), let .interrupted(_, duration): return duration
+        case let .paused(duration), let .recording(duration), let .interrupted(_, duration): return duration
         case nil: return -1
         }
     }

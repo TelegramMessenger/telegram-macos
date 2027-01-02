@@ -213,7 +213,7 @@ final class TableBlockBox: CanvasBlock {
     private func applyRenderOverrides() {
         for (r, row) in cells.enumerated() {
             for (c, stack) in row.enumerated() {
-                let alignment = (cellHAlign.indices.contains(r) && cellHAlign[r].indices.contains(c)) ? cellHAlign[r][c] : .natural
+                let alignment = cellHAlign[r][c]
                 for box in stack.boxes {
                     (box as? BlockBox)?.applyDisplayOverride(alignment: alignment, forceBold: r == 0, mapper: mapper)
                 }

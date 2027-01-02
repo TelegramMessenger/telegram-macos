@@ -1,6 +1,7 @@
 import Foundation
 import OpusBinding
 import PlatformServices
+import TelegramRust
 @testable import MediaRecorder
 @testable import VoiceRecording
 import XCTest
@@ -27,11 +28,20 @@ private final class RecordedEncoder: OpusPacketEncoder {
 final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
     func testTheSwiftWriterGivesTheSameFileForTheSamePackets() throws {
         for seconds in [0.02, 0.98, 1, 1.02, 5.5, 63] {
-            let path = try self.encodedSource(seconds: seconds)
-            let original = try Data(contentsOf: URL(fileURLWithPath: path)), bytes = [UInt8](original)
-            let read = try XCTUnwrap(OggPackets(bytes)), head = read.packets[0], tags = read.packets[1]
+            let original = try self.encodedSource(seconds: seconds), bytes = [UInt8](original)
+            let raw = try XCTUnwrap(telegram_sound_packets(0, bytes, bytes.count).bytes)
+            var reader = TelegramRustReader(raw)
+            _ = reader.u64()
+            let count = Int(try XCTUnwrap(reader.u64()))
+            var list: [[UInt8]] = []
+            for _ in 0 ..< count {
+                let size = Int(try XCTUnwrap(reader.u64()))
+                list.append(Array(raw[reader.offset ..< reader.offset + size]))
+                reader.offset += size
+            }
+            let head = list[0], tags = list[1]
             let version = String(decoding: tags[12 ..< 12 + Int(tags[8])], as: UTF8.self)
-            let packets = RecordedPackets(version: version, lookahead: Int(head[10]) | Int(head[11]) << 8, packets: Array(read.packets.dropFirst(2)))
+            let packets = RecordedPackets(version: version, lookahead: Int(head[10]) | Int(head[11]) << 8, packets: Array(list.dropFirst(2)))
             let serial = (0 ..< 4).reduce(UInt32(0)) { $0 | UInt32(bytes[14 + $1]) << ($1 * 8) }
             let file = VoiceFile(path: self.temporaryPath("swift"))
             let encoder = try XCTUnwrap(OggOpusVoiceCodec(packets: packets, serial: { serial }).encoder(into: file))
@@ -41,9 +51,8 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
         }
     }
 
-    private func encodedSource(seconds: Double) throws -> String {
-        let path = self.temporaryPath("trim-source")
-        let item = DataItem(VoiceFile(path: path))
+    private func encodedSource(seconds: Double) throws -> Data {
+        let item = TGDataItem()
         let writer = TGOggOpusWriter()
         XCTAssertTrue(writer.begin(with: item))
         var frame = [UInt8](repeating: 0, count: 1920)
@@ -56,11 +65,11 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
             XCTAssertTrue(writer.writeFrame(&frame, frameByteCount: UInt(frame.count)))
         }
         XCTAssertTrue(writer.writeFrame(nil, frameByteCount: 0))
-        return path
+        return try XCTUnwrap(item.data())
     }
 
     private func makeContext(_ path: String) -> VoiceRecorder {
-        VoiceRecorder(path: path, queue: .main, codec: OpusVoiceCodec(), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
+        VoiceRecorder(path: path, queue: .main, codec: OggOpusVoiceCodec(packets: VoicePackets.codec), devices: HeadlessCaptureDevices(), reportLevel: { _ in }, reportState: { _ in })
     }
 
     func testFinalCaptureIncludesUnpaddedPCMExactlyOnce() throws {
@@ -109,18 +118,5 @@ final class RecorderTrimAndDataItemTests: MediaRecorderTestCase {
             _ = try XCTUnwrap(recorder.takeData())
             XCTAssertEqual(self.samples(in: path).count, expected)
         }
-    }
-
-    func testAppendWritesEveryChunkToTheFile() throws {
-        let path = self.temporaryPath("data-item")
-        let item = DataItem(VoiceFile(path: path))
-        var expected = Data()
-        for size in [0, 1, 7, 4096, 65537, 0, 3] {
-            let chunk = Data((0 ..< size).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ size) })
-            item.appendData(chunk)
-            expected.append(chunk)
-        }
-        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: path)), expected)
-        XCTAssertEqual(item.data(), expected)
     }
 }
