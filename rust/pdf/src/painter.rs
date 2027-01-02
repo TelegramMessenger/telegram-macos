@@ -117,6 +117,8 @@ pub(crate) struct Painter<'f, 'a> {
     tint: Option<paint::Tint<'a>>,
     depth: usize,
     inked: bool,
+    pub(crate) on_paper: bool,
+    pub(crate) needs_layer: bool,
     hidden: usize,
     marks: Rc<Vec<bool>>,
     open_forms: HashSet<Reference>,
@@ -181,6 +183,8 @@ impl<'f, 'a> Painter<'f, 'a> {
             tint: None,
             depth: 0,
             inked: false,
+            on_paper: false,
+            needs_layer: false,
             hidden: 0,
             marks: Rc::default(),
             open_forms: HashSet::new(),
@@ -289,7 +293,7 @@ impl<'f, 'a> Painter<'f, 'a> {
                 }
                 continue;
             };
-            if !self.file.budget.spend(512) {
+            if self.needs_layer || !self.file.budget.spend(512) {
                 break;
             }
             match word {
@@ -487,6 +491,9 @@ impl<'f, 'a> Painter<'f, 'a> {
                         })
                     };
                     self.state.blend = blend.unwrap_or_default();
+                    self.needs_layer |= self.on_paper
+                        && !self.canvas.has_layers()
+                        && !matches!(self.state.blend, Blend::Normal | Blend::Multiply | Blend::Darken);
                 }
                 "SMask" if !self.text_only => {
                     self.state.mask = self.file.dictionary(Some(&value)).and_then(|d| self.soft_mask(&d, resources))
