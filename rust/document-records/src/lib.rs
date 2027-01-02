@@ -27,7 +27,7 @@ pub use contact::{Birthday, Contact, Field, FieldKind};
 pub use crop::{Crop, Subject, crop, crop_reply};
 pub use formula::{FormulaMetrics, FormulaRaster};
 pub use inline::{Entities, Entity, Inline, Style};
-pub use links::{host, is_plain_link, is_safe_link};
+pub use links::{absolute_link, host, is_plain_link, is_safe_link, web_host};
 pub use markdown::{Block, Component, Markdown, MarkdownRun};
 pub use marks::{Mark, MarkKind, read_marks, write_marks};
 pub use messages::{Format, Labels, Reply, Request, needs_pdf_service};

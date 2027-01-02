@@ -1,6 +1,5 @@
 import DocumentRecords
 @testable import DocumentTextCore
-import TelegramRust
 import XCTest
 
 @available(macOS 12.0, *)
@@ -40,7 +39,7 @@ final class DocumentMarkdownReaderTests: XCTestCase {
         XCTAssertEqual(links, 98)
     }
 
-    func testSimpleASCIIWebLinkMatchesURLAndSafeLinkOnGeneratedInputs() {
+    func testSafeLinkAgreesWithURLOnGeneratedInputs() {
         let separators = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
         func referenceSafeLink(_ value: String) -> String? {
             guard !value.isEmpty, value.utf8.count <= 8192,
@@ -55,7 +54,6 @@ final class DocumentMarkdownReaderTests: XCTestCase {
         let hosts = ["example.org", "www.telegram.org", "a-b.c1.io", "xn--e1afmkfd.xn--p1ai", "EXAMPLE.ORG", "127.0.0.1", "a..b", "-a.org", "a-.org", ".a.org", "a.org.", "example.org:8080", "user@example.org", "пример.рф", ""]
         let tails = ["", "/", "/p/42", "/a?x=1&y=2#top", "/a%20b", "/a%zz", "/a%2", "/#a#b", "/a b", "/a\nb", "/a\u{200e}b", "/a/(b)", "/a/b_c~1!$&'()*+,;=:@", "/<script>", "/привет"]
 
-        var fastHits = 0
         var state: UInt64 = 0x7a9b_1122_3344_5566
         func pick(_ items: [String]) -> String {
             state = state &* 6364136223846793005 &+ 1442695040888963407
@@ -74,15 +72,8 @@ final class DocumentMarkdownReaderTests: XCTestCase {
             candidates.append(pick(schemes) + pick(hosts) + pick(tails))
         }
 
-        var none: [UInt8] = []
         for candidate in candidates {
             XCTAssertEqual(DocumentTextPolicy.safeLink(candidate), referenceSafeLink(candidate), candidate.debugDescription)
-            if telegram_document_records_plain_link(0, candidate, candidate.utf8.count, &none, 0) == TELEGRAM_RUST_DONE {
-                fastHits += 1
-                XCTAssertEqual(URL(string: candidate)?.absoluteString, candidate, candidate.debugDescription)
-                XCTAssertEqual(referenceSafeLink(candidate), candidate, candidate.debugDescription)
-            }
         }
-        XCTAssertGreaterThan(fastHits, 25)
     }
 }

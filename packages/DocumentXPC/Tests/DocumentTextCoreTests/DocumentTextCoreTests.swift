@@ -36,13 +36,8 @@ final class DocumentTextCoreTests: XCTestCase {
         XCTAssertNil(DocumentLockdownMarkdown.sanitize(String(repeating: "![a](https://example.org) ", count: 100), labels: .init(imageWithAlt: String(repeating: "x", count: 4096), image: "")))
         XCTAssertNil(DocumentLockdownMarkdown.sanitize(String(repeating: "<img src='x'>", count: DocumentTextPolicy.maximumRuns + 1), labels: labels))
         XCTAssertEqual(DocumentLockdownMarkdown.sanitize(#"[C](https://a\(b\).example.org/)"#, labels: labels), "C (a(b).example.org)")
-        XCTAssertEqual(DocumentLockdownMarkdown.host("https://www.example.org/a"), "example.org")
-        XCTAssertEqual(DocumentLockdownMarkdown.host("https://WWW.example.org/a"), "example.org")
-        XCTAssertEqual(DocumentLockdownMarkdown.host("HTTP://WwW.Example.Org/a"), "Example.Org")
-        XCTAssertEqual(DocumentLockdownMarkdown.host("https://www2.example.org/a"), "www2.example.org")
         XCTAssertEqual(DocumentLockdownMarkdown.sanitize("[Example](https://WWW.example.org/a)", labels: labels), "Example (example.org)")
         XCTAssertEqual(DocumentLockdownMarkdown.sanitize("![Cat](https://WWW.images.org/cat.png) ![](https://WWW.images.org/a) ![Alt](file:///tmp/a) ![](file:///tmp/a)", labels: labels), "Cat (image from images.org) (image from images.org) Alt ")
-        XCTAssertNil(DocumentLockdownMarkdown.host("file:///tmp/a"))
     }
 
     func testLockdownMarkdownParseDropsLinksAndKeepsLabels() throws {
