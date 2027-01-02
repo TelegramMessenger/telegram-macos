@@ -92,6 +92,17 @@ test "the length of a pin uses the short units of the language" {
     expect(element("period").text == "1ч в чате")
 }
 
+test "the perk tiles keep their height for short notes" {
+    expect(element("period").frame.height == 50)
+}
+
+test "the three perk tiles grow together for a long note" {
+    scenario("french")
+    expect(element("period").frame.height == 66)
+    expect(element("length").frame.height == 66)
+    expect(element("emojis").frame.height == 66)
+}
+
 test "a tap before the balance is known does not ask for a top-up" {
     set(amount: 50, wallet: ["available": false, "ready": false, "balance": 0, "nanos": 0])
     handle("primary")
