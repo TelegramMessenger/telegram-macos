@@ -164,6 +164,10 @@ scenario "confirmed" {
     library("ui.ask", ["value": ["ok": true]])
 }
 
+scenario "slowConfirmed" {
+    library("ui.ask", ["value": ["ok": true], "delayMs": 100])
+}
+
 scenario "cancelled" {
     library("ui.ask", ["value": ["ok": false]])
 }
