@@ -159,11 +159,13 @@ test "the button loads and the window stays open until the server answers" {
     expectCall("ui.done", count: 0)
     advance(100)
     expect(closable)
+    advance(30000)
+    expectCall("ui.toast", count: 1)
     expectCall("ui.toast", args: ["You are already Telegram Premium subscriber."], count: 1)
     expectCall("ui.done", count: 1)
 }
 
-test "a gift link without an answer lets the window close after 30 seconds" {
+test "a connection warning does not discard the gift activation result" {
     scenario("silent")
     set(data: ["ready": true, "linkBase": "t.me/giftcode/", "slug": "abc123", "fromPeerId": "1", "toPeerId": "2", "accountPeerId": "2", "months": 12, "date": 1700000000, "usedDate": nil])
     handle("primary")
@@ -171,12 +173,18 @@ test "a gift link without an answer lets the window close after 30 seconds" {
     expect(!closable)
     expectCall("ui.done", count: 0)
     advance(1)
-    expect(closable)
+    expect(!closable && button.loading)
     expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 1)
-    advance(16000)
+    handle("primary")
+    handle("close")
+    expectCall("boosts.applyGiftCode", args: ["abc123"], count: 1)
+    expectCall("ui.done", count: 0)
     expectCall("ui.confetti", count: 0)
-    expectCall("ui.toast", count: 1)
+    advance(15000)
+    expect(closable)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.toast", count: 2)
+    expectCall("ui.done", count: 1)
 }
 
 test "used gift and no-recipient states update header, footer, and button" {

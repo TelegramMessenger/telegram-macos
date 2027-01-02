@@ -16,7 +16,6 @@ import dates from "telegram:dates"
 import navigate
 import peers
 import text
-import time
 import ui
 import people from "telegram:people"
 import "telegram:refusals"
@@ -78,13 +77,15 @@ on primary() {
         applying = true
         closable = false
         button["loading"] = true
+        let limit = after(saveReplyTimeout / 1000) { ui.toast(refusal("timeout")) }
         try {
-            let late = await race(boosts.applyGiftCode(data.slug), time.sleep(saveReplyTimeout))
-            if late == nil { ui.confetti() }
-            ui.toast(late == nil ? l10n("GiftLink.UseSuccess") : refusal("timeout"))
+            await boosts.applyGiftCode(data.slug)
+            ui.confetti()
+            ui.toast(l10n("GiftLink.UseSuccess"))
         } catch err {
             ui.toast(err == "premiumActive" ? l10n("PremiumBoarding.ActivateForFree.Already") : l10n("UnknownError"))
         }
+        limit.cancel()
         closable = true
     }
     ui.done()
@@ -109,7 +110,7 @@ on link(url) {
     if url == "share" { ui.share(data.linkBase + data.slug) }
 }
 
-on close() { ui.done() }
+on close() { if closable { ui.done() } }
 
 component TableRow(title, titleHeight, width, column, last = false) {
     BoostGiftLinkTableRow(title: title, titleHeight: titleHeight, width: width, column: column, last: last, columnMaxWidth: columnMaxWidth(width)) { content }
