@@ -555,7 +555,8 @@ impl Playback {
                 None => self.complete_session(request),
             };
         }
-        let ids: HashSet<u64> = self.tracks.iter().map(|t| t.id).collect();
+        let ids: HashSet<u64, BuildHasherDefault<IdHasher>> =
+            self.tracks.iter().map(|t| t.id).collect();
         let normal = self.order == OrderState::Normal;
         let next = if normal {
             previous[..current].iter().rev().find(|t| ids.contains(&t.id))
