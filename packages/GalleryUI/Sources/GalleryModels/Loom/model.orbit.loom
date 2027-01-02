@@ -58,5 +58,5 @@ component ModelScene(model, orbit, box, look = "studio", dark = false, angle = 0
             }.rotation([0, angle, 0])
         }
     }
-    .frame(width: box.width, height: box.height)
+    .fillWidth().fillHeight()
 }
