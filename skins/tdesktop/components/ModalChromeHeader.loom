@@ -46,7 +46,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
                 if (header.subtitle ?? "") != "" { Text(header.subtitle).font(size: 13).color("#808080|#6D7F8F").lineLimit(1).offsetY(1).id("modal.subtitle") }
                 if header.badge != nil { ModalChromeBadge(badge: header.badge) }
             }.justify(.start).pixelCenter("round").fillWidth()
-            if giftMenu || header.surface == "wallet" && header.right != nil && !rightClose {
+            if giftMenu || header.right != nil && !rightClose && (header.surface == "wallet" || header.right.image == "icon.chatActionsActive") {
                 Button {
                     HeaderGlyph(variant: .action, id: "boxMenu", icon: "", width: 32, height: 32)
                 }.justify(.center).frame(width: 42, height: 42).cornerRadius(21).ripple("track")
