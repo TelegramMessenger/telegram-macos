@@ -1,9 +1,7 @@
 #if DEBUG
-import LoomTelegramAPI
 import AppWiring
 import Cocoa
 import PlatformServices; import Colors
-import LoomTelegram
 import LoomTools
 import SettingsUI
 import InputDataUI

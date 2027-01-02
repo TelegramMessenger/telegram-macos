@@ -12,4 +12,5 @@ func quoteAuthorStripAmbientStyle(_ runs: [TextRun], textColor: RGBAColor?) -> [
                if r.attributes.foreground == textColor { r.attributes.foreground = nil }; return r }
 }
 
-var quoteAuthorPlaceholderText: String { editorLocalized("RichTextEditor.Placeholder.AddAuthor", "Add author") }
+@available(macOS 12, *)
+var quoteAuthorPlaceholderText: String { RichTextEditorView.localize("RichTextEditor.Placeholder.AddAuthor", "Add author") }

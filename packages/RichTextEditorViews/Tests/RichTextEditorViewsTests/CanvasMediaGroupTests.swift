@@ -42,7 +42,7 @@ final class CanvasMediaGroupTests: AppKitTestCase {
         XCTAssertTrue((kind, ids.count, cap.map(\.text).joined()) == ("slideshow", 10, "hey"))
 
         let vs = seeded()
-        vs.mediaGroupSliderUpdateProvider = hostedSlider { _, _, w, _ in TestHostView(frame: CGRect(x: 0, y: 0, width: w, height: 250)) }
+        vs.mediaGroupSliderUpdateProvider = { _, _, w, _ in TestHostView(frame: CGRect(x: 0, y: 0, width: w, height: 250)) }
         vs.insertMediaGroup(kind: .slideshow, mediaIDs: ["a", "b", "c"]); vs.layoutSubtreeIfNeeded()
         XCTAssertEqual(groups(vs).first?.hostHeight ?? 0, 250, accuracy: 0.5)
 

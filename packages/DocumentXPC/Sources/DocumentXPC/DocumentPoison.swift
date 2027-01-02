@@ -1,4 +1,5 @@
 import ContentDigest
+import DocumentMessages
 import DocumentRecords
 import Foundation
 import PlatformServices
@@ -63,11 +64,9 @@ extension DocumentNativeKind {
     func content(of data: Data) -> Data {
         switch self {
         case .favicon, .boundedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid else { return data }
-            return input.data
+            return DocumentImageWire.decodeInput(data)?.data ?? data
         case .wallpaper:
-            guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return data }
-            return input.data
+            return DocumentWallpaperWire.decodeInput(data)?.data ?? data
         case .contact: return data
         }
     }

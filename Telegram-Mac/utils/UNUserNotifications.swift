@@ -3,6 +3,7 @@ import Foundation
 import AppWiring
 import SwiftSignalKit
 import TelegramCore
+import TelegramMedia
 import FeatureScreensUI
 import ApiCredentials
 import AIAssistantUI
@@ -25,7 +26,9 @@ final class UNUserNotifications {
             guard let container = ApiEnvironment.legacyContainerURL?.path, path.hasPrefix(container) else {
                 return path.nsstring.lastPathComponent.nsstring.deletingPathExtension
             }
-            appDelegate?.playSound(path)
+            if let context = appDelegate?.currentApplicationContext?.context {
+                SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
+            }
             return nil
         }
         host.rewrite = { peerId, text in ChatAgentHooks.transform?(peerId, .send, text) }

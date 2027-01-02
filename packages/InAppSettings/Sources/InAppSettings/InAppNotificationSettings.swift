@@ -2,20 +2,6 @@ import SwiftSignalKit
 import TelegramCore
 
 
-public enum TotalUnreadCountDisplayStyle: Int32 {
-    case filtered = 0
-    case raw = 1
-    
-    var category: EngineChatListTotalUnreadStateCategory {
-        switch self {
-        case .filtered:
-            return .filtered
-        case .raw:
-            return .raw
-        }
-    }
-}
-
 public enum TotalUnreadCountDisplayCategory: Int32 {
     case chats = 0
     case messages = 1
@@ -95,7 +81,7 @@ public struct InAppNotificationSettings: Codable, SettingsRecord, Equatable {
     public var tone: PeerMessageSound
     public var displayPreviews: Bool
     public var muteUntil: Int32
-    public var totalUnreadCountDisplayStyle: TotalUnreadCountDisplayStyle
+    public var totalUnreadCountDisplayStyle: EngineChatListTotalUnreadStateCategory
     public var totalUnreadCountDisplayCategory: TotalUnreadCountDisplayCategory
     public var totalUnreadCountIncludeTags: EnginePeerSummaryCounterTags
     public var notifyAllAccounts: Bool
@@ -120,7 +106,7 @@ extension InAppNotificationSettings {
         self.displayPreviews = try container.decode(Int32.self, forKey: "p") != 0
         self.muteUntil = try container.decode(Int32.self, forKey: "m2")
         self.notifyAllAccounts = try container.decode(Bool.self, forKey: "naa")
-        self.totalUnreadCountDisplayStyle = TotalUnreadCountDisplayStyle(rawValue: try container.decode(Int32.self, forKey: "tds")) ?? .filtered
+        self.totalUnreadCountDisplayStyle = EngineChatListTotalUnreadStateCategory(rawValue: try container.decode(Int32.self, forKey: "tds")) ?? .filtered
         self.totalUnreadCountDisplayCategory = TotalUnreadCountDisplayCategory(rawValue: try container.decode(Int32.self, forKey: "totalUnreadCountDisplayCategory")) ?? .chats
 
         if let value = try container.decodeIfPresent(Int32.self, forKey: "totalUnreadCountIncludeTags_2") {

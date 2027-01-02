@@ -131,7 +131,7 @@ public final class LoomUpdater {
         let configuration = store.configuration
         let index: LoomUpdateIndex
         do {
-            index = try LoomUpdateIndex.parse(data, publicKey: configuration.publicKey, verify: storeVerify, flavour: configuration.flavour)
+            index = try LoomUpdateIndex.parse(data, publicKey: configuration.publicKey, verify: store.verify, flavour: configuration.flavour)
         } catch {
             finish(.failed("\(error)"), generation: generation)
             return
@@ -186,10 +186,6 @@ public final class LoomUpdater {
 
     static func read(download url: URL, size expected: Int) -> Result<Data, Error> {
         Result { try LoomUpdateFormat.readDownload(url, size: expected, limit: LoomUpdateFormat.maxArchive, what: "archive") }
-    }
-
-    private var storeVerify: LoomUpdateStore.Verify {
-        store.verifier
     }
 
     static func removeDownload(_ url: URL) {

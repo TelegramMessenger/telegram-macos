@@ -13,7 +13,8 @@ fn shade(file: &mut File<'static>, header: &'static [u8], data: Option<&'static 
     let mut object = Lexer::new(header, true).next()?;
     if let Some(data) = data {
         let Object::Dictionary(dictionary) = object else { return None };
-        object = Object::Stream(Rc::new(Stream { offset: 0,
+        object = Object::Stream(Rc::new(Stream {
+            offset: 0,
             bytes: Bytes::new(data),
             dictionary,
             reference: Reference { number: 1, generation: 0 },
@@ -130,4 +131,61 @@ fn a_gradient_used_again_costs_the_same_and_follows_its_matrix() {
         shade(&mut file, header, None).expect("line");
     }
     assert_eq!(file.gradients.0.len(), MOST_KNOWN);
+}
+
+#[test]
+fn mesh_row_clipping_matches_naive_rasterization_bit_for_bit() {
+    let cases: [([Point; 3], usize, usize); 11] = [
+        ([[2.3, 4.7], [60.9, 10.2], [25.4, 58.1]], 64, 64),
+        ([[2.3, 4.7], [25.4, 58.1], [60.9, 10.2]], 64, 64),
+        ([[0.0, 0.0], [120.0, 118.0], [118.0, 120.0]], 128, 128),
+        ([[5.0, 30.0], [95.0, 30.0], [50.0, 32.0]], 100, 60),
+        ([[40.0, 2.0], [40.0, 90.0], [42.0, 45.0]], 80, 100),
+        ([[-40.0, -25.0], [140.0, 15.0], [35.0, 120.0]], 80, 80),
+        ([[0.0, 0.0], [12.0, 1.0], [2.0, 12.0]], 32, 32),
+        ([[1.0, 1.0], [90.0, 1.0], [90.0, 90.0]], 96, 96),
+        ([[-1e10, 0.0], [1e10, 50.0], [30.0, 80.0]], 64, 64),
+        ([[-100.0, 0.0], [-50.0, 0.0], [-75.0, 50.0]], 64, 64),
+        ([[100.0, 0.0], [150.0, 0.0], [125.0, 50.0]], 64, 64),
+    ];
+    let colors: [Color; 3] = [[0.9, 0.1, 0.2, 1.0], [0.1, 0.85, 0.3, 1.0], [0.2, 0.3, 0.95, 1.0]];
+    for (points, width, height) in cases {
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let mesh = Mesh::Free(vec![[
+            mesh::Corner::new(points[0], colors[0]),
+            mesh::Corner::new(points[1], colors[1]),
+            mesh::Corner::new(points[2], colors[2]),
+        ]]);
+        let sheet = mesh.paint(Matrix::default(), width, height, [0.0; 4], &mut budget).expect("paint");
+        let mut expected = vec![[0.0f32; 4]; width * height];
+        let [[x, y], [x1, y1], [x2, y2]] = points;
+        let (u, v) = (x1 - x, y1 - y);
+        let (s, t) = (x2 - x, y2 - y);
+        let area = u * t - s * v;
+        for row in 0..height {
+            let dy = row as f64 + 0.5 - y;
+            for column in 0..width {
+                let dx = column as f64 + 0.5 - x;
+                let second = (dx * t - s * dy) / area;
+                let third = (u * dy - dx * v) / area;
+                if second >= -0.001 && third >= -0.001 && second + third <= 1.001 {
+                    let first = (1.0 - second - third) as f32;
+                    let pixel = &mut expected[row * width + column];
+                    for i in 0..3 {
+                        pixel[i] = colors[0][i] * first + colors[1][i] * second as f32 + colors[2][i] * third as f32;
+                    }
+                    pixel[3] = 1.0;
+                }
+            }
+        }
+        for (idx, (got, want)) in sheet.pixels().iter().zip(&expected).enumerate() {
+            assert_eq!(
+                got.map(f32::to_bits),
+                want.map(f32::to_bits),
+                "case {points:?} pixel ({}, {})",
+                idx % width,
+                idx / width
+            );
+        }
+    }
 }

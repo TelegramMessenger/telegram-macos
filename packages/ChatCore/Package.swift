@@ -3,7 +3,7 @@
 import PackageDescription
 
 let albumTargets: [Target] = [
-    .target(name: "AlbumGeometry", dependencies: ["TelegramRust"]),
+    .target(name: "AlbumGeometry", dependencies: ["TelegramRust", "PlatformServices"]),
     .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
     .target(name: "DraftSaves"),
     .testTarget(name: "DraftSavesTests", dependencies: ["DraftSaves"]),

@@ -5,8 +5,6 @@ import MediaDecodeXPC
 
 typealias MediaDecodeServerDecoder = MacMediaDecoder
 
-extension MDDecodedFrame: MediaDecodeServerFrame {}
-
 final class MacMediaDecoder {
     static let opensWithFirstFrame = true
 

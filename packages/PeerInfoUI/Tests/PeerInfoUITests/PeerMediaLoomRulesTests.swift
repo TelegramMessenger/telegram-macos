@@ -147,6 +147,6 @@ private final class MyStoriesPage: LoomScreenHost, PeerMediaMyStoriesPage {
 
 func mountedTabs(isProfileIntended: Bool) throws -> (PeerMediaLoomTabsBar, LoomSectionsBar) {
     let controller = try LoomScreenController(PeerInfoLoomPage.source, environment: testLightEnvironment())
-    let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: isProfileIntended)
+    let bar = PeerMediaLoomTabsBar(isProfileIntended: isProfileIntended)
     return (bar, bar.mount(in: controller))
 }

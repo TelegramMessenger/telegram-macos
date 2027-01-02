@@ -103,7 +103,6 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertTrue(h.runtime.sessions(plugin: pluginID).isEmpty)
         let panel = try item(h, .floatingPanel)
         XCTAssertThrowsError(try h.interface.panels.open(panel, session: h.runtime.open(panel, context: .floatingPanel(nil))))
-        h.interface.show()
         XCTAssertTrue(h.windows.all.isEmpty)
     }
 

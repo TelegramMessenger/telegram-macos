@@ -74,19 +74,13 @@ final class PullQuoteBox {
         if authorLength > 0 { return max(width, authorLayout.maxSelectionWidth) }
         return max(width, authorHintWidth)
     }
-
-    static func pullQuoteTypingAttributes(_ mapper: AttributedStringMapper) -> [NSAttributedString.Key: Any] {
-        let probe = mapper.attributedString(for: ParagraphBlock(id: BlockID("pq-typing"), style: .pullQuote,
-                                                                runs: [TextRun(text: " ")]))
-        return probe.attributes(at: 0, effectiveRange: nil)
-    }
 }
 
 @available(macOS 12, *)
 extension PullQuoteBox: CanvasBlock {
     var shouldShowAuthor: Bool { authorLength > 0 || textLength > 0 }
     var nodeSize: Int { textLength + 2 + (shouldShowAuthor ? authorLength + 2 : 0) }
-    var textLayout: BlockLayout { layout }
+    var textLayout: BlockLayout? { layout }
     var authorRegionStart: Int { nodeStart + textLength + 2 }
     var height: CGFloat {
         shouldShowAuthor

@@ -426,6 +426,13 @@ fn stamp(
     let inv_sx = 1.0 / sx;
     let inv_sy = 1.0 / sy;
     let inv_samples_sq = 1.0f32 / ((samples * samples) as f32);
+    let half = samples as f64 * 0.5;
+    let stride = step / samples as f64;
+    let mut offsets = [0.0f64; 16];
+    for (i, slot_offset) in offsets[..samples].iter_mut().enumerate() {
+        *slot_offset = (i as f64 + 0.5 - half) * stride;
+    }
+    let offsets = &offsets[..samples];
     for row in row_start..row_end {
         let high = bottom.min((row + 1) as f64) - top.max(row as f64);
         let y = (row as f64 + 0.5 - place.y) * inv_down - mid_y;
@@ -436,13 +443,13 @@ fn stamp(
             let u = (cosine * x + sine * y) * inv_sx + 0.5;
             let v = (cosine * y - sine * x) * inv_sy + 0.5;
             if image.is_pattern {
-                let alpha = sample_slot_alpha(image, u, v, samples, step, inv_samples_sq) * cover;
+                let alpha = sample_slot_alpha(image, u, v, offsets, inv_samples_sq) * cover;
                 if alpha > 0.0 {
                     let idx = (row_offset + col) * 4;
                     blend_pixel([0.0, 0.0, 0.0, alpha], &mut pixels[idx..idx + 4]);
                 }
             } else {
-                let mut color = sample_slot(image, u, v, samples, step, inv_samples_sq);
+                let mut color = sample_slot(image, u, v, offsets, inv_samples_sq);
                 for channel in &mut color {
                     *channel *= cover;
                 }
@@ -455,17 +462,83 @@ fn stamp(
     }
 }
 
-fn sample_slot_alpha(image: &SlotImage<'_>, u: f64, v: f64, samples: usize, step: f64, inv_samples_sq: f32) -> f32 {
-    let mut sum = 0.0f32;
+const BYTE_TO_UNIT: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = i as f32 * (1.0 / 255.0);
+        i += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn bilinear_rgba(a: [u8; 8], b: [u8; 8], fx: f32, inv_fx: f32, fy: f32, inv_fy: f32) -> [f32; 4] {
+    let mut out = [0.0f32; 4];
+    for i in 0..4 {
+        let p00 = BYTE_TO_UNIT[usize::from(a[i])];
+        let p10 = BYTE_TO_UNIT[usize::from(a[i + 4])];
+        let p01 = BYTE_TO_UNIT[usize::from(b[i])];
+        let p11 = BYTE_TO_UNIT[usize::from(b[i + 4])];
+        let upper = p00 * inv_fx + p10 * fx;
+        let lower = p01 * inv_fx + p11 * fx;
+        out[i] = upper * inv_fy + lower * fy;
+    }
+    out
+}
+
+fn sample_slot_alpha(image: &SlotImage<'_>, u: f64, v: f64, offsets: &[f64], inv_samples_sq: f32) -> f32 {
+    let samples = offsets.len();
     let iw = image.width as f64;
     let ih = image.height as f64;
-    let half = samples as f64 * 0.5;
-    let stride = step / samples as f64;
-    for row in 0..samples {
-        let sy = v * ih + (row as f64 + 0.5 - half) * stride - 0.5;
-        for col in 0..samples {
-            let sx = u * iw + (col as f64 + 0.5 - half) * stride - 0.5;
-            sum += smooth_sample_alpha(image, sx, sy);
+    let base_u = u * iw;
+    let base_v = v * ih;
+    if samples == 1 {
+        return smooth_sample_alpha(image, (base_u + offsets[0]) - 0.5, (base_v + offsets[0]) - 0.5) * inv_samples_sq;
+    }
+    let first_sx = (base_u + offsets[0]) - 0.5;
+    let last_sx = (base_u + offsets[samples - 1]) - 0.5;
+    let wi = image.width;
+    let hi = image.height;
+    let row_bytes = wi * 4;
+    let x_inside = wi >= 2 && first_sx >= 0.0 && last_sx < (wi - 1) as f64;
+    let mut sum = 0.0f32;
+    let mut cols = [(0usize, 0.0f32, 0.0f32); 16];
+    if x_inside {
+        for (dst, &off) in cols[..samples].iter_mut().zip(offsets) {
+            let sx = (base_u + off) - 0.5;
+            let left = sx.floor();
+            let fx = (sx - left) as f32;
+            *dst = (left as usize * 4 + 3, fx, 1.0 - fx);
+        }
+    }
+    let cols = &cols[..samples];
+    for &sy_off in offsets {
+        let sy = (base_v + sy_off) - 0.5;
+        if !(sy > -1.0 && sy < ih) {
+            continue;
+        }
+        let top = sy.floor();
+        let row_idx = top as isize;
+        if x_inside && hi >= 2 && row_idx >= 0 && (row_idx as usize) + 1 < hi {
+            let fy = (sy - top) as f32;
+            let inv_fy = 1.0 - fy;
+            let base0 = row_idx as usize * row_bytes;
+            let row0 = &image.pixels[base0..base0 + row_bytes];
+            let row1 = &image.pixels[base0 + row_bytes..base0 + row_bytes * 2];
+            for &(off, fx, inv_fx) in cols {
+                let p00 = BYTE_TO_UNIT[usize::from(row0[off])];
+                let p10 = BYTE_TO_UNIT[usize::from(row0[off + 4])];
+                let p01 = BYTE_TO_UNIT[usize::from(row1[off])];
+                let p11 = BYTE_TO_UNIT[usize::from(row1[off + 4])];
+                let upper = p00 * inv_fx + p10 * fx;
+                let lower = p01 * inv_fx + p11 * fx;
+                sum += upper * inv_fy + lower * fy;
+            }
+        } else {
+            for &sx_off in offsets {
+                sum += smooth_sample_alpha(image, (base_u + sx_off) - 0.5, sy);
+            }
         }
     }
     sum * inv_samples_sq
@@ -494,22 +567,66 @@ fn slot_alpha(image: &SlotImage<'_>, x: isize, y: isize) -> f32 {
     if x < 0 || y < 0 || x >= image.width as isize || y >= image.height as isize {
         return 0.0;
     }
-    f32::from(image.pixels[(y as usize * image.width + x as usize) * 4 + 3]) * (1.0 / 255.0)
+    BYTE_TO_UNIT[usize::from(image.pixels[(y as usize * image.width + x as usize) * 4 + 3])]
 }
 
-fn sample_slot(image: &SlotImage<'_>, u: f64, v: f64, samples: usize, step: f64, inv_samples_sq: f32) -> [f32; 4] {
-    let mut sum = [0.0f32; 4];
+fn sample_slot(image: &SlotImage<'_>, u: f64, v: f64, offsets: &[f64], inv_samples_sq: f32) -> [f32; 4] {
+    let samples = offsets.len();
     let iw = image.width as f64;
     let ih = image.height as f64;
-    let half = samples as f64 * 0.5;
-    let stride = step / samples as f64;
-    for row in 0..samples {
-        let sy = v * ih + (row as f64 + 0.5 - half) * stride - 0.5;
-        for col in 0..samples {
-            let sx = u * iw + (col as f64 + 0.5 - half) * stride - 0.5;
-            let c = smooth_sample(image, sx, sy);
-            for i in 0..4 {
-                sum[i] += c[i];
+    let base_u = u * iw;
+    let base_v = v * ih;
+    if samples == 1 {
+        let mut c = smooth_sample(image, (base_u + offsets[0]) - 0.5, (base_v + offsets[0]) - 0.5);
+        for channel in &mut c {
+            *channel *= inv_samples_sq;
+        }
+        return c;
+    }
+    let first_sx = (base_u + offsets[0]) - 0.5;
+    let last_sx = (base_u + offsets[samples - 1]) - 0.5;
+    let wi = image.width;
+    let hi = image.height;
+    let row_bytes = wi * 4;
+    let x_inside = wi >= 2 && first_sx >= 0.0 && last_sx < (wi - 1) as f64;
+    let mut sum = [0.0f32; 4];
+    let mut cols = [(0usize, 0.0f32, 0.0f32); 16];
+    if x_inside {
+        for (dst, &off) in cols[..samples].iter_mut().zip(offsets) {
+            let sx = (base_u + off) - 0.5;
+            let left = sx.floor();
+            let fx = (sx - left) as f32;
+            *dst = (left as usize * 4, fx, 1.0 - fx);
+        }
+    }
+    let cols = &cols[..samples];
+    for &sy_off in offsets {
+        let sy = (base_v + sy_off) - 0.5;
+        if !(sy > -1.0 && sy < ih) {
+            continue;
+        }
+        let top = sy.floor();
+        let row_idx = top as isize;
+        if x_inside && hi >= 2 && row_idx >= 0 && (row_idx as usize) + 1 < hi {
+            let fy = (sy - top) as f32;
+            let inv_fy = 1.0 - fy;
+            let base0 = row_idx as usize * row_bytes;
+            let row0 = &image.pixels[base0..base0 + row_bytes];
+            let row1 = &image.pixels[base0 + row_bytes..base0 + row_bytes * 2];
+            for &(off, fx, inv_fx) in cols {
+                let a: [u8; 8] = row0[off..off + 8].try_into().unwrap();
+                let b: [u8; 8] = row1[off..off + 8].try_into().unwrap();
+                let c = bilinear_rgba(a, b, fx, inv_fx, fy, inv_fy);
+                for i in 0..4 {
+                    sum[i] += c[i];
+                }
+            }
+        } else {
+            for &sx_off in offsets {
+                let c = smooth_sample(image, (base_u + sx_off) - 0.5, sy);
+                for i in 0..4 {
+                    sum[i] += c[i];
+                }
             }
         }
     }
@@ -529,6 +646,19 @@ fn smooth_sample(image: &SlotImage<'_>, x: f64, y: f64) -> [f32; 4] {
     let fy = (y - top) as f32;
     let col = left as isize;
     let row = top as isize;
+    if image.width >= 2
+        && image.height >= 2
+        && col >= 0
+        && row >= 0
+        && (col as usize) + 1 < image.width
+        && (row as usize) + 1 < image.height
+    {
+        let row_bytes = image.width * 4;
+        let base0 = row as usize * row_bytes + col as usize * 4;
+        let a: [u8; 8] = image.pixels[base0..base0 + 8].try_into().unwrap();
+        let b: [u8; 8] = image.pixels[base0 + row_bytes..base0 + row_bytes + 8].try_into().unwrap();
+        return bilinear_rgba(a, b, fx, 1.0 - fx, fy, 1.0 - fy);
+    }
     let p00 = slot_pixel(image, col, row);
     let p10 = slot_pixel(image, col + 1, row);
     let p01 = slot_pixel(image, col, row + 1);
@@ -547,12 +677,11 @@ fn slot_pixel(image: &SlotImage<'_>, x: isize, y: isize) -> [f32; 4] {
         return [0.0; 4];
     }
     let start = (y as usize * image.width + x as usize) * 4;
-    const INV: f32 = 1.0 / 255.0;
     [
-        f32::from(image.pixels[start]) * INV,
-        f32::from(image.pixels[start + 1]) * INV,
-        f32::from(image.pixels[start + 2]) * INV,
-        f32::from(image.pixels[start + 3]) * INV,
+        BYTE_TO_UNIT[usize::from(image.pixels[start])],
+        BYTE_TO_UNIT[usize::from(image.pixels[start + 1])],
+        BYTE_TO_UNIT[usize::from(image.pixels[start + 2])],
+        BYTE_TO_UNIT[usize::from(image.pixels[start + 3])],
     ]
 }
 
@@ -566,5 +695,99 @@ fn blend_pixel(ink: [f32; 4], pixel: &mut [u8]) {
             0.0
         };
         pixel[channel] = clamped as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ref_pixel(image: &SlotImage<'_>, x: isize, y: isize) -> [f32; 4] {
+        if x < 0 || y < 0 || x >= image.width as isize || y >= image.height as isize {
+            return [0.0; 4];
+        }
+        let start = (y as usize * image.width + x as usize) * 4;
+        const INV: f32 = 1.0 / 255.0;
+        [
+            f32::from(image.pixels[start]) * INV,
+            f32::from(image.pixels[start + 1]) * INV,
+            f32::from(image.pixels[start + 2]) * INV,
+            f32::from(image.pixels[start + 3]) * INV,
+        ]
+    }
+
+    fn ref_smooth(image: &SlotImage<'_>, x: f64, y: f64) -> [f32; 4] {
+        if !(x > -1.0 && y > -1.0 && x < image.width as f64 && y < image.height as f64) {
+            return [0.0; 4];
+        }
+        let left = x.floor();
+        let top = y.floor();
+        let fx = (x - left) as f32;
+        let fy = (y - top) as f32;
+        let col = left as isize;
+        let row = top as isize;
+        let p00 = ref_pixel(image, col, row);
+        let p10 = ref_pixel(image, col + 1, row);
+        let p01 = ref_pixel(image, col, row + 1);
+        let p11 = ref_pixel(image, col + 1, row + 1);
+        let mut out = [0.0f32; 4];
+        for i in 0..4 {
+            let upper = p00[i] * (1.0 - fx) + p10[i] * fx;
+            let lower = p01[i] * (1.0 - fx) + p11[i] * fx;
+            out[i] = upper * (1.0 - fy) + lower * fy;
+        }
+        out
+    }
+
+    #[test]
+    fn fast_slot_sampling_matches_reference_bit_for_bit() {
+        let mut seed = 1337u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        for &(w, h) in &[(1, 1), (1, 4), (4, 1), (2, 2), (3, 5), (8, 8)] {
+            let pixels: Vec<u8> = (0..w * h * 4).map(|_| next()).collect();
+            let image = SlotImage { width: w, height: h, is_pattern: false, pixels: &pixels };
+            let iw = w as f64;
+            let ih = h as f64;
+            for &samples in &[1usize, 2, 3, 6, 16] {
+                let inv_sq = 1.0f32 / ((samples * samples) as f32);
+                let half = samples as f64 * 0.5;
+                for &step in &[0.0f64, 0.5, 1.0, 2.7, 6.0] {
+                    let stride = step / samples as f64;
+                    let mut offsets = [0.0f64; 16];
+                    for (i, slot) in offsets[..samples].iter_mut().enumerate() {
+                        *slot = (i as f64 + 0.5 - half) * stride;
+                    }
+                    let offs = &offsets[..samples];
+                    for &u in &[-0.5, 0.0, 0.13, 0.5, 0.87, 1.0, 1.5, f64::NAN] {
+                        for &v in &[-0.5, 0.0, 0.21, 0.5, 0.79, 1.0, 1.5, f64::NAN] {
+                            let mut ref_rgba = [0.0f32; 4];
+                            let mut ref_a = 0.0f32;
+                            for row in 0..samples {
+                                let sy = v * ih + (row as f64 + 0.5 - half) * stride - 0.5;
+                                for col in 0..samples {
+                                    let sx = u * iw + (col as f64 + 0.5 - half) * stride - 0.5;
+                                    let c = ref_smooth(&image, sx, sy);
+                                    for i in 0..4 {
+                                        ref_rgba[i] += c[i];
+                                    }
+                                    ref_a += c[3];
+                                }
+                            }
+                            for channel in &mut ref_rgba {
+                                *channel *= inv_sq;
+                            }
+                            ref_a *= inv_sq;
+                            let got_rgba = sample_slot(&image, u, v, offs, inv_sq);
+                            let got_a = sample_slot_alpha(&image, u, v, offs, inv_sq);
+                            assert_eq!(got_rgba.map(f32::to_bits), ref_rgba.map(f32::to_bits));
+                            assert_eq!(got_a.to_bits(), ref_a.to_bits());
+                        }
+                    }
+                }
+            }
+        }
     }
 }

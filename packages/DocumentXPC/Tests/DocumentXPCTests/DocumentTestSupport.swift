@@ -166,20 +166,20 @@ extension DocumentImageImport where Image == NSImage {
 @available(macOS 12.0, *)
 extension DocumentMarkdownText.Component {
     var nativeKind: PresentationIntent.Kind? {
-        switch block {
-        case .paragraph: return .paragraph
-        case let .header(level): return .header(level: level)
-        case .orderedList: return .orderedList
-        case .unorderedList: return .unorderedList
-        case let .listItem(ordinal): return .listItem(ordinal: ordinal)
-        case let .codeBlock(hint): return .codeBlock(languageHint: hint)
-        case .blockQuote: return .blockQuote
-        case .thematicBreak: return .thematicBreak
-        case let .table(columns): return .table(columns: columns.map { .init(alignment: [.left: .left, .center: .center, .right: .right][$0]!) })
-        case .tableHeaderRow: return .tableHeaderRow
-        case let .tableRow(index): return .tableRow(rowIndex: index)
-        case let .tableCell(index): return .tableCell(columnIndex: index)
-        case nil: return nil
+        switch kind {
+        case 0: return .paragraph
+        case 1: return .header(level: value)
+        case 2: return .orderedList
+        case 3: return .unorderedList
+        case 4: return .listItem(ordinal: value)
+        case 5: return .codeBlock(languageHint: hint)
+        case 6: return .blockQuote
+        case 7: return .thematicBreak
+        case 8: return .table(columns: columns.map { .init(alignment: [.left, .center, .right][$0]) })
+        case 9: return .tableHeaderRow
+        case 10: return .tableRow(rowIndex: value)
+        case 11: return .tableCell(columnIndex: value)
+        default: return nil
         }
     }
 }

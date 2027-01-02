@@ -16,10 +16,8 @@ public final class ChatDictationEnhanceLoom {
     private var flowing: Bool { pill["hideAfter"]?.asDouble != nil }
 
     public init?(context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.dictation.enhance", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, state: [:]), screen.canAttach else { return nil }
-        self.screen = screen
-        screen.role = "dictation.enhance"
+        guard context is LoomUIContextProviding else { return nil }
+        screen = ChatInputPartScreen(kind: "dictation.enhance", state: [:], images: nil)
         screen.onEvent = { [weak self] name, _ in
             guard let self, !isWorking else { return }
             if name == "partStyles", let onStyles, let event = self.screen.menuEvent ?? Platform.current.input.currentEvent {
@@ -32,15 +30,13 @@ public final class ChatDictationEnhanceLoom {
 
     var surfaceWindow: HandlerWindow? { screen.presenter?.view.window as? HandlerWindow }
 
-    private weak var host: ChatInputView?
-    var midX: CGFloat { host?.document.placement("dictation.enhance")?.inputFrame("frame").midX ?? 0 }
+    var midX: CGFloat { screen.documentHost?.placement("dictation.enhance")?.inputFrame("frame").midX ?? 0 }
 
-    var container: (any PlatformHost)? { screen.isAttached ? host?.view : nil }
+    var container: (any PlatformHost)? { screen.documentHost?.view }
 
     public var isShown: Bool { screen.isAttached }
 
     public func show(in inputView: ChatInputView) {
-        host = inputView
         screen.attach(to: inputView.document, role: "dictation.enhance")
     }
 

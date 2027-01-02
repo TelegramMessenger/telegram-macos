@@ -3,7 +3,7 @@ import Foundation
 import LoomApp
 
 enum ChatLoomDrawnSeparatorLayout {
-    private static let document = ChatPresentationDocument("chat.history.separator.layout", bundle: ChatCoreBundle.bundle)
+    static let document = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
 
     static func plan(_ handler: String, row: [String: Value], metrics: [String: Value]) -> LoomRecord? {
         guard case let .record(layout)? = document.value(handler, [.record(LoomRecord(row)), .record(LoomRecord(metrics))], slot: "layout") else { return nil }

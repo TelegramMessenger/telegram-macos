@@ -249,7 +249,12 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         service.onDecode = { _, request, reply in if request.source.first != 1 { reply(FakeImageDecodeService.onePixelReply(request)) } }
         withFakeClient(service) { client, service in
             let stuck = expectation(description: "stuck fails"), others = expectation(description: "others decode"); others.expectedFulfillmentCount = 20
-            client.decodeWithStatusForTest(Data([1])) { if case .terminalFailure = $0 {} else { XCTFail("Expected a terminal failure") }; stuck.fulfill() }
+            DispatchQueue(label: "status").async {
+                defer { stuck.fulfill() }
+                guard case .terminalFailure = client.decodeSynchronouslyWithStatus(Data([1]), timeout: 20) else {
+                    return XCTFail("Expected a terminal failure")
+                }
+            }
             for i in 2 ..< 22 { client.uncached().decode(Data([UInt8(i)])) { _ in } ; client.decode(Data([UInt8(i)])) { XCTAssertNotNil($0?.image); others.fulfill() } }
             wait(for: [stuck, others], timeout: ImageDecodeLimits.timeout + 3)
             XCTAssertTrue(client.isPayloadPoisoned(Data([1]))); XCTAssertFalse(client.isPayloadPoisoned(Data([2])))
@@ -412,12 +417,5 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         waitUntil(timeout: 1) { weakClient == nil }
         XCTAssertNil(weakClient)
         wait(for: [failed], timeout: 2); XCTAssertTrue(gotUnavailable); withExtendedLifetime(heldTask) {}
-    }
-}
-
-private extension ImageDecodeClient {
-    func decodeWithStatusForTest(_ data: Data, completion: @escaping (ImageDecodeOutcome) -> Void) {
-        let client = self
-        DispatchQueue(label: "status").async { completion(client.decodeSynchronouslyWithStatus(data, timeout: 20)) }
     }
 }

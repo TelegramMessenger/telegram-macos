@@ -273,8 +273,7 @@ public struct LoomPluginManifest: Codable, Equatable {
         guard format == 1 else {
             throw LoomPluginError.invalid("This plugin uses a package format this Telegram doesn't read")
         }
-        let labels = id.split(separator: ".", omittingEmptySubsequences: false)
-        guard id.utf8.count <= 100, labels.count >= 2, labels.allSatisfy({ Self.identifier(String($0)) }),
+        guard LoomPluginRepository.validID(id),
               Self.display(name, limit: 100), Self.display(author, limit: 100) else {
             throw LoomPluginError.invalid("Invalid plugin identity")
         }

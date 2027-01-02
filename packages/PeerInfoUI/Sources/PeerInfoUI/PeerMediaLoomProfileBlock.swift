@@ -1,6 +1,5 @@
 import Foundation
 import InputDataUI
-import SwiftSignalKit
 import TelegramContext
 
 final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMediaProfileBlock {
@@ -13,6 +12,14 @@ final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMedi
     init(screen: LoomScreenController, library: PeerMediaPages<Context>) {
         self.screen = screen
         self.library = library
+    }
+
+    deinit {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [screen, library] in
+                withExtendedLifetime((screen, library)) {}
+            }
+        }
     }
 
     weak var navigationController: LoomNavigationHost? {
@@ -37,7 +44,6 @@ final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMedi
         return screen
     }
 
-    var ready: Promise<Bool> { library.profileReady }
     func setAccessibilityHost(_ host: AnyObject?) {
         screen.platformView?.setAccessibilityElement(host != nil)
         screen.platformView?.setAccessibilityRole(host == nil ? nil : .group)

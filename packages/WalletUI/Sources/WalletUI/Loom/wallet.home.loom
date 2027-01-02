@@ -75,6 +75,7 @@ state pageScroll = ["y": 0, "height": 0, "contentHeight": 0]
 state paginationY = 0
 state paginationRetry = nil
 state tiles = [:] from app.collectibleTiles()
+state appearance = ["liquidGlassEnabled": false] from app.theme()
 state tilePress = ["id": "", "x": 0, "y": 0, "lifted": false]
 state tileMotions = []
 state placedTile = [0, 0, 0]
@@ -1159,7 +1160,7 @@ ZStack(alignment: .topLeading) {
                     VStack(spacing: 0, alignment: .leading) {
                         LazyGrid(columns: 3, spacing: 10, rowSpacing: 10, cellHeight: tile) {
                             for c in shownCollectibles() key c.address {
-                                CollectibleTile(address: c.address, t: tileWithMotion(tiles[c.address], shownMotions(), c.address), side: tile, pressed: tilePress.id == c.address, isUsername: c.kind == 1, still: reduceMotion)
+                                CollectibleTile(address: c.address, t: tileWithMotion(tiles[c.address], shownMotions(), c.address), side: tile, appearance: appearance, pressed: tilePress.id == c.address, isUsername: c.kind == 1, still: reduceMotion)
                             }
                         }.frame(width: tile * 3 + 20).id("collectibles")
                     }.padding(h: infoInset).fillWidth()

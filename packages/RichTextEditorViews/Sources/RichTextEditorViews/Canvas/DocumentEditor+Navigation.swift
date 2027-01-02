@@ -47,7 +47,7 @@ extension DocumentEditor {
                 after = position == first ? position : min(after ?? last, last)
             }
         }
-        for region in allLeafRegions() { visit(region.globalStart, region.globalStart + region.length) }
+        root.forEachVisibleTextLayout { layout, start, _, _ in visit(start, start + layout.length) }
         for box in boxes where box is MediaBlockBox { visit(box.nodeStart, box.nodeStart) }
         forEachButtonRow { row in
             let start = row.nodeStart + 1, end = row.nodeStart + max(1, row.buttons.count)
@@ -120,8 +120,8 @@ extension DocumentEditor {
         return here.minY <= firstLine.minY + 0.5
     }
 
-    private func caretOnLastLine(of box: CanvasBlock) -> Bool {
-        let textBottom = box.textOrigin.y + box.textLayout.boundingHeight
+    private func caretOnLastLine(of box: BlockBox) -> Bool {
+        let textBottom = box.textOrigin.y + box.layout.boundingHeight
         return caretRect(forGlobal: head).maxY >= textBottom - 1.0
     }
 
@@ -159,8 +159,8 @@ extension DocumentEditor {
                 editing { insertBodyParagraph(at: down ? boxes.count : 0) }
                 return
             }
-            if down, let position = resolveBox(at: head), position.box is BlockBox,
-               position.index + 1 < boxes.count, caretOnLastLine(of: position.box),
+            if down, let position = resolveBox(at: head), let paragraph = position.box as? BlockBox,
+               position.index + 1 < boxes.count, caretOnLastLine(of: paragraph),
                let entry = firstEditablePosition(of: boxes[position.index + 1]) {
                 setCaret(global: entry)
                 return

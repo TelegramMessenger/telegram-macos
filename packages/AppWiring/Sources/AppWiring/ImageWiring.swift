@@ -7,7 +7,6 @@ import LoomUI
 import PlatformServices
 import SwiftSignalKit; import TelegramContext
 import TelegramCore
-import TelegramEngineBackend
 import TelegramIconsTheme
 import TelegramMedia
 import TelegramMediaImages
@@ -18,7 +17,7 @@ import FeatureNavigation
 
 public extension AppHooks {
     static func installAvatars() {
-        EmojiFrames.resolveFiles = TelegramEngine.resolveEmojiFiles
+        EmojiFrames.resolveFiles = { TelegramEngine(account: $0).stickers.resolveInlineStickers(fileIds: $1) }
         TelegramPeerAvatars.install()
     }
 

@@ -55,6 +55,6 @@ final class SettingsScreenTests: WindowTestCase {
         XCTAssertEqual(row.width, 897)
         XCTAssertEqual(try rect(view, "heading").minX, 0)
         XCTAssertEqual(try rect(view, "footer").minX, 0)
-        XCTAssertEqual(view.rect(of: try XCTUnwrap(view.firstScroll())), view.bounds)
+        XCTAssertEqual(view.rect(of: try XCTUnwrap(view.elements(where: { $0.kind == .scroll }).first)), view.bounds)
     }
 }

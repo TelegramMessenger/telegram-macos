@@ -25,7 +25,6 @@ final class BlockQuoteBox {
     let children: BlockStack
 
     let previewLayout: BlockLayout?
-    let textLayout = BlockLayout(width: 1)
 
     init(blockQuote: BlockQuote, mapper: AttributedStringMapper, width: CGFloat) {
         self.id = blockQuote.id
@@ -33,9 +32,8 @@ final class BlockQuoteBox {
         self.layoutWidth = max(width, 1)
 
         let inner = Self.innerWidth(width)
-        let childMapper = mapper.quoteChildrenVariant()
         let stack = BlockStack(boxes: blockQuote.children.compactMap {
-            makeBox(for: $0, mapper: childMapper, width: inner)
+            makeBox(for: $0, mapper: mapper, width: inner)
         }, nested: true)
         self.children = stack
 

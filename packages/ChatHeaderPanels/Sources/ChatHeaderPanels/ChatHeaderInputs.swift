@@ -14,7 +14,7 @@ public struct ChatHeaderInputs {
     public var peer: EngineRawPeerView?
     public var titlePeer: EngineRawPeerView?
     public var stories: PeerExpiringStoryListContext.State?
-    public var counters = ChatTitleCounters()
+    public var counters: (replies: Int32?, online: Int32?) = (nil, nil)
     public var pinned: ChatPinnedMessage?
     public var groupCall: GroupCallPanelData?
     public var attachItems: [AttachMenuBot] = []

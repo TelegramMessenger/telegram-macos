@@ -21,11 +21,11 @@ public final class ChatInputSendProvider {
     init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
         screen = ChatInputPartScreen(kind: "sendcluster", state: [:], images: images)
-        screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
+        screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
     }
 
     private func perform(_ name: String, _ args: [Value]) {
-        let part = args.first?.asString.flatMap(Part.init(rawValue:))
+        let part = args.dropFirst().first?.asString.flatMap(Part.init(rawValue:))
         switch (name, part) {
         case ("partRecord", _): chatInteraction.startRecording(locked: true)
         case let ("partTap", part?):
@@ -87,8 +87,6 @@ public final class ChatInputSendProvider {
 
     private func flag(_ flags: LoomRecord, animated: Bool = false) { drive("sendFlags", [.record(flags), .bool(animated)]) }
 
-    func prepare() { updateVoiceIcon(animated: false) }
-
     func updateVoiceIcon(animated: Bool) {
         flag(["video": .bool(chatInteraction.recordingMode == .video), "assistant": .bool(chatInteraction.assistantLayout), "twinkle": .bool(animates)], animated: animated)
     }
@@ -103,7 +101,6 @@ public final class ChatInputSendProvider {
     }
 
     func setDictating(_ value: Bool, animated: Bool) {
-        guard isDictating != value else { return }
         isDictating = value
         drive("sendDictating", [.bool(value), options(animated: !value && animated && screen.hostWindow != nil && animates), composerNow])
         syncBubble()

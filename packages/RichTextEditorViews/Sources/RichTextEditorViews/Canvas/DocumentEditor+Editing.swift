@@ -43,7 +43,6 @@ extension DocumentEditor {
     }
 
     private func applyReplace(globalFrom: Int, globalTo: Int, text: String, inLeaf: Bool = false) {
-        guard !boxes.isEmpty else { return }
         let lo = clampGlobal(min(globalFrom, globalTo))
         let hi = clampGlobal(max(globalFrom, globalTo))
         if inLeaf {
@@ -69,15 +68,16 @@ extension DocumentEditor {
             placeCaret(box.textStart + prefix.utf16Count + size)
             return
         }
+        guard let startLayout = startBox.textLayout, let endLayout = endBox.textLayout else { return }
         let attributes = typingAttributesAtGlobal(insertionPosition)
         clearCodeLanguageIfCovered(startBox, lo: lo, hi: hi)
         if start.index == end.index {
-            startBox.textLayout.replace(start: start.local, end: end.local, text: text, attributes: attributes)
+            startLayout.replace(start: start.local, end: end.local, text: text, attributes: attributes)
             recomputeSpans(afterEditing: startBox)
         } else {
             clearCodeLanguageIfCovered(endBox, lo: lo, hi: hi)
-            startBox.textLayout.replace(start: start.local, end: startBox.textLength, text: text, attributes: attributes)
-            endBox.textLayout.replace(start: 0, end: end.local)
+            startLayout.replace(start: start.local, end: startLayout.length, text: text, attributes: attributes)
+            endLayout.replace(start: 0, end: end.local)
             if end.index > start.index + 1 {
                 start.stack.boxes.removeSubrange((start.index + 1)..<end.index)
             }
@@ -119,7 +119,7 @@ extension DocumentEditor {
         }
         if let active = descend(root) { return active }
         guard !isInsideBlockQuote(pos), !isInsideTable(pos), let resolved = resolveBox(at: pos),
-              !(resolved.box is TableBlockBox), !(resolved.box is BlockQuoteBox), !(resolved.box is ButtonRowBox) else { return nil }
+              resolved.box.textLayout != nil else { return nil }
         if let (region, _) = leafRegion(containingGlobal: pos), region.globalStart != resolved.box.textStart,
            resolved.box.leafRegions().contains(where: { $0.globalStart == region.globalStart }) {
             return nil
@@ -136,8 +136,8 @@ extension DocumentEditor {
 
     func selectionEndpointsEditableTopLevel(_ a: Int, _ b: Int) -> Bool {
         if isInsideTable(a) || isInsideBlockQuote(a) || isInsideTable(b) || isInsideBlockQuote(b) { return false }
-        if let ra = resolveBox(at: a), ra.box is TableBlockBox || ra.box is BlockQuoteBox || ra.box is ButtonRowBox { return false }
-        if let rb = resolveBox(at: b), rb.box is TableBlockBox || rb.box is BlockQuoteBox || rb.box is ButtonRowBox { return false }
+        if let ra = resolveBox(at: a), ra.box.textLayout == nil { return false }
+        if let rb = resolveBox(at: b), rb.box.textLayout == nil { return false }
         return true
     }
 
@@ -154,20 +154,19 @@ extension DocumentEditor {
         }
     }
 
-    func isInsideBlockQuote(_ pos: Int) -> Bool { isInsideContainer(BlockQuoteBox.self, at: pos) }
-    func isInsideTable(_ pos: Int) -> Bool { isInsideContainer(TableBlockBox.self, at: pos) }
+    func isInsideTable(_ pos: Int) -> Bool { activeTable(at: pos) != nil }
 
-    private func isInsideContainer<T: CanvasBlock>(_ type: T.Type, at pos: Int) -> Bool {
-        guard let index = root.lastNodeIndex(startingAtOrBefore: pos), let box = boxes[index] as? T else { return false }
+    func isInsideBlockQuote(_ pos: Int) -> Bool {
+        guard let index = root.lastNodeIndex(startingAtOrBefore: pos), let box = boxes[index] as? BlockQuoteBox else { return false }
         return box.textOffset(at: pos, includingSecondary: true) != nil
     }
 
     func applySelectionReplace(globalFrom: Int, globalTo: Int, text: String) {
         let lower = min(globalFrom, globalTo)
-        let covered = Set(mediaBoxesFullyCovered(from: lower, to: max(globalFrom, globalTo)).map(\.id))
+        let covered = coveredBlockIDs(from: lower, to: max(globalFrom, globalTo))
         applyRangeReplace(globalFrom: globalFrom, globalTo: globalTo, text: covered.isEmpty ? text : "")
         guard !covered.isEmpty else { return }
-        boxes = boxes.filter { !covered.contains($0.id) }
+        root.boxes.removeAll { covered.contains($0.id) }
         if boxes.isEmpty { boxes = [makeBodyParagraph()] }
         recomputeSpans()
         let caret = clampGlobal(lower)
@@ -325,8 +324,8 @@ extension DocumentEditor {
 
     private func exitQuoteFromBlankLine() -> Bool {
         guard selFrom == selTo, !isInsideTable(head), let pos = resolveBox(at: head),
-              pos.local == pos.box.textLength, pos.box is CodeBlockBox || pos.box is PullQuoteBox else { return false }
-        let text = pos.box.textLayout.attributedString.string as NSString
+              pos.box is CodeBlockBox || pos.box is PullQuoteBox, let layout = pos.box.textLayout, pos.local == layout.length else { return false }
+        let text = layout.attributedString.string as NSString
         if text.length == 0, pos.box is CodeBlockBox {
             makeCodeBlock()
         } else if text.length == 0, let quote = pos.box as? PullQuoteBox, quote.authorLength == 0 {
@@ -334,7 +333,7 @@ extension DocumentEditor {
         } else {
             guard text.length == 0 || text.hasSuffix("\n") else { return false }
             editing {
-                if text.length > 0 { pos.box.textLayout.replace(start: text.length - 1, end: text.length) }
+                if text.length > 0 { layout.replace(start: text.length - 1, end: text.length) }
                 insertBodyParagraph(at: pos.index + 1)
             }
         }
@@ -561,12 +560,12 @@ extension DocumentEditor {
 
     private func exitBlockQuoteFromBlankLine() -> Bool {
         guard selFrom == selTo, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
-               active.local == child.textLength, let (quote, parent, index, _) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
+               active.local == child.textLength, let (quote, parent, index) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
         let isEmpty = child.textLength == 0, dropsQuote = isEmpty && quote.children.boxes.count == 1
-        guard isEmpty || child.textLayout.attributedString.string.hasSuffix("\n") else { return false }
+        guard isEmpty || child.layout.attributedString.string.hasSuffix("\n") else { return false }
         editing {
             if dropsQuote { parent.boxes.remove(at: index) } else if isEmpty { quote.children.boxes.removeLast() } else {
-                child.textLayout.replace(start: child.textLength - 1, end: child.textLength)
+                child.layout.replace(start: child.textLength - 1, end: child.textLength)
             }
             insertBodyParagraph(in: parent, at: dropsQuote ? index : index + 1)
         }

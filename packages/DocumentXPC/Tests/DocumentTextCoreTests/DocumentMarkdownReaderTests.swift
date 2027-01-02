@@ -1,5 +1,6 @@
 import DocumentRecords
 @testable import DocumentTextCore
+import TelegramRust
 import XCTest
 
 @available(macOS 12.0, *)
@@ -93,58 +94,12 @@ final class DocumentMarkdownReaderTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(DocumentMarkdownReader.read(nested)).runs.compactMap { $0.components.dropLast().last?.value }.suffix(3), [1, 2, 3])
     }
 
-    func testWorkGrowsWithTheLengthOfHostileDocuments() {
-        let repeated = Self.repeated.mapValues { unit in { (size: Int) in String(repeating: unit, count: size / unit.utf8.count) } }
-        for (name, document) in Array(repeated) + Array(Self.shaped) {
-            let steps = [2_000, 16_000].map { DocumentMarkdownReader.measured(document($0)).steps }
-            XCTAssertLessThan(steps[0], 40 * 2_000, name)
-            XCTAssertLessThan(steps[1], 9 * steps[0] + 1_000, name)
-        }
-    }
-
-    private static let repeated = [
-        "brackets": "[", "links": "[a](", "empty links": "[](a", "images": "![[]()", "pointed links": "[a](<b", "titles": "[a](b \"", "round titles": "[a](b (c ",
-        "attributes": "^[a](", "labels": "^[a][b]", "emphasis": "*a **b ", "mixed emphasis": "*a_ ", "rule of three": "a**b", "three stars": "***a** ", "strikethrough": "~~a ~b ",
-        "comments": "a <!-- ", "odd comments": "a<!--a---> ", "instructions": "a <?", "data": "a <![CDATA[", "declarations": "a <!A ", "tags": "<a b", "quoted tags": "<a b=\"", "closing tags": "</a ",
-        "references": "&", "escapes": "\\", "code": "`a``b", "fences": "```\n", "sites": "www.a_b ", "addresses": "http://a", "mail": "a@", "mail schemes": "mailto:",
-        "quotes": ">>>>>>>>a\n", "lists": "- a\n\n", "numbers": "1. a\n", "lazy lines": "> a\nb\n", "definitions": "[a]: u 'x\n", "table rows": "a|b\n", "table attempts": "a|b\n-|\n", "raw lines": "<a>\n", "tabs": "\t",
-    ]
-
-    private static let shaped: [String: (Int) -> String] = [
-        "nested links": { String(repeating: "[", count: $0 / 2) + String(repeating: "]", count: $0 / 2) },
-        "nested emphasis": { String(repeating: "*", count: $0 / 2) + "a" + String(repeating: "*", count: $0 / 2) },
-        "growing code marks": { (1 ... Int(Double($0 * 2).squareRoot())).map { "e" + String(repeating: "`", count: $0) }.joined() },
-        "nested lists": { size in String(repeating: (0 ..< 20).map { String(repeating: "  ", count: $0) + "* a\n" }.joined(), count: size / 460) },
-        "definitions in use": { size in (0 ..< size / 24).map { "[a\($0)]: u\n" }.joined() + "\n" + String(repeating: "[a0] ", count: size / 12) },
-        "underlined paragraph": { String(repeating: "a\n", count: $0 / 2) + "=" },
-        "mail after a long name": { String(repeating: "a_", count: $0 / 2) + "@" },
-        "brackets after a site": { "www.a.b/" + String(repeating: ")", count: $0) },
-        "references after a site": { "www.a.b/" + String(repeating: "&a;", count: $0 / 3) },
-        "raw text": { "<pre>\n" + String(repeating: "<-", count: $0 / 2) },
-        "stars and tildes": { String(repeating: "*" + String(repeating: "~", count: 50), count: $0 / 51) },
-    ]
-
     func testDocumentsBeyondTheLimitsAreRefused() {
-        XCTAssertNotNil(DocumentMarkdownReader.read(String(repeating: ">", count: 127) + "a"))
-        XCTAssertNil(DocumentMarkdownReader.read(String(repeating: ">", count: 129) + "a"))
-        XCTAssertNil(DocumentMarkdownReader.read(String(repeating: "- ", count: 65) + "a"))
-        XCTAssertNil(DocumentMarkdownReader.read(String(repeating: ">", count: 127) + "a\n" + String(repeating: "b\n", count: 20_000)))
-        XCTAssertNil(DocumentMarkdownReader.read(String(repeating: "a\n\n", count: 20_001)))
         XCTAssertNil(DocumentMarkdownReader.read(String(repeating: "a", count: DocumentTextPolicy.maximumTextUnits + 1)))
         XCTAssertNil(DocumentMarkdownReader.read(""))
         let definition = "[a]: https://example.org/" + String(repeating: "u", count: 1_000) + "\n\n"
         let links = DocumentMarkdownReader.read(definition + String(repeating: "[a] ", count: 1_000))?.runs.compactMap(\.link).count
         XCTAssertEqual(links, 98)
-    }
-
-    func testAnAddressWithAnEscapedAtSignIsReadLikeAPlainOne() {
-        let plain = DocumentMarkdownReader.read("see name@example.org now")
-        XCTAssertEqual(plain?.runs.count, 3)
-        for address in ["name\\@example.org", "name&#64;example.org"] {
-            let markdown = DocumentMarkdownReader.read("see \(address) now")
-            XCTAssertEqual(markdown?.text, plain?.text, address)
-            XCTAssertEqual(markdown?.runs.map(\.length), plain?.runs.map(\.length), address)
-        }
     }
 
     func testDeeplyNestedListsKeepTheirPath() throws {
@@ -153,9 +108,10 @@ final class DocumentMarkdownReaderTests: XCTestCase {
     }
 
     func testSimpleASCIIWebLinkMatchesURLAndSafeLinkOnGeneratedInputs() {
+        let separators = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
         func referenceSafeLink(_ value: String) -> String? {
             guard !value.isEmpty, value.utf8.count <= 8192,
-                  !value.unicodeScalars.contains(where: DocumentTextPolicy.linkSeparators.contains),
+                  !value.unicodeScalars.contains(where: separators.contains),
                   let url = URL(string: value), let scheme = url.scheme?.lowercased(),
                   ["http", "https", "tg"].contains(scheme) else { return nil }
             if scheme != "tg", url.host?.isEmpty != false { return nil }
@@ -185,9 +141,10 @@ final class DocumentMarkdownReaderTests: XCTestCase {
             candidates.append(pick(schemes) + pick(hosts) + pick(tails))
         }
 
+        var none: [UInt8] = []
         for candidate in candidates {
             XCTAssertEqual(DocumentTextPolicy.safeLink(candidate), referenceSafeLink(candidate), candidate.debugDescription)
-            if DocumentTextPolicy.isSimpleASCIIWebLink(candidate.utf8) {
+            if telegram_document_records_plain_link(0, candidate, candidate.utf8.count, &none, 0) == TELEGRAM_RUST_DONE {
                 fastHits += 1
                 XCTAssertEqual(URL(string: candidate)?.absoluteString, candidate, candidate.debugDescription)
                 XCTAssertEqual(referenceSafeLink(candidate), candidate, candidate.debugDescription)

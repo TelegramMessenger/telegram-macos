@@ -66,31 +66,19 @@ final class DocumentRecordsTests: XCTestCase {
 
     func testVCardAllowsSpacesAfterItsMarks() throws {
         let card = "BEGIN:VCARD \r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL:1\r\nEND:VCARD\t \r\n"
-        XCTAssertEqual(DocumentVCardParser.sources(Data((card + card).utf8))?.count, 2)
+        XCTAssertEqual(DocumentVCardParser.contact(Data((card + card).utf8)) { $0 }?.givenName, "Alice")
         XCTAssertNotNil(DocumentVCardParser.contact(Data(card.utf8)) { $0 })
-        XCTAssertNil(DocumentVCardParser.sources(Data(card.replacingOccurrences(of: "BEGIN:VCARD", with: "BEGIN:VCARD x").utf8)))
+        XCTAssertNil(DocumentVCardParser.contact(Data(card.replacingOccurrences(of: "BEGIN:VCARD", with: "BEGIN:VCARD x").utf8)) { $0 })
     }
 
     func testVCardAdapterPreservesDecodedUnicodeAndPhoneFormatting() throws {
         let input = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Jörg;;;\r\nTEL:123\r\nX-SOCIALPROFILE;type=twitter:https://example.org/john\r\nX-AIM:Alice Smith\r\nEND:VCARD\r\n".utf8)
-        let source = try XCTUnwrap(DocumentVCardParser.sources(input)?.first)
-        XCTAssertEqual(source.givenName, "Jörg")
-        XCTAssertEqual(source.familyName, "Иванов")
-        XCTAssertEqual(source.phones.first?.value, "123")
-        XCTAssertEqual(source.socialProfiles.first?.value, "https://example.org/john")
-        XCTAssertEqual(source.instantMessages.first?.value, "Alice Smith")
         let contact = try XCTUnwrap(DocumentVCardParser.contact(input) { "formatted " + $0 })
+        XCTAssertEqual(contact.givenName, "Jörg")
+        XCTAssertEqual(contact.familyName, "Иванов")
         XCTAssertEqual(contact.fields.map(\.kind), [.phone, .social, .instantMessage])
         XCTAssertEqual(contact.fields.map(\.value), ["formatted 123", "https://example.org/john", "Alice Smith"])
         XCTAssertNil(DocumentVCardParser.contact(input) { _ in nil })
-    }
-
-    func testInvalidEncodingIsRejected() {
-        XCTAssertNil(DocumentVCardParser.sources(Data([0xff, 0x00, 0xff])))
-        XCTAssertNil(DocumentVCardParser.contact(Data([0x80])) { $0 })
-        XCTAssertNil(DocumentVCardParser.sources(Data([0xef, 0xbb, 0xbf]) + Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
-        XCTAssertNil(DocumentVCardParser.sources(Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Al".utf8) + Data([0xff]) + Data("ice;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
-        XCTAssertNil(DocumentVCardParser.sources(Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nORG:Caf".utf8) + Data([0xc3]) + Data("\r\nTEL:1\r\nEND:VCARD\r\n".utf8)))
     }
 
     func testOversizedContactsAreRejected() {

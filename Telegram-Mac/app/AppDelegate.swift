@@ -877,12 +877,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func playSound(_ path: String) {
-        if let context = self.currentApplicationContext?.context {
-            SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
-        }
-    }
-
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
         LoomScreens.present("settings.appupdate", environment: telegramLoomUI, for: window, native: ["modal": true])

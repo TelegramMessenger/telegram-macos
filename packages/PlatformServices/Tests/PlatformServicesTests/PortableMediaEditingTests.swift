@@ -134,7 +134,6 @@ final class PortableMediaEditingTests: XCTestCase {
         XCTAssertEqual(try editing.pictures(composition).count, 6)
         XCTAssertTrue(extents.allSatisfy { NSEqualRects($0, NSMakeRect(0, 0, 4, 8)) })
 
-        var track = try XCTUnwrap(MediaTimeline(picture: try XCTUnwrap(movies.contents(of: url)), of: url, id: 1))
         let turns: [(AffineTransform, (Int, Int) -> (Int, Int))] = [
             (AffineTransform(), { ($0, $1) }), (quarter, { (3 - $1, $0) }),
             (AffineTransform(m11: -1, m12: 0, m21: 0, m22: -1, tX: 8, tY: 4), { (7 - $0, 3 - $1) }),
@@ -145,15 +144,15 @@ final class PortableMediaEditingTests: XCTestCase {
         XCTAssertNil(small.turned(by: AffineTransform(scale: 2)))
         XCTAssertNil(small.turned(by: AffineTransform(rotationByDegrees: 45)))
         for (transform, place) in turns {
-            track.transform = transform
-            let orientation = MediaOrientation(track), height = Int(orientation.size.height)
+            movies.movies["turned"]?.transform = transform
+            let track = try XCTUnwrap(MediaDraft(try XCTUnwrap(movies.contents(of: url)), of: url).planned()?.pictures.first), height = Int(track.orientedSize.height)
             for (x, y) in [(0, 0), (7, 0), (2, 3), (5, 1)] {
-                let target = orientation.transform.transform(CGPoint(x: CGFloat(x) + 0.5, y: 4 - CGFloat(y) - 0.5)), (column, row) = place(x, y)
+                let target = track.segments[0].upright.transform(CGPoint(x: CGFloat(x) + 0.5, y: 4 - CGFloat(y) - 0.5)), (column, row) = place(x, y)
                 XCTAssertEqual([Double(target.x), Double(height) - Double(target.y)], [Double(column) + 0.5, Double(row) + 0.5])
             }
             let frame = try XCTUnwrap(PlatformVideoFrame(width: 8, height: 4, planes: (0 ..< 48).map { UInt8($0) }))
             let turned = try XCTUnwrap(frame.turned(by: transform))
-            XCTAssertEqual([turned.width, turned.height], [Int(orientation.size.width), height])
+            XCTAssertEqual([turned.width, turned.height], [Int(track.orientedSize.width), height])
             for y in 0 ..< 4 { for x in 0 ..< 8 {
                 let (column, row) = place(x, y)
                 XCTAssertEqual(turned.planes[row * turned.width + column], frame.planes[y * 8 + x])
@@ -262,10 +261,10 @@ final class PortableMediaEditingTests: XCTestCase {
     }
 
     func testEndlessMoviesStayInBounds() throws {
-        let endless = try XCTUnwrap(PlatformVideoTime(ticks: .max, timescale: 1)), builder = PortableMediaEditing.fixture(movies).makeCompositionBuilder()
+        let endless = try XCTUnwrap(PlatformVideoTime(ticks: .max, timescale: 1)), builder = PortableMediaEditing.fixture(movies).makeCompositionBuilder(), url = film("endless")
         let picture = PlatformMediaContents.Picture(start: endless, duration: endless, size: CGSize(width: 8, height: 4), frameRate: 30)
-        let source = try XCTUnwrap(MediaTimeline(picture: PlatformMediaContents(duration: endless, picture: picture), of: FixtureMovies.url("endless"), id: 1))
-        for _ in 0 ..< 20 { XCTAssertNotNil(builder.insertVideo(from: PortableMediaComposition(pictures: [source]), range: nil, at: .infinity, intoTrack: 1)) }
+        movies.described = { _ in PlatformMediaContents(duration: endless, picture: picture) }
+        for _ in 0 ..< 20 { XCTAssertNotNil(builder.insertVideo(from: url, range: nil, at: .infinity, intoTrack: 1)) }
         XCTAssertGreaterThan(builder.build().duration, 1e9)
     }
 
@@ -277,6 +276,74 @@ final class PortableMediaEditingTests: XCTestCase {
         }
         let sound = try editing.sound(editing.trimmedVideo(url: url, start: 0, end: 0.6, includeAudio: true))
         XCTAssertEqual(sound.samples, (0 ..< 28800 * 2).map { $0 < 24576 * 2 ? 0.5 : 0 })
+    }
+
+    func testTimesThatLookLikeNoNumberReachTheMixer() throws {
+        for ticks: Int64 in [0x7fa0_0001, 0xffa0_0001] {
+            let url = film("odd") {
+                $0.sounds = [(8000, 1, 8, { _, _ in 0.5 })]
+                $0.soundTime = { $0 == 0 ? nil : PlatformVideoTime(ticks: ticks, timescale: MediaTicks.scale) }
+            }
+            let editing = PortableMediaEditing.fixture(movies), sound = try editing.sound(editing.trimmedVideo(url: url, start: 0, end: 8, includeAudio: true), channels: 1).samples
+            let start = MediaSoundMix.sample(MediaTicks(value: ticks), 8000)
+            XCTAssertEqual(sound, (0 ..< 64000).map { $0 < 1024 || (start ..< start + 1024).contains($0) ? 0.5 : 0 })
+        }
+    }
+
+    func testAFailureBehindAPauseIsMetOnlyThere() throws {
+        let url = film("failure") {
+            $0.sounds = [(48000, 1, 4, { _, _ in 0.5 })]
+            $0.soundTime = { $0 == 1024 ? PlatformVideoTime(ticks: 3, timescale: 1) : nil }
+            $0.soundAnswer = { $0 < 2048 ? nil : .failed }
+        }
+        let film = PortableMediaEditing.fixture(movies).trimmedVideo(url: url, start: 0, end: 4, includeAudio: true)
+        let mix = try XCTUnwrap(MediaSoundMix(try XCTUnwrap(film as? PortableMediaComposition), movies))
+        var sound: [Float] = []
+        for _ in 0 ..< 17 { sound += try XCTUnwrap(mix.read()) }
+        XCTAssertEqual(sound, (0 ..< 17 * MediaSoundMix.block).map { $0 < 1024 ? 0.5 : 0 })
+        for _ in 0 ..< 2 { XCTAssertThrowsError(try mix.read()) }
+        mix.move(to: .zero)
+        XCTAssertEqual(try mix.read(), Array(sound[..<MediaSoundMix.block]))
+    }
+
+    func testPacketsWithoutWholeFramesAreRefused() throws {
+        let start = try XCTUnwrap(PlatformVideoTime(ticks: 0, timescale: 1))
+        for samples: [Float] in [[], [0.5]] {
+            let url = film("packets") {
+                $0.sounds = [(48000, 2, 1, { _, _ in 0.5 })]
+                $0.soundAnswer = { _ in .next(PlatformMediaSound(samples: samples, time: start)) }
+            }
+            let film = PortableMediaEditing.fixture(movies).trimmedVideo(url: url, start: 0, end: 1, includeAudio: true)
+            let mix = try XCTUnwrap(MediaSoundMix(try XCTUnwrap(film as? PortableMediaComposition), movies))
+            XCTAssertThrowsError(try mix.read())
+        }
+    }
+
+    func testStepsShorterThanATickGoOn() throws {
+        let builder = PortableMediaEditing.fixture(movies).makeCompositionBuilder()
+        XCTAssertNotNil(builder.insertVideo(from: film("steps"), range: nil, at: 0, intoTrack: nil))
+        for scale: Int32 in [1_000_000_000, 1_000_000] {
+            builder.applyCustomCompositor(renderSize: CGSize(width: 8, height: 4), frameDuration: (1, scale), instructions: [])
+            let pictures = try XCTUnwrap(MediaPictures(try XCTUnwrap(builder.build() as? PortableMediaComposition), movies, HeadlessPictures()))
+            var time = MediaTicks.zero
+            for _ in 0 ..< 3000 {
+                let next = try XCTUnwrap(pictures.time(after: time))
+                XCTAssertLessThan(time, next)
+                XCTAssertEqual(pictures.time(near: next), next)
+                time = next
+            }
+        }
+    }
+
+    func testAPieceOfAFilmKeepsOnlyItsFiles() throws {
+        let urls = [film("first"), film("second")], piece = MediaTicks.zero ..< MediaTicks(edit: 0.1)
+        let films = try urls.map { MediaDraft(try XCTUnwrap(movies.contents(of: $0)), of: $0) }
+        var joined = try XCTUnwrap(films[0].inserting(films[1], at: MediaTicks(edit: 0.6), intoTrack: 1))
+        XCTAssertEqual(joined.urls, urls)
+        XCTAssertEqual(MediaDraft().inserting(joined, MediaTicks(edit: 0.7) ..< MediaTicks(edit: 0.8))?.urls, [urls[1]])
+        for _ in 0 ..< 12 { joined = try XCTUnwrap(MediaDraft().inserting(joined, piece)?.inserting(joined, piece, at: piece.upperBound, intoTrack: 1)) }
+        XCTAssertEqual(joined.urls, [urls[0], urls[0]])
+        XCTAssertEqual(joined.planned()?.pictures.first?.segments.map(\.url), joined.urls)
     }
 
     func testLongSilenceInsideASoundKeepsItsLength() throws {
@@ -295,10 +362,10 @@ final class PortableMediaEditingTests: XCTestCase {
         let second = try XCTUnwrap(PlatformVideoTime(ticks: 1, timescale: 1)), url = film("rate") { $0.frames = 6 }
         for (rate, length) in [(1e-20, 3000), (-1, 3000), (0, 3000), (.nan, 3000), (.infinity, 3000), (1e30, 3000), (0.5, 180_000), (25, 3600), (90_000, 1)] as [(Double, Int64)] {
             let picture = PlatformMediaContents.Picture(start: second, duration: second, size: CGSize(width: 8, height: 4), frameRate: rate)
-            let track = try XCTUnwrap(MediaTimeline(picture: PlatformMediaContents(duration: second, picture: picture), of: url, id: 1))
-            var gap = MediaTimeline(id: 1)
-            gap.insert(track.span, of: track, at: MediaTicks(edit: 3))
-            let pictures = try XCTUnwrap(MediaPictures(PortableMediaComposition(pictures: [gap]), movies, HeadlessPictures()))
+            movies.described = { _ in PlatformMediaContents(duration: second, picture: picture) }
+            let builder = PortableMediaEditing.fixture(movies).makeCompositionBuilder()
+            XCTAssertNotNil(builder.insertVideo(from: url, range: nil, at: 3, intoTrack: 1))
+            let pictures = try XCTUnwrap(MediaPictures(try XCTUnwrap(builder.build() as? PortableMediaComposition), movies, HeadlessPictures()))
             XCTAssertEqual(try pictures.time(after: .zero), MediaTicks(index: 1, of: (length, 90_000)), "\(rate)")
         }
     }

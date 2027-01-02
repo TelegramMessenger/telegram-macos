@@ -132,22 +132,20 @@ fn ascii_hex(bytes: &[u8]) -> Vec<u8> {
 }
 
 fn ascii85(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let append = |output: &mut Vec<u8>, bytes: &[u8]| {
+        (bytes.len() <= limit - output.len()).then(|| output.extend_from_slice(bytes))
+    };
     let mut output = Vec::with_capacity((bytes.len() / 5 * 4).min(limit));
     let (mut group, mut count) = (0u32, 0);
     for &byte in bytes {
         match byte {
             b'~' => break,
-            b'z' if count == 0 => {
-                if output.len() >= limit {
-                    return None;
-                }
-                output.extend([0; 4])
-            }
+            b'z' if count == 0 => append(&mut output, &[0; 4])?,
             b'!'..=b'u' => {
                 group = group.wrapping_mul(85).wrapping_add(u32::from(byte - b'!'));
                 count += 1;
                 if count == 5 {
-                    output.extend(group.to_be_bytes());
+                    append(&mut output, &group.to_be_bytes())?;
                     count = 0;
                     group = 0;
                 }
@@ -159,7 +157,7 @@ fn ascii85(bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
         for _ in count..5 {
             group = group.wrapping_mul(85).wrapping_add(84)
         }
-        output.extend_from_slice(&group.to_be_bytes()[..count - 1]);
+        append(&mut output, &group.to_be_bytes()[..count - 1])?;
     }
     Some(output)
 }
@@ -356,7 +354,7 @@ fn sums<const COLORS: usize>(row: &mut [u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{tiff, unfilter, unfilter_from};
+    use super::{ascii85, tiff, unfilter, unfilter_from};
 
     #[test]
     fn rows_of_whole_pixels_give_the_bytes_of_the_walk_byte_by_byte() {
@@ -395,5 +393,19 @@ mod tests {
                 assert_eq!(row, expected, "{colors} colours, length {length}");
             }
         }
+    }
+
+    #[test]
+    fn ascii85_never_passes_its_limit() {
+        let check = |input: &[u8], limit, bytes: Option<&[u8]>| assert_eq!(ascii85(input, limit).as_deref(), bytes);
+        check(b"z", 3, None);
+        check(b"!!!!!", 3, None);
+        check(b"z", 4, Some(&[0; 4]));
+        check(b"!!", 0, None);
+        check(b"!!", 1, Some(&[0]));
+        check(b"z!!!!", 6, None);
+        check(b"z!!", 4, None);
+        check(b"9jqo^", 4, Some(b"Man "));
+        check(b"9jqo^", 3, None);
     }
 }

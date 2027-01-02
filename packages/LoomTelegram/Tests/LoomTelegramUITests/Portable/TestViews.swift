@@ -8,7 +8,7 @@ func testView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat = 300,
     let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
     let frame = CGRect(x: 0, y: 0, width: width, height: height)
     let view = LoomPlatformView.openPage(document: document, context: context ?? plainContext(), frame: frame, startsSources: false, rendersInitially: false)
-    view.runtime.trust = trust ?? .untrusted
+    if let trust { view.runtime.trust = trust }
     view.runtime.activateSources()
     return view
 }

@@ -171,6 +171,50 @@ test "Return after a failed upload cannot save a sound deleted during the upload
     expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
 }
 
+test "a matched notification tone no longer overwrites a later chat update" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "messageSound": ["id": "modern.1"], "cloud": []])
+    handle("change", args: ["settings"])
+    tap("modern.2")
+    expect(selected() == "modern.2" && hasDraft())
+    set(settings: [...settings, "messageSound": ["id": "modern.2"]])
+    handle("change", args: ["settings"])
+    expect(!hasDraft())
+    set(settings: [...settings, "messageSound": ["id": "modern.3"]])
+    handle("change", args: ["settings"])
+    expect(selected() == "modern.3" && !hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""], count: 1)
+}
+
+test "a story tone stays edited until the story setting itself catches up" {
+    set(stories: true, category: "stories", peer: "42", settings: ["ready": true, "storyMute": "unmuted", "storySound": ["id": "modern.1"], "cloud": []])
+    handle("change", args: ["settings"])
+    tap("modern.2")
+    set(settings: [...settings, "messageSound": ["id": "modern.2"]])
+    handle("change", args: ["settings"])
+    expect(selected() == "modern.2" && hasDraft())
+    set(settings: [...settings, "storySound": ["id": "modern.2"]])
+    handle("change", args: ["settings"])
+    set(settings: [...settings, "storySound": ["id": "modern.1"]])
+    handle("change", args: ["settings"])
+    expect(selected() == "modern.1" && !hasDraft())
+}
+
+test "matched alert and preview choices no longer overwrite a later chat update" {
+    set(peer: "42", settings: ["ready": true, "mute": "unmuted", "displayPreviews": "show", "tone": "default", "cloud": []])
+    handle("change", args: ["settings"])
+    handle("select", args: ["alwaysOff"])
+    handle("select", args: ["previewOff"])
+    set(settings: [...settings, "mute": "muted", "muteUntil": 2147483647, "now": 0, "displayPreviews": "hide"])
+    handle("change", args: ["settings"])
+    expect(!hasDraft())
+    set(settings: [...settings, "mute": "unmuted", "displayPreviews": "show"])
+    handle("change", args: ["settings"])
+    expect(muteOn() && previewsOn() && !hasDraft())
+    handle("primary")
+    expectCall("notifications.saveException", args: ["42", "privateChats", "", "", ""], count: 1)
+}
+
 test "a chosen alert or preview counts as unsaved until it is put back or saved" {
     set(settings: ["ready": true, "mute": "unmuted", "displayPreviews": "show", "tone": "default", "cloud": []])
     handle("change", args: ["settings"])

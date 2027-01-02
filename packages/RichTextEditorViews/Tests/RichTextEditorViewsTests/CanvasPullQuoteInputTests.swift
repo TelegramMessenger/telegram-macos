@@ -176,7 +176,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             c.setCaret(global: q.textStart + q.textLength)
             try checkReturn(c, viaSelector: viaSelector)
             _ = withUndo(c) { c.commitText("Next") }
-            XCTAssertEqual(c.boxes.first?.textLayout.attributedString.string, "Quote\nNext")
+            XCTAssertEqual(c.boxes.first?.textLayout?.attributedString.string, "Quote\nNext")
         }
 
         for consumed in [true, false] {
@@ -278,7 +278,7 @@ final class CanvasPullQuoteInputTests: AppKitTestCase {
             let code = c.boxes[0]
             c.setCaret(global: code.textStart + 2)
             if viaSelector { c.insertNewline() } else { pressReturn(c) }
-            XCTAssertEqual(code.textLayout.attributedString.string, viaSelector ? "code" : "co\nde")
+            XCTAssertEqual(code.textLayout?.attributedString.string, viaSelector ? "code" : "co\nde")
         }
     }
 

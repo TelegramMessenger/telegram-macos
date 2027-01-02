@@ -18,23 +18,12 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEn
         case forumTopic
         case peerTopic
 
-        init?(entry: ChatHistoryEntry) {
-            switch entry {
-            case .DateEntry: self = .date
-            case .topicSeparator(_, .topic, _, _): self = .forumTopic
-            case .topicSeparator(_, .peer, _, _): self = .peerTopic
-            default: return nil
-            }
-        }
-
-        private static let geometry = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
-
         func size(_ width: CGFloat, metrics: ChatHistoryMetrics) -> LoomRecord {
             let m: Value = .record(["forumHeight": .double(metrics.forumTopicPillHeight), "forumPadding": .double(metrics.forumTopicVerticalPadding),
                 "peerHeight": .double(metrics.peerTopicPillHeight), "peerPadding": .double(metrics.peerTopicVerticalPadding),
                 "dateHeight": .double(metrics.dateRowHeight), "dateInset": .double(metrics.datePillMaximumWidthInset),
                 "topicInset": .double(metrics.topicTitleWidthInset)])
-            guard case let .record(plan)? = Self.geometry.value("separatorSize", [.double(width), .bool(self == .date), .bool(self == .forumTopic), m], slot: "layout") else {
+            guard case let .record(plan)? = ChatLoomDrawnSeparatorLayout.document.value("separatorSize", [.double(width), .bool(self == .date), .bool(self == .forumTopic), m], slot: "layout") else {
                 preconditionFailure("Missing separator size")
             }
             return plan
@@ -59,12 +48,15 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEn
     private var pendingWidth: CGFloat?
 
     static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme) -> ChatLoomHistorySeparatorItem? {
-        guard let kind = Kind(entry: entry) else { return nil }
-        switch kind {
-        case .date:
-            return ChatLoomHistoryDateItem(size, kind: kind, entry: entry, interaction: interaction, presentation: presentation)
-        case .forumTopic, .peerTopic:
-            return ChatLoomHistoryTopicItem(size, kind: kind, entry: entry, interaction: interaction, presentation: presentation)
+        switch entry {
+        case .DateEntry:
+            return ChatLoomHistoryDateItem(size, kind: .date, entry: entry, interaction: interaction, presentation: presentation)
+        case .topicSeparator(_, .topic, _, _):
+            return ChatLoomHistoryTopicItem(size, kind: .forumTopic, entry: entry, interaction: interaction, presentation: presentation)
+        case .topicSeparator(_, .peer, _, _):
+            return ChatLoomHistoryTopicItem(size, kind: .peerTopic, entry: entry, interaction: interaction, presentation: presentation)
+        default:
+            return nil
         }
     }
 
@@ -83,7 +75,8 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEn
                 "timestamp": .int(Int(index.timestamp)), "now": .double(Date().timeIntervalSince1970),
                 "scheduled": .bool(interaction.mode == .scheduled), "language": .string(appAppearance.language.languageCode)
             ])], slot: "output")?.asString ?? ""
-        case let .topicSeparator(_, type, _, _): label = type.title
+        case let .topicSeparator(_, .topic(_, info), _, _): label = info.title
+        case let .topicSeparator(_, .peer(peer), _, _): label = peer._asPeer().displayTitle
         default: preconditionFailure("Invalid history separator")
         }
         title = ChatTextSpans(label, color: presentation.chatServiceItemTextColor, font: fullDate ? .semibold(presentation.fontSize) : .medium(presentation.fontSize))

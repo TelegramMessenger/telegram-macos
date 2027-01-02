@@ -40,7 +40,7 @@ public class WPMediaLayout: WPLayout {
         
         
         if case let .followResolvedName(_, _, _, _, _, .openMedia(timemark?), _) = inApp(for: content.url.nsstring, context: context, openInfo: { _, _, _, _ in }) {
-            self.parameters?.set_timeCodeInitializer(Double(timemark))
+            self.parameters?.pendingTimecode = Double(timemark)
         }
         
         super.init(with: content, context: context, chatInteraction: chatInteraction, parent:parent, fontSize: fontSize, presentation: presentation, approximateSynchronousValue: approximateSynchronousValue, mayCopyText: mayCopyText, entities: entities, adAttribute: adAttribute, uniqueGift: uniqueGift)

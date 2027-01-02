@@ -273,3 +273,37 @@ fn test_a_full_disk_is_refused() {
     assert!(create(&path, RESERVED, false).is_none());
     assert_eq!(folder.names(), ["film.mp4"]);
 }
+
+#[test]
+fn test_a_second_finish_keeps_the_file_the_first_one_saved() {
+    let folder = Folder::new();
+    let path = folder.path("film.mp4");
+    let mut file = create(&path, RESERVED, false).unwrap();
+    assert!(write(&picture(0, 0, 3000, true, 10), &mut file));
+    assert!(file.finish(None));
+    assert!(!file.finish(None));
+    drop(file);
+    assert_eq!(folder.names(), ["film.mp4"]);
+    assert_eq!(Boxes::new(&fs::read(&path).unwrap()).names(), ["ftyp", "moov", "free", "free", "mdat"]);
+}
+
+#[test]
+fn test_a_time_far_below_the_last_one_is_refused_without_overflow() {
+    let folder = Folder::new();
+    let video = |time| Packet {
+        stream: Stream::Video,
+        shown: time,
+        decoded: time,
+        duration: 3000,
+        is_keyframe: false,
+        size: 10,
+    };
+    for far in [i64::MIN, i64::MIN + 1000, -(1 << 62)] {
+        let mut file = create(&folder.path("film.mp4"), RESERVED, false).unwrap();
+        assert!(write(&video(3000), &mut file));
+        assert!(!write(&video(far), &mut file), "{far}");
+        assert!(!file.finish(None));
+        drop(file);
+        assert!(folder.names().is_empty());
+    }
+}

@@ -10,70 +10,35 @@ struct LoomUpdateError: Error, CustomStringConvertible, Equatable {
     }
 }
 
-struct UpdateReader {
-    let bytes: [UInt8]
-    var offset = 1
+let invalidUpdateReply = LoomUpdateError("unexpected update bridge failure")
 
-    init(_ raw: [UInt8]?) throws {
-        guard let raw, let status = raw.first else { throw LoomUpdateError("unexpected update bridge failure") }
+extension TelegramRustReader {
+    init(update raw: [UInt8]?) throws {
+        guard let raw, let status = raw.first else { throw invalidUpdateReply }
         if status != 0 { throw LoomUpdateError(String(decoding: raw.dropFirst(), as: UTF8.self)) }
-        self.bytes = raw
+        self.init(raw)
+        offset = 1
     }
 
-    static func appendU32(_ value: Int, to out: inout [UInt8]) {
-        let word = UInt32(truncatingIfNeeded: value)
-        out.append(contentsOf: [UInt8(truncatingIfNeeded: word), UInt8(truncatingIfNeeded: word >> 8), UInt8(truncatingIfNeeded: word >> 16), UInt8(truncatingIfNeeded: word >> 24)])
-    }
-
-    mutating func u8() -> UInt8 { defer { offset += 1 }; return bytes[offset] }
-
-    mutating func u32() -> Int {
-        let value = Int(bytes[offset]) | (Int(bytes[offset + 1]) << 8) | (Int(bytes[offset + 2]) << 16) | (Int(bytes[offset + 3]) << 24)
-        offset += 4
-        return value
-    }
-
-    mutating func i32() -> Int32 { Int32(bitPattern: UInt32(truncatingIfNeeded: u32())) }
-
-    mutating func u64() -> UInt64 {
-        var value: UInt64 = 0
-        for shift in 0 ..< 8 { value |= UInt64(bytes[offset + shift]) << (shift * 8) }
-        offset += 8
-        return value
-    }
-
-    mutating func i64() -> Int64 { Int64(bitPattern: u64()) }
-
-    mutating func slice(_ count: Int) -> Data {
-        defer { offset += count }
-        return Data(bytes[offset ..< offset + count])
-    }
-
-    mutating func string() -> String {
-        let count = u32()
-        defer { offset += count }
-        return String(decoding: bytes[offset ..< offset + count], as: UTF8.self)
-    }
-
-    mutating func files() -> [LoomUpdateManifest.File] {
-        (0 ..< u32()).map { _ in
-            LoomUpdateManifest.File(id: string(), sha256: string(), size: Int(u64()), added: u8() != 0)
+    fileprivate mutating func files() throws -> [LoomUpdateManifest.File] {
+        guard let count = items(of: 17) else { throw invalidUpdateReply }
+        return try (0 ..< count).map { _ in
+            guard let id = string(), let sha256 = string(), let size = u64(), let added = u8() else { throw invalidUpdateReply }
+            return LoomUpdateManifest.File(id: id, sha256: sha256, size: Int(size), added: added != 0)
         }
     }
 
-    mutating func signedFile() -> (Int32, Int, String, Data) {
-        (i32(), Int(u64()), string(), slice(64))
+    fileprivate mutating func signedFile() throws -> (Int32, Int, String, Data) {
+        guard let message = word(Int32.self), let size = u64(), let hash = string(), bytes.count - offset >= 64 else { throw invalidUpdateReply }
+        defer { offset += 64 }
+        return (message, Int(size), hash, Data(bytes[offset ..< offset + 64]))
     }
 }
 
 public enum LoomUpdateFormat {
-    public static let index = "telegram-loom-index-v1"
-    public static let update = "telegram-loom-update-v1"
-    public static let sources = "telegram-loom-sources-v1"
     public static let maxArchive = 16 << 20
     public static let maxIndex = 1 << 20
     public static let maxManifest = 1 << 20
-    public static let maxFiles = 1024
     public static let maxFile = 2 << 20
     public static let indexSearchLimit = 20
     public static let recentDocumentsLimit = 100
@@ -94,9 +59,9 @@ public enum LoomUpdateFormat {
 
     public static func signedContent(_ data: Data) throws -> (content: Data, signature: Data) {
         let input = Array(data)
-        var reader = try UpdateReader(telegram_screen_updates_signed_content(0, input, input.count).bytes)
-        let length = Int(reader.u64())
-        return (data.subdata(in: data.startIndex ..< data.startIndex + length), reader.slice(64))
+        var reader = try TelegramRustReader(update: telegram_screen_updates_signed_content(0, input, input.count).bytes)
+        guard let length = reader.u64(), length <= data.count, reader.bytes.count - reader.offset == 64 else { throw invalidUpdateReply }
+        return (data.subdata(in: data.startIndex ..< data.startIndex + Int(length)), Data(reader.bytes.suffix(64)))
     }
 
     static func object(_ data: Data, limit: Int) throws -> [String: Any] {
@@ -170,33 +135,34 @@ public struct LoomUpdateIndex {
     public static func parse(_ document: Data, publicKey: Data, verify: LoomUpdateStore.Verify, flavour expected: String? = nil) throws -> LoomUpdateIndex {
         let (content, signature) = try LoomUpdateFormat.signedContent(document)
         guard verify(content, signature, publicKey) else { throw LoomUpdateError("the index signature does not verify") }
-        let expectedBytes = expected.map { Array($0.utf8) } ?? []
+        let expectedBytes = (expected ?? "").utf8
         var input = [UInt8]()
         input.reserveCapacity(5 + expectedBytes.count + document.count)
         input.append(expected == nil ? 0 : 1)
-        UpdateReader.appendU32(expectedBytes.count, to: &input)
-        input.append(contentsOf: expectedBytes)
+        input.append(counted: expectedBytes)
         input.append(contentsOf: document)
-        var reader = try UpdateReader(telegram_screen_updates_index_parse(0, input, input.count).bytes)
-        let sequence = reader.i64()
-        let builds: [Build] = (0 ..< reader.u32()).map { _ in
-            let flavour = reader.string(), appBuild = reader.string(), abi = reader.string()
+        var reader = try TelegramRustReader(update: telegram_screen_updates_index_parse(0, input, input.count).bytes)
+        guard let sequence = reader.word(Int64.self), let count = reader.items(of: 14) else { throw invalidUpdateReply }
+        let builds: [Build] = try (0 ..< count).map { _ in
+            guard let flavour = reader.string(), let appBuild = reader.string(), let abi = reader.string(),
+                  let hasUpdate = reader.u8() else { throw invalidUpdateReply }
             var update: Update?
-            if reader.u8() != 0 {
-                let revision = reader.i64()
-                let (message, size, sha256, sig) = reader.signedFile()
-                let revert = reader.u8() != 0
+            if hasUpdate != 0 {
+                guard let revision = reader.word(Int64.self) else { throw invalidUpdateReply }
+                let (message, size, sha256, sig) = try reader.signedFile()
+                guard let revert = reader.u8(), let hasSources = reader.u8() else { throw invalidUpdateReply }
                 var sources: Sources?
-                if reader.u8() != 0 {
-                    let sRev = reader.i64()
-                    let (sMsg, sSize, sSha, sSig) = reader.signedFile()
+                if hasSources != 0 {
+                    guard let sRev = reader.word(Int64.self) else { throw invalidUpdateReply }
+                    let (sMsg, sSize, sSha, sSig) = try reader.signedFile()
                     sources = Sources(revision: sRev, message: sMsg, size: sSize, sha256: sSha, signature: sSig)
                 }
-                update = Update(revision: revision, message: message, size: size, sha256: sha256, signature: sig, revert: revert, sources: sources)
+                update = Update(revision: revision, message: message, size: size, sha256: sha256, signature: sig, revert: revert != 0, sources: sources)
             }
             var baseline: Baseline?
-            if reader.u8() != 0 {
-                let (bMsg, bSize, bSha, bSig) = reader.signedFile()
+            guard let hasBaseline = reader.u8() else { throw invalidUpdateReply }
+            if hasBaseline != 0 {
+                let (bMsg, bSize, bSha, bSig) = try reader.signedFile()
                 baseline = Baseline(message: bMsg, size: bSize, sha256: bSha, signature: bSig)
             }
             return Build(flavour: flavour, appBuild: appBuild, abi: abi, update: update, baseline: baseline)
@@ -234,14 +200,17 @@ public struct LoomUpdateManifest {
 
     public static func parse(_ data: Data) throws -> LoomUpdateManifest {
         let input = Array(data)
-        var reader = try UpdateReader(telegram_screen_updates_manifest_parse(0, input, input.count).bytes)
-        let flavour = reader.string(), appBuild = reader.string(), abi = reader.string()
-        let revision = reader.i64()
-        let files = reader.files()
-        let stringCount = reader.u32()
+        var reader = try TelegramRustReader(update: telegram_screen_updates_manifest_parse(0, input, input.count).bytes)
+        guard let flavour = reader.string(), let appBuild = reader.string(), let abi = reader.string(),
+              let revision = reader.word(Int64.self) else { throw invalidUpdateReply }
+        let files = try reader.files()
+        guard let stringCount = reader.items(of: 8) else { throw invalidUpdateReply }
         var strings = [String: String](minimumCapacity: stringCount)
-        for _ in 0 ..< stringCount { strings[reader.string()] = reader.string() }
-        return LoomUpdateManifest(flavour: flavour, appBuild: appBuild, abi: abi, revision: revision, files: files, strings: strings, skins: reader.files())
+        for _ in 0 ..< stringCount {
+            guard let key = reader.string(), let value = reader.string() else { throw invalidUpdateReply }
+            strings[key] = value
+        }
+        return LoomUpdateManifest(flavour: flavour, appBuild: appBuild, abi: abi, revision: revision, files: files, strings: strings, skins: try reader.files())
     }
 }
 
@@ -261,9 +230,10 @@ public struct LoomSourcesManifest {
 
     public static func parse(_ data: Data) throws -> LoomSourcesManifest {
         let input = Array(data)
-        var reader = try UpdateReader(telegram_screen_updates_sources_manifest_parse(0, input, input.count).bytes)
-        let kind: Kind = reader.u8() == 0 ? .baseline : .revision
-        return LoomSourcesManifest(kind: kind, flavour: reader.string(), appBuild: reader.string(), abi: reader.string(),
-                                   revision: reader.i64(), commit: reader.string(), files: reader.files())
+        var reader = try TelegramRustReader(update: telegram_screen_updates_sources_manifest_parse(0, input, input.count).bytes)
+        guard let kind = reader.u8(), let flavour = reader.string(), let appBuild = reader.string(), let abi = reader.string(),
+              let revision = reader.word(Int64.self), let commit = reader.string() else { throw invalidUpdateReply }
+        return LoomSourcesManifest(kind: kind == 0 ? .baseline : .revision, flavour: flavour, appBuild: appBuild, abi: abi,
+                                   revision: revision, commit: commit, files: try reader.files())
     }
 }

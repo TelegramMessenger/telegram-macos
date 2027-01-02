@@ -3709,6 +3709,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "selected: true"
     },
+    "MediaTileShade": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The tint over a selected photo or video of a media grid. With `small` it covers the picture of a row, whose corners have `radius`.",
+      "parameters": ["width", "height", "radius", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 120, height: 120"
+    },
     "MediaTileDuration": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A video duration badge over a media tile, with separate corners for streaming video.",

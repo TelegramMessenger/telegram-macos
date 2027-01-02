@@ -99,24 +99,18 @@ public final class LoomUpdateStore {
     public var validateSkin: ((_ id: String, _ data: Data, _ signature: Data) -> String?)?
     public var guardSeconds: TimeInterval = 5
 
-    private let verify: Verify
+    let verify: Verify
     private let lock = NSLock()
     private let folders = NSLock()
     private let activated = DispatchSemaphore(value: 0)
     private var activationDone = false
     private var activationStarted = false
     private var servedBeforeActivation = false
-    private var served: [String: Served] = [:]
-    private var revision: Int64 = 0
-    private var rejected: [String: String] = [:]
-    private var strings: [String: String] = [:]
-    private var skins: [String: Served] = [:]
+    private var active = Loaded()
     private var bundledScreens: [String: URL]?
     private var armed: Set<String> = []
     private var opening: Set<String> = []
     private let guardQueue = DispatchQueue(label: "org.telegram.loom-updates.guard", qos: .utility)
-
-    var verifier: Verify { verify }
 
     public init(configuration: Configuration, verify: @escaping Verify) {
         self.configuration = configuration
@@ -131,40 +125,40 @@ public final class LoomUpdateStore {
 
     public var installedRevision: Int64 {
         waitForActivation()
-        return locked { revision }
+        return activeRevision
     }
 
     var revisionForUpdate: Int64? {
         activate()
         waitForActivation()
-        return locked { activationDone ? revision : nil }
+        return locked { activationDone ? active.revision : nil }
     }
 
     public var activeRevision: Int64 {
-        locked { revision }
+        locked { active.revision }
     }
 
     public func servedHash(id: String) -> String? {
         waitForActivation()
-        return locked { served[id]?.sha256 }
+        return locked { active.served[id]?.sha256 }
     }
 
     public var servedScreens: [String] {
-        locked { served.keys.sorted() }
+        locked { active.served.keys.sorted() }
     }
 
     public func isAdded(id: String) -> Bool {
         waitForActivation()
-        return locked { served[id]?.added == true }
+        return locked { active.served[id]?.added == true }
     }
 
     public func string(_ key: String) -> String? {
-        locked { strings.isEmpty ? nil : strings[key] }
+        locked { active.strings.isEmpty ? nil : active.strings[key] }
     }
 
     public var skinIDs: [String] {
         waitForActivation()
-        return locked { skins.keys.sorted() }
+        return locked { active.skins.keys.sorted() }
     }
 
     private func verifiedFile(_ entry: Served, limit: Int, options: Data.ReadingOptions = []) -> Data? {
@@ -174,7 +168,7 @@ public final class LoomUpdateStore {
 
     public func skin(id: String) -> (data: Data, signature: Data)? {
         waitForActivation()
-        guard let entry = locked({ skins[id] }) else { return nil }
+        guard let entry = locked({ active.skins[id] }) else { return nil }
         guard let data = verifiedFile(entry, limit: LoomUpdateFormat.maxSkin),
               let signature = try? Data(contentsOf: entry.url.appendingPathExtension("sig")), signature.count == 64 else {
             reportSkin(id: id, problem: "the downloaded skin changed on disk")
@@ -185,8 +179,8 @@ public final class LoomUpdateStore {
 
     public func reportSkin(id: String, problem: String) {
         let removed = locked {
-            let removed = skins.removeValue(forKey: id) != nil
-            rejected["skin " + id] = problem
+            let removed = active.skins.removeValue(forKey: id) != nil
+            active.rejected["skin " + id] = problem
             return removed
         }
         onProblem?("Loom update: the \(id) skin falls back to the app's: \(problem)")
@@ -197,7 +191,7 @@ public final class LoomUpdateStore {
 
     public var servedHashes: [String: String] {
         waitForActivation()
-        return locked { served.mapValues { $0.sha256 } }
+        return locked { active.served.mapValues { $0.sha256 } }
     }
 
     public func noteIndex(sequence: Int64) -> Bool {
@@ -217,7 +211,7 @@ public final class LoomUpdateStore {
     static let indexRecord = "index.json"
 
     public var status: (flavour: String, appBuild: String, revision: Int64, screenCount: Int, rejected: [String: String]) {
-        locked { (configuration.flavour, configuration.appBuild, revision, served.count, rejected) }
+        locked { (configuration.flavour, configuration.appBuild, active.revision, active.served.count, active.rejected) }
     }
 
     public func activate(on queue: DispatchQueue = DispatchQueue.global(qos: .userInitiated)) {
@@ -233,11 +227,7 @@ public final class LoomUpdateStore {
         locked { activationStarted = true }
         let loaded = loadActive()
         let (first, missed) = locked { () -> (Bool, Bool) in
-            served = loaded.served
-            revision = loaded.revision
-            rejected = loaded.rejected
-            strings = loaded.strings
-            skins = loaded.skins
+            active = loaded
             let first = !activationDone
             activationDone = true
             let missed = servedBeforeActivation
@@ -264,7 +254,7 @@ public final class LoomUpdateStore {
 
     public func binary(id: String) -> Data? {
         waitForActivation()
-        guard let entry = locked({ served[id] }) else { return nil }
+        guard let entry = locked({ active.served[id] }) else { return nil }
         guard let data = verifiedFile(entry, limit: LoomUpdateFormat.maxFile, options: .mappedIfSafe) else {
             report(id: id, problem: "the downloaded screen changed on disk")
             return nil
@@ -281,7 +271,7 @@ public final class LoomUpdateStore {
             guard guardSeconds > 0, !armed.contains(id) else { return nil }
             armed.insert(id)
             opening.insert(id)
-            return (opening.sorted(), revision)
+            return (opening.sorted(), active.revision)
         }) else { return }
         writeOpening(state.0, revision: state.1)
         guardQueue.asyncAfter(deadline: .now() + guardSeconds) { [weak self] in
@@ -298,7 +288,7 @@ public final class LoomUpdateStore {
             let before = opening.count
             opening.subtract(ids)
             guard opening.count != before else { return nil }
-            return (opening.sorted(), revision)
+            return (opening.sorted(), active.revision)
         }) else { return }
         writeOpening(state.0, revision: state.1)
     }
@@ -322,8 +312,8 @@ public final class LoomUpdateStore {
 
     public func report(id: String, problem: String) {
         let removed = locked {
-            let removed = served.removeValue(forKey: id) != nil
-            rejected[id] = problem
+            let removed = active.served.removeValue(forKey: id) != nil
+            active.rejected[id] = problem
             return removed
         }
         onProblem?("Loom update: \(id) falls back to the app's screen: \(problem)")
@@ -345,39 +335,45 @@ public final class LoomUpdateStore {
         guard Set(files.keys) == Set(manifest.files.map { $0.id + ".loomb" } + skinMembers + [LoomUpdateArchive.manifestName]) else {
             throw LoomUpdateError("the archive's files are not the manifest's")
         }
+        let folder = configuration.buildDirectory
+        let target = folder.appendingPathComponent(String(update.revision), isDirectory: true)
+        var next = Loaded(revision: update.revision, strings: manifest.strings)
         var acceptedSkins: [String: (data: Data, signature: Data)] = [:]
-        var skinProblems: [String: String] = [:]
         for skin in manifest.skins {
             guard let data = files[LoomUpdateArchive.skinName(skin.id)], data.count == skin.size, LoomUpdateFormat.sha256(data) == skin.sha256,
                   let signature = files[LoomUpdateArchive.skinSignatureName(skin.id)] else {
                 throw LoomUpdateError("the \(skin.id) skin does not match its manifest entry")
             }
             guard signature.count == 64 else {
-                skinProblems["skin " + skin.id] = "its signature is not 64 bytes"
+                next.rejected["skin " + skin.id] = "its signature is not 64 bytes"
                 continue
             }
             if let problem = validateSkin.map({ $0(skin.id, data, signature) }) ?? "this app takes no skins from updates" {
-                skinProblems["skin " + skin.id] = problem
+                next.rejected["skin " + skin.id] = problem
             } else {
                 acceptedSkins[skin.id] = (data, signature)
+                next.skins[skin.id] = Served(url: target.appendingPathComponent(LoomUpdateArchive.skinName(skin.id)), sha256: skin.sha256)
             }
         }
         var accepted: [String: Data] = [:]
-        var rejected: [String: String] = [:]
-        var added = Set<String>()
+        var added: [String] = []
         for file in manifest.files {
             guard let data = files[file.id + ".loomb"], data.count == file.size, LoomUpdateFormat.sha256(data) == file.sha256 else {
                 throw LoomUpdateError("\(file.id) does not match its manifest entry")
             }
             if let problem = validate(id: file.id, data: data, added: file.added) {
-                rejected[file.id] = problem
+                next.rejected[file.id] = problem
             } else {
                 accepted[file.id] = data
-                if file.added && bundledScreen(file.id) == nil { added.insert(file.id) }
+                let isNew = file.added && bundledScreen(file.id) == nil
+                if isNew { added.append(file.id) }
+                next.served[file.id] = Served(url: target.appendingPathComponent("screens").appendingPathComponent(file.id + ".loomb"), sha256: file.sha256, added: isNew)
             }
         }
         locked { bundledScreens = nil }
-        let folder = configuration.buildDirectory
+        let acceptedIDs = accepted.keys.sorted()
+        let skinIDs = acceptedSkins.keys.sorted()
+        added.sort()
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
@@ -398,9 +394,7 @@ public final class LoomUpdateStore {
                     try skin.signature.write(to: skinFolder.appendingPathComponent(id + ".tgskin.sig"))
                 }
             }
-            rejected.merge(skinProblems) { first, _ in first }
-            try LoomUpdateFormat.writeJSON(["accepted": accepted.keys.sorted(), "added": added.sorted(), "skins": acceptedSkins.keys.sorted(), "rejected": rejected], to: staging.appendingPathComponent("accepted.json"), atomic: false)
-            let target = folder.appendingPathComponent(String(update.revision), isDirectory: true)
+            try LoomUpdateFormat.writeJSON(["accepted": acceptedIDs, "added": added, "skins": skinIDs, "rejected": next.rejected], to: staging.appendingPathComponent("accepted.json"), atomic: false)
             try? manager.removeItem(at: target)
             try manager.moveItem(at: staging, to: target)
             try LoomUpdateFormat.writeJSON(["revision": NSNumber(value: update.revision)], to: folder.appendingPathComponent("active.json"), options: [])
@@ -409,33 +403,21 @@ public final class LoomUpdateStore {
             try? manager.removeItem(at: staging)
             throw LoomUpdateError("can't store revision \(update.revision): \(error.localizedDescription)")
         }
-        let sha = Dictionary(uniqueKeysWithValues: manifest.files.map { ($0.id, $0.sha256) })
-        let next = Dictionary(uniqueKeysWithValues: accepted.keys.map { id in
-            (id, Served(url: folder.appendingPathComponent(String(update.revision)).appendingPathComponent("screens").appendingPathComponent(id + ".loomb"), sha256: sha[id] ?? "", added: added.contains(id)))
-        })
-        let skinSHA = Dictionary(uniqueKeysWithValues: manifest.skins.map { ($0.id, $0.sha256) })
-        let nextSkins = Dictionary(uniqueKeysWithValues: acceptedSkins.keys.map { id in
-            (id, Served(url: folder.appendingPathComponent(String(update.revision)).appendingPathComponent("skins").appendingPathComponent(id + ".tgskin"), sha256: skinSHA[id] ?? ""))
-        })
-        let (previous, previousStrings, previousSkins) = locked { () -> ([String: Served], [String: String], [String: String]) in
-            let state = (served, strings, skins.mapValues(\.sha256))
-            served = next
-            revision = update.revision
-            self.rejected = rejected
-            strings = manifest.strings
-            skins = nextSkins
+        let previous = locked {
+            let previous = active
+            active = next
             armed = []
-            return state
+            return previous
         }
         folders.unlock()
-        let stringsChanged = previousStrings != manifest.strings
-        let skinsChanged = previousSkins != nextSkins.mapValues(\.sha256)
+        let stringsChanged = previous.strings != next.strings
+        let skinsChanged = previous.skins.count != next.skins.count || next.skins.contains { previous.skins[$0.key]?.sha256 != $0.value.sha256 }
         var changed = Set<String>()
-        for id in Set(previous.keys).union(next.keys) where previous[id]?.sha256 != next[id]?.sha256 {
+        for id in Set(previous.served.keys).union(next.served.keys) where previous.served[id]?.sha256 != next.served[id]?.sha256 {
             changed.insert(id)
         }
         removeOldRevisions(keeping: update.revision)
-        for (id, problem) in rejected.sorted(by: { $0.key < $1.key }) {
+        for (id, problem) in next.rejected.sorted(by: { $0.key < $1.key }) {
             onProblem?("Loom update r\(update.revision): \(id) falls back to the app's screen: \(problem)")
         }
         if stringsChanged {
@@ -447,8 +429,8 @@ public final class LoomUpdateStore {
         if !changed.isEmpty {
             onChange?(changed)
         }
-        return Installation(revision: update.revision, changed: changed, accepted: accepted.keys.sorted(), rejected: rejected, added: added.sorted(),
-                            stringsChanged: stringsChanged, skins: acceptedSkins.keys.sorted(), skinsChanged: skinsChanged)
+        return Installation(revision: update.revision, changed: changed, accepted: acceptedIDs, rejected: next.rejected, added: added,
+                            stringsChanged: stringsChanged, skins: skinIDs, skinsChanged: skinsChanged)
     }
 
     func validate(id: String, data: Data, added: Bool = false) -> String? {
@@ -569,9 +551,6 @@ public final class LoomUpdateStore {
         configuration.removeOtherBuilds(in: configuration.directory)
         folders.lock()
         defer { folders.unlock() }
-        lock.lock()
-        let current = revision
-        lock.unlock()
-        removeOldRevisions(keeping: current, keepStaging: true)
+        removeOldRevisions(keeping: activeRevision, keepStaging: true)
     }
 }

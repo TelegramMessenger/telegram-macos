@@ -10,7 +10,7 @@ import ui
 state settings = nil from archive.settings()
 
 on primary() { ui.done() }
-on link(url) { if url == "settings" { ui.open("settings.archive", [:], "modal") } }
+on link(url) { if url == "settings" { ui.open("settings.archive", ["modal": true], "modal") } }
 
 FillScreen(bottom: 0, surface: "card") {
     ArchiveGuide(title: l10n("Archive.Guide.Title"), about: [

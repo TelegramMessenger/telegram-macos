@@ -18,8 +18,7 @@ final class SelectionControlsTests: WindowTestCase {
 
     func testSwitchIsUncontrolledByDefaultAndControlledOnRequest() throws {
         let view = try makeView("state on = false\nVStack { Toggle(value: on).id(\"plain\"); Toggle(value: on).controlled().id(\"held\"); Toggle(value: on).controlled(false).id(\"off\"); RowSwitch(on: on, controlled: true).id(\"row\"); RowSwitch(on: on).id(\"rowPlain\"); SwitchRow(title: \"t\", on: on, id: \"sr\", controlled: true) }")
-        var toggles: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .toggle { toggles.append($0) } }
+        let toggles = view.elements(where: { $0.kind == .toggle })
         XCTAssertEqual(toggles.count, 6)
         XCTAssertEqual(toggles.map { $0.style.controlled }, [false, true, false, true, false, true])
     }

@@ -16,7 +16,7 @@ final class CanvasSliderSelectionTests: AppKitTestCase {
         let view = SelectedSliderView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
         view.currentMediaIndex = 0
         canvas.mediaGroupSliderIndex = { ($0 as? SelectedSliderView)?.currentMediaIndex }
-        canvas.mediaGroupSliderUpdateProvider = hostedSlider { _, _, _, _ in view }
+        canvas.mediaGroupSliderUpdateProvider = { _, _, _, _ in view }
         canvas.setModelBlocks([.mediaGroup(MediaGroupBlock(id: BlockID("slider"), kind: .slideshow, mediaIDs: ["a", "b", "c"]))], width: 320)
         canvas.frame = CGRect(x: 0, y: 0, width: 320, height: 600)
         canvas.layoutSubtreeIfNeeded()
@@ -57,7 +57,7 @@ final class CanvasSliderSelectionTests: AppKitTestCase {
         view.currentMediaIndex = 2
         var updates: [([String], [Bool], CGFloat)] = []
         canvas.mediaGroupSliderIndex = { ($0 as? SelectedSliderView)?.currentMediaIndex }
-        canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
+        canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, existing in
             if let existing { XCTAssertTrue(existing === view) }
             updates.append((ids, spoilers, width))
             view.setFrameSize(CGSize(width: width, height: 180))

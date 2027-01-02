@@ -98,6 +98,7 @@ struct Font {
     bold: bool,
     italic: bool,
     symbol: bool,
+    wingdings: bool,
 }
 
 struct Piece {
@@ -118,6 +119,7 @@ struct Reader<'a, F> {
     high: Option<u16>,
     pieces: Vec<Piece>,
     paragraph: usize,
+    cell_end: Option<usize>,
     starts_run: bool,
     fonts: HashMap<i32, Font>,
     font: Option<(i32, Font)>,
@@ -167,6 +169,7 @@ pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bo
         high: None,
         pieces: Vec::new(),
         paragraph: 0,
+        cell_end: None,
         starts_run: true,
         fonts: HashMap::new(),
         font: None,
@@ -433,11 +436,17 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc || self.state.unseen() {
                     return Ok(());
                 }
-                let u = if matches!(u, 0x00b7 | 0xf0b7)
-                    && self.state.dest == Destination::ListMarker
-                    && self.selected_font(self.state.style.font).is_some_and(|font| font.symbol)
+                let u = if self.state.dest == Destination::ListMarker
+                    && let Some(font) = self.selected_font(self.state.style.font).filter(|font| font.symbol)
                 {
-                    0x2022
+                    match u {
+                        0x00a8 | 0xf0a8 if font.wingdings => 0x2610,
+                        0x00fc | 0xf0fc if font.wingdings => 0x2713,
+                        0x00fd | 0xf0fd if font.wingdings => 0x2612,
+                        0x00fe | 0xf0fe if font.wingdings => 0x2611,
+                        0x00b7 | 0xf0b7 => 0x2022,
+                        _ => u,
+                    }
                 } else {
                     u
                 };
@@ -635,8 +644,21 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
                 return Ok(());
             }
-            b"cell" if !ends_row(self.rest) => return self.append(0x09),
-            b"par" | b"cell" | b"nestcell" => self.newline()?,
+            b"cell" if !ends_row(self.rest) => {
+                self.append(0x09)?;
+                if self.state.dest == Destination::Text && !self.state.unseen() {
+                    self.cell_end = Some(self.units);
+                }
+                return Ok(());
+            }
+            b"row" if self.state.dest == Destination::Text && !self.state.unseen() => {
+                if self.cell_end.take() == Some(self.units) {
+                    self.text.pop();
+                    self.text.push('\n');
+                    self.end_paragraph()?;
+                }
+            }
+            b"par" | b"cell" | b"nestcell" | b"column" => self.newline()?,
             b"sect" => {
                 if self.state.dest == Destination::Text
                     && !self.text.is_empty()
@@ -805,6 +827,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
+        font.wingdings = family == "wingdings";
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         let joined = family.replace(' ', "");
         font.fixed |= [

@@ -64,15 +64,9 @@ final class LoadMoreTests: WindowTestCase {
 
     func testRealizingOrdinaryRowsKeepsTheListTarget() throws {
         let view = try makeView(Self.source())
-        if view.showsRustRows {
-            XCTAssertNil(view.renderedRows().first { $0.index == 40 })
-            try scrollToEnd(view, leaving: 360)
-            XCTAssertEqual(view.renderedRows().first { $0.index == 40 }?.key, .int(40))
-        } else {
-            let list = try XCTUnwrap(view.pageLists.first)
-            XCTAssertNil(list.lazyRows?[40])
-            XCTAssertNotNil(view.runtime.realize(list, row: 40))
-        }
+        XCTAssertNil(view.renderedRows().first { $0.index == 40 })
+        try scrollToEnd(view, leaving: 360)
+        XCTAssertEqual(view.renderedRows().first { $0.index == 40 }?.key, .int(40))
         view.updateNow()
         XCTAssertEqual(calls(view), 0)
         try scrollToEnd(view, leaving: 0)
@@ -92,15 +86,14 @@ final class LoadMoreTests: WindowTestCase {
             ScrollView { Text("other") }.id("second")
         }
         """)
-        XCTAssertTrue(view.firstScroll() === view.element(withId: "second"))
+        XCTAssertEqual(try firstElement(view, .scroll).style.id, "second")
         view.setAndUpdate("shown", .bool(true))
-        let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(scroll === view.element(withId: "first"))
+        XCTAssertEqual(try firstElement(view, .scroll).style.id, "first")
         XCTAssertEqual(calls(view), 0)
         view.setAndUpdate("loading", .bool(false))
         XCTAssertEqual(calls(view), 1)
         view.setAndUpdate("shown", .bool(false))
-        XCTAssertTrue(view.firstScroll() === view.element(withId: "second"))
+        XCTAssertEqual(try firstElement(view, .scroll).style.id, "second")
         XCTAssertEqual(calls(view), 1)
     }
     func testVStack() throws { try checkPaging(Self.source(vstack: true)) }

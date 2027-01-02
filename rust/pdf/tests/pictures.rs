@@ -150,3 +150,25 @@ fn more_colours_than_the_table_holds() {
     }
     assert_eq!(PAGE_WORK - budget.left(), 10_860_800);
 }
+
+#[test]
+fn colours_of_16_bits_differ_in_their_low_bits_too() {
+    let (black, white, dark) = ([0, 0, 0, 255], [255; 4], [7, 7, 7, 255]);
+    let wide = b"<</W 2/H 1/CS/RGB/BPC 16/D[0 257 0 257 0 257]>>".as_slice();
+    let again = b"<</W 3/H 1/CS/RGB/BPC 16/D[0 257 0 257 0 257]>>".as_slice();
+    let inks = b"<</W 2/H 1/CS/CMYK/BPC 16/D[0 257 0 257 0 257 0 257]>>".as_slice();
+    let near = b"<</W 2/H 1/CS/RGB/BPC 16>>".as_slice();
+    let cases = [
+        (wide, [[0; 6], [0, 255, 0, 255, 0, 255]].concat(), vec![black, white]),
+        (near, [[16, 0].repeat(3), [16, 255].repeat(3)].concat(), vec![[16, 16, 16, 255], [17, 17, 17, 255]]),
+        (again, [[0; 6], [0, 255, 0, 255, 0, 255], [0; 6]].concat(), vec![black, white, black]),
+        (inks, [[0; 8], [0, 255, 0, 255, 0, 255, 0, 255]].concat(), vec![white, dark]),
+        (b"<</W 1/H 1/CS/CMYK/BPC 16>>", vec![255; 8], vec![dark]),
+    ];
+    let mut file = reader();
+    for (header, data, colors) in cases {
+        let plate = plate(&mut file, header, data.leak()).unwrap();
+        let picture = plate.picture(1, 1, None, None, false, &mut file.budget).unwrap();
+        assert_eq!(picture.pixels(), colors.concat(), "{}", String::from_utf8_lossy(header));
+    }
+}

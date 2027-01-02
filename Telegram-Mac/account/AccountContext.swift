@@ -12,8 +12,14 @@ import TelegramUtils
 import WalletContext
 import WalletUI
 import TelegramCoreBackend
+
+typealias AccountContextBase = AppContext<SharedAccountContext>
+extension AccountContext: AppAccountContext {}
 #else
 import TelegramContextShare
+
+typealias AccountContextBase = AccountContextCore<SharedAccountContext>
+extension AccountContext: AccountContextProtocol {}
 #endif
 
 final class AccountContext: AccountContextBase {
@@ -156,12 +162,6 @@ final class AccountContext: AccountContextBase {
     }
     #endif
 
-    func focus() {
-        #if !SHARE
-        window.makeKeyAndOrderFront(nil)
-        #endif
-    }
-    
     var debug: Bool {
         #if DEBUG
         return true

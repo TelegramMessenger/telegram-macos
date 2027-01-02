@@ -107,22 +107,6 @@ public struct MediaDecodeAudioFrame {
     }
 }
 
-extension MediaDecodeAudioBatch {
-    public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
-        decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
-            MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,
-                                  pts: MediaTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
-                                  duration: MediaTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
-        }
-    }
-}
-
-extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == MediaTime {
-    convenience init() {
-        self.init(position: .zero) { $0.pts + $0.duration }
-    }
-}
-
 public enum MediaDecodeOutput {
     case video(MediaDecodeVideoFrame)
     case audio(MediaDecodeAudioFrame)

@@ -40,7 +40,7 @@ class CaptionedMediaBlock: CanvasBlock {
         return height
     }
 
-    var textLayout: BlockLayout { caption }
+    var textLayout: BlockLayout? { caption }
     var nodeSize: Int { caption.length + 5 }
     var textStart: Int { nodeStart + 2 }
 

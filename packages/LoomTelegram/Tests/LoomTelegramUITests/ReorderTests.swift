@@ -36,13 +36,12 @@ final class ReorderTests: WindowTestCase {
         events = []; time = Date().timeIntervalSince1970
         let view = try testView(source, 400, height, context: context)
         view.onEmit = { [weak self] name, args in self?.events.append(name + ":" + args.map(\.text).joined(separator: ",")) }
-        view.rustPage?.clock = { [weak self] in self?.time ?? 0 }
         return mountTestView(view, windows: &windows)
     }
 
     private func row(_ view: any LoomPageView, _ id: String) throws -> Element { try XCTUnwrap(view.element(withId: id)) }
     private func center(_ view: any LoomPageView, _ id: String) throws -> CGPoint { let r = view.rect(of: try row(view, id)); return CGPoint(x: r.midX, y: r.midY) }
-    private func forEach(_ view: any LoomPageView) throws -> Element { var f: Element?; view.runtime.root.forEachDescendant { if f == nil, $0.kind == .forEach { f = $0 } }; return try XCTUnwrap(f) }
+    private func forEach(_ view: any LoomPageView) throws -> Element { try XCTUnwrap(view.elements(where: { $0.kind == .forEach }).first) }
     private func order(_ view: any LoomPageView) throws -> (list: Int, pending: Bool, keys: [String], ids: [UInt64], indices: [Int?]) {
         view.updateNow()
         var data = try XCTUnwrap(view.runtime.handle?.observe([.string("rowOrder"), .int(Int(forEach(view).node)), .int(0)]))
@@ -61,25 +60,28 @@ final class ReorderTests: WindowTestCase {
     }
     private var time: TimeInterval = 0
     private func step(_ view: any LoomPageView, _ seconds: Double = 0) {
-        guard let page = view.rustPage else { return XCTFail("Missing page") }
-        time += seconds; page.sync(.motion); page.flushPendingSync()
+        guard let page = view as? LoomMacPageView else { return XCTFail("Missing page") }
+        time += seconds
+        _ = page.display.advance(to: time)
+        view.updateNow()
     }
     private func lift(_ view: any LoomPageView) -> CALayer? {
         view.updateNow()
-        let host = view.rustPage?.liftHost
-        XCTAssertTrue(host === view.subviews.first { "\(type(of: $0))" == "LoomRaisedView" && $0 !== view.raisedView })
-        var plate = host?.layer?.sublayers?.first
+        let host = (view as? LoomMacPageView)?.display.liftRoot
+        if let host { XCTAssertTrue(host.superlayer === view.layer) }
+        var plate = host?.sublayers?.first
         while let layer = plate, !layer.masksToBounds { plate = layer.sublayers?.first }
         return plate
     }
     private func finish(_ view: any LoomPageView) {
-        step(view, 1); view.rustPage?.prepareSnapshot()
+        step(view, 1)
         XCTAssertNil(lift(view))
-        XCTAssertFalse(view.isReordering)
+        XCTAssertTrue((view as? LoomMacPageView)?.display.liftRoot?.sublayers?.isEmpty != false)
     }
     private func actions(_ v: any LoomPageView, _ id: String) throws -> [NSAccessibilityCustomAction] {
         let rows = v.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? LoomAccessibilityElement }
-        return try XCTUnwrap(rows.first { $0.element?.style.id == id }).accessibilityCustomActions() ?? []
+        let frame = try XCTUnwrap(v.pageRect(id: id))
+        return try XCTUnwrap(rows.first { $0.rustItem?.frame == frame }).accessibilityCustomActions() ?? []
     }
     private func drag(_ view: any LoomPageView, from: CGPoint, via: CGPoint? = nil, to: CGPoint, release: Bool = false) {
         sendMouse(.leftMouseDown, from, in: view)
@@ -145,7 +147,7 @@ final class ReorderTests: WindowTestCase {
         let clip = try XCTUnwrap(lifted.sublayers?.first)
         XCTAssertNil(content.backgroundColor)
         XCTAssertTrue(content.superlayer === clip)
-        func frame() -> CGRect { lifted.convert(lifted.bounds, to: view.rustPage?.liftHost?.layer) }
+        func frame() -> CGRect { lifted.convert(lifted.bounds, to: (view as? LoomMacPageView)?.display.liftRoot) }
         XCTAssertEqual(frame(), aRect)
         XCTAssertTrue(clip.masksToBounds)
         let shape = CGPath(roundedRect: clip.convert(clip.bounds, to: lifted).offsetBy(dx: -lifted.bounds.minX, dy: -lifted.bounds.minY), cornerWidth: clip.cornerRadius, cornerHeight: clip.cornerRadius, transform: nil)
@@ -191,11 +193,11 @@ final class ReorderTests: WindowTestCase {
 
         for follows in [false, true] {
             let av = try makeView(height: 120)
-            av.hostedViewsFollowScroll = follows; av.updateNow()
-            let scroll = try XCTUnwrap(av.firstScroll()), ap = try center(av, "a")
+            av.aboveNativesInScrolls = follows; av.updateNow()
+            let ap = try center(av, "a")
             drag(av, from: ap, via: CGPoint(x: ap.x, y: ap.y + 45), to: CGPoint(x: ap.x, y: 130))
             av.updateNow()
-            XCTAssertEqual(scroll.scrollOffset.y, 10)
+            XCTAssertEqual(av.pageScroll?.scrollOffset.y, 10)
             sendMouse(.leftMouseUp, CGPoint(x: ap.x, y: 130), in: av)
             finish(av)
         }
@@ -232,11 +234,11 @@ final class ReorderTests: WindowTestCase {
         let nv = try makeView("state items = [[\"id\": \"a\"], [\"id\": \"b\"], [\"id\": \"c\"]]\nScreen { Card { for item, i in items key item.id { Row(id: item.id) { RowTitle(text: item.id); Spacer(); RowSwitch(on: true) }; if i < count(items) - 1 { RowSeparator() } }.onMove { emit(\"move\", from, to) } } }", context: ctx)
         var toggle: Element?
         try row(nv, "b").forEachDescendant { if $0.kind == .toggle { toggle = $0 } }
-        let t = try XCTUnwrap(toggle), ctrl = try XCTUnwrap(nv.nativeView(for: t)), before = ctrl.convert(ctrl.bounds, to: nv)
+        let t = try XCTUnwrap(toggle), ctrl = try XCTUnwrap(nv.nativeView(id: t.style.id)), before = ctrl.convert(ctrl.bounds, to: nv)
         let np = CGPoint(x: 100, y: try center(nv, "b").y)
         drag(nv, from: np, to: CGPoint(x: np.x, y: np.y + 25))
         XCTAssertNotNil(lift(nv))
-        XCTAssertTrue(ctrl.superview === nv.rustPage?.liftHost)
+        XCTAssertTrue(ctrl.superview === nv && (ctrl.layer?.zPosition ?? 0) > 3)
         sendMouse(.leftMouseDragged, CGPoint(x: np.x, y: np.y + 30), in: nv)
         step(nv, 0.5)
         XCTAssertEqual(ctrl.convert(ctrl.bounds, to: nv).minY, before.minY + 30)
@@ -260,7 +262,7 @@ final class ReorderTests: WindowTestCase {
         let lifted = try XCTUnwrap(lift(view))
         sendMouse(.leftMouseDragged, CGPoint(x: c.x, y: start.y), in: view)
         step(view, 0.5)
-        XCTAssertEqual(lifted.convert(lifted.bounds, to: view.rustPage?.liftHost?.layer).minX, aRect.minX + c.x - start.x)
+        XCTAssertEqual(lifted.convert(lifted.bounds, to: (view as? LoomMacPageView)?.display.liftRoot).minX, aRect.minX + c.x - start.x)
         XCTAssertEqual(try keys(view), ["b", "c", "a", "d"])
         sendMouse(.leftMouseUp, CGPoint(x: c.x, y: start.y), in: view)
         finish(view)
@@ -275,7 +277,7 @@ final class ReorderTests: WindowTestCase {
         let tv = try makeView(ReorderTests.tabs, height: 60)
         let ts = try center(tv, "a"), tc = try center(tv, "c")
         sendMouse(.leftMouseDown, ts, in: tv)
-        XCTAssertEqual(scheduled.first?.delay, LoomPlatformView.longPressDelay)
+        XCTAssertEqual(scheduled.first?.delay, 0.35)
         sendMouse(.leftMouseDragged, CGPoint(x: ts.x + 60, y: ts.y), in: tv)
         XCTAssertNil(lift(tv))
         sendMouse(.leftMouseDragged, CGPoint(x: ts.x + 1, y: ts.y), in: tv)

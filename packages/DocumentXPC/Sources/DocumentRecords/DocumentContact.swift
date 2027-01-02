@@ -11,6 +11,7 @@ public enum DocumentContactLimits {
 public struct DocumentContact: Codable {
     public struct Field: Codable {
         public enum Kind: String, Codable { case phone, email, url, postal, social, instantMessage }
+        public static let wireKinds: [Kind] = [.phone, .email, .url, .postal, .social, .instantMessage]
         public let kind: Kind
         public let label: String?
         public let value: String

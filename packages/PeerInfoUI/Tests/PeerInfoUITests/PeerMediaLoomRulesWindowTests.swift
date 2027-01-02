@@ -13,7 +13,7 @@ import XCTest
 
 final class PeerMediaLoomRulesWindowTests: PeerInfoInstalledTestCase {
     func testProfilePageFrameHeaderEdgeAndAttachedViews() throws {
-        let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: true)
+        let bar = PeerMediaLoomTabsBar(isProfileIntended: true)
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: 64, width: 380, height: 692))
         bar.headerOverflow = 64
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: -64, width: 380, height: 820))

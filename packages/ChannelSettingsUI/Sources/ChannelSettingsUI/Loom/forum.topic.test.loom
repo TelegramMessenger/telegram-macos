@@ -146,6 +146,23 @@ test "free topic emoji are allowed without Premium while other premium emoji sta
     expect(iconSpec() == "emoji:99")
 }
 
+test "a new topic keeps its chosen color as a draft even without a name" {
+    handle("appear")
+    expect(!hasDraft())
+    tap("nextColor")
+    expect(hasDraft() && !savable())
+    handle("appear")
+    handle("input", args: ["name", "News"])
+    handle("input", args: ["name", ""])
+    expect(hasDraft())
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    expect(icon.color == originalColor && !hasDraft())
+}
+
 test "the name of a new topic counts as unsaved until it is saved" {
     set(purpose: "create", peer: "1")
     handle("appear")

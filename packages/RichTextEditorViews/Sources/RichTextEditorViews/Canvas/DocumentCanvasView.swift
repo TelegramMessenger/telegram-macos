@@ -54,19 +54,19 @@ public final class DocumentCanvasSession: DocumentEditor {
     private var _spoilerOverlay: LoomPresentationHost?
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
-        let overlay = makeOverlay()
+        let overlay = LoomPresentationHost(frame: bounds)
         view.addSubview(overlay, positioned: _mediaBlockHost == nil ? .above : .below, relativeTo: _mediaBlockHost)
         _spoilerOverlay = overlay
         return overlay
     }
 
     var mediaBlockViews: [String: HostedMediaBlock] = [:]
-    var mediaBlockViewProvider: (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> HostedMediaBlock? = { _, _, _, _ in nil }
-    var mediaBlockViewResize: ((HostedMediaBlock, CGFloat, CGFloat) -> Bool)?
-    var mediaBlockViewWillRemove: ((HostedMediaBlock) -> Void)?
-    var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
+    var mediaBlockViewProvider: (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> LoomHost? = { _, _, _, _ in nil }
+    var mediaBlockViewResize: ((LoomHost, CGFloat, CGFloat) -> Bool)?
+    var mediaBlockViewWillRemove: ((LoomHost) -> Void)?
+    var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> LoomHost? = { _, _, _ in nil }
     var mediaGroupSliderIndex: ((LoomHost) -> Int?)?
-    var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
+    var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: LoomHost?) -> LoomHost?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
     public var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
     public var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
@@ -96,10 +96,6 @@ public final class DocumentCanvasSession: DocumentEditor {
         return surface
     }
 
-    private func makeOverlay() -> LoomPresentationHost {
-        LoomPresentationHost(frame: bounds)
-    }
-
     private var lastReportedContentHeight: CGFloat = -1
 
     let tableControls = DocumentInk<DocumentTableControls>()
@@ -111,7 +107,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     func horizontallyScrollableTable(at point: CGPoint) -> TableBlockBox? {
-        return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
+        return boxes.lazy.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
     public func handleKey(_ event: LoomPlatformEvent) -> Bool {
@@ -147,9 +143,6 @@ public final class DocumentCanvasSession: DocumentEditor {
     let decorations = (quotes: DocumentInk<DocumentDecorations>(), code: DocumentInk<DocumentDecorations>(),
                        marks: DocumentInk<DocumentDecorations>(), hints: DocumentInk<DocumentDecorations>())
     var decoratedBoxes: [CanvasBlock] = []
-
-    public var onCodeCopied: (() -> Void)?
-    public var onCodeHeaderClicked: (() -> Void)?
 
     private(set) var scrolledRect: CGRect? {
         didSet {
@@ -187,8 +180,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     deinit {
-        for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted) }
-        for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted) }
+        for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted.view) }
+        for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted.view) }
         for hosted in mediaControlsViews.values { hosted.view.removeFromSuperview() }
         caretTimer?.invalidate()
     }

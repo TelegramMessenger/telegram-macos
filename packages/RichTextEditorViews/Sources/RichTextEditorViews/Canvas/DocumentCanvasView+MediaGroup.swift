@@ -59,7 +59,8 @@ extension DocumentCanvasSession {
             return old.place(in: frame)
         }
         detachHostedMedia(mediaGroupTileViews.removeValue(forKey: key))
-        guard let hosted = mediaGroupTileProvider(id, spoiler, frame.size) else { return }
+        guard let tile = mediaGroupTileProvider(id, spoiler, frame.size) else { return }
+        let hosted = HostedMediaBlock(view: tile)
         hosted.mediaID = id
         hosted.spoiler = spoiler
         mediaGroupTileViews[key] = hosted
@@ -75,10 +76,10 @@ extension DocumentCanvasSession {
            abs(old.canvasFrame.width - width) < 0.5 {
             hosted = old
         } else {
-            let updated = mediaGroupSliderUpdateProvider?(group.mediaIDs, group.spoilers, width, old)
-            if let old, old !== updated { detachHostedMedia(old) }
+            let updated = mediaGroupSliderUpdateProvider?(group.mediaIDs, group.spoilers, width, old?.view)
+            if let old, old.view !== updated { detachHostedMedia(old) }
             guard let updated else { mediaGroupTileViews[key] = nil; return }
-            hosted = updated
+            hosted = old.flatMap { $0.view === updated ? $0 : nil } ?? HostedMediaBlock(view: updated)
             hosted.mediaIDs = group.mediaIDs
             hosted.spoilers = group.spoilers
             mediaGroupTileViews[key] = hosted

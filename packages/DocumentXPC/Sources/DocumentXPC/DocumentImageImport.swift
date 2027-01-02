@@ -1,3 +1,4 @@
+import DocumentMessages
 import DocumentRecords
 import Foundation
 
@@ -27,7 +28,7 @@ public final class DocumentImageImport<Image> {
     public convenience init(faviconSize: CGSize, scale: CGFloat, allowSVG: Bool, client: DocumentClient = .shared, preview: @escaping (DocumentImagePreview) -> Image?) {
         self.init { data, completion in
             let input = DocumentFaviconInput(data: data, size: faviconSize, scale: scale, allowSVG: allowSVG)
-            return client.parseNative(data: input.isValid ? DocumentWire.encode(input) ?? Data() : Data(), kind: .favicon, as: DocumentImagePreview.self) {
+            return client.parseNative(data: DocumentImageWire.encode(input) ?? Data(), kind: .favicon, decode: DocumentImageWire.decodePreview) {
                 completion($0.flatMap(preview))
             }
         }

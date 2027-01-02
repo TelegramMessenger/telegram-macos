@@ -162,6 +162,7 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"iframe" | b"object" | b"svg" | b"canvas" | b"video" | b"audio" => (Other, HIDDEN, plain),
         b"embed" => (Other, HIDDEN | VOID, plain),
         b"annotation" | b"annotation-xml" => (Other, HIDDEN, plain),
+        b"rp" | b"datalist" => (Other, HIDDEN, plain),
         b"link" | b"meta" | b"base" => (Other, DROPPED | IN_HEAD, plain),
         b"en-todo" => (Other, DROPPED, plain),
         b"img" | b"image" | b"source" | b"track" | b"input" | b"frame" | b"frameset" | b"applet" | b"param"

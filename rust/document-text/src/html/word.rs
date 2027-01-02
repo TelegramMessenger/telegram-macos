@@ -37,6 +37,9 @@ pub(super) fn label(text: &[u8], level: usize) -> Option<String> {
         "\u{a7}" | "\u{f0a7}" | "\u{25aa}" => "\u{25aa}",
         "\u{d8}" | "\u{f0d8}" => "\u{27a2}",
         "\u{fc}" | "\u{f0fc}" => "\u{2713}",
+        "\u{f0a8}" => "\u{2610}",
+        "\u{f0fd}" => "\u{2612}",
+        "\u{f0fe}" => "\u{2611}",
         other => other,
     };
     Some(format!("{:indent$}{shown} ", "", indent = 2 * (level - 1).min(8)))

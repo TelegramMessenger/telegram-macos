@@ -28,21 +28,19 @@ extension DocumentEditor {
         if !wasSelected { setSelectionHead(global: media.textStart) }
     }
 
-    func mediaBoxesFullyCovered(from: Int, to: Int) -> [CanvasBlock] {
+    func coveredBlockIDs(from: Int, to: Int) -> Set<BlockID> {
         guard from != to else { return [] }
-        return boxes.filter { box in
+        return Set(boxes.lazy.compactMap { box -> BlockID? in
+            guard from <= box.nodeStart, box.nodeStart <= to else { return nil }
             if box is CaptionedMediaBlock {
-                return from <= box.nodeStart && to >= box.textStart + box.textLength
-            }
-            if box is TableBlockBox {
-                guard let last = box.leafRegions().last else { return false }
-                return from <= box.nodeStart && to >= last.globalStart + last.length
+                return to >= box.textStart + box.textLength ? box.id : nil
             }
             if box is ButtonRowBox {
-                return from <= box.nodeStart && to >= box.nodeStart + box.nodeSize - 2
+                return to >= box.nodeStart + box.nodeSize - 2 ? box.id : nil
             }
-            return false
-        }
+            guard box is TableBlockBox, let last = box.leafRegions().last else { return nil }
+            return to >= last.globalStart + last.length ? box.id : nil
+        })
     }
 
     func mediaContext(atCanvasPoint p: CGPoint) -> EditorMediaContext? {

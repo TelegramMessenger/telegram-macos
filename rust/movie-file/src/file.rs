@@ -52,7 +52,9 @@ impl Lane {
         let is_early = |time: i64| time.unsigned_abs() < LATEST_TIME;
         let numbers = 0..=LARGEST_NUMBER;
         let delay = packet.time.checked_sub(packet.decode_time).filter(|delay| numbers.contains(delay))?;
-        let follows = self.last_time.is_none_or(|last| (1..=LARGEST_NUMBER).contains(&(packet.decode_time - last)));
+        let follows = self.last_time.is_none_or(|last| {
+            packet.decode_time.checked_sub(last).is_some_and(|gap| (1..=LARGEST_NUMBER).contains(&gap))
+        });
         let fits = packet.duration <= LARGEST_NUMBER && packet.data.len() <= i32::MAX as usize;
         if !is_early(packet.time) || !is_early(packet.decode_time) || !follows || !fits {
             return None;
@@ -128,6 +130,9 @@ impl MovieFile {
     }
 
     pub fn finish(&mut self, destination: Option<&Path>) -> bool {
+        if !self.is_open {
+            return false;
+        }
         self.is_saved = self.is_open && self.write_rest() && self.output.save(destination);
         self.is_open = false;
         self.is_saved

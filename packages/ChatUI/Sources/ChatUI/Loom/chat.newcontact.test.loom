@@ -111,6 +111,7 @@ test "a failed save gives the Done button back and shows the error" {
     handle("primary")
     expectCall("contacts.add", count: 1)
     expect(state("button").loading == false && state("saving") == false)
+    advance(30000)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
@@ -166,7 +167,7 @@ test "the explanations always name the person" {
 }
 
 
-test "the known contact draft recovers at the save deadline" {
+test "adding a contact keeps the first result after the connection warning" {
     scenario("saveDeadline")
     set(peerId: "30", firstName: "Ada", lastName: "Byron", note: "Keep this")
     handle("primary")
@@ -174,14 +175,14 @@ test "the known contact draft recovers at the save deadline" {
     expect(saving && button.loading)
     expectCall("ui.info", count: 0)
     advance(1)
-    expect(!saving && !button.loading && lastName == "Byron" && note == "Keep this")
-    expectCall("ui.info", count: 1)
-    expectCall("ui.done", count: 0)
+    expect(saving && button.loading && lastName == "Byron" && note == "Keep this")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("primary")
-    advance(0)
-    expectCall("contacts.add", args: ["30", "Ada", "Byron", "", "Keep this", false, []], count: 2)
-    expectCall("ui.done", count: 1)
+    handle("submit", args: ["lastName"])
+    expectCall("contacts.add", args: ["30", "Ada", "Byron", "", "Keep this", false, []], count: 1)
+    expectCall("ui.done", count: 0)
     advance(15000)
+    expectCall("ui.success", count: 1)
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 1)
 }

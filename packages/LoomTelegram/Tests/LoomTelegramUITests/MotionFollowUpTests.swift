@@ -75,7 +75,6 @@ final class MotionFollowUpTests: XCTestCase {
     }
 
     func testTextPushesInWhenItChanges() throws {
-        TextRasterizer.shared.asyncEnabled = true
         let view = try makeView("""
         state title = "Weak"
         ZStack { Text(title).contentTransition("push").id("t"); Text(title).contentTransition("fade").id("f"); Text(title).id("plain") }

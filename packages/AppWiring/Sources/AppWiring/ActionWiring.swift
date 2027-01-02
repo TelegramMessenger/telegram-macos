@@ -6,7 +6,6 @@ import ChatModeTypes
 import ChatUI
 import EntertainmentUI
 import InstantPageRendering
-import InstantPageUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
@@ -18,7 +17,6 @@ import InputDataUI
 import InputTextView
 import Localization
 import LoomUI
-import LottiePlayer
 import NewsUI
 import PeerInfoUI
 import PlatformServices
@@ -53,13 +51,13 @@ public enum AppHooks {
         ChatUIHooks.requestOrJoinGroupCall = { context, peerId, joinAs, initialCall, initialInfo, joinHash, reference in
             requestOrJoinGroupCall(context: context, peerId: peerId, joinAs: joinAs, initialCall: initialCall, initialInfo: initialInfo, joinHash: joinHash, reference: reference) |> map { _ in }
         }
-        ChatUIHooks.createVoiceChat = { createVoiceChat(context: $0, peerId: $1, canBeScheduled: $2) }
-        ChatUIHooks.getGroupCallPanelData = { getGroupCallPanelData(context: $0, peerId: $1) }
+        ChatUIHooks.createVoiceChat = createVoiceChat
+        ChatUIHooks.getGroupCallPanelData = getGroupCallPanelData
         ChatUIHooks.restoreInlineAudioPlayer = { navigation, controller, context, attachVisible in InlineAudioPlayer(controller: controller, context: context, attachVisible: attachVisible).show(in: navigation) }
         connectChatPages()
         ChatNavigationHooks.openVoiceChat = openVoiceChat
         ChatNavigationHooks.startPhoneCall = { context, peerId, isVideo in
-            (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: { applyUIPCallResult($0) })
+            (phoneCall(context: context, peerId: peerId, isVideo: isVideo) |> deliverOnMainQueue).start(next: applyUIPCallResult)
         }
         ChatNavigationHooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
         ChatNavigationHooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
@@ -68,7 +66,7 @@ public enum AppHooks {
 
     public static func installMedia(_ account: @escaping () -> (any AppAccountContext)?) {
         MediaRenderHooks.interactiveSymbolData = { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() }
-        MediaRenderHooks.presentStickerPreview = { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3) }
+        MediaRenderHooks.presentStickerPreview = QuickPreviewPlayback.present
     }
 
     public static func installTexts() {
@@ -87,7 +85,26 @@ public enum AppHooks {
         installModelPreviews()
         installMenus(account: account)
         installMedia(account)
-        connectHistory()
+        ChatHistoryUIHooks.pushReactionPeerInfo = { pushProfile($0, $1, reaction: $2, origin: $3) }
+        ChatHistoryUIHooks.pushEditPeerInfo = { pushProfile($0, $1, editing: true) }
+        ChatHistoryUIHooks.showFragmentAdsInfo = { context, message, interactions, source in
+            let menu = message.flatMap { message in interactions.map { SponsoredAdMenu(context: context, message: .init(message), interactions: $0) } }
+            LoomScreens.present("monetization.fragment_ads_info", context: context, native: ["hasAdMenu": menu != nil, "adMenu": menu as Any], source: source)
+        }
+        ChatHistoryUIHooks.makeForwardMessagesObject = { ForwardMessagesObject($0, messages: $1, album: $2, getMessages: $3, analyticsContext: $4) }
+        ChatHistoryUIHooks.makeReactionsWindow = { context, peerId, selectedItems, picker, react, reactLarge in
+            let selected = selectedItems.map { EmojiesSectionRowItem.SelectedItem(source: $0.source, style: $0.type) }
+            let window: ReactionsWindowController
+            switch picker {
+            case let .reactions(tags):
+                window = ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: react, reactLarge: reactLarge, orderedTags: tags)
+            case .messageEffects:
+                window = ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: react, moveTop: true, mode: .messageEffects)
+            }
+            return { slot in
+                if let source = ChatReactionSlot.source(for: slot) { window.show(source) }
+            }
+        }
         connectModeration()
         AppActions.register(.featureShowSavedToDownloads) { showSaveModal(for: $1.0, context: $0, kind: $1.1, onReveal: $1.2) }
         AppActions.register(.chatInterfaceNewsFeedEnabled) { context, _ in newsFeedEnabled(context: context) }

@@ -7,8 +7,8 @@ import LoomTelegram
 final class HardEdgesTests: XCTestCase {
     func testHardEdgesTurnsEdgeAntialiasingOffOnTheViewsOwnLayerOnly() throws {
         let view = try drawnTestView("ZStack(alignment: .topLeading) { Rect().background(.accent).frame(width: 40, height: 20).hardEdges().id(\"hard\") Rect().background(.accent).frame(width: 40, height: 20).animation(duration: 0.2).id(\"soft\") }", 100, 100)
-        let h = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(view.element(id: "hard"))))
-        let s = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(view.element(id: "soft"))))
+        let h = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(view.element(withId: "hard"))))
+        let s = try XCTUnwrap(view.attachmentLayer(for: try XCTUnwrap(view.element(withId: "soft"))))
         XCTAssertEqual(h.edgeAntialiasingMask, [])
         XCTAssertEqual(s.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
         XCTAssertFalse(h === s)

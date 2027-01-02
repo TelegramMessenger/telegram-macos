@@ -35,7 +35,7 @@ extension ChatController {
             chatInteraction.walletTransferAnimation = ChatWalletTransferAnimation(chatInteraction: chatInteraction, tableView: genericView.history)
         }
 
-        chatInteraction.voiceSendFlight = ChatVoiceSendFlight(tableView: genericView.history)
+        chatInteraction.voiceSendHistory = genericView.history
 
         chatInteraction.voiceTranscription = ChatVoiceTranscription(chatInteraction: chatInteraction, panelHost: genericView)
 
@@ -49,7 +49,7 @@ extension ChatController {
         model.positionBridge.onLoadWindow = { [weak self] target in
             self?.loadPositionWindow(target) ?? false
         }
-        let isAssistant = mode.customChatContents?.kind.isAIAssistant == true
+        let isAssistant = chatInteraction.assistantLayout
         if isAssistant {
             model.instantRowGeometry = true
             model.liftsSentPrompts = true

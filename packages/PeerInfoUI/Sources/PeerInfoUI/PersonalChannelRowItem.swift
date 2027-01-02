@@ -6,7 +6,7 @@ import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
 import InlineText
-final class PersonalChannelRowItem: PeerInfoButtonRowItem {
+final class PersonalChannelRowItem: PeerInfoRowItem {
     let subscribers: Int32?
     let preview: ChatListPreviewText
     let date: String?
@@ -18,7 +18,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
         self.preview = chatListPreviewText(context: context, for: item.message?._asMessage())
         self.isLoading = item.isLoading
         date = item.message.flatMap { DateUtils.string(forMessageListDate: Int32(TimeInterval($0.timestamp) - context.timeDifference)) }
-        super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, action: action,
+        super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, cardLayout: PeerInfoCardAppearance.cardLayout, action: action,
                    inset: PlatformEdgeInsets(top: 29))
     }
 

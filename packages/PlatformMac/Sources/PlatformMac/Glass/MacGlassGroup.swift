@@ -28,11 +28,9 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
 
     public init(frame frameRect: NSRect, flipped: Bool = true, spacing: CGFloat = 5, enabled: Bool = Platform.current.glass.enabled) {
         let container = makeGlassEffectContainer(enabled: enabled, frame: frameRect, flipped: flipped, spacing: spacing)
-        container.wantsLayer = true
         container.layer?.masksToBounds = false
 
         let content = GlassContentView(frame: NSRect(origin: .zero, size: frameRect.size))
-        content.layer?.masksToBounds = false
         container.contentView = content
 
         self.glassContainer = container
@@ -44,7 +42,6 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
         self.flip = flipped
         content.flip = flipped
 
-        self.layer?.masksToBounds = false
         addSubview(container)
     }
 
@@ -103,40 +100,26 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
         return true
     }
 
-    public func setGhostFrame(_ ghost: MacGlassSurface, frame: NSRect, transition: MacGlassTransition) {
+    public func setGhostFrame(_ ghost: MacGlassSurface, frame: NSRect) {
         if ghost.validGhostFrame == frame {
             ghost.updateCornerRadius(size: frame.size)
             return
         }
         ghost.validGhostFrame = frame
         ghost.updateCornerRadius(size: frame.size)
+        if mergesGhosts || ghost.frame != frame {
+            ghost.frame = frame
+        }
         if mergesGhosts {
-            switch transition {
-            case .immediate:
-                ghost.frame = frame
-                ghost.effectView.frame = frame
-            case let .animated(duration, curve):
-                NSAnimationContext.runAnimationGroup({ context in
-                    context.duration = duration
-                    context.timingFunction = CAMediaTimingFunction(name: curve)
-                    context.allowsImplicitAnimation = true
-                    ghost.setAnimatorFrame(frame)
-                    ghost.effectView.animator().frame = frame
-                })
-            }
-        } else {
-            ghost.place(frame, transition: transition)
-            ghost.updateLayout(size: frame.size, transition: transition)
+            ghost.effectView.frame = frame
         }
-        if !transition.isAnimated {
-            ghost.updateLayout(size: frame.size, transition: .immediate)
-        }
+        ghost.updateLayout(size: frame.size)
     }
 
     public func setGhostFrame(_ ghost: MacGlassSurface, frame: NSRect, duration: Double, timingFunction: CAMediaTimingFunction?) {
         defer { refreshGhostPress(ghost) }
         guard glassContainer.spacing > 0 else {
-            setGhostFrame(ghost, frame: frame, transition: .immediate)
+            setGhostFrame(ghost, frame: frame)
             return
         }
         guard ghost.validGhostFrame != frame else {
@@ -145,7 +128,7 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
         }
         guard duration.isFinite, duration > 0, let timingFunction else {
             _ = removeGhostPlacementAnimations(ghost)
-            setGhostFrame(ghost, frame: frame, transition: .immediate)
+            setGhostFrame(ghost, frame: frame)
             return
         }
         let effect = ghost.effectView!
@@ -171,7 +154,7 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
                 ghost.frame = visibleFrame
                 effect.frame = visibleFrame
             } else {
-                setGhostFrame(ghost, frame: visibleFrame, transition: .immediate)
+                setGhostFrame(ghost, frame: visibleFrame)
             }
             effectStart = effect.layer.map { ($0.bounds, $0.position) }
         }
@@ -187,21 +170,15 @@ public final class MacGlassGroup: GlassContentView, PlatformGlassGroup {
             CATransaction.commit()
         }
         CATransaction.setDisableActions(false)
-        guard mergesGhosts else {
-            let transition = MacGlassTransition.animated(duration: 0.22, curve: .easeOut)
-            ghost.validGhostFrame = frame
-            ghost.updateLayout(size: frame.size, transition: transition)
-            ghost.place(frame, transition: transition)
-            return
-        }
         ghost.validGhostFrame = frame
         ghost.updateCornerRadius(size: frame.size)
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = timingFunction
+            context.duration = mergesGhosts ? duration : 0.22
+            context.timingFunction = mergesGhosts ? timingFunction : CAMediaTimingFunction(name: .easeOut)
             context.allowsImplicitAnimation = true
-            ghost.setAnimatorFrame(frame)
-            effect.animator().frame = frame
+            ghost.updateLayout(size: frame.size, animated: true)
+            if mergesGhosts || ghost.frame != frame { ghost.animator().frame = frame }
+            if mergesGhosts { effect.animator().frame = frame }
         }
     }
 

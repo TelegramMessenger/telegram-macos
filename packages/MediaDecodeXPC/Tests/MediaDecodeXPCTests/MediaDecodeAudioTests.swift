@@ -7,7 +7,7 @@ final class MediaDecodeAudioTests: XCTestCase {
         MediaDecodeAudioFrame(data: Data(repeating: 1, count: 40), sampleCount: 10, sampleRate: 44100, channels: 2, pts: pts, duration: MediaTime(value: 10, timescale: 44100))
     }
 
-    private func makeCachedStream(buffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, MediaTime>) throws -> MediaDecodeStream {
+    private func makeCachedStream(buffer: MediaDecodeAudioReadBuffer) throws -> MediaDecodeStream {
         MediaDecodeStream(client: MediaDecodeClient { XCTFail("Cached audio must not connect"); return FakeMediaHelper().transport }, token: UUID(), info: try XCTUnwrap(MediaDecodeInfo(wire: MediaDecodeWire.encode(infoWords(audio: true)))), audioBuffer: buffer)
     }
 

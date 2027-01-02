@@ -256,7 +256,6 @@ open class WPLayout: Equatable {
         return nil
     }
     
-    public private(set) var oldWidth:CGFloat = 0
     
     open func measure(width: CGFloat)  {
         

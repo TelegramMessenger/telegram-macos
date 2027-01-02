@@ -18,6 +18,13 @@ pub(super) struct Corner {
     color: Color,
 }
 
+#[cfg(test)]
+impl Corner {
+    pub(super) fn new(point: Point, color: Color) -> Self {
+        Self { point, color }
+    }
+}
+
 pub(super) struct Patch {
     grid: [[Point; 4]; 4],
     colors: [Color; 4],
@@ -294,7 +301,32 @@ pub(super) struct Sheet {
     _hold: Hold,
 }
 
+fn clip_edge(lo: &mut f64, hi: &mut f64, slope: f64, rhs: f64, tol: f64) {
+    if slope == 0.0 {
+        if rhs > tol {
+            *hi = *lo - 1.0;
+        }
+        return;
+    }
+    let bound = (rhs - tol) / slope;
+    if !bound.is_finite() {
+        return;
+    }
+    if slope > 0.0 {
+        if bound > *lo {
+            *lo = bound;
+        }
+    } else if bound < *hi {
+        *hi = bound;
+    }
+}
+
 impl Sheet {
+    #[cfg(test)]
+    pub(super) fn pixels(&self) -> &[Color] {
+        &self.pixels
+    }
+
     pub(super) fn row(&self, x: usize, y: usize, out: &mut [Color], clear: Color) {
         if x >= self.width || y >= self.height {
             out.fill(clear);
@@ -332,12 +364,53 @@ impl Sheet {
         if !budget.charge((right - left) * (bottom - top) + 32, 4) {
             return None;
         }
+        if left >= right || top >= bottom {
+            return Some(());
+        }
         let [a, b, c] = corners.map(|corner| corner.color);
+        let width = right - left;
+        let height = bottom - top;
+        let clip = (width > 16 && height > 1 && width.saturating_mul(height) >= 256).then(|| {
+            let abs_area = area.abs();
+            let sign = if area > 0.0 { 1.0 } else { -1.0 };
+            let max_x = (left as f64 + 0.5 - x).abs().max((right as f64 - 0.5 - x).abs());
+            let max_y = (top as f64 + 0.5 - y).abs().max((bottom as f64 - 0.5 - y).abs());
+            let mag = (t.abs() + v.abs()) * max_x + (s.abs() + u.abs()) * max_y + abs_area * 1.002;
+            let safe_coord = x.abs() < 1e9 && y.abs() < 1e9 && max_x < 1e9 && max_y < 1e9;
+            (abs_area >= 1e-100 && safe_coord && mag.is_finite() && mag < 1e100).then_some((
+                sign,
+                mag * (f64::EPSILON * 64.0),
+                -0.001 * abs_area,
+                -1.001 * abs_area,
+                sign * t,
+                -sign * v,
+                -sign * (t - v),
+                left as f64 + 0.5 - x,
+                (right - 1) as f64 + 0.5 - x,
+            ))
+        }).flatten();
         for row in top..bottom {
             let dy = row as f64 + 0.5 - y;
+            let (col_start, col_end) = if let Some((sign, tol, low_edge, high_edge, s2, s3, s1, dx_left, dx_right)) = clip {
+                let (mut lo, mut hi) = (dx_left, dx_right);
+                clip_edge(&mut lo, &mut hi, s2, sign * s * dy + low_edge, tol);
+                clip_edge(&mut lo, &mut hi, s3, -sign * u * dy + low_edge, tol);
+                clip_edge(&mut lo, &mut hi, s1, sign * (u - s) * dy + high_edge, tol);
+                if lo > hi {
+                    continue;
+                }
+                let start = ((lo + x - 0.5).floor() - 1.0).max(left as f64);
+                let end = ((hi + x - 0.5).ceil() + 2.0).min(right as f64);
+                if !(start.is_finite() && end.is_finite()) || start >= end {
+                    continue;
+                }
+                (start as usize, end as usize)
+            } else {
+                (left, right)
+            };
             let offset = row * self.width;
-            for (column, pixel) in self.pixels[offset + left..offset + right].iter_mut().enumerate() {
-                let dx = (column + left) as f64 + 0.5 - x;
+            for (column, pixel) in self.pixels[offset + col_start..offset + col_end].iter_mut().enumerate() {
+                let dx = (column + col_start) as f64 + 0.5 - x;
                 let second = (dx * t - s * dy) / area;
                 let third = (u * dy - dx * v) / area;
                 if second >= -0.001 && third >= -0.001 && second + third <= 1.001 {

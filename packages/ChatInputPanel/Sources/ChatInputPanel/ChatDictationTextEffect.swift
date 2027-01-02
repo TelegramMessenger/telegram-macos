@@ -68,28 +68,17 @@ public final class ChatDictationTextEffect {
 
     var canAnimate: Bool { animationsEnabled && !Platform.current.accessibility.reduceMotion }
 
-    static func changedRange(from previous: String, to current: String) -> NSRange {
-        let before = Array(previous)
-        let after = Array(current)
-        var prefix = 0
-        while prefix < min(before.count, after.count), before[prefix] == after[prefix] { prefix += 1 }
-        var suffix = 0
-        while suffix < min(before.count, after.count) - prefix,
-              before[before.count - suffix - 1] == after[after.count - suffix - 1] {
-            suffix += 1
-        }
+    private static func revealRange(from previous: String, to current: String) -> (animated: NSRange, kept: Int) {
+        let before = Array(previous), after = Array(current), shared = min(before.count, after.count)
+        let prefix: Int = (0 ..< shared).first { before[$0] != after[$0] } ?? shared
+        let rest = shared - prefix, old = before.count - 1, new = after.count - 1
+        let suffix: Int = (0 ..< rest).first { before[old - $0] != after[new - $0] } ?? rest
         let start = current.index(current.startIndex, offsetBy: prefix)
         let end = current.index(current.endIndex, offsetBy: -suffix)
-        return NSRange(start ..< end, in: current)
-    }
-
-    static func animatedRange(from previous: String, to current: String) -> NSRange {
-        let changed = changedRange(from: previous, to: current)
-        let suffix = (current as NSString).length - NSMaxRange(changed)
-        let replaced = (previous as NSString).length - changed.location - suffix
-        guard replaced > inPlaceLimit else { return changed }
-        let skip = min(replaced, changed.length)
-        return NSRange(location: changed.location + skip, length: changed.length - skip)
+        let changed = NSRange(start ..< end, in: current)
+        let replaced = previous.utf16.count - current.utf16.count + changed.length
+        let skip = replaced > inPlaceLimit ? min(replaced, changed.length) : 0
+        return (NSRange(location: changed.location + skip, length: changed.length - skip), changed.location)
     }
 
     func cancelReveal() {
@@ -208,13 +197,12 @@ public final class ChatDictationTextEffect {
 
     func revealChange(from previous: String, to current: String) {
         guard canAnimate, let editor, editor.editorWindow != nil else { return cancelReveal() }
-        let changed = Self.changedRange(from: previous, to: current)
-        let animated = Self.animatedRange(from: previous, to: current)
+        let (animated, kept) = Self.revealRange(from: previous, to: current)
         if editor.editorString == current {
             pending = nil
-            apply(animated: animated, keptBefore: changed.location, in: editor)
+            apply(animated: animated, keptBefore: kept, in: editor)
         } else {
-            pending = (current, animated, changed.location)
+            pending = (current, animated, kept)
             DispatchQueue.main.async { [weak self] in
                 guard let self, let pending = self.pending, pending.text == current, let editor = self.editor, editor.editorString == current else { return }
                 self.pending = nil

@@ -40,6 +40,7 @@ state cardJob = nil
 state settleJob = nil
 state reduceMotion = false from motion.reduced()
 state faded = false
+state closing = false
 
 func slotFlight() = cardMotion == 1
 func restingCard() = ["opacity": [], "matrix": [], "mask": [], "times": [0, 1], "duration": 0.001, "since": 0]
@@ -100,7 +101,9 @@ func fly(t) {
 
 func enterTime(t) = reduceMotion ? 0.25 : slotFlight() ? 0.64 : t.source == nil ? 0.65 : 0.79
 
-func flightFrom(t) = reduceMotion ? [...t, "source": nil] : t
+func flightFrom(t, progress) = [...t, "source": reduceMotion ? nil : t.source, "from": progress, "dismissing": progress == 1]
+
+func cardProgress(now) = !cardShown ? 0 : count(cardTrack.matrix) == 0 ? 1 : clamp((now - cardTrack.since) / cardTrack.duration, 0, 1)
 
 func holdSource(t) {
     if t.source != nil {
@@ -110,16 +113,23 @@ func holdSource(t) {
 
 on willAppear() { emit("prepareFlight") }
 on appeared() { emit("presentCard") }
-on close() { emit("dismissCard") }
+on close() {
+    if !closing {
+        closing = true
+        emit("dismissCard")
+    }
+}
 on willDisappear() { emit("hideCard") }
-on disappear() { emit("restoreCard") }
+on disappear() {
+    settleJob.cancel()
+    emit("slot", false)
+}
 
 on enter(seen) {
-    let t = flightFrom(seen)
+    let t = flightFrom(seen, 0)
     holdSource(t)
     let duration = enterTime(t)
     fly([...t, "to": 1, "duration": duration])
-    emit("flies", duration)
     cardJob = after(duration * (slotFlight() || t.source == nil ? 1 : 0.6)) { cardEnabled = true }
     settleJob = after(duration) { cardTrack = restingCard() }
     let delay = slotFlight() ? 0.35 : 0.3
@@ -127,20 +137,20 @@ on enter(seen) {
 }
 
 on leave(seen) {
-    let t = flightFrom(seen)
+    let t = flightFrom(seen, cardProgress(seen.since))
+    let duration = t.source == nil ? 0.15 : slotFlight() && t.from == 1 ? 0.41 : max(0.06, 0.3 * t.from)
     if t.source == nil {
         cardJob.cancel()
         settleJob.cancel()
+        if seen.source == nil { emit("slot", false) }
         emit("dim", t.since, true)
         faded = true
-        after(0.15) { emit("left") }
     } else {
-        let duration = slotFlight() && t.from == 1 ? 0.41 : max(0.06, 0.3 * t.from)
         fly([...t, "to": 0, "duration": duration])
         after(max(0, duration - (slotFlight() ? 0.11 : 0.12))) { emit("slot", false) }
-        emit("flies", duration)
         noticeVisible = false
     }
+    settleJob = after(duration) { emit("left") }
 }
 
 on dim(now, animated) {

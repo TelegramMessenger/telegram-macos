@@ -77,7 +77,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     private func rowMorphSource(_ stableIndex: Int) -> (() -> PlatformHost?) {
         return { [weak self] in
-            self?.getController?()?.surface.list.peerInfoEditMorphSource(stableId: stableIndex.hashValue)
+            self?.profileSession?.surface.list.peerInfoEditMorphSource(stableId: stableIndex.hashValue)
         }
     }
 
@@ -236,16 +236,21 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                 let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId),
                                                    TelegramEngine.EngineData.Item.Peer.Verification(id: peerId)) |> deliverOnMainQueue
                 _ = peer.startStandalone(next: { peer, currentVerification in
-                    guard let peer else { return }
+                    guard let peer = peer?._asPeer() else { return }
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
-                    let labels = peerInfoVerificationLabels(peer, removing: removing)
-                    var spec: LoomRecord = ["title": labels["title"] ?? .string(""), "text": labels["info"] ?? .string(""), "ok": labels["ok"] ?? .string("")]
-                    if labels["descriptionField"] == .bool(true) {
-                        spec["field"] = ["placeholderKey": "BotVerification.Verify.Placeholder", "limit": .int(Int(limit)), "emoji": true, "rich": true]
-                    }
-                    let question = LoomQuestion(footer: PeerInfoVerifyLoom.footer(context: context, peer: peer, fileId: verification.iconFileId), account: context)
-                    LoomAppUI.ask(spec: .record(spec), question: question, for: context.window) { answer in
+                    let spec = peerInfoVerificationPrompt(peer, removing: removing, limit: Int(limit))
+                    let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(10) })
+                    avatars.update([peer])
+                    let footer = LoomAskRegion(
+                        source: .bundled(id: "peer.info.verify", bundle: .module),
+                        state: ["title": .string(peer.displayTitle), "avatar": .string(LoomPeerAvatars.name(peer.id)), "fileId": .string(String(verification.iconFileId))],
+                        height: { _ in 40 },
+                        account: context,
+                        images: avatars
+                    )
+                    let question = LoomQuestion(footer: footer, account: context)
+                    LoomAppUI.ask(spec: spec, question: question, for: context.window) { answer in
                         guard answer.ok else { return }
                         let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(answer.text), "entities": answer.entities])
                         let description = fields["description"]?.asString
@@ -257,7 +262,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                         _ = peerInfoWork(request, work: pendingWork, window: context.window).start(error: { _ in
                             notice("error", [])
                         }, completed: {
-                            notice("verification", [.bool(removing), .string(peer._asPeer().displayTitle)])
+                            notice("verification", [.bool(removing), .string(peer.displayTitle)])
                         })
                     }
                 })
@@ -422,7 +427,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func editContact() {
-        guard let controller = getController?() else { return }
+        guard let controller = profileSession else { return }
         guard LoomSkinHost.token("profileContactDialog", screen: "peerinfo.root") == 1,
               let view = controller.peerView.with({ $0 }), view.peerIsContact, let user = peerViewMainPeer(view) as? TelegramUser else { return controller.update(with: .Edit) }
         let cached = view.cachedData as? CachedUserData
@@ -743,7 +748,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let done: () -> Void = { [weak self] in
             if type == .set { resetPeerPhotos(account: context.account.id, peerId: peerId) }
             if showsTooltip { notice(type == .set ? "photoSet" : "photoSuggested", [.string(title)]) }
-            if type == .suggest, let navigation = self?.pullNavigation(), let page = self?.getController?()?.page, navigation.controller === page {
+            if type == .suggest, let navigation = self?.pullNavigation(), let page = self?.profileSession?.page, navigation.controller === page {
                 navigation.back()
             }
         }
@@ -900,7 +905,7 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         "compactTitle": .string(user?.compactDisplayTitle ?? ""), "address": .string(peer?.addressName ?? ""), "suggesting": state.suggestingPhotoState.map { .double(Double($0.progress)) } ?? .null,
         "noteText": draft?.editingNotes.map { .string($0.text) } ?? .null, "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
         "missing": .bool(peer == nil || user == nil), "widget": .bool(widgetAllowed), "showsInfo": .bool(state.showsBotInfo),
-        "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count),
+        "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count),
         "editing": .bool(editing), "contact": .bool(view.peerIsContact), "secret": .bool(peer is TelegramSecretChat),
         "selfPeer": .bool(user?.id == arguments.context.peerId), "account": .bool(editing && cached != nil && accountPeerId() == arguments.peerId),
         "personalChannel": .bool(personalChannel != nil), "cached": .bool(cached != nil),

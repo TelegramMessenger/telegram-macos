@@ -114,7 +114,8 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
     let companions = headerCompanions(p.companions)
     let offset = p.companionOffset ?? 17
     let companionMask = count(companions) > 1 ? headerCompanionMask(p.avatar, rtl ? -offset : offset) : ""
-    let statusShown = p.statusShown ?? (!p.activityVisible && p.status != "")
+    let activityVisible = p.act.on == true
+    let statusShown = p.statusShown ?? (!activityVisible && p.status != "")
     let baseX = p.baseX ?? textX ?? headerTextX(p.avatar, count(companions))
     let avatarY = (40 - p.avatar) / 2
     let measured = p.layoutScale != nil
@@ -123,7 +124,7 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
     let right = headerNameBadge(p, false, reduced)
     let locked = (p.lock ?? "") != ""
     let titleX = measured ? baseX + (p.titleInset ?? (left.width > 0 ? left.width + 4 : 0) + (locked ? p.lockW + 4 : 0)) : p.titleX
-    let twoLines = p.secondLine ?? (statusShown || p.act.on == true)
+    let twoLines = p.secondLine ?? (statusShown || activityVisible)
     let pinned = measured && twoLines && top != nil && statusTop != nil
     let titleY = pinned ? top : measured ? titleFloor(p.layoutScale, ((p.layoutHeight ?? 40) - (twoLines ? textHeight + 14 : textHeight)) / 2) : p.titleY
     let textBottom = pinned ? statusTop - 1 : measured ? titleY + textHeight : 0
@@ -173,7 +174,7 @@ component HeaderTitle(p, width, ns, rtl, dots = 0, desktop = false, textX = nil,
         if statusShown {
             HeaderStatusText(spans: titleStatusSpans(p.status, p.statusColor, p.dots ?? dots), size: desktop ? 13 : 11, maxWidth: titleStatusMaxWidth(width, baseX), shimmer: p.shimmer).contentTransition("fade").margin(leading: baseX, top: measured ? textBottom + 1 : p.statusY).id(ns + "status")
         }
-        if p.act.on == true {
+        if activityVisible {
             ChatTitleActivity(a: p.act, available: titleStatusMaxWidth(width, baseX)).margin(leading: baseX, top: measured ? textBottom - 1 : p.activitiesY).id(ns + "activities")
         }
     }.frame(width: width, height: 40)

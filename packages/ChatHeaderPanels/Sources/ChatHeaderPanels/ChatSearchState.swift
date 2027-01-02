@@ -35,17 +35,7 @@ struct CSearchContextState: Equatable {
 }
 
 final class CSearchInteraction {
-    private struct Update: Equatable {
-        let state: CSearchContextState
-        let animated: Bool
-    }
-
-    private let statePromise = ValuePromise(Update(state: CSearchContextState(), animated: false))
-
-    var updates: Signal<(CSearchContextState, Bool), NoError> {
-        statePromise.get() |> map { ($0.state, $0.animated) }
-    }
-
+    let updates = ValuePipe<(CSearchContextState, ChatPresentationInputQueryResult?, Bool)>()
     private(set) var state: CSearchContextState = CSearchContextState()
     
     func update(animated: Bool = true, _ change: (inout CSearchContextState) -> Void) {
@@ -54,7 +44,7 @@ final class CSearchInteraction {
         change(&updated)
         state = updated
         if oldValue != updated {
-            statePromise.set(.init(state: updated, animated: animated))
+            updates.putNext((updated, oldValue.inputQueryResult, animated))
         }
     }
 
@@ -75,8 +65,4 @@ final class CSearchInteraction {
 struct SearchStateQuery : Equatable {
     let query: String?
     let state: SearchMessagesState?
-    init(_ query: String?, _ state: SearchMessagesState?) {
-        self.query = query
-        self.state = state
-    }
 }

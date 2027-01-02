@@ -3308,6 +3308,9 @@ test "The document orders, seeds and retires the accessory stack while replaceme
 }
 
 test "The accessory stack accumulates reply, files and plugin heights in one order" {
+    expect(composerExtras(["kind": "restricted", "accessoryShown": true, "accessoryH": 36, "staged": true]).total == 80)
+    expect(!composerExtras(["kind": "selecting", "accessoryShown": true, "accessoryH": 36]).accessoryShown)
+    expect(composerExtras(["kind": "recording", "accessoryShown": true, "accessoryH": 36]).total == 46)
     expect(composerStack(["accessoryShown": true, "accessoryH": 36, "staged": true, "plugin": true])
         == [["id": "accessory", "y": 0, "h": 46], ["id": "staged", "y": 46, "h": 80], ["id": "plugin", "y": 126, "h": 44]])
     expect(composerStack(["accessoryH": 36, "plugin": true]) == [["id": "plugin", "y": 0, "h": 44]])

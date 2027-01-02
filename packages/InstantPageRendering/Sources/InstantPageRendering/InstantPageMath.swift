@@ -1,14 +1,9 @@
-import LoomApp; import InstantPageCore; import LoomCore; import Colors; import Foundation; import LoomUI
+import LoomApp; import LoomCore; import Colors; import Foundation; import LoomUI
 import PlatformServices
-import TelegramCore
 import SwiftMath
 #if canImport(MacPixels)
 import MacPixels
 #endif
-
-protocol InstantPageStoredFormula: EngineCustomMedia, InstantPageFormula {
-    func attachment(fontSize: CGFloat, textColor: PlatformColor) -> InstantPageMathAttachment?
-}
 
 public enum InstantPageMathMode {
     case inline

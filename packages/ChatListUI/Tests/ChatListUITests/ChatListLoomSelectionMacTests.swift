@@ -75,8 +75,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
     }
 
     private func fill(_ body: ChatListLoomBody, _ users: [EngineRawPeer], _ context: DownloadsContext) {
-        let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
-        body.preparation.prepare(ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space), width: frame.width, animated: false) { [frame] in makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
+        body.preparation.prepare(ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space), size: frame.size, animated: false)
         body.flush()
     }
 

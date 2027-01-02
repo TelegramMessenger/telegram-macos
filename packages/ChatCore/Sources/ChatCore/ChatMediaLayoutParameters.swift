@@ -86,20 +86,15 @@ open class ChatMediaLayoutParameters : Equatable {
     
     public var mirror: Bool = false
     
-    private var _timeCodeInitializer: Double? = nil
+    public var pendingTimecode: Double?
 
-    public var timeCodeInitializer:Double? {
-        let current = self._timeCodeInitializer
-        self._timeCodeInitializer = nil
-        return current
+    public var timeCodeInitializer: Double? {
+        defer { pendingTimecode = nil }
+        return pendingTimecode
     }
     
     public func remove_timeCodeInitializer() {
-        self._timeCodeInitializer = nil
-    }
-    
-    public func set_timeCodeInitializer(_ timecode: Double?) {
-        self._timeCodeInitializer = timecode
+        pendingTimecode = nil
     }
     
     public let automaticDownload: Bool

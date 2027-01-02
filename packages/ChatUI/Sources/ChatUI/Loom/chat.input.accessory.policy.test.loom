@@ -100,15 +100,11 @@ test "forwarding becomes eligible only after both message subjects and IDs arriv
 }
 
 test "recording retains the existing eligibility without changing any recording action" {
-    handle("accessoryVisibility", args: ["normal"])
-    expect(state("output") == true)
-    handle("accessoryVisibility", args: ["editing"])
-    expect(state("output") == true)
-    handle("accessoryVisibility", args: ["recording"])
-    expect(state("output") == true)
+    expect(accessoryVisible("normal"))
+    expect(accessoryVisible("editing"))
+    expect(accessoryVisible("recording"))
     expect(accessoryCandidates(["mode": "recording", "reply": 4]) == [4])
-    handle("accessoryVisibility", args: ["restricted"])
-    expect(state("output") == false)
+    expect(!accessoryVisible("restricted"))
     expect(!accessoryVisible("botStart") && !accessoryVisible("setup") && !accessoryVisible("block"))
 }
 

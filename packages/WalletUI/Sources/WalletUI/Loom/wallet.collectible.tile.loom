@@ -13,7 +13,7 @@ func wiggleTimes() = map(range(41), i => i * 0.8 / 40 / 2.2) + [1]
 func wiggleRotation() = map(range(41), i => 0.16 * sin(i / 40 * 3 * 3.141592653589793) * (1 - i / 40) * 180 / 3.141592653589793) + [0]
 func wiggleScale() = map(range(41), i => 1 + 0.08 * sin(i / 40 * 3.141592653589793)) + [1]
 func returnScale() = map(tileUnit(25), f => 1 - 0.022 * sin(3.141592653589793 * f))
-func tileSerial(t) = t.gift == nil ? "" : t.gift.number != nil ? "#" + t.gift.number : (collectibleSerial(t.gift.name ?? "").suffix ?? "")
+func tileSerial(t) = t.gift == nil ? "" : t.gift.number != nil ? "#" + t.gift.number : (collectibleSerial(t.name ?? "").suffix ?? "")
 
 func silhouetteByte(x) = lower(padStart(hex(floor(max(0, min(1, x)) * 255)), 2, "0"))
 func multipliedHsb(components, factors) {
@@ -60,13 +60,13 @@ func tileGlassTint(inner, outer, filter) {
 
 func usernameTileMenu() = usernameActions(true, false)
 
-component CollectibleTile(address, t, side, pressed = false, isUsername = false, still = false) {
+component CollectibleTile(address, t, side, appearance, pressed = false, isUsername = false, still = false) {
     let username = isUsername ? usernameSlug(t.name ?? "") : ""
     let actions = username != "" ? usernameTileMenu() : tileMenu(t)
     let r = tileRadius(side)
     let icon = tileArt(side)
     let cell = t.outer != nil && t.hasArt == true
-    let glass = cell && t.glass == true && t.gift != nil && t.inner != nil
+    let glass = cell && appearance.liquidGlassEnabled == true && t.gift != nil && t.inner != nil
     let animation = !cell && t.gift != nil && t.lottie == true
     let taken = t.taken == true
     let wiggles = t.wiggle != nil
@@ -92,7 +92,7 @@ component CollectibleTile(address, t, side, pressed = false, isUsername = false,
             }.frame(width: side, height: side).opacity(taken && !cell ? 0.35 : 1).accessibility(role: "none")
         }
         if glass {
-            WalletTileGlass(side: side, radius: r, tint: tileGlassTint(t.inner, t.outer, t.contentFilter))
+            WalletTileGlass(side: side, radius: r, tint: tileGlassTint(t.inner, t.outer, appearance.filter))
                 .accessibility(role: "none")
         }
         if cell {
@@ -111,7 +111,7 @@ component CollectibleTile(address, t, side, pressed = false, isUsername = false,
                 .opacity(taken ? 1 : 0).accessibility(role: "none")
         }
         if serial != "" {
-            GiftRibbon(text: serial, colors: ribbonColors(t.outer, t.contentFilter), glass: t.glass)
+            GiftRibbon(text: serial, colors: ribbonColors(t.outer, appearance.filter), glass: appearance.liquidGlassEnabled)
                 .offset(x: side - 56, y: -2).id("collectibleRibbon_" + address)
         }
     }.frame(width: side, height: side).layoutDirection(.leftToRight).clip()

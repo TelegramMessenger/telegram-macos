@@ -7,14 +7,13 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 
-public final class LoomAppDataCallDevices: LoomAppDataBackend {
-    public let hub = LoomAppDataHub()
+final class LoomAppDataCallDevices {
     private let manager: AccountManager<TelegramAccountManagerTypes>
     private let source: PlatformCaptureDevices
     private let changes: Signal<Void, NoError>
     private let queue = Queue(name: "call-devices", qos: .userInitiated)
 
-    public init(_ manager: AccountManager<TelegramAccountManagerTypes>, source: PlatformCaptureDevices = Platform.current.captureDevices) {
+    init(_ manager: AccountManager<TelegramAccountManagerTypes>, source: PlatformCaptureDevices = Platform.current.captureDevices) {
         (self.manager, self.source) = (manager, source)
         changes = Signal { subscriber in
             subscriber.putNext(())
@@ -23,12 +22,11 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
         }
     }
 
-    public func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
+    func start(_ request: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         switch request.fields {
         case .callDevices:
             let records = combineLatest(queue: queue, voiceCallSettings(manager), changes) |> map { [self] settings, _ in devices(settings) } |> deliverOnMainQueue
-            let watching = records.start(next: { emit(LoomAppDataUpdate($0)) })
-            return { watching.dispose() }
+            return records.start(next: { emit(LoomAppDataUpdate($0)) }).dispose
         case let .callInputLevel(id):
             emit(LoomAppDataUpdate(.double(0)))
             guard !id.isEmpty else { return {} }
@@ -55,7 +53,7 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
             selected: LoomAppData.selectedCallDevices(camera: settings.cameraInputDeviceId, input: settings.audioInputDeviceId, output: settings.audioOutputDeviceId))
     }
 
-    public func perform(_ request: LoomActionRequest, _ call: LoomCall) {
+    func perform(_ request: LoomActionRequest) {
         switch request.fields {
         case .requestCallAccess:
             for device in [PlatformCaptureDevice.video, .audio] { Platform.current.capturePermissions.request(device) { _ in } }
@@ -72,9 +70,6 @@ public final class LoomAppDataCallDevices: LoomAppDataBackend {
         default: break
         }
     }
-
-    public func setting(_ key: String) -> LoomAppSetting? { nil }
-    public func present(_ native: Any, for call: LoomCall) {}
 }
 
 private final class CallInputLevel {

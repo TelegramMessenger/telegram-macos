@@ -56,7 +56,6 @@ func isUsername() = data.kind == "username" || isProfileUsername()
 func ownedUsername(d) = d.kind == "username" && d.isViewer != true && !d.tradingRestricted && fragmentSlug(d) != ""
 func usernameName() = isProfileUsername() ? usernameSlug(data.subject ?? "") : fragmentSlug(data)
 func usernameLink() = isUsername() && usernameName() != "" ? "https://t.me/" + usernameName() : ""
-func usernameTint() = data.usernameColors[1] ?? "#4286cc"
 
 on refreshAssignment(id, title) {
     changedTarget = ["address": data.address, "current": id, "currentTitle": title]
@@ -76,7 +75,7 @@ on replayGift(address) {
     requestedModel = address
     modelRun += 1
 }
-func heroTints(d) = collectibleTints(d.style, d.contentFilter, collectibleRGBNumber(accentInk))
+func heroTints(d) = collectibleTints(d.style, appearance.filter, collectibleRGBNumber(accentInk))
 func isGift() = data.kind == "gift"
 func allowsTrading() = !isUsername() ? data.kind != nil && !data.tradingRestricted : ownedUsername(data)
 func giftLink() = isUsername() ? usernameLink() : isGift() && data.giftSlug != nil ? "https://t.me/nft/" + data.giftSlug : ""
@@ -486,19 +485,19 @@ func measuredCaption(d, gift, width) {
             "height": shown ? collectibleMeasure(caption, appearance.fontFamily, pill ? 12 : 13, "regular", width, pill ? nil : 1)[1] : 0]
 }
 
-component UsernameHero() {
+component UsernameHero(colors, edge) {
     let title = "@" + usernameName()
     let measured = collectibleMeasure(title, appearance.fontFamily, 40, "bold", 4000, 1)[0]
     let size = max(10, min(46, floor(40 * max(1, viewportWidth - 58) / max(1, measured))))
     let actions = collectibleActions(data, viewportWidth - 12)
     let height = ownedUsername(data) ? 236 + actions.height : 240
-    let tint = ["colors": data.usernameColors, "height": height, "textWidth": measured * size / 40, "motion": !reduceMotion]
+    let tint = ["colors": colors, "height": height, "textWidth": measured * size / 40, "motion": !reduceMotion]
     ZStack(alignment: .topLeading) {
         CollectibleUsernameHero(title: title, size: size, usernameHeaderTint: tint, viewportWidth: viewportWidth)
         if ownedUsername(data) {
             HStack(spacing: 10) {
                 for action in actions.buttons key action.id {
-                    GiftActionButton(action: action, height: actions.height, tint: usernameTint(), darkInk: false)
+                    GiftActionButton(action: action, height: actions.height, tint: edge, darkInk: false)
                 }
             }.padding(h: 16).fillWidth().margin(top: height - actions.height - 16)
         }
@@ -670,27 +669,25 @@ component DetailsTable() {
     }.padding(h: infoInset).fillWidth().id("collectible_details")
 }
 
-component CloseChrome() {
-    HeaderChromeButton(
+component CloseChrome(tint) {
+    CollectibleChromeButton(
         image: isGift() || isUsername() ? "theme:Icon_Pip_Close:white" : "icon.shareModalClose",
         label: l10n("VoiceOver.Common.Close"),
         id: "collectible_close",
         isGift: isGift() || isUsername(),
-        tint: isUsername() ? usernameTint() : heroTints(data).headerTint
+        tint: tint
     ).onTap { ui.done() }
 }
 
-component HeaderChromeButton(image, label, id, isGift, tint, tapOnPress = false) {
-    CollectibleChromeButton(image: image, label: label, id: id, isGift: isGift, tint: tint, tapOnPress: tapOnPress)
-}
-
 component CollectibleContent() {
+    let colors = usernameColors(data)
+    let edge = colors[1] ?? "#4286cc"
     ZStack(alignment: .topLeading) {
         ScrollPage {
             VStack(spacing: 0, alignment: .leading) {
                 if data.ready && data.kind != nil {
                     if isUsername() {
-                        UsernameHero()
+                        UsernameHero(colors: colors, edge: edge)
                     } else if isGift() {
                         GiftHero()
                     } else {
@@ -719,22 +716,23 @@ component CollectibleContent() {
         }.fillWidth()
         if data.ready && data.kind != nil {
             HStack(spacing: 0) {
-                if modalCloseTrailing == 0 { CloseChrome() }
+                let tint = isUsername() ? edge : heroTints(data).headerTint
+                if modalCloseTrailing == 0 { CloseChrome(tint: tint) }
                 Spacer()
                 if !isProfileUsername() || data.fiatAmount != nil {
-                    HeaderChromeButton(
+                    CollectibleChromeButton(
                         image: isGift() || isUsername() ? "theme:Icon_ChatActions:white" : "icon.chatActionsActive",
                         label: l10n("VoiceOver.Common.More"),
                         id: "collectible_menu",
                         isGift: isGift() || isUsername(),
-                        tint: isUsername() ? usernameTint() : heroTints(data).headerTint,
+                        tint: tint,
                         tapOnPress: true
                     ).onTap {
                         let items = menuItems()
                         if count(items) > 0 { ui.menu("menuPicked", items) }
                     }
                 }
-                if modalCloseTrailing == 1 { CloseChrome() }
+                if modalCloseTrailing == 1 { CloseChrome(tint: tint) }
             }.padding(leading: 16, top: 16, trailing: 16).fillWidth()
         }
     }.fillWidth().fillHeight().id("collectible_root")

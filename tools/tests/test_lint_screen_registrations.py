@@ -49,6 +49,16 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.write(SCREENS, 'let entry = LoomScreenRegistry.entry("toy.home")\n')
         self.assertEqual(self.run_lint("--ci")[0], 0)
 
+    def test_a_page_opened_as_a_sheet_needs_a_presentation(self):
+        page = "packages/ToyUI/Sources/ToyUI/Loom/toy.sheet.loom"
+        self.write(page, 'title "Toy"\n')
+        self.write("packages/ToyUI/Sources/ToyUI/Loom/toy.home.loom", 'on open() { ui.open("toy.sheet", ["id": name(1)], "modal") }\n')
+        status, output = self.run_lint("--ci")
+        self.assertEqual(status, 1)
+        self.assertIn("toy.sheet is opened as a sheet", output)
+        self.write(page, 'meta presentation = modal ? "modal" : "push"\n')
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
     def test_any_registration_fails(self):
         self.write(SCREENS, 'LoomScreenRegistry.registerScreen("toy.home", bundle: .module) { _, _ in nil }\n')
         status, output = self.run_lint("--ci")

@@ -41,8 +41,8 @@ final class VoiceBlobTests: XCTestCase {
         let v = try view(source)
         let window = makeTestWindow(showing: v)
         defer { closeTestWindow(window, detach: true) }
-        let page = try XCTUnwrap(v.rustPage), start = Date().timeIntervalSince1970
-        page.clock = { start }
+        let page = try XCTUnwrap(v as? LoomMacPageView)
+        let start = Date().timeIntervalSince1970
         v.runtime.set("level", .double(0.15))
         v.setAndUpdate("on", .bool(true))
         let initial = try voice(v)
@@ -50,8 +50,8 @@ final class VoiceBlobTests: XCTestCase {
         let shape = try XCTUnwrap(paintLayers(v, "blob").compactMap { $0 as? CAShapeLayer }.first)
         XCTAssertNil(shape.animation(forKey: "path"))
         let path = try XCTUnwrap(shape.path)
-        page.clock = { start + 0.1 }
-        page.sync(.motion); page.flushPendingSync()
+        _ = page.display.advance(to: start + 0.1)
+        v.updateNow()
         let running = try voice(v)
         XCTAssertNotEqual(try XCTUnwrap(shape.path), path)
         XCTAssertTrue(running.bands[0].path)

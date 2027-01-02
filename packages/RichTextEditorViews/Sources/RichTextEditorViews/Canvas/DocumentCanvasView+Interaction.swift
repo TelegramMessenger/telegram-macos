@@ -45,28 +45,18 @@ extension DocumentCanvasSession {
         if event.clickCount == 1, handleButtonClickIfNeeded(at: p, event: event) {
             return
         }
-        if event.clickCount == 1, selectFormula(atCanvasPoint: p) {
-            return
-        }
         let pos = closestGlobalPosition(to: p)
         switch event.clickCount {
         case 1:
+            if selectFormula(atCanvasPoint: p, near: pos) { return }
             let extending = event.modifiers.contains(.shift)
-            placeSelectionEnd(global: pos, extending: extending)
+            setSelection(from: extending ? anchor : pos, to: pos)
             isDraggingText = true
             textDragOrigin = extending ? nil : p
         case 2:
             selectWord(at: pos)
         default:
             selectParagraph(at: pos)
-        }
-    }
-
-    func placeSelectionEnd(global pos: Int, extending: Bool) {
-        if extending {
-            setSelectionHead(global: pos)
-        } else {
-            setCaret(global: pos)
         }
     }
 

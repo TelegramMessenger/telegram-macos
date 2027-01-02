@@ -107,6 +107,13 @@ final class AddonPreludeTests: XCTestCase {
         XCTAssertFalse(LoomAddonPrelude.source.contains("import "))
     }
 
+    func testOnlyThePreludeCanMarkAComposer() throws {
+        XCTAssertTrue(try compileAddon("Composer()").uses(.embedState))
+        XCTAssertFalse(try compileAddon(#"Image("composer:glass")"#).uses(.embedState))
+        XCTAssertThrowsError(try compileAddon(#"Image("composer:", marker: "composer")"#))
+        XCTAssertThrowsError(try compileAddon(#"Image("composer:").embedState("composer")"#))
+    }
+
     func testMultilineConstantsStayIntactBetweenComponents() throws {
         let source = LoomAddonPrelude.build("""
         component Screen() { content }

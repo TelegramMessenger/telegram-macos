@@ -170,9 +170,7 @@ extension DropTests {
     func testAFadeWithItsOwnCurveFadesInAndOutWithIt() throws {
         let view = try makeView("state on = false\nZStack { if on { Rect().frame(width: 50, height: 50).background(.accent).transition(.fade).animation(duration: 0.25, curve: \"easeOut\") } }.frame(width: 300, height: 200)")
         view.setAndUpdate("on", .bool(true))
-        var rect: Element?
-        view.runtime.root.forEachDescendant { if $0.kind == .rect { rect = $0 } }
-        let layer = try XCTUnwrap(rect?.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(for: firstElement(view, .rect)))
         let appear = try XCTUnwrap(layer.animation(forKey: "appear") as? CABasicAnimation)
         XCTAssertEqual(appear.duration, 0.25, accuracy: 0.0001)
         XCTAssertEqual(appear.timingFunction, CAMediaTimingFunction(name: .easeOut))
@@ -186,9 +184,7 @@ extension DropTests {
     func testAPlainFadeKeepsItsDefaultTiming() throws {
         let view = try makeView("state on = false\nZStack { if on { Rect().frame(width: 50, height: 50).background(.accent).transition(.fade) } }.frame(width: 300, height: 200)")
         view.setAndUpdate("on", .bool(true))
-        var rect: Element?
-        view.runtime.root.forEachDescendant { if $0.kind == .rect { rect = $0 } }
-        let layer = try XCTUnwrap(rect?.renderObject as? CALayer)
+        let layer = try XCTUnwrap(view.attachmentLayer(for: firstElement(view, .rect)))
         let appear = try XCTUnwrap(layer.animation(forKey: "appear") as? CABasicAnimation)
         XCTAssertEqual(appear.duration, 0.2, accuracy: 0.0001)
         XCTAssertNil(appear.timingFunction)

@@ -62,7 +62,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
 
 enum ChatHeaderTitleParts {
     static var empty: LoomRecord {
-        ["title": .string(""), "status": .string(""), "activityVisible": .bool(false), "companions": .list([]),
+        ["title": .string(""), "status": .string(""), "companions": .list([]),
          "act": emptyActivity, "av": emptyAvatar, "topicIcon": emptyTopic]
     }
 

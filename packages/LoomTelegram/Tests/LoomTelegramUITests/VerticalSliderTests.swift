@@ -27,9 +27,10 @@ final class VerticalSliderTests: WindowTestCase {
     }
 
     private func wheel(_ view: any LoomPageView, _ e: Element, _ delta: Int32) throws {
-        let event = try XCTUnwrap(NSEvent(cgEvent: try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))))
+        let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
         let r = view.rect(of: e)
-        view.scrollWheel(with: event, at: CGPoint(x: r.midX, y: r.midY))
+        event.location = view.convert(CGPoint(x: r.midX, y: r.midY), to: nil)
+        view.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: event)))
         view.updateNow()
     }
 

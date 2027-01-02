@@ -30,7 +30,7 @@ final class GradientSpaceTests: XCTestCase {
         let view = try makeView(source)
         view.setGradientSpace("card", offset: 100) { GradientSpaceTests.grey($0) }
         let a = try renderedGradient(view, "a"), b = try renderedGradient(view, "b")
-        XCTAssertEqual(a.convert(a.bounds, to: view.renderer.root).minY, 30)
+        XCTAssertEqual(a.convert(a.bounds, to: view.layer).minY, 30)
         XCTAssertEqual(a.colors as? [CGColor], expected(top: 130, height: 70))
         XCTAssertEqual(b.colors as? [CGColor], expected(top: 200, height: 40, samples: 3))
         XCTAssertEqual(a.startPoint, CGPoint(x: 0.5, y: 0))
@@ -48,16 +48,16 @@ final class GradientSpaceTests: XCTestCase {
         view.setGradientSpace("card", offset: 100) { GradientSpaceTests.grey($0) }
         let solid = try renderedGradient(view, "solid")
         XCTAssertEqual(solid.colors as? [CGColor], [GradientSpaceTests.grey(142.5), GradientSpaceTests.grey(142.5)])
-        view.setGradientSpaceOffset("card", 90)
+        view.setGradientSpace("card", offset: 90, color: GradientSpaceTests.grey)
         XCTAssertEqual(solid.colors as? [CGColor], [GradientSpaceTests.grey(132.5), GradientSpaceTests.grey(132.5)])
     }
 
     func testMovingTheSpaceResamplesWithoutADocumentUpdate() throws {
         let view = try makeView(source)
         view.setGradientSpace("card", offset: 0) { GradientSpaceTests.grey($0) }
-        let renders = view.renderer.renders
-        view.setGradientSpaceOffset("card", -20)
-        XCTAssertEqual(view.renderer.renders, renders)
+        let renders = view.renderPasses
+        view.setGradientSpace("card", offset: -20, color: GradientSpaceTests.grey)
+        XCTAssertEqual(view.renderPasses, renders)
         XCTAssertEqual(try renderedGradient(view, "a").colors as? [CGColor], expected(top: 10, height: 70))
         XCTAssertEqual(try renderedGradient(view, "b").colors as? [CGColor], expected(top: 80, height: 40, samples: 3))
     }
@@ -115,10 +115,10 @@ final class GradientSpaceTests: XCTestCase {
         view.setGradientSpace("card", offset: 0) { GradientSpaceTests.grey($0) }
         view.setAndUpdate("spaced", .bool(false))
         let a = try renderedGradient(view, "a")
-        XCTAssertNil(view.renderer.gradientSpaces.binding(a))
+        XCTAssertNil(try XCTUnwrap(view as? LoomMacPageView).renderer.gradientSpaces.binding(a))
         let colors = a.colors as? [CGColor]
         XCTAssertEqual(colors?.count, 2)
-        view.setGradientSpaceOffset("card", 40)
+        view.setGradientSpace("card", offset: 40, color: GradientSpaceTests.grey)
         XCTAssertEqual(a.colors as? [CGColor], colors)
     }
 }

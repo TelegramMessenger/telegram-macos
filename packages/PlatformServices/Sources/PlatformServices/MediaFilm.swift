@@ -53,7 +53,7 @@ final class MediaFilm: PlatformMediaDecoding {
     var isSilent: Bool {
         let (opened, edits) = changing.withLock { (self.opened, self.edits) }
         guard let composition = opened.map({ Self.edited($0, edits) }) else { return false }
-        return composition.sounds.allSatisfy { composition.volume(of: $0.id) == 0 }
+        return composition.plan.sounds.allSatisfy { composition.volume(of: $0.id) == 0 }
     }
 
     private static func edited(_ original: PortableMediaComposition, _ edits: Edits) -> PortableMediaComposition {
@@ -64,20 +64,18 @@ final class MediaFilm: PlatformMediaDecoding {
 
     func contents(of url: URL) -> PlatformMediaContents? {
         guard url == self.url, let composition = current()?.composition, let zero = MediaTicks.zero.time, let duration = composition.length.time else { return nil }
-        let picture = composition.pictures.first.flatMap { track -> PlatformMediaContents.Picture? in
+        let plan = composition.plan, picture = plan.pictures.first.flatMap { track -> PlatformMediaContents.Picture? in
             var span = track.span
-            if case .compositor = composition.rule { span = MediaSpan(.zero, composition.length) }
-            guard let start = span.start.time, let length = span.duration.time else { return nil }
+            if case .compositor = composition.rule { span = .zero ..< composition.length }
+            guard let start = span.lowerBound.time, let length = span.duration.time else { return nil }
             return PlatformMediaContents.Picture(start: start, duration: length, size: composition.renderSize, frameRate: track.frameRate)
         }
-        let sound = MediaSoundMix(composition, decoder).flatMap { mix in
-            composition.sounds.map(\.end).max()?.time.flatMap { PlatformMediaContents.Sound(start: zero, duration: $0, sampleRate: mix.rate, channels: mix.channels) }
-        }
+        let sound = plan.soundEnd.time.flatMap { PlatformMediaContents.Sound(start: zero, duration: $0, sampleRate: plan.soundRate, channels: plan.soundChannels) }
         return PlatformMediaContents(duration: duration, picture: picture, sounds: sound.map { [$0] } ?? [])
     }
 
     func openPictures(of url: URL) -> PlatformMediaPictureReader? {
-        guard url == self.url, original()?.pictures.isEmpty == false else { return nil }
+        guard url == self.url, original()?.plan.pictures.isEmpty == false else { return nil }
         return Pictures(self)
     }
 

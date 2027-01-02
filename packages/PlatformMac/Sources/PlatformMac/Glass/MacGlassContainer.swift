@@ -32,7 +32,6 @@ final class FlippedGlassEffectContainerView: NSGlassEffectContainerView {
         self._flipped = flipped
         super.init(frame: frameRect)
         self.wantsLayer = true
-        self.spacing = 5
         GlassLayoutEngineHost.hostOwnEngine(self)
     }
 
@@ -64,20 +63,6 @@ final class LegacyGlassEffectContainerView: GlassContentView, GlassEffectContain
             }
         }
     }
-
-    init(frame frameRect: NSRect, flipped: Bool) {
-        super.init(frame: frameRect)
-        self.flip = flipped
-        self.layer?.masksToBounds = false
-    }
-
-    required convenience init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override init(frame frameRect: NSRect) {
-        fatalError("init(frame:) has not been implemented")
-    }
 }
 
 func makeGlassEffectContainer(enabled: Bool, frame: NSRect, flipped: Bool = true, spacing: CGFloat = 5) -> NSView & GlassEffectContainer {
@@ -85,7 +70,9 @@ func makeGlassEffectContainer(enabled: Bool, frame: NSRect, flipped: Bool = true
     if #available(macOS 26.0, *), enabled {
         container = FlippedGlassEffectContainerView(frame: frame, flipped: flipped)
     } else {
-        container = LegacyGlassEffectContainerView(frame: frame, flipped: flipped)
+        let legacy = LegacyGlassEffectContainerView(frame: frame)
+        legacy.flip = flipped
+        container = legacy
     }
     container.spacing = spacing
     return container

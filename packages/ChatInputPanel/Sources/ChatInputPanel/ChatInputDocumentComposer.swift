@@ -19,7 +19,7 @@ final class ChatInputDocumentComposer {
     let sendControl: ChatInputSendProvider
     let textView: InputEditingSession
     let attach: ChatInputAttachModel
-    private let botMenu: ChatInputBotMenuModel
+    private let botMenu = ChatInputPartScreen(kind: "botmenu", state: [:], images: nil)
     private(set) var sendAs: ChatInputSendAsModel?
     let rootGlass: ChatInputRootGlassLoomHost
 
@@ -63,20 +63,17 @@ final class ChatInputDocumentComposer {
     var chatState: ChatState { chatInteraction.presentation.state }
 
     init?(frame frameRect: NSRect, chatInteraction: ChatInteraction, textInteractions: TextView_Interactions) {
-        guard let attach = ChatInputAttachModel(chatInteraction: chatInteraction),
-              let accessoryProvider = ChatInputAccessoryProvider(chatInteraction: chatInteraction) else { return nil }
+        guard chatInteraction.context is LoomUIContextProviding else { return nil }
         self.actions = ChatInputActionsModel(chatInteraction: chatInteraction)
-        self.attach = attach
+        self.attach = ChatInputAttachModel(chatInteraction: chatInteraction)
         self.chatInteraction = chatInteraction
         self.size = frameRect.size
-        self.accessory = accessoryProvider
+        self.accessory = ChatInputAccessoryProvider(chatInteraction: chatInteraction)
         self.sendControl = ChatInputSendProvider(chatInteraction: chatInteraction)
         let editorSize = NSMakeSize(100, frameRect.height)
         self.textView = InputEditingSession(size: editorSize, interactions: textInteractions, view: ChatComposerTextViewPool.take(size: editorSize))
         self.textView.animatesTextPlacement = true
         self.rootGlass = ChatInputRootGlassLoomHost(chatTheme: theme)
-        self.botMenu = ChatInputBotMenuModel(chatInteraction: chatInteraction)
-        attach.onMorphHoldChange = { [weak rootGlass] in rootGlass?.apply("hold", .bool($0)) }
         if let contents = chatInteraction.mode.customChatContents {
             chipsDisposable.set((contents.inputChips |> deliverOnMainQueue).start(next: { [weak self] in self?.setChips($0) }))
             if contents.acceptsStagedFiles {
@@ -93,14 +90,25 @@ final class ChatInputDocumentComposer {
     func bind(document: ChatInputDocumentHost, updatePlaceholder: @escaping () -> Void) {
         self.document = document
         rootGlass.attach(to: document)
-        attach.attach(to: document)
+        attach.icon.attach(to: document, role: "attach")
+        attach.ai.attach(to: document, role: "ai")
         actions.screen.attach(to: document, role: "fieldbuttons")
-        botMenu.screen.attach(to: document, role: "botmenu")
-        sendAs?.attach(to: document)
+        botMenu.onEvent = { [weak self] name, _ in
+            guard name == "partTap", let self, let menu = chatInteraction.presentation.botMenu else { return }
+            let command = ChatInputRootPlanner.shared.resolve("botMenuCommand", [[
+                "web": .bool(menu.menuButton != .commands), "revealed": .bool(menu.revealed)
+            ]], document: self.document)
+            if command["action"] == "web", case let .webView(title, url) = menu.menuButton {
+                chatInteraction.openWebviewFromMenu(buttonText: title, url: url)
+            } else if let revealed = command["revealed"]?.isTruthy {
+                chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = revealed } }
+            }
+        }
+        botMenu.attach(to: document, role: "botmenu")
         actions.onPlaceholderUpdate = updatePlaceholder
         expand.onEvent = { [weak self] name, _ in if name == "partTap" { self?.openRichEditor?() } }
         expand.attach(to: document, role: "expand")
-        accessory.attach(to: document)
+        accessory.screen.attach(to: document, role: "accessory")
         sendControl.screen.attach(to: document, role: "send")
         chipsProvider?.attach(to: document, role: "chips")
         stagedFilesProvider?.screen.attach(to: document, role: "staged")
@@ -140,9 +148,7 @@ final class ChatInputDocumentComposer {
             stagedFilesProvider = nil
         } else {
             if stagedFilesProvider == nil {
-                let provider = ChatInputStagedFilesProvider()
-                provider.onRemove = { [weak self] in self?.chatInteraction.mode.customChatContents?.removeStagedFile($0) }
-                provider.onEdit = { [weak self] in self?.chatInteraction.mode.customChatContents?.editStagedFile($0) }
+                let provider = ChatInputStagedFilesProvider(chatInteraction: chatInteraction)
                 stagedFilesProvider = provider
                 if let document { provider.screen.attach(to: document, role: "staged", animated: true) }
             }
@@ -154,10 +160,15 @@ final class ChatInputDocumentComposer {
 
     private func facts(width: CGFloat) -> LoomRecord {
         let presentation = chatInteraction.presentation
+        let menu: Value = presentation.botMenu.map { menu in
+            var title = Value.null
+            if case let .webView(text, _) = menu.menuButton { title = .string(text) }
+            return ["webTitle": title, "revealed": .bool(menu.revealed), "hasInput": .bool(!textView.string().isEmpty)]
+        } ?? .null
         return [
             "w": loomD(width), "h": loomD(size.height), "bottomHeight": loomD(bottomHeight),
             "keyboardShown": .bool(ChatInputReplyKeyboardAppearance(presentation, document: document).shown),
-            "menu": botMenu.facts(hasInput: !textView.string().isEmpty), "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(hasChips),
+            "menu": menu, "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(hasChips),
             "kind": .string(ChatInputView.stateKind(presentation.state)),
             "loading": .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             "transcribing": .bool((chatInteraction.voiceTranscriptionStorage as? ChatVoiceTranscription)?.isActive == true), "dictating": .bool(isTranscribing),
@@ -165,7 +176,7 @@ final class ChatInputDocumentComposer {
             "editor": .bool(chatInteraction.interactionContext.appConfiguration.isRichTextEditorEnabled),
             "draft": loomD(richDraftPreviewHeight), "inset": richDraftPreview.map { loomD($0.richDraftVInset) } ?? .null, "preview": .bool(richDraftPreview != nil),
             "minimum": loomD(textView.min_height), "maximum": loomD(textView.max_height), "floor": loomD(aiRewriteHeightFloor),
-            "accessoryH": loomD(accessory.size.height), "accessoryShown": .bool(accessory.isVisibility()),
+            "accessoryH": loomD(accessory.size.height), "accessoryShown": .bool(accessory.hasModel),
             "staged": .bool(stagedFilesProvider != nil), "plugin": .bool(pluginAccessory != nil)
         ]
     }

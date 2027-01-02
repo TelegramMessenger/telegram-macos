@@ -29,7 +29,6 @@ struct WalletCollectibleDetailsState: Equatable {
     var card: Card?
     var backdropRevision: Int = 0
     var heroDeparted: String?
-    var themeRevision: Int = 0
     var backingScale: CGFloat?
 }
 
@@ -101,8 +100,6 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
             updateBackingScale(from: window)
         }
         disposables.add(ActionDisposable { NotificationCenter.default.removeObserver(backingObserver) })
-
-        disposables.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in self?.updateState { $0.themeRevision += 1 } }))
     }
 
     var selection: ((Int?) -> Void)?
@@ -113,23 +110,21 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
             let scale = state.backingScale ?? (modal?.modal?.window as PlatformWindow?)?.backingScaleFactor ?? System.backingScale
             let gift = state.uniqueGift ?? state.collectible?.nft?.gift
             let info = state.usernameInfo
-            let colors = info?.backdrop.map { backdrop in
-                [backdrop.centerColor, backdrop.edgeColor, backdrop.patternColor].map { Value.string(String(format: "#%06X", $0 & 0xffffff)) }
-            }
+            let backdrop = info?.backdrop.map { [$0.centerColor, $0.edgeColor, $0.patternColor] }
             let destination = info?.assignedToPeerId.map { String($0.toInt64()) } ?? (info?.isAssignedToMyWallet == true ? "wallet" : nil)
             return ["purchaseDate": info.map { .int(Int($0.purchaseDate)) } ?? .null,
                     "cryptoAmount": info.map { .string(String($0.cryptoCurrencyAmount)) } ?? .null,
                     "fiatAmount": info.map { .string(String($0.currencyAmount)) } ?? .null, "ownerAddress": info?.ownerAddress.map(Value.string) ?? .null,
                     "currency": info.map { .string($0.currency) } ?? .null, "cryptoCurrency": info.map { .string($0.cryptoCurrency) } ?? .null,
                     "current": destination.map(Value.string) ?? .null, "currentTitle": state.assignedTitle.map(Value.string) ?? .null,
-                    "usernameColors": colors.map(Value.list) ?? .null, "isViewer": false, "profile": .string(String(self.context.peerId.toInt64())),
+                    "usernameBackdrop": backdrop.loomValue, "isViewer": false, "profile": .string(String(self.context.peerId.toInt64())),
                     "hasChance": .bool((gift?.craftChancePermille ?? state.collectible?.nft?.gift?.craftChancePermille) != nil),
                     "minted": .bool(gift?.giftAddress != nil), "mintedFirst": .bool(context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false)),
                     "revision": .int(artwork.revision),
                     "hasBackdrop": .bool(artwork.styleSource != nil), "hasArt": .bool(artwork.art != nil),
                     "model": .optionalString(artwork.model?.key), "departedAddress": state.heroDeparted.map(Value.string) ?? .null,
                     "hasPhoto": .bool(state.collectible.map { walletCollectibleWebFile($0.image) != nil } ?? false),
-                    "style": ((try? LoomValueEncoder.encode(artwork.shades)) ?? .null), "contentFilter": ((try? LoomValueEncoder.encode(theme.contentFilter)) ?? .null),
+                    "style": ((try? LoomValueEncoder.encode(artwork.shades)) ?? .null),
                     "tradingRestricted": .bool(walletRestrictsTrading), "scale": .double(Double(scale)),
                     "card": state.card.map { ["hasSticker": .bool($0.hasSticker), "hasStyle": .bool($0.hasStyle),
                         "colorRestricted": .bool($0.colorRestricted), "canApplyColor": .bool($0.canApplyColor)] } ?? .null]

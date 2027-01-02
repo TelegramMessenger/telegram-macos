@@ -1661,7 +1661,7 @@ extension ChatHistoryMediaModeTests {
         chat.setTopic(7, "Places", in: forum)
         chat.open(forum, topic: 7)
         var closed: EngineMessage.Id? { chat.state.interfaceState.messageActionsState.closedButtonKeyboardMessageId }
-        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) })).proccess(button, { _ in })
+        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) }))(button)
         XCTAssertNil(closed, "The keyboard stays until a place is sent")
         try XCTUnwrap(OpenedGiftPage.opened.last?.native("select", as: ((TelegramMediaMap) -> Void).self))(TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: nil))
         XCTAssertEqual(closed, id)

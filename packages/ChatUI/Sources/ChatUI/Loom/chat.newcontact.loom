@@ -15,7 +15,6 @@ import typedName from "telegram:typedName"
 import people from "telegram:people"
 import peers
 import ui
-import time
 import "telegram:refusals"
 
 state peerId = ""
@@ -83,9 +82,11 @@ on primary() {
             button = ["loading": true]
             var reply = nil
             let blankNote = trim(note) == ""
+            let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
             try {
-                reply = await race(contacts.add(peerId, name.first, name.last, phoneNumber(), blankNote ? "" : note, canSharePhone() && sharePhone, blankNote ? [] : noteEntities), time.sleep(saveReplyTimeout))
+                reply = await contacts.add(peerId, name.first, name.last, phoneNumber(), blankNote ? "" : note, canSharePhone() && sharePhone, blankNote ? [] : noteEntities)
             } catch err { reply = err }
+            limit.cancel()
             let outcome = saveReplyOutcome(reply)
             if outcome.saved {
                 ui.success(2)
