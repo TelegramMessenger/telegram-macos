@@ -188,9 +188,11 @@ on done() {
         let name = typedName.person(firstName, lastName)
         if bioTooLong() {
             ui.shake("about")
+            ui.focus("about")
             if !data.premium { account.profileLimit("about", bioLength()) }
         } else if name.first == "" {
             ui.shake("first_name")
+            ui.focus("first_name")
         } else {
             let namesChanged = name != typedName.person(data.firstName, data.lastName)
             let bio = trim(about)
