@@ -337,6 +337,20 @@ fn files_locked_without_a_password_open() {
 }
 
 #[test]
+fn a_file_with_only_its_attachments_locked_opens() {
+    let zeros = "00".repeat(48);
+    for (version, revision, method) in [(4, 4, "AESV2"), (5, 6, "AESV3")] {
+        let trailer = format!(
+            "/ID[<00><00>]/Encrypt<</Filter/Standard/V {version}/R {revision}/P -4/O<{zeros}>/U<{zeros}>/UE<{zeros}>/CF<</StdCF<</CFM/{method}/AuthEvent/EFOpen>>>>/StmF/Identity/StrF/Identity/EFF/StdCF>>"
+        );
+        let data = file("0 0 1 rg 0 0 40 20 re f", "", "", &[], 40, 20, &trailer);
+        check(&data, &[(10, 10, BLUE)], 3);
+        let locked = String::from_utf8(data).unwrap().replace("/StmF/Identity", "/StmF/StdCF");
+        assert!(Document::open(locked.as_bytes(), &Blocks).is_none());
+    }
+}
+
+#[test]
 fn damaged_files_are_repaired_or_refused() {
     let good = sample("1 0 0 rg 0 0 40 20 re f");
     let text = String::from_utf8(good.clone()).unwrap();
