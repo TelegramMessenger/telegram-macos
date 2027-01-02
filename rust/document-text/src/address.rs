@@ -53,12 +53,14 @@ fn host(address: &[u8], authority: Range<usize>) -> Option<Range<usize>> {
 
 pub(crate) fn is_safe(address: &[u8], ask: impl FnOnce(&[u8]) -> bool) -> bool {
     let starts_well = matches!(address.first(), Some(b'h' | b'H' | b't' | b'T'));
-    let has_separator = |address: &[u8]| address.iter().any(|&byte| byte <= b' ' || byte == 0x7f);
+    // Without an early exit, so the scan can run over whole vectors.
+    let has_separator =
+        |address: &[u8]| address.iter().fold(false, |found, &byte| found | (byte <= b' ') | (byte == 0x7f));
     if !starts_well || address.len() > LONGEST || has_separator(address) {
         return false;
     }
     let path = authority(address).map_or(0, |range| range.end);
-    if !address.is_ascii() || escapes(address, path).any(|(_, needs_escape)| needs_escape) {
+    if !address.is_ascii() || needs_escape(&address[path..]) {
         return ask(address);
     }
     match judge(address) {
@@ -68,15 +70,20 @@ pub(crate) fn is_safe(address: &[u8], ask: impl FnOnce(&[u8]) -> bool) -> bool {
     }
 }
 
-fn escapes(address: &[u8], start: usize) -> impl Iterator<Item = (u8, bool)> {
+/// Whether a byte in the path, query or fragment would have to be written as `%XX`.
+fn needs_escape(mut rest: &[u8]) -> bool {
     let mut has_fragment = false;
-    (start..address.len()).map(move |index| {
-        let byte = address[index];
-        let is_escape = byte == b'%' && starts_escape(&address[index + 1..]);
+    while let Some(plain) = rest.iter().position(|&byte| !is_allowed(byte)) {
+        let byte = rest[plain];
+        rest = &rest[plain + 1..];
+        let is_escape = byte == b'%' && starts_escape(rest);
         let starts_fragment = byte == b'#' && !has_fragment;
         has_fragment |= starts_fragment;
-        (byte, !is_allowed(byte) && !is_escape && !starts_fragment)
-    })
+        if !is_escape && !starts_fragment {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn encoded(written: &[u8]) -> Vec<u8> {
