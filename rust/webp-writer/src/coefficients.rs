@@ -1,4 +1,4 @@
-use crate::bit_writer::Writer;
+use crate::bit_writer::{Sink, State, Writer};
 use crate::block::Levels;
 use crate::tables::{COEFFICIENT_UPDATES, COEFFICIENTS, ENTROPY_COSTS};
 use std::array;
@@ -162,6 +162,9 @@ pub struct Coefficients {
     blocks: Vec<u8>,
 }
 
+const FIRST_SET: [u8; 12] = [3, 4, 5, 24, 25, 26, 48, 49, 50, 72, 73, 74];
+const BAND_OFF: [u8; 16] = [0, 3, 6, 9, 18, 12, 15, 18, 18, 18, 18, 18, 18, 18, 18, 21];
+
 impl Record {
     pub fn new() -> Self {
         Self { counts: [0; NODES], halved: false, blocks: Vec::new() }
@@ -172,11 +175,37 @@ impl Record {
         let used = levels.used;
         if used == 0 {
             self.blocks.push(tag | EMPTY);
-        } else if used.count_ones() >= 4 && levels.values.iter().all(|&v| (-8..8).contains(&v)) {
-            let packed: [u8; 8] =
-                array::from_fn(|i| (levels.values[i] as u8 & 15) | ((levels.values[i + 8] as u8) << 4));
-            self.blocks.push(tag | NIBBLES);
-            self.blocks.extend_from_slice(&used.to_le_bytes());
+            let n = &mut self.counts.as_chunks_mut::<11>().0[usize::from(FIRST_SET[tag as usize])][0];
+            if *n >= FULL {
+                *n = ((*n + 1) >> 1) & 0x7fff_7fff;
+                self.halved = true;
+            }
+            *n += 0x10000;
+            return;
+        }
+        let mut nibble_check = 0u16;
+        let dense = used.count_ones() >= 4;
+        if dense {
+            for &v in &levels.values {
+                nibble_check |= (v.wrapping_add(8)) as u16;
+            }
+        }
+        if dense && nibble_check < 16 {
+            let v = &levels.values;
+            let u = used.to_le_bytes();
+            let packed = [
+                tag | NIBBLES,
+                u[0],
+                u[1],
+                (v[0] as u8 & 15) | ((v[8] as u8) << 4),
+                (v[1] as u8 & 15) | ((v[9] as u8) << 4),
+                (v[2] as u8 & 15) | ((v[10] as u8) << 4),
+                (v[3] as u8 & 15) | ((v[11] as u8) << 4),
+                (v[4] as u8 & 15) | ((v[12] as u8) << 4),
+                (v[5] as u8 & 15) | ((v[13] as u8) << 4),
+                (v[6] as u8 & 15) | ((v[14] as u8) << 4),
+                (v[7] as u8 & 15) | ((v[15] as u8) << 4),
+            ];
             self.blocks.extend_from_slice(&packed);
         } else {
             self.blocks.push(tag);
@@ -192,17 +221,75 @@ impl Record {
     }
 }
 
+#[inline(always)]
+fn bump(n: &mut u32, bit: u32, halved: &mut bool) {
+    if *n >= FULL {
+        *n = ((*n + 1) >> 1) & 0x7fff_7fff;
+        *halved = true;
+    }
+    *n += 0x10000 + bit;
+}
+
 fn count(counts: &mut [u32; NODES], levels: &Levels, kind: Kind, context: usize) -> bool {
     let mut halved = false;
-    walk(levels, kind, context, |p, bit| {
-        let Probability::Adaptive(set, node) = p else { return };
-        let n = &mut counts.as_chunks_mut::<11>().0[set][node.min(9)];
-        if *n >= FULL {
-            *n = ((*n + 1) >> 1) & 0x7fff_7fff;
-            halved = true;
+    let rows = &mut counts.as_chunks_mut::<11>().0[kind as usize * 24..];
+    let start = kind.start();
+    if levels.used == 0 {
+        bump(&mut rows[BAND_OFF[start] as usize + context][0], 0, &mut halved);
+        return halved;
+    }
+    let end = levels.len();
+    let mut context = context;
+    let mut more = true;
+    for (position, &value) in levels.values.iter().enumerate().take(end).skip(start) {
+        let row = &mut rows[BAND_OFF[position] as usize + context];
+        if more {
+            bump(&mut row[0], 1, &mut halved);
         }
-        *n += 0x10000 + u32::from(bit);
-    });
+        let level = value.unsigned_abs() as usize;
+        if level == 0 {
+            bump(&mut row[1], 0, &mut halved);
+            context = 0;
+            more = false;
+            continue;
+        }
+        bump(&mut row[1], 1, &mut halved);
+        context = level.min(2);
+        more = true;
+        if level == 1 {
+            bump(&mut row[2], 0, &mut halved);
+        } else {
+            bump(&mut row[2], 1, &mut halved);
+            if level <= 4 {
+                bump(&mut row[3], 0, &mut halved);
+                if level == 2 {
+                    bump(&mut row[4], 0, &mut halved);
+                } else {
+                    bump(&mut row[4], 1, &mut halved);
+                    bump(&mut row[5], u32::from(level == 4), &mut halved);
+                }
+            } else {
+                bump(&mut row[3], 1, &mut halved);
+                if level <= 10 {
+                    bump(&mut row[6], 0, &mut halved);
+                    bump(&mut row[7], u32::from(level > 6), &mut halved);
+                } else {
+                    bump(&mut row[6], 1, &mut halved);
+                    if level >= 35 {
+                        bump(&mut row[8], 1, &mut halved);
+                        bump(&mut row[9], u32::from(level >= 67), &mut halved);
+                    } else {
+                        bump(&mut row[8], 0, &mut halved);
+                        bump(&mut row[9], u32::from(level >= 19), &mut halved);
+                    }
+                }
+            }
+        }
+    }
+    if end < 16 {
+        let stop = end.max(start);
+        bump(&mut rows[BAND_OFF[stop] as usize + context][0], 0, &mut halved);
+    }
     halved
 }
 
@@ -311,18 +398,165 @@ impl Coefficients {
     }
 
     pub fn tokens(&self) -> Vec<u8> {
-        let mut writer = Writer::new();
-        read(&self.blocks, |levels, kind, context| {
-            walk(levels, kind, context, |p, bit| {
-                let probability = match p {
-                    Probability::Adaptive(set, node) => self.probabilities.as_chunks::<11>().0[set][node],
-                    Probability::Fixed(p) => p,
-                };
-                writer.put(bit, probability);
-            });
-        });
-        writer.finish()
+        let mut sink = Sink::with_capacity(self.blocks.len() / 2 + 64);
+        let mut state = State::new();
+        let probs = self.probabilities.as_chunks::<11>().0;
+        let first_prob: [u8; 12] = array::from_fn(|i| probs[usize::from(FIRST_SET[i])][0]);
+        let mut bytes = self.blocks.as_slice();
+        while let Some((&tag, rest)) = bytes.split_first() {
+            let id = (tag & 15) as usize;
+            if id >= 12 {
+                break;
+            }
+            if tag & EMPTY != 0 {
+                sink.put(&mut state, false, first_prob[id]);
+                bytes = rest;
+                continue;
+            }
+            let used = u16::from_le_bytes([rest[0], rest[1]]);
+            bytes = &rest[2..];
+            let base = id / 3;
+            let start = usize::from(base == 0);
+            let mut context = id % 3;
+            let kind_probs = &probs.as_chunks::<24>().0[base];
+            let end = 16 - used.leading_zeros() as usize;
+            let mut more = true;
+            if tag & NIBBLES != 0 {
+                let packed = &bytes[..8];
+                bytes = &bytes[8..];
+                for pos in start..end {
+                    let row = &kind_probs[BAND_OFF[pos] as usize + context];
+                    if more {
+                        sink.put(&mut state, true, row[0]);
+                    }
+                    let pair = packed[pos & 7];
+                    let value = if pos < 8 { (pair << 4) as i8 >> 4 } else { pair as i8 >> 4 };
+                    if value == 0 {
+                        sink.put(&mut state, false, row[1]);
+                        context = 0;
+                        more = false;
+                        continue;
+                    }
+                    sink.put(&mut state, true, row[1]);
+                    let level = value.unsigned_abs() as usize;
+                    write_small(&mut sink, &mut state, row, level, value < 0);
+                    context = level.min(2);
+                    more = true;
+                }
+            } else {
+                let mut remaining = used;
+                if start == 1 && remaining & 1 != 0 {
+                    remaining &= !1;
+                    bytes = &bytes[2..];
+                }
+                let mut cursor = start;
+                while remaining != 0 {
+                    let pos = remaining.trailing_zeros() as usize;
+                    if cursor < pos {
+                        if more {
+                            let row = &kind_probs[BAND_OFF[cursor] as usize + context];
+                            sink.put(&mut state, true, row[0]);
+                            sink.put(&mut state, false, row[1]);
+                            cursor += 1;
+                            context = 0;
+                            more = false;
+                        }
+                        while cursor < pos {
+                            sink.put(&mut state, false, kind_probs[BAND_OFF[cursor] as usize][1]);
+                            cursor += 1;
+                        }
+                    }
+                    let row = &kind_probs[BAND_OFF[pos] as usize + context];
+                    if more {
+                        sink.put(&mut state, true, row[0]);
+                    }
+                    sink.put(&mut state, true, row[1]);
+                    let value = i16::from_le_bytes([bytes[0], bytes[1]]);
+                    bytes = &bytes[2..];
+                    let level = value.unsigned_abs() as usize;
+                    if level <= 8 {
+                        write_small(&mut sink, &mut state, row, level, value < 0);
+                    } else {
+                        state = write_large(&mut sink, state, row, level, value < 0);
+                    }
+                    context = level.min(2);
+                    more = true;
+                    cursor = pos + 1;
+                    remaining &= remaining - 1;
+                }
+            }
+            if end < 16 {
+                let stop = end.max(start);
+                sink.put(&mut state, false, kind_probs[BAND_OFF[stop] as usize + context][0]);
+            }
+        }
+        sink.finish(state)
     }
+}
+
+#[inline(always)]
+fn write_small(sink: &mut Sink, state: &mut State, row: &[u8; 11], level: usize, negative: bool) {
+    if level == 1 {
+        sink.put(state, false, row[2]);
+        sink.put_half(state, negative);
+        return;
+    }
+    sink.put(state, true, row[2]);
+    if level <= 4 {
+        sink.put(state, false, row[3]);
+        if level == 2 {
+            sink.put(state, false, row[4]);
+        } else {
+            sink.put(state, true, row[4]);
+            sink.put(state, level == 4, row[5]);
+        }
+    } else {
+        sink.put(state, true, row[3]);
+        sink.put(state, false, row[6]);
+        if level <= 6 {
+            sink.put(state, false, row[7]);
+            sink.put(state, level == 6, 159);
+        } else {
+            sink.put(state, true, row[7]);
+            sink.put(state, false, 165);
+            sink.put(state, level == 8, 145);
+        }
+    }
+    sink.put_half(state, negative);
+}
+
+#[inline(never)]
+fn write_large(sink: &mut Sink, mut state: State, row: &[u8; 11], level: usize, negative: bool) -> State {
+    sink.put(&mut state, true, row[2]);
+    sink.put(&mut state, true, row[3]);
+    if level <= 10 {
+        sink.put(&mut state, false, row[6]);
+        sink.put(&mut state, true, row[7]);
+        sink.put(&mut state, true, 165);
+        sink.put(&mut state, level == 10, 145);
+    } else {
+        sink.put(&mut state, true, row[6]);
+        if level >= 35 {
+            sink.put(&mut state, true, row[8]);
+            sink.put(&mut state, level >= 67, row[10]);
+        } else {
+            sink.put(&mut state, false, row[8]);
+            sink.put(&mut state, level >= 19, row[9]);
+        }
+        let category = match level {
+            11..=18 => 0,
+            19..=34 => 1,
+            35..=66 => 2,
+            _ => 3,
+        };
+        let rest = level - 3 - (8 << category);
+        let table = EXTRA[category];
+        for (i, &probability) in table.iter().enumerate() {
+            sink.put(&mut state, (rest >> (table.len() - 1 - i)) & 1 != 0, probability);
+        }
+    }
+    sink.put_half(&mut state, negative);
+    state
 }
 
 fn read(mut bytes: &[u8], mut emit: impl FnMut(&Levels, Kind, usize)) {
@@ -351,36 +585,6 @@ fn read(mut bytes: &[u8], mut emit: impl FnMut(&Levels, Kind, usize)) {
             }
         }
         emit(&levels, kind, id % 3);
-    }
-}
-
-enum Probability {
-    Adaptive(usize, usize),
-    Fixed(u8),
-}
-
-fn walk(levels: &Levels, kind: Kind, context: usize, mut emit: impl FnMut(Probability, bool)) {
-    use Probability::{Adaptive, Fixed};
-    let mut context = context;
-    let end = levels.len();
-    let mut more = true;
-    for (position, &value) in levels.values.iter().enumerate().skip(kind.start()) {
-        let set = kind.set(position, context);
-        if more {
-            emit(Adaptive(set, 0), position < end);
-            if position >= end {
-                return;
-            }
-        }
-        let level = value.unsigned_abs() as usize;
-        emit(Adaptive(set, 1), level != 0);
-        context = level.min(2);
-        more = level != 0;
-        if more {
-            branches(level, |node, bit| emit(Adaptive(set, node), bit));
-            extra_bits(level, |bit, p| emit(Fixed(p), bit));
-            emit(Fixed(128), value < 0);
-        }
     }
 }
 
