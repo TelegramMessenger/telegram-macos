@@ -221,6 +221,16 @@ fn names_and_paths_stay_inside_their_folder() {
             assert!(!ArchiveKind::Update.allows(&name), "{name}");
         }
     }
+    for byte in 0..=127u8 {
+        let name = format!("a{}b", char::from(byte));
+        let allowed = byte.is_ascii_alphanumeric() || b"._-".contains(&byte);
+        assert_eq!(names::is_valid_screen_id(&name), allowed, "{name:?}");
+    }
+    for id in ["", ".hidden", "é", "a\u{301}", "a\r\nb", "x／y", "a🐈b", "components", "a..b", "chat.default", "a+b"] {
+        assert!(!names::is_valid_screen_id(id), "{id}");
+    }
+    assert!(names::is_valid_screen_id(&long_id));
+    assert!(!names::is_valid_screen_id(&format!("{long_id}a")));
     for (id, is_protected) in
         [("auth.code", true), ("settings.appupdate", true), ("author", false), ("auth.\u{301}", false)]
     {
