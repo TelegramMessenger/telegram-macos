@@ -31,7 +31,7 @@ final class WidgetCarousel: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
-        screen.views = { [weak self] name, _, _ in self?.load(name).flatMap { LoomScreenView($0.view) } }
+        screen.media = { [weak self] slot, _ in self?.load(slot.image).flatMap { LoomScreenView($0.view) } }
     }
 
     func attach(_ screen: LoomScreenController) {

@@ -29,7 +29,7 @@ public final class MainTabContainerHost {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard let self else { return nil }
             let key = element.image
-            if key == "tabbar", let chrome = self.surface.chrome {
+            if key == "tabbar", let chrome = self.chrome {
                 return LoomHostedControl(chrome.screen.view)
             }
             guard let page = self.tabs.first(where: { MainTabBarModel.key($0) == key }) else { return nil }
@@ -38,18 +38,10 @@ public final class MainTabContainerHost {
         guard let screen = LoomScreens.controller("main.tabs", environment: environment, account: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         screen.isEmbeddedPage = true
         screen.hostObject("main.tabs", make: TabOwner.init).host = self
-        screen.onEvent = { [weak self] event, args in
-            guard let self else { return }
-            if event == "size", args.count == 2, let width = args[0].asFiniteDouble, let height = args[1].asFiniteDouble {
-                self.surface.layout(size: NSSize(width: width, height: height))
-            }
-            if event == "insets" { self.applyInsets() }
+        screen.onEvent = { [weak self] event, _ in
+            if event == "insets" { self?.applyInsets() }
         }
-        surface.onInstall = { [weak screen] in
-            screen?.set("chrome", .bool(true))
-            screen?.platformView?.updateNow()
-        }
-        screen.set("chrome", .bool(surface.chrome != nil))
+        screen.set("chrome", .bool(chrome != nil))
         return screen
     }()
     private var stack = LoomSectionStack<TabAnimatedItem>()
@@ -62,10 +54,10 @@ public final class MainTabContainerHost {
     public var didChangeTabs: () -> Void = {}
     public var identifyTab: (LoomScreenHost) -> String? = { _ in nil }
     public var allowsTabReordering = false {
-        didSet { if allowsTabReordering != oldValue { surface.reload() } }
+        didSet { if allowsTabReordering != oldValue { chrome?.model.schedulePush() } }
     }
 
-    lazy var surface = MainTabContainerLoomBar(container: self)
+    private var chrome: MainTabBarChrome?
 
     public weak var current: LoomScreenHost? {
         didSet { current?.navigationController = navigationController }
@@ -86,7 +78,11 @@ public final class MainTabContainerHost {
     public var isEmpty: Bool { tabs.isEmpty }
 
     public func installChrome(context: any AccountContextProtocol, menus: MainTabBarMenus?) {
-        surface.installChrome(context: context, menus: menus)
+        guard chrome == nil, let environment = (context as? LoomUIContextProviding)?.loomUI,
+              let bar = makeMainTabBarChrome(container: self, context: context, environment: environment, menus: menus) else { return }
+        chrome = bar
+        screen?.set("chrome", .bool(true))
+        screen?.platformView?.updateNow()
     }
 
     public func tab(at index: Int) -> TabAnimatedItem {
@@ -108,7 +104,7 @@ public final class MainTabContainerHost {
             return
         }
         stack.insert(tab, at: index)
-        surface.reload()
+        chrome?.model.schedulePush(immediate: tabs.count == 1)
         tab.controller.updateContainerContentInsets(contentInsets)
         didChangeTabs()
     }
@@ -119,7 +115,7 @@ public final class MainTabContainerHost {
         }
         let removedSelection = index == selectedTabIndex
         detach(stack.remove(at: index).controller)
-        surface.reload()
+        chrome?.model.schedulePush(immediate: tabs.isEmpty)
         if removedSelection, tabs.indices.contains(selectedTabIndex) {
             show(tabs[selectedTabIndex], index: selectedTabIndex)
         }
@@ -145,7 +141,7 @@ public final class MainTabContainerHost {
                 tab.controller.updateContainerContentInsets(contentInsets)
             }
         }
-        surface.reload()
+        chrome?.model.schedulePush()
         didChangeTabs()
     }
 
@@ -154,14 +150,14 @@ public final class MainTabContainerHost {
             return
         }
         stack.move(from: from, to: to)
-        surface.reload()
+        chrome?.model.schedulePush()
         didReorderTabs()
         didChangeTabs()
     }
 
     public func select(index: Int) {
         let currentMatches = tabs.indices.contains(index) && current === tabs[index].controller
-        if surface.chrome?.select(index: index, count: tabs.count, selectedIndex: selectedTabIndex, currentMatches: currentMatches) != true,
+        if chrome?.select(index: index, count: tabs.count, selectedIndex: selectedTabIndex, currentMatches: currentMatches) != true,
            index != selectedTabIndex || !currentMatches {
             selectTab(at: index)
         }
@@ -175,10 +171,10 @@ public final class MainTabContainerHost {
         requestSelection(target) { [weak self, weak previous = current, weak target] in
             guard let self, self.current === previous, let target, let index = self.index(of: target) else { return }
             self.stack.select(index)
-            self.surface.reload()
+            self.chrome?.model.schedulePush()
             self.show(self.tabs[index], index: index)
         }
-        if current !== target { surface.reload() }
+        if current !== target { chrome?.model.schedulePush() }
     }
 
     public func repeatTab() {
@@ -186,8 +182,9 @@ public final class MainTabContainerHost {
     }
 
     public func hideTabView(_ hide: Bool) {
+        let changed = tabBarHidden != hide
         tabBarHidden = hide
-        surface.reload()
+        chrome?.model.schedulePush(immediate: changed)
         controller.loadViewIfNeeded()
         screen?.handle("visibility", [.bool(hide)])
         applyInsets()
@@ -208,10 +205,10 @@ public final class MainTabContainerHost {
     private func hide(_ page: LoomScreenHost, animated: Bool) {
         _ = page.window?.makeFirstResponder(nil)
         pages(of: page).forEach { $0.viewWillDisappear(animated) }
-        let fading = animated && (surface.chrome?.fade(page, out: true, completion: { [weak self, weak page] in
+        let fading = animated && (chrome?.fade(page, out: true, completion: { [weak self, weak page] in
             guard let self, let page, self.mounted !== page else { return }
             self.unmount(page)
-            self.surface.chrome?.stopFade(page)
+            self.chrome?.stopFade(page)
         }) ?? false)
         if !fading { unmount(page) }
         pages(of: page).forEach { $0.viewDidDisappear(animated) }
@@ -226,7 +223,7 @@ public final class MainTabContainerHost {
         } else {
             unmount(page)
         }
-        surface.chrome?.stopFade(page)
+        chrome?.stopFade(page)
     }
 
     private func pages(of tab: LoomScreenHost) -> [LoomScreenHost] {
@@ -255,12 +252,12 @@ public final class MainTabContainerHost {
             guard self.mounted !== controller else { return }
             if let previous = self.mounted { self.hide(previous, animated: animated) }
             self.mounted = controller
-            self.surface.chrome?.stopFade(controller)
+            self.chrome?.stopFade(controller)
             controller.updateContainerContentInsets(self.contentInsets)
             self.pages(of: controller).forEach { $0.viewWillAppear(false) }
             self.screen?.handle("show", [.string(MainTabBarModel.key(item))])
             self.screen?.platformView?.updateNow()
-            if animated { _ = self.surface.chrome?.fade(controller, out: false, completion: nil) }
+            if animated { _ = self.chrome?.fade(controller, out: false, completion: nil) }
             self.pages(of: controller).forEach { $0.viewDidAppear(false) }
             (controller as? LoomNavigationHost)?.applyAppearOnLoad = false
         }

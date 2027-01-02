@@ -3,7 +3,6 @@ import ColorPalette
 import FoundationUtils
 import TelegramCore
 import TelegramEngineBackend
-import TelegramScreenBackend
 import SwiftSignalKit
 import TelegramContext
 import TelegramMediaImages
@@ -294,7 +293,7 @@ final class WalletCollectibleArtworks {
     private func frame(_ file: TelegramMediaFile, box: CGFloat, engine: TelegramEngine) -> Signal<LoomPixelImage, NoError> {
         let size = file.dimensions?.size.aspectFitted(CGSize(width: box, height: box)) ?? CGSize(width: box, height: box)
         let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size, scale: 1.0)
-        return chatMessageAnimatedSticker(resources: engine.resources.stickerImages, file: file.packFileReference, small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
+        return chatMessageAnimatedSticker(engine: engine, file: file.packFileReference, small: false, scale: 1.0, size: size, fetched: true, thumbAtFrame: 0, isVideo: file.isVideoSticker)
         |> deliverOn(queue)
         |> mapToSignal { data -> Signal<LoomPixelImage, NoError> in
             guard data.data.fullSizeComplete, let frame = data.execute(arguments, data.data)?.makeImage() else {

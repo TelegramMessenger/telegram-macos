@@ -804,9 +804,10 @@ private extension UserInfoArguments {
         return row ?? PeerInfoRowItem(size, height: 0, stableId: entry.stableId.hashValue, viewType: .separator)
     }
 
-    func phoneRow(_ number: String, canCopy: Bool) -> PeerInfoEntry.Content {
-        .init([number, canCopy]) { entry, size in
-            let plan = PeerInfoRowPolicy.record("phone", ["number": .string(number), "copy": .bool(canCopy)])
+    func phoneRow(_ role: LoomRecord, canCopy: Bool) -> PeerInfoEntry.Content {
+        .init([canCopy]) { entry, size in
+            let number = role["text"]?.asString ?? ""
+            let plan = PeerInfoHeaderInk.record(role["phone"])
             var items: [ContextMenuItem] = []
             if let disclaimer = plan["disclaimer"]?.asString {
                 if plan["disclaimerSeparator"] == .bool(true) { items.append(ContextMenuItem.separator()) }
@@ -919,7 +920,13 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         "selfPeer": .bool(user?.id == arguments.context.peerId), "account": .bool(editing && cached != nil && accountPeerId() == arguments.peerId),
         "personalChannel": .bool(personalChannel != nil), "cached": .bool(cached != nil),
         "risk": .bool(cached?.flags.contains(.unofficialSecurityRisk) == true), "scam": .bool(user?.isScam == true), "fake": .bool(user?.isFake == true),
-        "phone": user?.phone.map(Value.string) ?? .null, "usernames": .bool(!usernames.isEmpty), "birthday": .bool(cached?.birthday != nil),
+        "phone": user?.phone.map(Value.string) ?? .null, "usernames": .bool(!usernames.isEmpty),
+        "birthday": cached?.birthday.map { birthday in
+            editing ? .bool(true) : .record([
+                "date": .string(birthday.formatted), "years": birthday.yearsSince().map(Value.int) ?? .null,
+                "today": .bool(birthday.isToday), "tomorrow": .bool(birthday.isTomorrow()), "yesterday": .bool(birthday.isYesterday()),
+            ])
+        } ?? .bool(false),
         "about": cached?.about.map(Value.string) ?? .null, "note": .bool(cached?.note != nil),
         "hours": .bool(cached?.businessHours != nil), "location": .bool(cached?.businessLocation != nil),
         "agent": .bool(state.isAgent), "connections": agent,
@@ -974,14 +981,13 @@ func userInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, a
         let copyTitle = role["copy"]?.asString ?? ""
         switch key {
         case "warning": return .init { UnofficialWarningItem($1, stableId: $0.stableId.hashValue, text: role["text"]?.asString ?? "", viewType: $0.viewType) }
-        case "phone": return user.phone.map { arguments.phoneRow($0, canCopy: true) }
-        case "hiddenPhone": return arguments.phoneRow(role["text"]?.asString ?? "", canCopy: false)
+        case "phone", "hiddenPhone": return arguments.phoneRow(role, canCopy: key == "phone")
         case "username": return PeerInfoProfileTextRow.username(usernames, arguments: arguments)
         case "birthday":
-            return cached?.birthday.map(PeerInfoRowPolicy.birthday).map { birthday in
-                .init([birthday.text, birthday.gift]) {
-                    TextAndLabelItem($1, stableId: $0.stableId.hashValue, label: $0.title, copyMenuText: copyTitle, text: birthday.text, context: arguments.context, viewType: $0.viewType, profileStyle: true, gift: birthday.gift ? arguments.giftBirthday : nil, usesBirthdayTextSystem: true)
-                }
+            return .init { entry, size in
+                TextAndLabelItem(size, stableId: entry.stableId.hashValue, label: entry.title, copyMenuText: copyTitle, text: role["text"]?.asString ?? "",
+                                 context: arguments.context, viewType: entry.viewType, profileStyle: true,
+                                 gift: role["gift"] == .bool(true) ? arguments.giftBirthday : nil, usesBirthdayTextSystem: true)
             }
         case "agentAbout":
             let setup = page["setup"]?.isTruthy == true

@@ -26,17 +26,17 @@ on delivery(mode, grouped, count, paid, above) {
     ]
 }
 
-on planRows(mode, grouped, starts, urlCount, windowHeight, composerHeight, singlePreview) {
+on planRows(mode, grouped, starts, mediaCount, urlCount, windowHeight, composerHeight, singlePreview) {
     let archive = mode == "archive"
-    let count = min(len(starts), archive ? 1 : urlCount)
+    let count = min(mediaCount, archive ? 1 : urlCount)
     let album = mode == "media" && grouped && (singlePreview != true || count > 1)
     decision = [
         "kind": archive ? "archive" : (album ? "album" : "single"),
         "count": count,
-        "starts": filter(range(count), i => !album || starts[i]),
+        "starts": album ? filter(starts, i => i < count) : range(count),
         "previewWidth": singlePreview == true && album ? 308 : 320,
         "showsRenderingPreview": mode == "media",
-        "maxHeight": archive || (!album && len(starts) == 1) ? maximumSingleHeight(windowHeight, composerHeight) : nil
+        "maxHeight": archive || (!album && mediaCount == 1) ? maximumSingleHeight(windowHeight, composerHeight) : nil
     ]
 }
 

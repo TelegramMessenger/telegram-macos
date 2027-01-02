@@ -3,6 +3,7 @@ import amounts from "telegram:amounts"
 import counts from "telegram:counts"
 import markdown from "telegram:markdown"
 import rights from "telegram:rights"
+import "./peer.info.row-text.loom"
 import "./peer.info.identity.loom"
 import "./peer.info.action-order.loom"
 import "./peer.info.header-palette.loom"
@@ -287,18 +288,26 @@ let userRowLabels = [
     "geo": ["title": "PeerInfo.BotPermissions.Geo", "icon": "geo"]
 ]
 
-let userRowFacts = ["phone": 1, "about": 2, "agentAbout": 2, "affiliate": 3, "stars": 4, "ton": 5, "emoji": 6, "geo": 7, "manager": 8, "warning": 9, "block": 10, "launch": 11, "privacy": 12]
+let userRowFacts = ["about": 2, "agentAbout": 2, "affiliate": 3, "stars": 4, "ton": 5, "emoji": 6, "geo": 7, "manager": 8, "warning": 9, "block": 10, "launch": 11, "privacy": 12]
+
+func userPhoneRole(key, d, label) {
+    let number = key == "phone" ? d.phone : l10n(label.text)
+    let phone = profilePhone(["number": number, "copy": key == "phone"])
+    return ["title": key == "phone" && phone.fragment ? l10n("PeerInfo.AnonymousPhone") : l10n(label.title),
+        "copy": l10n(label.copy), "text": number, "phone": phone]
+}
 
 func userRowText(key, d) {
     let label = userRowLabels[key]
     let fact = userRowFacts[key]
-    return key == "peerId" ? peerIdRole() : fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
+    return key == "birthday" && d.birthday.date != nil ? [...profileBirthday(d.birthday), "title": l10n(label.title), "copy": l10n(label.copy)]
+        : key == "phone" || key == "hiddenPhone" ? userPhoneRole(key, d, label)
+        : key == "peerId" ? peerIdRole() : fact != nil ? userRowFact(fact, label, d) : label == nil ? nil
         : label.copy != nil ? ["title": l10n(label.title), "tone": label.tone, "copy": l10n(label.copy), "text": label.text == nil ? nil : l10n(label.text)]
         : ["title": l10n(label.title), "tone": label.tone, "icon": label.icon, "missing": label.missing == nil ? nil : l10n(label.missing)]
 }
 
-func userRowFact(kind, label, d) = kind == 1 ? ["title": startsWith(d.phone ?? "", "888") ? l10n("PeerInfo.AnonymousPhone") : l10n(label.title), "copy": l10n(label.copy)]
-    : kind == 2 ? ["title": l10n(label.title), "copy": l10n(label.copy), "launch": d.agentSetup ? l10n("UserInfo.Entries.AddAPIKey") : nil,
+func userRowFact(kind, label, d) = kind == 2 ? ["title": l10n(label.title), "copy": l10n(label.copy), "launch": d.agentSetup ? l10n("UserInfo.Entries.AddAPIKey") : nil,
         "text": (d.about ?? "") == "" ? l10n("UserInfo.Entries.ChatbotSetup") : d.about]
     : kind == 3 ? ["title": l10n(label.title), "icon": d.editing ? nil : "affiliate", "detail": d.commission == nil ? l10n("AffiliateProgram.Off") : affiliateTerms(d)]
     : kind == 4 ? ["title": l10n(label.title), "icon": label.icon, "amount": starsAmount(d.starsBalance ?? 0)]
@@ -664,7 +673,7 @@ func managedProfile(d, channel) {
 
 on topicProfile(data) {
     let rows = managedRows(3, ["shareLink"], -3, nil) + managedMedia(["media": profileMedia(data)], 4)
-    result = ["roles": ["gap": ["height": 20], "shareLink": ["kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
+    result = ["roles": ["gap": ["height": 20], "shareLink": ["text": data.prefix == nil ? nil : profileShareLink(data), "kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
 }
 
 func retyped(text, original, opened) = text == nil || contains([original, opened], text) || trim(text) == (original ?? "") ? nil : trim(text)

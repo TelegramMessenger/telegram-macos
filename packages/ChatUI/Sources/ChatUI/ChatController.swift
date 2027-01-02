@@ -81,11 +81,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     let peerView = Promise<EngineRawPeerView>()
 
     let emojiEffects: EmojiScreenEffect
-    lazy var draftRule: Rules? = {
-        let rule = ChatScreenLoomLayout.presentationDocument.map { Rules(document: $0, trust: .app) }
-        rule?.onEmit = page?.onEvent
-        return rule
-    }()
     lazy var reactionLanding = ChatDrawnReactionLanding(environment: .live(reactions: context.reactions, effects: emojiEffects, item: { [weak self] stableId in
         guard let self, self.isLoaded() else { return nil }
         return self.genericView.history.item(stableId: stableId)
@@ -352,7 +347,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     func updateHistoryEmptyItem() {
-        genericView.updateEmptyHistory(historyView?.theme ?? theme)
+        genericView.loomHistoryList.pins.empty.configure(chatInteraction, theme: historyView?.theme ?? theme)
     }
 
     public func pageLoaded() {
@@ -1304,7 +1299,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let keyboard = initialData.buttonKeyboardMessage, previous = presented.keyboardButtonsMessage, namespace = presented.peer?.id.namespace
         let opening: EngineMessage.Id?
         if case let .InitialSearch(id, _, _, _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
-        let loading = genericView.screenLayout?.request("historyUpdate", [.record([
+        let loading = genericView.screenHost.request("historyUpdate", [.record([
             "waiting": .bool(isLoading), "loading": .bool(originalView?.isLoading ?? true), "messages": .bool(originalView?.entries.isEmpty == false),
             "inaccessible": .bool(presented.isNotAccessible),
             "animated": .bool(originalView != nil), "opening": .bool(opening != nil),
@@ -1361,7 +1356,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
                 messages.append(message)
                 return true
             }
-            if !rows.isEmpty, let plan = genericView.screenLayout?.request("historyEffects", [.list(rows)]) {
+            if !rows.isEmpty, let plan = genericView.screenHost.request("historyEffects", [.list(rows)]) {
                 for case let .record(target) in plan["play"]?.asList ?? [] {
                     guard let index = target["index"]?.asInt, messages.indices.contains(index) else { continue }
                     let message = messages[index]

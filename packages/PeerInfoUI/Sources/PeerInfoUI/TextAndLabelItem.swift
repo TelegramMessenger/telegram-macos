@@ -15,7 +15,7 @@ import InputTextView
 
 class TextAndLabelItem: PeerInfoRowItem {
     let label: String
-    private let rowText: PeerInfoRowText
+    let rowText: PeerInfoRowText
     private let profileShowsCopyButton: Bool
     private var profileAppearance: PeerInfoCardAppearance?
 
@@ -129,11 +129,11 @@ class TextAndLabelItem: PeerInfoRowItem {
         let translationContext = canTranslate ? context : nil
         let fromLanguage = translationContext == nil ? nil : Translate.detectLanguage(for: text)
         let excluded = translationContext?.sharedContext.baseSettings.doNotTranslate ?? []
-        let actions = PeerInfoRowPolicy.resolve("textMenu", [
+        let actions = PeerInfoStructure.resolve("textMenu", .record([
             "canCopy": .bool(canCopy), "canTranslate": .bool(translationContext != nil),
             "copyTitle": .string(copyMenuText), "language": fromLanguage.map { .string(Translate.canonicalLanguageCode($0)) } ?? .null,
             "target": .string(Translate.canonicalLanguageCode(appAppearance.languageCode)), "excluded": .list(excluded.map { .string(Translate.canonicalLanguageCode($0)) }),
-        ])
+        ]), document: "peer.info.row-policy", environment: LoomStrings.shared)
         let items = LoomMenuHost.items(actions) { [weak self, weak window] id in
             switch id.asString {
             case "copy":

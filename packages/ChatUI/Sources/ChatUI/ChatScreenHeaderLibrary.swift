@@ -59,7 +59,7 @@ enum ChatScreenHeaderLibrary {
         let width: CGFloat
     }
 
-    static func panel(_ interfaceState: ChatPresentationInterfaceState, chatInteraction: ChatInteraction, search: ChatSearchInteractions, topics: ChatHeaderState.MonoforumData?, width: CGFloat, layout: ChatScreenLoomLayout) -> Panel? {
+    static func panel(_ interfaceState: ChatPresentationInterfaceState, chatInteraction: ChatInteraction, search: ChatSearchInteractions, topics: ChatHeaderState.MonoforumData?, width: CGFloat, host: ChatScreenLoomHost) -> Panel? {
         let settings = interfaceState.peerStatus?.peerStatusSettings
         let fee = settings?.paidMessageStars ?? interfaceState.removePaidMessageFeeData?.amount
         let channel = interfaceState.peer as? TelegramChannel
@@ -82,7 +82,7 @@ enum ChatScreenHeaderLibrary {
             pin: pin.map { .init(dismissed: interfaceState.interfaceState.dismissedPinnedMessageId.contains($0.messageId), restricted: $0.message?.restrictedText(chatInteraction.interactionContext.contentSettings) != nil) },
             status: settings.map { .init($0, addable: interfaceState.peerStatus?.canAddContact == true) }
         )
-        guard let plan = layout.request("panels", [facts.loomValue]),
+        guard let plan = host.request("panels", [facts.loomValue]),
               let width = plan["width"]?.asFiniteDouble else { return nil }
         func flag(_ name: String) -> Bool { plan[name]?.isTruthy == true }
         func pinned() -> ChatHeaderState.Value? {
@@ -175,7 +175,7 @@ extension ChatControllerView {
     func updateHeader(_ interfaceState:ChatPresentationInterfaceState, _ animated:Bool) {
         let animated = animated && window != nil
 
-        guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, layout: screenLayout) else { return }
+        guard let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, host: screenHost) else { return }
         let changed = header.state != panel.state
         header.updateState(panel.state, animated: animated, width: panel.width)
         if view.superview != nil {
@@ -189,7 +189,7 @@ extension ChatControllerView {
     func updateMonoforumState(state: MonoforumUIState?, items: [EngineChatList.Item], threadId: Int64?, sidebarMode: Bool, saved: Bool = false, wasSaved: Bool = false, inherited: Bool = false, available: Bool = false, animated: Bool) -> Bool {
         let facts = ChatTopicFacts(inherited: inherited, available: available, sidebar: sidebarMode, saved: saved, wasSaved: wasSaved, animated: animated,
                                    layout: state.map { "\($0)" })
-        guard let plan = screenLayout?.request("topics", [facts.loomValue]) else { return false }
+        guard let plan = screenHost.request("topics", [facts.loomValue]) else { return false }
         let animated = plan["animate"]?.isTruthy == true
         monoforumHorizontalData = plan["strip"]?.isTruthy == true ? .init(items: items, selected: threadId) : nil
         if plan["column"]?.isTruthy == true {

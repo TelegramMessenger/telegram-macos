@@ -74,7 +74,7 @@ final class LinkWiringTests: WiringTestCase {
         let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
         let server = PendingPageServer("getWebPagePreview")
         let article = InstantPageArticle(context: try account(server: server), url: "", webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Loaded(content)))
-        let stop = article.session.subscribeDocument { _ in }
+        let stop = article.subscribeDocument { _ in }
         defer { stop() }
         let asked = links.map { link in
             article.publish(["openUrl", .string(link.1), "", ""])
@@ -96,8 +96,8 @@ final class LinkWiringTests: WiringTestCase {
             reply(LoomAsk.answer(button: "ok", checked: false))
         }
         watch("passkeys.setup_email", asModal: true)
-        let refusals: [(InAppSettingsSection, Int32, [String])] = [(.devices(.terminate_sessions), 406, [question, "RecentSessions.Error.FreshReset"]), (.devices(.terminate_sessions), 400, [question, unknown]),
-                                                                   (.privacy(.email), 400, [unknown]), (.privacy(.last_seen), 400, [unknown]), (.privacy(.auto_delete(nil)), 400, [unknown]), (.ask_question, 400, [unknown])]
+        let refusals: [(InAppSettingsSection, Int32, [String])] = [(.terminateSessions, 406, [question, "RecentSessions.Error.FreshReset"]), (.terminateSessions, 400, [question, unknown]),
+                                                                   (.loginEmail, 400, [unknown]), (.selectivePrivacy("presence"), 400, [unknown]), (.autoDelete, 400, [unknown]), (.askQuestion, 400, [unknown])]
         for (section, code, words) in refusals {
             said = []
             execute(inapp: .route(.settings(link: "", section: section), context))

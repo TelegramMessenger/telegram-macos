@@ -233,7 +233,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let session: Rules
         var payload: ChatListSearchPayload?
         var tokenSeq = 0
-        var prevRows: [String: (record: LoomRecord, stamped: Value, token: Int)] = [:]
+        var prevRows: [String: LoomRecord] = [:]
         var lastShowingPrevious = false
         var lastBuilt: [Value] = []
 
@@ -456,7 +456,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         return evaluated
     }
 
-    private static func equalIgnoringToken(_ a: LoomRecord, _ b: LoomRecord, tokenIndex: Int?) -> Bool {
+    private static func equalIgnoringToken(_ a: LoomRecord, _ b: LoomRecord, tokenIndex: Int) -> Bool {
         guard a.shape === b.shape, a.values.count == b.values.count else { return false }
         for i in 0..<a.values.count where i != tokenIndex && a.values[i] != b.values[i] { return false }
         return true
@@ -472,9 +472,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let count = built.count
         state.tokenSeq += 1
         let seq = state.tokenSeq
-        var stamped: [Value] = []
-        stamped.reserveCapacity(count)
-        var nextPrev = [String: (record: LoomRecord, stamped: Value, token: Int)](minimumCapacity: count)
+        var nextPrev = [String: LoomRecord](minimumCapacity: count)
         var next = [String: Placement](minimumCapacity: count)
         var nextAds: [String: Data] = [:]
         let hasAds = !payload.adsById.isEmpty
@@ -485,13 +483,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         var adIdIdx: Int?
         var tokenIdx: Int?
         for i in 0..<count {
-            var item = Value.null
-            swap(&item, &built[i])
-            guard case let .record(rawRecord) = item else {
-                stamped.append(item)
-                continue
-            }
-            let shape = rawRecord.shape
+            guard case var .record(row) = built[i] else { continue }
+            let shape = row.shape
             if shape !== cachedShape {
                 cachedShape = shape
                 idIdx = shape.index(of: "id")
@@ -501,37 +494,29 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 tokenIdx = shape.index(of: "token")
             }
             guard let iIdx = idIdx, let kIdx = kindIdx,
-                  let key = rawRecord.values[iIdx].asString,
-                  let kind = rawRecord.values[kIdx].asString else {
-                stamped.append(item)
-                continue
-            }
-            let peerId = peerIdIdx.flatMap { rawRecord.values[$0].asString }.flatMap(Int64.init)
-            let adId = hasAds ? adIdIdx.flatMap { rawRecord.values[$0].asString } : nil
+                  let key = row.values[iIdx].asString,
+                  let kind = row.values[kIdx].asString else { continue }
+            let peerId = peerIdIdx.flatMap { row.values[$0].asString }.flatMap(Int64.init)
+            let adId = hasAds ? adIdIdx.flatMap { row.values[$0].asString } : nil
             let token: Int
-            let outRecord: LoomRecord
-            let outValue: Value
-            if let prev = state.prevRows[key], equalIgnoringToken(prev.record, rawRecord, tokenIndex: tokenIdx) {
-                token = prev.token
-                outRecord = prev.record
-                outValue = prev.stamped
+            if let tokenIdx, let prev = state.prevRows[key], equalIgnoringToken(prev, row, tokenIndex: tokenIdx),
+               case let .int(previous) = prev.values[tokenIdx] {
+                token = previous
+                row = prev
             } else {
                 token = seq
-                item = .null
-                var copy = rawRecord
-                copy["token"] = .int(token)
-                outRecord = copy
-                outValue = .record(copy)
+                built[i] = .null
+                row["token"] = .int(token)
             }
-            stamped.append(outValue)
-            nextPrev[key] = (record: outRecord, stamped: outValue, token: token)
+            built[i] = .record(row)
+            nextPrev[key] = row
             next[key] = Placement(key: key, token: token, kind: kind, peerId: peerId, adId: adId)
             if let adId, !adId.isEmpty, let ad = payload.adsById[adId] {
                 nextAds[key] = ad.opaqueId
             }
         }
         state.prevRows = nextPrev
-        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds)
+        return ChatListSearchEvaluated(payload: payload, records: built, showingPrevious: false, placements: next, adPlacements: nextAds)
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {

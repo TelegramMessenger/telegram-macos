@@ -96,6 +96,66 @@ impl Fields {
         self.maybe_number(amount);
     }
 
+    fn settings(&mut self, section: &crate::Settings) {
+        use crate::Settings::*;
+        match section {
+            Page(id, focus) => {
+                self.text("page");
+                self.text(id);
+                self.data(focus.map(str::as_bytes));
+            }
+            Category { name, focus, stories } => {
+                self.text("category");
+                self.text(name);
+                self.text(focus);
+                self.number(*stories);
+            }
+            SelectivePrivacy(rule) => {
+                self.text("selectivePrivacy");
+                self.text(rule);
+            }
+            Business(focus) => {
+                self.text("business");
+                self.text(focus);
+            }
+            EditProfile(focus) => {
+                self.text("editProfile");
+                self.text(focus);
+            }
+            General => self.text("general"),
+            Wallpapers => self.text("wallpapers"),
+            TerminateSessions => self.text("terminateSessions"),
+            Folders => self.text("folders"),
+            NewFolder => self.text("newFolder"),
+            Password => self.text("password"),
+            LoginEmail => self.text("loginEmail"),
+            AutoDelete => self.text("autoDelete"),
+            EnableLog => self.text("enableLog"),
+            SendGift => self.text("sendGift"),
+            GiftToSelf => self.text("giftToSelf"),
+            AskQuestion => self.text("askQuestion"),
+            Faq => self.text("faq"),
+            PrivacyPolicy => self.text("privacyPolicy"),
+            Search => self.text("search"),
+            Stars => self.text("stars"),
+            TopUp => self.text("topUp"),
+            StarStats => self.text("starStats"),
+            GiftStars => self.text("giftStars"),
+            EarnStars => self.text("earnStars"),
+            Premium => self.text("premium"),
+            Ton => self.text("ton"),
+            Proxy => self.text("proxy"),
+            AddProxy => self.text("addProxy"),
+            Calls => self.text("calls"),
+            StartCall => self.text("startCall"),
+            ChangeNumber => self.text("changeNumber"),
+            MyStories => self.text("myStories"),
+            MyProfile => self.text("myProfile"),
+            QrCode => self.text("qrCode"),
+            Chat => self.text("chat"),
+        }
+    }
+
     fn link(&mut self, link: &Link) {
         match link {
             Link::Nothing => self.number(0),
@@ -168,7 +228,7 @@ impl Fields {
             }
             Link::Settings(section) => {
                 self.number(15);
-                self.text(section);
+                self.settings(section);
             }
             Link::Premium { referrer } => {
                 self.number(16);

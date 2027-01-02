@@ -44,8 +44,9 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     var plain: String { text["plain"]?.asString ?? "" }
 
-    func selectionText(_ range: NSRange) -> ChatTextCopy? {
-        guard let selected = ChatPlainTextValue(plain).substring(range) else { return nil }
+    func selectionText(_ range: NSRange?) -> ChatTextCopy? {
+        guard let range, range.location >= 0, range.length > 0, range.length <= plain.utf16.count - range.location,
+              let selected = ChatPlainTextValue(plain).substring(range) else { return nil }
         let bold = text["bold"]?.asList?.compactMap { run in
             run.asList.flatMap { ends in ends[0].asInt.flatMap { start in ends[1].asInt.map { NSRange(location: start, length: $0) } } }
         } ?? []
@@ -70,8 +71,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
 
     func openOnlyLink() { if let onlyLink { LinkHooks.openLink(onlyLink) } }
 
-    func record(index: Int, text: PeerInfoProfileRowText) -> Value {
-        text.trackFooter(self)
+    func record(index: Int) -> Value {
         var record = footer
         record["id"] = .string("a\(index)")
         record["kind"] = "footer"

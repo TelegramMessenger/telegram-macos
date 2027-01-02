@@ -48,6 +48,47 @@ struct LinkFields {
         }
     }
 
+    mutating func settings() -> InAppSettingsSection {
+        switch text() {
+        case "page": return .page(text(), focus: maybeText())
+        case "category": return .category(text(), focus: text(), stories: flag())
+        case "selectivePrivacy": return .selectivePrivacy(text())
+        case "business": return .business(focus: text())
+        case "editProfile": return .editProfile(focus: text())
+        case "wallpapers": return .wallpapers
+        case "terminateSessions": return .terminateSessions
+        case "folders": return .folders
+        case "newFolder": return .newFolder
+        case "password": return .password
+        case "loginEmail": return .loginEmail
+        case "autoDelete": return .autoDelete
+        case "enableLog": return .enable_log
+        case "sendGift": return .sendGift
+        case "giftToSelf": return .giftToSelf
+        case "askQuestion": return .askQuestion
+        case "faq": return .faq
+        case "privacyPolicy": return .privacyPolicy
+        case "search": return .search
+        case "stars": return .stars
+        case "topUp": return .topUp
+        case "starStats": return .starStats
+        case "giftStars": return .giftStars
+        case "earnStars": return .earnStars
+        case "premium": return .premium
+        case "ton": return .ton
+        case "proxy": return .proxy
+        case "addProxy": return .addProxy
+        case "calls": return .calls
+        case "startCall": return .startCall
+        case "changeNumber": return .changeNumber
+        case "myStories": return .myStories
+        case "myProfile": return .myProfile
+        case "qrCode": return .qrCode
+        case "chat": return .chat
+        default: return .general
+        }
+    }
+
     mutating func wallpaper() -> ParsedWallpaperLink {
         let slug = maybeText(), hasSettings = flag(), isBlurred = flag(), intensity: Int32? = maybeNumber(), rotation: Int32? = maybeNumber()
         var colors: [UInt32] = []

@@ -24,7 +24,7 @@ protocol AnalyticsOriginPage: LoomBoundLibrary {
 extension AnalyticsOriginPage {
     func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("page") { self }
-        origin.apply(to: screen)
+        screen.adoptAnalytics(origin)
     }
 }
 
@@ -70,8 +70,8 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOrig
         default: break
         }
         screen.meta["analytics"] = .string((destination == .chat ? AnalyticsScreen.chatAttachLocation : .appLocationPicker).rawValue)
-        screen.views = { [weak self] name, label, changed in
-            guard let self, name.hasPrefix(LocationMapControl.prefix), let map = Platform.current.makeMapView(accessibilityLabel: label) else { return nil }
+        screen.media = { [weak self] slot, changed in
+            guard let self, slot.image.hasPrefix(LocationMapControl.prefix), let map = Platform.current.makeMapView(accessibilityLabel: slot.accessibilityLabel) else { return nil }
             let control = LocationMapControl(map, focus: pendingFocus, changed: changed)
             (mapView, pendingFocus) = (control, nil)
             return control.view

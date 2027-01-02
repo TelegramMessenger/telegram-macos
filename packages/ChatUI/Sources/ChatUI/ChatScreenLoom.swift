@@ -16,7 +16,7 @@ final class ChatScreenLoomHost {
     let view: any LoomPageView
     let slots = ChatScreenSlots()
     var onEvent: ((String, [Value]) -> Void)?
-    private(set) lazy var layout = ChatScreenLoomLayout(view: view)
+    private var screenResult: LoomRecord?
     private weak var page: LoomScreenController?
     private let wallpapers = ChatScreenWallpaperImages()
     let images: LoomMediaImages
@@ -115,12 +115,19 @@ final class ChatScreenLoomHost {
     private func receive(_ name: String, _ args: [Value]) -> Bool {
         if name == "tap" || name == "anchor" || name == "sidebarToggled" || name.hasPrefix("monoforum") {
             onEvent?(name, args)
+        } else if name == "screenResult", case let .record(record)? = args.first {
+            screenResult = record
         } else if name == "pointerRegions" {
             view.pointerTrackingRects = args.first?.asList?.compactMap(ChatScreenLoomLayout.rect)
         } else {
-            return pins?.pins?.perform(name, args) == true || headerSources?.perform(name, args) == true || composerSources?.perform(name, args) == true || layout?.receive(name, args) == true
+            return pins?.pins?.perform(name, args) == true || headerSources?.perform(name, args) == true || composerSources?.perform(name, args) == true
         }
         return true
+    }
+
+    func request(_ name: String, _ arguments: [Value]) -> LoomRecord? {
+        defer { screenResult = nil }
+        return view.dispatch(name, arguments) ? screenResult : nil
     }
 
     func send(_ name: String, _ arguments: Value...) {

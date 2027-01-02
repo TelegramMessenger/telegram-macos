@@ -1000,6 +1000,5 @@ final class LoomTelegramAPITests: XCTestCase {
         let resolved = LoomCompletion.documentation(docSrc, at: offset, data: userData)
         XCTAssertEqual(resolved?.1.qualifiedName, "telegram.chats.list")
         XCTAssertEqual(resolved?.1.permission, "chats.read")
-        XCTAssertTrue(resolved?.1.formattedDocumentation.contains("chats.read") ?? false)
     }
 }

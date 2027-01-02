@@ -206,7 +206,7 @@ extension PeerInfoEntry.Content {
             item.openDirectory = { [weak arguments, weak controller] id in
                 guard let arguments, let controller,
                       let raw = Int32(exactly: id) else { return }
-                controller.library.openDirectory(raw) { page in
+                controller.openDirectory(raw) { page in
                     if arguments.sidebar, let pane = arguments.profileSession?.page?.navigationController {
                         page.set("sidePanel", .bool(true))
                         pane.push(page)

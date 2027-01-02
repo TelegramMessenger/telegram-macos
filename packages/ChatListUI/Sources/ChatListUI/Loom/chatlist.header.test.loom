@@ -1,7 +1,7 @@
 test "plain list with folders, proxy and stories places every piece of the header" {
-    handle("configure", args: [["mode": "plain", "folders": true, "servers": true, "otherStories": true, "single": true]])
+    handle("configure", args: [["mode": "plain", "folders": true, "servers": true, "otherStories": 3, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     set(title: ["text": "Chats", "status": false])
     set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": false, "folders": true])
     expectEvent("dragRegion", args: [["bounds": [0, 0, 320, 50]]], count: 1)
@@ -16,19 +16,19 @@ test "plain list with folders, proxy and stories places every piece of the heade
 }
 
 test "only changes to the window drag bounds reach the host" {
-    handle("configure", args: [["mode": "plain", "single": true, "otherStories": true]])
+    handle("configure", args: [["mode": "plain", "single": true, "otherStories": 3]])
     set(metrics: ["width": 165, "height": 700, "buttons": 70, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 0.3, "height": 44, "offset": 22])
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 0.3, "height": 44, "offset": 22])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     expectEvent("dragRegion", args: [["bounds": [0, 0, 240.0, 50]]], count: 1)
     handle("configure", args: [["mode": "plain", "single": true, "mini": true]])
     expectEvent("dragRegion", args: [["bounds": [0, 0, 90, 50]]], count: 1)
 }
 
 test "revealed stories push the search row and the folders down" {
-    handle("configure", args: [["mode": "plain", "folders": true, "otherStories": true, "single": true]])
+    handle("configure", args: [["mode": "plain", "folders": true, "otherStories": 3, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": true])
     expect(element("header-stories").frame.y == 50 && element("header-stories").frame.height == 66)
     expect(element("header-search").frame.y == 125)
@@ -118,15 +118,15 @@ test "the scroll button shares the header and releases its hit region on dismiss
 }
 
 test "the title sits centred between the stories and the trailing buttons" {
-    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(title: ["text": "Chats", "status": false])
-    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
+    set(stories: ["shown": false, "progress": 1, "height": 0, "offset": 0])
     expect(element("header-title").frame.width == headingSize("Chats", 200)[0] && element("header-title").frame.x == (320 - headingSize("Chats", 200)[0]) / 2)
 }
 
 test "the account badge keeps the status action while an emoji is flying" {
-    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(title: ["text": "Chats", "status": true, "nameMarks": ["emojiStatusId": "40", "emojiStatusGiftColor": 1122867]])
     expect(headerStatusBadge(title, false).source == "frames:status.40:once:count=2:end=first:tint")
@@ -140,15 +140,15 @@ test "the account badge keeps the status action while an emoji is flying" {
 }
 
 test "A folder menu frees the entire search row and keeps the stories clear of the editor" {
-    handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "otherStories": true]])
+    handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "otherStories": 3]])
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     expect(!element("header-skin").exists && !element("header-title").exists && !element("header-compose").exists)
     expect(element("search-pill").frame.x == 12 && element("search-pill").frame.width == 304)
     expect(element("search-pill").frame.y == 10 && element("search-pill").frame.height == 38)
     expect(element("header-search").frame.x == 16 && element("header-search").frame.width == 286 - closedStoriesWidth(3))
     expect(element("header-stories").frame.x == 316 - closedStoriesWidth(3) && element("header-stories").frame.y == 14)
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-stories").frame.x == 0 && element("search-pill").frame.y == 85)
     handle("configure", args: [["mode": "plain", "sidebar": true, "folders": true, "skin": true, "tokens": ["chatListBarHeight": 59], "search": true]])
     set(stories: ["shown": false, "progress": 1, "offset": 0])
@@ -187,21 +187,21 @@ test "Skin tokens size the one-row header, and a proxy sits inside the search pi
 test "An open mini app keeps the one-row header and puts its button inside the search pill" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(title: ["text": "Chats", "status": false])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
-    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
+    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "otherStories": 3, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
     expect(state("panels").navigation == 54 && !element("header-title").exists && element("search-pill").frame.y == 9)
     expect(element("header-apps").frame.x == 283 && element("header-apps").frame.y == 11 && element("header-stories").frame.x == 287 - closedStoriesWidth(3))
     tap("header-apps")
     expectEvent("activate", args: ["apps"], count: 1)
-    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true, "otherStories": 3, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
     expect(element("header-proxy").frame.x == 283 && element("header-apps").frame.x == 253 && element("header-stories").frame.x == 257 - closedStoriesWidth(3))
     expect(element("header-search").frame.width == 185 - closedStoriesWidth(3))
 }
 
 test "With a passcode the one-row header has a lock at the end of the search field" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
-    handle("configure", args: [["mode": "plain", "skin": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    set(stories: ["shown": false, "progress": 1, "height": 0, "offset": 0])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "skin": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
     expect(!element("header-lock").exists && element("header-search").frame.width == 255)
     set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false, "passcode": true])
     expect(element("header-lock").frame.x == 284 && element("header-lock").frame.y == 11 && element("header-search").frame.width == 219)
@@ -209,9 +209,9 @@ test "With a passcode the one-row header has a lock at the end of the search fie
     expectEvent("activate", args: ["lock"], count: 1)
     handle("lockMenuPick", args: ["passcode"])
     expectCall("navigate.passcode", count: 1)
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     expect(element("header-stories").frame.x == 317 - closedStoriesWidth(3) && element("header-lock").frame.x == 284 - closedStoriesWidth(3))
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-lock").frame.x == 284)
     handle("configure", args: [["mode": "plain", "skin": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
     expect(!element("header-lock").exists)
@@ -264,25 +264,25 @@ test "Contacts in a sheet of a skin with leading titles keep a margin beside the
 
 test "A skin can keep the one-row search on top and reveal the stories under it" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "storiesBelowSearch": 1]]])
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": 3, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "storiesBelowSearch": 1]]])
     set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     expect(state("panels").storiesBelow)
     expect(element("header-stories").frame.y == 11 && element("search-pill").frame.y == 9)
-    set(stories: ["shown": true, "count": 3, "progress": 0.5, "height": 48, "offset": 37.5])
+    set(stories: ["shown": true, "progress": 0.5, "height": 48, "offset": 37.5])
     expect(element("header-stories").frame.y == 35 && element("search-pill").frame.y == 9)
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-stories").frame.x == 0 && element("header-stories").frame.y == 59)
     expect(element("search-pill").frame.y == 9 && element("header-search").frame.y == 11)
     expect(element("header-proxy").frame.y == 11)
-    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35]]])
+    handle("configure", args: [["mode": "plain", "folders": true, "sidebar": true, "skin": true, "otherStories": 3, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35]]])
     expect(!state("panels").storiesBelow && element("search-pill").frame.y == 84 && element("header-stories").frame.y == 11)
 }
 
 test "the emoji status sits after the title, centres its badge and opens the status picker" {
-    handle("configure", args: [["mode": "plain", "otherStories": true, "single": true]])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "single": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
+    set(stories: ["shown": false, "progress": 1, "height": 0, "offset": 0])
     set(title: ["text": "Chats", "status": true, "nameMarks": ["emojiStatusId": "7"], "liteEmoji": true])
     expect(element("header-title").frame.width == headingSize("Chats", 200)[0] + 24 && element("header-title").frame.x == (320 - element("header-title").frame.width) / 2)
     expect(element("header-status").frame.x == element("header-title").frame.x + headingSize("Chats", 200)[0] + 4 && element("header-status").frame.y == 14)
@@ -364,28 +364,28 @@ test "the forum header draws its captions, opens the profile and the forum menu"
 
 test "overlay search retires the avatar hit target without moving the editor during focus reversal" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
-    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
     expect(element("header-stories").frame.x == 287 - closedStoriesWidth(3) && element("header-search").frame.width == 255)
-    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "skin": true, "servers": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
     expect(!element("header-stories").exists && !element("header-proxy").exists)
     expect(element("header-search").frame.width == 255)
-    handle("configure", args: [["mode": "plain", "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
+    handle("configure", args: [["mode": "plain", "otherStories": 3, "skin": true, "servers": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54, "searchOverlay": 1]]])
     expect(element("header-stories").frame.x == 287 - closedStoriesWidth(3) && element("header-search").frame.width == 255)
 }
 
 test "Top folder tabs follow the story strip throughout expansion and disappear in search" {
     set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": true])
-    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1]]])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": 3, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1]]])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     expect(element("header-folders").frame.y == 54 && element("header-plate").frame.height == 94)
-    set(stories: ["shown": true, "count": 3, "progress": 0.5, "height": 48, "offset": 37.5])
+    set(stories: ["shown": true, "progress": 0.5, "height": 48, "offset": 37.5])
     expect(element("header-folders").frame.y == 91.5)
-    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    set(stories: ["shown": true, "progress": 1, "height": 66, "offset": 75])
     expect(element("header-stories").frame.y == 59 && element("header-folders").frame.y == 129)
     expect(element("header-plate").frame.height == 169 && element("search-pill").frame.y == 9)
-    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1], "search": true]])
+    handle("configure", args: [["mode": "plain", "folders": true, "skin": true, "otherStories": 3, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "storiesBelowSearch": 1], "search": true]])
     expect(!element("header-folders").exists && !element("header-stories").exists && element("header-plate").frame.height == 54)
 }
 
@@ -416,7 +416,7 @@ test "forum list owns its heading and back, profile and options actions" {
 test "a retained rail exposes search and restores the original header on return" {
     set(metrics: ["width": 346, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
     set(facts: ["folders": true])
-    handle("configure", args: [["mode": "plain", "short": true, "forumPeer": true, "folders": true, "skin": true, "otherStories": true, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
+    handle("configure", args: [["mode": "plain", "short": true, "forumPeer": true, "folders": true, "skin": true, "otherStories": 3, "tokens": ["forumRailWidth": 76, "forumBarHeight": 59, "chatListBarHeight": 54]]])
     expect(!state("panels").hasStories && !state("panels").search && !element("header-back").exists)
     expect(element("forum-rail-search").frame.x == 23 && !element("header-folders").exists)
     tap("forum-rail-search")
@@ -446,9 +446,9 @@ test "the reason of a move decides its duration and curve" {
 }
 
 test "an open forum leaves nothing hidden over its name" {
-    handle("configure", args: [["mode": "plain", "full": true, "single": true, "servers": true, "otherStories": true]])
+    handle("configure", args: [["mode": "plain", "full": true, "single": true, "servers": true, "otherStories": 3]])
     set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
-    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    set(stories: ["shown": true, "progress": 0, "height": 30, "offset": 0])
     set(title: ["text": "Chats", "status": true])
     set(facts: ["connecting": false, "proxy": true, "retina": true, "forum": true, "folders": false])
     set(forum: ["title": "Lab Forum", "status": "3 members", "controlsInset": 72])

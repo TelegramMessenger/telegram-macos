@@ -21,27 +21,27 @@ test "grouping follows the same availability policy as the options menu" {
 }
 
 test "an album's rows begin where they are told" {
-    handle("planRows", args: ["media", true, [true, true, false, false, true, true], 6, 900, 40, false])
+    handle("planRows", args: ["media", true, [0, 1, 4, 5], 6, 6, 900, 40, false])
     expect(decision.kind == "album" && decision.starts == [0, 1, 4, 5])
-    handle("planRows", args: ["media", false, [true, false, false], 3, 900, 40, false])
+    handle("planRows", args: ["media", false, [0], 3, 3, 900, 40, false])
     expect(decision.kind == "single" && decision.starts == [0, 1, 2])
 }
 
 test "album row spans stop at 10 while files stay individual" {
-    handle("planRows", args: ["media", true, [true, false, false, false, false, false, false, false, false, false, true, false], 12, 900, 40, false])
+    handle("planRows", args: ["media", true, [0, 10], 12, 12, 900, 40, false])
     expect(decision == ["kind": "album", "count": 12, "starts": [0, 10], "previewWidth": 320, "showsRenderingPreview": true, "maxHeight": nil])
-    handle("planRows", args: ["file", true, [true, true, true], 3, 900, 40, false])
+    handle("planRows", args: ["file", true, [0, 1, 2], 3, 3, 900, 40, false])
     expect(decision == ["kind": "single", "count": 3, "starts": [0, 1, 2], "previewWidth": 320, "showsRenderingPreview": false, "maxHeight": nil])
-    handle("planRows", args: ["archive", true, [true], 23, 900, 40, false])
+    handle("planRows", args: ["archive", true, [0], 1, 23, 900, 40, false])
     expect(decision == ["kind": "archive", "count": 1, "starts": [0], "previewWidth": 320, "showsRenderingPreview": false, "maxHeight": 670])
-    handle("planRows", args: ["media", false, [false, false, false, false], 2, 900, 40, false])
+    handle("planRows", args: ["media", false, [], 4, 2, 900, 40, false])
     expect(decision.count == 2 && decision.maxHeight == nil)
 }
 
 test "preview height caps follow the live window and measured caption" {
-    handle("planRows", args: ["media", false, [false], 1, 1200, 180, false])
+    handle("planRows", args: ["media", false, [], 1, 1, 1200, 180, false])
     expect(decision.maxHeight == 660)
-    handle("planRows", args: ["media", true, [false], 1, 1200, 180, false])
+    handle("planRows", args: ["media", true, [], 1, 1, 1200, 180, false])
     expect(decision.maxHeight == nil)
     handle("singleHeight", args: [nil, 40])
     expect(decision == nil)
@@ -81,8 +81,8 @@ test "a single item or an ungrouped selection sends in one call" {
 }
 
 test "a dedicated single preview leaves the grouping preference in place for multiple items" {
-    handle("planRows", args: ["media", true, [false], 1, 900, 40, true])
+    handle("planRows", args: ["media", true, [], 1, 1, 900, 40, true])
     expect(decision.kind == "single" && decision.count == 1 && decision.maxHeight == 670)
-    handle("planRows", args: ["media", true, [false, false], 2, 900, 40, true])
+    handle("planRows", args: ["media", true, [], 2, 2, 900, 40, true])
     expect(decision.kind == "album" && decision.count == 2 && decision.previewWidth == 308)
 }

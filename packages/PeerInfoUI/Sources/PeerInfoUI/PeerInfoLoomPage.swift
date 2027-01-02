@@ -33,10 +33,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     private var lastOffset: CGFloat?
     private var publishedWidth: CGFloat = 0
     fileprivate weak var mediaPane: PeerInfoPageMediaPaneControl?
-    private var cardTexts: [Int: PeerInfoProfileRowText] = [:]
     private var cardRecords: [Int: (width: CGFloat, record: Value)] = [:]
     private var cardResize: [Int: (hours: Bool, resize: Value)] = [:]
-    private var cardTextValues: [Int: [String: String]] = [:]
     private var staleCards: Set<Int> = []
     static let headerIdentityNameID = "peerHeader:identity:name"
     static let headerIdentityStatusID = "peerHeader:identity:status"
@@ -108,7 +106,6 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     deinit {
         rowWorks.cancelAll()
         headerActions.cancelPending()
-        cardTexts.values.forEach { $0.reset() }
         noteSuggestions.reset()
         headerBinding?.detach()
         for item in items where item.owner === self {
@@ -121,7 +118,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
     func attach(environment: LoomUIEnvironment, account: AnyObject) {
         guard screen == nil else { return }
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            self?.rowControl(media: element.image, size: element.frame.size)
+            self?.rowControl(media: element.image)
         }
         var images: LoomImageSource
         if let context = account as? any AccountContextProtocol {
@@ -562,7 +559,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         keys = keys.filter { live.contains($0.key) }
         stableIds = Dictionary(uniqueKeysWithValues: keys.map { ($0.value, $0.key) })
         let liveKeys = Set(keys.values)
-        for key in Set(cardTexts.keys).union(cardRecords.keys).union(editRecords.keys).subtracting(liveKeys) {
+        for key in Set(cardRecords.keys).union(editRecords.keys).subtracting(liveKeys) {
             removeCardState(key)
         }
         publish(invalidating: changed, pinning: wasPinned)
@@ -606,10 +603,10 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
         return item(stableId: stableId)
     }
 
-    func rowControl(media: String, size: NSSize) -> LoomNativeControl? {
+    func rowControl(media: String) -> LoomNativeControl? {
         guard let item = item(media: media), !(item is PeerInfoLoomRowsItem), !(item is PeerInfoLoomEditItem) else { return nil }
         if let pane = item as? PeerMediaBlockRowItem {
-            let control = PeerInfoPageMediaPaneControl(page: self, block: pane.controller, size: size)
+            let control = PeerInfoPageMediaPaneControl(page: self, block: pane.controller)
             mediaPane = control
             return control
         }
@@ -836,17 +833,8 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
 extension PeerInfoLoomPage {
     static func cardNS(_ key: Int) -> String { "c\(key)/" }
 
-    private func rowText(for key: Int) -> PeerInfoProfileRowText {
-        cardTexts[key] ?? {
-            let text = PeerInfoProfileRowText()
-            cardTexts[key] = text
-            return text
-        }()
-    }
-
     private func removeCardState(_ key: Int) {
-        cardTexts.removeValue(forKey: key)?.reset()
-        cardRecords[key] = nil; cardResize[key] = nil; cardTextValues[key] = nil; staleCards.remove(key)
+        cardRecords[key] = nil; cardResize[key] = nil; staleCards.remove(key)
         editRecords[key] = nil; editSeedKeys.remove(key); editNeedsMeasure.remove(key); editValidated[key] = nil
     }
 
@@ -879,6 +867,17 @@ extension PeerInfoLoomPage {
             let animateHours = animated && screen?.platformView?.window != nil && old.stableId == item.stableId && old.hoursRow?.stableId == item.hoursRow?.stableId
             cardResize[key] = (animateHours, resize)
             if old !== item {
+                for (index, previous) in old.rows.enumerated() {
+                    guard let row = previous as? TextAndLabelItem else { continue }
+                    let replacement = row.usesBirthdayTextSystem
+                        ? item.rows.first(where: { ($0 as? TextAndLabelItem)?.usesBirthdayTextSystem == true }) as? TextAndLabelItem
+                        : item.rows.indices.contains(index) ? item.rows[index] as? TextAndLabelItem : nil
+                    if let replacement, row.stableId == replacement.stableId,
+                       row.usesBirthdayTextSystem == replacement.usesBirthdayTextSystem,
+                       (row.isTextSelectable && row.canCopy) == (replacement.isTextSelectable && replacement.canCopy),
+                       row.rowText.string == replacement.rowText.string { continue }
+                    screen?.platformView?.clearTextSelection(inID: old.textID(row, index: index))
+                }
                 if old.pageKey == ns { old.pageKey = nil }
                 item.adoptDocumentHeights(from: old)
             }
@@ -902,12 +901,6 @@ extension PeerInfoLoomPage {
             }
             cardRecords[card.key] = (card.item.blockWidth, value)
             staleCards.remove(card.key)
-            let next = Dictionary(card.item.rows.enumerated().compactMap { i, m -> (String, String)? in
-                guard let row = m as? TextAndLabelItem else { return nil }
-                return (card.item.textID(row, index: i), "\(row.stableId.hashValue)|\(row.displayedValue.string)|\(row.isTextSelectable && row.canCopy)")
-            }, uniquingKeysWith: { first, _ in first })
-            for (id, old) in cardTextValues[card.key] ?? [:] where next[id] != old { screen?.platformView?.clearTextSelection(inID: id) }
-            cardTextValues[card.key] = next
             refreshed = true
         }
         if refreshed {
@@ -1051,15 +1044,20 @@ extension PeerInfoLoomPage {
                     return row.selectionItems(part.range, text: request.text, window: view.hostWindow)
                 }
             } else if request.selectionOnly, let row = card.item.rows[index] as? PeerInfoSectionTextItem {
+                let source = row.text.string
+                let selection = request.selectionRange.flatMap { range -> ChatTextCopy? in
+                    guard range.location >= 0, range.length > 0, range.length <= source.utf16.count - range.location else { return nil }
+                    return row.text.selection(range)
+                }
                 return items(linkValue: request.link.flatMap(card.item.linkValue).flatMap { $0 is TextViewFormattedDateData ? nil : $0 },
-                             selection: rowText(for: card.key).selectedText(row, index: index, proposed: request.selectionRange), sourceText: row.text.string)
+                             selection: selection, sourceText: source)
             }
         }
         guard request.selectionOnly else { return nil }
         for card in orderedEditCards where !card.item.footers.isEmpty {
             guard let footer = card.item.footers.first(where: { view.pageRect(id: card.ns + Self.editFooterTextID + "\($0.key)")?.contains(point) == true })?.value else { continue }
             return items(linkValue: request.link.flatMap(card.item.linkValue),
-                         selection: rowText(for: card.key).selectedText(footer, proposed: request.selectionRange), sourceText: footer.plain)
+                         selection: footer.selectionText(request.selectionRange), sourceText: footer.plain)
         }
         return nil
     }
@@ -1094,7 +1092,7 @@ extension PeerInfoLoomPage {
             let cached = editRecords[card.key]
             if staleCards.contains(card.key) || cached?.width != width || cached?.look != editLook || themeChanged {
                 cardAvatars?.update(card.item.avatarPeers)
-                let value = card.item.record(peerText: rowText(for: card.key), seedFromDraft: editSeedKeys.remove(card.key) != nil,
+                let value = card.item.record(seedFromDraft: editSeedKeys.remove(card.key) != nil,
                                              key: card.ns, width: width, look: editLook, coloured: editAppearance != nil)
                 editRecords[card.key] = (width, editLook, value)
                 staleCards.remove(card.key)

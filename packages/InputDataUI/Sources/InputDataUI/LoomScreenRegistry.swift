@@ -44,9 +44,6 @@ public final class LoomScreenView: LoomHostedControl {
 }
 
 public struct LoomScreenConfiguration {
-    public var views: ((_ name: String, _ label: String, _ changed: @escaping (Value) -> Void) -> LoomScreenView?)? {
-        didSet { media = views.map { views in { views($0.image, $0.accessibilityLabel, $1) } } }
-    }
     public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
     public var state: [String: Value]

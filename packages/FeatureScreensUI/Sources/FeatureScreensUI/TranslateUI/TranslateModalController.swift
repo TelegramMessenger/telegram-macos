@@ -49,7 +49,8 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
         let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: EngineMessage.Id? = arguments.native("messageId"), alwaysUsePeerId: EnginePeer.Id? = arguments.native("alwaysUsePeerId")
         let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
-        (self.context, origin) = (context, TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: arguments.native("analyticsContext")))
+        self.context = context
+        origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId?.peerId ?? context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))
         (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
         let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
@@ -75,8 +76,8 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
         screen.meta["analytics"] = inputMode ? "chat.ai_editor" : "chat.translation"
-        screen.views = { [weak self] name, _, _ in
-            guard let self, richKey(name) != nil, let surface = ArticlePreview() else { return nil }
+        screen.media = { [weak self] slot, _ in
+            guard let self, richKey(slot.image) != nil, let surface = ArticlePreview() else { return nil }
             surface.view.layer?.masksToBounds = true
             (surface.context, surface.canCopy) = (context, false)
             weak var applied: TranslateRichLayout?
@@ -118,7 +119,8 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     }
 
     private func apply(_ output: Output, _ send: Bool) {
-        TranslateAnalytics.withPresentation(context, peerId: messageId?.peerId, inherited: origin) { current in
+        let current = Analytics.shared.captureContext(engine: context.engine, peerId: messageId?.peerId ?? context.peerId, inherited: origin)
+        current.withPresentation {
             if !send, let onUseRich { if let page = output.page { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {
                 let state = inputState(output.text, output.entities), result = output.text == text && output.entities == entities ? draft ?? state : state
                 (send ? onSend : onUse)?(current.isExcluded || current.scope?.isValid != true ? result.excludingAnalytics : result)

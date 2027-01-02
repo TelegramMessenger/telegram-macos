@@ -111,11 +111,23 @@ fn a_closed_multiple_choice_poll_allows_viewing_votes_without_a_pick() {
     };
     let vote = Vote::default();
     assert!(!Rules::new(&poll, &vote).is_button_enabled());
+    assert_eq!(Rules::new(&poll, &vote).interaction_flags(), 32);
+    let picked = Vote { picked: &[b"a"], ..Vote::default() };
+    assert_eq!(Rules::new(&poll, &picked).interaction_flags(), 4 | 8 | 32);
+    assert_eq!(Rules::new(&poll, &Vote { is_sending: true, ..picked }).interaction_flags(), 0);
+    assert_eq!(Rules::new(&poll, &Vote { is_pending: true, ..picked }).interaction_flags(), 0);
     poll.is_closed = true;
     let rules = Rules::new(&poll, &vote);
     assert!(rules.is_button_enabled());
     assert_eq!(rules.button(), Tap::Results(None));
+    assert_eq!(rules.interaction_flags(), 4 | 16 | 128);
+    assert_eq!(Rules::new(&poll, &Vote { is_bot_quiz: true, ..vote }).interaction_flags(), 4);
     assert!(!Rules::new(&poll, &Vote { is_pending: true, ..vote }).is_button_enabled());
+    poll.is_closed = false;
+    poll.hides_results_until_close = true;
+    poll.voters = &[telegram_poll_rules::Voter { id: b"a", selected: true, count: Some(1), correct: false }];
+    assert_eq!(Rules::new(&poll, &vote).interaction_flags(), 1 | 2 | 4 | 16 | 64);
+    assert_eq!(Rules::new(&poll, &Vote { is_pending: true, ..vote }).interaction_flags(), 1 | 2 | 64);
 }
 
 #[test]

@@ -19,7 +19,7 @@ func walletLoomEnvironment(_ base: LoomUIEnvironment) -> LoomUIEnvironment {
 @available(macOS 10.15, *)
 extension WalletContext.Phase {
 
-    var walletInfo: WalletContext.WalletInfo? {
+    public var walletInfo: WalletContext.WalletInfo? {
         if case let .wallet(info) = self { return info }
         return nil
     }

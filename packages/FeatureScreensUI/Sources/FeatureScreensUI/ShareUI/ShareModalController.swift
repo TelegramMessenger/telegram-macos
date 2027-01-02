@@ -120,7 +120,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
         _ = screen.hostObject("page") { self }
-        origin.apply(to: screen)
+        screen.adoptAnalytics(origin)
         let lifetime = origin.beginPresentation()
         screen.hostModal?.onDeinit = { lifetime.end() }
     }
@@ -170,7 +170,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
                 self?.selectRecipient(id, threadId: Int64(threadId), comment: ChatTextRecords.state(comment, .list(entities)), activation: activation, prices: paid, balance: balance, reply: send(event))
             }
             guard share is ShareDeliveryObject else { select([:], nil); break }
-            pendingAction.set((combineLatest(queue: .mainQueue(), paidMessageStars([id]), balance) |> take(1)).start(next: { select($0, $1) }))
+            pendingAction.set((combineLatest(queue: .mainQueue(), deliveryTerms([id], submitting: false), balance) |> take(1)).start(next: { select($0.prices, $1) }))
         case let .shareSubmit(event, peers, threads, comment, entities, mode, schedule, activation):
             let ids = Self.peerIds(peers), selects = share is ChatSelection, now = Self.shareTimestamp(Date().timeIntervalSince1970, context.timeDifference)
             let state = ChatTextRecords.state(comment, .list(entities))
@@ -178,9 +178,11 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
             let forwarded = (share as? ForwardMessagesObject)?.messages ?? []
             let sendsWithoutOpeningChat = mode == "silent" || (mode == "normal" && ids.count > 1)
             let forwardsSeveral = Set(forwarded.map { $0.groupingKey.map(AnyHashable.init) ?? AnyHashable($0.id) }).count > 1
-            pendingAction.set((combineLatest(queue: .mainQueue(), restrictions(ids), balance, selects ? .single([:]) : paidMessageStars(ids)) |> take(1)).start(next: { [weak self] rest, balance, paid in
-                let blocked = selects ? nil : Self.slowModeFailure(rest.0, unsentIds: rest.1, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, several: sendsWithoutOpeningChat && forwardsSeveral, timestamp: now)
-                self?.submit(ids, threadIds: threadIds, comment: state, mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: paid, blocked: blocked, channels: rest.0.map(\.0), balance: balance) { call.send(event, [$0]) }
+            let unsent = context.engine.messages.unsentMessageIds() |> take(1) |> map { Set($0.map(\.peerId)) }
+            let terms = deliveryTerms(ids, submitting: true, checkPrices: !selects)
+            pendingAction.set((combineLatest(queue: .mainQueue(), terms, balance, unsent) |> take(1)).start(next: { [weak self] terms, balance, unsent in
+                let blocked = selects ? nil : Self.slowModeFailure(terms.channels, unsentIds: unsent, hasComment: !comment.isEmpty && (self?.outgoingMessageCount(comment: state) ?? 2) > 1, several: sendsWithoutOpeningChat && forwardsSeveral, timestamp: now)
+                self?.submit(ids, threadIds: threadIds, comment: state, mode: mode, scheduleTimestamp: schedule ?? 0, activation: activation, prices: terms.prices, blocked: blocked, channels: terms.channels.map(\.0), balance: balance) { call.send(event, [$0]) }
             }))
         default: return false
         }

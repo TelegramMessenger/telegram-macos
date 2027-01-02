@@ -19,23 +19,46 @@ fn gcd(mut a: usize, mut b: usize) -> usize {
     a
 }
 
-fn shape(rate:usize)->Option<(usize,usize,usize)> {
-        if !(8000..=192000).contains(&rate) {return None;}
-        let d = gcd(rate,TARGET);
-        let (up,down)=(TARGET/d,rate/d);
-        let cutoff=1.0f64.min(up as f64/down as f64);
-        let reach=(16.0/cutoff).ceil() as usize;
-        Some((up,down,reach))
+fn shape(rate: usize) -> Option<(usize, usize, usize, f64)> {
+    if !(8000..=192000).contains(&rate) { return None; }
+    let d = gcd(rate, TARGET);
+    let (up, down) = (TARGET / d, rate / d);
+    let cutoff = 1.0f64.min(up as f64 / down as f64);
+    let reach = (16.0 / cutoff).ceil() as usize;
+    Some((up, down, reach, cutoff))
 }
 
 impl VoicePrepared {
+    pub fn from_rate(rate: usize) -> Option<Self> {
+        use std::f64::consts::PI;
+        if rate == 48000 {
+            return Some(Self::Fast(VoicePcm48::default()));
+        }
+        let (up, _, reach, cutoff) = shape(rate)?;
+        let mut phases = Vec::with_capacity(up * reach * 2);
+        let mut taps = vec![0.0; reach * 2];
+        for phase in 0..up {
+            let fraction = phase as f64 / up as f64;
+            let mut gain = 0.0;
+            for (tap, weight) in taps.iter_mut().enumerate() {
+                let distance = tap as f64 - reach as f64 + 1.0 - fraction;
+                let angle = PI * distance * cutoff;
+                let sinc = if angle == 0.0 { 1.0 } else { angle.sin() / angle };
+                *weight = sinc * (0.5 + 0.5 * (PI * distance / reach as f64).cos());
+                gain += *weight;
+            }
+            phases.extend(taps.iter().map(|weight| (weight / gain) as f32));
+        }
+        Self::new(rate, phases)
+    }
+
     pub fn coefficient_count(rate:usize)->Option<usize> {
-        let (up,_,reach)=shape(rate)?;
+        let (up,_,reach,_)=shape(rate)?;
         up.checked_mul(reach)?.checked_mul(2)
     }
 
     pub fn new(rate: usize, taps: Vec<f32>) -> Option<Self> {
-        let (up,down,reach)=shape(rate)?;
+        let (up,down,reach,_)=shape(rate)?;
         if taps.len()!=Self::coefficient_count(rate)? || taps.iter().any(|x|!x.is_finite()) {return None;}
         if rate==48000 {
             return Some(Self::Fast(VoicePcm48::with_taps(taps.try_into().ok()?)));
@@ -202,7 +225,24 @@ mod tests {
     }
 
     #[test]
+    fn prepared_rates_preserve_a_constant_signal() {
+        for rate in [8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000, 192000] {
+            let mut stream = VoicePrepared::from_rate(rate).unwrap();
+            let pcm = [0, 64].repeat(rate / 20);
+            let mut output = Vec::new();
+            assert!(stream.append(&pcm, 1, &mut output));
+            assert!(stream.finish(&mut output));
+            assert_eq!(output.len(), ((rate / 20) * TARGET).div_ceil(rate));
+            for value in &output[32..output.len() - 32] {
+                assert!((value - 0.5).abs() < 1e-6, "rate {rate}: {value}");
+            }
+        }
+    }
+
+    #[test]
     fn invalid_inputs_do_not_mutate() {
+        assert!(VoicePrepared::from_rate(7999).is_none());
+        assert!(VoicePrepared::from_rate(192001).is_none());
         assert!(VoicePrepared::coefficient_count(7999).is_none());
         assert!(VoicePrepared::coefficient_count(192001).is_none());
         assert!(VoicePrepared::new(48000,vec![0.0;95]).is_none());

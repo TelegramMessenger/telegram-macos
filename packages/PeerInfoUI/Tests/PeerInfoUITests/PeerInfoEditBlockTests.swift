@@ -221,18 +221,20 @@ final class PeerInfoEditBlockTests: PeerInfoInstalledTestCase {
         withExtendedLifetime(page) { XCTAssertEqual(writes, [["title", "Updated"], ["about", ""]]) }
         XCTAssertNil(editing.draft())
 
-        let registry = PeerInfoProfileRowText()
         let footerRow = PeerInfoEditFooterItem(CGSize(width: 280, height: 200), stableId: 3, kind: .aboutFooter, text: "🙂 **Open** settings", viewType: .textBottomItem)
-        _ = footerRow.makeSize(280); _ = footerRow.record(index: 0, text: registry)
-        let copy = registry.selectedText(footerRow, proposed: NSRange(location: 3, length: 4))
+        _ = footerRow.makeSize(280); _ = footerRow.record(index: 0)
+        let copy = footerRow.selectionText(NSRange(location: 3, length: 4))
         XCTAssertEqual(copy?.text, "Open"); XCTAssertEqual(copy?.attributes, [.bold(0 ..< 4)])
         let otherFooter = PeerInfoEditFooterItem(CGSize(width: 280, height: 200), stableId: 3, kind: .aboutFooter, text: "Other", viewType: .textBottomItem)
-        _ = otherFooter.makeSize(280); _ = otherFooter.record(index: 0, text: registry)
-        XCTAssertNil(registry.selectedText(otherFooter, proposed: nil))
+        _ = otherFooter.makeSize(280); _ = otherFooter.record(index: 0)
+        XCTAssertNil(otherFooter.selectionText(nil))
+        XCTAssertNil(otherFooter.selectionText(NSRange(location: 3, length: 4)))
+        XCTAssertNil(footerRow.selectionText(nil))
+        XCTAssertEqual(footerRow.selectionText(NSRange(location: 8, length: 8))?.text, "settings")
         for (md, text, role, children) in [("[BotFather](botfather)", "BotFather", PlatformAccessibilityRole.link as PlatformAccessibilityRole?, false),
                                            ("**Open** [BotFather](botfather) to edit.", "Open BotFather to edit.", nil, true), ("**Open** settings", "Open settings", .staticText, false)] {
             let item = PeerInfoEditFooterItem(CGSize(width: 185, height: 250), stableId: 1, kind: .botFooter, text: md, viewType: .textBottomItem, linkAction: { _ in })
-            guard case let .record(record) = item.record(index: 0, text: PeerInfoProfileRowText()) else { return XCTFail() }
+            guard case let .record(record) = item.record(index: 0) else { return XCTFail() }
             XCTAssertEqual(record["plain"]?.asString, text)
             XCTAssertEqual(record["wholeLink"], .bool(role == .link))
             XCTAssertEqual(item.exposesLinks, children); XCTAssertEqual(item.linkValues.count, role == .staticText ? 0 : 1)

@@ -8,58 +8,11 @@ import TelegramCore
 import TelegramLinks
 import TelegramUtils
 
-private func notificationCategoryFocus(_ row: String?) -> String {
-    switch row {
-    case "show", "new": return "enabled"
-    case "preview", "show-sender": return "previews"
-    case "sound", "important": return row ?? ""
-    case "add-exception": return "addException"
-    case "delete-exceptions": return "deleteAll"
-    default: return ""
-    }
-}
-
-private func notificationGeneralFocus(_ section: InAppSettingsSection.NotificationsSubSection?) -> String {
-    switch section {
-    case .include_channels: return "includeChannels"
-    case .include_muted_chats: return "includeMutedChats"
-    case .count_unread_messages: return "unreadCountCategory"
-    case .sound: return "tone"
-    case .message_effect: return "messageEffect"
-    case .badge: return "badgeEnabled"
-    case .show: return "messagePreviews"
-    case .accounts: return "allAccounts"
-    case .new_contacts: return "joinedNotifications"
-    case .reset: return "reset"
-    default: return ""
-    }
-}
-
-private func selectivePrivacyKind(for subSection: InAppSettingsSection.PrivacySubSection) -> String? {
-    switch subSection {
-    case .phone: return "phoneNumber"
-    case .last_seen: return "presence"
-    case .calls, .p2p: return "voiceCalls"
-    case .forwards: return "forwards"
-    case .profile_photos: return "profilePhoto"
-    case .bio: return "bio"
-    case .birthday: return "birthday"
-    case .gifts: return "gifts"
-    case .voice: return "voiceMessages"
-    case .invites: return "groupInvitations"
-    case .saved_music: return "savedMusic"
-    default: return nil
-    }
-}
-
 extension LinkResolver {
     func settings(_ section: InAppSettingsSection, afterComplete: @escaping (Bool) -> Void) {
         let navigation = context.bindings.rootNavigation()
         func page(_ id: String, focus: String? = nil, native: [String: Any] = [:]) {
             afterComplete(LoomScreens.open(id, context: context, state: focus.map { ["focus": .string($0)] } ?? [:], native: native, presentation: .push, navigation: navigation) != nil)
-        }
-        func category(_ category: String, _ focus: String, stories: Bool = false) {
-            afterComplete(LoomScreens.open("settings.notificationcategory", context: context, state: ["category": .string(category), "stories": .bool(stories), "focus": .string(focus)], presentation: .push, navigation: navigation) != nil)
         }
         func refused(_ text: String = L.unscoped.unknownError) { LoomAppUI.info(text, for: window) }
         func loaded<T, E>(_ signal: Signal<T, E>, _ show: @escaping (T) -> Void) {
@@ -67,35 +20,27 @@ extension LinkResolver {
             _ = pending(answer).start(next: { $0.map(show) ?? refused() })
         }
         switch section {
-        case .themes, .appearance(nil): return page("settings.appearance")
-        case .appearance(.text_size): return page("settings.appearance", focus: "theme_text_size")
-        case .appearance(.themes): return page("settings.appearance", focus: "theme_list")
-        case .appearance(.color_theme): return page("settings.appearance", focus: "theme_accent_list")
-        case .appearance(.stickers_and_emoji): return page("stickers.installed")
-        case .appearance(.wallpapers): present(LoomScreens.modal("wallpaper.picker", context: context))
-        case .devices(nil): return page("settings.sessions")
-        case .devices(.auto_terminate): return page("settings.sessions", focus: "ttl")
-        case .devices(.terminate_sessions):
+        case let .page(id, focus): return page(id, focus: focus)
+        case let .category(category, focus, stories):
+            return afterComplete(LoomScreens.open("settings.notificationcategory", context: context, state: ["category": .string(category), "stories": .bool(stories), "focus": .string(focus)], presentation: .push, navigation: navigation) != nil)
+        case .wallpapers: present(LoomScreens.modal("wallpaper.picker", context: context))
+        case .terminateSessions:
             LoomAppUI.ask(L.recentSessions.confirmTerminateOthers, for: window) { answer in
                 if answer.ok { _ = pending(context.activeSessionsContext.removeOther()).start(error: { refused($0 == .freshReset ? L.recentSessions.errorFreshReset : L.unscoped.unknownError) }) }
             }
-        case .folders(nil), .folders(.edit): return page("settings.folders", native: ["environment": context])
-        case .folders(.new): return page("settings.folders.folder", native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true])
-        case .privacy(nil): return page("settings.privacy")
-        case .privacy(.blocked): return page("settings.blocked")
-        case .privacy(.passcode): return page("settings.passcode_settings")
-        case .privacy(.data_settings): return page("sessions.websites")
-        case .privacy(.two_step), .password:
+        case .folders: return page("settings.folders", native: ["environment": context])
+        case .newFolder: return page("settings.folders.folder", native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true])
+        case .password:
             let reset: () -> Void = { [context] in context.bindings.rootNavigation().removeUntil { ($0 as? LoomScreenController)?.screenId == "settings.privacy" } }
             return page("settings.twostep", native: ["resetRoot": reset])
-        case .privacy(.email):
+        case .loginEmail:
             loaded(context.engine.auth.twoStepAuthData()) {
                 LoomScreens.open("passkeys.setup_email", context: context, state: ["hasPattern": .bool($0.loginEmailPattern != nil)], presentation: .modal)
             }
-        case .privacy(.auto_delete):
+        case .autoDelete:
             loaded(context.engine.privacy.requestAccountPrivacySettings()) { _ in LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation) }
-        case let .privacy(section?):
-            guard let kind = selectivePrivacyKind(for: section).flatMap(SelectivePrivacySettingsKind.init(rawValue:)) else { break }
+        case let .selectivePrivacy(rule):
+            guard let kind = SelectivePrivacySettingsKind(rawValue: rule) else { break }
             loaded(context.engine.privacy.requestAccountPrivacySettings()) {
                 LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: $0)], presentation: .push, navigation: navigation)
             }
@@ -107,13 +52,12 @@ extension LinkResolver {
             } else {
                 LoomAppUI.toast(L.logs.enabled, for: window)
             }
-        case .phone_privacy: return settings(.privacy(.phone), afterComplete: afterComplete)
-        case .send_gift(nil): multigift(context: context)
-        case .send_gift(.self_): present(LoomScreens.modal("stars.gifting", context: context, native: ["peerId": context.peerId]))
-        case .ask_question:
+        case .sendGift: multigift(context: context)
+        case .giftToSelf: present(LoomScreens.modal("stars.gifting", context: context, native: ["peerId": context.peerId]))
+        case .askQuestion:
             loaded(context.engine.peers.supportPeerId() |> mapToSignal { $0.map(Signal.single) ?? .complete() }) { context.pushChat($0, in: navigation) }
         case .faq: _ = pending(resolveFaq(context: context)).start()
-        case .privacy_policy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
+        case .privacyPolicy: execute(inapp: .external(link: "https://telegram.org/privacy", true))
         case .search:
             guard let main = context.mainShell else { break }
             main.showPreferences()
@@ -121,47 +65,34 @@ extension LinkResolver {
             _ = (account.ready.get() |> filter { $0 } |> take(1) |> deliverOnMainQueue).start(next: { [weak account] _ in
                 DispatchQueue.main.async { account?.focusSearch(animated: true) }
             })
-        case let .business(subSection):
+        case let .business(focus):
             LoomScreens.open("premium.boarding", context: context,
-                state: ["sourceName": "businessStandalone", "focus": .string(subSection == .do_not_hide_ads ? "toggle_ads" : "")], presentation: .push, navigation: navigation)
-        case .stars(nil): context.showStars(in: window)
-        case .stars(.top_up): context.showStars(.buy(), in: window)
-        case .stars(.stats): return page("monetization.stars", native: ["peerId": context.peerId])
-        case .stars(.gift): multigift(context: context, type: .stars)
-        case .stars(.earn):
+                state: ["sourceName": "businessStandalone", "focus": .string(focus)], presentation: .push, navigation: navigation)
+        case .stars: context.showStars(in: window)
+        case .topUp: context.showStars(.buy(), in: window)
+        case .starStats: return page("monetization.stars", native: ["peerId": context.peerId])
+        case .giftStars: multigift(context: context, type: .stars)
+        case .earnStars:
             LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(context.peerId.toInt64()))], presentation: .push, navigation: navigation)
         case .premium: context.showPremium(in: window)
-        case .language: return page("settings.language")
-        case let .translation(subSection): return page("settings.language", focus: subSection == .do_not_translate ? "doNotTranslate" : "")
         case .ton: context.showStars(currency: .ton, in: window)
-        case .data(nil): return page("settings.data_storage")
-        case .data(.auto_download): return page("settings.data_storage", focus: "reset")
-        case .data(.storage): return page("storage.usage")
-        case .data(.network): return page("settings.network_usage")
-        case let .data(.proxy(subSection)):
+        case .proxy, .addProxy:
             LoomScreens.open("proxy.list", context: context, presentation: .push, navigation: navigation)
-            if subSection == .add {
+            if section == .addProxy {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     LoomScreens.open("proxy.edit", context: context, presentation: .push, navigation: navigation)
                 }
             }
-        case let .notifications(.private_chats(chat)): return category("privateChats", notificationCategoryFocus(chat?.rawValue))
-        case let .notifications(.groups(chat)): return category("groupChats", notificationCategoryFocus(chat?.rawValue))
-        case let .notifications(.channels(chat)): return category("channels", notificationCategoryFocus(chat?.rawValue))
-        case let .notifications(.stories(stories)): return category("stories", notificationCategoryFocus(stories?.rawValue), stories: true)
-        case let .notifications(.reactions(reactions)): return page("settings.reactionnotifications", focus: reactions == .stories ? "" : reactions == .show_sender ? "showSender" : reactions?.rawValue ?? "")
-        case let .notifications(section): return page("settings.notifications", focus: notificationGeneralFocus(section))
-        case .calls(nil): context.mainShell?.showCalls()
-        case .calls(.start_call): showNewCallModal(context: context)
-        case let .edit_profile(subSection):
-            return afterComplete(LoomScreens.open("settings.editAccountInfo", context: context, state: ["focus": .string(subSection == .username ? "username" : "")], presentation: .push) != nil)
-        case .change_number:
+        case .calls: context.mainShell?.showCalls()
+        case .startCall: showNewCallModal(context: context)
+        case let .editProfile(focus):
+            return afterComplete(LoomScreens.open("settings.editAccountInfo", context: context, state: ["focus": .string(focus)], presentation: .push) != nil)
+        case .changeNumber:
             return afterComplete(LoomScreens.open("settings.phone.intro", context: context, presentation: .modal) != nil)
-        case .my_stories:
+        case .myStories:
             return page("stories.media.grid", native: ["peerId": context.peerId, "standalone": true])
-        case .my_profile: context.openProfile(context.peerId, in: navigation)
-        case .qr_code: showQrStudio(context: context, peerId: context.peerId)
-        case .power_saving: return page("settings.litemode")
+        case .myProfile: context.openProfile(context.peerId, in: navigation)
+        case .qrCode: showQrStudio(context: context, peerId: context.peerId)
         case .general: context.mainShell?.showPreferences()
         case .chat: context.mainShell?.showChatList()
         }

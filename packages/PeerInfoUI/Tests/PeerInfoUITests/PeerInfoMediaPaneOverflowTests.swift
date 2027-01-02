@@ -9,16 +9,13 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
     private final class PaneBlock: PeerMediaProfileBlock {
         let screen: LoomScreenController
         var paneView: LoomHostedView { screen.view }
-        var profileBlockFrame: NSRect = .zero
         var paneOwner: ObjectIdentifier?
         var headerOverflow: CGFloat? { didSet { paneView.clipsContent = headerOverflow == nil } }
-        var profileBlockScreen: LoomScreenController { screen }
+        var profileScreen: LoomScreenController? { screen }
         init() throws {
             screen = try LoomScreenController(PeerInfoLoomPage.source, environment: testLightEnvironment())
             screen.loadViewIfNeeded()
         }
-        func setAccessibilityHost(_ host: AnyObject?) {}
-        var isProfileBlockVisible: Bool { false }
         func setProfileBlockVisible(_ visible: Bool) {}
         var profileSubtitle: ProfileMediaSubtitle { ProfileMediaSubtitle(text: "", size: nil, tabId: nil, tabIndex: nil) }
         var mainTable: LoomScreenController? { nil }

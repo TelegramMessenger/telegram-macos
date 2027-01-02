@@ -13,7 +13,7 @@ import TelegramUtils
 
 extension ChatControllerView {
     func syncScreenChrome(_ motion: Value = .null) {
-        _ = screenLayout?.request("chrome", screenFacts + [motion])
+        _ = screenHost.request("chrome", screenFacts + [motion])
         screenHost.flush()
     }
 
@@ -43,7 +43,7 @@ extension ChatControllerView {
         let remaining = field.layer?.presentation().map { field.frame.height - $0.bounds.height } ?? 0
         let motion = animated && window != nil ? loomHistoryList.motion.policy.resize(placed.screen["panelMotion"] ?? .null, by: height - inputView.frame.height, remaining: remaining) : .null
         if self.placed?.facts != placed.facts {
-            guard let plan = screenLayout?.request("chrome", placed.facts + [motion]) else { return movePanels(animated: animated) }
+            guard let plan = screenHost.request("chrome", placed.facts + [motion]) else { return movePanels(animated: animated) }
             placed.screen = placed.screen.merging(plan)
             self.placed = placed
         }
@@ -54,7 +54,7 @@ extension ChatControllerView {
         textInputSuggestionsView?.updateRect(animated: animated)
     }
 
-    func screenPlan() -> LoomRecord? { screenLayout?.request("resolve", screenFacts) }
+    func screenPlan() -> LoomRecord? { screenHost.request("resolve", screenFacts) }
 
     private var screenFacts: [Value] {
         let width = frame.width, presentation = chatInteraction.presentation
@@ -81,7 +81,6 @@ public final class ChatControllerView: ChatInputDelegate {
     let history: ChatHistoryViewport
     let loomHistoryList: ChatLoomHistoryListHost
     let screenHost: ChatScreenLoomHost
-    let screenLayout: ChatScreenLoomLayout?
     var noticeActions: [String: () -> Void] = [:]
 
     var textInputSuggestionsView: InputSwapSuggestionsPanel?
@@ -129,12 +128,10 @@ public final class ChatControllerView: ChatInputDelegate {
         guard let host = ChatScreenLoomHost(context: chatInteraction.interactionContext, frame: frameRect, chatTheme: theme, page: page, profile: chatInteraction.isProfileTab) else {
             fatalError("chat screen did not open")
         }
-        let layout = host.layout
-        let initial = layout?.request("initialScreen", [
+        let initial = host.request("initialScreen", [
             .double(Double(frameRect.width)), .double(Double(frameRect.height)), .double(Double(ChatHeaderBubblesView.totalHeight)),
             .bool(chatInteraction.mode == .preview), LoomSkinHost.chatMetrics(for: "chat.screen")
         ])
-        screenLayout = layout
         screenHost = host
         view = host.view
         if let bottom = initial?["bottom"]?.asFiniteDouble { _ = chatInteraction.bottomInset.swap(CGFloat(bottom)) }
@@ -235,7 +232,7 @@ public final class ChatControllerView: ChatInputDelegate {
     func refreshHeaderIfPlaced() -> Bool {
         guard !holdsLayout, let previous = placed?.facts else { return false }
         let facts = screenFacts, bar = facts[1] != previous[1]
-        guard facts[0] == previous[0], let plan = screenLayout?.request("resolve", bar ? [facts[0], facts[1], .bool(true)] : facts),
+        guard facts[0] == previous[0], let plan = screenHost.request("resolve", bar ? [facts[0], facts[1], .bool(true)] : facts),
               !bar || plan["head"] != nil, plan.keys.allSatisfy({ $0 == "chrome" || $0 == "anchor" || $0 == "head" || plan[$0] == placed?.screen[$0] }) else { return false }
         if bar {
             placed?.facts = facts
@@ -252,11 +249,11 @@ public final class ChatControllerView: ChatInputDelegate {
 
     private func applyLayout(_ motion: Value) {
         var facts = screenFacts
-        guard var screen = screenLayout?.request("place", facts + [motion]) else { return }
+        guard var screen = screenHost.request("place", facts + [motion]) else { return }
         if screen["again"]?.isTruthy == true {
             screenHost.flush()
             facts = screenFacts
-            screen = screenLayout?.request("place", facts + [motion]) ?? screen
+            screen = screenHost.request("place", facts + [motion]) ?? screen
         }
         placed = (facts, screen)
         updateHeaderInsets(screen)

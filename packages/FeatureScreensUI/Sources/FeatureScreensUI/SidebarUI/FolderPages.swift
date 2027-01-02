@@ -40,10 +40,9 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         guard request.operation == .foldersList else { return editor?.observe(update) ?? {} }
         let featuredKey = PreferencesKeys.chatListFiltersFeaturedState, engine = context.engine
         let counted = combineLatest(chatListFilterPreferences(engine: engine) |> distinctUntilChanged, visibleFolders(environment, account: context.account))
-            |> mapToSignal { folders, visible in engine.loomReadFolderCounts(folders.list, predicate: { chatListFilterPredicate(for: visible.shown($0), communityCategories: visible.categories) }) |> map { ($0, folders.sidebar) } }
+            |> mapToSignal { folders, visible in engine.loomReadFolderCounts(folders.list, predicate: { chatListFilterPredicate(for: visible.shown($0), communityCategories: visible.categories) }) |> map { ($0, folders.sidebar, folders.showTags) } }
         let suggested = engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: featuredKey)) |> map { $0?.get(ChatListFiltersFeaturedState.self)?.filters ?? [] }
-        let tags = engine.data.subscribe(TelegramEngine.EngineData.Item.ChatList.FiltersDisplayTags())
-        return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested, tags).start(next: { [weak self] _, counted, suggested, tags in
+        return combineLatest(queue: .mainQueue(), appearanceSignal, counted, suggested).start(next: { [weak self] _, counted, suggested in
             guard let self else { return }
             let filters = counted.0.map(\.0), featured = suggested.filter { value in !filters.contains { $0.data == value.data } }
             (self.filters, self.featured) = (filters, featured)
@@ -53,9 +52,9 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
                 return ["id": .string(String(filter.folderId)), "iconName": .string(icon), "iconWidth": .int(Int(TelegramVectorIcons.named(icon)!.size.width)),
                         "tagColor": .string(filter.data?.color.map { theme.colors.peerColors(Int($0.rawValue)).bottom.hexString } ?? ""),
                         "all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "count": .int(count),
-                        "title": .optionalString(filter.customTitle?.text), "animated": .bool(filter.enableAnimations), "entities": filter.entities.compactMap(SidebarEmoji.init).loomValue]
+                        "title": filter.isAllChats ? .null : .string(filter.title), "animated": .bool(filter.enableAnimations), "entities": filter.entities.compactMap(SidebarEmoji.init).loomValue]
             }
-            update(["ready": true, "sidebar": .bool(counted.1), "showTags": .bool(tags), "filters": .list(rows),
+            update(["ready": true, "sidebar": .bool(counted.1), "showTags": .bool(counted.2), "filters": .list(rows),
                     "suggested": .list(featured.enumerated().map { ["index": .int($0), "title": .string($1.title.text), "text": .string($1.description)] })])
         }).dispose
     }
@@ -77,7 +76,10 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersAddRecommended(let index):
             guard featured.indices.contains(index) else { return }
             let picked = featured[index]
-            update { $0 + [ChatListFilter.new(excludeIds: $0.map(\.folderId)).withUpdatedData(picked.data).withUpdatedTitle(picked.title)] }
+            update { filters in
+                let id = ChatListFilter.new(excludeIds: filters.map(\.folderId)).id
+                return filters + [.filter(id: id, title: picked.title, emoticon: nil, data: picked.data)]
+            }
         case .foldersMove(let from, let to):
             let isPremium = context.isPremium
             update { movingFolder(in: $0, from: from, to: to, showsAllChats: isPremium) }

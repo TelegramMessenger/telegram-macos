@@ -168,27 +168,62 @@ impl<'a> Rules<'a> {
         poll.takes_open_answers && !poll.is_closed && poll.is_from_the_cloud && poll.options.len() < limit
     }
 
-    fn takes_vote(&self) -> bool {
-        !self.vote.is_pending && !self.poll.is_closed && !self.vote.is_sending && !self.has_selected()
+    fn takes_vote(&self, selected: bool) -> bool {
+        !self.vote.is_pending && !self.poll.is_closed && !self.vote.is_sending && !selected
     }
 
-    pub fn is_button_enabled(&self) -> bool {
+    fn enables_button(&self, selected: bool, allow_pick: bool) -> bool {
         !self.vote.is_pending
             && (self.poll.is_closed
                 || !self.poll.is_multiple
-                || self.has_selected()
-                || self.answers.iter().any(|answer| answer.is_picked))
+                || selected
+                || allow_pick && self.answers.iter().any(|answer| answer.is_picked))
+    }
+
+    pub fn is_button_enabled(&self) -> bool {
+        self.enables_button(self.has_selected(), true)
+    }
+
+    fn shows_voters(&self) -> bool {
+        !self.vote.is_bot_quiz && self.total() > 0
+    }
+
+    fn shows_option_voters(&self, selected: bool) -> bool {
+        (selected || self.poll.is_closed) && self.poll.is_public && !self.vote.is_pending
+            && !self.vote.is_sending && self.shows_voters()
+    }
+
+    pub fn interaction_flags(&self) -> u8 {
+        let selected = self.has_selected();
+        let enabled = self.enables_button(selected, !self.vote.is_sending);
+        let voting = self.takes_vote(selected);
+        let wait = self.hides_results() && selected;
+        u8::from(self.is_voted)
+            | (u8::from(selected) << 1)
+            | (u8::from(enabled) << 2)
+            | (u8::from(enabled && voting) << 3)
+            | (u8::from(enabled && !voting && self.shows_voters()) << 4)
+            | (u8::from(voting) << 5)
+            | (u8::from(wait) << 6)
+            | (u8::from(!wait && self.shows_option_voters(selected)) << 7)
     }
 
     pub fn button(&self) -> Tap<'a> {
-        if self.takes_vote() { Tap::Send(self.vote.picked.to_vec()) } else { self.shows_voters(None) }
+        if self.takes_vote(self.has_selected()) {
+            Tap::Send(self.vote.picked.to_vec())
+        } else if self.shows_voters() {
+            Tap::Results(None)
+        } else {
+            Tap::None
+        }
     }
 
     pub fn tap(&self, id: &'a [u8]) -> Tap<'a> {
         if !self.poll.options.contains(&id) {
             return Tap::None;
         }
-        if self.takes_vote() {
+        let selected = self.has_selected();
+        if self.takes_vote(selected) {
             let mut picked = self.vote.picked.to_vec();
             if picked.contains(&id) {
                 picked.retain(|&other| other != id);
@@ -197,19 +232,13 @@ impl<'a> Rules<'a> {
             }
             return if self.poll.is_multiple { Tap::Pick(picked) } else { Tap::Send(picked) };
         }
-        if self.hides_results() && self.has_selected() {
-            return Tap::Wait;
-        }
-        let may_look = self.has_selected() || self.poll.is_closed;
-        if may_look && self.poll.is_public && !self.vote.is_pending && !self.vote.is_sending {
-            self.shows_voters(Some(id))
+        if self.hides_results() && selected {
+            Tap::Wait
+        } else if self.shows_option_voters(selected) {
+            Tap::Results(Some(id))
         } else {
             Tap::None
         }
-    }
-
-    fn shows_voters(&self, id: Option<&'a [u8]>) -> Tap<'a> {
-        if !self.vote.is_bot_quiz && self.total() > 0 { Tap::Results(id) } else { Tap::None }
     }
 }
 

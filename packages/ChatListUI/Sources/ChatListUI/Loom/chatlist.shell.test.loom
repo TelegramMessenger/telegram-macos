@@ -160,13 +160,13 @@ test "scroll up avoids a floating tab bar and compact list stops above it" {
 }
 
 test "archive keeps other stories and ignores account stories" {
-    handle("configure", args: [["mode": "archive", "ownStories": true]])
+    handle("configure", args: [["mode": "archive", "ownStories": 1]])
     expect(!state("panels").hasStories && state("panels").menu == "archive")
-    handle("configure", args: [["mode": "archive", "otherStories": true]])
+    handle("configure", args: [["mode": "archive", "otherStories": 1]])
     expect(state("panels").hasStories && !state("panels").addStory)
-    handle("configure", args: [["mode": "plain", "ownStories": true, "premium": true]])
+    handle("configure", args: [["mode": "plain", "ownStories": 1, "premium": true]])
     expect(state("panels").hasStories && state("panels").premium && state("panels").addStory)
-    handle("configure", args: [["mode": "saved", "otherStories": true, "premium": true]])
+    handle("configure", args: [["mode": "saved", "otherStories": 1, "premium": true]])
     expect(!state("panels").hasStories && !state("panels").premium)
 }
 
@@ -396,7 +396,7 @@ test "the list inset clears whatever floats over it and nothing else" {
 }
 
 test "a skin's title buttons put the drawer at the left of the title row and give search the full width" {
-    handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "servers": true, "otherStories": true]])
+    handle("configure", args: [["mode": "plain", "skin": true, "titleActionWidth": 38, "servers": true, "otherStories": 1]])
     expect(state("panels").navigation == 90 && state("panels").status == 50 && state("panels").title)
     expect(state("panels").compose == "compose" && state("panels").proxy && state("panels").skin == "skin")
     expect(headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).skin == [10, 10, 30, 30] && headerFrames(state("panels"), 320, 0, 0, 0, 40, 2).skinInTitle)
@@ -848,4 +848,19 @@ test "a folder's frame key stays the same when selected" {
     expect(decision.selectedSpans[1].emoji == "frames:badge:loop:rate=30:tint")
     handle("folderTag", args: ["work 🎯", [["offset": 5, "length": 2, "emoji": "frames:badge:still:rate=30:tint"]], 2, false, false])
     expect(decision.spans[1].emoji == decision.selectedSpans[1].emoji)
+}
+
+test "only a composer with other stories drops out of the compact stack" {
+    handle("configure", args: [["mode": "plain", "ownStories": 0, "otherStories": 2]])
+    expect(panels.hasStories && panels.storyAccount && panels.storyComposer && panels.compactCount == 2)
+    handle("configure", args: [["mode": "plain", "ownStories": 0, "storyPending": true, "otherStories": 2]])
+    expect(panels.hasStories && panels.storyAccount && !panels.storyComposer && panels.compactCount == 3)
+    handle("configure", args: [["mode": "plain", "ownStories": 1]])
+    expect(panels.hasStories && panels.storyAccount && !panels.storyComposer && panels.compactCount == 1)
+    handle("configure", args: [["mode": "archive", "ownStories": 1, "otherStories": 2]])
+    expect(panels.hasStories && !panels.storyAccount && !panels.storyComposer && panels.compactCount == 2)
+    handle("configure", args: [["mode": "plain", "otherStories": 2]])
+    expect(panels.hasStories && !panels.storyAccount && !panels.storyComposer && panels.compactCount == 2)
+    handle("configure", args: [["mode": "plain", "ownStories": 0]])
+    expect(!panels.hasStories && panels.storyComposer && panels.compactCount == 1)
 }

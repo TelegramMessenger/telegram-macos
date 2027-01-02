@@ -118,7 +118,9 @@ final class ChatListShell {
             "servers": .bool(!proxy.servers.isEmpty || proxy.effectiveActiveServer != nil), "apps": .bool(state.hasOpenMiniApps),
             "skin": .bool(LoomSkinHost.slots.contains("chatList.leading")), "titleActionWidth": .int(LoomSkinHost.chat?.titleActionWidth ?? 0),
             "tokens": LoomSkinHost.chat?.tokens ?? .record(LoomRecord()),
-            "ownStories": .bool((state.stories?.accountItem?.storyCount ?? 0) > 0), "otherStories": .bool(state.stories?.items.isEmpty == false),
+            "ownStories": state.stories?.accountItem.map { .int($0.storyCount) } ?? .null,
+            "storyPending": .bool(state.stories?.accountItem?.hasPending == true),
+            "otherStories": .int(state.stories?.items.count ?? 0),
             "premium": .bool(state.peer?.isPremium == true), "multiple": .bool(state.filterData.tabs.count > 1),
             "forumPeer": .bool(state.forumPeer != nil), "parentArchive": .bool(parentArchive)
         ])

@@ -154,7 +154,6 @@ struct ChatCompactPollCard {
         let bubble = chat.bubble(isIncoming, isBubbled)
         let textColor = bubble.text
         let grayColor = bubble.grayText
-        let isClosed = poll.isClosed
         let state = entry.additionalData.pollStateData
         let rules = ChatPollRules(poll, vote: .init(picked: state.identifiers, isSending: state.isLoading), isPending: ChatPollActions.isPending(scheduled: message.isScheduledMessage, flags: message.flags), isBotQuiz: isBotQuiz)
         let options = rules.options.map { option in
@@ -165,7 +164,7 @@ struct ChatCompactPollCard {
                          hideResults: rules.hidesResults && rules.isVoted, recentVoters: option.recentVoters)
         }
         let labels = ChatLoomDrawnPoll.footerOutput("label", [.record([
-            "closed": .bool(isClosed), "multiple": .bool(poll.isMultiple), "selected": .bool(rules.hasSelected),
+            "closed": .bool(poll.isClosed), "multiple": .bool(poll.isMultiple), "selected": .bool(rules.hasSelected),
             "botQuiz": .bool(isBotQuiz), "public": .bool(poll.publicity != .anonymous),
             "count": .int(rules.total), "quiz": .bool(poll.isQuiz)
         ])])
@@ -197,7 +196,7 @@ struct ChatCompactPollCard {
                       showsSolution: rules.solution != nil, explanation: explanation,
                       showResultsIn: !message.isScheduledMessage && rules.showsTimeLeft,
                       deadlineEnd: rules.closes(sent: message.forwardInfo?.date ?? message.timestamp),
-                      canAddOption: !message.isScheduledMessage && message.forwardInfo == nil && ChatPollActions.canAddOption(poll: poll, isClosed: isClosed, appConfiguration: context.appConfiguration),
+                      canAddOption: !message.isScheduledMessage && message.forwardInfo == nil && ChatPollActions.canAddOption(rules: rules, isClosed: poll.isClosed, appConfiguration: context.appConfiguration),
                       isBotQuiz: isBotQuiz, isTranslateLoading: isTranslateLoading,
                       attached: attachedSource(poll, message: message, entry: entry, context: context, interaction: interaction, presentation: presentation,
                                                isIncoming: isIncoming, isBubbled: isBubbled),

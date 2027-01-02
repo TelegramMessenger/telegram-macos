@@ -1,3 +1,4 @@
+import ChatPollRules
 import XCTest
 import Foundation
 import TelegramCore
@@ -25,7 +26,7 @@ final class PollAddOptionEligibilityTests: XCTestCase {
     func testLimitsConfigurationsKindsAndClosureGuards() {
         for (count, expected) in [(9, true), (10, false), (11, false)] {
             for selected in [[], [0]] {
-                XCTAssertEqual(ChatPollActions.canAddOption(poll: makeChatTestPoll(selected: selected, optionCount: count), isClosed: false, appConfiguration: .defaultValue), expected)
+                XCTAssertEqual(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(selected: selected, optionCount: count)), isClosed: false, appConfiguration: .defaultValue), expected)
             }
         }
         for limit in [3, 15] {
@@ -33,34 +34,34 @@ final class PollAddOptionEligibilityTests: XCTestCase {
                 for revote in [false, true] {
                     for selected in [[], [0]] {
                         for count in [limit - 1, limit, limit + 1] {
-                            XCTAssertEqual(ChatPollActions.canAddOption(poll: makeChatTestPoll(revotingDisabled: revote, kind: kind, selected: selected, optionCount: count), isClosed: false, appConfiguration: config(.number(Double(limit)))), count < limit)
+                            XCTAssertEqual(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(revotingDisabled: revote, kind: kind, selected: selected, optionCount: count)), isClosed: false, appConfiguration: config(.number(Double(limit)))), count < limit)
                         }
                     }
                 }
             }
         }
         for limit in [0.0, -1.0] {
-            XCTAssertFalse(ChatPollActions.canAddOption(poll: makeChatTestPoll(selected: [0]), isClosed: false, appConfiguration: config(.number(limit))))
+            XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(selected: [0])), isClosed: false, appConfiguration: config(.number(limit))))
         }
         for cfg in [config(nil), config(.string("15"))] {
-            XCTAssertTrue(ChatPollActions.canAddOption(poll: makeChatTestPoll(optionCount: 9), isClosed: false, appConfiguration: cfg))
-            XCTAssertFalse(ChatPollActions.canAddOption(poll: makeChatTestPoll(optionCount: 10), isClosed: false, appConfiguration: cfg))
+            XCTAssertTrue(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(optionCount: 9)), isClosed: false, appConfiguration: cfg))
+            XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(optionCount: 10)), isClosed: false, appConfiguration: cfg))
         }
         let locked = makeChatTestPoll(revotingDisabled: true, selected: [0], optionCount: 10)
-        XCTAssertTrue(ChatPollActions.canAddOption(poll: locked, isClosed: false, appConfiguration: config(.number(15))))
-        XCTAssertFalse(ChatPollActions.canAddOption(poll: locked, isClosed: false, appConfiguration: config(.number(10))))
+        XCTAssertTrue(ChatPollActions.canAddOption(rules: ChatPollRules(locked), isClosed: false, appConfiguration: config(.number(15))))
+        XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(locked), isClosed: false, appConfiguration: config(.number(10))))
 
         for revote in [false, true] {
             for selected in [[], [0], [1]] {
-                XCTAssertFalse(ChatPollActions.canAddOption(poll: makeChatTestPoll(revotingDisabled: revote, isClosed: true, selected: selected), isClosed: true, appConfiguration: config(.number(15))))
-                XCTAssertFalse(ChatPollActions.canAddOption(poll: makeChatTestPoll(openAnswers: false, revotingDisabled: revote, selected: selected), isClosed: false, appConfiguration: config(.number(15))))
-                XCTAssertFalse(ChatPollActions.canAddOption(poll: makeChatTestPoll(revotingDisabled: revote, selected: selected), isClosed: true, appConfiguration: .defaultValue))
+                XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(revotingDisabled: revote, isClosed: true, selected: selected)), isClosed: true, appConfiguration: config(.number(15))))
+                XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(openAnswers: false, revotingDisabled: revote, selected: selected)), isClosed: false, appConfiguration: config(.number(15))))
+                XCTAssertFalse(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(revotingDisabled: revote, selected: selected)), isClosed: true, appConfiguration: .defaultValue))
             }
-            XCTAssertTrue(ChatPollActions.canAddOption(poll: makeChatTestPoll(revotingDisabled: revote, hideResults: true, selected: [0]), isClosed: false, appConfiguration: .defaultValue))
+            XCTAssertTrue(ChatPollActions.canAddOption(rules: ChatPollRules(makeChatTestPoll(revotingDisabled: revote, hideResults: true, selected: [0])), isClosed: false, appConfiguration: .defaultValue))
             var updated = makeChatTestPoll(revotingDisabled: revote)
             for selected in [[], [0], [1]] {
                 let res = results(selected: selected); updated = updated.withUpdatedResults(res, min: false)
-                XCTAssertTrue(ChatPollActions.canAddOption(poll: updated, isClosed: false, appConfiguration: .defaultValue))
+                XCTAssertTrue(ChatPollActions.canAddOption(rules: ChatPollRules(updated), isClosed: false, appConfiguration: .defaultValue))
                 XCTAssertEqual(updated.results, res)
             }
         }

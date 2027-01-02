@@ -10,7 +10,11 @@ meta structuralAnimation = 0
 meta tabGroup = "tabs"
 meta tabGroupState = "group"
 
-state viewport = ["width": 0, "height": 0, "hidden": false, "empty": true]
+meta widthState = "barWidth"
+meta heightState = "barHeight"
+
+state barWidth = 0
+state barHeight = 0
 state tabs = []
 state scale = 2
 state bottomInset = 64
@@ -19,12 +23,12 @@ state preview = -1
 state pageFades = []
 state pageFadeRun = 0
 
-func fold() = columnFold(viewport.width, 0)
-func span() = foldedSpan(viewport.width, fold())
+func fold() = columnFold(barWidth, 0)
+func span() = foldedSpan(barWidth, fold())
 func capsuleWidth() = max(0, min(500, span() - 40))
-func capsuleTop() = max(0, viewport.height - bottomInset)
+func capsuleTop() = max(0, barHeight - bottomInset)
 func fadeTop() = max(0, capsuleTop() - 24)
-func fadeHeight() = viewport.height - fadeTop()
+func fadeHeight() = barHeight - fadeTop()
 func fadeSolid() = 1 - min(60, fadeHeight()) / max(1, fadeHeight())
 func fadeAlpha(t) = 0.6 * (1 - t * t * t * (t * (6 * t - 15) + 10))
 func fadeColors() = shown() >= 0 && shown() < count(tabs) && tabs[shown()].pluginHeader == true
@@ -116,11 +120,6 @@ on tabOrderVisible(positions) {
 
 on tabOrderSave(order, visible) {
     emit("tabOrderResult", savedTabOrder(order, visible))
-}
-
-on layout(width, height, hidden, tabCount) {
-    viewport = ["width": width, "height": height, "hidden": hidden, "empty": tabCount == 0]
-    group = ["selected": group.selected, "reorder": group.reorder, "hidden": hidden]
 }
 
 on tabs(items, selected, reorder, hidden, backingScale, decimalSeparator, monochrome) {
@@ -229,10 +228,10 @@ on menuHover(id) {
 }
 
 ZStack(alignment: .top) {
-    if !viewport.hidden && !viewport.empty && fadeHeight() > 0 {
+    if !group.hidden && count(tabs) > 0 && fadeHeight() > 0 {
         EdgeScrim(top: fadeTop(), height: fadeHeight(), colors: fadeColors(), stops: fadeStops()).opacity(foldFade(fold()))
     }
-    if !viewport.hidden && count(tabs) > 0 {
+    if !group.hidden && count(tabs) > 0 {
         HStack(spacing: 0) {
             TabBarCapsule(width: capsuleWidth()) {
                 for i in range(count(tabs)) key tabs[i].key {

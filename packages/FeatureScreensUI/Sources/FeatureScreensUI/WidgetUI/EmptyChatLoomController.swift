@@ -16,7 +16,7 @@ final class EmptyChatPage: LoomBoundLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let control = LoomScreenView(carousel.view)
-        screen.views = { name, _, _ in name == "widgetEmptyChat:carousel" ? control : nil }
+        screen.media = { slot, _ in slot.image == "widgetEmptyChat:carousel" ? control : nil }
     }
 
     func attach(_ screen: LoomScreenController) {

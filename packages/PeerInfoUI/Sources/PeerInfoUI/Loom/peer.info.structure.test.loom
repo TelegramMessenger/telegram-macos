@@ -2908,3 +2908,13 @@ test "A name in the note about a photo never becomes a mark" {
     handle("editorFooter", args: [["kind": "photoFooter", "markdown": "**[a](b)**", "width": 300, "left": 14, "right": 14, "top": 2, "bottom": 8]])
     expect(result.weight == nil && result.textWidth > 30)
 }
+
+test "The profile plans phone and birthday together and preserves long topic IDs" {
+    handle("page", args: [["phone": "8880100", "birthday": ["date": "January 5", "years": 21, "today": true]]])
+    expect(result.blocks[2].rows[0].role.phone.fragment && result.blocks[2].rows[0].role.phone.disclaimerSeparator)
+    expect(result.blocks[2].rows[1].role.text == "🎂 January 5 (21 years old)" && result.blocks[2].rows[1].role.gift)
+    handle("page", args: [["contact": true]])
+    expect(result.blocks[2].rows[0].key == "hiddenPhone" && !result.blocks[2].rows[0].role.phone.disclaimerSeparator)
+    handle("topicProfile", args: [["prefix": "https://t.me/", "peer": "9007199254740993", "thread": "12"]])
+    expect(result.roles.shareLink.text == "https://t.me/c/9007199254740993/12")
+}

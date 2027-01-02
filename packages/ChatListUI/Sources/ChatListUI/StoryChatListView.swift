@@ -5,44 +5,7 @@ import TelegramContext
 import TelegramUtils
 import InputDataUI
 
-final class StoryListChatListRowItem {
-    public let state: EngineStorySubscriptions
-    public let isArchive: Bool
-    let showsAddStory: Bool
-    public let open: (StoryInitialIndex?, Bool, Bool)->Void
-    let storyReveal: StoryRevealModel
-    public let reveal: ()->Void
-    init(isArchive: Bool, state: EngineStorySubscriptions, showsAddStory: Bool = false, open:@escaping(StoryInitialIndex?, Bool, Bool)->Void, storyReveal: StoryRevealModel, reveal: @escaping()->Void) {
-        self.isArchive = isArchive
-        self.showsAddStory = showsAddStory && !isArchive
-        self.state = state
-        self.open = open
-        self.reveal = reveal
-        self.storyReveal = storyReveal
-    }
-    
-    var displayedAccountItem: EngineStorySubscriptions.Item? {
-        guard !isArchive, let accountItem = state.accountItem, accountItem.storyCount > 0 || showsAddStory else {
-            return nil
-        }
-        return accountItem
-    }
-
-    var itemsCount: Int {
-        return state.items.count + (displayedAccountItem == nil ? 0 : 1)
-    }
-
-    var compactItemsCount: Int {
-        if showsAddStory, let accountItem = displayedAccountItem, accountItem.storyCount == 0, !accountItem.hasPending, !state.items.isEmpty {
-            return state.items.count
-        }
-        return itemsCount
-    }
-    
-    var progress: CGFloat { storyReveal.fraction }
-    var height: CGFloat { 30 + 36 * progress }
-    var navigationHeight: CGFloat { StoryRevealModel.span * progress }
-
+extension ChatListStoriesStrip {
     static func performStoryMenuAction(_ action: String, peer: EnginePeer, context: any AccountContextProtocol) {
         switch action {
         case "newStory":

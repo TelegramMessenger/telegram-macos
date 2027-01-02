@@ -159,29 +159,18 @@ func columnWidth() = headerTokens(stripMetrics).topicColumnWidth ?? 80
 func topicInset(vertical) = topicGapInset(vertical, 12)
 func topicGapInset(vertical, gap) = vertical ? columnWidth() + gap : 0
 
-func selectionChanges(f) {
+func chromePresentation(f) {
     let reloadHistory = f.tagChanged || f.showAll != f.wasShowingAll
+    let pinVisibilityChanged = f.hidePin != f.oldHidePin
+    let peerArrived = f.peer && !f.oldPeer
+    let sidebarChanged = f.createTopics != f.oldCreateTopics || f.topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
+    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || f.threadChanged || f.historyCount != f.oldHistoryCount ||
+        f.requests != f.oldRequests || f.topicModeChanged || (f.topicsChanged && f.horizontal)
     return [
         "presenceChanged": f.selecting != f.wasSelecting,
         "actionsChanged": f.selectionChanged,
         "menu": f.selectionChanged ? (f.selecting ? "done" : "menu") : nil,
-        "historyFilter": reloadHistory ? (f.showAll ? "all" : "tag") : nil
-    ]
-}
-
-on selectionPresentation(f) {
-    emit("screenResult", selectionChanges(f))
-}
-
-func chromePresentation(f) {
-    let topicModeChanged = f.topicMode != f.oldTopicMode
-    let threadChanged = f.thread != f.oldThread
-    let pinVisibilityChanged = f.hidePin != f.oldHidePin
-    let peerArrived = f.peer && !f.oldPeer
-    let sidebarChanged = f.createTopics != f.oldCreateTopics || topicModeChanged || f.topicsChanged || f.locationChanged || f.sidebar != f.oldSidebar || f.title != f.oldTitle
-    let headerChanged = any(f.headerFacts, changed => changed) || pinVisibilityChanged || threadChanged || f.historyCount != f.oldHistoryCount ||
-        f.requests != f.oldRequests || topicModeChanged || (f.topicsChanged && f.topicMode == "horizontal")
-    return [
+        "historyFilter": reloadHistory ? (f.showAll ? "all" : "tag") : nil,
         "sidebar": sidebarChanged ? ["mode": f.sidebar != nil, "saved": f.sidebar == "saved", "wasSaved": f.oldSidebar == "saved"] : nil,
         "header": headerChanged,
         "forcePin": pinVisibilityChanged,

@@ -226,9 +226,24 @@ test "loading uses only the space rows present in the list and stays hidden behi
     expect(!element("chat-skeleton").exists)
 }
 
+test "a click pulse expires independently of keyboard selection and a later pulse" {
+    handle("highlight", args: ["from-keyboard"])
+    handle("highlight", args: ["first", 2.5])
+    expect(focusPulse.id == "first" && focusPulse.start == 2.5)
+    advance(700)
+    handle("highlight", args: ["second", 3.2])
+    advance(300)
+    expect(focusPulse.id == "second" && highlighted == "from-keyboard")
+    advance(699)
+    expect(focusPulse.id == "second")
+    advance(1)
+    expect(focusPulse == nil && highlighted == "from-keyboard")
+}
+
 test "first fill skips spacers and loading, includes archive and pins, and freezes order on reveal" {
-    set(filling: true, rows: ["head": [["kind": "space", "id": "space"], ["kind": "archive", "id": "archive", "height": 70]], "pinned": [["kind": "chat", "id": "pin"]], "rest": [["kind": "loading", "id": "loading"], ["kind": "chat", "id": "chat"]]])
+    set(rows: ["head": [["kind": "space", "id": "space"], ["kind": "archive", "id": "archive", "height": 70]], "pinned": [["kind": "chat", "id": "pin"]], "rest": [["kind": "loading", "id": "loading"], ["kind": "chat", "id": "chat"]]])
     handle("beginFill")
+    expect(filling && revealUpTo == -1)
     expect(fillOrder() == ["archive", "pin", "chat"])
     expect(!topicRows())
     handle("revealFill")

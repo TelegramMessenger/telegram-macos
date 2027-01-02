@@ -1,3 +1,5 @@
+import "./peer.info.row-text.loom"
+
 state result = nil
 
 func profileUsername(d) {
@@ -20,26 +22,6 @@ func profileUsernameAction(d) {
     let index = indexOf(d.usernames, name)
     let primary = d.share && replace(d.link, "https://", "") == replace(d.prefix, "https://", "") + first(d.usernames)
     return ["fragment": index >= 0, "main": index == 0, "username": name, "link": primary ? d.prefix + first(d.usernames) : d.link]
-}
-
-func profileBirthday(d) {
-    let age = d.years == nil || d.years <= 0 ? nil : l10n("Birthday.YearsOld_other", d.years)
-    let text = (d.today ? "🎂 " : "") + d.date + (age == nil ? "" : " (" + age + ")")
-    return ["text": text, "gift": d.today || d.tomorrow || d.yesterday]
-}
-
-func profilePhone(d) {
-    let anonymous = startsWith(d.number, "888")
-    return ["fragment": anonymous, "copy": "+" + d.number,
-        "disclaimer": anonymous ? l10n("PeerInfo.Phone.AnonymousInfo") : nil,
-        "disclaimerSeparator": anonymous && d.copy]
-}
-
-func profileShareLink(d) {
-    let public = d.address != nil && d.address != ""
-    let address = public ? d.address : "c/" + d.peer
-    return d.thread != nil ? d.prefix + address + "/" + d.thread
-        : public ? d.prefix + address : d.invitation ?? (d.prefix + address)
 }
 
 func profileTextMenu(d) {

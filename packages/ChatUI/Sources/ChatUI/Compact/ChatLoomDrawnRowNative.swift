@@ -1,3 +1,4 @@
+import TelegramRust
 import InputDataUI
 import PlatformServices
 import ChatCore
@@ -1216,22 +1217,59 @@ final class ChatLoomDrawnRowNative {
 
     static func quoteSpans(layoutText: ChatTextValue, blockRanges: [NSRange], blockStrings: [NSString], text: String, offset: Int?) -> [QuoteSpan] {
         let count = min(blockRanges.count, blockStrings.count)
-        let layoutRange = chatQuoteTextRange(in: layoutText, text: text, offset: offset)
-        if let layoutRange {
-            var spans: [QuoteSpan] = []
-            for index in 0 ..< count {
-                guard let intersection = blockRanges[index].intersection(layoutRange), intersection.length > 0 else { continue }
-                let local = NSRange(location: intersection.location - blockRanges[index].location, length: intersection.length)
-                let length = blockStrings[index].length
-                guard local.location >= 0, local.location < length, local.length <= length - local.location else { continue }
-                spans.append(QuoteSpan(block: index, range: local))
+        guard !text.isEmpty, count > 0 else { return [] }
+        let shown = layoutText.string as NSString
+        let substitutions = layoutText.substitutions
+        var input: [Int64] = [Int64(offset ?? 0), Int64(count), -1, 0, -1, 0]
+        input.reserveCapacity(6 + 3 * (substitutions.count + count))
+        let original: NSString
+        if substitutions.isEmpty {
+            original = shown
+        } else {
+            let source = NSMutableString(capacity: shown.length)
+            var cursor = 0
+            for (range, value) in substitutions where range.location >= cursor && NSMaxRange(range) <= shown.length {
+                source.append(shown.substring(with: NSRange(location: cursor, length: range.location - cursor)))
+                input += [Int64(range.location), Int64(range.length), Int64(value.utf16.count)]
+                source.append(value)
+                cursor = NSMaxRange(range)
             }
-            if !spans.isEmpty { return spans }
+            source.append(shown.substring(from: cursor))
+            original = source
+        }
+        let target = offset ?? 0
+        let start = min(max(target, 0), original.length)
+        let next = original.range(of: text, range: NSRange(location: start, length: original.length - start))
+        if next.location != NSNotFound {
+            input[4] = Int64(next.location)
+            input[5] = Int64(next.length)
+        }
+        if next.location != start {
+            var cursor = 0
+            while cursor < start {
+                let found = original.range(of: text, range: NSRange(location: cursor, length: original.length - cursor))
+                guard found.location < start else { break }
+                input[2] = Int64(found.location)
+                input[3] = Int64(found.length)
+                cursor = found.location + 1
+            }
         }
         var candidates = [text]
-        if let layoutRange {
-            let shown = (layoutText.string as NSString).substring(with: layoutRange)
-            if shown != text { candidates.insert(shown, at: 0) }
+        if input[2] >= 0 || input[4] >= 0 {
+            for index in 0 ..< count {
+                let range = blockRanges[index]
+                input += [Int64(range.location), Int64(range.length), Int64(blockStrings[index].length)]
+            }
+            var output = [Int64](repeating: 0, count: 2 + 2 * count)
+            guard telegram_quote_paragraphs(1, input, input.count * 8, &output, output.count * 8) == TELEGRAM_RUST_DONE else { return [] }
+            var spans: [QuoteSpan] = []
+            for index in 0 ..< count where output[3 + 2 * index] > 0 {
+                let range = NSRange(location: Int(output[2 + 2 * index]), length: Int(output[3 + 2 * index]))
+                spans.append(QuoteSpan(block: index, range: range))
+            }
+            if !spans.isEmpty { return spans }
+            let displayed = shown.substring(with: NSRange(location: Int(output[0]), length: Int(output[1])))
+            if displayed != text { candidates.insert(displayed, at: 0) }
         }
         for candidate in candidates where !candidate.isEmpty {
             for index in 0 ..< count {

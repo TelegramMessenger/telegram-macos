@@ -68,8 +68,8 @@ final class PeerInfoLoomPageTests: XCTestCase {
         let below = WidgetRow(3, height: 96)
         page.peerInfoMerge(peerInfoInsert([plain, widget, below]))
         XCTAssertNil(page.rowOwnerView(for: widget, makeIfNecessary: true))
-        XCTAssertNil(page.rowControl(media: PeerInfoLoomPage.media(1), size: NSMakeSize(400, 120)))
-        XCTAssertTrue(page.rowControl(media: PeerInfoLoomPage.media(2), size: NSMakeSize(400, 300)) === widget.control)
+        XCTAssertNil(page.rowControl(media: PeerInfoLoomPage.media(1)))
+        XCTAssertTrue(page.rowControl(media: PeerInfoLoomPage.media(2)) === widget.control)
         let labels = try XCTUnwrap(page.rowsValue().asList).compactMap { row -> String? in
             guard case let .record(fields) = row else { return nil }
             return fields["label"]?.asString

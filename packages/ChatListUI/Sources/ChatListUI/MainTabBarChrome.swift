@@ -95,16 +95,6 @@ final class MainTabBarChrome {
 
     deinit { backdrop.dispose() }
 
-    public func update(size: NSSize) {
-        screen.handle("layout", [
-            .double(Double(size.width)),
-            .double(Double(size.height)),
-            .bool(model.container?.tabBarHidden ?? true),
-            .int(model.container?.count ?? 0),
-        ])
-        model.push()
-    }
-
     func select(index: Int, count: Int, selectedIndex: Int, currentMatches: Bool) -> Bool {
         screen.handle("select", [.int(index), .int(count), .int(selectedIndex), .bool(currentMatches), .string(model.key(at: index))])
     }
@@ -220,7 +210,12 @@ final class MainTabBarModel {
         return (0 ..< container.count).first { MainTabBarModel.key(container.tab(at: $0)) == key }
     }
 
-    func schedulePush() {
+    func schedulePush(immediate: Bool = false) {
+        if immediate {
+            push()
+            screen?.platformView?.updateNow()
+            return
+        }
         guard !pushScheduled else { return }
         pushScheduled = true
         DispatchQueue.main.async { [weak self] in

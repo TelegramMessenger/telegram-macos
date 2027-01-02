@@ -135,7 +135,7 @@ public final class PeerListPane: LoomScreenLibrary {
     func onTitleClick(_ action: @escaping () -> Void) { onTitle = action }
 
     private var viewport: ChatListSlots {
-        shell.viewport(frame.size, sidebar: folderSidebarWindowControlsInset ?? 0, stories: storiesItem?.navigationHeight ?? 0)
+        shell.viewport(frame.size, sidebar: folderSidebarWindowControlsInset ?? 0, stories: StoryRevealModel.span * (storyReveal?.fraction ?? 0))
     }
 
     public var searchViewRect: NSRect { viewport.rect("search") }
@@ -158,7 +158,7 @@ public final class PeerListPane: LoomScreenLibrary {
     private var state: PeerListState?
     private var arguments: PeerListActions?
 
-    private var storiesItem: StoryListChatListRowItem?
+    private var storyReveal: StoryRevealModel?
     private(set) var storiesStrip: ChatListStoriesStrip?
 
     private var loomFolders: ChatListLoomFolders?
@@ -284,9 +284,7 @@ public final class PeerListPane: LoomScreenLibrary {
         if previous?.mode != state.mode || previous?.isContacts != state.isContacts || previous?.forumPeer?.peer.title != state.forumPeer?.peer.title {
             updateHeading()
         }
-        storiesItem = panels["hasStories"] ? state.stories.map {
-            .init(isArchive: panels["archive"], state: $0, showsAddStory: panels["addStory"], open: arguments.openStory, storyReveal: arguments.storyReveal, reveal: arguments.revealStoriesState)
-        } : nil
+        storyReveal = panels["hasStories"] ? arguments.storyReveal : nil
 
         if panels["forumTitle"], let forumData = state.forumPeer {
             forum = (forumData.peer.id, .record(["title": .string(forumData.peer.displayTitle),
@@ -296,11 +294,12 @@ public final class PeerListPane: LoomScreenLibrary {
             forum = nil
         }
 
-        if let item = self.storiesItem {
-            if self.storiesStrip == nil, let current = ChatListStoriesStrip(frame: NSMakeRect(0, 50, frame.width, item.height), context: arguments.context) {
-                self.storiesStrip = current
+        if let storyReveal, let subscriptions = state.stories {
+            if storiesStrip == nil {
+                let bounds = NSMakeRect(0, 50, frame.width, 30 + 36 * storyReveal.fraction)
+                storiesStrip = ChatListStoriesStrip(frame: bounds, arguments: arguments)
             }
-            self.storiesStrip?.set(item: item, animated: animated)
+            storiesStrip?.set(subscriptions, panels: panels, animated: animated)
         } else {
             self.storiesStrip = nil
         }
@@ -311,7 +310,7 @@ public final class PeerListPane: LoomScreenLibrary {
                 current.forwardListScroll = forwardListScroll
                 self.loomFolders = current
             }
-            current.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storiesItem?.storyReveal)
+            current.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storyReveal)
         } else {
             self.loomFolders = nil
         }
@@ -324,6 +323,7 @@ public final class PeerListPane: LoomScreenLibrary {
 
     func appearanceChanged() {
         if state != nil { updateHeading() }
+        if let stories = state?.stories { storiesStrip?.set(stories, panels: panels, animated: false) }
         if let environment { searchView.attach(environment) }
         updateLayout(frame.size)
     }
@@ -368,10 +368,13 @@ public final class PeerListPane: LoomScreenLibrary {
         case .connecting, .waitingForNetwork: true
         case .online, .updating: false
         }
-        let stories: Value = storiesItem.map { item in
-            .record(["shown": .bool(true), "count": .int(item.compactItemsCount), "progress": .double(Double(item.progress)),
-                     "height": .double(Double(item.height)), "offset": .double(Double(item.navigationHeight))])
-        } ?? .record(["shown": .bool(false), "count": .int(-1), "progress": .double(1), "height": .double(0), "offset": .double(0)])
+        let stories: Value = storyReveal.map { reveal in
+            let progress = reveal.fraction
+            let height = 30 + 36 * progress
+            storiesStrip?.resize(width: size.width)
+            return .record(["shown": .bool(true), "progress": .double(progress),
+                            "height": .double(height), "offset": .double(StoryRevealModel.span * progress)])
+        } ?? .record(["shown": .bool(false), "progress": .double(1), "height": .double(0), "offset": .double(0)])
         present([
             "move": .string(move),
             "metrics": .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "buttons": .double(Double(windowButtonsInset)),
@@ -383,11 +386,8 @@ public final class PeerListPane: LoomScreenLibrary {
             "facts": .record(["connecting": .bool(connecting), "proxy": .bool(state.proxySettings.enabled), "retina": .bool(backingScaleFactor == 2),
                               "forum": .bool(forum != nil), "folders": .bool(loomFolders?.screen != nil), "passcode": .bool(state.hasPasscode)])
         ], in: header)
-        if let item = storiesItem, let strip = storiesStrip {
-            strip.set(item: item, size: NSMakeSize(size.width, item.height), animated: !move.isEmpty)
-        }
         if let folders = loomFolders, folders.screen == nil {
-            folders.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storiesItem?.storyReveal)
+            folders.set(state.filterData, context: arguments.context, select: arguments.setupFilter, storyReveal: storyReveal)
         }
         updateBottomControls(size: size, move: move)
         updateScrollerInset(animated: !move.isEmpty)

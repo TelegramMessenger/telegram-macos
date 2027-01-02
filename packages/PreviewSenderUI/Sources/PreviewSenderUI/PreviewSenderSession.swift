@@ -161,11 +161,6 @@ private func preparePreviewMedias(left: [PreviewSenderPreparedMedia], right: [Pr
     return ((deleted: removed, inserted: made(insertedItems), updated: made(updatedItems)), preparations)
 }
 
-private struct PreviewSenderRowEntry {
-    let key: String
-    let item: any PreviewSenderItem
-}
-
 private final class PreviewSenderRowControl: LoomHostProvider {
     let key: String
     weak var session: PreviewSenderSession?
@@ -432,7 +427,7 @@ private final class PreviewSenderSession {
     private weak var captionControl: PreviewSenderCaptionControl?
     private var captionWidth: CGFloat = 202
     private(set) var composerHeight: CGFloat = 40
-    private var rowEntries: [PreviewSenderRowEntry] = []
+    private var rows: [PreviewSenderRow] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
     private(set) var rowItemsByKey: [String: any PreviewSenderItem] = [:]
     fileprivate var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
@@ -656,7 +651,6 @@ private final class PreviewSenderSession {
             }
         }
         initialCaptionState = textView.inputTextState.textInputState().withUpdatedRange(0..<0)
-        textView.placeholder = L.previewSender.commentPlaceholder
         recomputeComposerHeight()
     }
 
@@ -730,7 +724,7 @@ private final class PreviewSenderSession {
         window.set(.pressure, with: self, priority: .high) { [weak self] event -> KeyHandlerResult in
             guard let self else { return .rejected }
             let location = event.locationInWindow
-            for entry in self.rowEntries {
+            for entry in self.rows {
                 if let rowView = self.rowControls[entry.key]?.value?.view {
                     let point = rowView.convert(location, from: nil)
                     if rowView.visibleRect.contains(point) {
@@ -739,7 +733,7 @@ private final class PreviewSenderSession {
                     }
                 }
             }
-            if let firstKey = self.rowEntries.first?.key, let rowView = self.rowControls[firstKey]?.value?.view {
+            if let firstKey = self.rows.first?.key, let rowView = self.rowControls[firstKey]?.value?.view {
                 rowView.deliver(event)
             }
             return .invoked
@@ -756,9 +750,8 @@ private final class PreviewSenderSession {
         if let appFile {
             let height = policy.singleHeight(windowHeight: previewWindowHeight, composerHeight: composerHeight)
             let item = MediaPreviewRowItem(CGSize(width: 320, height: 300), media: .file(appFile), isSpoiler: false, payAmount: nil, maxSingleHeight: height)
-            let entry = PreviewSenderRowEntry(key: "appFile", item: item)
-            rowEntries = [entry]
-            rowItemsByKey = [entry.key: item]
+            rows = [PreviewSenderRow("appFile", item.facts, canHaveCaption: item.media._asMedia().canHaveCaption)]
+            rowItemsByKey = ["appFile": item]
             sendingState = .init(mode: .file)
             isReady = true
             return
@@ -856,17 +849,19 @@ private final class PreviewSenderSession {
     private func rebuildRows(from mediaState: PreviewSenderMediaState) {
         let state = mediaState.currentState, shown = mediaState.shown
         let interactive = shown.map { $0._asMedia().isInteractiveMedia }
-        let starts = ChatAlbumGrid.batches(interactive, joined: ==).flatMap { album in album.map { $0 == album.lowerBound || !interactive[$0] } }
-        guard let plan = policy.rows(state, starts: starts, urls: mediaState.urls.count, windowHeight: previewWindowHeight,
+        let starts = ChatAlbumGrid.batches(interactive) { $0 && $1 }.map(\.lowerBound)
+        guard let plan = policy.rows(state, starts: starts, count: shown.count, urls: mediaState.urls.count, windowHeight: previewWindowHeight,
             composerHeight: composerHeight, singlePreview: LoomSkinHost.token("mediaSendDialog", screen: "media.preview_sender") == 1) else { return }
         let initialSize = CGSize(width: plan.previewWidth, height: 300)
-        var nextEntries: [PreviewSenderRowEntry] = []
+        var nextItems: [String: any PreviewSenderItem] = [:]
+        var nextRows: [PreviewSenderRow] = []
 
         switch plan.kind {
         case .archive:
             if !plan.parts.isEmpty, let media = shown.first {
                 let item = MediaPreviewRowItem(initialSize, media: media, isSpoiler: false, payAmount: nil, maxSingleHeight: plan.maxHeight, deletable: true)
-                nextEntries.append(PreviewSenderRowEntry(key: "archive", item: item))
+                nextItems["archive"] = item
+                nextRows.append(PreviewSenderRow("archive", item.facts, canHaveCaption: media._asMedia().canHaveCaption))
             }
         case .album, .single:
             func preview(_ index: Int, size: CGSize, grouped: Bool) -> (String, MediaPreviewRowItem) {
@@ -879,29 +874,26 @@ private final class PreviewSenderSession {
                     maxSingleHeight: grouped ? nil : plan.maxHeight,
                     url: url, deletable: true
                 )
-                return (attachmentEdits.key(url), item)
+                let key = attachmentEdits.key(url)
+                nextItems[key] = item
+                return (key, item)
             }
             for (row, indices) in plan.parts.enumerated() {
                 guard plan.kind == .album, interactive[indices.lowerBound] else {
                     let (key, item) = preview(indices.lowerBound, size: initialSize, grouped: false)
-                    nextEntries.append(PreviewSenderRowEntry(key: key, item: item))
+                    nextRows.append(PreviewSenderRow(key, item.facts, canHaveCaption: item.media._asMedia().canHaveCaption))
                     continue
                 }
-                let item = MediaGroupPreviewRowItem(width: initialSize.width, indices: indices.filter { interactive[$0] }, payAmount: state.payAmount,
+                let item = MediaGroupPreviewRowItem(width: initialSize.width, indices: indices, payAmount: state.payAmount,
                     sizeFor: { ChatLayoutUtils.contentSize(for: shown[$0]._asMedia(), with: 320) },
                     makeItem: { preview($0, size: $1, grouped: true) })
-                nextEntries.append(PreviewSenderRowEntry(key: "group_\(row)", item: item))
+                let key = "group_\(row)"
+                nextItems[key] = item
+                nextRows.append(PreviewSenderRow(key, albumHeight: item.height, photoSide: item.photoSide))
             }
         }
 
-        (rowEntries, rowPlan) = (nextEntries, plan)
-        var nextItems: [String: any PreviewSenderItem] = [:]
-        for entry in nextEntries {
-            nextItems[entry.key] = entry.item
-            if let album = entry.item as? MediaGroupPreviewRowItem {
-                for (key, item) in album.items { nextItems[key] = item }
-            }
-        }
+        (rows, rowPlan) = (nextRows, plan)
         rowItemsByKey = nextItems
 
         for (key, item) in nextItems {
@@ -1435,7 +1427,7 @@ private final class PreviewSenderSession {
     }
 
     private func shakeRow(at index: Int) {
-        if let row = rowPlan?.row(of: index), rowEntries.indices.contains(row) { rowControls[rowEntries[row].key]?.value?.shake() }
+        if let row = rowPlan?.row(of: index), rows.indices.contains(row) { rowControls[rows[row].key]?.value?.shake() }
     }
 
     private func submitVia(from name: String) -> AnalyticsMediaJourney.Spec.SubmitVia {
@@ -2018,15 +2010,10 @@ private final class PreviewSenderSession {
         suggestions.context(with: result, for: view, relativeView: ensureHelperAnchor(in: view), animated: true)
     }
 
-    func setCaptionPlaceholder(_ placeholder: String) {
-        if textView.placeholder != placeholder {
-            textView.placeholder = placeholder
-        }
-    }
-
     func apply(_ command: LoomAttachmentCommand, _ call: LoomCall) {
         switch command {
-        case let .setCaptionPlaceholder(text): setCaptionPlaceholder(text)
+        case let .setCaptionPlaceholder(text):
+            if textView.placeholder != text { textView.placeholder = text }
         case let .flyMessageEffect(event, id): flyEffect(event: event, id: id, call: call)
         case let .setAttachmentMode(mode): setMode(mode)
         case let .groupAttachments(group): setCollage(group)
@@ -2055,7 +2042,7 @@ private final class PreviewSenderSession {
                   let toIndex = _urls.firstIndex(where: { attachmentEdits.key($0) == to }) else { return }
             reorderIndex(from: fromIndex, to: toIndex)
         case let .reorderAttachments(from, to):
-            if rowEntries.count == _urls.count { reorderIndex(from: from, to: to) }
+            if rows.count == _urls.count { reorderIndex(from: from, to: to) }
         case let .openEmojiPicker(anchor): showEmoji(anchorId: anchor, call: call)
         case .cancelMediaRender:
             renderWait.cancel?()
@@ -2140,11 +2127,7 @@ private final class PreviewSenderSession {
         (snapshot.slowModeLocked, snapshot.slowModeActive) = (chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
         (snapshot.isNormalState, snapshot.isSelfChat) = (chat.presentation.state == .normal, peer?.id == context.peerId)
         snapshot.canScheduleWhenOnline = chat.presentation.canScheduleWhenOnline
-        snapshot.rows = rowEntries.map { entry in
-            if let album = entry.item as? MediaGroupPreviewRowItem { return PreviewSenderRow(entry.key, albumHeight: album.height, photoSide: album.photoSide) }
-            let single = entry.item as? MediaPreviewRowItem
-            return PreviewSenderRow(entry.key, single?.facts, canHaveCaption: single?.media._asMedia().canHaveCaption == true)
-        }
+        snapshot.rows = rows
         snapshot.empty = closedDueToEmpty
         return snapshot.value
     }

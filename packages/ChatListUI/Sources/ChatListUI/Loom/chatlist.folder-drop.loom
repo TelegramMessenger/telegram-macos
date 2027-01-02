@@ -9,17 +9,19 @@ state reduced = false
 state band = nil
 state bandTurn = 0
 state tone = [1, 0]
+state deadline = 0
+state retryAt = nil
 
 func dropBandFrame(rect, width) = [0, rect[1], width, rect[3]]
 
-func dropBandRetarget(state, request) {
+func dropBandRetarget(request) {
     let frame = dropBandFrame(request.frame, request.width)
-    let changed = state.filter != request.filter
-    let sameFrame = state.frame[1] == frame[1] && state.frame[2] == frame[2] && state.frame[3] == frame[3]
+    let changed = band.filter != request.filter
+    let sameFrame = band.frame[1] == frame[1] && band.frame[2] == frame[2] && band.frame[3] == frame[3]
     let disposition = !changed && sameFrame ? "steady" :
-        changed || request.settling || request.now >= state.deadline ? "travel" : "defer"
-    let tone = state.neutral == request.neutral ? nil : [request.neutral ? 0 : 1, request.neutral ? 1 : 0]
-    return ["frame": frame, "disposition": disposition, "retargeted": changed, "tone": tone, "toneDuration": 0.12]
+        changed || request.settling || request.now >= deadline ? "travel" : "defer"
+    let nextTone = (tone[1] == 1) == request.neutral ? nil : [request.neutral ? 0 : 1, request.neutral ? 1 : 0]
+    return ["frame": frame, "disposition": disposition, "retargeted": changed, "tone": nextTone]
 }
 
 func dropBandCenter(rect) = rect[1] + rect[3] / 2
@@ -57,20 +59,24 @@ func dropBandTracks(travel, frame) = [
 func dropMotion(replica) = replica.still ? 0 : (reduced ? 0.7 : 0.14)
 func dropCurve() = reduced ? "easeInOut" : "easeOut"
 
-on seed(rect, width) {
-    result = ["frame": dropBandFrame(rect, width)]
-    band = ["frame": result.frame, "tracks": nil, "duration": 0]
+func dropBandAt(now) = band.duration > 0 ? dropBandInterpolate(band.from, band.frame, clamp((now - band.started) / band.duration, 0, 1)) : band.frame
+
+on seed(rect, filterId) {
+    band = ["filter": filterId, "frame": dropBandFrame(rect, size[0]), "tracks": nil, "duration": 0]
 }
-on retarget(state, request) {
-    result = dropBandRetarget(state, request)
+on retarget(request) {
+    result = dropBandRetarget(request)
     if result.tone != nil { tone = result.tone }
-}
-on travel(from, to, retargeted) {
-    result = dropBandTravel(from, to, retargeted)
+    retryAt = result.disposition == "defer" ? deadline : nil
+    if result.disposition != "travel" { return }
+    let from = dropBandAt(request.now)
+    let travel = dropBandTravel(from, result.frame, result.retargeted)
+    deadline = request.now + travel.duration
     bandTurn += 1
-    band = ["frame": to, "tracks": dropBandTracks(result, to), "duration": result.duration]
+    band = ["filter": request.filter, "from": from, "started": request.now, "frame": result.frame,
+        "tracks": dropBandTracks(travel, result.frame), "duration": travel.duration]
 }
-on interpolate(from, to, elapsed, duration) { result = ["frame": dropBandInterpolate(from, to, clamp(elapsed / duration, 0, 1))] }
+on interpolate(now) { result = ["frame": dropBandAt(now)] }
 
 ZStack(alignment: .topLeading) {
     for plate in slice(plates, 0, 40) key plate.key {

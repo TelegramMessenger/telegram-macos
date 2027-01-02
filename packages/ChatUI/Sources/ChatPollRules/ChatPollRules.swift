@@ -23,7 +23,8 @@ public struct ChatPollRules {
     }
 
     public let poll: TelegramMediaPoll, vote: Vote, options: [Option]
-    public let isVoted: Bool, isMultiple: Bool, isQuiz: Bool, isBotQuiz: Bool, isPending: Bool
+    private let actions: UInt8
+    public let isMultiple: Bool, isQuiz: Bool, isBotQuiz: Bool, isPending: Bool
 
     public init(_ poll: TelegramMediaPoll, vote: Vote = Vote(), isPending: Bool = false, isBotQuiz: Bool = false) {
         switch poll.kind {
@@ -51,9 +52,8 @@ public struct ChatPollRules {
         for id in vote.picked { Self.putData(id, to: &req) }
         var out = [UInt8](repeating: 0, count: 5 + poll.options.count * 25)
         var built: [Option] = []
-        var voted = false
-        if telegram_poll_rules_plan(0, req, req.count, &out, out.count) == TELEGRAM_RUST_DONE {
-            voted = out[0] != 0
+        let state: UInt64 = (vote.isSending ? 1 : 0) | (isPending ? 2 : 0) | (isBotQuiz ? 4 : 0)
+        if telegram_poll_rules_plan(state, req, req.count, &out, out.count) == TELEGRAM_RUST_DONE {
             let count = Int(Self.get32(out, at: 1))
             built.reserveCapacity(count)
             for i in 0 ..< count {
@@ -68,34 +68,32 @@ public struct ChatPollRules {
                                     recentVoters: recent, isSelected: (af & 4) != 0, isCorrect: correct, isPicked: (af & 32) != 0))
             }
         }
-        (self.poll, self.vote, self.options, self.isVoted, self.isPending, self.isBotQuiz) = (poll, vote, built, voted, isPending, isBotQuiz)
+        (self.poll, self.vote, self.options, self.actions, self.isPending, self.isBotQuiz) = (poll, vote, built, out[0], isPending, isBotQuiz)
     }
 
     public var total: Int { Int(poll.results.totalVoters ?? 0) }
     public var hidesResults: Bool { poll.hideResultsUntilClose && !poll.isClosed }
-    public var hasSelected: Bool { options.contains(where: \.isSelected) }
+    public var isVoted: Bool { actions & 1 != 0 }
+    public var hasSelected: Bool { actions & 2 != 0 }
     public var isAnsweredRight: Bool { poll.results.voters?.allSatisfy { $0.selected == $0.isCorrect } == true }
     public var solution: TelegramMediaPollResults.Solution? { hasSelected || poll.isClosed ? poll.results.solution : nil }
     private var absoluteDeadline: Int32? { poll.deadlineDate.flatMap { $0 > 0 ? $0 : nil } }
     public var showsTimeLeft: Bool { (poll.deadlineTimeout != nil || absoluteDeadline != nil) && !poll.isClosed && (poll.hideResultsUntilClose || !hasSelected) }
     public func closes(sent date: Int32) -> Int32? { poll.deadlineTimeout.map { Int32(clamping: Int64(date) + Int64($0)) } ?? absoluteDeadline }
     public func takesOptions(limit: Int) -> Bool { poll.openAnswers && !poll.isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && poll.options.count < limit }
-    private var takesVote: Bool { !isPending && !poll.isClosed && !vote.isSending && !hasSelected }
-
-    public var isButtonEnabled: Bool { !isPending && (poll.isClosed || !isMultiple || hasSelected || !vote.isSending && options.contains(where: \.isPicked)) }
-    public var button: Tap { !isButtonEnabled ? .none : takesVote ? .send(vote.picked) : showsVoters(of: nil) }
+    public var isButtonEnabled: Bool { actions & 4 != 0 }
+    public var button: Tap { actions & 8 != 0 ? .send(vote.picked) : actions & 16 != 0 ? .results(nil) : .none }
 
     public func tap(_ id: Data) -> Tap {
         guard options.contains(where: { $0.id == id }) else { return .none }
-        if takesVote {
+        if actions & 32 != 0 {
             let picked = vote.picked.contains(id) ? vote.picked.filter { $0 != id } : vote.picked + [id]
             return isMultiple ? .pick(picked) : .send(picked)
         }
-        if hidesResults, hasSelected { return .wait }
-        return (hasSelected || poll.isClosed) && poll.publicity == .public && !isPending && !vote.isSending ? showsVoters(of: id) : .none
+        if actions & 64 != 0 { return .wait }
+        return actions & 128 != 0 ? .results(id) : .none
     }
 
-    private func showsVoters(of id: Data?) -> Tap { !isBotQuiz && total > 0 ? .results(id) : .none }
     private static func put32(_ v: UInt32, to b: inout [UInt8]) { b.append(contentsOf: [UInt8(truncatingIfNeeded: v), UInt8(truncatingIfNeeded: v >> 8), UInt8(truncatingIfNeeded: v >> 16), UInt8(truncatingIfNeeded: v >> 24)]) }
     private static func put64(_ v: UInt64, to b: inout [UInt8]) { put32(UInt32(truncatingIfNeeded: v), to: &b); put32(UInt32(truncatingIfNeeded: v >> 32), to: &b) }
     private static func putData(_ d: Data, to b: inout [UInt8]) { put32(UInt32(d.count), to: &b); b.append(contentsOf: d) }

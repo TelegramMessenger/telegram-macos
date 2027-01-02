@@ -244,8 +244,7 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         return super.makeSize(width, oldWidth: oldWidth)
     }
 
-    func record(peerText: PeerInfoProfileRowText, seedFromDraft: Bool, key: String, width: CGFloat, look: Value, coloured: Bool) -> Value {
-        peerText.keepInfoLabels(Set(footers.values.map(\.kind.rawValue)))
+    func record(seedFromDraft: Bool, key: String, width: CGFloat, look: Value, coloured: Bool) -> Value {
         let colors = theme.colors
         var record = editor
         record["session"] = .int(session)
@@ -259,11 +258,11 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         if record["draft"] == nil && !noteEntities.isEmpty { record["noteEntities"] = ChatTextRecords.records(noteEntities) }
         let fieldCard = editor["cards"]?.asList?.dropLast(actionRange.isEmpty ? 0 : 1).last
         if let index = PeerInfoHeaderInk.record(fieldCard)["footerIndex"]?.asInt, let footer = footers[index] {
-            record["footerRow"] = footer.record(index: index, text: peerText)
+            record["footerRow"] = footer.record(index: index)
         }
         if !actionRange.isEmpty {
             record["actions"] = .list(actionRange.map { index in
-                footers[index]?.record(index: index, text: peerText) ?? rows[index].editRecord(index: index)
+                footers[index]?.record(index: index) ?? rows[index].editRecord(index: index)
             })
         }
         return .record(record)

@@ -93,11 +93,12 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             choices = [(card.source.ad.previewButtonText, "webpage:action")]
         } else if case let .poll(card) = card {
             let revealed = hiddenSpoiler == nil
-            choices = card.options.map(\.source.option).filter { card.source.rules.tap($0.opaqueIdentifier) != .none }.map {
+            let rules = card.source.rules
+            choices = card.options.map(\.source.option).filter { rules.tap($0.opaqueIdentifier) != .none }.map {
                 let name = ChatMessageAccessibility.spokenText(($0.text, $0.entities), revealed: revealed)
                 return (name.replacingOccurrences(of: "\u{FFFC}", with: L.textView.transformSpoiler), "poll:option:\($0.opaqueIdentifier.base64EncodedString())")
             }
-            if let action = card.source.actionText, card.source.actionEnabled, card.source.rules.button != .none { choices.append((action, "poll:action")) }
+            if let action = card.source.actionText, card.source.actionEnabled, rules.button != .none { choices.append((action, "poll:action")) }
         }
         let actions = drawnActions(choices, markup: markup, comments: chrome.comments, reservingMenu: chatInteraction.isLogInteraction) { [weak self] in self?.activate($0) ?? false }
         return actions.isEmpty ? nil : actions

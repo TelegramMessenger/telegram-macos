@@ -187,18 +187,17 @@ extension TelegramEngine {
     public func loomReadGroupStatsContext(_ peerId: EnginePeer.Id) -> GroupStatsContext { peers.groupStatsContext(peerId: peerId) }
     func loomReadActiveStories(_ peerId: EnginePeer.Id, includeReadState: Bool = true) -> Signal<([EngineStoryItem], Int32), NoError> {
         let state: Signal<Stories.PeerState?, NoError> = includeReadState ? data.subscribe(EngineItem.Peer.StoryState(id: peerId)) : .single(nil)
-        return combineLatest(data.subscribe(EngineItem.Peer.StoryItems(id: peerId)), state) |> mapToSignal { [data] entries, state in
-            let maxReadId = state?.maxReadId ?? 0
-            let stored = entries.prefix(200).compactMap { if case let .item(raw) = $0.value.get(Stories.StoredItem.self) { raw } else { nil } }
-            let sources = stored.compactMap { item -> EnginePeer.Id? in if case let .known(id, _, _)? = item.forwardInfo { id } else { nil } }
-            return data.get(EngineDataMap(Set(stored.compactMap(\.authorId) + sources).map(EngineItem.Peer.Peer.init))) |> map { found in
-                let peers = found.compactMapValues { $0?._asPeer() }
-                let items = stored.compactMap { raw -> EngineStoryItem? in
-                    guard let media = raw.media else { return nil }
-                    return EngineStoryItem(id: raw.id, timestamp: raw.timestamp, expirationTimestamp: raw.expirationTimestamp, media: EngineMedia(media), alternativeMediaList: raw.alternativeMediaList.map(EngineMedia.init), mediaAreas: raw.mediaAreas, text: raw.text, entities: raw.entities, views: nil, privacy: nil, isPinned: raw.isPinned, isExpired: raw.isExpired, isPublic: raw.isPublic, isPending: false, isCloseFriends: raw.isCloseFriends, isContacts: raw.isContacts, isSelectedContacts: raw.isSelectedContacts, isForwardingDisabled: raw.isForwardingDisabled, isEdited: raw.isEdited, isMy: raw.isMy, myReaction: raw.myReaction, paid: raw.paid, myPaidReactionCount: raw.myPaidReactionCount, myPaidReactionPrivacy: raw.myPaidReactionPrivacy, forwardInfo: raw.forwardInfo.flatMap { EngineStoryItem.ForwardInfo($0, peers: peers) }, music: raw.music.flatMap(EngineMedia.init), author: raw.authorId.flatMap { found[$0] ?? nil }, folderIds: raw.folderIds)
-                }
-                return (items, maxReadId)
+        return combineLatest(data.subscribe(EngineItem.Peer.StoryItems(id: peerId)), state) |> map { entries, state in
+            let items = entries.prefix(200).compactMap { entry -> EngineStoryItem? in
+                guard case let .item(raw) = entry.value.get(Stories.StoredItem.self), let media = raw.media else { return nil }
+                return EngineStoryItem(id: raw.id, timestamp: raw.timestamp, expirationTimestamp: raw.expirationTimestamp, media: EngineMedia(media),
+                    alternativeMediaList: [], mediaAreas: [], text: raw.text, entities: [], views: nil, privacy: nil, isPinned: raw.isPinned,
+                    isExpired: raw.isExpired, isPublic: raw.isPublic, isPending: false, isCloseFriends: raw.isCloseFriends, isContacts: raw.isContacts,
+                    isSelectedContacts: raw.isSelectedContacts, isForwardingDisabled: raw.isForwardingDisabled, isEdited: raw.isEdited, isMy: raw.isMy,
+                    myReaction: raw.myReaction, paid: raw.paid, myPaidReactionCount: raw.myPaidReactionCount, myPaidReactionPrivacy: raw.myPaidReactionPrivacy,
+                    forwardInfo: nil, music: nil, author: nil, folderIds: raw.folderIds)
             }
+            return (items, state?.maxReadId ?? 0)
         }
     }
     func loomReadTypingActivities(peerId: EnginePeer.Id, isVisible: @escaping (EnginePeer.Id) -> Bool)

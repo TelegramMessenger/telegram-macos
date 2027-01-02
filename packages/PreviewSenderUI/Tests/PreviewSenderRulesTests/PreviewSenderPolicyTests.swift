@@ -84,7 +84,7 @@ final class PreviewSenderPolicyTests: XCTestCase {
     func testAFileShakesTheAlbumThatHoldsIt() throws {
         let policy = try makePolicy()
         func rows(_ state: PreviewSenderSendingState, _ count: Int, _ items: [Int], starts: [Int] = [0, 10, 20]) -> [Int?]? {
-            policy.rows(state, starts: (0 ..< count).map(starts.contains), urls: count, windowHeight: 800, composerHeight: 40, singlePreview: false).map { items.map($0.row) }
+            policy.rows(state, starts: starts.filter { $0 < count }, count: count, urls: count, windowHeight: 800, composerHeight: 40, singlePreview: false).map { items.map($0.row) }
         }
         XCTAssertEqual(rows(state(.media, grouped: true), 15, [0, 1, 10, 11, 12, 13, 14], starts: [0, 1, 11, 12, 13]), [0, 1, 1, 2, 3, 4, 4])
         XCTAssertEqual(rows(state(.media, grouped: true), 23, [0, 1, 2, 9, 10, 19, 20, 22, 23]), [0, 0, 0, 0, 1, 1, 2, 2, nil])
@@ -96,7 +96,7 @@ final class PreviewSenderPolicyTests: XCTestCase {
     func testRowsFollowTheMode() throws {
         let policy = try makePolicy()
         func rows(_ state: PreviewSenderSendingState, _ count: Int, urls: Int? = nil, height: CGFloat? = 800, single: Bool = false) -> PreviewSenderPolicy.Rows? {
-            policy.rows(state, starts: (0 ..< count).map { $0 % 10 == 0 }, urls: urls ?? count, windowHeight: height, composerHeight: 40, singlePreview: single)
+            policy.rows(state, starts: Array(stride(from: 0, to: count, by: 10)), count: count, urls: urls ?? count, windowHeight: height, composerHeight: 40, singlePreview: single)
         }
         let album = try XCTUnwrap(rows(state(.media, grouped: true), 23))
         XCTAssertEqual(album.kind, .album)

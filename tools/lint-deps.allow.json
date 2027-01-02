@@ -508,7 +508,6 @@
   "PremiumUI -> TelegramEngineBackend": "The Premium pages answer their own requests, with the types of the account backend (#3885)",
   "TelegramScreenBackend -> HiddenChats": "Pictures that a page only names are looked up with the same rule for hidden chats on all systems",
   "InstantPageUI -> TelegramEngineBackend": "The Instant View answers its own requests, with the types of the account backend (#3885)",
-  "WalletUI -> TelegramScreenBackend": "Reads cached collectible sticker frames through the account engine media service",
   "WalletUI -> TelegramEngineBackend": "Answers the requests of the wallet's own pages next to the pages, with the types of the account backend (#3885)",
   "AppWiring -> FeatureScreensUI": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "AppWiring -> HostedRows": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",

@@ -54,7 +54,7 @@ pub fn compute_nice_percent(total_bits: u64, input: &[u8], out: &mut [u8]) -> bo
     true
 }
 
-pub fn compute_plan(_: u64, mut input: &[u8], out: &mut [u8]) -> bool {
+pub fn compute_plan(state: u64, mut input: &[u8], out: &mut [u8]) -> bool {
     let Some(id) = read_i64(&mut input) else { return false };
     let Some(flags) = read_u8(&mut input) else { return false };
     let Some(has_total) = read_u8(&mut input) else { return false };
@@ -111,13 +111,13 @@ pub fn compute_plan(_: u64, mut input: &[u8], out: &mut [u8]) -> bool {
         takes_open_answers: (flags & 64) != 0,
         is_from_the_cloud: (flags & 128) != 0,
     };
-    let vote = Vote { picked: &picked, is_sending: false, is_pending: false, is_bot_quiz: false };
+    let vote = Vote { picked: &picked, is_sending: state & 1 != 0, is_pending: state & 2 != 0, is_bot_quiz: state & 4 != 0 };
     let rules = Rules::new(&poll, &vote);
     let needed = 5 + rules.answers.len() * 25;
     if out.len() < needed {
         return false;
     }
-    out[0] = u8::from(rules.is_voted);
+    out[0] = rules.interaction_flags();
     out[1..5].copy_from_slice(&(rules.answers.len() as u32).to_le_bytes());
     for (i, a) in rules.answers.iter().enumerate() {
         let at = 5 + i * 25;

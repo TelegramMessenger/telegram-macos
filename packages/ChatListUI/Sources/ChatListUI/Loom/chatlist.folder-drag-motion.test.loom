@@ -8,7 +8,8 @@ test "folder drag return, reappearance and reduced motion keep their destination
     expect(abs(dragReturnDuration([0, 0, 50, 50], [800, 0, 50, 50]) - 0.8) < 0.000001)
     expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "returning", true, false).alpha == 0.5)
     expect(folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 0, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "reappearing", true, false).alpha == 0.5)
-    handle("playback", args: [["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], "returning", false, false, 0.7])
+    handle("playback", args: [["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], "returning", false, nil])
+    expect(result.motion.duration == dragReturnDuration([0, 0, 50, 50], [100, 80, 12, 12]))
     expect(count(state("result").motion.width) == 61)
     expect(state("result").final.frame[0] == 100)
     expect(count(state("result").motion.matrix[60]) == 6 && state("result").motion.matrix[60][0] == 1 && state("result").motion.matrix[60][3] == 1)
@@ -25,6 +26,9 @@ test "drag durations shorten on interruption and respect reduced motion" {
     expect(dragDuration([], [], "returning", false, 0.05) == 0.12)
     expect(dragDuration([], [], "landing", false, 0.55) == 0.20)
     expect(dragDuration([], [], "reappearing", true, nil) == 0.18)
+    handle("playback", args: [["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], "landing", false, 0.05])
+    expect(result.motion.duration == 0.12)
+    expect(result.motion.width[30] == folderDragMotion(["frame": [0, 0, 50, 50], "alpha": 1, "transform": [1, 0, 0, 1]], [100, 80, 12, 12], 0.5, "landing", false, true).frame[2])
 }
 
 test "pickup and return align the original avatar centre at both motion settings" {

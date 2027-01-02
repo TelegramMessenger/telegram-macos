@@ -20,7 +20,7 @@ import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
-final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
+final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend, PeerMediaProfileBlock {
     static func pushMyStories(context: Context) {
         let navigation = context.bindings.rootNavigation()
         let showing = (navigation.controller as? LoomScreenController).map { screen in
@@ -97,7 +97,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private var profileAppearance: PeerInfoCardAppearance?
     private var tabsBar: PeerMediaLoomTabsBar? { isProfileIntended ? stripBar : nil }
     private weak var stripBar: PeerMediaLoomTabsBar?
-    private weak var profileScreen: LoomScreenController?
+    private(set) weak var profileScreen: LoomScreenController?
+    var paneOwner: ObjectIdentifier?
     private weak var profileNavigationOwner: PeerInfoSession<Context>?
     private weak var profileKeyWindow: HandlerWindow?
     private var memberStatus: String?
@@ -683,6 +684,8 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     }
 
     func updateNavigation(_ navigation: LoomNavigationHost?) {
+        guard mediaScreen?.navigationController !== navigation else { return }
+        mediaScreen?.navigationController = navigation
         for controller in controllers.values {
             controller.navigationController = navigation
         }
