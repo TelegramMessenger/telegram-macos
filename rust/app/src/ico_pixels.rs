@@ -59,6 +59,7 @@ mod tests {
         assert_eq!(&reply[reply.len() - 12..], [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
         assert_eq!(preview(0, &icon), refused);
         assert_eq!(preview(1, &icon), refused);
+        assert_ne!(preview(2, &icon), refused);
         assert_eq!(preview(FLAG_FRAME_INDEX | FLAG_TARGET_SIZE | 4, &icon), refused);
         let mut with_frame = 0u32.to_le_bytes().to_vec();
         with_frame.extend_from_slice(&icon);
