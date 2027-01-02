@@ -224,7 +224,80 @@ impl Wave {
     }
 
     #[inline(always)]
+    fn near_power_lanes(power: [f32; LANES]) -> [f32; LANES] {
+        let mut px = [0.0_f32; LANES];
+        let mut pz = [0.0_f32; LANES];
+        let mut pf = [0.0_f32; LANES];
+        let mut ppart = [0.0_f32; LANES];
+        let mut pexp = [0.0_f32; LANES];
+        let mut out = [0.0_f32; LANES];
+        for k in 0..LANES {
+            px[k] = swift_max_f32(power[k], -100.0);
+        }
+        for k in 0..LANES {
+            pz[k] = px[k] + 12_582_912.0;
+        }
+        for k in 0..LANES {
+            pf[k] = px[k] - (pz[k] - 12_582_912.0);
+        }
+        for k in 0..LANES {
+            let f = pf[k];
+            ppart[k] = 1.0 + f * (0.693_147 + f * (0.240_222_42 + f * (0.055_507_336 + f * (0.009_671_513 + f * 0.001_326_472_7))));
+        }
+        for k in 0..LANES {
+            pexp[k] = f32::from_bits((pz[k].to_bits() << 23).wrapping_add(0x3f80_0000));
+        }
+        for k in 0..LANES {
+            out[k] = ppart[k] * pexp[k];
+        }
+        out
+    }
+
+    #[inline(always)]
+    fn add_round_near(&self, vy2: f32, places: &[f32], light: &mut [f32]) {
+        let (l_chunks, l_tail) = light.as_chunks_mut::<LANES>();
+        let (p_chunks, p_tail) = places.as_chunks::<LANES>();
+        let cx = self.cx;
+        let inner = self.inner;
+        let outer = self.outer;
+        let radius = self.radius;
+        let far_unit = self.far * Near::UNIT;
+        let strength = self.strength;
+        for (slots, xs) in l_chunks.iter_mut().zip(p_chunks) {
+            let mut sq = [0.0_f32; LANES];
+            let mut power = [0.0_f32; LANES];
+            for k in 0..LANES {
+                let vx = xs[k] - cx;
+                sq[k] = vx * vx + vy2;
+            }
+            for k in 0..LANES {
+                let d = sq[k].sqrt() - radius;
+                power[k] = -d * d * far_unit;
+            }
+            let wide = Self::near_power_lanes(power);
+            for k in 0..LANES {
+                let thin = if power[k] < -8.0 { 0.0 } else { wide[k] };
+                let wide2 = thin * thin;
+                let wide4 = wide2 * wide2;
+                let wide8 = wide4 * wide4;
+                let glow = strength * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide[k]);
+                slots[k] += if sq[k] >= inner && sq[k] <= outer { glow } else { 0.0 };
+            }
+        }
+        for (slot, &place) in l_tail.iter_mut().zip(p_tail) {
+            let vx = place - cx;
+            let sq = vx * vx + vy2;
+            let glow = self.glow::<Near>(sq.sqrt() - radius, 1.0);
+            *slot += if sq >= inner && sq <= outer { glow } else { 0.0 };
+        }
+    }
+
+    #[inline(always)]
     fn add_round<E: Exponent>(&self, vy2: f32, places: &[f32], light: &mut [f32]) {
+        if E::IS_NEAR {
+            self.add_round_near(vy2, places, light);
+            return;
+        }
         for (slot, &place) in light.iter_mut().zip(places) {
             let vx = place - self.cx;
             let sq = vx * vx + vy2;
@@ -234,13 +307,130 @@ impl Wave {
     }
 
     #[inline(always)]
+    fn add_wavy_near<const ARCS: bool>(&self, vy: f32, places: &[f32], light: &mut [f32]) {
+        let vy2 = vy * vy;
+        let (l_chunks, l_tail) = light.as_chunks_mut::<LANES>();
+        let (p_chunks, p_tail) = places.as_chunks::<LANES>();
+        let cx = self.cx;
+        let inner = self.inner;
+        let outer = self.outer;
+        let radius = self.radius;
+        let calm = self.calm;
+        let far_unit = self.far * Near::UNIT;
+        let strength = self.strength;
+        let [cos0, cos1, cos2, cos3] = self.cos;
+        let [sin0, sin1, sin2, sin3] = self.sin;
+        for (slots, xs) in l_chunks.iter_mut().zip(p_chunks) {
+            let mut sq = [0.0_f32; LANES];
+            let mut len = [0.0_f32; LANES];
+            let mut c1 = [0.0_f32; LANES];
+            let mut s1 = [0.0_f32; LANES];
+            let mut c2 = [0.0_f32; LANES];
+            let mut s2 = [0.0_f32; LANES];
+            let mut c3 = [0.0_f32; LANES];
+            let mut s3 = [0.0_f32; LANES];
+            let mut c5 = [0.0_f32; LANES];
+            let mut s5 = [0.0_f32; LANES];
+            let mut c7 = [0.0_f32; LANES];
+            let mut s7 = [0.0_f32; LANES];
+            let mut c9 = [0.0_f32; LANES];
+            let mut s9 = [0.0_f32; LANES];
+            let mut shape = [1.0_f32; LANES];
+            let mut power = [0.0_f32; LANES];
+            for k in 0..LANES {
+                let vx = xs[k] - cx;
+                let s = vx * vx + vy2;
+                let l = s.sqrt();
+                sq[k] = s;
+                len[k] = l;
+                c1[k] = vx / l;
+                s1[k] = vy / l;
+            }
+            for k in 0..LANES {
+                c2[k] = c1[k] * c1[k] - s1[k] * s1[k];
+                s2[k] = 2.0 * c1[k] * s1[k];
+            }
+            for k in 0..LANES {
+                c3[k] = c2[k] * c1[k] - s2[k] * s1[k];
+                s3[k] = c2[k] * s1[k] + s2[k] * c1[k];
+            }
+            for k in 0..LANES {
+                c5[k] = c3[k] * c2[k] - s3[k] * s2[k];
+                s5[k] = c3[k] * s2[k] + s3[k] * c2[k];
+            }
+            for k in 0..LANES {
+                c7[k] = c5[k] * c2[k] - s5[k] * s2[k];
+                s7[k] = c5[k] * s2[k] + s5[k] * c2[k];
+            }
+            for k in 0..LANES {
+                c9[k] = c7[k] * c2[k] - s7[k] * s2[k];
+                s9[k] = c7[k] * s2[k] + s7[k] * c2[k];
+            }
+            for k in 0..LANES {
+                let slow = 0.08 * (s5[k] * cos1 + c5[k] * sin1);
+                let quick = 0.05 * (s9[k] * cos3 + c9[k] * sin3);
+                let wobble = (slow + quick) * calm;
+                if ARCS {
+                    let arcs = (s3[k] * cos0 + c3[k] * sin0) * 0.6 + (s7[k] * cos2 + c7[k] * sin2) * 0.4;
+                    let t = swift_min_f32(1.0, swift_max_f32(0.0, (arcs + 0.3) / 1.2));
+                    shape[k] = 0.25 + 0.75 * (t * t * (3.0 - 2.0 * t));
+                }
+                let dist = len[k] - radius * (1.0 + wobble);
+                power[k] = -dist * dist * far_unit;
+            }
+            let wide = Self::near_power_lanes(power);
+            for k in 0..LANES {
+                let thin = if power[k] < -8.0 { 0.0 } else { wide[k] };
+                let wide2 = thin * thin;
+                let wide4 = wide2 * wide2;
+                let wide8 = wide4 * wide4;
+                let glow = strength * shape[k] * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide[k]);
+                slots[k] += if sq[k] >= inner && sq[k] <= outer { glow } else { 0.0 };
+            }
+        }
+        for (slot, &place) in l_tail.iter_mut().zip(p_tail) {
+            let vx = place - cx;
+            let sq = vx * vx + vy2;
+            let length = sq.sqrt();
+            let c1 = vx / length;
+            let s1 = vy / length;
+            let c2 = c1 * c1 - s1 * s1;
+            let s2 = 2.0 * c1 * s1;
+            let c3 = c2 * c1 - s2 * s1;
+            let s3 = c2 * s1 + s2 * c1;
+            let c5 = c3 * c2 - s3 * s2;
+            let s5 = c3 * s2 + s3 * c2;
+            let c7 = c5 * c2 - s5 * s2;
+            let s7 = c5 * s2 + s5 * c2;
+            let c9 = c7 * c2 - s7 * s2;
+            let s9 = c7 * s2 + s7 * c2;
+            let slow = 0.08 * (s5 * cos1 + c5 * sin1);
+            let quick = 0.05 * (s9 * cos3 + c9 * sin3);
+            let wobble = (slow + quick) * calm;
+            let shape = if ARCS {
+                let arcs = (s3 * cos0 + c3 * sin0) * 0.6 + (s7 * cos2 + c7 * sin2) * 0.4;
+                let t = swift_min_f32(1.0, swift_max_f32(0.0, (arcs + 0.3) / 1.2));
+                0.25 + 0.75 * (t * t * (3.0 - 2.0 * t))
+            } else {
+                1.0
+            };
+            let glow = self.glow::<Near>(length - radius * (1.0 + wobble), shape);
+            *slot += if sq >= inner && sq <= outer { glow } else { 0.0 };
+        }
+    }
+
+    #[inline(always)]
     fn add_wavy<E: Exponent, const ARCS: bool>(&self, vy: f32, places: &[f32], light: &mut [f32]) {
+        if E::IS_NEAR {
+            self.add_wavy_near::<ARCS>(vy, places, light);
+            return;
+        }
         let vy2 = vy * vy;
         for (slot, &place) in light.iter_mut().zip(places) {
             let vx = place - self.cx;
             let sq = vx * vx + vy2;
             let length = sq.sqrt();
-            let is_center = !E::IS_NEAR && sq == 0.0;
+            let is_center = sq == 0.0;
             let c1 = if is_center { 1.0 } else { vx / length };
             let s1 = if is_center { 0.0 } else { vy / length };
             let c2 = c1 * c1 - s1 * s1;
@@ -601,12 +791,100 @@ impl RasterContext<'_> {
 
     #[inline(always)]
     fn exact_light(&self, particles: &[ActiveParticle], y: usize, x: usize) -> (f32, [f32; 3]) {
-        let mut light = [0.0];
-        let mut prism = [[0.0]; 3];
-        let prism = prism.each_mut().map(|channel| if self.spectral { channel.as_mut_slice() } else { &mut [] });
-        let mut light = Light { particles, columns: x..x + 1, light: &mut light, prism };
-        self.light_row::<Exact>(y, &mut light);
-        light.at(x)
+        let py = self.grid.place(y);
+        let pxv = self.grid.place(x);
+        let mut total = 0.0_f32;
+        let mut pr = 0.0_f32;
+        let mut pg = 0.0_f32;
+        let mut pb = 0.0_f32;
+        if let Some(ct) = self.core_target
+            && (ct.min_y as usize) <= y
+            && y < ct.max_y as usize
+            && (ct.min_x as usize) <= x
+            && x < ct.max_x as usize
+        {
+            let dy = py - self.core[1];
+            let weight = self.core[3] * (-dy * dy * self.core_inverse).exp();
+            if weight != 0.0 {
+                total += weight * self.core_cols[x - ct.min_x as usize];
+            }
+        }
+        for p in particles {
+            if p.min_y > y || y >= p.max_y || p.min_x > x || x >= p.max_x {
+                continue;
+            }
+            let dy = py - p.y;
+            let dy2 = dy * dy;
+            if !(dy2 <= p.limit) {
+                continue;
+            }
+            let dx = pxv - p.x;
+            let sq = dx * dx + dy2;
+            if !(sq <= p.limit) {
+                continue;
+            }
+            let energy = if dy2 >= p.high_sq {
+                p.w * ((sq * -p.inverse).exp() * 0.3)
+            } else {
+                p.w * (covered_square(sq, p.low, p.high, p.low_sq, p.high_sq) + (sq * -p.inverse).exp() * 0.3)
+            };
+            total += energy;
+        }
+        for seg in self.segments {
+            if seg.min_y > y || y >= seg.max_y || seg.min_x > x || x >= seg.max_x {
+                continue;
+            }
+            let dy = py - seg.sy;
+            let px_rel = pxv - seg.sx;
+            let t = swift_min_f32(1.0, swift_max_f32(0.0, (px_rel * seg.ax + dy * seg.ay) * seg.length_inverse));
+            let dx = px_rel - seg.ax * t;
+            let ddy = dy - seg.ay * t;
+            let sq = dx * dx + ddy * ddy;
+            if !(sq <= seg.limit) {
+                continue;
+            }
+            let cover = covered_square(sq, seg.low, seg.high, seg.low_sq, seg.high_sq);
+            let energy = seg.info_x * (cover * 1.6 + (sq * -seg.inverse).exp() * 0.55);
+            total += energy;
+            if let Some(hue) = seg.hue {
+                pr += energy * hue[0];
+                pg += energy * hue[1];
+                pb += energy * hue[2];
+            }
+        }
+        for wave in self.rings {
+            if wave.min_y > y || y >= wave.max_y || wave.min_x > x || x >= wave.max_x {
+                continue;
+            }
+            let vy = py - wave.cy;
+            let mut slot = 0.0_f32;
+            wave.add::<Exact>(vy, std::slice::from_ref(&pxv), std::slice::from_mut(&mut slot));
+            total += slot;
+        }
+        for gl in self.glints {
+            if gl.min_y > y || y >= gl.max_y || gl.min_x > x || x >= gl.max_x {
+                continue;
+            }
+            let dy = py - gl.y;
+            let dy2 = dy * dy;
+            let dx = pxv - gl.x;
+            let square = dx * dx + dy2;
+            if !(square <= gl.limit) {
+                continue;
+            }
+            let energy = if dy2 >= gl.inner_sq {
+                gl.w * ((square * -gl.glow).exp() * 0.45)
+            } else {
+                NeuralRaster::glint_energy::<Exact>(gl, dx, dy, square, self.px)
+            };
+            total += energy;
+            if let Some(hue) = gl.hue {
+                pr += energy * hue[0];
+                pg += energy * hue[1];
+                pb += energy * hue[2];
+            }
+        }
+        (total, if self.spectral { [pr, pg, pb] } else { [0.0; 3] })
     }
 }
 
@@ -1079,13 +1357,116 @@ impl RasterContext<'_> {
     }
 }
 
-fn render_raster_band(ctx: &RasterContext<'_>, scratch: &mut RasterScratch, band_y0: usize, band_y1: usize, band_out: &mut [u8]) {
+const INV_255: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    table
+};
+
+fn render_sprite<const MODE: u8>(
+    ctx: &RasterContext<'_>,
+    sp: &ActiveSprite,
+    band_y0: usize,
+    band_y1: usize,
+    pixels: &mut [[u8; 4]],
+) {
     let rw = ctx.rw;
     let area_min_x = ctx.area_min_x;
     let s = ctx.s;
     let px = ctx.px;
     let px_aa = ctx.px_aa;
-    let color = ctx.color;
+    let [c0, c1, c2, c3] = ctx.color;
+    let view_width = ctx.view_width;
+    let view_height = ctx.view_height;
+    let y0 = sp.min_y.max(band_y0);
+    let y1 = sp.max_y.min(band_y1);
+    for y in y0..y1 {
+        let py = (y as f32 + 0.5) * px;
+        let qy = py - sp.y;
+        let range = NeuralRaster::rotated_row_range(qy, sp.ux, sp.uy, sp.limit_x, sp.limit_y, sp.x, s, sp.min_x, sp.max_x);
+        if range.is_empty() {
+            continue;
+        }
+        let gap_y = swift_min_f32(py, view_height - py);
+        let gap_y_full = gap_y >= 26.0;
+        let uy_qy = sp.uy * qy;
+        let ux_qy = sp.ux * qy;
+        let dst_row = &mut pixels[(y - band_y0) * rw..][..rw];
+        let dst_seg = &mut dst_row[range.start - area_min_x..range.end - area_min_x];
+        let places = &ctx.places[range.start - area_min_x..range.end - area_min_x];
+        for (&pxv, dst) in places.iter().zip(dst_seg) {
+            let qx = pxv - sp.x;
+            let local_x = sp.ux * qx + uy_qy;
+            let local_y = -sp.uy * qx + ux_qy;
+            if !(local_x.abs() <= sp.limit_x && local_y.abs() <= sp.limit_y) {
+                continue;
+            }
+            let cover = if MODE == 2 {
+                let ax = swift_max_f32(local_x.abs() - (sp.extent_x - sp.extent_y), 0.0);
+                let d2 = ax * ax + local_y * local_y;
+                if !(d2 < sp.line_high_sq) {
+                    continue;
+                } else if d2 <= sp.line_low_sq {
+                    1.0
+                } else {
+                    1.0 - smoothstep(-px_aa, px_aa, d2.sqrt() - sp.extent_y)
+                }
+            } else if MODE == 1 {
+                let nx = local_x / sp.extent_x;
+                let ny = local_y / sp.extent_y;
+                let r2 = nx * nx + ny * ny;
+                if !(r2 < 1.0) {
+                    continue;
+                }
+                let fade = if r2 <= 0.5625 { 1.0 } else { 1.0 - smoothstep(0.75, 1.0, r2.sqrt()) };
+                (-r2 * 3.2).exp() * fade
+            } else {
+                let nx = local_x / sp.extent_x;
+                let ny = local_y / sp.extent_y;
+                let r2 = nx * nx + ny * ny;
+                if !(r2 < sp.ell_high_sq) {
+                    continue;
+                } else if r2 <= sp.ell_low_sq {
+                    1.0
+                } else {
+                    1.0 - smoothstep(-px_aa, px_aa, (r2.sqrt() - 1.0) * sp.min_extent)
+                }
+            };
+            if !(cover > 0.0) {
+                continue;
+            }
+            let edge = if gap_y_full && pxv >= 26.0 && view_width - pxv >= 26.0 {
+                1.0
+            } else {
+                let gap = swift_min_f32(swift_min_f32(pxv, view_width - pxv), gap_y);
+                if gap >= 26.0 { 1.0 } else { smoothstep(0.0, 26.0, gap) }
+            };
+            let alpha = swift_min_f32(1.0, swift_max_f32(0.0, cover * sp.w * edge)) * c3;
+            if !(alpha > 0.0) {
+                continue;
+            }
+            if *dst == [0, 0, 0, 0] {
+                dst[0] = quantize_clamped(c2 * alpha);
+                dst[1] = quantize_clamped(c1 * alpha);
+                dst[2] = quantize_clamped(c0 * alpha);
+                dst[3] = quantize_clamped(alpha);
+            } else {
+                let keep = 1.0 - alpha;
+                dst[0] = quantize_clamped(c2 * alpha + INV_255[dst[0] as usize] * keep);
+                dst[1] = quantize_clamped(c1 * alpha + INV_255[dst[1] as usize] * keep);
+                dst[2] = quantize_clamped(c0 * alpha + INV_255[dst[2] as usize] * keep);
+                dst[3] = quantize_clamped(alpha + INV_255[dst[3] as usize] * keep);
+            }
+        }
+    }
+}
+
+fn render_raster_band(ctx: &RasterContext<'_>, scratch: &mut RasterScratch, band_y0: usize, band_y1: usize, band_out: &mut [u8]) {
+    let rw = ctx.rw;
     scratch.prepare(rw + LANES, ctx.spectral);
     let (pixels, _) = band_out.as_chunks_mut::<4>();
     for (start, rows) in (band_y0..band_y1).step_by(NEAR_ROWS).zip(pixels.chunks_mut(rw * NEAR_ROWS)) {
@@ -1099,44 +1480,12 @@ fn render_raster_band(ctx: &RasterContext<'_>, scratch: &mut RasterScratch, band
         if sp.max_y <= band_y0 || sp.min_y >= band_y1 {
             continue;
         }
-        let y0 = sp.min_y.max(band_y0);
-        let y1 = sp.max_y.min(band_y1);
-        for y in y0..y1 {
-            let py = (y as f32 + 0.5) * px;
-            let qy = py - sp.y;
-            let range = NeuralRaster::rotated_row_range(qy, sp.ux, sp.uy, sp.limit_x, sp.limit_y, sp.x, s, sp.min_x, sp.max_x);
-            if range.is_empty() {
-                continue;
-            }
-            let gap_y = swift_min_f32(py, ctx.view_height - py);
-            let uy_qy = sp.uy * qy;
-            let ux_qy = sp.ux * qy;
-            let dst_row = &mut pixels[(y - band_y0) * rw..][..rw];
-            let dst_seg = &mut dst_row[range.start - area_min_x..range.end - area_min_x];
-            for (x, dst) in (range.start..range.end).zip(dst_seg) {
-                let pxv = (x as f32 + 0.5) * px;
-                let qx = pxv - sp.x;
-                let local_x = sp.ux * qx + uy_qy;
-                let local_y = -sp.uy * qx + ux_qy;
-                if !(local_x.abs() <= sp.limit_x && local_y.abs() <= sp.limit_y) {
-                    continue;
-                }
-                let cover = NeuralRaster::sprite_cover(sp, local_x, local_y, px_aa);
-                if !(cover > 0.0) {
-                    continue;
-                }
-                let gap = swift_min_f32(swift_min_f32(pxv, ctx.view_width - pxv), gap_y);
-                let edge = if gap >= 26.0 { 1.0 } else { smoothstep(0.0, 26.0, gap) };
-                let alpha = swift_min_f32(1.0, swift_max_f32(0.0, cover * sp.w * edge)) * color[3];
-                if !(alpha > 0.0) {
-                    continue;
-                }
-                let keep = 1.0 - alpha;
-                dst[0] = quantize_clamped(color[2] * alpha + f32::from(dst[0]) / 255.0 * keep);
-                dst[1] = quantize_clamped(color[1] * alpha + f32::from(dst[1]) / 255.0 * keep);
-                dst[2] = quantize_clamped(color[0] * alpha + f32::from(dst[2]) / 255.0 * keep);
-                dst[3] = quantize_clamped(alpha + f32::from(dst[3]) / 255.0 * keep);
-            }
+        if sp.mode > 1.5 {
+            render_sprite::<2>(ctx, sp, band_y0, band_y1, pixels);
+        } else if sp.mode > 0.0 {
+            render_sprite::<1>(ctx, sp, band_y0, band_y1, pixels);
+        } else {
+            render_sprite::<0>(ctx, sp, band_y0, band_y1, pixels);
         }
     }
 }
@@ -1173,42 +1522,6 @@ impl NeuralRaster {
             glints: Vec::new(),
             sprites: Vec::new(),
             always_exact: false,
-        }
-    }
-
-    #[inline(always)]
-    fn sprite_cover(sp: &ActiveSprite, local_x: f32, local_y: f32, px_aa: f32) -> f32 {
-        if sp.mode > 1.5 {
-            let ax = swift_max_f32(local_x.abs() - (sp.extent_x - sp.extent_y), 0.0);
-            let d2 = ax * ax + local_y * local_y;
-            if !(d2 < sp.line_high_sq) {
-                0.0
-            } else if d2 <= sp.line_low_sq {
-                1.0
-            } else {
-                1.0 - smoothstep(-px_aa, px_aa, d2.sqrt() - sp.extent_y)
-            }
-        } else if sp.mode > 0.0 {
-            let nx = local_x / sp.extent_x;
-            let ny = local_y / sp.extent_y;
-            let r2 = nx * nx + ny * ny;
-            if !(r2 < 1.0) {
-                0.0
-            } else {
-                let fade = if r2 <= 0.5625 { 1.0 } else { 1.0 - smoothstep(0.75, 1.0, r2.sqrt()) };
-                (-r2 * 3.2).exp() * fade
-            }
-        } else {
-            let nx = local_x / sp.extent_x;
-            let ny = local_y / sp.extent_y;
-            let r2 = nx * nx + ny * ny;
-            if !(r2 < sp.ell_high_sq) {
-                0.0
-            } else if r2 <= sp.ell_low_sq {
-                1.0
-            } else {
-                1.0 - smoothstep(-px_aa, px_aa, (r2.sqrt() - 1.0) * sp.min_extent)
-            }
         }
     }
 
