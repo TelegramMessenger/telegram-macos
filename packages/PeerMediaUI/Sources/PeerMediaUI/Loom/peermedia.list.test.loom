@@ -164,6 +164,16 @@ test "placeholder thumbnails play music or select the message" {
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
 }
 
+test "Shared files keep a title when the file name is blank" {
+    set(data: ["mode": "history", "kind": "file", "ready": true, "loading": false, "rows": [
+        ["id": "blank", "kind": "file", "title": "   ", "postedAt": 1704067200, "bytes": 1536, "thumb": "", "status": ""],
+        ["id": "named", "kind": "file", "title": "Plan B.pdf", "postedAt": 1704067200, "bytes": 1536, "thumb": "", "status": ""]
+    ]])
+    expect(element("name_blank").text == "Unknown")
+    expect(element("name_named").text == "Plan B.pdf")
+    expect(formattedRow(["kind": "file", "title": "", "postedAt": 1704067200]) == formattedRow(["kind": "file", "postedAt": 1704067200]))
+}
+
 test "the file caption uses the local day after subtracting the clock offset" {
     set(data: ["timeDifference": 1.5, "decimalSeparator": ",", "rows": [
         ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 1704067201 - dateParts(1704067200).tzOffset, "bytes": 1536, "thumb": "", "status": ""]

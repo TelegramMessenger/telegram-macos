@@ -511,6 +511,14 @@ test "the preview caps tall photos and keeps sticker previews square" {
     expect(attachmentHeight(["maxHeight": 200, "sticker": true], 300, 260) == 300)
 }
 
+test "A blank attachment name never leaves the send preview unlabelled" {
+    expect(attachmentLabel(["fileName": "   "]) == "File")
+    expect(attachmentLabel(["music": true, "fileName": ""]) == "Music")
+    expect(attachmentLabel(["fileName": " Notes.txt "]) == " Notes.txt ")
+    expect(attachmentLabel(["voice": true, "fileName": "   "]) == "Voice Message")
+    expect(attachmentLabel(["fileName": ""]) == "File")
+}
+
 test "attachment labels distinguish playable media and fall back to file names" {
     expect(attachmentLabel(["image": true]) == "Photo")
     expect(attachmentLabel(["videoFile": true]) == "Video")
