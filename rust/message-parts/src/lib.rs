@@ -217,7 +217,9 @@ fn split_parts<'a>(
         while let Some(found) = matches.next() {
             if found.full.len() > limit
                 || !matches!(found.kind, Kind::Pre | Kind::Code | Kind::Spoiler)
-                || (found.kind == Kind::Code && !units[found.body.clone()].iter().any(|&u| space(u)))
+                || (found.kind == Kind::Code
+                    && units[..found.full.start].last().is_none_or(|&unit| whitespace(unit))
+                    && !units[found.body.clone()].iter().any(|&unit| space(unit)))
                 || !markdown::accepts(&found, &groups)
             {
                 continue;
