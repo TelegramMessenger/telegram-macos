@@ -574,7 +574,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private let hostTextRegistry: LoomHostText?
     var pending: [String: Value]
     public private(set) var application: LoomApplicationPage?
-    public private(set) var loomView: LoomView?
     public var platformView: (any LoomPageView)? { application?.platformView }
     public var appPage: Page? { application?.page }
     public var onEvent: ((String, [Value]) -> Void)?
@@ -877,7 +876,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let slot = widthSlot { pending[slot] = .int(Int(self.view.bounds.width)) }
         if let slot = heightSlot { pending[slot] = .int(Int(self.view.bounds.height)) }
         guard let hosted = source.openPage(document, context: viewContext(environment.currentContext), state: pending, frame: self.view.bounds, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostText: hostTextRegistry), let mount = hosted.platformView else { return }
-        (application, loomView) = (hosted, hosted.view)
+        application = hosted
         self.view.assistantContextProvider = self
         LoomScreenController.live.add(self)
         (appliedAppearance, appliedTheme, appliedLanguage, appliedTimeZone) = (appAppearance, appAppearance.presentation, appAppearance.language, appAppearance.timeZone)
@@ -888,7 +887,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }))
         hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
         mount.sounds = sounds
-        loomView?.adoptBacking(of: (hostModal?.modal?.window ?? navigationController?.window)?.native())
         mount.onUpdate = { [weak self] metrics in
             guard let self else { return }
             self.syncDoneEnabled()
@@ -916,13 +914,19 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         mount.scrollElasticity = scrollElasticity
         mount.liftsContentOverMedia = meta["liftsContentOverMedia"]?.isTruthy == true
         mount.aboveNativesInScrolls = aboveNativesInScrolls || meta["aboveNativesInScrolls"]?.isTruthy == true
-        if let view = loomView {
+        #if !os(macOS) || LOOM_PORTABLE
+        if let view = hosted.view {
             view.nativesFollowPaintOrder = meta["nativesFollowPaintOrder"]?.isTruthy == true
             view.mediaFollowsScroll = meta["liftsContentOverMedia"]?.isTruthy == true
         }
+        #endif
         mount.followPageScroll { [weak self] scroll in
             guard let self else { return }
-            if self.loomView == nil || scroll === self.loomView?.pageScroll { self.pageHost?.screenDidScroll(self) }
+            #if !os(macOS) || LOOM_PORTABLE
+            if scroll === self.platformView?.pageScroll { self.pageHost?.screenDidScroll(self) }
+            #else
+            self.pageHost?.screenDidScroll(self)
+            #endif
             self.onScroll?(scroll.scrollOffset.y, scroll.frame.height)
             self.syncScrollState(scroll)
             self.checkScrollEnd(scroll)
@@ -1022,6 +1026,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         guard LoomScreenSource.acceptsOverride(origin, id: id) else { return }
         if let url = origin.userChangeURL, let dropped, dropped.url == url, (try? Data(contentsOf: url)) == dropped.data { return }
         guard doc != document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
+        #if os(macOS) && !LOOM_PORTABLE
+        if let platformView, platformView.trust != source.trust(for: origin, resolver: environment.resolver) { return }
+        #endif
         skinGeneration = LoomSkinHost.generation
         #if DEBUG
         if !LoomPlatformView.isReplacingAppearance, reopenForLiveMeta(doc) { return }
@@ -1033,12 +1040,14 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         #if DEBUG
         defer { applyLiveMeta(from: previousMeta) }
         #endif
-        guard let platformView, loomView != nil || trust == .app else { return }
+        guard let platformView else { return }
         #if DEBUG
         platformView.applyScreenDefaults(from: doc, defaultFocus: !isPopoverScreen, resetBackground: true)
         barTitle = defaultBarTitle
         #endif
-        loomView?.trust = trust
+        #if !os(macOS) || LOOM_PORTABLE
+        application?.view.trust = trust
+        #endif
         application?.reload(context: viewContext(environment.currentContext), document: doc)
     }
     private let appearanceDisposable = MetaDisposable()
@@ -1060,7 +1069,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     private var longFrames = 0
     private var dropped: (url: URL, data: Data?, reason: String)?
     private func guardLimits(_ metrics: LoomMetrics) {
-        guard let url = origin.userChangeURL, let view = loomView else { return }
+        guard let url = origin.userChangeURL, let view = platformView else { return }
         longFrames = metrics.lastFlush + metrics.lastLayout + metrics.lastRender > LoomRuntimeLimits.longFrameMilliseconds ? longFrames + 1 : 0
         guard let reason = view.limitExceeded ?? (longFrames >= LoomRuntimeLimits.longFramesInARow ? "\(longFrames) frames over \(Int(LoomRuntimeLimits.longFrameMilliseconds)) ms" : nil) else { return }
         longFrames = 0
@@ -1073,9 +1082,11 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         document = bundled
         if case .userPrelude = origin { origin = .userPreludeFallback(url, reason) }
         else { origin = .rejectedOverride(url, reason) }
-        loomView?.trust = trust
+        #if !os(macOS) || LOOM_PORTABLE
+        application?.view.trust = trust
+        #endif
         application?.reload(context: viewContext(environment.context), document: bundled, preservingInteraction: false)
-        loomView?.updateNow()
+        platformView?.updateNow()
     }
     private var bottomInset: CGFloat = 0
     public var isModalScreen = false, closesWithBack = false
@@ -1110,8 +1121,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override func viewDidResized(_ size: NSSize) {
         super.viewDidResized(size)
-        if let slot = widthSlot { loomView?.set(slot, .int(Int(size.width))) ?? application?.set([slot: .int(Int(size.width))]) }
-        if let slot = heightSlot { loomView?.set(slot, .int(Int(size.height))) ?? application?.set([slot: .int(Int(size.height))]) }
+        if let slot = widthSlot { application?.set([slot: .int(Int(size.width))]) }
+        if let slot = heightSlot { application?.set([slot: .int(Int(size.height))]) }
         platformView?.frame = NSRect(origin: .zero, size: size)
         layoutSections(size)
         layoutSearchBand()
@@ -1232,7 +1243,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             return .invoked
         }
         if let platformView, window?.hasTextResponder == true, window?.hasFocus(in: platformView) == true { return .invokeNext }
-        if loomView?.focusesCodeField == true { return .invokeNext }
+        #if !os(macOS) || LOOM_PORTABLE
+        if application?.view.focusesCodeField == true { return .invokeNext }
+        #endif
         if sendable, let name = meta["returnKey"]?.asString, handle(name) { return .invoked }
         return isModalScreen || hostModal != nil ? .invoked : super.returnKeyAction()
     }
@@ -1288,9 +1301,9 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         let kept = focusesOnOpen ? keptField : nil
-        guard let mount = application?.platformView, focusesOnOpen || loomView != nil, let first = kept ?? mount.firstTextInputResponder() else { return super.firstResponder() }
+        guard let mount = application?.platformView, focusesOnOpen, let first = kept ?? mount.firstTextInputResponder() else { return super.firstResponder() }
         if let current = window?.focusTarget, current !== mount, window?.hasFocus(in: mount) == true, kept == nil || (current as? any LoomPageView).map({ $0.focusedFieldId == nil }) != true { return current }
-        return focusesOnOpen ? first : super.firstResponder()
+        return first
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
         guard let id = document.meta["typeFocus"]?.asString else { return nil }
@@ -1304,12 +1317,12 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public func set(_ name: String, _ value: Value) {
         if Thread.isMainThread {
-            return loomView?.set(name, value) ?? application?.set([name: value]) ?? (pending[name] = value)
+            return application?.set([name: value]) ?? (pending[name] = value)
         }
         DispatchQueue.main.async { [weak self] in self?.set(name, value) }
     }
     public func localize(_ key: String) -> String { environment.context.localize(key) }
-    public var libraries: LoomLibraries? { didSet { loomView?.install(libraries: viewContext(environment.context).libraries) } }
+    public var libraries: LoomLibraries? { didSet { application?.update(context: viewContext(environment.context)) } }
     public static var storeLibraries: ((LoomScreenController) -> LoomLibraries?)?
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
@@ -1348,7 +1361,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
 extension LoomScreenSource {
     func openPage(_ document: Document, context: LoomUIContext, state: [String: Value], frame: CGRect, images: LoomImageSource?, media: LoomNativeControlFactory?, mediaMeasure: LoomNativeControlMeasure?, layers: LoomHostedLayerFactory?, trust: LoomTrust, hostText: LoomHostText?) -> LoomApplicationPage? {
         let page = LoomApplicationPage(id: id, document: document, context: context, initialState: state, frame: frame, images: images, media: media, mediaMeasure: mediaMeasure, layers: layers, trust: trust, hostTextRegistry: hostText)
-        guard page.platformView != nil, page.view != nil || page.page != nil else { return nil }
+        guard page.platformView != nil, page.page != nil else { return nil }
         return page
     }
 }

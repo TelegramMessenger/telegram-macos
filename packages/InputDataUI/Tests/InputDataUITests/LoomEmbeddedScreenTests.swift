@@ -19,7 +19,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private lazy var plainSource = LoomScreenSource.binary(try! LoomCompiler.compile("Text(\"Embedded\")").encoded())
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
-    private func makeEnvironment(overrides: URL? = nil, direct: Bool = false) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { let context = LoomUIContext(theme: .light, localize: { $0 }); return direct ? context : context.onLoomView } }
+    private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) } }
     private func bundled(_ document: Document, id: String = "test.embedded") throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
@@ -72,14 +72,14 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let screen = try embed(bundled(document))
         XCTAssertEqual(screen.source.id, id)
         XCTAssertEqual(screen.document, document)
-        XCTAssertEqual(screen.view.runtime.document, document)
+        XCTAssertEqual(screen.platformView.runtime.document, document)
         XCTAssertEqual(screen.trust, .app)
-        XCTAssertEqual(screen.view.trust, .app)
+        XCTAssertEqual(screen.platformView.trust, .app)
         XCTAssertNil(screen.overrideSubscription)
-        XCTAssertNil(LoomScreenController.owner(of: screen.view))
-        XCTAssertEqual(screen.view.frame, frame)
-        XCTAssertTrue(screen.view.acceptsFocus)
-        XCTAssertEqual(screen.view.structuralAnimation, 0.2)
+        XCTAssertNil(LoomScreenController.owner(of: screen.platformView))
+        XCTAssertEqual(screen.platformView.frame, frame)
+        XCTAssertTrue(screen.platformView.acceptsFocus)
+        XCTAssertEqual(screen.platformView.structuralAnimation, 0.2)
     }
 
     func testAKeyItsDocumentPassesOnIsNotTaken() throws {
@@ -87,8 +87,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         let document = try LoomCompiler.compile("import ui\non key(name) { if name == \"enter\" { ui.pass() } }\nScreen { Text(\"Embedded\") }", prelude: LoomPrelude.telegram, libraries: libraries)
         let screen = try embed(bundled(document), libraries: libraries, allowed: ["ui"])
-        XCTAssertFalse(screen.view.handleTaking("key", [.string("enter")]))
-        XCTAssertTrue(screen.view.handleTaking("key", [.string("tab")]))
+        XCTAssertFalse(screen.platformView.handleTaking("key", [.string("enter")]))
+        XCTAssertTrue(screen.platformView.handleTaking("key", [.string("tab")]))
     }
 
     #if DEBUG
@@ -127,7 +127,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         try environment.resolver.writeOverride(id: id, source: "title \"Override\"\n" + bundledSource)
         let screen = try embed(source, environment: environment)
         XCTAssertEqual(screen.document, document)
-        XCTAssertEqual(screen.view.trust, .app)
+        XCTAssertEqual(screen.platformView.trust, .app)
         XCTAssertNil(screen.overrideSubscription)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("\(id).default.loom").path))
     }
@@ -160,7 +160,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(resolver.documentTrust, .app)
             XCTAssertTrue(resolver.refusesSensitive)
             XCTAssertEqual(screen?.trust, resolver.documentTrust)
-            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
+            XCTAssertEqual(screen?.platformView.trust, resolver.documentTrust)
             XCTAssertEqual(watcher.subscriberCount, 1)
             let exported = root.appendingPathComponent("\(id).default.loom")
             wait { FileManager.default.fileExists(atPath: exported.path) }
@@ -169,32 +169,32 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             try resolver.writeOverride(id: id, source: secondSource)
             settle()
             XCTAssertEqual(screen?.document, second)
-            XCTAssertEqual(screen?.view.runtime.document, second)
-            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
-            XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
+            XCTAssertEqual(screen?.platformView.runtime.document, second)
+            XCTAssertEqual(screen?.platformView.trust, resolver.documentTrust)
+            XCTAssertEqual(screen?.platformView.runtime.value(of: "selection"), .int(42))
             assertOwnLibraryOnly(try XCTUnwrap(screen?.document), allowed: [])
             try resolver.removeOverride(id: id)
             let rejectedBinary = root.appendingPathComponent("\(id).loomb")
             try second.encoded().write(to: rejectedBinary)
             settle()
             XCTAssertEqual(screen?.document, second)
-            XCTAssertEqual(screen?.view.runtime.document, second)
-            XCTAssertEqual(screen?.view.trust, resolver.documentTrust)
+            XCTAssertEqual(screen?.platformView.runtime.document, second)
+            XCTAssertEqual(screen?.platformView.trust, resolver.documentTrust)
             let rejected = try embed(source, environment: environment)
             XCTAssertEqual(rejected.document, bundled)
-            XCTAssertEqual(rejected.view.trust, .app)
+            XCTAssertEqual(rejected.platformView.trust, .app)
             try resolver.removeOverride(id: id)
             settle()
             XCTAssertEqual(screen?.document, bundled)
-            XCTAssertEqual(screen?.view.trust, .app)
-            XCTAssertEqual(screen?.view.runtime.value(of: "selection"), .int(42))
-            let originalRuntime = screen?.view.runtime
-            let originalSwitches = screen?.view.themeStats.switches
+            XCTAssertEqual(screen?.platformView.trust, .app)
+            XCTAssertEqual(screen?.platformView.runtime.value(of: "selection"), .int(42))
+            let originalRuntime = screen?.platformView.runtime
+            let originalPasses = screen?.platformView.renderPasses
             try bundled.encoded().write(to: rejectedBinary)
             settle()
-            XCTAssertTrue(screen?.view.runtime === originalRuntime)
-            XCTAssertEqual(screen?.view.themeStats.switches, originalSwitches)
-            XCTAssertEqual(screen?.view.trust, .app)
+            XCTAssertTrue(screen?.platformView.runtime === originalRuntime)
+            XCTAssertEqual(screen?.platformView.renderPasses, originalPasses)
+            XCTAssertEqual(screen?.platformView.trust, .app)
             return rejected
         }
         XCTAssertNil(released)
@@ -208,7 +208,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         ])])
         var starts = 0
         fixtures.implementSource("embeddedFixture.message") { _, call, yield in
-            XCTAssertEqual((call.origin as? LoomView)?.renderPasses, 0)
+            XCTAssertEqual((call.origin as? any LoomPageView)?.renderPasses, 0)
             starts += 1
             yield(.string("ready"))
             return {}
@@ -226,10 +226,10 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let compiled = try LoomCompilation.document(source, prelude: LoomPrelude.telegram, libraries: fixtures, trust: .user)
         let screen = try embed(.binary(compiled.encoded()), libraries: fixtures, allowed: ["embeddedFixture"])
         XCTAssertEqual(starts, 1)
-        XCTAssertEqual(screen.view.runtime.value(of: "message"), .string("ready"))
-        XCTAssertEqual(screen.view.runtime.root.style.text, "ready")
+        XCTAssertEqual(screen.platformView.runtime.value(of: "message"), .string("ready"))
+        XCTAssertEqual(screen.platformView.runtime.root.style.text, "ready")
         XCTAssertEqual(screen.trust, .user)
-        XCTAssertEqual(screen.view.trust, .user)
+        XCTAssertEqual(screen.platformView.trust, .user)
     }
     #endif
     private final class Account: LoomUIContextProviding {
@@ -260,7 +260,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         var actionAccounts: [String: [ObjectIdentifier?]] = [:]
         func identity(_ call: LoomCall) -> ObjectIdentifier? {
             XCTAssertTrue(Thread.isMainThread)
-            guard let view = call.origin as? LoomView else {
+            guard let view = call.origin as? any LoomPageView else {
                 XCTFail("The Loom view must be the call origin")
                 return nil
             }
@@ -288,37 +288,37 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         second.account = secondAccount
         XCTAssertEqual(sourceAccounts, [firstIdentity, nil])
         XCTAssertEqual(actionAccounts["appear"], [firstIdentity, nil])
-        XCTAssertEqual(first.view.runtime.value(of: "hasAccount"), .bool(true))
-        XCTAssertEqual(second.view.runtime.value(of: "hasAccount"), .bool(false))
-        XCTAssertTrue(LoomScreenController.account(of: first.view) === firstAccount)
-        XCTAssertTrue(LoomScreenController.account(of: second.view) === secondAccount)
-        XCTAssertNil(LoomScreenController.owner(of: first.view))
-        XCTAssertNil(LoomScreenController.owner(of: second.view))
-        XCTAssertTrue(first.view.images === firstAccount.loomImages)
-        XCTAssertTrue(first.view.media?(first.view.runtime.root, { _ in }) === media)
-        XCTAssertTrue(second.view.images === images)
-        XCTAssertNil(second.view.media)
+        XCTAssertEqual(first.platformView.runtime.value(of: "hasAccount"), .bool(true))
+        XCTAssertEqual(second.platformView.runtime.value(of: "hasAccount"), .bool(false))
+        XCTAssertTrue(LoomScreenController.account(of: first.platformView) === firstAccount)
+        XCTAssertTrue(LoomScreenController.account(of: second.platformView) === secondAccount)
+        XCTAssertNil(LoomScreenController.owner(of: first.platformView))
+        XCTAssertNil(LoomScreenController.owner(of: second.platformView))
+        XCTAssertTrue(first.platformView.images === firstAccount.loomImages)
+        XCTAssertTrue(first.platformView.media?(first.platformView.runtime.root, { _ in }) === media)
+        XCTAssertTrue(second.platformView.images === images)
+        XCTAssertNil(second.platformView.media)
         XCTAssertNil(LoomScreenController.account(of: LoomPlatformView()))
         let accountless = try embed(plainSource, environment: environment)
-        XCTAssertNil(LoomScreenController.account(of: accountless.view))
+        XCTAssertNil(LoomScreenController.account(of: accountless.platformView))
         let controller = try LoomScreenController(plainSource, environment: environment)
         controller.account = firstAccount
         _ = controller.view
-        let controllerView = try XCTUnwrap(controller.loomView)
+        let controllerView = try XCTUnwrap(controller.platformView)
         XCTAssertTrue(LoomScreenController.owner(of: controllerView) === controller)
         XCTAssertTrue(LoomCall(origin: controllerView, send: { _, _ in }).ownerScreen === controller)
-        XCTAssertNil(LoomCall(origin: first.view, send: { _, _ in }).ownerScreen)
+        XCTAssertNil(LoomCall(origin: first.platformView, send: { _, _ in }).ownerScreen)
         XCTAssertNil(LoomCall(origin: controller.view, send: { _, _ in }).ownerScreen)
         XCTAssertNil(LoomCall(send: { _, _ in }).ownerScreen)
         XCTAssertTrue(LoomScreenController.account(of: controllerView) === firstAccount)
-        XCTAssertTrue(LoomScreenController.account(of: second.view) === secondAccount)
+        XCTAssertTrue(LoomScreenController.account(of: second.platformView) === secondAccount)
         XCTAssertTrue(first.handle("tap"))
         XCTAssertTrue(second.handle("tap"))
         XCTAssertEqual(actionAccounts["tap"], [firstIdentity, secondIdentity])
         XCTAssertEqual(sourceAccounts, [firstIdentity, nil])
-        second.view.startSources()
+        second.application.startSources()
         XCTAssertEqual(sourceAccounts, [firstIdentity, nil, secondIdentity])
-        XCTAssertEqual(second.view.runtime.value(of: "hasAccount"), .bool(true))
+        XCTAssertEqual(second.platformView.runtime.value(of: "hasAccount"), .bool(true))
         XCTAssertEqual(actionAccounts["appear"], [firstIdentity, nil])
     }
 
@@ -364,20 +364,20 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         var firstAccount: Account? = Account(environment: environment)
         weak var releasedFirstAccount = firstAccount
         let first = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: environment, account: firstAccount, frame: frame))
-        XCTAssertNotNil(LoomScreenController.account(of: first.view))
+        XCTAssertNotNil(LoomScreenController.account(of: first.platformView))
         firstAccount = nil
         XCTAssertNil(releasedFirstAccount)
-        XCTAssertNil(LoomScreenController.account(of: first.view))
+        XCTAssertNil(LoomScreenController.account(of: first.platformView))
         var secondAccount: Account? = Account(environment: environment)
         weak var releasedSecondAccount = secondAccount
         weak var releasedScreen: LoomEmbeddedScreen?
-        weak var releasedView: LoomView?
+        weak var releasedView: (any LoomPageView)?
         let screenIdentity = try autoreleasepool {
             let screen = try embed(plainSource, environment: environment)
             screen.account = secondAccount
-            XCTAssertNotNil(LoomScreenController.account(of: screen.view))
+            XCTAssertNotNil(LoomScreenController.account(of: screen.platformView))
             releasedScreen = screen
-            releasedView = screen.view
+            releasedView = screen.platformView
             return ObjectIdentifier(screen)
         }
         drainMainQueue()
@@ -395,7 +395,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         ])])
         var starts = 0, cancellations = 0
         libraries.implementSource("embeddedAccount.owner") { _, call, _ in
-            guard let view = call.origin as? LoomView, let account = LoomScreenController.account(of: view) else {
+            guard let view = call.origin as? any LoomPageView, let account = LoomScreenController.account(of: view) else {
                 XCTFail("The source must see its embedded account at startup")
                 return {}
             }
@@ -441,21 +441,21 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             return nil
         }))
         assertOwnLibraryOnly(screen.document, allowed: [])
-        XCTAssertTrue(screen.view.images === account.loomImages)
-        let factory = try XCTUnwrap(screen.view.media)
-        XCTAssertTrue(factory(screen.view.runtime.root, { _ in }) === explicit)
+        XCTAssertTrue(screen.platformView.images === account.loomImages)
+        let factory = try XCTUnwrap(screen.platformView.media)
+        XCTAssertTrue(factory(screen.platformView.runtime.root, { _ in }) === explicit)
         XCTAssertEqual(calls, ["explicit"])
-        XCTAssertTrue(factory(screen.view.runtime.root, { _ in }) === fallback)
+        XCTAssertTrue(factory(screen.platformView.runtime.root, { _ in }) === fallback)
         XCTAssertEqual(calls, ["explicit", "explicit", "account"])
-        XCTAssertEqual(screen.view.mediaMeasure?(screen.view.runtime.root, 100), CGSize(width: 100, height: 16))
-        let layers = try XCTUnwrap(screen.view.hostedLayers)
-        XCTAssertNil(layers(screen.view.runtime.root))
+        XCTAssertEqual(screen.platformView.mediaMeasure?(screen.platformView.runtime.root, 100), CGSize(width: 100, height: 16))
+        let layers = try XCTUnwrap(screen.platformView.hostedLayers)
+        XCTAssertNil(layers(screen.platformView.runtime.root))
         XCTAssertEqual(hostedLayerRequests, 1)
         let images = LoomPickedImages()
         let fallbackScreen = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: environment, account: account, frame: frame, images: images))
         assertOwnLibraryOnly(fallbackScreen.document, allowed: [])
-        XCTAssertTrue(fallbackScreen.view.images === images)
-        XCTAssertTrue(fallbackScreen.view.media?(fallbackScreen.view.runtime.root, { _ in }) === fallback)
+        XCTAssertTrue(fallbackScreen.platformView.images === images)
+        XCTAssertTrue(fallbackScreen.platformView.media?(fallbackScreen.platformView.runtime.root, { _ in }) === fallback)
     }
 
     func testPrefetchUsesDocumentIconNamesBeforeRender() throws {
@@ -466,7 +466,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             XCTAssertEqual(prefetched, [["icon.embedded"]])
             return nil
         }
-        let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }).onLoomView }
+        let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
         let document = try LoomCompiler.compile("Image(\"icon.embedded\")")
         _ = try embed(.binary(document.encoded()), environment: environment)
         XCTAssertEqual(prefetched, [["icon.embedded"]])
@@ -489,11 +489,11 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     #if os(macOS)
     func testPageMountAndAppearance() throws {
         let source = try bundled(LoomCompiler.compile("state count = 0\nstate input = 0\non appear() { count = count + 1 }\non report() { emit(\"seen\", count, input) }\nText(\"Page\").id(\"label\")"))
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(direct: true), account: nil, frame: frame))
-        let controller = try LoomScreenController(source, environment: makeEnvironment(direct: true))
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: makeEnvironment(), account: nil, frame: frame))
+        let controller = try LoomScreenController(source, environment: makeEnvironment())
         XCTAssertTrue(controller.view === controller.platformView?.superview)
         XCTAssertTrue(LoomCall(origin: controller.platformView, send: { _, _ in }).ownerScreen === controller)
-        if ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] ?? id == id { XCTAssertNil(controller.loomView ?? screen.application.view) }
+        XCTAssertTrue(controller.application?.page != nil && screen.appPage != nil)
         let window = UITestBootstrap.window(frame.width, frame.height); defer { window.close() }
         var attached = false, seen: [[Value]] = []
         screen.platformView.onWindowChange = { if case let .attachment(host) = $0 { attached = host === window } }
@@ -513,16 +513,16 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LOOM_MAC_PAGE"] == nil else { return }
         let document = try LoomCompiler.compile("state name = \"a\"\nText(name).id(\"label\")")
         for id in ["entertainment.emojies", "entertainment.stickers"] {
-            XCTAssertNil(try embed(bundled(document, id: id), environment: makeEnvironment(direct: true)).legacyView, id)
+            XCTAssertNotNil(try embed(bundled(document, id: id)).appPage, id)
         }
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
         weak var released: LoomEmbeddedScreen?
         weak var view: LoomPlatformView?
         try autoreleasepool {
             let feed = AppearanceFeed()
-            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document, id: "entertainment.sidebar"), environment: makeEnvironment(direct: true), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document, id: "entertainment.sidebar"), environment: makeEnvironment(), account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
             (released, view) = (screen, screen.platformView)
-            XCTAssertNil(screen.legacyView)
+            XCTAssertTrue(screen.appPage != nil && screen.platformView.runtime.document == screen.document)
             screen.set("name", .string("b"))
             XCTAssertEqual(screen.slotValue("name"), .string("b"))
             screen.externalScroll = { _ in true }
@@ -547,7 +547,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         on forward(value) { emit("forwarded", value) }
         Text("\\(appeared)")
         """)
-        let screen = try embed(.binary(document.encoded()), state: ["width": .int(1), "height": .int(1)]), view = screen.view
+        let screen = try embed(.binary(document.encoded()), state: ["width": .int(1), "height": .int(1)]), view = screen.platformView
         XCTAssertFalse(view.acceptsFocus)
         XCTAssertEqual(view.backgroundToken, "clear")
         XCTAssertEqual(view.structuralAnimation, 0)
@@ -576,7 +576,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let screen = try embed(plainSource)
         let cgEvent = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0))
         let event = try XCTUnwrap(NSEvent(cgEvent: cgEvent))
-        let shouldScroll = try XCTUnwrap(screen.view.shouldScroll)
+        let shouldScroll = try XCTUnwrap(screen.platformView.shouldScroll)
         XCTAssertTrue(shouldScroll(event))
         screen.externalScroll = { received in
             XCTAssertTrue(received === event)
@@ -590,8 +590,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         var scale: CGFloat = 1
         override var backingScaleFactor: CGFloat { scale }
     }
-    func testLoomViewUpdatesRasterScaleOnBackingChange() throws {
-        let screen = try embed(plainSource), view = screen.view
+    func testPageUpdatesRasterScaleOnBackingChange() throws {
+        let screen = try embed(plainSource), view = screen.platformView
         XCTAssertNil(view.window)
         XCTAssertNil(view.superview)
         let before = try XCTUnwrap(view.attachmentLayer(for: view.runtime.root)).contentsScale
@@ -613,7 +613,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         var activeTheme = LoomTheme.dark
         var label = "Before"
         let environment = LoomUIEnvironment(themeKey: { themeKey }, retheme: { $0.theme = activeTheme }) {
-            LoomUIContext(theme: .light, localize: { [label] _ in label }).onLoomView
+            LoomUIContext(theme: .light, localize: { [label] _ in label })
         }
         themeKey = 1
         let document = try LoomCompiler.compile("Text(l10n(\"key\"))")
@@ -622,29 +622,29 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(feed.subscriberCount, 1)
         XCTAssertEqual(environment.contextBuilds, 1)
         XCTAssertEqual(environment.themeBuilds, 1)
-        XCTAssertTrue(screen.view.theme.isDark)
-        XCTAssertEqual(screen.view.themeStats.switches, 0)
-        XCTAssertEqual(screen.view.runtime.root.style.text, "Before")
+        XCTAssertTrue(screen.platformView.theme.isDark)
+        let session = screen.platformView.runtime
+        XCTAssertEqual(screen.platformView.runtime.root.style.text, "Before")
         themeKey = 2
         activeTheme = .light
         feed.promise.set(Appearance(language: feed.initial.language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 1)
-        XCTAssertFalse(screen.view.theme.isDark)
-        XCTAssertEqual(screen.view.themeStats.switches, 1)
-        XCTAssertEqual(screen.view.themeStats.contextRefreshes, 0)
+        XCTAssertFalse(screen.platformView.theme.isDark)
+        XCTAssertTrue(screen.platformView.runtime === session)
+        XCTAssertEqual(screen.platformView.runtime.root.style.text, "Before")
         label = "After"
         feed.promise.set(Appearance(language: language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 2)
-        XCTAssertEqual(screen.view.themeStats.contextRefreshes, 1)
-        XCTAssertEqual(screen.view.runtime.root.style.text, "After")
-        let switches = screen.view.themeStats.switches
+        XCTAssertTrue(screen.platformView.runtime === session)
+        XCTAssertEqual(screen.platformView.runtime.root.style.text, "After")
+        let passes = screen.platformView.renderPasses
         feed.promise.set(Appearance(language: language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 2)
-        XCTAssertEqual(screen.view.themeStats.switches, switches)
-        XCTAssertEqual(screen.view.themeStats.contextRefreshes, 1)
+        XCTAssertEqual(screen.platformView.renderPasses, passes)
+        XCTAssertEqual(screen.platformView.runtime.root.style.text, "After")
     }
     #endif
     func testLeakAfterStatePushesAndThemeChange() throws { try assertReleased(in: nil) }
@@ -657,7 +657,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let feed = AppearanceFeed()
         let document = try LoomCompiler.compile("state count = 0\nText(\"\\(count)\")")
         weak var releasedScreen: LoomEmbeddedScreen?
-        weak var releasedView: LoomView?
+        weak var releasedView: (any LoomPageView)?
         weak var releasedLibraries: LoomLibraries?
         weak var releasedAccount: Account?
         try autoreleasepool {
@@ -667,25 +667,25 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: account, frame: frame, libraries: libraries, initialAppearance: feed.initial, appearance: feed.signal))
             assertOwnLibraryOnly(screen.document, allowed: [])
             releasedScreen = screen
-            releasedView = screen.view
+            releasedView = screen.platformView
             releasedLibraries = libraries
             releasedAccount = account
             screen.externalScroll = { [weak account] _ in account != nil }
             account = nil
             XCTAssertNil(releasedAccount)
-            window?.contentView?.addSubview(screen.view)
-            XCTAssertTrue(screen.view.window === window)
+            window?.contentView?.addSubview(screen.platformView)
+            XCTAssertTrue(screen.platformView.window === window)
             XCTAssertEqual(feed.subscriberCount, 1)
             for value in 1 ... 50 {
-                screen.view.runtime.set("count", .int(value))
-                screen.view.updateNow()
+                screen.platformView.runtime.set("count", .int(value))
+                screen.platformView.updateNow()
             }
-            XCTAssertEqual(screen.view.runtime.value(of: "count"), .int(50))
+            XCTAssertEqual(screen.platformView.runtime.value(of: "count"), .int(50))
             feed.promise.set(Appearance(language: feed.initial.language, presentation: feed.initial.presentation.withUpdatedFontSize(16)))
             #if os(macOS)
-            XCTAssertEqual(screen.view.themeStats.switches, 1)
+            XCTAssertEqual(environment.contextBuilds, 2)
             #endif
-            screen.view.removeFromSuperview()
+            screen.platformView.removeFromSuperview()
         }
         drainMainQueue()
         XCTAssertNil(releasedScreen)

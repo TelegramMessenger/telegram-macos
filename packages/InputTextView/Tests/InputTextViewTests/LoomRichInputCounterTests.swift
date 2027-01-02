@@ -36,11 +36,11 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     private func text(of editor: any LoomPageView) throws -> PlatformTextEditor { try XCTUnwrap(ChatInputTextView.owner(of: editor)).textView }
 
     private struct Page {
-        let view: LoomView
+        let view: any LoomPageView
         let window: EditorWindow
         let control: LoomRichInputControl
         let editor: any LoomPageView
-        var counter: Element? { view.element(id: "rich-input.counter") }
+        var counter: Element? { view.element(withId: "rich-input.counter") }
     }
 
     private func page(_ text: String, width: CGFloat = 300, emoji: Bool = false) throws -> Page {
@@ -54,7 +54,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         on richEmoji(field, anchor) { opened += 1 }
         VStack { RichInputRow(text: $text, id: "rich-input", limit: 13, counter: true, emoji: picker) }
         """
-        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), context: context,
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), context: context,
                             frame: CGRect(x: 0, y: 0, width: width, height: 200), trust: .app)
         let window = EditorWindow(size: CGSize(width: width, height: 200))
         window.add(view)
@@ -67,7 +67,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
 
     func testTheEmojiButtonIsClearOfTheNativeEditorAndPressesWithoutTakingItsFocus() throws {
         let page = try page("abc", emoji: true)
-        let button = page.view.rect(of: try XCTUnwrap(page.view.element(id: "rich-input.emoji")))
+        let button = page.view.rect(of: try XCTUnwrap(page.view.element(withId: "rich-input.emoji")))
         XCTAssertFalse(page.view.convert(page.control.view.bounds, from: page.control.view).intersects(button))
         #if os(macOS)
         let accessible = (page.view.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityProtocol }.first { $0.accessibilityRole() == .button }
@@ -77,7 +77,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         try page.window.press(page.view, at: CGPoint(x: button.midX, y: button.midY))
         page.view.runtime.set("picker", .bool(false))
         page.view.updateNow()
-        XCTAssertNil(page.view.element(id: "rich-input.emoji"))
+        XCTAssertNil(page.view.element(withId: "rich-input.emoji"))
         XCTAssertTrue(page.window.focused === page.editor)
     }
 
@@ -246,11 +246,11 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
 
     func testTheCounterFollowsTheRealFieldsLineCountAndWidth() throws {
         let line = try page("abcdefghij")
-        XCTAssertLessThanOrEqual(try XCTUnwrap(line.view.element(id: "rich-input")).frame.height, 16)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(line.view.element(withId: "rich-input")).frame.height, 16)
         XCTAssertNil(line.counter)
 
         let wrapped = try page("abcde\nfg")
-        let field = try XCTUnwrap(wrapped.view.element(id: "rich-input"))
+        let field = try XCTUnwrap(wrapped.view.element(withId: "rich-input"))
         XCTAssertGreaterThan(field.frame.height, 16)
         for width in [300, 220] as [CGFloat] {
             wrapped.view.frame.size.width = width

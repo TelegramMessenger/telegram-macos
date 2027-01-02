@@ -9,11 +9,11 @@ final class CaptureProtectionTests: WindowTestCase {
         super.tearDown()
     }
 
-    func makeView(_ source: String) throws -> LoomView { try mountTestView(testView(source, 300, 200, context: plainContext()), windows: &windows) }
+    func makeView(_ source: String) throws -> any LoomPageView { try mountTestView(testView(source, 300, 200, context: plainContext()), windows: &windows) }
 
     private let toggle = #"state p = true; VStack { Rect().background("accent").frame(width: 40, height: 40).preventsCapture(p).id("r") }"#
 
-    private func captureLayer(_ view: LoomView) throws -> CALayer {
+    private func captureLayer(_ view: any LoomPageView) throws -> CALayer {
         let layers = paintLayers(view, "r")
         return try XCTUnwrap(layers.first(where: LoomCaptureMask.blocks) ?? layers.first)
     }

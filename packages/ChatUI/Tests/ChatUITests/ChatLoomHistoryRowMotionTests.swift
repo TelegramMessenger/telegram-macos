@@ -9,9 +9,9 @@ import LoomCompiler
 final class ChatLoomHistoryRowMotionTests: XCTestCase {
     private func settle(_ layer: CALayer) { layer.removeAllAnimations(); layer.sublayers?.forEach(settle) }
     private func row(_ id: Int, height: Int = 40, revision: Int = 1) -> Value { ChatDrawnHistoryScene.row(id, height: height, revision: revision) }
-    private func makeDrawnHistory() throws -> LoomView { try ChatDrawnHistoryScene.open() }
+    private func makeDrawnHistory() throws -> any LoomPageView { try ChatDrawnHistoryScene.open() }
 
-    private func withPresentedWindow(_ view: LoomView, _ body: (CALayer) throws -> Void) throws {
+    private func withPresentedWindow(_ view: any LoomPageView, _ body: (CALayer) throws -> Void) throws {
         let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.contentView = view; window.orderFrontRegardless(); defer { window.close() }
         CATransaction.begin(); defer { CATransaction.commit() }
@@ -26,9 +26,9 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         return try XCTUnwrap(LoomLayerPresentation.shownBounds(of: mask)).height
     }
 
-    private func targets(_ view: LoomView, root: CALayer, presented: Bool, range: ClosedRange<Int> = 1 ... 6) -> [AnyHashable: LoomRowMotion.Target] {
+    private func targets(_ view: any LoomPageView, root: CALayer, presented: Bool, range: ClosedRange<Int> = 1 ... 6) -> [AnyHashable: LoomRowMotion.Target] {
         var result: [AnyHashable: LoomRowMotion.Target] = [:]
-        for id in range { if let el = view.element(id: "m\(id)") { result[AnyHashable(id)] = LoomRowMotion.drawnTarget(of: el, view: view, root: root, presented: presented, shownBy: view.captureLayers(of: el)) } }
+        for id in range { if let el = view.element(withId: "m\(id)") { result[AnyHashable(id)] = LoomRowMotion.drawnTarget(of: el, view: view, root: root, presented: presented, shownBy: view.captureLayers(of: el)) } }
         return result
     }
 
@@ -79,7 +79,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
             let content = try XCTUnwrap(glideView.scrollContentLayers(of: try XCTUnwrap(glideView.firstScroll())).first)
             let glide = CABasicAnimation(keyPath: "position"); glide.fromValue = NSValue(point: CGPoint(x: 0, y: -900)); glide.toValue = glide.fromValue
             glide.isAdditive = true; glide.duration = 600; glide.fillMode = .both; glide.isRemovedOnCompletion = false
-            content.add(glide, forKey: LoomView.glideAnimationKey)
+            content.add(glide, forKey: LoomPlatformView.glideAnimationKey)
             motion.begin(view: glideView, targets: { self.targets($0, root: $1, presented: true) })
             XCTAssertTrue(glideView.runtime.applyListOps("rows", [.update(key: .int(2), record: row(2, revision: 2), at: 1)])); glideView.updateNow()
             motion.end(ChatLoomHistoryMotion(slides: true), view: glideView, targets: { self.targets($0, root: $1, presented: false) })
@@ -102,7 +102,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
             followView.structuralAnimation = 0.2; followView.setScrollPosition(nil)
             XCTAssertEqual(scroll.scrollOffset.y, b, accuracy: 0.5)
             var change = ChatLoomHistoryMotion(slides: true, fadeIn: [31]); change.follows = true; change.anchor = held.key.asInt.map { AnyHashable($0) }
-            motion.end(change, view: followView, targets: { v, r in v.element(id: "m31").flatMap { LoomRowMotion.drawnTarget(of: $0, view: v, root: r, presented: false, shownBy: v.captureLayers(of: $0)) }.map { [AnyHashable(31): $0] } ?? [:] })
+            motion.end(change, view: followView, targets: { v, r in v.element(withId: "m31").flatMap { LoomRowMotion.drawnTarget(of: $0, view: v, root: r, presented: false, shownBy: v.captureLayers(of: $0)) }.map { [AnyHashable(31): $0] } ?? [:] })
             followView.scroll(scroll, toOffset: scroll.maxScrollOffset, animated: true, duration: LoomRowMotion.Policy.chatHistory.duration, timing: .curve(.easeOut))
             CATransaction.commit()
             XCTAssertTrue(abs(scroll.scrollOffset.y - (b + 40)) <= 0.5 && abs((slide() ?? 0) - 40) <= 0.5)
@@ -168,7 +168,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         }
 
         let layerDoc = try LoomCompiler.compile("meta background = \"clear\"\nmeta structuralAnimation = 0.2\nstate rows = []\nScrollView(anchor: .bottom) { List(spacing: 0) { for row in rows key row.k { ZStack(alignment: .topLeading) { Rect().background(\"#2266cc\").frame(width: 90, height: row.h - 10).offset(x: 45, y: 4) }.background(\"#00000001\").frame(height: row.h).fillWidth().id(\"m\\(row.k)\") } }.fillWidth() }.fill()")
-        let lbView = LoomView(document: layerDoc, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["rows": .list((1 ... 5).map { .record(["h": .int(40), "k": .int($0)]) })], frame: NSRect(x: 0, y: 0, width: 300, height: 120), trust: .app, startsSources: false)
+        let lbView = LoomPlatformView.openPage(document: layerDoc, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["rows": .list((1 ... 5).map { .record(["h": .int(40), "k": .int($0)]) })], frame: NSRect(x: 0, y: 0, width: 300, height: 120), trust: .app, startsSources: false)
         lbView.structuralAnimation = 0; lbView.renderMargins = (0, 0); lbView.updateNow()
         try withPresentedWindow(lbView) { lbRoot in
             XCTAssertFalse(try XCTUnwrap(targets(lbView, root: lbRoot, presented: false, range: 1 ... 5)[5]).isLayerless)

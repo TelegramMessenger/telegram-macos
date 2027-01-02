@@ -409,7 +409,7 @@ open class Window: NSWindow, PlatformNamedWindow {
             switch event.type {
             case .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
                  .scrollWheel, .magnify, .rotate, .swipe:
-                if LoomView.focusedEventRoute(responder)(event) { return }
+                if LoomPlatformView.focusedEventRoute(responder)(event) { return }
             default: break
             }
         }

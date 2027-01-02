@@ -572,7 +572,7 @@ final class ShareExtensionFlowTests: XCTestCase {
                 let label = "\(theme.isDark ? "dark" : "light") \(scale)×"
                 let avatars = Avatars()
                 var media: [String: CGSize] = [:]
-                let view = LoomView(document: document, theme: theme, initialState: ["items": chats],
+                let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["items": chats],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
                                     media: { element, _ in media[element.style.image] = element.frame.size; return nil },
                                     trust: .app, startsSources: false, rendersInitially: false)
@@ -595,7 +595,7 @@ final class ShareExtensionFlowTests: XCTestCase {
                             slot = element.frame
                             return false
                         }
-                    } else { slot = view.element(id: id)?.layoutChildren.first.map(view.rect(of:)) }
+                    } else { slot = view.element(withId: id)?.layoutChildren.first.map(view.rect(of:)) }
                     let image = try XCTUnwrap(view.renderedImage(of: XCTUnwrap(slot, id), scale: scale))
                     XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)
                     var data = Data()

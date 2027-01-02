@@ -15,18 +15,18 @@ final class ChatListLoomSelectionTests: XCTestCase {
         let peer = EnginePeer(ChatListLoomBench.sampleUsers(1)[0])
         let list = try KeyboardList(selected: 1, height: 280), view = list.view
         func show(_ input: PeerInputActivity?) { list.show(input, of: peer) }
-        show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
+        show(nil); XCTAssertNil(view.element(withId: "chatlist-activity:chat-1"))
         show(.uploadingFile(progress: 1))
-        let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(id: id))
+        let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(withId: id))
         func animated() -> [Element] { view.elements(in: id, where: { $0.style.keyframes != nil }) }
         let bar = try XCTUnwrap(animated().first)
         for progress: Int32 in [15, 50, 98] { show(.uploadingFile(progress: progress)) }
-        XCTAssertTrue(view.element(id: id) === first && animated().first === bar)
+        XCTAssertTrue(view.element(withId: id) === first && animated().first === bar)
         show(.recordingVoice)
-        _ = try XCTUnwrap(view.element(id: id)); let recording = animated()
+        _ = try XCTUnwrap(view.element(withId: id)); let recording = animated()
         XCTAssertFalse(recording.contains { $0 === bar })
         XCTAssertEqual(recording.count, 3)
-        show(nil); XCTAssertNil(view.element(id: "chatlist-activity:chat-1"))
+        show(nil); XCTAssertNil(view.element(withId: "chatlist-activity:chat-1"))
     }
 
     func testKeyboardSelectionScrollsTheViewport() throws {
@@ -94,7 +94,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         ChatListDropTarget.register(view) { [weak view] point in view?.chatListDropTarget(atWindowPoint: point) { peers[$0].map(ChatListDropTarget.Item.peer) } }
         list.scrollTo(420)
         for id in ["chat-7", "chat-8"] {
-            let rect = view.rect(of: try XCTUnwrap(view.element(id: id)))
+            let rect = view.rect(of: try XCTUnwrap(view.element(withId: id)))
             let point = view.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
             let target = try XCTUnwrap(ChatListDropTarget.resolve(in: window, atWindowPoint: point))
             guard case let .peer(peer) = target.item else { return XCTFail("Expected a peer") }
@@ -107,7 +107,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
             let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "loomb", subdirectory: "Loom"))
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = LoomTelegramLibraries.registry()
-            let view = LoomView(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 380, height: 400), trust: .app)
+            let view = LoomPlatformView.openPage(document: try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram)), context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 380, height: 400), trust: .app)
             view.updateNow()
             return view.inspectionRows().filter { $0["selected"] as? Bool == true }.compactMap { $0["path"] as? String }
         }

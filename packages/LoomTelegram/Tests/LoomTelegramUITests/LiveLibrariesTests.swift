@@ -127,10 +127,10 @@ final class LiveLibrariesTests: XCTestCase {
         registry.revisions.snapshot(for: id)?.document
     }
 
-    private func view(_ document: Document, libraries: LoomLibraries) -> LoomView {
+    private func view(_ document: Document, libraries: LoomLibraries) -> any LoomPageView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: true)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: true)
         view.updateNow()
         return view
     }
@@ -151,7 +151,7 @@ final class LiveLibrariesTests: XCTestCase {
         app.stubs = { stubs.libraries }
         let stubbed = view(live, libraries: app)
         XCTAssertEqual(stubbed.runtime.value(of: "greeting"), .string("Hello from the mock"))
-        XCTAssertEqual(stubbed.element(id: "greeting")?.style.text, "Hello from the mock")
+        XCTAssertEqual(stubbed.element(withId: "greeting")?.style.text, "Hello from the mock")
 
         XCTAssertTrue(stubbed.runtime.handle("hello"))
         XCTAssertEqual(events.last?.line, "stub: demo.hello(\"Ann\")")

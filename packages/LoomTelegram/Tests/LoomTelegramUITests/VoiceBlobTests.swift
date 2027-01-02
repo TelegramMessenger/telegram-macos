@@ -6,8 +6,8 @@ import LoomCoreAnimation
 import LoomTelegram
 
 final class VoiceBlobTests: XCTestCase {
-    private func voice(_ v: LoomView) throws -> (bands: [(low: Double, high: Double, alpha: Double, circle: Bool, path: Bool, level: Bool, cycle: (start: Double, duration: Double)?)], spring: (start: Double, damping: Double, end: Double)?) {
-        var data = try XCTUnwrap(v.rustPage?.observe([.string("voicePlayback"), .string("blob")]))
+    private func voice(_ v: any LoomPageView) throws -> (bands: [(low: Double, high: Double, alpha: Double, circle: Bool, path: Bool, level: Bool, cycle: (start: Double, duration: Double)?)], spring: (start: Double, damping: Double, end: Double)?) {
+        var data = try XCTUnwrap(v.runtime.handle?.observe([.string("voicePlayback"), .string("blob")]))
         func number() throws -> Double { try XCTUnwrap(data.double()) }
         func flag() throws -> Bool { try XCTUnwrap(data.byte()) == 1 }
         let bands = try (0..<XCTUnwrap(data.count())).map { _ in
@@ -16,7 +16,7 @@ final class VoiceBlobTests: XCTestCase {
         return try (bands, data.isAtEnd ? nil : (number(), number(), number()))
     }
 
-    private func view(_ source: String) throws -> LoomView { try drawnTestView(source, 200, 200) }
+    private func view(_ source: String) throws -> any LoomPageView { try drawnTestView(source, 200, 200) }
     private let source = """
     state level = 0
     state on = false
@@ -78,7 +78,7 @@ final class VoiceBlobTests: XCTestCase {
     }
 
     func testVoiceBlobIsFreedWithTheView() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakLayer: CALayer?
         try autoreleasepool {
             let v = try view("""

@@ -5,11 +5,11 @@ import XCTest
 import LoomTelegram
 
 final class ZIndexTests: XCTestCase {
-    private func make(_ source: String, size: NSSize = NSSize(width: 200, height: 300)) throws -> LoomView {
+    private func make(_ source: String, size: NSSize = NSSize(width: 200, height: 300)) throws -> any LoomPageView {
         try drawnTestView(source, size.width, size.height)
     }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> CALayer {
+    private func layer(_ view: any LoomPageView, _ id: String) throws -> CALayer {
         try XCTUnwrap(view.attachmentLayer(id: id), id)
     }
 

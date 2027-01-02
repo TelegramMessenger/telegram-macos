@@ -263,8 +263,10 @@ extension ChatLoomHistoryList {
     }
 
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget? {
-        guard let hit = realizedRow(at: point), let element = realizedRowElement(key: hit.key, forMotion: true),
-              (root as? LoomView)?.isLifted(element) != true else { return nil }
+        guard let hit = realizedRow(at: point) else { return nil }
+        #if !os(macOS) || LOOM_PORTABLE
+        guard let element = realizedRowElement(key: hit.key, forMotion: true), (root as? LoomView)?.isLifted(element) != true else { return nil }
+        #endif
         return drawnTarget(key: hit.key, rect: hit.rect)
     }
 

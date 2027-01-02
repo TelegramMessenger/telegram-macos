@@ -200,7 +200,7 @@ final class SESelectController {
         let mount = { [weak self] in
             guard let self else { return }
             let document = ShareExtensionDocumentLoader.cached()
-            let loomView = LoomView.openPage(id: "share.extension",
+            let loomView = LoomPlatformView.openPage(id: "share.extension",
                 document: document ?? ShareExtensionDocumentLoader.empty,
                 context: shareExtensionLoomContext(theme, libraries: libraries),
                 initialState: ["commentFontSize": .double(Double(theme.fontSize))],

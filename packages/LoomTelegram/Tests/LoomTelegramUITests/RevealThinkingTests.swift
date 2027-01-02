@@ -5,9 +5,9 @@ import XCTest
 import LoomTelegram
 
 final class RevealThinkingTests: XCTestCase {
-    private func makeView(_ source: String) throws -> LoomView { try drawnTestView(source, trust: .app) }
+    private func makeView(_ source: String) throws -> any LoomPageView { try drawnTestView(source, trust: .app) }
 
-    private func layer(_ view: LoomView, _ id: String) throws -> CALayer {
+    private func layer(_ view: any LoomPageView, _ id: String) throws -> CALayer {
         try XCTUnwrap(view.attachmentLayer(id: id))
     }
 

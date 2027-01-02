@@ -57,7 +57,7 @@ final class FeatureTestWindow: PortableWindow {
     }
 
     func click(_ view: LoomHostView, at point: CGPoint, count: Int) {
-        (view as? LoomView)?.updateNow()
+        (view as? any LoomPageView)?.updateNow()
         let place = view.convert(point, to: nil), hit = host(at: place)
         for kind in [PlatformEventKind.mouseDown, .mouseUp] {
             guard let event = DesktopInputEvent(typeMask: kind.mask, kind: kind, hostWindow: self, clickCount: count, location: place).loomEvent else { continue }

@@ -7,13 +7,13 @@ import XCTest
 import LoomTelegram
 
 final class ContextMenuTests: XCTestCase {
-    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(uiFixture("context-menu-rows")) }
+    func makeView() throws -> (any LoomPageView, NSWindow) { try makeWindowedView(uiFixture("context-menu-rows")) }
 
-    func row(_ view: LoomView, _ id: String) throws -> Element {
-        try XCTUnwrap(view.element(id: id), id)
+    func row(_ view: any LoomPageView, _ id: String) throws -> Element {
+        try XCTUnwrap(view.element(withId: id), id)
     }
 
-    func event(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    func event(_ type: NSEvent.EventType, _ view: any LoomPageView, _ e: Element, flags: NSEvent.ModifierFlags = []) -> NSEvent {
         let rect = view.rect(of: e)
         XCTAssertFalse(rect.isEmpty)
         let windowPoint = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)

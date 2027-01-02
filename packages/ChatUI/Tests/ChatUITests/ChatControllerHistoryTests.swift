@@ -1028,7 +1028,7 @@ extension ChatHistoryMediaModeTests {
 
     func testASearchOpenedDuringTheSlideKeepsTheCaret() throws {
         let chat = try openAnna(45), profile = LoomScreenHost()
-        let beside = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
+        let beside = LoomPlatformView.openPage(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
         profile.readyOnce()
         chat.navigation.view.addSubview(beside)
         for (returning, searching, outside) in [(true, false, false), (true, true, false), (true, true, true), (false, false, false), (false, true, false), (false, true, true)] {
@@ -1231,7 +1231,7 @@ extension ChatHistoryMediaModeTests {
     func testAWheelTurnTheListCannotUseIsHandedToItOnce() throws {
         showTheme(dayClassicPalette, bubbled: true)
         for count in [2, 60] as [Int32] {
-            let chat = try makeChat(in: UITestBootstrap.environment(direct: true)), group = channel(33, .group(.init(flags: [])))
+            let chat = try makeChat(in: UITestBootstrap.environment()), group = channel(33, .group(.init(flags: [])))
             chat.seed([group, boris], (1 ... count).map { message($0, in: group, from: boris) })
             chat.open(group)
             let list = chat.list, page = try XCTUnwrap(chat.chat.genericView.loomHistoryList.pins.view), shouldScroll = list.shouldScroll

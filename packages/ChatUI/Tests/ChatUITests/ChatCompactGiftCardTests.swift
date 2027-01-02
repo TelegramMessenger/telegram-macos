@@ -77,7 +77,7 @@ extension ChatHistoryMediaModeTests {
     private final class MountedGift {
         let window: TestWindow
         let list: ChatLoomHistoryList
-        let root: LoomView
+        let root: any LoomPageView
         let row: CGRect
         private let item: ChatCompactServiceCardItem
 

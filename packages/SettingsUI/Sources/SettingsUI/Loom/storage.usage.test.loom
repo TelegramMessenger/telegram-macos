@@ -24,6 +24,34 @@ test "isolating the Other slice keeps excluded categories out of the clear reque
     expect(selectedBytes() == data.total)
 }
 
+test "a cache refresh while confirming keeps new categories and counts only remaining bytes" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    handle("clearAll")
+    set(data: [...data, "total": 600000000, "categories": [
+        ["id": "photos", "bytes": 400000000], ["id": "files", "bytes": 200000000]
+    ]])
+    handle("change", args: ["data"])
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", args: [["photos"], false], count: 1)
+    expectCall("ui.toast", args: [clearedText(400000000)], count: 1)
+}
+
+test "a vanished storage selection cannot report a successful clear" {
+    set(data: [...data, "ready": true, "editing": true, "selecting": true, "selectedBytes": 800000000])
+    handle("clearSelected")
+    set(data: [...data, "selecting": false, "selectedBytes": 0])
+    handle("clearSelectedConfirmed")
+    expectCall("storageUsageScreen.clearSelected", count: 0)
+    expectCall("ui.toast", count: 0)
+    set(data: [...data, "selecting": true, "selectedBytes": 300000000])
+    handle("clearSelected")
+    handle("clearSelectedConfirmed")
+    expectCall("storageUsageScreen.clearSelected", count: 1)
+    expectCall("ui.toast", args: [clearedText(300000000)], count: 1)
+}
+
 test "only the page of the whole storage offers to clear the entire cache" {
     set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
         ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]

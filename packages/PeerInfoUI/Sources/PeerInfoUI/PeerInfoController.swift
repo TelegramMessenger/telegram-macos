@@ -1415,7 +1415,7 @@ enum PeerInfoBirthdayFlight {
                 digits.forEach { $0.cancel() }
             }
         }
-        _ = overlay.view.handle("fly", [
+        overlay.view.dispatch("fly", [
             .record(["x": .double(origin.x), "y": .double(origin.y)]),
             .record(["w": .double(window.frame.width), "h": .double(window.frame.height)]),
             .double(overlay.view.bounds.height), .list(digits.map { .string($0.key) }), effect.map { .string($0.key) } ?? .null,

@@ -4,7 +4,6 @@ import ChatModeTypes
 import FeatureNavigation
 import HiddenChats
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import InputView
 import LoomApp
@@ -131,10 +130,11 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     func makeTopicLayers() -> LoomHostedLayerFactory {
         { [weak self] element in
             guard let self, element.style.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.style.image.dropFirst("share:topic:".count))] else { return nil }
-            let layer: InlineStickerItemLayer
-            if let fileId = spec.fileId { layer = InlineStickerItemLayer(account: self.context.account, inlinePacksContext: EmojiFrames.files(for: self.context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: element.frame.size, playPolicy: .framesCount(1)) }
-            else { layer = InlineStickerItemLayer(account: self.context.account, file: TelegramUtils.TopicIcon.file(title: spec.title, iconColor: spec.iconColor, isGeneral: spec.isGeneral), size: element.frame.size, playPolicy: .playCount(2)) }
-            return LoomAnimatedEmoji(layer)
+            if let fileId = spec.fileId { return LoomFrameEmoji(fileId, size: element.frame.size, ink: theme.colors.accent, context: self.context, still: true) }
+            let layer = SimpleLayer()
+            layer.bounds = CGRect(origin: .zero, size: element.frame.size)
+            _ = (peerAvatarImage(account: self.context.account, photo: .topic(.init(title: spec.title, icon: nil, iconColor: spec.iconColor), spec.isGeneral), displayDimensions: element.frame.size) |> deliverOnMainQueue).start(next: { layer.contents = $0.0 })
+            return LoomHostedArtwork(layer, playsMedia: false)
         }
     }
 

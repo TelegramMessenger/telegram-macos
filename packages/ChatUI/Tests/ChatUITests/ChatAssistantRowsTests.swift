@@ -57,10 +57,10 @@ final class ChatAssistantRowsTests: ChatUITestCase {
 
 private final class TestAssistantCard: ChatEmbeddedCard {
     let revision = 0
-    let canvas: LoomView
+    let canvas: any LoomPageView
 
     init() throws {
-        canvas = LoomView(document: try LoomCompiler.compile("Rect().background(.accent).fillWidth().fillHeight()"), frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        canvas = LoomPlatformView.openPage(document: try LoomCompiler.compile("Rect().background(.accent).fillWidth().fillHeight()"), frame: CGRect(x: 0, y: 0, width: 10, height: 10))
     }
 
     func estimatedHeight(for _: CGFloat) -> CGFloat { 80 }
@@ -165,7 +165,7 @@ extension ChatHistoryMediaModeTests {
         }
         let first = try TestAssistantCard(), second = try TestAssistantCard()
         let item = try show(first)
-        let row = try XCTUnwrap(list.view.element(id: "m\(list.key(for: item))"))
+        let row = try XCTUnwrap(list.view.element(withId: "m\(list.key(for: item))"))
         XCTAssertEqual(list.view.rect(of: row).height, 86)
         XCTAssertTrue(first.canvas.isDescendant(of: list.view))
         XCTAssertEqual(first.canvas.convert(first.canvas.bounds, to: list.view), CGRect(x: 12, y: list.view.rect(of: row).minY + 3, width: 320, height: 80))

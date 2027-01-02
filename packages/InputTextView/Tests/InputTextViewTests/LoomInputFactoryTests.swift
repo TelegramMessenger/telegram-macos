@@ -22,11 +22,11 @@ final class LoomInputFactoryTests: XCTestCase {
     }
     """
 
-    func show() throws -> LoomView {
+    func show() throws -> any LoomPageView {
         UITestBootstrap.install()
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.hostTextFields()
-        let view = LoomView(document: try LoomCompiler.compile(form), context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 400), trust: .app)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(form), context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 400), trust: .app)
         window.add(view)
         view.updateNow()
         return view
@@ -54,15 +54,15 @@ final class LoomInputFactoryTests: XCTestCase {
 
     func testARichFieldIsAsTallAsItsText() throws {
         let view = try show()
-        let line = try XCTUnwrap(view.element(id: "about")).frame.height
+        let line = try XCTUnwrap(view.element(withId: "about")).frame.height
         view.runtime.set("about", .string(Array(repeating: "line", count: 5).joined(separator: "\n")))
         view.updateNow()
-        let lines = try XCTUnwrap(view.element(id: "about")).frame.height
+        let lines = try XCTUnwrap(view.element(withId: "about")).frame.height
         XCTAssertGreaterThan(lines, line * 2)
         XCTAssertLessThan(lines, 160)
         view.runtime.set("about", .string(Array(repeating: "line", count: 50).joined(separator: "\n")))
         view.updateNow()
-        XCTAssertEqual(view.element(id: "about")?.frame.height, 160)
+        XCTAssertEqual(view.element(withId: "about")?.frame.height, 160)
     }
 
     #if os(macOS)
@@ -100,8 +100,8 @@ final class LoomInputFactoryTests: XCTestCase {
     #endif
 
     func testAPlainFieldStaysWithTheEngineWhereThePlatformHasNoFieldOfItsOwn() throws {
-        let view = try show(), plain = try XCTUnwrap(view.element(id: "plain"))
-        XCTAssertNotNil(view.nativeView(for: try XCTUnwrap(view.element(id: "title"))))
+        let view = try show(), plain = try XCTUnwrap(view.element(withId: "plain"))
+        XCTAssertNotNil(view.nativeView(for: try XCTUnwrap(view.element(withId: "title"))))
         XCTAssertEqual(view.nativeView(for: plain) == nil, Platform.inputFields == nil)
         XCTAssertGreaterThan(plain.frame.height, 0)
     }

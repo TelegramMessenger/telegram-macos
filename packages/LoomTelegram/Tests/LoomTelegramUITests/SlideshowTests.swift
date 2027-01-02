@@ -4,7 +4,7 @@ import XCTest
 import LoomTelegram
 
 final class SlideshowTests: XCTestCase {
-    private func makeView() throws -> LoomView {
+    private func makeView() throws -> any LoomPageView {
         let source = """
         state page = 1
         on next(id, p) { page = (p + 1) % 3 }
@@ -15,7 +15,7 @@ final class SlideshowTests: XCTestCase {
         return view
     }
 
-    private func swipe(_ view: LoomView, dx: Int32) {
+    private func swipe(_ view: any LoomPageView, dx: Int32) {
         sendScrollWheel(view, dx: 0, phase: 1)
         for _ in 0..<4 { sendScrollWheel(view, dx: dx / 4, phase: 2) }
         sendScrollWheel(view, dx: 0, phase: 4)

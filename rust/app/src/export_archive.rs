@@ -218,11 +218,10 @@ pub fn sweep(kind: u64, input: &[u8]) -> LoomBridgeAnswer {
         let now_secs = cursor.f64()?;
         let pool = cursor.bytes_u32()?;
         let path = std::str::from_utf8(cursor.rest()).ok()?;
-        let now = if now_secs >= 0.0 && now_secs.is_finite() {
-            SystemTime::UNIX_EPOCH + Duration::from_secs_f64(now_secs)
-        } else {
-            SystemTime::UNIX_EPOCH
-        };
+        let now = Duration::try_from_secs_f64(now_secs)
+            .ok()
+            .and_then(|elapsed| SystemTime::UNIX_EPOCH.checked_add(elapsed))
+            .unwrap_or(SystemTime::UNIX_EPOCH);
         let mut rng = PoolRandom::new(pool);
         let mut out = Vec::new();
         match kind {
@@ -686,6 +685,23 @@ mod tests {
         let written = answer.recv_timeout(Duration::from_secs(60)).expect("the second export ends");
         assert_eq!(written[1], 0);
         assert!(root.join("second/Export").is_dir());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn sweep_falls_back_on_out_of_range_timestamps() {
+        let root = std::env::temp_dir().join(format!("sweep-ts-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.to_string_lossy();
+        for secs in [1e19_f64, 1e20_f64, f64::MAX, f64::NAN, f64::INFINITY, -1.0] {
+            let mut input = Vec::new();
+            input.extend_from_slice(&secs.to_le_bytes());
+            put_bytes(&mut input, &[]);
+            input.extend_from_slice(path.as_bytes());
+            let answer = sweep(1, &input);
+            assert_eq!(find::<Vec<u8>>(id(answer)).unwrap().as_slice(), &0u32.to_le_bytes(), "{secs}");
+        }
         std::fs::remove_dir_all(root).unwrap();
     }
 }

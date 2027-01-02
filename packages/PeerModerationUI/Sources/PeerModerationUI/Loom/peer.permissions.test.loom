@@ -290,6 +290,26 @@ test "cancelling a draft discards rights and slow mode changes" {
     expectCall("navigate.back", count: 1)
 }
 
+test "group settings stop accepting edits while Save applies slow mode and boosts" {
+    scenario("saveMultiple")
+    set(deferChanges: true)
+    tap("restrictBoosters")
+    handle("select", args: ["boostCount", 2])
+    handle("select", args: ["slowMode", 5])
+    handle("primary")
+    expect(slowBusy && boosters == 3)
+    tap("restrictBoosters")
+    tap("perm.33554432")
+    tap("chargeStars")
+    expect(boosters == 3 && effectiveFlags() == 0 && price == nil)
+    advance(1)
+    advance(1)
+    expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
+    expectCall("peers.setDefaultRights", count: 0)
+    expectCall("peers.setPaidMessagePrice", count: 0)
+    expectCall("navigate.back", count: 1)
+}
+
 test "saving a draft applies the chosen price, boost count and slow mode" {
     scenario("saveMultiple")
     set(deferChanges: true)

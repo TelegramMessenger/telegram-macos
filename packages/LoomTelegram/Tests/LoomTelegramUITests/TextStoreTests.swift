@@ -6,7 +6,7 @@ import LoomTelegram
 func hasGlyphs(_ l: CALayer) -> Bool { l.contents != nil || l.sublayers?.contains { $0 is LiveTextLayer && $0.contents != nil } == true }
 
 final class TextStoreTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         var theme = LoomTheme.light
         theme.images = nil
         let view = try testView(source, context: plainContext(theme))
@@ -113,7 +113,7 @@ final class TextStoreTests: WindowTestCase {
         let counter = try XCTUnwrap(view.attachmentLayers(id: "c").first)
         XCTAssertTrue(try changes(counter))
         view.setAndUpdate("shown", .bool(false))
-        view.rustPage?.flushPendingSync()
+        view.updateNow()
         XCTAssertFalse(try changes(counter))
     }
 }

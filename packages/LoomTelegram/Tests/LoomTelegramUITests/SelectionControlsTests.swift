@@ -12,12 +12,12 @@ extension SelectionControlsTests {
         var dragOffset: CGFloat { knob.frame.minX - knob.position.x }
     }
 
-    private func switchPaint(_ view: LoomView) throws -> SwitchPaint {
+    private func switchPaint(_ view: any LoomPageView) throws -> SwitchPaint {
         let layers = view.attachmentLayers(id: "s")
         return try SwitchPaint(track: XCTUnwrap(layers.first), knob: XCTUnwrap(layers.dropFirst().last))
     }
 
-    private func send(_ type: NSEvent.EventType, _ view: LoomView, _ toggle: Element, dx: CGFloat = 0) {
+    private func send(_ type: NSEvent.EventType, _ view: any LoomPageView, _ toggle: Element, dx: CGFloat = 0) {
         sendMouse(type, view, toggle, x: view.rect(of: toggle).width / 2 + dx)
         view.updateNow()
     }

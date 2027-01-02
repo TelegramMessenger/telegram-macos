@@ -6,7 +6,7 @@ import XCTest
 final class NavigationBarDirectionTests: XCTestCase {
     private func backButton(barX: Double, rightToLeft: Bool) throws -> CGRect {
         WindowChrome.install()
-        let view = LoomView(document: try XCTUnwrap(NavigationBarStyle.loadBundled?()), context: LoomUIContext(theme: .light, localize: { $0 }),
+        let view = LoomPlatformView.openPage(document: try XCTUnwrap(NavigationBarStyle.loadBundled?()), context: LoomUIContext(theme: .light, localize: { $0 }),
                             initialState: ["w": 900, "h": 52, "barX": .double(barX), "barW": 600, "barH": 52, "bar": [
                                 "back": ["kind": "back", "label": "Back"], "title": "General Settings", "status": "", "actions": []
                             ]], frame: CGRect(x: 0, y: 0, width: 900, height: 52), trust: .app)

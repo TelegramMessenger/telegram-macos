@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class SelectionControlsTests: WindowTestCase {
-    func makeView(_ source: String) throws -> LoomView {
+    func makeView(_ source: String) throws -> any LoomPageView {
         try makeButtonTestView(source, size: CGSize(width: 300, height: 200))
     }
 

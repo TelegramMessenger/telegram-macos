@@ -10,11 +10,11 @@ final class MotionFollowUpTests: XCTestCase {
         super.tearDown()
     }
 
-    func makeView(_ source: String) throws -> LoomView {
+    func makeView(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source, trust: .app)
     }
 
-    func layer(_ view: LoomView, _ id: String) -> CALayer? {
+    func layer(_ view: any LoomPageView, _ id: String) -> CALayer? {
         view.attachmentLayer(id: id)
     }
 

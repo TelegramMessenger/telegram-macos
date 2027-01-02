@@ -238,7 +238,7 @@ extension ChatHistoryMediaModeTests {
             let dm = try XCTUnwrap(dec.mountPreview(in: CGRect(x: 10, y: 20, width: dec.width, height: dec.height)))
             dm.view.updateNow()
             XCTAssertTrue(previewBody(in: dm.view) == nil && dm.view.pageRect(id: "stamp-date") != nil)
-            XCTAssertTrue(descendants(LoomView.self, in: dm.view).allSatisfy { $0.allowsHitTest?(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) == false })
+            XCTAssertTrue(descendants(LoomPageHostView.self, in: dm.view).compactMap({ $0 as? any LoomPageView }).allSatisfy { $0.allowsHitTest?(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) == false })
         }
         XCTAssertTrue(mount.bind(ordinary, in: oFrame, animated: false))
         XCTAssertEqual(previewBody(in: root)?.way, "page")

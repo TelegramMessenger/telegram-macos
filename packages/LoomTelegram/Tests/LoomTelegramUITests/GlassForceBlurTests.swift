@@ -22,7 +22,7 @@ final class GlassForceBlurTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { [unowned self] _ in
             let g = FakeGlass()

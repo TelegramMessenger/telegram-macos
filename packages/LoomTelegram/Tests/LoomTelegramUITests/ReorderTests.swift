@@ -32,7 +32,7 @@ final class ReorderTests: WindowTestCase {
         func frame(for rect: CGRect) -> CGRect { rect.insetBy(dx: 2, dy: 3) }
     }
 
-    private func makeView(_ source: String = ReorderTests.source, height: CGFloat = 300, context: LoomUIContext = plainContext()) throws -> LoomView {
+    private func makeView(_ source: String = ReorderTests.source, height: CGFloat = 300, context: LoomUIContext = plainContext()) throws -> any LoomPageView {
         events = []; time = Date().timeIntervalSince1970
         let view = try testView(source, 400, height, context: context)
         view.onEmit = { [weak self] name, args in self?.events.append(name + ":" + args.map(\.text).joined(separator: ",")) }
@@ -40,12 +40,12 @@ final class ReorderTests: WindowTestCase {
         return mountTestView(view, windows: &windows)
     }
 
-    private func row(_ view: LoomView, _ id: String) throws -> Element { try XCTUnwrap(view.element(id: id)) }
-    private func center(_ view: LoomView, _ id: String) throws -> CGPoint { let r = view.rect(of: try row(view, id)); return CGPoint(x: r.midX, y: r.midY) }
-    private func forEach(_ view: LoomView) throws -> Element { var f: Element?; view.runtime.root.forEachDescendant { if f == nil, $0.kind == .forEach { f = $0 } }; return try XCTUnwrap(f) }
-    private func order(_ view: LoomView) throws -> (list: Int, pending: Bool, keys: [String], ids: [UInt64], indices: [Int?]) {
-        view.rustPage?.flushPendingSync()
-        var data = try XCTUnwrap(view.rustPage?.observe([.string("rowOrder"), .int(Int(forEach(view).node)), .int(0)]))
+    private func row(_ view: any LoomPageView, _ id: String) throws -> Element { try XCTUnwrap(view.element(withId: id)) }
+    private func center(_ view: any LoomPageView, _ id: String) throws -> CGPoint { let r = view.rect(of: try row(view, id)); return CGPoint(x: r.midX, y: r.midY) }
+    private func forEach(_ view: any LoomPageView) throws -> Element { var f: Element?; view.runtime.root.forEachDescendant { if f == nil, $0.kind == .forEach { f = $0 } }; return try XCTUnwrap(f) }
+    private func order(_ view: any LoomPageView) throws -> (list: Int, pending: Bool, keys: [String], ids: [UInt64], indices: [Int?]) {
+        view.updateNow()
+        var data = try XCTUnwrap(view.runtime.handle?.observe([.string("rowOrder"), .int(Int(forEach(view).node)), .int(0)]))
         let list = try XCTUnwrap(data.count()), pending = try XCTUnwrap(data.byte()) != 0
         var keys = [String](), ids = [UInt64](), indices = [Int?]()
         while !data.isAtEnd {
@@ -55,33 +55,33 @@ final class ReorderTests: WindowTestCase {
         }
         return (list, pending, keys, ids, indices)
     }
-    private func keys(_ view: LoomView) throws -> [String] { try order(view).keys }
-    private func moveFirst(_ view: LoomView, to: Int) throws -> Bool {
+    private func keys(_ view: any LoomPageView) throws -> [String] { try order(view).keys }
+    private func moveFirst(_ view: any LoomPageView, to: Int) throws -> Bool {
         try view.runtime.pageSession?.accept([.string("send"), .double(ProcessInfo.processInfo.systemUptime), .list([.int(6), .int(order(view).list), .int(0), .int(to)])]) != nil
     }
     private var time: TimeInterval = 0
-    private func step(_ view: LoomView, _ seconds: Double = 0) {
+    private func step(_ view: any LoomPageView, _ seconds: Double = 0) {
         guard let page = view.rustPage else { return XCTFail("Missing page") }
         time += seconds; page.sync(.motion); page.flushPendingSync()
     }
-    private func lift(_ view: LoomView) -> CALayer? {
-        view.rustPage?.flushPendingSync()
+    private func lift(_ view: any LoomPageView) -> CALayer? {
+        view.updateNow()
         let host = view.rustPage?.liftHost
         XCTAssertTrue(host === view.subviews.first { "\(type(of: $0))" == "LoomRaisedView" && $0 !== view.raisedView })
         var plate = host?.layer?.sublayers?.first
         while let layer = plate, !layer.masksToBounds { plate = layer.sublayers?.first }
         return plate
     }
-    private func finish(_ view: LoomView) {
+    private func finish(_ view: any LoomPageView) {
         step(view, 1); view.rustPage?.prepareSnapshot()
         XCTAssertNil(lift(view))
         XCTAssertFalse(view.isReordering)
     }
-    private func actions(_ v: LoomView, _ id: String) throws -> [NSAccessibilityCustomAction] {
+    private func actions(_ v: any LoomPageView, _ id: String) throws -> [NSAccessibilityCustomAction] {
         let rows = v.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? LoomAccessibilityElement }
         return try XCTUnwrap(rows.first { $0.element?.style.id == id }).accessibilityCustomActions() ?? []
     }
-    private func drag(_ view: LoomView, from: CGPoint, via: CGPoint? = nil, to: CGPoint, release: Bool = false) {
+    private func drag(_ view: any LoomPageView, from: CGPoint, via: CGPoint? = nil, to: CGPoint, release: Bool = false) {
         sendMouse(.leftMouseDown, from, in: view)
         if let via { sendMouse(.leftMouseDragged, via, in: view) }
         sendMouse(.leftMouseDragged, to, in: view)
@@ -194,7 +194,7 @@ final class ReorderTests: WindowTestCase {
             av.hostedViewsFollowScroll = follows; av.updateNow()
             let scroll = try XCTUnwrap(av.firstScroll()), ap = try center(av, "a")
             drag(av, from: ap, via: CGPoint(x: ap.x, y: ap.y + 45), to: CGPoint(x: ap.x, y: 130))
-            av.rustPage?.flushPendingSync()
+            av.updateNow()
             XCTAssertEqual(scroll.scrollOffset.y, 10)
             sendMouse(.leftMouseUp, CGPoint(x: ap.x, y: 130), in: av)
             finish(av)
@@ -267,15 +267,15 @@ final class ReorderTests: WindowTestCase {
         XCTAssertEqual(events, ["move:0,2"])
         XCTAssertEqual(try actions(view, "c").map(\.name), ["Move Earlier", "Move Later"])
 
-        let originalSchedule = LoomView.scheduleLongPressWork
+        let originalSchedule = LoomPlatformView.scheduleLongPressWork
         var scheduled: [(delay: TimeInterval, item: DispatchWorkItem)] = []
-        LoomView.scheduleLongPressWork = { delay, item in scheduled.append((delay, item)) }
-        defer { LoomView.scheduleLongPressWork = originalSchedule }
+        LoomPlatformView.scheduleLongPressWork = { delay, item in scheduled.append((delay, item)) }
+        defer { LoomPlatformView.scheduleLongPressWork = originalSchedule }
 
         let tv = try makeView(ReorderTests.tabs, height: 60)
         let ts = try center(tv, "a"), tc = try center(tv, "c")
         sendMouse(.leftMouseDown, ts, in: tv)
-        XCTAssertEqual(scheduled.first?.delay, LoomView.longPressDelay)
+        XCTAssertEqual(scheduled.first?.delay, LoomPlatformView.longPressDelay)
         sendMouse(.leftMouseDragged, CGPoint(x: ts.x + 60, y: ts.y), in: tv)
         XCTAssertNil(lift(tv))
         sendMouse(.leftMouseDragged, CGPoint(x: ts.x + 1, y: ts.y), in: tv)

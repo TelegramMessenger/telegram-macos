@@ -8,8 +8,8 @@ import XCTest
 import ChatUI
 
 final class StarsEmitterPauseTests: ChatUITestCase {
-    func starChip() throws -> LoomView {
-        LoomView(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: LoomChatRows.bundle).bundledDocument(),
+    func starChip() throws -> any LoomPageView {
+        LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.history.drawn.reaction-flight", bundle: LoomChatRows.bundle).bundledDocument(),
                  initialState: ["chips": [["id": "stars", "x": 5, "y": 5, "w": 58, "h": 28, "ix": 6, "iw": 20, "stars": true]]],
                  frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
     }
@@ -35,12 +35,12 @@ final class StarsEmitterPauseTests: ChatUITestCase {
         XCTAssertEqual(values["image"]?.text ?? sparkles.style.image, "theme:star_reaction_particle:white")
     }
 
-    func giftStars() throws -> LoomView {
+    func giftStars() throws -> any LoomPageView {
         let source = """
         state playing = true
         StatusStars(base: "#FFCC00", side: 25, playing: playing)
         """
-        return LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram),
+        return LoomPlatformView.openPage(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram),
                         frame: CGRect(x: 0, y: 0, width: 25, height: 25), trust: .app)
     }
 

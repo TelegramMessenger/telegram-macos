@@ -3,12 +3,10 @@ import Foundation
 import XCTest
 
 class SvgPixelTestCase: XCTestCase {
-    static let markerLetters = [
-        "00000000": ".", "ff0000ff": "R", "00ff00ff": "G",
-        "0000ffff": "B", "000000ff": "K", "80000080": "r",
+    static let textLetters = [
+        "00000000": ".", "ff0000ff": "R", "00ff00ff": "G", "0000ffff": "B",
+        "000000ff": "K", "ffffffff": "W", "80000080": "r",
     ]
-    static let textLetters = markerLetters.merging(["ffffffff": "W"]) { _, name in name }
-    static let letters = textLetters.merging(["00008080": "b", "00000080": "k"]) { _, name in name }
 
     func file(_ body: String, _ frame: String = "viewBox=\"0 0 6 4\"") -> Data {
         Data("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \(frame)>\(body)</svg>".utf8)

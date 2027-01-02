@@ -61,7 +61,7 @@ final class ImageSourceTests: XCTestCase {
     VStack { if show { Image(name).frame(width: 32, height: 32).id("photo") } }
     """
 
-    func imageLayers(_ view: LoomView) -> [CALayer] {
+    func imageLayers(_ view: any LoomPageView) -> [CALayer] {
         let images = view.elements(where: { $0.kind == .image })
         let layers: [CALayer]
         if images.contains(where: { $0.style.id == "photo" }) {
@@ -73,8 +73,8 @@ final class ImageSourceTests: XCTestCase {
         return layers.filter { $0.superlayer != nil }
     }
 
-    func make(_ source: String, _ images: LoomImageSource?, height: CGFloat = 300) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: height), images: images)
+    func make(_ source: String, _ images: LoomImageSource?, height: CGFloat = 300) throws -> any LoomPageView {
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: height), images: images)
         view.updateNow()
         return view
     }
@@ -109,8 +109,8 @@ final class ImageSourceTests: XCTestCase {
             return { publish = nil }
         }
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), images: images, trust: .app, startsSources: false, rendersInitially: false)
-        view.startSources()
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), images: images, trust: .app, startsSources: false, rendersInitially: false)
+        view.runtime.activateSources()
         view.structuralAnimation = 0.2
 
         let profileSurface = Value.record([
@@ -237,7 +237,7 @@ final class ImageSourceTests: XCTestCase {
         var theme = LoomTheme.light
         let icon = FakeImageSource.image("icon")
         theme.images = { $0 == "icon.x" ? icon : nil }
-        let view = LoomView(document: try LoomCompiler.compile("VStack { Image(\"icon.x\").id(\"photo\") }"), theme: theme, frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("VStack { Image(\"icon.x\").id(\"photo\") }"), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
         view.updateNow()
         XCTAssertTrue(source.loads.isEmpty)
         XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === icon)
@@ -250,12 +250,12 @@ final class ImageSourceTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === FakeImageSource.image("peer:1"))
     }
 
-    func pumpIdle(_ view: LoomView) {
+    func pumpIdle(_ view: any LoomPageView) {
         for _ in 0..<20 { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002)) }
     }
 
     private typealias PaintedRow = (row: Element, layers: [CALayer], images: [CALayer])
-    private func paintedRows(_ view: LoomView) -> [PaintedRow] {
+    private func paintedRows(_ view: any LoomPageView) -> [PaintedRow] {
         view.elements(where: { $0.style.id.hasPrefix("row") }).compactMap { row in
             let layers = view.attachmentLayers(id: row.style.id)
             guard !layers.isEmpty else { return nil }
@@ -323,7 +323,7 @@ final class ImageSourceTests: XCTestCase {
         }
     }
 
-    func census(_ view: LoomView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
+    func census(_ view: any LoomPageView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
         let rows = paintedRows(view)
         let images = rows.flatMap(\.images)
         let complete = rows.filter { group in
@@ -366,7 +366,7 @@ final class TrustedFirstRenderTests: XCTestCase {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let images = FakeImageSource()
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 300), images: images, trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 300), images: images, trust: .app)
         var names: [String] = []
         func visit(_ e: Element) { if e.kind == .image { names.append(e.style.image) }; e.children.forEach(visit) }
         visit(view.runtime.root)
@@ -401,7 +401,7 @@ final class ScrollMarksTests: XCTestCase {
                     "text": n == 28 || n == 30 ? short : n == 29 && (args[1].asInt ?? 1) == 1 ? long : .list([.record(["text": .string(text), "size": .int(13), "color": .string("text")])])])
             }
             var rows = (0..<24).map { Value.record(["k": .int($0), "h": .int(70), "r": .int(1)]) }
-            let view = LoomView(document: document, context: context, initialState: ["rows": .list(rows)], frame: CGRect(x: 0, y: 0, width: 480, height: 420), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
+            let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list(rows)], frame: CGRect(x: 0, y: 0, width: 480, height: 420), trust: .app, hostTextRegistry: registry, startsSources: false, rendersInitially: false)
             view.configureTable(from: document)
             let window = makeTestWindow(showing: view)
             defer { closeTestWindow(window, detach: true) }
@@ -503,7 +503,7 @@ final class ScrollMarksTests: XCTestCase {
                             "parts": .list([.record(["s": .list([.record(["text": .string("Message \(args.first?.asInt ?? -1)"), "size": .int(13), "color": .string("accent")])]), "x": .int(30), "y": .int(16)])])])
                     }
                 }
-                let view = LoomView(document: document, context: context, initialState: ["rows": history ? .list(rows) : list],
+                let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": history ? .list(rows) : list],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 540), images: FakeImageSource(), trust: .app, startsSources: false, rendersInitially: false)
                 let window = makeTestWindow(showing: view)
                 defer { closeTestWindow(window, detach: true) }
@@ -516,7 +516,7 @@ final class ScrollMarksTests: XCTestCase {
         }
     }
 
-    private func scroll(_ view: LoomView, ids: [String], history: Bool) throws {
+    private func scroll(_ view: any LoomPageView, ids: [String], history: Bool) throws {
         let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = view.layerScrollMotion
         if history { view.scroll(scroll, toOffset: 0, animated: false) }
         func commit() {

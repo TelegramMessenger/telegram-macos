@@ -1262,7 +1262,9 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
             if Self.hostsLayer(element.style.image) { return self?.hostedLayer(source: element.style.image, size: element.frame.size) }
             return previousLayers?(element)
         }
+        #if !os(macOS) || LOOM_PORTABLE
         (view as? LoomView)?.pacesHostedStartsWhileScrolling = true
+        #endif
     }
 
     func mediaControl(source: String, size: NSSize) -> LoomNativeControl? {

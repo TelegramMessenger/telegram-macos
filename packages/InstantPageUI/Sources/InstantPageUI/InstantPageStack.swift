@@ -66,7 +66,9 @@ final class InstantPageStack {
         self.screen = screen
         screen.onPublish = { [weak self] value in self?.perform(value) }
         screen.onStateUpdate = { [weak self] in self?.flushInitialAppearance() }
-        screen.loomView?.nativesFollowPaintOrder = true
+        #if !os(macOS) || LOOM_PORTABLE
+        screen.application?.view.nativesFollowPaintOrder = true
+        #endif
         find.onResult = { [weak self] in self?.send("findResult", .record($0)) }
         if let current {
             prepare(current)

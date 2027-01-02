@@ -36,7 +36,6 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         let animation = makeAnimation(id: 1001)
         do {
             let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
-            layer.noDelayBeforeplay = true
             layer.isPlayable = true
             layer.set(animation, force: true)
             pumpMainLoop()
@@ -60,7 +59,6 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         let baseline = InlineStickerItemLayer.testCachedContextCount
         let animation = makeAnimation(id: 1002)
         let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
-        layer.noDelayBeforeplay = true
         layer.isPlayable = true
         layer.set(animation, force: true)
         pumpMainLoop()
@@ -73,7 +71,7 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
 
         layer.isPlayable = false
         layer.isPlayable = true
-        pumpMainLoop()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertTrue(layer.testHasContextToken)
         XCTAssertEqual(InlineStickerItemLayer.testCachedContextCount, baseline + 1)
 
@@ -118,7 +116,6 @@ final class InlineStickerLayerLifecycleTests: XCTestCase {
         do {
             let layer = InlineStickerItemLayer(testPlayPolicy: .loop, size: CGSize(width: 24, height: 24))
             weakLayer = layer
-            layer.noDelayBeforeplay = true
             layer.isPlayable = true
             layer.set(animation, force: true)
             pumpMainLoop()

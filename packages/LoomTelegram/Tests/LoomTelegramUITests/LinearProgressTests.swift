@@ -4,16 +4,16 @@ import XCTest
 import LoomTelegram
 
 final class LinearProgressTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView { try mountTitled(testView(source, 300, 100)) }
+    private func makeView(_ source: String) throws -> any LoomPageView { try mountTitled(testView(source, 300, 100)) }
 
-    private func linearSlider(_ view: LoomView) throws -> Element {
-        let bar = try XCTUnwrap(view.element(id: "bar"))
+    private func linearSlider(_ view: any LoomPageView) throws -> Element {
+        let bar = try XCTUnwrap(view.element(withId: "bar"))
         XCTAssertEqual(view.attachmentLayers(id: "bar").count, 1)
         XCTAssertNotNil(view.attachmentLayer(id: "bar")?.sublayers?.last)
         return bar
     }
 
-    private func preview(_ view: LoomView) throws -> CGFloat? {
+    private func preview(_ view: any LoomPageView) throws -> CGFloat? {
         view.updateNow()
         let track = try XCTUnwrap(view.attachmentLayer(id: "bar"))
         let shown = try XCTUnwrap(track.sublayers?.last).frame.width / track.bounds.width
@@ -92,7 +92,7 @@ final class LinearProgressTests: WindowTestCase {
         XCTAssertEqual(v.runtime.value(of: "changes"), .int(3))
     }
 
-    private func playbackView(_ name: String, clock: @escaping () -> Double) throws -> LoomView {
+    private func playbackView(_ name: String, clock: @escaping () -> Double) throws -> any LoomPageView {
         var context = plainContext()
         context.libraries = LoomLibraries.standard.merged(with: LoomLibraries())
         context.libraries.implement("time.media") { _ in .double(clock()) }
@@ -104,7 +104,7 @@ final class LinearProgressTests: WindowTestCase {
         return view
     }
 
-    private func play(_ view: LoomView, _ begin: Double, _ offset: Double, width: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
+    private func play(_ view: any LoomPageView, _ begin: Double, _ offset: Double, width: CGFloat, file: StaticString = #filePath, line: UInt = #line) throws {
         view.setAndUpdate("pb", .record(["duration": .double(10), "begin": .double(begin), "offset": .double(offset), "speed": .double(1)]))
         XCTAssertEqual(try XCTUnwrap(view.attachmentLayer(id: "bar")?.sublayers?.last).bounds.width, width, file: file, line: line)
         XCTAssertEqual(view.frameClock?.subscriberCount ?? 0, width == 200 ? 0 : 1, file: file, line: line)
@@ -140,13 +140,13 @@ final class LinearProgressTests: WindowTestCase {
     func testWithoutLinearTheSliderIsUnchanged() throws {
         let v = try makeView(uiFixture("linear-plain"))
         let track = try XCTUnwrap(v.attachmentLayers(id: "bar").first)
-        XCTAssertEqual(try XCTUnwrap(v.element(id: "bar")).style.linear, .null)
+        XCTAssertEqual(try XCTUnwrap(v.element(withId: "bar")).style.linear, .null)
         XCTAssertNotNil(track.superlayer)
         XCTAssertEqual(try XCTUnwrap(track.sublayers?.last).frame.width, 100)
     }
 
     func testLinearBarIsFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakLayer: CALayer?
         try autoreleasepool {
             let v = try makeView(uiFixture("linear-free"))

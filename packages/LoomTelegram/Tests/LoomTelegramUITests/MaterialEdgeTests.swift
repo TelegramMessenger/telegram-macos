@@ -21,7 +21,7 @@ final class MaterialEdgeTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
+    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> any LoomPageView {
         try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 

@@ -43,7 +43,7 @@ final class NewsFeedReader {
             .double(Double(args[0].asInt.flatMap { list?.rows.row(forKey: $0)?.height } ?? 0))
         }
         libraries.implementSource("newsList.rows") { [weak list] _, call, update in
-            list?.subscribe(view: call.origin as? LoomView, update: update) ?? {}
+            list?.subscribe(view: call.origin as? any LoomPageView, update: update) ?? {}
         }
         let feed = """
         ScrollView {
@@ -76,7 +76,7 @@ final class NewsFeedReader {
         stage.start(at: start)
     }
 
-    var view: LoomView { stage.view }
+    var view: any LoomPageView { stage.view }
     var glides: Bool { view.isGliding(scroll) }
     var shown: CGFloat { view.visualScrollOffset(of: scroll).y }
 

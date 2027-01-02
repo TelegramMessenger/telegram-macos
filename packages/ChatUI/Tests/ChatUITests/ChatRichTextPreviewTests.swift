@@ -10,7 +10,7 @@ extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
     private func previewElement(_ source: String) throws -> Element {
         let doc = try LoomCompiler.compile("Media(\(String(reflecting: source))).id(\"preview\")")
-        return try XCTUnwrap(LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300)).element(id: "preview"))
+        return try XCTUnwrap(LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300)).element(withId: "preview"))
     }
     @available(macOS 12, *)
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {

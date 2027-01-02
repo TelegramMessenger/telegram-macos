@@ -26,7 +26,7 @@ extension ChatHistoryMediaModeTests {
     private func measuredWidth(_ menu: LoomMenuHost) throws -> CGFloat {
         let document = try XCTUnwrap(LoomMenuDocument.document)
         let entries = LoomAppMenu(menu: menu).entries(menu).map(\.data)
-        return LoomMenuLayout.measure(LoomView(document: document, initialState: ["items": .list(entries)]), maxHeight: 600, screenHeight: 900).width
+        return LoomMenuLayout.measure(LoomPlatformView.openPage(document: document, initialState: ["items": .list(entries)]), maxHeight: 600, screenHeight: 900).width
     }
 
     private func waitUntil(_ description: String, _ done: @escaping () -> Bool) {

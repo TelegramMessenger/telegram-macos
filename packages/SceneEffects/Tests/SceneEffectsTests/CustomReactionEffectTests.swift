@@ -49,7 +49,7 @@ final class CustomReactionEffectTests: XCTestCase {
             let direction: CGFloat = mirrored ? -1 : 1
             let count = Int(ceil(ReactionBurstPattern.duration * 120)) + 1
             for copy in 0 ..< ReactionBurstPattern.copyCount {
-                let id = "copy-\(copy)", placed = view.absoluteFrame(try XCTUnwrap(view.element(id: id)))
+                let id = "copy-\(copy)", placed = view.absoluteFrame(try XCTUnwrap(view.element(withId: id)))
                 XCTAssertEqual(placed.size, CGSize(width: side, height: side))
                 XCTAssertEqual(placed.midX, frame.midX, accuracy: 0.5)
                 XCTAssertEqual(placed.midY, frame.midY, accuracy: 0.5)
@@ -72,13 +72,13 @@ final class CustomReactionEffectTests: XCTestCase {
                     XCTAssertEqual(opacity[index], Double(sample.opacity), accuracy: 1e-6)
                 }
             }
-            XCTAssertNil(view.element(id: "strike"))
+            XCTAssertNil(view.element(withId: "strike"))
         }
     }
 
-    private func makeView(_ frame: CGRect, reaction: Value) throws -> LoomView {
+    private func makeView(_ frame: CGRect, reaction: Value) throws -> any LoomPageView {
         let document = try CustomReactionEffect.source.bundledDocument()
-        return LoomView(document: document, initialState: ["width": .int(Int(frame.width)), "height": .int(Int(frame.height)), "reaction": reaction], frame: frame, layers: { _ in nil }, trust: .app)
+        return LoomPlatformView.openPage(document: document, initialState: ["width": .int(Int(frame.width)), "height": .int(Int(frame.height)), "reaction": reaction], frame: frame, layers: { _ in nil }, trust: .app)
     }
 
     private func formerSpringProgress(_ time: Double) -> Double {
@@ -115,8 +115,8 @@ final class CustomReactionEffectTests: XCTestCase {
         view.handle("place", [.double(12), .double(-30), .double(120), .double(90)])
         view.updateNow()
         XCTAssertEqual(try view.stageFrame("lottie"), CGRect(x: 12, y: -30, width: 120, height: 90))
-        XCTAssertNil(view.element(id: "strike"))
-        XCTAssertNil(view.element(id: "copy-0"))
+        XCTAssertNil(view.element(withId: "strike"))
+        XCTAssertNil(view.element(withId: "copy-0"))
         view.handle("place", [.double(40), .double(25), .double(120), .double(90)])
         view.updateNow()
         XCTAssertEqual(try view.stageFrame("lottie"), CGRect(x: 40, y: 25, width: 120, height: 90))

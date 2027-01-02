@@ -28,6 +28,7 @@ state rights = nil
 state expanded = []
 state rank = ""
 state rankTyped = false
+state submittedRank = ""
 state phase = "idle"
 state button = ["title": "Channel.AddBot.Button.Admin", "loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
@@ -120,6 +121,7 @@ on expand(id) {
 }
 
 on input(id, raw) {
+    if id == "rank" && phase != "idle" { rank = submittedRank; return }
     if setup.ready && phase == "idle" && id == "rank" && isAdmin && setup.isGroup {
         rank = text.withoutEmoji(raw)
         rankTyped = true
@@ -149,6 +151,7 @@ on confirmed() {
 
 on addBot() {
     if setup.ready && phase == "idle" {
+        submittedRank = rank
         phase = "adding"
         button = primaryButton()
         try {
@@ -218,11 +221,13 @@ FormPage(sections: [
     ["id": "bot", "gap": sectionGap],
     ["hidden": !setup.ready || !setup.isGroup, "rows": [["kind": "switch", "id": "admin", "title": l10n("Channel.AddBot.AdminRights"), "on": isAdmin]]],
     ["id": "rights", "hidden": !setup.ready || !isAdmin],
-    ["hidden": !setup.ready || !isAdmin || !setup.isGroup, "rows": [["kind": "input", "id": "rank", "value": $rank, "placeholder": l10n("Channel.AddBot.CustomTitle"), "limit": 16]]]
+    ["id": "rank", "hidden": !setup.ready || !isAdmin || !setup.isGroup]
 ]) {
     slot section(s) {
         if s.id == "bot" {
             if setup.ready { Card { BotRow(avatar: setup.bot.avatar, title: setup.bot.title, status: l10n("Presence.bot")) } }
+        } else if s.id == "rank" {
+            Card { InputRow(text: $rank, id: "rank", placeholder: l10n("Channel.AddBot.CustomTitle"), limit: 16, disabled: phase != "idle") }
         } else {
             let rows = order()
             Card {

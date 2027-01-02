@@ -1,5 +1,4 @@
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomApp
 import LoomUI
@@ -219,7 +218,7 @@ public enum QuickPreviewPlayback {
                 "kind": .string(media.kind.rawValue),
                 "frames": frames?.sticker.map(Value.string) ?? .null,
                 "effectFrames": frames?.effect.map(Value.string) ?? .null,
-                "dimensions": StickerPremiumPreview.dimensionsRecord(dimensions),
+                "dimensions": dimensions.map { .record(["width": .double(Double($0.width)), "height": .double(Double($0.height))]) } ?? .null,
                 "stickerText": file?.stickerText.map(Value.string) ?? .null,
                 "emojiText": file?.customEmojiText.map(Value.string) ?? .null,
                 "customEmoji": .bool(file?.isCustomEmoji ?? false),
@@ -278,4 +277,18 @@ final class StickerPreviewFrames {
         file = EmojiFrames.register(file: sticker, context: context)
         animation = EmojiFrames.registerEffect(of: sticker, engine: context.engine)
     }
+}
+
+func stickerEditBadgeSample(_ image: PlatformImage) -> Value? {
+    let side = 16, inset = 5
+    guard let bytes = image.pixels(width: 29, height: 29, colorSpace: .sRGB).map({ [UInt8]($0.premultipliedRGBA) }) else { return nil }
+    var sums = [0, 0, 0]
+    for y in inset ..< inset + side {
+        for x in side / 2 ..< side / 2 + side {
+            let pixel = (y * 29 + x) * 4
+            for channel in 0 ..< 3 { sums[channel] += Int(bytes[pixel + channel]) + 255 - Int(bytes[pixel + 3]) }
+        }
+    }
+    let total = Double(side * side * 255)
+    return ["r": .double(Double(sums[0]) / total), "g": .double(Double(sums[1]) / total), "b": .double(Double(sums[2]) / total)]
 }

@@ -56,7 +56,7 @@ final class ShareUploadProgress {
             return
         }
         let animation = self.animation
-        let loomView = LoomView.openPage(id: "share.extension.progress",
+        let loomView = LoomPlatformView.openPage(id: "share.extension.progress",
             document: document,
             context: shareExtensionLoomContext(theme),
             initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],

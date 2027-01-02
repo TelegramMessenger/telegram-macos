@@ -47,7 +47,7 @@ final class WalletLoomScreensTests: WalletUITestCase {
         let libraries = LoomLibraries.secretTexts(["abandon", "ability"], prefix: "wallet.word.")
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = LoomTelegramLibraries.registry().merged(with: libraries)
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
         view.updateNow()
         func word(_ index: Int) -> Element? {
             view.elements(where: { $0.style.secretText == "wallet.word.\(index)" }).first
@@ -76,7 +76,7 @@ final class WalletLoomScreensTests: WalletUITestCase {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
         view.runtime.set("touchId", .bool(true))
         view.updateNow()
         let next = try XCTUnwrap(view.pageRect(id: "next")), touch = try XCTUnwrap(view.pageRect(id: "useTouchId"))

@@ -28,7 +28,7 @@ final class LoomScreenLanguageTests: XCTestCase {
         context.format = { Value.localized($0, $1) }
         let screen = try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { context })
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
-        let page = try XCTUnwrap(screen.loomView)
+        let page = try XCTUnwrap(screen.platformView)
         func shows(_ texts: [String], line: UInt = #line) {
             wait(10) { page.runtime.root.children.map(\.style.text) == texts }
             XCTAssertEqual(page.runtime.root.children.map(\.style.text), texts, line: line)
@@ -50,14 +50,14 @@ final class LoomScreenLanguageTests: XCTestCase {
         NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/Phoenix"))
         let source = LoomScreenSource.binary(try LoomCompiler.compile("Text(formatDatePattern(1600000000, \"HH:mm\"))").encoded())
         let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 }).onLoomView
+            var context = LoomUIContext(theme: .light, localize: { $0 })
             context.timeZone = NSTimeZone.default
             return context
         }
         let screen = try LoomScreenController(source, environment: environment)
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let embedded = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: CGRect(x: 0, y: 0, width: 300, height: 400)))
-        let pages = [try XCTUnwrap(screen.loomView), embedded.view]
+        let pages = [try XCTUnwrap(screen.platformView), embedded.platformView]
         XCTAssertEqual(pages.map(\.runtime.root.style.text), ["05:26", "05:26"])
         NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Asia/Tokyo"))
         NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)

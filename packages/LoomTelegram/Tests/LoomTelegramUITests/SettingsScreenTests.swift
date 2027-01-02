@@ -4,7 +4,7 @@ import LoomCore
 import LoomTelegram
 
 extension SettingsScreenTests {
-    private func click(_ view: LoomView, _ point: CGPoint) throws {
+    private func click(_ view: any LoomPageView, _ point: CGPoint) throws {
         let window = try XCTUnwrap(view.window)
         let location = view.convert(point, to: nil)
         let down = try XCTUnwrap(mouse(.leftMouseDown, location: location, windowNumber: window.windowNumber, pressure: 1))
@@ -15,7 +15,7 @@ extension SettingsScreenTests {
     }
 
     func testRowsShareBetaWidthAndDevicePixelCenterWhileResizing() throws {
-        let view = LoomView(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 360, height: 300))
+        let view = LoomPlatformView.openPage(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 360, height: 300))
         for scale: CGFloat in [1, 2] {
             view.setDeveloperRasterScale(scale)
             for width: CGFloat in [360, 639, 640, 641, 650, 937, 360] {
@@ -30,7 +30,7 @@ extension SettingsScreenTests {
                 XCTAssertEqual(next.minX, left)
                 XCTAssertEqual(next.width, expectedWidth)
                 for id in ["heading", "footer"] {
-                    let label = try XCTUnwrap(view.element(id: id))
+                    let label = try XCTUnwrap(view.element(withId: id))
                     XCTAssertEqual(view.rect(of: label).minX + label.style.padding.leading, left + 14)
                 }
                 let viewport = try XCTUnwrap(view.firstScroll())
@@ -41,7 +41,7 @@ extension SettingsScreenTests {
     }
 
     func testWideGuttersDoNotActivateRowsAndTheViewportStillScrolls() throws {
-        let view = LoomView(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
+        let view = LoomPlatformView.openPage(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
         mountWindow(view)
         view.hostedViewsFollowScroll = true
         defer { closeTestWindows(detach: true) }

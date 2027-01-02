@@ -208,8 +208,8 @@ final class LoomScreenRegistryTests: XCTestCase {
 
     func testAPrivateTextIsReadFromAnyViewThatHasItsField() throws {
         final class Page: LoomSecretFieldHost {
-            let view: LoomView
-            init(_ view: LoomView) { self.view = view }
+            let view: any LoomPageView & LoomSecretFieldHost
+            init(_ view: any LoomPageView & LoomSecretFieldHost) { self.view = view }
             var runtime: LoomRustSession { view.runtime }
             var bounds: CGRect { view.bounds }
             func updateNow() { view.updateNow() }
@@ -218,7 +218,7 @@ final class LoomScreenRegistryTests: XCTestCase {
             func setSecretText(_ text: String?, for name: String) { view.setSecretText(text, for: name) }
         }
         let window = interface().window, document = try LoomCompiler.compile("TextField(\"Code\").secure(true).secretField(\"test.code\").frame(width: 100, height: 20)", trust: .app)
-        let page = Page(LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 200, height: 100), trust: .app))
+        let page = try Page(XCTUnwrap(LoomPlatformView.openPage(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 200, height: 100), trust: .app) as? (any LoomPageView & LoomSecretFieldHost)))
         window.contentView?.addSubview(page.view)
         page.updateNow()
         page.secretField("test.code").set("made up")

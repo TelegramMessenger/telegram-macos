@@ -13,19 +13,19 @@ import XCTest
 final class ChatInputMessageEffectTests: XCTestCase {
     func testVoiceOverEffectMenuBadgeFrameFlightAndRequestMatching() throws {
         UITestBootstrap.install()
-        let view = LoomView(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
+        let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
                             initialState: ["s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
                             frame: CGRect(x: 0, y: 0, width: 360, height: 56), trust: .app)
         let window = TestWindow.hosting(view); defer { window.close() }
         var event: [Value]?; view.onEmit = { if $0 == "effectMenu" { event = $1 } }; view.updateNow()
         try view.pressForScreenReader()
         XCTAssertEqual(event, ["effect:sample", true])
-        let badge = view.rect(of: try XCTUnwrap(view.element(id: "chat.input.effect"))), over = CGPoint(x: badge.midX, y: badge.midY)
-        let target = try XCTUnwrap(view.interactiveElement(at: over)).style.id
+        let badge = view.rect(of: try XCTUnwrap(view.element(withId: "chat.input.effect"))), over = CGPoint(x: badge.midX, y: badge.midY)
+        let target = try XCTUnwrap(view.interactiveRegion(at: over)).id
         let media = LoomMediaData.register(Data(), id: "test-message-effect"); defer { LoomMediaData.remove(id: "test-message-effect") }
-        _ = view.handle("playEffect", [.string(media)]); view.updateNow()
-        let artwork = try XCTUnwrap(view.element(id: "chat.input.effect.playback"))
-        XCTAssertTrue(view.rect(of: artwork).contains(over) && view.interactiveElement(at: over)?.style.id == target)
+        _ = view.dispatch("playEffect", [.string(media)]); view.updateNow()
+        let artwork = try XCTUnwrap(view.element(withId: "chat.input.effect.playback"))
+        XCTAssertTrue(view.rect(of: artwork).contains(over) && view.interactiveRegion(at: over)?.id == target)
 
         let wide = ChatInputView.messageEffectBadgeFrame(composerWidth: 560), narrow = ChatInputView.messageEffectBadgeFrame(composerWidth: 320)
         XCTAssertTrue(wide == CGRect(x: 534, y: 5, width: 16, height: 20) && narrow == CGRect(x: 294, y: 5, width: 16, height: 20) && !wide.contains(CGPoint(x: narrow.midX, y: narrow.midY)) && !narrow.contains(CGPoint(x: wide.midX, y: wide.midY)))

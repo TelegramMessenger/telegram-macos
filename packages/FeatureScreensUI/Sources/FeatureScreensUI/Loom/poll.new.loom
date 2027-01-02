@@ -85,8 +85,9 @@ func hasDraft() = settingsChanged() || trim(question) != "" || trim(description)
     || any(options, o => trim(o.text) != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
 func canSubmit() = count(longFields()) == 0 && (isAddOption()
-    ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
-    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))))
+    ? (count(existingOptions) < optionsLimit() && count(options) > 0 && trim(options[count(options) - 1].text) != "")
+    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))
+        && count(filter(options, o => trim(o.text) != "")) <= optionsLimit()))
 
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit() && !adding, "loading": adding]
@@ -163,7 +164,7 @@ func attachLabel(type, name) = (type == "icon" ? l10n("TouchBar.Attach") : previ
 func spokenName(value, a11y, placeholder) = a11y == "" ? placeholder : (trim(value) != "" ? value : a11y)
 
 on change(name) {
-    if name == "attachments" || name == "limits" { button = buttonFor() }
+    if name == "attachments" || name == "limits" || name == "configuredLimit" { button = buttonFor() }
 }
 
 on appear() {

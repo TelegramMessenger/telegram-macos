@@ -1,6 +1,6 @@
 @testable import LoomUI
 
-extension LoomView {
+extension LoomPageView {
     func accessibilityChildrenThroughScrollAreas() -> [Any] {
         func flatten(_ items: [Any]) -> [Any] {
             items.flatMap { item -> [Any] in

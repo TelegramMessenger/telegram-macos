@@ -152,6 +152,39 @@ test "another chosen pack counts as unsaved, the group's own does not" {
     expect(!hasDraft())
 }
 
+test "a pack accepted by the group does not come back as an edit after another update" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("open", args: ["2"])
+    set(initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(selectedId() == "2" && canSave)
+    set(initial: ["ready": true, "pack": installed[1]])
+    handle("change", args: ["initial"])
+    expect(!canSave && !hasDraft())
+    set(initial: ["ready": true, "pack": installed[0]])
+    handle("change", args: ["initial"])
+    expect(input == "cats" && selectedId() == "1" && !canSave)
+    handle("done")
+    handle("submit", args: ["packLink"])
+    expectCall("stickers.setGroupPack", count: 0)
+}
+
+test "a cleared link stays clean when the group removes and then replaces its pack" {
+    scenario("saveFails")
+    handle("change", args: ["initial"])
+    handle("input", args: ["packLink", ""])
+    expect(canSave)
+    set(initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    expect(!canSave)
+    set(initial: ["ready": true, "pack": installed[1]])
+    handle("change", args: ["initial"])
+    expect(input == "dogs" && selectedId() == "2" && !hasDraft())
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
+}
+
 test "reselecting the original pack follows another admin's choice" {
     scenario("saveFails")
     handle("change", args: ["initial"])

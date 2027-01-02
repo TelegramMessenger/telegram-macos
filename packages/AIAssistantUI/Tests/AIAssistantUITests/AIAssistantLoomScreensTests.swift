@@ -9,7 +9,7 @@ final class AIAssistantLoomScreensTests: XCTestCase {
     func testShortcutAnchorTracksRowBoundsAndKeepsTheChipRect() throws {
         let document = try LoomScreenSource.bundled(id: "ai.shortcut.library", bundle: .module).bundledDocument()
         let library: Value = .record(["saved": .list([]), "starters": .list([])])
-        let view = LoomView(document: document, initialState: ["library": library], frame: CGRect(x: 0, y: 0, width: 380, height: 500), trust: .app, startsSources: false)
+        let view = LoomPlatformView.openPage(document: document, initialState: ["library": library], frame: CGRect(x: 0, y: 0, width: 380, height: 500), trust: .app, startsSources: false)
         view.updateNow()
         let row = try XCTUnwrap(view.interactionView(id: "new"))
         let chip = CGRect(x: 3, y: 4, width: 21, height: 16)

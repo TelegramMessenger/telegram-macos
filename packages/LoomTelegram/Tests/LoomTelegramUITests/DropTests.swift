@@ -38,7 +38,7 @@ final class DropTestDraggingInfo: NSObject, NSDraggingInfo {
 }
 
 extension DropTests {
-    private func info(_ view: LoomView, _ p: CGPoint, files: [String] = ["/tmp/a.jpg", "/tmp/b.txt"], text: String? = nil, image: Bool = false) -> DropTestDraggingInfo {
+    private func info(_ view: any LoomPageView, _ p: CGPoint, files: [String] = ["/tmp/a.jpg", "/tmp/b.txt"], text: String? = nil, image: Bool = false) -> DropTestDraggingInfo {
         DropTestDraggingInfo(files: files, text: text, image: image, location: view.convert(p, to: nil), window: view.window)
     }
 

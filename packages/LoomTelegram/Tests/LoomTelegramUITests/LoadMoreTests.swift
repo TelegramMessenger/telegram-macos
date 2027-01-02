@@ -26,14 +26,14 @@ final class LoadMoreTests: WindowTestCase {
         """
     }
 
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         try mountTestView(testView(source, 400, 400, context: plainContext()), windows: &windows)
     }
 
-    private func calls(_ view: LoomView) -> Int { Int(view.value(of: "calls")?.asDouble ?? -1) }
+    private func calls(_ view: any LoomPageView) -> Int { Int(view.value(of: "calls")?.asDouble ?? -1) }
 
-    private func scrollToEnd(_ view: LoomView, leaving remaining: CGFloat) throws {
-        let scroll = try XCTUnwrap(view.element(id: "scroll"))
+    private func scrollToEnd(_ view: any LoomPageView, leaving remaining: CGFloat) throws {
+        let scroll = try XCTUnwrap(view.element(withId: "scroll"))
         let target = scroll.contentSize.height - scroll.contentInsetBottom - scroll.frame.height - remaining
         view.scroll(scroll, by: target - scroll.scrollOffset.y)
         view.updateNow()
@@ -92,15 +92,15 @@ final class LoadMoreTests: WindowTestCase {
             ScrollView { Text("other") }.id("second")
         }
         """)
-        XCTAssertTrue(view.firstScroll() === view.element(id: "second"))
+        XCTAssertTrue(view.firstScroll() === view.element(withId: "second"))
         view.setAndUpdate("shown", .bool(true))
         let scroll = try XCTUnwrap(view.firstScroll())
-        XCTAssertTrue(scroll === view.element(id: "first"))
+        XCTAssertTrue(scroll === view.element(withId: "first"))
         XCTAssertEqual(calls(view), 0)
         view.setAndUpdate("loading", .bool(false))
         XCTAssertEqual(calls(view), 1)
         view.setAndUpdate("shown", .bool(false))
-        XCTAssertTrue(view.firstScroll() === view.element(id: "second"))
+        XCTAssertTrue(view.firstScroll() === view.element(withId: "second"))
         XCTAssertEqual(calls(view), 1)
     }
     func testVStack() throws { try checkPaging(Self.source(vstack: true)) }

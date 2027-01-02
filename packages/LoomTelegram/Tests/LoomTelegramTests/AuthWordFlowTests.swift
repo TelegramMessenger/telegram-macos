@@ -131,10 +131,10 @@ final class AuthWordFlowTests: XCTestCase {
         #if !LOOM_PORTABLE
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = try XCTUnwrap(runtime.libraries)
-        let view = LoomView(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
+        let view = LoomPlatformView.openPage(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
         view.updateNow()
         let element = { (id: String) -> Element? in
-            guard view.rustDeferredLayout, id == "resend" else { return view.element(id: id) }
+            guard view.rustDeferredLayout, id == "resend" else { return view.element(withId: id) }
             return view.displayedPart(id: id).flatMap { view.rustPage?.text(identity: $0.identity) }
         }
         let rect: (Element) -> CGRect = view.rect(of:)

@@ -6,7 +6,7 @@ import XCTest
 @testable import LoomTelegram
 
 final class RevealTests: WindowTestCase {
-    private func makeView(_ source: String, height: CGFloat = 300, native: Bool = false) throws -> LoomView {
+    private func makeView(_ source: String, height: CGFloat = 300, native: Bool = false) throws -> any LoomPageView {
         let view = try testView(source, 400, height)
         view.hostedViewsFollowScroll = native
         return mountTestView(view, windows: &windows, offscreen: .orderedFront)
@@ -26,12 +26,12 @@ final class RevealTests: WindowTestCase {
         }
         return "Screen { SectionGap(); Card { \(rows) } }"
     }
-    private func advanceReveal(_ view: LoomView) {
-        view.rustPage?.sync(.motion); view.rustPage?.flushPendingSync()
+    private func advanceReveal(_ view: any LoomPageView) {
+        view.rustPage?.sync(.motion); view.updateNow()
     }
-    private func revealPage(_ view: LoomView) throws -> LoomRustPage { try XCTUnwrap(view.rustPage) }
+    private func revealPage(_ view: any LoomPageView) throws -> LoomRustPage { try XCTUnwrap(view.rustPage) }
 
-    private func flashLayers(_ view: LoomView) throws -> [CALayer] {
+    private func flashLayers(_ view: any LoomPageView) throws -> [CALayer] {
         func collect(_ l: CALayer) -> [CALayer] {
             (l.name == LoomRevealMotion.flashName ? [l] : []) + (l.sublayers ?? []).flatMap(collect)
         }
@@ -47,7 +47,7 @@ final class RevealTests: WindowTestCase {
 
     func testSelectorAndSwitchRowsCarryTheirId() throws {
         let view = try makeView(cards(6))
-        for i in 0..<6 { XCTAssertNotNil(view.element(id: "r\(i)"), "r\(i)") }
+        for i in 0..<6 { XCTAssertNotNil(view.element(withId: "r\(i)"), "r\(i)") }
         XCTAssertFalse(view.reveal(id: "missing"))
     }
 
@@ -234,18 +234,18 @@ final class RevealTests: WindowTestCase {
         DispatchQueue.main.async { ran = true }
         waitUntil({ ran }, file: file, line: line)
     }
-    private func drainReveal(_ view: LoomView, file: StaticString = #filePath, line: UInt = #line) {
-        view.rustPage?.flushPendingSync()
+    private func drainReveal(_ view: any LoomPageView, file: StaticString = #filePath, line: UInt = #line) {
+        view.updateNow()
         waitUntil({ !view.pendingRevealScheduled }, file: file, line: line)
         drainMainQueue(file: file, line: line)
     }
-    private func assertReveal(_ view: LoomView, _ handler: String, _ arguments: [Value], settle: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
+    private func assertReveal(_ view: any LoomPageView, _ handler: String, _ arguments: [Value], settle: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(view.handle(handler, arguments), file: file, line: line)
         drainReveal(view, file: file, line: line)
         if settle { finishReveal(view) }
     }
 
-    @discardableResult private func finishReveal(_ view: LoomView) -> [LoomRustPage.RevealMotion]? {
+    @discardableResult private func finishReveal(_ view: any LoomPageView) -> [LoomRustPage.RevealMotion]? {
         guard let page = view.rustPage, page.isLive else { XCTFail("No active page"); return nil }
         let motions = page.revealMotions()
         let end = (page.clock?() ?? Date().timeIntervalSince1970) + LoomRevealMotion.duration
@@ -257,14 +257,14 @@ final class RevealTests: WindowTestCase {
         let heights: [Int: Double] = [1: 52, 7: 50, 8: 48, 249: 60, 250: 52]
         return .list((0..<count).map { .record(["id": .int($0), "height": .double(overriding[$0] ?? heights[$0] ?? 40)]) })
     }
-    private func lazyView(count: Int = 400, topInset: CGFloat = 0, bottomInset: CGFloat = 0, native: Bool = false, heights: [Int: Double] = [:], margin: Int? = nil) throws -> LoomView {
+    private func lazyView(count: Int = 400, topInset: CGFloat = 0, bottomInset: CGFloat = 0, native: Bool = false, heights: [Int: Double] = [:], margin: Int? = nil) throws -> any LoomPageView {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.revealMinimal") { args, call in
-            guard let view = call.origin as? LoomView, let id = args.first?.text, !id.isEmpty, args.count > 1 else { return }
+            guard let view = call.origin as? any LoomPageView, let id = args.first?.text, !id.isEmpty, args.count > 1 else { return }
             view.revealMinimalWhenReady(id: id, edge: args[1].text, previous: args.count > 2 ? args[2].text : nil)
         }
         libraries.implementAction("ui.reveal") { args, call in
-            (call.origin as? LoomView)?.revealWhenReady(id: args[0].text, flash: args.count > 1 ? args[1].isTruthy : true)
+            (call.origin as? any LoomPageView)?.revealWhenReady(id: args[0].text, flash: args.count > 1 ? args[1].isTruthy : true)
         }
         let source = """
         import ui
@@ -284,13 +284,15 @@ final class RevealTests: WindowTestCase {
         let doc = try Document(data: LoomCompiler.compile(source, libraries: libraries, trust: .user).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: doc, context: context, initialState: ["items": lazyRows(count, overriding: heights)], frame: NSRect(x: 0, y: 0, width: 400, height: 300), trust: .user)
+        let view = LoomPlatformView.openPage(document: doc, context: context, initialState: ["items": lazyRows(count, overriding: heights)], frame: NSRect(x: 0, y: 0, width: 400, height: 300), startsSources: false, rendersInitially: false)
+        view.runtime.trust = .user
+        view.runtime.activateSources()
         view.setScrollInsets(top: topInset, bottom: bottomInset)
         view.hostedViewsFollowScroll = native
         return mountTestView(view, windows: &windows, offscreen: .orderedFront)
     }
     private func lazyScroll(count: Int = 400, topInset: CGFloat = 0, bottomInset: CGFloat = 0, native: Bool = false,
-                            heights: [Int: Double] = [:], file: StaticString = #filePath, line: UInt = #line) throws -> (LoomView, Element) {
+                            heights: [Int: Double] = [:], file: StaticString = #filePath, line: UInt = #line) throws -> (any LoomPageView, Element) {
         let view = try lazyView(count: count, topInset: topInset, bottomInset: bottomInset, native: native, heights: heights)
         return (view, try XCTUnwrap(view.firstScroll(), file: file, line: line))
     }
@@ -316,7 +318,7 @@ final class RevealTests: WindowTestCase {
     func testMinimalRevealDoesNotScrollAVisibleLazyRowForEitherEdge() throws {
         let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 70, animated: false)
-        let row = try XCTUnwrap(view.element(id: "r5"))
+        let row = try XCTUnwrap(view.element(withId: "r5"))
         XCTAssertTrue(view.absoluteFrame(scroll).contains(view.absoluteFrame(row)))
         for edge in ["top", "bottom"] {
             assertReveal(view, "showRow", [.string("r5"), .string(edge)])
@@ -330,7 +332,7 @@ final class RevealTests: WindowTestCase {
         let (view, scroll) = try lazyScroll()
         assertReveal(view, "showRow", [.string("r250"), .string("center")])
         XCTAssertNil(view.pendingReveal)
-        XCTAssertNil(view.element(id: "r250"))
+        XCTAssertNil(view.element(withId: "r250"))
         XCTAssertEqual(scroll.scrollOffset.y, 0)
         XCTAssertTrue(revealAnimations(try revealPage(view)).isEmpty)
     }
@@ -338,7 +340,7 @@ final class RevealTests: WindowTestCase {
     func testMinimalRevealTopEdgePagesDownToTheRowBelow() throws {
         let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 30, animated: false)
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         XCTAssertGreaterThan(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).maxY)
         assertReveal(view, "showRow", [.string("r8"), .string("top")])
         let motions = finishReveal(view)
@@ -354,7 +356,7 @@ final class RevealTests: WindowTestCase {
     func testMinimalRevealBottomEdgePagesUpToTheRowAbove() throws {
         let (view, scroll) = try lazyScroll(native: true)
         view.scroll(scroll, toOffset: 400, animated: false)
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         XCTAssertLessThan(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).minY)
         assertReveal(view, "showRow", [.string("r8"), .string("bottom")], settle: true)
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "bottom", in: scroll)
@@ -371,7 +373,7 @@ final class RevealTests: WindowTestCase {
         view.onScroll = { if $0.scrollOffset.y != offsetBeforeWrap { notified = true } }
         assertReveal(view, "showRow", [.string("r0"), .string("top")], settle: true)
         XCTAssertTrue(notified)
-        let row = try XCTUnwrap(view.element(id: "r0"))
+        let row = try XCTUnwrap(view.element(withId: "r0"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 0, rowHeight: 40, edge: "top", in: scroll))
         XCTAssertEqual(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).minY)
     }
@@ -403,16 +405,16 @@ final class RevealTests: WindowTestCase {
         view.onScroll = { if $0.scrollOffset.y != 0 { notified = true } }
         assertReveal(view, "showRow", [.string("r399"), .string("bottom")], settle: true)
         XCTAssertTrue(notified)
-        let row = try XCTUnwrap(view.element(id: "r399"))
+        let row = try XCTUnwrap(view.element(withId: "r399"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: scroll.contentSize.height - 40, rowHeight: 40, edge: "bottom", in: scroll))
         XCTAssertEqual(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).maxY)
     }
 
     func testMinimalRevealTopEdgeLeavesThePreviousRowsHeightAbove() throws {
         let (view, scroll) = try lazyScroll()
-        XCTAssertEqual(try XCTUnwrap(view.element(id: "r7")).frame.height, 50)
+        XCTAssertEqual(try XCTUnwrap(view.element(withId: "r7")).frame.height, 50)
         assertReveal(view, "showHighlight", [.string("r8"), .string("top"), .string("r7")])
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         let motions = finishReveal(view)
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll, previousHeight: 50)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -426,9 +428,9 @@ final class RevealTests: WindowTestCase {
     func testMinimalRevealBottomEdgeLeavesThePreviousRowsHeightBelow() throws {
         let (view, scroll) = try lazyScroll()
         view.scroll(scroll, toOffset: 400, animated: false)
-        XCTAssertEqual(try XCTUnwrap(view.element(id: "r9")).frame.height, 40)
+        XCTAssertEqual(try XCTUnwrap(view.element(withId: "r9")).frame.height, 40)
         assertReveal(view, "showHighlight", [.string("r8"), .string("bottom"), .string("r9")], settle: true)
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         let expected = legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "bottom", in: scroll, previousHeight: 40)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
         XCTAssertEqual(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).maxY - 40)
@@ -436,7 +438,7 @@ final class RevealTests: WindowTestCase {
 
     func testMinimalRevealMeasuresAnUnrealizedPreviousRow() throws {
         let (view, scroll) = try lazyScroll()
-        XCTAssertNil(view.element(id: "r250"))
+        XCTAssertNil(view.element(withId: "r250"))
         assertReveal(view, "showHighlight", [.string("r8"), .string("top"), .string("r250")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll, previousHeight: 52))
     }
@@ -447,7 +449,7 @@ final class RevealTests: WindowTestCase {
         for (edge, start, previous, previousHeight) in cases {
             let (view, scroll) = try lazyScroll(heights: heights)
             view.scroll(scroll, toOffset: start, animated: false)
-            let row = try XCTUnwrap(view.element(id: "r8"))
+            let row = try XCTUnwrap(view.element(withId: "r8"))
             XCTAssertEqual(view.absoluteFrame(row).minY - view.absoluteFrame(scroll).minY + start, 342.625)
             XCTAssertEqual(row.frame.height, 48.625)
             assertReveal(view, "showHighlight", [.string("r8"), .string(edge), .string(previous)], settle: true)
@@ -477,7 +479,7 @@ final class RevealTests: WindowTestCase {
 
     func testMinimalRevealBottomInsetCanCoverAnOtherwiseVisibleRow() throws {
         let (view, scroll) = try lazyScroll(topInset: 25.25, bottomInset: 30.5)
-        let row = try XCTUnwrap(view.element(id: "r5"))
+        let row = try XCTUnwrap(view.element(withId: "r5"))
         let viewport = view.absoluteFrame(scroll)
         XCTAssertTrue(viewport.contains(view.absoluteFrame(row)))
         XCTAssertGreaterThan(view.absoluteFrame(row).maxY, viewport.maxY - scroll.contentInsetBottom)
@@ -488,19 +490,19 @@ final class RevealTests: WindowTestCase {
     func testMinimalRevealTopEdgeAppliesTheTopInset() throws {
         let (view, scroll) = try lazyScroll(topInset: 25.25, bottomInset: 30.5)
         assertReveal(view, "showRow", [.string("r8"), .string("top")], settle: true)
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 342, rowHeight: 48, edge: "top", in: scroll))
         XCTAssertEqual(view.absoluteFrame(row).minY, view.absoluteFrame(scroll).minY + scroll.contentInsetTop)
     }
 
     func testMinimalRevealRealizesAndAlignsAFarLazyRowAfterMeasuringItsNeighbor() throws {
         let (view, scroll) = try lazyScroll()
-        XCTAssertNil(view.element(id: "r249"))
-        XCTAssertNil(view.element(id: "r250"))
+        XCTAssertNil(view.element(withId: "r249"))
+        XCTAssertNil(view.element(withId: "r250"))
         assertReveal(view, "showRow", [.string("r250"), .string("top")])
         XCTAssertNil(view.pendingReveal)
-        XCTAssertEqual(try XCTUnwrap(view.element(id: "r249")).frame.height, 60)
-        let row = try XCTUnwrap(view.element(id: "r250"))
+        XCTAssertEqual(try XCTUnwrap(view.element(withId: "r249")).frame.height, 60)
+        let row = try XCTUnwrap(view.element(withId: "r250"))
         let motions = finishReveal(view)
         let expected = legacyMinimalOffset(rowMinY: 250 * 40 + 12 + 10 + 8 + 20, rowHeight: 52, edge: "top", in: scroll)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -514,12 +516,12 @@ final class RevealTests: WindowTestCase {
             let view = try lazyView(heights: [12: neighborHeight], margin: 0)
             let scroll = try XCTUnwrap(view.firstScroll())
             view.scroll(scroll, toOffset: 100, animated: false)
-            XCTAssertNil(view.element(id: "r12"))
+            XCTAssertNil(view.element(withId: "r12"))
             let estimatedY = CGFloat(id * 40 + 30)
             let estimatedOffset = legacyMinimalOffset(rowMinY: estimatedY, rowHeight: 40, edge: "bottom", in: scroll)
             XCTAssertEqual(abs(estimatedOffset - 100) <= scroll.frame.height, !near)
             assertReveal(view, "showRow", [.string("r\(id)"), .string("bottom")])
-            XCTAssertEqual(try XCTUnwrap(view.element(id: "r12")).frame.height, CGFloat(neighborHeight))
+            XCTAssertEqual(try XCTUnwrap(view.element(withId: "r12")).frame.height, CGFloat(neighborHeight))
             let motions = finishReveal(view)
             let expected = legacyMinimalOffset(rowMinY: estimatedY + CGFloat(neighborHeight) - 40, rowHeight: 40, edge: "bottom", in: scroll)
             XCTAssertEqual(scroll.scrollOffset.y, expected)
@@ -544,7 +546,7 @@ final class RevealTests: WindowTestCase {
             drainReveal(view)
             XCTAssertNil(view.pendingReveal)
             finishReveal(view)
-            let row = try XCTUnwrap(view.element(id: "r250"))
+            let row = try XCTUnwrap(view.element(withId: "r250"))
             XCTAssertEqual(scroll.scrollOffset.y, legacyMinimalOffset(rowMinY: 250 * 40 + 12 + 10 + 8 + 20, rowHeight: 52, edge: "bottom", in: scroll))
             XCTAssertEqual(view.absoluteFrame(row).maxY, view.absoluteFrame(scroll).maxY)
         }
@@ -612,9 +614,9 @@ final class RevealTests: WindowTestCase {
     func testReleasingTheViewFinishesAPendingMinimalRevealPlacement() throws {
         let doc = try Document(data: LoomCompiler.compile("ScrollView { VStack { Text(\"a\").id(\"a\") } }").encoded())
         var placed = 0
-        weak var released: LoomView?
+        weak var released: (any LoomPageView)?
         autoreleasepool {
-            let view = LoomView(document: doc)
+            let view = LoomPlatformView.openPage(document: doc)
             view.revealMinimalWhenReady(id: "missing", edge: "bottom", placementCompletion: { placed += 1 })
             XCTAssertNotNil(view.pendingReveal)
             XCTAssertEqual(placed, 0)
@@ -634,7 +636,7 @@ final class RevealTests: WindowTestCase {
         XCTAssertNil(view.pendingReveal)
         view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
-        XCTAssertNil(view.element(id: "r250"))
+        XCTAssertNil(view.element(withId: "r250"))
         XCTAssertEqual(scroll.scrollOffset.y, 0)
     }
 
@@ -660,7 +662,7 @@ final class RevealTests: WindowTestCase {
             XCTAssertNil(view.pendingReveal)
             XCTAssertNil(revealAnimations(page).first?.from)
             XCTAssertTrue(revealAnimations(page).isEmpty)
-            XCTAssertNil(view.element(id: "r250"))
+            XCTAssertNil(view.element(withId: "r250"))
         }
     }
 
@@ -674,7 +676,7 @@ final class RevealTests: WindowTestCase {
         XCTAssertEqual(scroll.scrollOffset.y, expected)
         view.setAndUpdate("items", lazyRows(400))
         drainReveal(view)
-        XCTAssertNotNil(view.element(id: "r8"))
+        XCTAssertNotNil(view.element(withId: "r8"))
         XCTAssertNil(view.pendingReveal)
         XCTAssertEqual(scroll.scrollOffset.y, expected)
     }
@@ -706,7 +708,7 @@ final class RevealTests: WindowTestCase {
         let window = try XCTUnwrap(view.window)
         XCTAssertTrue(window.makeFirstResponder(view))
         assertReveal(view, "showRow", [.string("r250"), .string("top")])
-        XCTAssertNotNil(view.element(id: "r250"))
+        XCTAssertNotNil(view.element(withId: "r250"))
         XCTAssertTrue(try flashLayers(view).isEmpty)
         XCTAssertNil(try revealPage(view).pendingRevealFlash)
         XCTAssertNil(view.focusRing.superlayer)
@@ -716,7 +718,7 @@ final class RevealTests: WindowTestCase {
 
     func testClassicRevealStillCentersALazyRow() throws {
         let (view, scroll) = try lazyScroll()
-        let row = try XCTUnwrap(view.element(id: "r8"))
+        let row = try XCTUnwrap(view.element(withId: "r8"))
         assertReveal(view, "centerRow", [.string("r8")], settle: true)
         XCTAssertEqual(scroll.scrollOffset.y, 342 - (300 - 48) / 2)
         XCTAssertEqual(try XCTUnwrap(view.frame(ofElement: row.style.id)).midY, view.absoluteFrame(scroll).midY)
@@ -776,14 +778,13 @@ final class RevealTests: WindowTestCase {
     func testScreenRevealsItsFocusOnAppear() throws {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.reveal") { args, call in
-            (call.origin as? LoomView)?.revealWhenReady(id: args[0].text, flash: args.count > 1 ? args[1].isTruthy : true)
+            (call.origin as? any LoomPageView)?.revealWhenReady(id: args[0].text, flash: args.count > 1 ? args[1].isTruthy : true)
         }
         let source = "import ui\nstate focus = \"\"\n" + cards(late: true) + "\non appear() { if focus != \"\" { ui.reveal(focus, false) } }"
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: doc, context: context, initialState: ["focus": .string("late")], frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        view.trust = .app
+        let view = LoomPlatformView.openPage(document: doc, context: context, initialState: ["focus": .string("late")], frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         _ = mountTestView(view, windows: &windows, offscreen: .hidden)
         XCTAssertTrue(view.handle("appear"))
         XCTAssertEqual(view.pendingReveal?.id, "late")

@@ -15,13 +15,13 @@ import XCTest
 @testable import ChatUI
 
 final class ChatLoomHistoryListSparseTests: XCTestCase {
-    static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
+    static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, any LoomPageView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
         let document = try LoomScreenSource.bundled(id: name, bundle: LoomChatRows.bundle).bundledDocument()
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
-        let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
         view.structuralAnimation = 0
         view.renderMargins = (0, 0)
         let list = ChatLoomHistoryList(attaching: view, presentation: presentation, owner: owner, context: nil)
@@ -29,7 +29,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         return (list, view, ChatLoomHistoryList.DrawnWidth(points: 400, epoch: 1, isSettled: true), presentation)
     }
 
-    static func openEventLog(theme: LoomTheme) throws -> (ChatLoomHistoryList, LoomView) {
+    static func openEventLog(theme: LoomTheme) throws -> (ChatLoomHistoryList, any LoomPageView) {
         let sentence = "Nach der Änderung der Gruppenberechtigungen gelten die folgenden Einschränkungen für die nächsten Nachrichten von %2$@ und %1$@ unbegrenzt."
         let (list, view, width, _) = try makeAttachedList("channel.eventlog", theme: theme, localize: { $0 == "EventLog.Service.Demoted1" ? sentence : $0 })
         let actor: Value = ["id": "8", "title": "Moderator"]
@@ -49,7 +49,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             let (list, view) = try Self.openEventLog(theme: theme)
             let row = try XCTUnwrap(view.renderedRows().first { $0.key == .int(list.order[0]) })
             XCTAssertEqual(row.index, 2)
-            XCTAssertGreaterThan(try XCTUnwrap(view.element(id: "body-123")).frame.height, 30)
+            XCTAssertGreaterThan(try XCTUnwrap(view.element(withId: "body-123")).frame.height, 30)
             for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
         }
@@ -86,7 +86,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         remove(1, at: 1, &sparsePositions, &sparse)
     }
 
-    private func rows(_ view: LoomView) -> [Value] { view.runtime.value(of: "rows")?.asList ?? [] }
+    private func rows(_ view: any LoomPageView) -> [Value] { view.runtime.value(of: "rows")?.asList ?? [] }
 
     func testARowThatThePageRefusedComesBackAndTheNextMessageFindsItsPlace() throws {
         UITestBootstrap.install()

@@ -222,5 +222,5 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         .list([.double(Double(size.width)), .double(Double(size.height))])
     }
 
-    override func viewClass() -> AnyClass { LoomView.self }
+    override func viewClass() -> AnyClass { LoomPageHostView.self }
 }

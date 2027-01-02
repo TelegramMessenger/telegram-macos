@@ -37,7 +37,7 @@ final class SharedHostsTests: XCTestCase {
         weak var released: Owned?
         try autoreleasepool {
             let url = try XCTUnwrap(Bundle.module.url(forResource: "window.layout", withExtension: "loomb", subdirectory: "Loom"))
-            let view = LoomView(document: try Document(data: Data(contentsOf: url), limits: .bundled), frame: .zero), accessory = Owned()
+            let view = LoomPlatformView.openPage(document: try Document(data: Data(contentsOf: url), limits: .bundled), frame: .zero), accessory = Owned()
             released = accessory
             XCTAssertNil(Hosts.current.accessory(of: view))
             Hosts.current.attach(accessory, to: view)

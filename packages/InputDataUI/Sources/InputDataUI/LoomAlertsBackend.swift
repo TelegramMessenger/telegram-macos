@@ -127,7 +127,7 @@ public final class LoomQuestion: LoomScreenLibrary {
         }
         func height(_ width: CGFloat) -> CGFloat {
             if let slot = screen.document.meta["widthState"]?.asString { screen.set(slot, .int(Int(width))) }
-            screen.legacyView?.flushState()
+            screen.platformView.flushState()
             return screen.platformView.measurePage(in: CGSize(width: width, height: .infinity)).height
         }
         func apply(_ region: LoomAskRegion) {

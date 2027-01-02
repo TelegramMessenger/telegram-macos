@@ -791,7 +791,7 @@ final class ChatPreviewShell {
 
     init?() {
         guard let document = try? LoomScreenSource.bundled(id: "chat.preview.shell", bundle: .module).bundledDocument() else { return nil }
-        view = LoomView.openPage(id: "chat.preview.shell", document: document, frame: .zero, trust: .app, rendersInitially: false)
+        view = LoomPlatformView.openPage(id: "chat.preview.shell", document: document, frame: .zero, trust: .app, rendersInitially: false)
         view.backgroundToken = "clear"
         view.hostAccessibilityChildren = { [weak self] defaults in
             guard let self, Platform.accessibilityTreeEnabled, view.window != nil else { return defaults() }

@@ -11,11 +11,11 @@ final class SliderKnobTests: WindowTestCase {
     ZStack(alignment: .topLeading) { Slider(v, min: -100, max: 100, knob: 17, origin: 0).id("slider").tint("#0000ff").background("#00ff00").onChange { v = round(newValue); changes = changes + 1 }.onScrub { if phase != "hover" { phases = phases + phase + "," } }.frame(width: 217, height: 26) }.frame(width: 240, height: 40)
     """
 
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         try mountTitled(testView(source, 240, 40))
     }
 
-    private func number(_ view: LoomView, _ name: String) -> Double { view.runtime.value(of: name)?.asDouble ?? -999 }
+    private func number(_ view: any LoomPageView, _ name: String) -> Double { view.runtime.value(of: name)?.asDouble ?? -999 }
 
     func testLaysOutLikeEditVideoSliderView() throws {
         let view = try makeView(Self.bipolar)
@@ -46,7 +46,7 @@ final class SliderKnobTests: WindowTestCase {
 
     func testPressDragReleaseAndDoubleClick() throws {
         let view = try makeView(Self.bipolar)
-        let e = try XCTUnwrap(view.element(id: "slider"))
+        let e = try XCTUnwrap(view.element(withId: "slider"))
         _ = try sliderPaint(view)
         sendMouse(.leftMouseDown, view, e, x: 8.5)
         view.updateNow()

@@ -5,30 +5,31 @@ import XCTest
 @testable import ChatUI
 @testable import ChatInputPanel
 
-extension LoomRustPage {
+extension LoomMacPageView {
     func advanceMotion(by delta: TimeInterval) {
-        let sample = (clock?() ?? Date().timeIntervalSince1970) + delta
-        clock = { sample }; sync(.motion); flushPendingSync()
+        if !frameClock.driven { frameClock.drive(period: 1 / 60, from: CACurrentMediaTime()) }
+        frameClock.advanceManual(to: frameClock.frameTarget + delta)
+        updateNow()
     }
 }
 
 final class ChatInputComposerMotionMacTests: XCTestCase {
     func testTypingErasingAndRetypingKeepTheComposerMotionInPlace() throws {
         let scene = try ComposerMotionScene(), document = scene.document, sendPrefix = scene.send.prefix, btnPrefix = scene.buttons.prefix
-        let view = document.loom, page = try XCTUnwrap(view.rustPage), layer = view.attachmentLayer(id:)
+        let view = document.loom, page = try XCTUnwrap(view as? LoomMacPageView), layer = view.attachmentLayer(id:)
         let boxID = sendPrefix + "box", fieldID = sendPrefix + "field", giftID = btnPrefix + "fade.gift", emojiID = btnPrefix + "fade.entertainments"
         page.advanceMotion(by: 0); XCTAssertNil(layer(fieldID))
-        let box = try XCTUnwrap(view.element(id: boxID)), emoji = try XCTUnwrap(layer(emojiID)), gift = try XCTUnwrap(layer(giftID))
+        let box = try XCTUnwrap(view.element(withId: boxID)), emoji = try XCTUnwrap(layer(emojiID)), gift = try XCTUnwrap(layer(giftID))
         let emojiPos = emoji.position, giftPos = gift.position, update = view.onUpdate
         var frames: [CGRect] = []
         view.onUpdate = { [unowned view] in update?($0); if let frame = view.pageRect(id: boxID) { frames.append(frame) } }
         scene.update(inField: true, animated: true); view.onUpdate = update
-        XCTAssertTrue(view.element(id: boxID) === box)
+        XCTAssertTrue(view.element(withId: boxID) === box)
         XCTAssertEqual(frames.suffix(2).map { [$0.midX, $0.width] }, [[569 - 8, 40], [569, 50]]); XCTAssertEqual(box.style.animation, 0.5)
         XCTAssertEqual(box.style.animationCurve?.kind, .bezier(0.35, 1.35, 0.5, 1))
         let field = try XCTUnwrap(layer(fieldID)), clip = try XCTUnwrap(layer(btnPrefix + "clip"))
         XCTAssertEqual(field.transform.m11, 0.1)
-        XCTAssertEqual(view.element(id: fieldID)?.style.animationCurve?.kind, .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: 0))
+        XCTAssertEqual(view.element(withId: fieldID)?.style.animationCurve?.kind, .spring(mass: 1, stiffness: 555.027, damping: 47.118, springDuration: 0))
         func blur() throws -> CGFloat { LoomBlur.radius(try XCTUnwrap(layer(sendPrefix + "fieldBlur"))) }
         let flight = try XCTUnwrap(layer(sendPrefix + "icon.send")?.animation(forKey: "transform.translation.x") as? CAKeyframeAnimation)
         XCTAssertEqual((flight.values?.first as? NSNumber)?.doubleValue, -22)
@@ -39,7 +40,7 @@ final class ChatInputComposerMotionMacTests: XCTestCase {
         let radius = try blur(); XCTAssertTrue(field.transform.m11 > 0.1 && field.transform.m11 < 1 && radius > 0 && radius < 6)
         page.advanceMotion(by: 0.06); XCTAssertEqual(try blur(), 0)
         scene.update(inField: false, animated: true); scene.assertVoiceInteractive()
-        XCTAssertTrue(view.element(id: boxID)?.style.animation == 0.22 && view.element(id: sendPrefix + "send")?.style.hidden == false && layer(fieldID) === field)
+        XCTAssertTrue(view.element(withId: boxID)?.style.animation == 0.22 && view.element(withId: sendPrefix + "send")?.style.hidden == false && layer(fieldID) === field)
         scene.update(inField: true, animated: true); XCTAssertTrue(layer(fieldID) === field)
         try scene.tapSend()
         XCTAssertTrue(sequence(first: gift, next: { $0.superlayer }).contains { $0 === fade })
