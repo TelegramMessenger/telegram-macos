@@ -841,13 +841,13 @@ class TelegramPackageTests(unittest.TestCase):
             manifest = root / "package.json"
             for fields in ({"script": "build.py", "engine": "stage.py"},
                            {"assembled": "app", "crates": {}, "prebuilt": {}, "resources": [], "rust": "rust", "window": {}}):
-                for programs in ("Telegram", None, ["Telegram", 1], [""]):
+                for programs in ("Telegram", None, [], ["Telegram", 1], [""]):
                     with self.subTest(fields=fields, programs=programs):
                         manifest.write_text(json.dumps(dict(fields, programs=programs, licenses={}, smoke=[])))
                         with patch.object(sys, "argv", ["package.py", "--tree", str(root), str(root / "output")]), \
                                 patch("shutil.which", return_value=None), self.assertRaises(SystemExit) as error:
                             package.main()
-                        self.assertEqual(str(error.exception), f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+                        self.assertEqual(str(error.exception), f"cannot read package manifest {manifest}: programs must be a non-empty list of non-empty strings")
             self.assertFalse((root / "output").exists())
 
     def test_another_projects_manifest_is_rejected_before_packaging(self):
@@ -1010,7 +1010,7 @@ class TelegramPackageTests(unittest.TestCase):
         build = package.load(HOST / "build.py")
         with tempfile.TemporaryDirectory(prefix="Linux resources ") as folder:
             root = Path(folder)
-            (root / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": [], "licenses": {}, "smoke": []}))
+            (root / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": ["Telegram"], "licenses": {}, "smoke": []}))
             countries, skins, sound = root / "PhoneCountries.txt", root / "OfficialSkins", root / "sent.mp3"
             skins.mkdir()
             countries.write_bytes(b"current countries")
@@ -1023,6 +1023,7 @@ class TelegramPackageTests(unittest.TestCase):
                 products, output = root / ".build/release", root / "packed"
                 (products / skins.name).mkdir(parents=True)
                 output.mkdir()
+                (products / "Telegram").write_bytes(b"program")
                 (products / countries.name).write_bytes(b"stale")
                 (products / skins.name / "local").write_bytes(b"keep")
                 (products / "unrelated").write_bytes(b"private")
@@ -1032,7 +1033,7 @@ class TelegramPackageTests(unittest.TestCase):
                 build.place_resources(None, None, products)
                 app.collect(output, *app.build("release"))
             self.assertEqual({p.relative_to(output).as_posix() for p in output.rglob("*") if p.is_file()},
-                             {"PhoneCountries.txt", "OfficialSkins/day.tgskin", "sent.mp3"})
+                             {"Telegram.bin", "PhoneCountries.txt", "OfficialSkins/day.tgskin", "sent.mp3"})
             self.assertEqual((output / countries.name).read_bytes(), countries.read_bytes())
             self.assertEqual((output / skins.name / "day.tgskin").read_bytes(), b"current skin")
             self.assertEqual((products / countries.name).read_bytes(), b"stale")

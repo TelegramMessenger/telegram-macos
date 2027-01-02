@@ -1304,8 +1304,8 @@ class App:
         if missing := sorted(required - description.keys()):
             sys.exit(f"cannot read package manifest {manifest}: missing required fields {', '.join(missing)}")
         programs = description["programs"]
-        if not isinstance(programs, list) or not all(isinstance(name, str) and name for name in programs):
-            sys.exit(f"cannot read package manifest {manifest}: programs must be a list of non-empty strings")
+        if not isinstance(programs, list) or not programs or not all(isinstance(name, str) and name for name in programs):
+            sys.exit(f"cannot read package manifest {manifest}: programs must be a non-empty list of non-empty strings")
         if check_tools:
             for tool, hint in TOOLS.items():
                 if shutil.which(tool) is None:
