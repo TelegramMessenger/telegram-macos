@@ -49,21 +49,39 @@ impl Upsampler {
         }
     }
 
+    fn fill<const RATIO: usize>(mut current: i16, input: &[[u8; 2]], output: &mut [u8]) -> i16 {
+        let groups = output.as_chunks_mut::<2>().0.as_chunks_mut::<RATIO>().0;
+        for (group, &next) in groups.iter_mut().zip(input) {
+            let (first, second) = (i32::from(current), i32::from(i16::from_le_bytes(next)));
+            let values = if RATIO == 3 {
+                [first, (2 * first + second) / 3, (first + 2 * second) / 3]
+            } else {
+                [first, (first + second) / 2, 0]
+            };
+            for (pair, value) in group.iter_mut().zip(values) {
+                *pair = (value as i16).to_le_bytes();
+            }
+            current = i16::from_le_bytes(next);
+        }
+        current
+    }
+
     pub fn resample(&mut self, bytes: &[u8]) -> Vec<u8> {
-        let mut input = samples(bytes);
+        let pairs = bytes.as_chunks::<2>().0;
         let count = bytes.len() / 2;
         if count == 0 {
             return Vec::new();
         }
-        let (mut current, groups) = match self.previous {
-            Some(previous) => (previous, count),
-            None => (input.next().unwrap_or_default(), count - 1),
+        let (current, input) = match self.previous {
+            Some(previous) => (previous, pairs),
+            None => (i16::from_le_bytes(pairs[0]), &pairs[1..]),
         };
-        let mut output = vec![0; groups * self.ratio * 2];
-        for (group, next) in output.chunks_exact_mut(self.ratio * 2).zip(input) {
-            Self::write_group(self.ratio, current, next, group);
-            current = next;
-        }
+        let mut output = vec![0; input.len() * self.ratio * 2];
+        let current = if self.ratio == 3 {
+            Self::fill::<3>(current, input, &mut output)
+        } else {
+            Self::fill::<2>(current, input, &mut output)
+        };
         self.previous = Some(current);
         output
     }
