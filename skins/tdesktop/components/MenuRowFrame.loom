@@ -69,6 +69,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
         : key == "menu_mute_for_1_hour" && title == l10n("ChatList.Mute.8Hours") ? l10n("MessageTimer.ShortHours", "8") : ""
     let simple = plain != nil && (plain.spans == nil || folder) && (plain.image ?? "") == ""
     let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
+    let over = ink == "#F5F5F5" ? "#E9ECF0" : ink
     let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
     let hover = "menuHover"
     let rowHeight = orderIcon != nil ? 39 : height
@@ -107,9 +108,9 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                 Spacer().frame(width: 11)
             } else if plain.column == true { Spacer().frame(width: 43) }
             if label != nil {
-                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
+                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: orderIcon != nil ? 14 : 13).color(selected ? over : ink).hoverTint(over).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             } else {
-                Text(title).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
+                Text(title).font(size: orderIcon != nil ? 14 : 13).color(selected ? over : ink).hoverTint(over).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             }
             Spacer()
             if folder {
@@ -129,7 +130,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
             } else if plain.checked == true && !check && orderIcon == nil {
                 Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).margin(leading: 12)
             }
-            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 13).color("secondary").lineLimit(1).offset(y: 2).padding(leading: 10) }
+            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 13).color(enabled ? "secondary" : ink).hoverTint(!enabled || ink == "#FFFFFF" ? nil : "#919191|#7C90A4").lineLimit(1).offset(y: 2).padding(leading: 10) }
             if plain.submenu == true {
                 Spacer().frame(width: 13)
                 TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 32).flipsForRightToLeft()

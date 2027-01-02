@@ -15,7 +15,7 @@ test "Pending, hidden read date and a private receipt update in place" {
 test "Reactors come first, keep repeated reactions, deduplicate readers and page" {
     handle("menu", args: [["initial": 2, "hasReactions": true, "total": 2, "more": true, "packs": 2, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 1, "index": 1, "name": "A"]], "readers": [["peer": 1, "index": 2], ["peer": 2, "index": 3, "name": "B"], ["peer": 3, "index": 4, "name": "C"]]]])
     expect(state("items")[0].title == "2/3 Reacted")
-    expect(state("items")[0].accessory.avatars == ["peer:1:letters:6.5"])
+    expect(state("items")[0].accessory.avatars == [avatar(1)])
     expect(state("items")[0].loadMore)
     expect(state("items")[0].items == [
         ["custom": "peer", "index": 0], ["custom": "peer", "index": 1],
@@ -24,7 +24,7 @@ test "Reactors come first, keep repeated reactions, deduplicate readers and page
     handle("menu", args: [["initial": 2, "total": 2, "more": false, "packs": 0, "reactions": [["peer": 1, "index": 0, "name": "A"], ["peer": 2, "index": 1, "name": "B"]], "readers": []]])
     expect(state("items")[0].title == "2 Reacted")
     expect(!state("items")[0].loadMore)
-    expect(state("items")[0].accessory.avatars == ["peer:1:letters:6.5", "peer:2:letters:6.5"])
+    expect(state("items")[0].accessory.avatars == [avatar(1), avatar(2)])
 }
 
 test "One reader opens directly unless the time is available" {
@@ -104,7 +104,7 @@ test "The reserved width covers every title the row can show" {
     expect(state("items")[0].reserve.width > 60 && state("items")[0].reserve.width < 120)
     expect(state("items")[0].reserve.width == summaryWidth(["initial": 5]))
     handle("menu", args: [["initial": 5, "total": 5, "readers": [], "reactions": [["peer": 1, "index": 0], ["peer": 2, "index": 1]]]])
-    expect(state("items")[0].reserve.width == summaryWidth(["initial": 5]) + 17)
+    expect(state("items")[0].reserve.width == summaryWidth(["initial": 5]) + avatarsWidth(3) - avatarsWidth(2))
 }
 
 test "A receipt from the same day shows the time in the locale's clock" {

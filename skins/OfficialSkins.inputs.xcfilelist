@@ -253,6 +253,7 @@ $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
 $(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
+$(SRCROOT)/skins/tdesktop/components/MenuReader.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom

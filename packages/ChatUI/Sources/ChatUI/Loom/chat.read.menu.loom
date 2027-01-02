@@ -40,10 +40,12 @@ func summary(m) {
         : m.direct && first.time != nil ? receiptTime(m, first.time) : clipped(first.shortName, 20)
 }
 
-func avatarsWidth(n) = n > 0 ? 17 * n + 1 : 0
+func avatarsWidth(n) = menuReadersWidth(n)
+
+func avatar(id) = "peer:\(id):letters:\(menuReadersPhoto > 18 ? round(menuReadersPhoto * 13 / 33) : 6.5)"
 
 func avatars(m) = m.pending ? map(range(m.initial > 0 ? min(3, m.initial) : 3), i => "")
-    : map(unique(map(slice(count(m.reactions) > 0 ? m.reactions : m.readers, 0, 3), "peer")), id => "peer:\(id):letters:6.5")
+    : map(unique(map(slice(count(m.reactions) > 0 ? m.reactions : m.readers, 0, 3), "peer")), id => avatar(id))
 
 func summaryWidth(m) = max(map(candidates(m), title => text.measure(title, 13)[0])) + 2
 
