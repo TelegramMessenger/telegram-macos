@@ -42,3 +42,9 @@ test "a comment of only spaces and empty lines is not an unsaved change" {
     set(comment: " Too late ")
     expect(hasDraft())
 }
+
+test "a comment that is too long moves the keyboard back to the field" {
+    set(comment: padEnd("", 256, "a"))
+    handle("primary")
+    expectCall("ui.focus", args: ["comment"], count: 1)
+}
