@@ -135,6 +135,8 @@ struct Reader<'a, F> {
     links: Vec<String>,
     link_bytes: usize,
     instruction: Vec<u16>,
+    instruction_unseen: bool,
+    stand_in: Option<(usize, usize, String)>,
     page: CodePage,
     pending: Vec<u8>,
     decoded: Vec<u8>,
@@ -185,6 +187,8 @@ pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bo
         links: Vec::new(),
         link_bytes: 0,
         instruction: Vec::new(),
+        instruction_unseen: false,
+        stand_in: None,
         page: CodePage::new(1252),
         pending: Vec::new(),
         decoded: Vec::new(),
@@ -223,6 +227,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                             }
                         }
                     } else {
+                        self.stand_in()?;
                         let inner = self.state;
                         if inner.owns
                             && inner.dest == Destination::Text
@@ -237,6 +242,9 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                         }
                         if inner.owns && inner.dest == Destination::Instruction {
                             self.state.field = self.link();
+                            if let Some(text) = ruby_base(&self.instruction).filter(|_| !self.instruction_unseen) {
+                                self.stand_in = Some((self.stack.len(), self.units, text));
+                            }
                             self.instruction.clear();
                         }
                         if inner.owns && inner.picture {
@@ -273,6 +281,17 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         self.flush()?;
         self.end_paragraph()
+    }
+
+    fn stand_in(&mut self) -> Result<(), Refused> {
+        let depth = self.stack.len();
+        let Some((_, units, text)) = self.stand_in.take_if(|(field, ..)| *field == depth) else { return Ok(()) };
+        if units == self.units {
+            for unit in text.encode_utf16() {
+                self.unit(unit)?
+            }
+        }
+        Ok(())
     }
 
     fn link(&mut self) -> Option<usize> {
@@ -395,6 +414,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         match self.state.dest {
             Destination::Skip | Destination::Shape => {}
             Destination::Instruction => {
+                self.instruction_unseen = self.state.unseen();
                 if self.instruction.len() < 16384 {
                     self.instruction.push(u)
                 }
@@ -924,6 +944,37 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
 fn hex_byte(a: u8, b: u8) -> Option<u8> {
     let digit = |b: u8| char::from(b).to_digit(16);
     Some((digit(a)? * 16 + digit(b)?) as u8)
+}
+
+fn ruby_base(instruction: &[u16]) -> Option<String> {
+    let mut words = instruction;
+    let (kind, _) = field_part(&mut words)?;
+    if !kind.eq_ignore_ascii_case("EQ") {
+        return None;
+    }
+    let words = String::from_utf16_lossy(words);
+    let (_, overlay) = words.split_once("\\o")?;
+    let (_, raised) = overlay.split_once("\\s\\up")?;
+    let (_, ruby) = raised.split_once('(')?;
+    let mut depth = 1;
+    let mut escaped = false;
+    let end = ruby.find(|c| {
+        if !escaped {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+        }
+        escaped = !escaped && c == '\\';
+        depth == 0
+    })?;
+    let base = ruby[end + 1..].trim_start().strip_prefix([',', ';'])?.trim_end().strip_suffix(')')?;
+    let mut escaped = false;
+    Some(
+        base.chars()
+            .filter(|&c| {
+                escaped = !escaped && c == '\\';
+                !escaped
+            })
+            .collect(),
+    )
 }
 
 fn place_in_page(mut rest: &[u16]) -> Option<String> {
