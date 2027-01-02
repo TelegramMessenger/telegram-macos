@@ -86,12 +86,12 @@ pub fn language_prefix_hash(language: &str, region: &str) -> u32 {
 static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
     use Rule::*;
     [
-        ("af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi", One),
+        ("af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo ji jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi", One),
         ("ca es gl it lld scn vec", OneAndMillions),
-        ("ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti wa zu", ZeroOrOne),
+        ("ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti vi wa zu", ZeroOrOne),
         ("ceb fil tl", Filipino),
-        ("he iu naq sat se sma smi smj smn sms", OneTwo),
-        ("ksh lag", ZeroOne),
+        ("he iu iw naq sat se sma smi smj smn sms", OneTwo),
+        ("blo cv ksh lag", ZeroOne),
         ("be ru uk", EastSlavic),
         ("bs hr sh sr", SouthSlavic),
         ("cs sk", Czech),
@@ -99,7 +99,7 @@ static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
         ("mo ro", Romanian),
         ("pt", Portuguese),
         ("pt-pt", EuropeanPortuguese),
-        ("ar", Arabic),
+        ("ar ars", Arabic),
         ("br", Breton),
         ("fr", French),
         ("ga", Irish),
@@ -123,7 +123,7 @@ static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
 
 #[test]
 fn every_language_has_one_rule() {
-    assert_eq!(RULES.len(), 188);
+    assert_eq!(RULES.len(), 194);
     assert_eq!(plural_form(0, 1), Form::Other);
 }
 
