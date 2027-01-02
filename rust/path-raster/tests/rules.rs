@@ -347,10 +347,10 @@ fn a_missing_part_with_short_locations_and_offset_is_reported() {
 }
 
 #[test]
-fn cff_charset_caps_ranges_to_glyph_count() {
-    assert_eq!(cff::charset(&[1, 0, 10, 2], 0, 3), vec![0, 10, 11]);
+fn a_charset_range_that_is_too_long_shows_one_glyph_too_many() {
+    assert_eq!(cff::charset(&[1, 0, 10, 2], 0, 3), vec![0, 10, 11, 12]);
     assert_eq!(cff::charset(&[1, 0, 10, 2], 0, 4), vec![0, 10, 11, 12]);
-    assert_eq!(cff::charset(&[2, 0, 10, 0, 2], 0, 3), vec![0, 10, 11]);
+    assert_eq!(cff::charset(&[2, 0, 10, 0, 2], 0, 3), vec![0, 10, 11, 12]);
     assert_eq!(cff::charset(&[2, 0, 10, 0, 2], 0, 5), vec![0, 10, 11, 12]);
     assert_eq!(cff::charset(&[0, 0, 10, 0, 11], 0, 3), vec![0, 10, 11]);
 }
