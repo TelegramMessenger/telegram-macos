@@ -83,7 +83,33 @@ fn joins(label: &str, place: usize, letters: &[Letter]) -> bool {
             && right.is_some_and(|letter| matches!(letter.joining, Joining::Before | Joining::Both))
 }
 
+fn ascii_direction(byte: u8) -> Direction {
+    match byte {
+        b'a'..=b'z' | b'A'..=b'Z' => Direction::Left,
+        b'0'..=b'9' => Direction::Digit,
+        0..=b' ' => Direction::Space,
+        _ => Direction::Neutral,
+    }
+}
+
+/// `checked` for a label of ASCII letters only: no joiners, marks or right-to-left letters are possible.
+fn checked_ascii(label: &str) -> Option<Directions> {
+    let bytes = label.as_bytes();
+    let (&first, &last) = (bytes.first()?, bytes.last()?);
+    let third_and_fourth = bytes.get(2..4).is_some_and(|pair| pair == b"--");
+    if first == b'-' || last == b'-' || third_and_fourth {
+        return None;
+    }
+    let has_space = bytes.iter().any(|&byte| byte <= b' ');
+    let is_valid = ascii_direction(first) == Direction::Left
+        && matches!(ascii_direction(last), Direction::Left | Direction::Digit);
+    Some(Directions { is_right_to_left: false, are_valid: is_valid && !has_space })
+}
+
 pub(crate) fn checked(label: &str) -> Option<Directions> {
+    if label.is_ascii() {
+        return checked_ascii(label);
+    }
     let letters = label.chars().map(Letter::of).collect::<Option<Vec<_>>>()?;
     let starts_with_a_mark = matches!(letters.first()?.direction, Direction::Mark | Direction::LeftMark);
     let third_and_fourth = label.encode_utf16().skip(2).take(2);
