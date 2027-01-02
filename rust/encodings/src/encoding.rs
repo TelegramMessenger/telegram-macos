@@ -77,27 +77,65 @@ pub fn utf16(bytes: &[u8], order: Order) -> Option<Vec<u8>> {
 
 fn transcode(bytes: &[u8], unit: impl Fn([u8; 2]) -> u16 + Copy) -> Option<Vec<u8>> {
     const LANES: usize = 16;
+    const BUF: usize = 512;
     let (pairs, _) = bytes.as_chunks::<2>();
-    let size: usize = pairs
-        .chunks(1 << 12)
-        .map(|part| {
-            let extra: u16 = part.iter().map(|&pair| extra_bytes(unit(pair))).sum();
-            part.len() + usize::from(extra)
-        })
-        .sum();
-    let mut text = Text::with_room(Vec::new(), size);
-    let mut index = 0;
+    let mut out = Vec::new();
+    let mut scratch = [0u8; BUF];
+    let mut pos = 0usize;
+    let mut index = 0usize;
     while index < pairs.len() {
+        if pos > BUF - 64 {
+            flush_utf16(&mut out, &scratch, &mut pos, index, pairs.len());
+        }
         if let Some(block) = pairs[index..].first_chunk::<LANES>() {
             let units = block.map(unit);
-            if units.iter().fold(0, |all, unit| all | unit) < 0x80 {
-                text.push(units.map(|unit| unit as u8), LANES);
+            let or_all = units.iter().fold(0u16, |all, &u| all | u);
+            if or_all < 0x80 {
+                let ascii = units.map(|u| u as u8);
+                scratch[pos..pos + LANES].copy_from_slice(&ascii);
+                pos += LANES;
                 index += LANES;
                 continue;
             }
-            if !units.iter().fold(false, |any, unit| any | (unit & 0xf800 == 0xd800)) {
-                for letter in units.map(Letter::new) {
-                    text.push_letter(letter);
+            if or_all < 0x800 {
+                for u in units {
+                    let p = pos;
+                    if u < 0x80 {
+                        scratch[p] = u as u8;
+                        pos = p + 1;
+                    } else {
+                        scratch[p] = 0xc0 | (u >> 6) as u8;
+                        scratch[p + 1] = 0x80 | (u as u8 & 0x3f);
+                        pos = p + 2;
+                    }
+                }
+                index += LANES;
+                continue;
+            }
+            let (mut surr, mut low) = (false, false);
+            for u in units {
+                surr |= u & 0xf800 == 0xd800;
+                low |= u < 0x800;
+            }
+            if !surr {
+                if !low {
+                    let mut wide = [0u8; LANES * 3];
+                    for (i, u) in units.into_iter().enumerate() {
+                        let p = i * 3;
+                        wide[p] = 0xe0 | (u >> 12) as u8;
+                        wide[p + 1] = 0x80 | ((u >> 6) as u8 & 0x3f);
+                        wide[p + 2] = 0x80 | (u as u8 & 0x3f);
+                    }
+                    scratch[pos..pos + LANES * 3].copy_from_slice(&wide);
+                    pos += LANES * 3;
+                } else {
+                    for letter in units.map(Letter::new) {
+                        let p = pos;
+                        if let Some(dst) = scratch[p..].first_chunk_mut::<4>() {
+                            *dst = letter.0.to_le_bytes();
+                        }
+                        pos = p + (letter.0 >> 24) as usize;
+                    }
                 }
                 index += LANES;
                 continue;
@@ -108,7 +146,7 @@ fn transcode(bytes: &[u8], unit: impl Fn([u8; 2]) -> u16 + Copy) -> Option<Vec<u
             let first = unit(pairs[index]);
             index += 1;
             if first & 0xf800 != 0xd800 {
-                text.push_letter(Letter::new(first));
+                push_bmp_letter(&mut scratch, &mut pos, first);
                 continue;
             }
             let second = unit(*pairs.get(index)?);
@@ -117,22 +155,46 @@ fn transcode(bytes: &[u8], unit: impl Fn([u8; 2]) -> u16 + Copy) -> Option<Vec<u
             }
             index += 1;
             let scalar = 0x10000 + (u32::from(first - 0xd800) << 10) + u32::from(second - 0xdc00);
-            text.push(
-                [
-                    0xf0 | (scalar >> 18) as u8,
-                    0x80 | (scalar >> 12) as u8 & 0x3f,
-                    0x80 | (scalar >> 6) as u8 & 0x3f,
-                    0x80 | scalar as u8 & 0x3f,
-                ],
-                4,
-            );
+            scratch[pos..pos + 4].copy_from_slice(&[
+                0xf0 | (scalar >> 18) as u8,
+                0x80 | (scalar >> 12) as u8 & 0x3f,
+                0x80 | (scalar >> 6) as u8 & 0x3f,
+                0x80 | scalar as u8 & 0x3f,
+            ]);
+            pos += 4;
+            if pos > BUF - 64 {
+                flush_utf16(&mut out, &scratch, &mut pos, index, pairs.len());
+            }
         }
     }
-    Some(text.finish())
+    if out.is_empty() {
+        return Some(scratch[..pos].to_vec());
+    }
+    if pos > 0 {
+        out.extend_from_slice(&scratch[..pos]);
+    }
+    Some(out)
 }
 
-fn extra_bytes(unit: u16) -> u16 {
-    u16::from(unit >= 0x80) + u16::from(unit >= 0x800) - u16::from(unit & 0xf800 == 0xd800)
+#[inline(always)]
+fn push_bmp_letter(scratch: &mut [u8], pos: &mut usize, unit: u16) {
+    let letter = Letter::new(unit);
+    let p = *pos;
+    if let Some(dst) = scratch[p..].first_chunk_mut::<4>() {
+        *dst = letter.0.to_le_bytes();
+    }
+    *pos = p + (letter.0 >> 24) as usize;
+}
+
+#[inline(always)]
+fn flush_utf16(out: &mut Vec<u8>, scratch: &[u8], pos: &mut usize, index: usize, total: usize) {
+    if out.is_empty() && index > 0 {
+        let estimate = (total as u128 * (*pos as u128) / (index as u128)) as usize;
+        let cap = estimate.clamp(total, total.saturating_mul(3));
+        out.reserve_exact(cap.max(*pos));
+    }
+    out.extend_from_slice(&scratch[..*pos]);
+    *pos = 0;
 }
 
 #[derive(Clone, Copy)]
@@ -168,41 +230,6 @@ pub(crate) fn ascii_prefix(bytes: &[u8]) -> usize {
     }
     let base = chunks.len() * 16;
     base + tail.iter().position(|&b| b >= 0x80).unwrap_or(tail.len())
-}
-
-struct Text {
-    bytes: Vec<u8>,
-    end: usize,
-}
-
-impl Text {
-    const SPARE: usize = 16;
-
-    fn with_room(mut bytes: Vec<u8>, size: usize) -> Self {
-        let end = bytes.len();
-        if end == 0 {
-            bytes = vec![0; size + Self::SPARE];
-        } else {
-            bytes.resize(end + size + Self::SPARE, 0);
-        }
-        Self { bytes, end }
-    }
-
-    fn push<const N: usize>(&mut self, letters: [u8; N], length: usize) {
-        if let Some(place) = self.bytes[self.end..].first_chunk_mut() {
-            *place = letters;
-        }
-        self.end += length;
-    }
-
-    fn push_letter(&mut self, letter: Letter) {
-        self.push(letter.0.to_le_bytes(), (letter.0 >> 24) as usize);
-    }
-
-    fn finish(mut self) -> Vec<u8> {
-        self.bytes.truncate(self.end);
-        self.bytes
-    }
 }
 
 #[derive(Clone, Copy)]
