@@ -9,6 +9,8 @@ mod tables;
 #[cfg(test)]
 mod tests;
 
+use std::sync::OnceLock;
+
 const MAXIMUM_INTEGER: f64 = 9_007_199_254_740_991.0;
 const MAXIMUM_STEPS: usize = 50;
 const MAXIMUM_METADATA: usize = 64;
@@ -77,6 +79,16 @@ fn flow(params: &Params) -> Option<&'static Rules> {
     string(value(params, "flow")).and_then(|name| find(tables::FLOWS, name))
 }
 
+fn is_screen(name: &str) -> bool {
+    static SORTED: OnceLock<Vec<&'static str>> = OnceLock::new();
+    let screens = SORTED.get_or_init(|| {
+        let mut screens = tables::SCREENS.to_vec();
+        screens.sort_unstable();
+        screens
+    });
+    screens.binary_search(&name).is_ok()
+}
+
 fn accepts(value: &Value, rule: &Rule, params: &Params) -> bool {
     let named = |values: &[&str]| string(Some(value)).is_some_and(|text| values.contains(&text));
     let chosen = |key: &str, table: &'static [(&'static str, &'static [&'static str])]| {
@@ -89,7 +101,7 @@ fn accepts(value: &Value, rule: &Rule, params: &Params) -> bool {
         Rule::Metadata => {
             matches!(value, Value::Text { flags, text } if flags & METADATA != 0 && text.len() <= MAXIMUM_METADATA)
         }
-        Rule::Screen => named(tables::SCREENS),
+        Rule::Screen => string(Some(value)).is_some_and(is_screen),
         Rule::Menu => string(Some(value)).is_some_and(|name| find(tables::MENUS, name).is_some()),
         Rule::MenuItem => chosen("menu", tables::MENUS),
         Rule::Setting => string(Some(value)).is_some_and(|name| find(tables::SETTINGS, name).is_some()),
