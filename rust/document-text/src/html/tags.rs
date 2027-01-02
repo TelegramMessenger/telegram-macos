@@ -8,7 +8,7 @@ use super::{
     is_name_byte, is_space,
     list::Marker,
     sheet::Sheet,
-    style,
+    style, word,
 };
 use crate::{
     Span,
@@ -216,7 +216,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                     geshi_classes = (tag.name.element == Element::Li).then_some(value);
                 }
                 for class in classes.split(|&byte| is_space(byte)) {
-                    is_extra_copy |= is_extra_copy_class(class);
+                    is_extra_copy |= is_extra_copy_class(class) || word::is_comment_mark(class);
                     task_class |= class == b"task-list-item";
                     if tag.name.element == Element::Li
                         && let Some(&[digit @ b'1'..=b'8']) = class.strip_prefix(b"ql-indent-")
@@ -250,7 +250,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         if tag.name.written.eq_ignore_ascii_case(b"dialog") && !is_open && displayed.is_none() {
             tag.is_hidden = true;
         }
-        tag.is_hidden |= is_gutter;
+        tag.is_hidden |= is_gutter || css.is_some_and(word::is_comment_list);
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
         is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");

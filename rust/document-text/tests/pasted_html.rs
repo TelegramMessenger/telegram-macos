@@ -189,3 +189,16 @@ fn the_wingdings_characters_word_types_are_pasted_as_the_signs_they_show() {
     );
     assert_eq!(page, "Done \u{263a} then \u{2192} J J\n");
 }
+
+#[test]
+fn comments_written_in_a_word_document_are_not_pasted_with_its_text() {
+    let page = text(
+        r##"<ul><li><a style='mso-comment-reference:A_1'>ship it</a><span class=MsoCommentReference><span
+style='font-size:8.0pt'><![if !supportAnnotations]><a class=msocomanchor href="#_msocom_1">[A1]</a><![endif]><span
+style='mso-special-character:comment'>&nbsp;</span></span></span></li></ul>
+<div style='mso-element:comment-list'><![if !supportAnnotations]><hr class=msocomoff><![endif]>
+<div style='mso-element:comment'><div class=msocomtxt><p class=MsoCommentText><span class=MsoCommentReference><span
+style='mso-special-character:comment'>&nbsp;</span></span>not before Friday</p></div></div></div><p>done</p>"##,
+    );
+    assert_eq!(page, "\u{2022} ship it\ndone\n");
+}

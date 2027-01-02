@@ -73,6 +73,16 @@ pub(super) fn symbols(text: &[u8]) -> Option<String> {
     shown.collect::<Option<String>>().filter(|shown| !shown.is_empty())
 }
 
+/// The block at the end of a document that holds its comments, `style="mso-element:comment-list"`.
+pub(super) fn is_comment_list(raw: &[u8]) -> bool {
+    has(raw, b"mso-element:comment-list").is_some()
+}
+
+/// The span at the place of a comment, which Word fills with initials in brackets.
+pub(super) fn is_comment_mark(class: &[u8]) -> bool {
+    class == b"MsoCommentReference"
+}
+
 /// The count of `style="mso-tab-count:2"`, a span of filler spaces that stands for tab characters.
 pub(super) fn tabs(raw: &[u8]) -> Option<usize> {
     let rest = &raw[has(raw, b"mso-tab-count:")? + 14..];
