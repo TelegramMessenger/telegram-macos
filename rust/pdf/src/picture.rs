@@ -60,16 +60,16 @@ struct Samples<'a> {
 }
 
 struct Shades {
-    all: HashMap<u32, Color, Marks>,
-    recent: Vec<Option<(u32, Color)>>,
+    all: HashMap<u64, Color, Marks>,
+    recent: Vec<Option<(u64, Color)>>,
 }
 
 impl Shades {
-    fn slot(mark: u32) -> usize {
-        (mark.wrapping_mul(0x9e37_79b1) >> (32 - RECENT)) as usize
+    fn slot(mark: u64) -> usize {
+        (mark.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - RECENT)) as usize
     }
 
-    fn get(&mut self, mark: u32) -> Option<Color> {
+    fn get(&mut self, mark: u64) -> Option<Color> {
         let recent = &mut self.recent[Self::slot(mark)];
         if let Some((key, color)) = *recent
             && key == mark
@@ -81,7 +81,7 @@ impl Shades {
         Some(color)
     }
 
-    fn insert(&mut self, mark: u32, color: Color) {
+    fn insert(&mut self, mark: u64, color: Color) {
         if self.all.len() > 1 << 16 {
             self.all.clear();
             self.recent.fill(None);
@@ -123,14 +123,13 @@ impl Samples<'_> {
         }
     }
 
-    fn mark(&self, row: usize, col: usize) -> u32 {
-        let mark = |sum: u32, sample: usize| sum << 8 | sample as u32;
+    fn mark(&self, row: usize, col: usize) -> u64 {
+        let mark = |sum: u64, sample: usize| sum << self.bits | sample as u64;
         if self.bits == 8 {
             let start = row * self.line + col * self.components;
             self.bytes[start..start + self.components].iter().map(|&b| usize::from(b)).fold(0, mark)
         } else {
-            let shift = self.bits.saturating_sub(8);
-            (0..self.components).map(|i| self.sample(row, col, i) >> shift).fold(0, mark)
+            (0..self.components).map(|i| self.sample(row, col, i)).fold(0, mark)
         }
     }
 
@@ -769,7 +768,7 @@ impl<'a> Plate<'a> {
                 for x in 0..self.width {
                     let mark = samples.mark(y, x);
                     let mut color = if plain {
-                        let [_, r, g, b] = mark.to_be_bytes();
+                        let [_, _, _, _, _, r, g, b] = mark.to_be_bytes();
                         [f32::from(r), f32::from(g), f32::from(b), 255.]
                     } else if kept && let Some(color) = shades.get(mark) {
                         color

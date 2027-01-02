@@ -50,7 +50,7 @@ impl<'a> Gradients<'a> {
 }
 
 enum Kind<'a> {
-    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>>, row: Option<RefCell<Row>> },
+    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>>, row: Option<Box<RefCell<Row>>> },
     Line(Rc<Gradient>, f64),
     Rings(Rc<Gradient>, Circles),
     Mesh(Sheet),
@@ -200,7 +200,11 @@ impl<'a> Shading<'a> {
             1 if source.function.is_some() => {
                 let place = Matrix(file.matrix(values.get("Matrix"))).inverse()?;
                 let domain = domain.first_chunk().copied().unwrap_or([0., 1., 0., 1.]);
-                let row = source.function.as_ref().and_then(|function| function.row(2)).map(RefCell::new);
+                let row = source
+                    .function
+                    .as_ref()
+                    .and_then(|function| function.row(2))
+                    .map(|row| Box::new(RefCell::new(row)));
                 Kind::Plain { place, domain, source: Box::new(source), row }
             }
             ty @ (2 | 3) if source.function.is_some() && places.len() >= ty as usize * 2 && domain.len() >= 2 => {
