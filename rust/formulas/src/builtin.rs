@@ -20,7 +20,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 #[rustfmt::skip]
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
-    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce",
+    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -128,6 +128,20 @@ impl<'t> Arguments<'t> {
         let (inside, length) = group(rest).ok_or((ErrorCode::MismatchedBraces, "Missing closing brace"))?;
         self.used += length;
         Ok(Some(inside))
+    }
+
+    /// The inside of the brackets after spaces, if they are next.
+    fn option(&mut self) -> Result<Option<&'t str>, Refusal> {
+        let before = self.used;
+        self.skip_spaces();
+        if !self.takes('[') {
+            self.used = before;
+            return Ok(None);
+        }
+        let rest = self.rest();
+        let end = closing(rest, '[', ']').ok_or((ErrorCode::MismatchedBraces, "Missing closing delimiter"))?;
+        self.used += end + 1;
+        Ok(Some(&rest[..end]))
     }
 
     /// A braced group or a single token after spaces.
@@ -267,6 +281,46 @@ impl Expander {
                 let middle = arguments.required()?;
                 let right = arguments.group()?.unwrap_or(left);
                 format!("\\left\\langle {left}\\middle|{middle}\\middle|{right}\\right\\rangle")
+            }
+            "dd" => {
+                let order = arguments.option()?.map_or(String::new(), |order| format!("^{{{order}}}"));
+                let variable = arguments.group()?.unwrap_or_default();
+                format!("\\,\\mathrm{{d}}{order}{{{variable}}}")
+            }
+            "dv" | "pdv" => {
+                let letter = if name == "dv" { "\\mathrm{d}" } else { "\\partial " };
+                let is_inline = arguments.takes('*');
+                let order = arguments.option()?;
+                let first = arguments.required()?;
+                let second = arguments.group()?;
+                let third = if name == "pdv" && second.is_some() { arguments.group()? } else { None };
+                let power = order.map_or(String::new(), |order| format!("^{{{order}}}"));
+                let (function, top, bottom) = match (second, third) {
+                    (None, _) => ("", power.clone(), format!("{letter}{{{first}}}{power}")),
+                    (Some(second), None) => (first, power.clone(), format!("{letter}{{{second}}}{power}")),
+                    (Some(second), Some(third)) => {
+                        (first, "^{2}".to_owned(), format!("{letter}{{{second}}}{letter}{{{third}}}"))
+                    }
+                };
+                if is_inline {
+                    format!("{letter}{top}{{{function}}}/{bottom}")
+                } else {
+                    format!("\\frac{{{letter}{top}{{{function}}}}}{{{bottom}}}")
+                }
+            }
+            "vb" => {
+                let font = if arguments.takes('*') { "boldsymbol" } else { "mathbf" };
+                format!("\\{font}{{{}}}", arguments.required()?)
+            }
+            "va" | "vu" => {
+                let accent = if name == "va" { "vec" } else { "hat" };
+                let font = if arguments.takes('*') { "boldsymbol" } else { "mathbf" };
+                format!("\\{accent}{{\\{font}{{{}}}}}", arguments.required()?)
+            }
+            "eval" => {
+                arguments.takes('*');
+                let inside = arguments.required()?;
+                format!("\\left.{inside}\\right|")
             }
             "grad" => "\\nabla ".to_owned(),
             "curl" => "\\nabla\\times ".to_owned(),

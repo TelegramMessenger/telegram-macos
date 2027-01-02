@@ -57,6 +57,24 @@ fn brackets_of_quantum_mechanics_are_written_out() {
 }
 
 #[test]
+fn derivatives_and_vectors_of_physics_are_written_out() {
+    same(r"\dv{f}{x}", r"\frac{\mathrm{d}f}{\mathrm{d}x}");
+    same(r"\dv{x}", r"\frac{\mathrm{d}}{\mathrm{d}x}");
+    same(r"\dv[2]{f}{x}", r"\frac{\mathrm{d}^{2}f}{\mathrm{d}x^{2}}");
+    same(r"\dv*{f}{x}", r"\mathrm{d}f/\mathrm{d}x");
+    same(r"\pdv{u}{t}", r"\frac{\partial u}{\partial t}");
+    same(r"\pdv[2]{u}{x}", r"\frac{\partial^{2}u}{\partial x^{2}}");
+    same(r"\pdv{f}{x}{y}", r"\frac{\partial^{2}f}{\partial x\partial y}");
+    same(r"f(x)\dd x", r"f(x)\,\mathrm{d}x");
+    same(r"\dd[3]{r}", r"\,\mathrm{d}^{3}r");
+    same(r"\vb{E}+\vb*{B}", r"\mathbf{E}+\boldsymbol{B}");
+    same(r"\va{a}\cdot\vu{n}", r"\vec{\mathbf{a}}\cdot\hat{\mathbf{n}}");
+    same(r"\eval{x^2}_0^1", r"\left.x^2\right|_0^1");
+    assert!(error(r"\dv").is_some());
+    assert!(error(r"\dv[2{f}{x}").is_some());
+}
+
+#[test]
 fn vector_operators_and_named_functions_are_read() {
     same(r"\grad f", r"\nabla f");
     same(r"\curl\vec{F}", r"\nabla\times\vec{F}");
