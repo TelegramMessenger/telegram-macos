@@ -177,9 +177,13 @@ on done() {
             saving = true
             doneBar = folderBar()
             var reply = nil
-            try {
-                reply = await race(folderEditor.save(), time.sleep(saveReplyTimeout))
-            } catch err { reply = err }
+            if data.isNew {
+                let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
+                try { reply = await folderEditor.save() } catch err { reply = err }
+                limit.cancel()
+            } else {
+                try { reply = await race(folderEditor.save(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+            }
             if reply == nil {
                 saved = true
                 ui.done()
