@@ -79,6 +79,14 @@ test "the menu of a selected file offers to deselect it" {
     expectCall("storageMedia.select", args: ["other", "select"], count: 1)
 }
 
+test "Deselect cannot put a file back after the chat selection changes" {
+    set(tab: "files", data: ["ready": true, "editing": true, "items": [["id": "file", "picked": true]]])
+    handle("menu", args: [["id": "file", "picked": true]])
+    set(data: ["ready": true, "editing": true, "items": [["id": "file", "picked": false]]])
+    handle("menuPicked", args: [["action": "deselect", "message": "file"]])
+    expectCall("storageMedia.select", count: 0)
+}
+
 test "context menu actions ignore items that left the list" {
     set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
         ["id": "present", "kind": "file", "art": "media:present", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]

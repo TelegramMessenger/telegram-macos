@@ -15,7 +15,7 @@ on location(url, scheme, path, host, back) {
     page = ["url": url, "mainPage": home, "canGoBack": back]
 }
 state menu = []
-state menuHome = ""
+state menuPage = ["url": "", "mainPage": ""]
 
 on appear() { ui.publish(["load"]) }
 on back() { ui.publish(["back", nil]) }
@@ -32,8 +32,8 @@ on menuRequested() {
         ["id": "copy", "title": l10n("Modal.CopyLink"), "icon": "menu_copy"],
         ["id": "reload", "title": l10n("WebApp.Reload"), "icon": "menu_reload"],
     ]
-    menuHome = page.mainPage
-    if menuHome != "" {
+    menuPage = page
+    if menuPage.mainPage != "" {
         menu = [["id": "home", "title": l10n("WebBrowser.OpenMainPage"), "icon": "menu_folder_home"]] + common
     } else {
         menu = common
@@ -42,11 +42,11 @@ on menuRequested() {
 
 on menuPicked(id) {
     if id == "home" {
-        if menuHome != "" {
-            ui.publish(["address", menuHome])
+        if menuPage.mainPage != "" {
+            ui.publish(["address", menuPage.mainPage])
         }
     } else if id == "copy" {
-        ui.copy(page.url == "" ? address : page.url, l10n("Share.Link.Copied"))
+        ui.copy(menuPage.url == "" ? address : menuPage.url, l10n("Share.Link.Copied"))
     } else if id == "reload" {
         ui.publish(["reload", nil])
     }

@@ -240,7 +240,8 @@ fn gray(v: u8) -> [u8; 4] {
 }
 
 fn rgba(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
-    let channel = |v: u8| ((u16::from(v) * u16::from(a) + 127) / 255) as u8;
+    let alpha = u32::from(a);
+    let channel = |v: u8| (((u32::from(v) * alpha + 128) * 257) >> 16) as u8;
     [channel(r), channel(g), channel(b), a]
 }
 
@@ -321,7 +322,27 @@ pub fn decode_chunks<'a>(
     if !png.interlaced && (png.color, png.depth) == (6, 8) {
         let stride = width * 4 + 1;
         let premultiply = |row: &mut [u8]| {
-            for pixel in row.as_chunks_mut::<4>().0 {
+            let (blocks, rest) = row.as_chunks_mut::<4>().0.as_chunks_mut::<8>();
+            for block in blocks {
+                let mut all_opaque = 0xffu8;
+                let mut any_visible = 0u8;
+                for pixel in block.iter() {
+                    all_opaque &= pixel[3];
+                    any_visible |= pixel[3];
+                }
+                if all_opaque == 255 {
+                    continue;
+                }
+                if any_visible == 0 {
+                    block.fill([0; 4]);
+                    continue;
+                }
+                for pixel in block {
+                    let [r, g, b, a] = *pixel;
+                    *pixel = rgba(r, g, b, a);
+                }
+            }
+            for pixel in rest {
                 let [r, g, b, a] = *pixel;
                 *pixel = rgba(r, g, b, a);
             }
@@ -357,4 +378,70 @@ pub fn decode_chunks<'a>(
         }
     }
     Some(Pixels { width, height, rgba })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_png(width: usize, height: usize, pixels: &[[u8; 4]]) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(height * (width * 4 + 1));
+        for row in pixels.chunks_exact(width) {
+            raw.push(0);
+            raw.extend_from_slice(row.as_flattened());
+        }
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+        ihdr.extend_from_slice(&(height as u32).to_be_bytes());
+        ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+        let mut file = b"\x89PNG\r\n\x1a\n".to_vec();
+        for (name, data) in [(b"IHDR", ihdr.as_slice()), (b"IDAT", raw.as_slice()), (b"IEND", &[][..])] {
+            file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+            file.extend_from_slice(name);
+            file.extend_from_slice(data);
+            file.extend_from_slice(&crc32(crc32(0, name), data).to_be_bytes());
+        }
+        file
+    }
+
+    #[test]
+    fn premultiply_fast_paths_match_exact_division() {
+        for a in 0..=255u8 {
+            for v in 0..=255u8 {
+                let expected = ((u16::from(v) * u16::from(a) + 127) / 255) as u8;
+                assert_eq!(rgba(v, v, v, a), [expected, expected, expected, a]);
+            }
+        }
+        for width in [1, 7, 8, 9, 15, 16, 17, 32] {
+            let mut pixels = Vec::with_capacity(width * 4);
+            for row in 0..4 {
+                for x in 0..width {
+                    let r = ((x * 37 + row * 19) % 256) as u8;
+                    let g = ((x * 53 + row * 29) % 256) as u8;
+                    let b = ((x * 71 + row * 41) % 256) as u8;
+                    let a = match row {
+                        0 => 255,
+                        1 => 0,
+                        2 => match x % 3 {
+                            0 => 0,
+                            1 => 255,
+                            _ => 1 + ((x * 17) % 254) as u8,
+                        },
+                        _ => 1 + ((x * 43 + 11) % 254) as u8,
+                    };
+                    pixels.push([r, g, b, a]);
+                }
+            }
+            let expected: Vec<u8> = pixels
+                .iter()
+                .flat_map(|&[r, g, b, a]| {
+                    let ch = |v: u8| ((u16::from(v) * u16::from(a) + 127) / 255) as u8;
+                    [ch(r), ch(g), ch(b), a]
+                })
+                .collect();
+            let png = test_png(width, 4, &pixels);
+            let decoded = decode(&png, 1 << 20, None, |_| true, |bytes, _| Some(bytes.to_vec())).unwrap();
+            assert_eq!(decoded.rgba, expected, "width {width}");
+        }
+    }
 }

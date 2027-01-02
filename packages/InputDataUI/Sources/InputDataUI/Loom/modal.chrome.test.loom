@@ -349,6 +349,7 @@ test "a window is as tall as its content between its limits" {
 }
 
 test "Recent Calls has no navigation bar but still needs the desktop box title" {
+    expect(boxHeader(["depth": 1, "layer": false, "page": ["meta": ["closeButton": false], "title": "Proxy", "state": ["boxMenu": ["title": "More"]]]]).left == nil)
     expect(boxHeader(["depth": 1, "layer": false, "page": ["bare": true, "meta": ["barHeight": 0], "title": "Calls", "state": [:]]]).title == "Calls")
     expect(boxHeader(["depth": 1, "layer": false, "page": ["bare": true, "meta": ["barHeight": 0], "title": "", "state": [:]]]) == nil)
 }

@@ -55,7 +55,7 @@ on shortcutPicked(pick) {
         } else if action == "duplicate" {
             shortcutLibrary.duplicate(id, item.title + l10n("AIShortcut.LibraryController.CopySuffix"))
         } else if action == "delete" && savedShortcut(id) != nil {
-            deleting = id
+            deleting = ["item": item, "pinned": isPinned(id)]
             let message = isPinned(id) ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"
             ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", item.title), l10n(message), l10n("AIAssistant.Shortcuts.Delete"))
         }
@@ -63,9 +63,11 @@ on shortcutPicked(pick) {
 }
 
 on deleteConfirmed() {
-    let id = deleting
+    let pending = deleting
     deleting = nil
-    if savedShortcut(id) != nil { shortcutLibrary.delete(id) }
+    if pending != nil && savedShortcut(pending.item.id) == pending.item && isPinned(pending.item.id) == pending.pinned {
+        shortcutLibrary.delete(pending.item.id)
+    }
 }
 
 component ShortcutRow(shortcut) {
