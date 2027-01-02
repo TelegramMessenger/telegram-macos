@@ -10,6 +10,30 @@ test "an embedded mini app's browser menu has the same items the Swift menu had"
     expectCall("ui.publish", args: [["openSettings"]], count: 1)
 }
 
+test "Fullscreen does not reverse a change made while the mini app menu is open" {
+    set(view: ["canShowMenuActions": true, "isFullscreen": false])
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "isFullscreen": true])
+    handle("menuPicked", args: ["fullscreen"])
+    expectCall("ui.publish", args: [["toggleFullscreen"]], count: 0)
+    handle("menuRequested")
+    handle("menuPicked", args: ["fullscreen"])
+    handle("menuPicked", args: ["fullscreen"])
+    expectCall("ui.publish", args: [["toggleFullscreen"]], count: 1)
+}
+
+test "a mini app can withdraw Settings without invalidating Reload" {
+    set(view: ["canShowMenuActions": true, "hasSettings": true])
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "hasSettings": false])
+    handle("menuPicked", args: ["settings"])
+    expectCall("ui.publish", args: [["openSettings"]], count: 0)
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "hasSettings": true])
+    handle("menuPicked", args: ["reload"])
+    expectCall("ui.publish", args: [["reload"]], count: 1)
+}
+
 test "an installed bot can be removed from the attachment menu" {
     set(view: ["canShowMenuActions": true, "isFullscreen": false, "attachMenuState": "remove"])
     handle("menuRequested")
