@@ -253,6 +253,7 @@ let package = Package(
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
