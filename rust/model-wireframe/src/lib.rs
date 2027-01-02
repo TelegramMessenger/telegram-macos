@@ -171,9 +171,11 @@ fn allocate(mesh: MeshInput<'_>, step: usize) -> Result<Mesh, WireframeError> {
 impl Mesh {
     fn zero(&mut self) {
         for values in [&mut self.positions, &mut self.normals, &mut self.texcoords] {
-            *values = vec![0.0; values.capacity()];
+            values.clear();
+            values.resize(values.capacity(), 0.0);
         }
-        self.indices = vec![0; self.indices.capacity()];
+        self.indices.clear();
+        self.indices.resize(self.indices.capacity(), 0);
     }
 
     fn close_gaps(&mut self, kept: impl Iterator<Item = usize>) {
@@ -380,6 +382,50 @@ mod tests {
             indices: vec![0, 1, 2],
             material: 3,
         }
+    }
+
+    #[test]
+    fn zero_reuses_reserved_buffers() {
+        let source = triangle();
+        let mut wire = allocate(source.as_input(), 1).unwrap();
+        for values in [&mut wire.positions, &mut wire.normals, &mut wire.texcoords] {
+            values.push(1.0);
+        }
+        wire.indices.push(1);
+        let buffers = [&wire.positions, &wire.normals, &wire.texcoords]
+            .map(|values| (values.as_ptr(), values.capacity()));
+        let indices = (wire.indices.as_ptr(), wire.indices.capacity());
+
+        wire.zero();
+
+        for (values, (pointer, capacity)) in [&wire.positions, &wire.normals, &wire.texcoords]
+            .into_iter()
+            .zip(buffers)
+        {
+            assert!(capacity > 0);
+            assert_eq!(values.as_ptr(), pointer);
+            assert_eq!(values.capacity(), capacity);
+            assert_eq!(values.len(), capacity);
+            assert!(values.iter().all(|value| value.to_bits() == 0));
+        }
+        assert!(indices.1 > 0);
+        assert_eq!(wire.indices.as_ptr(), indices.0);
+        assert_eq!(wire.indices.capacity(), indices.1);
+        assert_eq!(wire.indices.len(), indices.1);
+        assert!(wire.indices.iter().all(|&value| value == 0));
+
+        let mut bare = allocate(
+            MeshInput {
+                normals: &[],
+                texcoords: &[],
+                ..source.as_input()
+            },
+            1,
+        )
+        .unwrap();
+        bare.zero();
+        assert!(bare.normals.is_empty());
+        assert!(bare.texcoords.is_empty());
     }
 
     #[test]
