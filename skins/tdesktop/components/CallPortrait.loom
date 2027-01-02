@@ -1,0 +1,8 @@
+component CallPortrait(image, index, metal, animating, level, canvas, clock, fade) {
+    ZStack(alignment: .topLeading) {
+        Circle().frame(width: 160, height: 160).color("#1B1F23").margin(leading: 20, top: 20).accessibility(role: "none").id("callAvatarBlob")
+        if image != "" {
+            Avatar(image: image, size: 160).margin(leading: 20, top: 20).accessibility(role: "none").id("callAvatar")
+        }
+    }.frame(width: 200, height: 200)
+}

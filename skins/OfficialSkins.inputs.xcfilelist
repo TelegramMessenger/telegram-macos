@@ -93,8 +93,14 @@ $(SRCROOT)/skins/tdesktop/components/CalendarPickerDay.loom
 $(SRCROOT)/skins/tdesktop/components/CalendarPickerTitle.loom
 $(SRCROOT)/skins/tdesktop/components/CallBarWaves.loom
 $(SRCROOT)/skins/tdesktop/components/CallClip.loom
+$(SRCROOT)/skins/tdesktop/components/CallCommandButton.loom
+$(SRCROOT)/skins/tdesktop/components/CallIdentityLabel.loom
 $(SRCROOT)/skins/tdesktop/components/CallListRow.loom
 $(SRCROOT)/skins/tdesktop/components/CallListStart.loom
+$(SRCROOT)/skins/tdesktop/components/CallPortrait.loom
+$(SRCROOT)/skins/tdesktop/components/CallSignalBars.loom
+$(SRCROOT)/skins/tdesktop/components/CallVerificationKey.loom
+$(SRCROOT)/skins/tdesktop/components/CallWallpaper.loom
 $(SRCROOT)/skins/tdesktop/components/ChannelPhotoPlaceholder.loom
 $(SRCROOT)/skins/tdesktop/components/ChatEdgeBlur.loom
 $(SRCROOT)/skins/tdesktop/components/ChatIconTarget.loom
