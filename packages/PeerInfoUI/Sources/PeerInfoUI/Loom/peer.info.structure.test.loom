@@ -232,8 +232,19 @@ test "Basic owners keep the invite block, history, and the permission count" {
     expect(result.topics == nil && result.forumFooter && result.permissions == "")
 }
 
+test "Basic group administrators need the invite right to manage links" {
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false]])
+    expect(result.actions == ["permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": true]])
+    expect(result.actions == ["inviteLinks", "permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false, "fieldLayout": 1]])
+    expect(result.actions == ["permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false, "fieldLayout": 1]])
+    expect(result.actions == ["permissions", "administrators"])
+}
+
 test "Basic group management and title editing use distinct permissions" {
-    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "changeInfo": true, "welcome": true,
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": true, "changeInfo": true, "welcome": true,
         "bannedRights": 524288]])
     expect(result.fields == [] && !result.aboutFooter)
     expect(result.actions == ["inviteLinks", "welcomeMessages", "permissions", "administrators"] && result.permissions == "14/15")

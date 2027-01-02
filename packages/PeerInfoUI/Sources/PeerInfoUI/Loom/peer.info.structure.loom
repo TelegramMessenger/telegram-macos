@@ -394,7 +394,7 @@ func groupTopicsLimit(d, minimum) = !d.cached ? nil
 
 func basicGroupEditActions(d, topics, manager, changeInfo) = !manager ? []
     : (d.creator ? ["groupType"] : [])
-    + profileInviteRows(true, d.requests)
+    + profileInviteRows(d.creator || d.invite, d.requests)
     + (changeInfo ? ["reactions"] : [])
     + (d.welcome ? ["welcomeMessages"] : [])
     + (d.creator ? ["preHistory"] : [])
