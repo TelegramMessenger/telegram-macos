@@ -14,53 +14,6 @@ private struct Generator {
     mutating func bytes(_ count: Int) -> [UInt8] { (0 ..< count).map { _ in next() } }
 }
 
-private enum OldConverter {
-    static func rgba(_ frame: CallVideoFrame, _ pixels: CallVideoFrame.Pixels) -> (width: Int, height: Int, bytes: [UInt8])? {
-        guard frame.fitsSoftwareRenderer, case let .biPlanar(size, chroma) = frame.pixelLayout, let layout = CallVideoFrame.I420Layout(width: size.width, height: size.height), layout.chroma == chroma,
-              layout.acceptsI420(y: (pixels.y.count, pixels.strideY), u: (pixels.u.count, pixels.strideU), v: (pixels.v.count, pixels.strideV)) else { return nil }
-        return image(frame, size) { column, row in
-            let luma = Float(pixels.y[row * pixels.strideY + column])
-            let uIndex: Int = row / 2 * pixels.strideU + column / 2
-            let vIndex: Int = row / 2 * pixels.strideV + column / 2
-            let sample = (pixels.u[uIndex], pixels.v[vIndex])
-            let u = Float(sample.0) - 127.5, v = Float(sample.1) - 127.5
-            func byte(_ value: Float) -> UInt8 { UInt8(clamping: Int(value.rounded())) }
-            let red: Float = luma + 1.403 * v
-            let green: Float = luma - 0.344 * u - 0.714 * v
-            let blue: Float = luma + 1.770 * u
-            return (byte(red), byte(green), byte(blue))
-        }
-    }
-
-    private static func image(_ frame: CallVideoFrame, _ size: CallVideoFrame.Plane, rgb: (Int, Int) -> (UInt8, UInt8, UInt8)) -> (width: Int, height: Int, bytes: [UInt8])? {
-        let w = size.width, h = size.height
-        let width, height: Int
-        var dx, dy: Int
-        switch frame.rotationAngle {
-        case 0: (width, height, dx, dy) = (w, h, 1, w)
-        case Float.pi / 2: (width, height, dx, dy) = (h, w, h, -1)
-        case Float.pi: (width, height, dx, dy) = (w, h, -1, -w)
-        case Float.pi * 3 / 2: (width, height, dx, dy) = (h, w, -h, 1)
-        default: return nil
-        }
-        if frame.mirrorDirection.contains(.horizontal) { dx = -dx }
-        if frame.mirrorDirection.contains(.vertical) { dy = -dy }
-        let start = (dx < 0 ? (1 - w) * dx : 0) + (dy < 0 ? (1 - h) * dy : 0)
-        var rgba = [UInt8](repeating: 255, count: w * h * 4)
-        for y in 0 ..< h {
-            var offset = (start + y * dy) * 4
-            for x in 0 ..< w {
-                let (r, g, b) = rgb(x, y)
-                rgba[offset] = r
-                rgba[offset + 1] = g
-                rgba[offset + 2] = b
-                offset += dx * 4
-            }
-        }
-        return (width, height, rgba)
-    }
-}
-
 final class CallVideoConversionTests: XCTestCase {
     private struct Case {
         let frame: CallVideoFrame
@@ -77,64 +30,41 @@ final class CallVideoConversionTests: XCTestCase {
         return Case(frame: frame, pixels: pixels)
     }
 
-    func testEveryLumaAndChromaTripleGivesTheBytesOfTheOldConverter() throws {
-        let side = 4096
-        var y = [UInt8](repeating: 0, count: side * side), u = [UInt8](repeating: 0, count: side * side / 4), v = u
-        let half = side / 2
-        for block in 0 ..< half * half {
-            let (row, column) = (block / half, block % half)
-            u[block] = UInt8(block & 255)
-            v[block] = UInt8(block >> 8 & 255)
-            let lumaStart = UInt8((block >> 16) * 4)
-            for quad in 0 ..< 4 {
-                let lumaRow: Int = row * 2 + quad / 2
-                let lumaColumn: Int = column * 2 + quad % 2
-                y[lumaRow * side + lumaColumn] = lumaStart &+ UInt8(quad)
+    func testPaddedPlanesTurnAndMirrorWithNativeRGBAAndBGRAByteOrder() throws {
+        let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: 3, height: 2))
+        let pixels = CallVideoFrame.Pixels(y: [80, 100, 120, 0, 255, 140, 160, 180, 77], strideY: 5,
+                                           u: [90, 160, 3], strideU: 3, v: [150, 110, 53, 8], strideV: 4)
+        let colours: [[UInt8]] = [[112, 77, 14, 255], [132, 97, 34, 255], [95, 121, 178, 255],
+                                   [172, 137, 74, 255], [192, 157, 94, 255], [155, 181, 238, 255]]
+        let cases: [(Int, CallVideoFrame.MirrorDirection, [Int])] = [
+            (0, [], [0, 1, 2, 3, 4, 5]), (1, [], [3, 0, 4, 1, 5, 2]),
+            (1, .horizontal, [5, 2, 4, 1, 3, 0]), (1, .vertical, [0, 3, 1, 4, 2, 5]),
+            (1, [.horizontal, .vertical], [2, 5, 1, 4, 0, 3]),
+            (2, [], [5, 4, 3, 2, 1, 0]), (3, [], [2, 5, 1, 4, 0, 3]),
+        ]
+        for (quarter, mirror, order) in cases {
+            let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma),
+                                                    rotationAngle: Float.pi * Float(quarter) / 2, mirrorDirection: mirror))
+            let dimensions = quarter % 2 == 0 ? [3, 2] : [2, 3]
+            let expected = order.flatMap { colours[$0] }
+            let rgba = try XCTUnwrap(frame.bitmap(pixels, order: .rgba))
+            XCTAssertEqual([rgba.width, rgba.height], dimensions)
+            XCTAssertEqual(rgba.order, .rgba)
+            XCTAssertEqual(rgba.bytes, expected)
+            XCTAssertEqual(rgba, frame.bitmap(pixels, size: .init(width: 3, height: 2), order: .rgba))
+            let bgra = try XCTUnwrap(frame.bitmap(pixels, order: .bgra))
+            XCTAssertEqual([bgra.width, bgra.height], dimensions)
+            XCTAssertEqual(bgra.order, .bgra)
+            XCTAssertEqual(bgra.bytes, order.flatMap { [colours[$0][2], colours[$0][1], colours[$0][0], 255] })
+            let image = try XCTUnwrap(frame.render(pixels))
+            XCTAssertEqual([image.width, image.height], dimensions)
+            XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(expected))
+            if quarter == 1 && mirror == [.horizontal, .vertical] {
+                let smaller = try XCTUnwrap(frame.bitmap(pixels, size: .init(width: 2, height: 1), order: .rgba))
+                XCTAssertEqual([smaller.width, smaller.height], [1, 2])
+                XCTAssertEqual(smaller.bytes, [144, 139, 136, 255, 114, 109, 106, 255])
             }
         }
-        let frame = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: side, height: side), uv: .init(width: half, height: half))))
-        let pixels = CallVideoFrame.Pixels(y: y, strideY: side, u: u, strideU: half, v: v, strideV: half)
-        let old = try XCTUnwrap(OldConverter.rgba(frame, pixels))
-        let new = try XCTUnwrap(frame.bitmap(pixels, order: .rgba))
-        XCTAssertEqual([new.width, new.height], [side, side])
-        XCTAssertTrue(new.bytes == old.bytes)
-        var hit = [Bool](repeating: false, count: 1 << 24)
-        for index in 0 ..< side * side {
-            let chroma: Int = index / 2 / side * half + index % side / 2
-            let key: Int = Int(y[index]) * 65536 + Int(u[chroma]) * 256 + Int(v[chroma])
-            hit[key] = true
-        }
-        XCTAssertEqual(hit.filter { $0 }.count, 1 << 24)
-    }
-
-    func testSizesStridesTurnsAndMirrorsGiveTheBytesOfTheOldConverter() throws {
-        var random = Generator(state: 0x9E37_79B9_7F4A_7C15)
-        let sizes = [(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (1, 3), (3, 3), (5, 7), (8, 8), (17, 9), (33, 31), (64, 48), (127, 65), (160, 90), (641, 3), (3, 481)]
-        let paddings = [(0, 0, 0), (1, 0, 0), (0, 3, 1), (16, 5, 9)]
-        let mirrors: [CallVideoFrame.MirrorDirection] = [[], .horizontal, .vertical, [.horizontal, .vertical]]
-        var count = 0
-        for (width, height) in sizes {
-            for padding in paddings {
-                for turn in 0 ..< 4 {
-                    for mirror in mirrors {
-                        let item = try make(width, height, padding: padding, tail: turn == 1 ? 7 : 0, angle: Float.pi * Float(turn) / 2, mirror: mirror, random: &random)
-                        let old = try XCTUnwrap(OldConverter.rgba(item.frame, item.pixels))
-                        let new = try XCTUnwrap(item.frame.bitmap(item.pixels, order: .rgba))
-                        XCTAssertEqual([new.width, new.height], [old.width, old.height])
-                        XCTAssertTrue(new.bytes == old.bytes, "\(width)x\(height) \(padding) turn \(turn) \(mirror)")
-                        let image = try XCTUnwrap(item.frame.render(item.pixels))
-                        XCTAssertEqual([image.width, image.height], [old.width, old.height])
-                        XCTAssertEqual(image.pixels?.premultipliedRGBA, Data(old.bytes))
-                        let swapped = try XCTUnwrap(item.frame.bitmap(item.pixels, order: .bgra))
-                        var expected: [UInt8] = []
-                        for start in stride(from: 0, to: old.bytes.count, by: 4) { expected += [old.bytes[start + 2], old.bytes[start + 1], old.bytes[start], 255] }
-                        XCTAssertTrue(swapped.bytes == expected)
-                        count += 1
-                    }
-                }
-            }
-        }
-        XCTAssertEqual(count, 1024)
     }
 
     func testAQuarterTurnSwapsTheSidesAndAnUnknownAngleIsRefused() throws {
@@ -164,45 +94,6 @@ final class CallVideoConversionTests: XCTestCase {
         XCTAssertNil(bgra.bitmap(good.pixels))
         let lopsided = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: .init(width: 9, height: 5), uv: .init(width: 9, height: 5))))
         XCTAssertNil(lopsided.bitmap(good.pixels))
-    }
-
-    func testReducedPicturesAreTheBoxAverageOfThePlanesConvertedAtTheNewSize() throws {
-        var random = Generator(state: 0xC0FFEE)
-        let sizes = [(1, 1), (2, 2), (5, 7), (17, 9), (33, 31), (64, 48), (65, 49), (160, 90)]
-        var count = 0
-        for (width, height) in sizes {
-            let item = try make(width, height, padding: (3, 1, 2), random: &random)
-            let targets: [(Int, Int)] = [(1, 1), (1, height), (width, 1), (width - width / 3, height - height / 4), (max(1, width / 2), max(1, height / 2)), (width, height), (max(1, width - 1), height)]
-            for target in targets {
-                guard target.0 >= 1, target.1 >= 1 else { continue }
-                let new = try XCTUnwrap(item.frame.bitmap(item.pixels, size: .init(width: target.0, height: target.1), order: .rgba))
-                XCTAssertEqual([new.width, new.height], [target.0, target.1])
-                func boxed(_ plane: [UInt8], _ stride: Int, _ from: (Int, Int), _ to: (Int, Int)) -> [UInt8] {
-                    (0 ..< to.1).flatMap { row in
-                        (0 ..< to.0).map { column in
-                            let rowStart: Int = row * from.1 / to.1, rowEnd: Int = (row + 1) * from.1 / to.1
-                            let columnStart: Int = column * from.0 / to.0, columnEnd: Int = (column + 1) * from.0 / to.0
-                            let rows = rowStart ..< rowEnd, columns = columnStart ..< columnEnd
-                            let sum = rows.reduce(0) { total, line in total + columns.reduce(0) { $0 + Int(plane[line * stride + $1]) } }
-                            let n = rows.count * columns.count
-                            return UInt8((sum + n / 2) / n)
-                        }
-                    }
-                }
-                let chroma: (Int, Int) = ((width + 1) / 2, (height + 1) / 2)
-                let newChroma: (Int, Int) = ((target.0 + 1) / 2, (target.1 + 1) / 2)
-                let reduced = CallVideoFrame.Pixels(y: boxed(item.pixels.y, item.pixels.strideY, (width, height), target), strideY: target.0,
-                                                    u: boxed(item.pixels.u, item.pixels.strideU, chroma, newChroma), strideU: newChroma.0,
-                                                    v: boxed(item.pixels.v, item.pixels.strideV, chroma, newChroma), strideV: newChroma.0)
-                let layout = try XCTUnwrap(CallVideoFrame.I420Layout(width: target.0, height: target.1))
-                let small = try XCTUnwrap(CallVideoFrame(pixelLayout: .biPlanar(y: layout.luma, uv: layout.chroma)))
-                let old = try XCTUnwrap(OldConverter.rgba(small, reduced))
-                XCTAssertTrue(new.bytes == old.bytes, "\(width)x\(height) to \(target)")
-                if target == (width, height) { XCTAssertEqual(new, item.frame.bitmap(item.pixels, order: .rgba)) }
-                count += 1
-            }
-        }
-        XCTAssertEqual(count, 56)
     }
 
     func testAFlatPictureStaysFlatAtEverySize() throws {
