@@ -783,13 +783,12 @@ struct ChatLoomVisualBubble {
     }
 
     func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages, shape: ChatLoomBubbleShape,
-               store: ChatLoomVisualStore, remainingEntries: Int, remainingCost: Int,
-               observeAdmission: ((Int) -> Void)?) -> ChatLoomTextBubble.Admission {
+               store: ChatLoomVisualStore, remainingEntries: Int, remainingCost: Int) -> ChatLoomTextBubble.Admission {
         var links: [String: ChatLoomTextBubble.Link] = [:]
         guard let batch = ChatLoomTextBubble.hostParts(extras.parts, prefix: prefix, palette: palette, families: families,
                                                         links: &links) else { return .unsupported }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
-                                                    remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
+                                                    remainingCost: remainingCost) { admitted in
             var pictures: [LoomPixelImage] = []
             guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
             let markStart = pictures.count

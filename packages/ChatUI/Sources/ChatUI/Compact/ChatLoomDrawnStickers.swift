@@ -76,7 +76,7 @@ struct ChatLoomDrawnSticker {
     ])
 
     func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages,
-               remainingEntries: Int, remainingCost: Int, observeAdmission: ((Int) -> Void)?, staticItem: ChatCompactStickerItem? = nil) -> ChatLoomTextBubble.Admission {
+               remainingEntries: Int, remainingCost: Int, staticItem: ChatCompactStickerItem? = nil) -> ChatLoomTextBubble.Admission {
         let textUse = families.intersection([.links, .entities, .richText])
         var links: [String: ChatLoomTextBubble.Link] = [:]
         let batch = parts.compactMap { part -> (id: String, layout: LoomHostTextLayout)? in
@@ -90,7 +90,7 @@ struct ChatLoomDrawnSticker {
         }
         guard batch.count == parts.count else { return .unsupported }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, images: images, remainingEntries: remainingEntries,
-                                                    remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
+                                                    remainingCost: remainingCost) { admitted in
             guard let names = images.admit(marks.map(\.image)) else { return .imagesRejected }
             guard let attachedChrome = ChatLoomDrawnRowChrome.admitAttachment(chrome, key: key, prefix: prefix, palette: palette,
                                                                              images: images, body: admitted, links: &links) else { return .unsupported }

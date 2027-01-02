@@ -39,7 +39,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(ChatLoomDrawnSticker.family(.bigEmoji), .bigEmoji)
 
         let palette = LoomTheme.light.identity
-        let scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
+        let scope = ChatLoomDrawnRows()
         let token = NSObject()
         let firstSticker = try sticker()
         scope.begin(token, key: 7, revision: 1, palette: palette, candidate: .sticker(firstSticker))
@@ -67,13 +67,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(sources(diceRec["media"]), ["\(ChatLoomDrawnSticker.mediaSourcePrefix)2"])
         scope.end(token)
 
-        let off = ChatLoomDrawnRows(options: .init(measures: true, families: ChatLoomBubbleFamilies.all.subtracting(.stickers)))
-        let first = NSObject(), second = NSObject(), third = NSObject()
-        let offSticker = try sticker()
-        off.begin(first, key: 1, revision: 1, palette: palette, candidate: .sticker(offSticker))
-        XCTAssertNil(off.registration(for: 1))
-        XCTAssertEqual(off.familyRejects, 1)
-
+        let second = NSObject(), third = NSObject()
         let reactions = try sticker(families: [.stickers, .reactions], reactions: CGRect(x: 300, y: 188, width: 90, height: 28))
         scope.begin(second, key: 2, revision: 1, palette: palette, candidate: .sticker(reactions))
         XCTAssertNil(scope.registration(for: 2))
@@ -83,7 +77,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(sources(rRec["media"]), ["\(ChatLoomDrawnSticker.mediaSourcePrefix)3"])
         XCTAssertNil(rRec["reactions"]?.asList)
         XCTAssertNil(scope.mediaControl(source: "\(ChatLoomDrawnSticker.mediaSourcePrefix)3", size: NSSize(width: 20, height: 20)))
-        withExtendedLifetime((first, second, third)) {}
+        withExtendedLifetime((second, third)) {}
     }
 
     func testBigEmojiSelectionSuppressionLiftOrderAndCutoutStory() throws {
@@ -97,7 +91,7 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
         XCTAssertEqual(ChatLoomTextBubble.textFamilies(story), [.richText])
         XCTAssertEqual(try XCTUnwrap(ChatLoomDrawnSticker.embeddedLayout(story, drawingSize: story.layoutSize, paletteIdentity: 1)).origins.map(\.y), story.lines.map(\.frame.minY))
 
-        let scope = ChatLoomDrawnRows(options: .init(families: .all))
+        let scope = ChatLoomDrawnRows()
         scope.rowItem = { _ in nil }
         let content = CGRect(x: 320, y: 6, width: 120, height: 60)
         let body = text("😀😎", size: 40, bigEmoji: true).selectable(alwaysStaticItems: true)

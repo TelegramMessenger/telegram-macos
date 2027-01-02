@@ -155,7 +155,7 @@ extension ChatHistoryMediaModeTests {
             defer { context.autoplayMedia = .defaultSettings }
             let file = localTestFile(9_300_041, mime: "application/x-tgsticker", attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .ImageSize(size: PixelDimensions(width: 512, height: 512)), .FileName(fileName: "sticker.tgs")])
             let message = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, media: [file], peers: EngineSimpleDictionary([peer.id: peer]))
-            let rows = ChatLoomDrawnRows(options: .init(families: .all))
+            let rows = ChatLoomDrawnRows()
             _ = rows.inlineEmoji.attach(context: context, fallback: nil)
             let item = try XCTUnwrap(ChatCompactStickerItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme))
             _ = item.makeSize(460, oldWidth: 0)

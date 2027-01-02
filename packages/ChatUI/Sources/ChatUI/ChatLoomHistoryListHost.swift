@@ -25,7 +25,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
     var motionChanged: ((Bool) -> Void)?
     private let metricsDisposable = MetaDisposable()
 
-    init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init(measures: true)) {
+    init?(model: ChatLoomHistoryModel, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil, bubbleShape: ChatLoomBubbleShape, drawnOptions: ChatLoomDrawnRows.Options = .init()) {
         let frame = model.viewportFrame
         guard let list = ChatLoomHistoryList(context: context, environment: environment, frame: frame, bubbleShape: bubbleShape, drawnOptions: drawnOptions) else { return nil }
         let viewport = list.root

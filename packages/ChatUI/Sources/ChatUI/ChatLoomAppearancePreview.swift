@@ -102,8 +102,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
 
         init(preview: ChatLoomAppearancePreview, document: Document) {
             self.preview = preview
-            let families: ChatLoomBubbleFamilies = preview.layout == .wallpaper ? .all : .configured
-            let owner = ChatLoomDrawnRows(options: .init(measures: true, families: families))
+            let owner = ChatLoomDrawnRows()
             self.owner = owner
             let state: [String: Value] = ["accent": .bool(preview.scrollsPreview), "padded": .bool(preview.isCard)]
             page = LoomApplicationPage(id: "chat.settings.preview", document: document, context: context, initialState: state, frame: .zero,

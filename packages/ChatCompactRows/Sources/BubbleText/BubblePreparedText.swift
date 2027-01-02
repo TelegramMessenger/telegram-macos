@@ -71,18 +71,16 @@ public struct BubblePreparedText {
     let emojis: [BubbleTextEmoji]
     let spoilers: [NSRange]
     let hasCutout: Bool
-    let features: ChatLoomHostTextFeatures
     let size: CGSize?
 
     public init(shape: Shape, string: String, quotes: [(frame: CGRect, isCode: Bool)] = [], emojis: [BubbleTextEmoji] = [],
-                spoilers: [NSRange] = [], hasCutout: Bool = false, features: ChatLoomHostTextFeatures, size: CGSize? = nil) {
+                spoilers: [NSRange] = [], hasCutout: Bool = false, size: CGSize? = nil) {
         self.shape = shape
         self.string = string
         self.quotes = quotes
         self.emojis = emojis
         self.spoilers = spoilers
         self.hasCutout = hasCutout
-        self.features = features
         self.size = size
     }
 
@@ -94,15 +92,11 @@ public struct BubblePreparedText {
         guard !shape.lines.isEmpty, shape.lineHeight.isFinite, shape.lineHeight > 0,
               BubbleTextGeometry.validRect(CGRect(origin: .zero, size: size)),
               BubbleTextGeometry.validRect(CGRect(origin: .zero, size: drawingSize ?? size)),
-              quotes.allSatisfy({ features.contains($0.isCode ? .code : .quotes) && BubbleTextGeometry.validNonNegativeRect($0.frame) }),
-              emojis.isEmpty || features.contains(.emoji),
-              !hasCutout || features.contains(.layout),
-              fold?.canReveal != true || features.contains(.folding) else { return nil }
+              quotes.allSatisfy({ BubbleTextGeometry.validNonNegativeRect($0.frame) }) else { return nil }
 
         let origins = glyphOrigins()
         guard origins.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { return nil }
         let spoilers = Self.spoilerRects(self.spoilers, in: shape, fold: fold, origins: origins)
-        guard spoilers.isEmpty || features.contains(.spoilers) else { return nil }
         let placed = drawsEmoji ? BubbleTextEmoji.placed(emojis, fold: fold, minWidth: emojiMinWidth, id: emojiId) : []
         return LoomHostTextLayout(lines: shape.lines.map(\.line), origins: origins, size: fold?.size ?? size,
                                   lineHeight: shape.lineHeight, string: string, paletteIdentity: 0, supported: true,

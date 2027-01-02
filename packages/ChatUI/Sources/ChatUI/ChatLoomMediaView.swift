@@ -36,7 +36,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
     public var media: EngineRawMedia? { request?.media }
 
     public init?(frame frameRect: NSRect) {
-        let owner = ChatLoomDrawnRows(options: .init(families: .all))
+        let owner = ChatLoomDrawnRows()
         guard let document = Self.document else { return nil }
         let base = ChatLoomHistoryList.themeContext(theme) ?? LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: { $0 })
         self.owner = owner

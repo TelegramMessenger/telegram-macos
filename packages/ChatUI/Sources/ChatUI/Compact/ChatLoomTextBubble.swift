@@ -92,8 +92,7 @@ struct ChatLoomAdmittedTexts {
         images: ChatLoomBubbleImages? = nil,
         remainingEntries: Int,
         remainingCost: Int,
-        requireSpanGenerations: Bool = true,
-        observeAdmission: ((Int) -> Void)? = nil
+        requireSpanGenerations: Bool = true
     ) -> Result<ChatLoomAdmittedTexts, Failure> {
         guard batch.count <= remainingEntries else { return .failure(.textRejected) }
         var batch = batch
@@ -116,7 +115,6 @@ struct ChatLoomAdmittedTexts {
             generations = admitted
             physicalCost = registry.cost
         }
-        observeAdmission?(physicalCost)
         let cost = physicalCost - priorCost
         guard cost <= remainingCost else {
             for part in batch { registry.unregister(part.id) }
@@ -138,11 +136,9 @@ struct ChatLoomAdmittedTexts {
         images: ChatLoomBubbleImages? = nil,
         remainingEntries: Int,
         remainingCost: Int,
-        observeAdmission: ((Int) -> Void)? = nil,
         publish: (Self) -> ChatLoomTextBubble.Admission
     ) -> ChatLoomTextBubble.Admission {
-        switch admit(batch, in: registry, images: images, remainingEntries: remainingEntries, remainingCost: remainingCost,
-                     observeAdmission: observeAdmission) {
+        switch admit(batch, in: registry, images: images, remainingEntries: remainingEntries, remainingCost: remainingCost) {
         case let .failure(failure):
             return failure.admission
         case let .success(admitted):
@@ -542,7 +538,7 @@ struct ChatLoomBubbleBackdrop {
     }
 }
 
-struct ChatLoomBubbleFamilies: ChatLoomNamedOptions, Hashable {
+struct ChatLoomBubbleFamilies: OptionSet, Hashable {
     let rawValue: Int
 
     static let gradient = ChatLoomBubbleFamilies(rawValue: 1 << 0)
@@ -561,19 +557,6 @@ struct ChatLoomBubbleFamilies: ChatLoomNamedOptions, Hashable {
     static let stickers = ChatLoomBubbleFamilies(rawValue: 1 << 16)
     static let dice = ChatLoomBubbleFamilies(rawValue: 1 << 17)
     static let bigEmoji = ChatLoomBubbleFamilies(rawValue: 1 << 18)
-    static let all: ChatLoomBubbleFamilies = [.gradient, .links, .entities, .groups, .headers, .reactions, .status, .richText, .chrome, .service, .visual,
-                                                     .files, .music, .voice, .roundVideo, .stickers, .dice, .bigEmoji, .rich, .cards]
-
-    static let names: [(String, ChatLoomBubbleFamilies)] = [
-        ("gradient", .gradient), ("links", .links), ("entities", .entities), ("groups", .groups),
-        ("headers", .headers), ("reactions", .reactions), ("status", .status), ("richtext", .richText), ("service", .service), ("visual", .visual),
-        ("files", .files), ("music", .music), ("voice", .voice), ("round", .roundVideo),
-        ("stickers", .stickers), ("dice", .dice), ("bigEmoji", .bigEmoji),
-        ("serviceCards", .serviceCards), ("callRows", .callRows), ("activityRows", .activityRows), ("emptyPeer", .emptyPeer), ("all", .all)
-    ] + chromeNames + richNames
-
-    static let configured: ChatLoomBubbleFamilies = ProcessInfo.processInfo.environment["TG_LOOM_CHAT_BUBBLE_FAMILIES"]
-        .map(ChatLoomBubbleFamilies.init(list:)) ?? .all
 }
 
 struct ChatLoomReplyBar: Equatable {
@@ -948,8 +931,7 @@ struct ChatLoomTextBubble {
 
     fileprivate func admit(key: Int, prefix: String, palette: Int, registry: LoomHostText, images: ChatLoomBubbleImages,
                            shape: ChatLoomBubbleShape,
-                           remainingEntries: Int, remainingCost: Int, previous: Value?,
-                           observeAdmission: ((Int) -> Void)?) -> Admission {
+                           remainingEntries: Int, remainingCost: Int, previous: Value?) -> Admission {
         var parts = [("t", body)]
         if let time { parts.append(("d", time)) }
         let leadIndex = parts.count
@@ -979,7 +961,7 @@ struct ChatLoomTextBubble {
             partEmojis.append(extracted?.emojis ?? [])
         }
         return ChatLoomAdmittedTexts.withAdmission(batch, in: registry, remainingEntries: remainingEntries,
-                                                    remainingCost: remainingCost, observeAdmission: observeAdmission) { admitted in
+                                                    remainingCost: remainingCost) { admitted in
             var pictures: [LoomPixelImage] = []
             if !isList {
                 guard ChatLoomBubbleBackdrop.append(backdrop, to: &pictures) else { return .unsupported }
@@ -1096,9 +1078,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         var entryLimit = ChatLoomDrawnRows.entryLimit
         var costLimit = ChatLoomDrawnRows.costLimit
         var imageLimit = 256
-        var measures = false
         var showsHostedBackdrops = false
-        var families = ChatLoomBubbleFamilies.configured
     }
 
     enum Candidate {
@@ -1151,14 +1131,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     let committedCostLimit: Int
     let shape: ChatLoomBubbleShape
     let showsHostedBackdrops: Bool
-    let families: ChatLoomBubbleFamilies
     var rowItem: ((Int) -> HostedRowItem?)?
     lazy var visual = ChatLoomVisualStore(owner: self)
     lazy var cardState = ChatLoomDrawnCardState()
     weak var audio: ChatLoomDrawnAudioLive?
     let actionsState = ChatLoomDrawnRowActionsState()
     var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
-    private let measures: Bool
     private var leases: [ObjectIdentifier: Lease] = [:]
     private var current: [Int: ObjectIdentifier] = [:]
     private var replacing: [Presentation: Lease] = [:]
@@ -1170,17 +1148,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     private var verification: (Presentation, Value)?
     private(set) var availability = 0
     var capacityAvailable: (() -> Void)?
-    private(set) var starts: [Int: Int] = [:]
-    private(set) var attempts: [Int: Int] = [:]
-    private(set) var stagedAttempts = 0
-    private(set) var retiredIDs = 0
-    private(set) var admissions = 0
-    private(set) var peakCount = 0
-    private(set) var peakCost = 0
-    private(set) var textRejects = 0
-    private(set) var generationRejects = 0
-    private(set) var imageRejects = 0
-    private(set) var familyRejects = 0
     var realizedKeys: Set<Int> { Set(current.keys) }
     var realizedKeyView: Dictionary<Int, ObjectIdentifier>.Keys { current.keys }
     var staleKeys: Set<Int> { stale }
@@ -1192,8 +1159,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     init(shape: ChatLoomBubbleShape = .masked, options: Options = .init()) {
         self.shape = shape
         self.showsHostedBackdrops = options.showsHostedBackdrops
-        self.families = options.families
-        self.measures = options.measures
         let entryLimit = max(0, min(options.entryLimit, Self.entryLimit))
         let costLimit = max(0, min(options.costLimit, Self.costLimit))
         self.registry = LoomHostText(limit: entryLimit, costLimit: costLimit, keepsTextForRegistration: true)
@@ -1220,8 +1185,8 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         return replacing[request]?.decision.value ?? .null
     }
 
-    private func admits(_ used: ChatLoomBubbleFamilies, key: Int) -> Bool {
-        (families.isSuperset(of: used) || ChatLoomHistoryList.isCompactMessageRow(rowItem?(key))) && (!used.contains(.reactions) || rowItem != nil)
+    private func admits(_ used: ChatLoomBubbleFamilies) -> Bool {
+        !used.contains(.reactions) || rowItem != nil
     }
 
     func link(_ target: String) -> ChatLoomTextBubble.Link? {
@@ -1294,7 +1259,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     func begin(_ lifetime: AnyObject, key: Int, revision: Int, palette: Int, candidate: @autoclosure () -> Candidate) {
         let token = ObjectIdentifier(lifetime)
         guard leases[token] == nil else { return }
-        if measures { starts[key, default: 0] += 1 }
         if let previous = current[key].flatMap({ leases[$0] }) {
             uncommit(previous)
         }
@@ -1315,7 +1279,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
             }
         }
         for (token, presentation) in changed {
-            if measures { stagedAttempts += 1 }
             let key = presentation.key
             let previous = leases[token]?.decision.registration?.value
             install(lease(presentation, candidate(key), palette: palette, previous: previous), token: token)
@@ -1426,7 +1389,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     private func prepare(_ candidate: Candidate, for presentation: Presentation, palette: Int, previous: Value?) -> Decision {
         rejection = ""
         let key = presentation.key
-        if measures { attempts[key, default: 0] += 1 }
         var remainingEntries: Int { committedEntryLimit - committedEntries }
         var remainingCost: Int { committedCostLimit - committedCost }
 
@@ -1436,8 +1398,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         }
 
         func prefixForFamily(_ families: ChatLoomBubbleFamilies) -> String? {
-            guard admits(families, key: key) else {
-                if measures { familyRejects += 1 }
+            guard admits(families) else {
                 rejection = "family"
                 return nil
             }
@@ -1472,19 +1433,19 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
             let admission = bubble.admit(key: key, prefix: prefix, palette: palette, registry: registry,
                                               images: images, shape: shape,
                                               remainingEntries: remainingEntries, remainingCost: remainingCost,
-                                              previous: previous, observeAdmission: measures ? recordPhysicalPeak : nil)
+                                              previous: previous)
             return decision(for: admission, diagnostics: .all)
         case let .visual(bubble):
             guard let prefix = prefixForFamily(bubble.families) else { return .hosted }
             let admission = bubble.admit(key: key, prefix: prefix, palette: palette, registry: registry,
                                               images: images, shape: shape, store: visual, remainingEntries: remainingEntries,
-                                              remainingCost: remainingCost, observeAdmission: measures ? recordPhysicalPeak : nil)
+                                              remainingCost: remainingCost)
             return decision(for: admission, diagnostics: .all)
         case let .sticker(sticker):
             guard let prefix = prefixForFamily(sticker.families) else { return .hosted }
             let admission = sticker.admit(key: key, prefix: prefix, palette: palette, registry: registry, images: images,
                                               remainingEntries: remainingEntries, remainingCost: remainingCost,
-                                               observeAdmission: measures ? recordPhysicalPeak : nil, staticItem: rowItem?(key) as? ChatCompactStickerItem)
+                                               staticItem: rowItem?(key) as? ChatCompactStickerItem)
             return decision(for: admission, diagnostics: .all)
         }
     }
@@ -1498,21 +1459,17 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     private func decision(for admission: ChatLoomTextBubble.Admission, diagnostics: AdmissionDiagnostics = .none) -> Decision {
         switch admission {
         case let .registered(row):
-            if diagnostics != .none, measures { admissions += 1 }
             return .drawn(row)
         case .textRejected:
             if diagnostics != .none {
-                if measures { textRejects += 1 }
                 rejection = "text"
             }
             return .capacityRejected
         case .unsupported where diagnostics != .none:
             rejection = "unsupported"
         case .generationRejected where diagnostics == .all:
-            if measures { generationRejects += 1 }
             rejection = "generation"
         case .imagesRejected where diagnostics == .all:
-            if measures { imageRejects += 1 }
             rejection = "images"
         default:
             break
@@ -1522,17 +1479,11 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
 
     private func release(_ row: ChatLoomTextBubble.Registered) {
         for part in row.registrations { registry.unregister(part.id) }
-        if measures { retiredIDs += row.registrations.count }
     }
 
     private func didFreeCapacity() {
         guard !rejected.isEmpty else { return }
         availability += 1
         capacityAvailable?()
-    }
-
-    private func recordPhysicalPeak(_ cost: Int) {
-        peakCount = max(peakCount, registry.count)
-        peakCost = max(peakCost, cost)
     }
 }

@@ -108,9 +108,9 @@ public struct BubbleFoldedText<Text> {
     public let lastLineIsBlock: Bool
     public let lineCount: Int
 
-    public init(paragraphs: [BubbleTextParagraph], ranges: [NSRange], features: ChatLoomHostTextFeatures, identifiesBlocks: Bool = true, thinking: Bool = false,
+    public init(paragraphs: [BubbleTextParagraph], ranges: [NSRange], identifiesBlocks: Bool = true, thinking: Bool = false,
                 text: (_ paragraph: Int, _ fold: ChatLoomDrawnTextFold) -> Text?) {
-        blocks = Self.drawnBlocks(paragraphs, features: features, identifiesBlocks: identifiesBlocks, thinking: thinking, text: text) ?? []
+        blocks = Self.drawnBlocks(paragraphs, identifiesBlocks: identifiesBlocks, thinking: thinking, text: text) ?? []
         blockRanges = ranges
         size = paragraphs.reduce(into: CGSize.zero) { size, paragraph in
             size.width = max(size.width, paragraph.shape.size.width)
@@ -124,7 +124,7 @@ public struct BubbleFoldedText<Text> {
         lineCount = paragraphs.reduce(0) { $0 + $1.shape.lines.count }
     }
 
-    private static func drawnBlocks(_ paragraphs: [BubbleTextParagraph], features: ChatLoomHostTextFeatures, identifiesBlocks: Bool, thinking: Bool,
+    private static func drawnBlocks(_ paragraphs: [BubbleTextParagraph], identifiesBlocks: Bool, thinking: Bool,
                                     text: (Int, ChatLoomDrawnTextFold) -> Text?) -> [Block]? {
         let layerBlocks = BubbleTextParagraph.supportsLayers(paragraphs)
         let usesIDs = identifiesBlocks && paragraphs.contains(where: { $0.wrapsQuote })
@@ -133,9 +133,6 @@ public struct BubbleFoldedText<Text> {
         var y: CGFloat = 0
         for (position, paragraph) in paragraphs.enumerated() {
             let size = CGSize(width: paragraph.shape.size.width, height: paragraph.visibleHeight)
-            if paragraphs.count > 1 || paragraph.wrapsQuote {
-                guard features.contains(.quotes) || features.contains(.code) else { return nil }
-            }
             if size.width == 0 || size.height == 0 {
                 guard !paragraph.wrapsQuote, paragraph.isSpacing else { return nil }
                 y += size.height

@@ -336,6 +336,6 @@ extension ChatLoomDrawnCard {
 
 extension ChatLoomDrawnRows {
     func acceptsCard(_ row: ChatLoomDrawnCard) -> Bool {
-        families.isSuperset(of: row.families) && (!row.families.contains(.reactions) || rowItem != nil)
+        !row.families.contains(.reactions) || rowItem != nil
     }
 }

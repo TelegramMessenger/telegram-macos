@@ -24,12 +24,6 @@ extension ChatLoomBubbleFamilies {
     static let via = ChatLoomBubbleFamilies(rawValue: 1 << 38)
     static let listMode = ChatLoomBubbleFamilies(rawValue: 1 << 39)
     static let factCheck = ChatLoomBubbleFamilies(rawValue: 1 << 51)
-    static let chrome: ChatLoomBubbleFamilies = [.secret, .sending, .authorStatus, .effects, .avatars, .share, .psa, .comments, .via, .listMode, .factCheck]
-
-    static let chromeNames: [(String, ChatLoomBubbleFamilies)] = [
-        ("secret", .secret), ("sending", .sending), ("authorStatus", .authorStatus), ("effects", .effects),
-        ("avatars", .avatars), ("share", .share), ("psa", .psa), ("comments", .comments), ("via", .via), ("list", .listMode), ("factCheck", .factCheck), ("chrome", .chrome)
-    ]
 }
 
 final class ChatLoomDrawnChromeAvatars: ChatLoomFallbackImages {

@@ -64,7 +64,7 @@ extension ChatHistoryMediaModeTests {
         let row = try XCTUnwrap(rows.compactMap { $0 as? ChatCompactStickerItem }.first, label)
         let drawing = row.drawnSticker()
         XCTAssertTrue(!drawing.content.isEmpty && row.height > 100, label)
-        let scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
+        let scope = ChatLoomDrawnRows()
         scope.rowItem = { $0 == key ? row : nil }
         let token = NSObject()
         scope.begin(token, key: key, revision: 1, palette: LoomTheme.light.identity, candidate: .sticker(drawing))
