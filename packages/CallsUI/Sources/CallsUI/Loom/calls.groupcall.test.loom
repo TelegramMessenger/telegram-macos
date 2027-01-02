@@ -3971,3 +3971,17 @@ test "a second tap on the recording dot while the question is open does not ask 
     advance(100)
     expectCall("calls.stopRecording", count: 1)
 }
+
+test "agreeing to stop a recording does not stop the one started while the question was open" {
+    fixture("recording-late-yes")
+    set(call: mergeRecord(state("call"), ["canManageCall": true, "isRecording": true]))
+    handle("change", args: ["call"])
+    tap("recording-dot")
+    expectCall("ui.ask", count: 1)
+    set(call: mergeRecord(state("call"), ["isRecording": false]))
+    handle("change", args: ["call"])
+    set(call: mergeRecord(state("call"), ["isRecording": true]))
+    handle("change", args: ["call"])
+    advance(100)
+    expectCall("calls.stopRecording", count: 0)
+}

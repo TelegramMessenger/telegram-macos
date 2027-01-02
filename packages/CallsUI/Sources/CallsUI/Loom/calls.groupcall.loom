@@ -31,6 +31,7 @@ import timer from "telegram:timer"
 
 state attempt = 0
 state leaving = false
+state recordingRuns = 0
 state stoppingRecord = false
 state removingPeer = ""
 state menuMember = nil
@@ -429,6 +430,7 @@ func refreshCall() {
                 presentCall(now)
             }
             pin = restoredPin(pin, dominant, now)
+            if before.isRecording && !data.isRecording { recordingRuns += 1 }
             if !before.ready && levels != nil { applyLevels() }
             ui.publish(["requestVideo", videoRequests(callWidth(), callHeight(),
                 ["fullscreen": data.isFullScreen, "stream": call.isStream, "hideParticipants": data.hideParticipants, "conference": call.isConference],
@@ -718,13 +720,14 @@ on recordTap() {
     if data.canManageCall {
         if stoppingRecord { return }
         stoppingRecord = true
+        let run = recordingRuns
         var answer = nil
         try {
             answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
                 "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
         } catch _ {}
         stoppingRecord = false
-        if answer != nil && answer.ok && data.isRecording {
+        if answer != nil && answer.ok && data.isRecording && run == recordingRuns {
             calls.stopRecording()
             ui.toast(l10n("VoiceChat.Toast.Stop"))
         }
