@@ -10,6 +10,7 @@ requires account
 import "./ai.error.loom"
 import ui
 import ai
+import "telegram:refusals"
 
 state original = ["id": "", "title": "", "json": "", "pinned": true]
 state heading = "AIShortcut.EditorController.NewShortcut"
@@ -20,6 +21,8 @@ state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
+state saving = false
+state attempt = 0
 state saveButton = ["enabled": true]
 state asked = nil
 state error = ""
@@ -30,7 +33,7 @@ state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
 
 func scriptProblemText(problem) = problem.line != nil ? l10n("AIShortcut.Line_other", problem.line, problem.message) : problem
-func canWrite() = trim(describe) != "" && !generating
+func canWrite() = trim(describe) != "" && !generating && !saving
 func shownInChat() = showInChat ?? original.pinned ?? true
 func fields() = [trim(name), icon, iconFileId, script, trim(describe), shownInChat()]
 func hasDraft() = opened != nil && fields() != opened
@@ -47,9 +50,25 @@ on submit(id) {
     if id == "describe" { emit("write") } else { emit("primary") }
 }
 on primary() {
-    if !generating { ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat()) }
+    if !generating && !saving {
+        saving = true
+        saveButton = ["enabled": false, "loading": true]
+        attempt += 1
+        let own = attempt
+        after(saveReplyTimeout / 1000) {
+            if attempt == own && saving {
+                saving = false
+                saveButton = ["enabled": true]
+                ui.info(refusal("timeout"))
+            }
+        }
+        ai.saveShortcut("saved", original.json, name, icon, iconFileId, script, shownInChat())
+    }
 }
 on saved(problem) {
+    attempt += 1
+    saving = false
+    saveButton = ["enabled": !generating]
     let message = scriptProblemText(problem)
     if message == "" { ui.done() } else { error = message; ui.shake("script"); ui.focus("script") }
 }
@@ -77,7 +96,7 @@ on written(problem, shortcut) {
 }
 on step(line) { script = ai.appendShortcutStep(script, line); error = "" }
 on toggle(id) { showInChat = !shownInChat() }
-on deleteConfirmed() { ai.deleteShortcut(original.id); ui.done("deleted") }
+on deleteConfirmed() { if !saving { ai.deleteShortcut(original.id); ui.done("deleted") } }
 
 component StepsHelp(text) {
     Label(text: text, role: .note, tone: .muted).markdown().padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset)
@@ -85,7 +104,7 @@ component StepsHelp(text) {
 
 on open(id) {
     if id == "generate" { emit("write") }
-    if id == "delete" { ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", original.title), l10n(original.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"), l10n("AIAssistant.Shortcuts.Delete")) }
+    if id == "delete" && !saving { ui.confirm("deleteConfirmed", l10n("AIAssistant.Shortcuts.DeleteShortcut", original.title), l10n(original.pinned ? "AIShortcut.ChipMenu.RemovedFromAllChats" : "AIShortcut.ChipMenu.RemovedFromLibrary"), l10n("AIAssistant.Shortcuts.Delete")) }
 }
 on disabled(id) { }
 
