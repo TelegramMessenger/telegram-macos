@@ -10,13 +10,12 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
     private static let document = try? LoomScreenSource.bundled(id: "chat.activity.black-hole", bundle: .module).bundledDocument()
 
     private let currentItem: () -> HostedRowItem?
-    private let hole: LoomView
+    private let page: LoomApplicationPage
     private let clock = MetaDisposable()
-    private var parts = Set<ChatLoomDrawnActivityMotion.Part>()
+    private var parts = Set<ChatLoomDrawnActivityMotion.Part>(), id: EngineMessage.Id?
     private weak var item: ChatCompactActivityItem?
-    private var id: EngineMessage.Id?
-    private var shown: ObjectIdentifier?
-    private var shownSize = CGSize.zero
+    private var shown: ObjectIdentifier?, shownSize = CGSize.zero
+    private var hole: any LoomPageView { page.platformView }
 
     init?(item: @escaping () -> HostedRowItem?, size: CGSize) {
         guard let document = Self.document else { return nil }
@@ -24,10 +23,12 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         LoomShaders.register(bundle: .module)
         #endif
         currentItem = item
-        hole = LoomView(document: document, frame: CGRect(origin: .zero, size: size), trust: .app, rendersInitially: false)
-        super.init(hole)
+        page = LoomApplicationPage(id: "chat.activity.black-hole", document: document, context: LoomUIContext(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: CGRect(origin: .zero, size: size), trust: .app)
+        super.init(page.platformView)
         hole.passesThroughUnpainted = true
-        hole.onEmit = { [weak self] _, arguments in
+        page.startSources()
+        page.onEvent = { [weak self] _, arguments in
             guard case let .list(names)? = arguments.first else { return }
             self?.show(Set(names.compactMap { ["blackHole": .blackHole, "bang": .bang][$0.asString ?? ""] }))
         }
@@ -43,13 +44,12 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         let size = slot.frame.size
         guard shown != ObjectIdentifier(item) || shownSize != size else { return }
         (shown, shownSize) = (ObjectIdentifier(item), size)
-        if id != item.message.id { hole.handle("remove") }
-        self.item = item
-        id = item.message.id
+        if id != item.message.id { page.handle("remove") }
+        (self.item, id) = (item, item.message.id)
         let now = Int32(Date().timeIntervalSince1970), metrics = ChatLoomDrawnActivityHeader(item, now: now), colors = item.presentation.colors
         if hole.frame.size != size { hole.setFrameSize(size) }
-        hole.theme = LoomTheme(colors: ["text": colors.text.cgColor, "secondary": colors.grayText.cgColor], isDark: colors.isDark)
-        hole.handle("activity", [.record([
+        hole.replaceTheme(LoomTheme(colors: ["text": colors.text.cgColor, "secondary": colors.grayText.cgColor], isDark: colors.isDark))
+        page.handle("activity", [.record([
             "compaction": .bool(item.activity.compaction != nil), "running": .bool(item.activity.state == .running),
             "done": .bool(item.activity.state == .done), "visible": .bool(hole.window != nil),
             "headline": .string(item.activity.headline), "subtitle": .string(item.subtitle(now: now)),
@@ -60,7 +60,7 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         ])])
         clock.set(item.activity.state != .running ? nil : ChatLoomDrawnActivityClock.ticks().start(next: { [weak self] now in
             guard let self, let item = self.item else { return }
-            self.hole.handle("subtitle", [.string(item.subtitle(now: now))])
+            self.page.handle("subtitle", [.string(item.subtitle(now: now))])
         }))
     }
 
@@ -68,7 +68,7 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         guard let id else { return }
         let removed = parts.subtracting(next)
         next.subtracting(parts).forEach { ChatLoomDrawnActivityMotion.add($0, id) }
-        if !parts.contains(.blackHole), next.contains(.blackHole), ChatLoomDrawnActivityMotion.consumeFade(id) { hole.handle("fadeIn") }
+        if !parts.contains(.blackHole), next.contains(.blackHole), ChatLoomDrawnActivityMotion.consumeFade(id) { page.handle("fadeIn") }
         parts = next
         if !removed.isEmpty, let item { ChatLoomDrawnActivityMotion.concealAfterBang(item) }
         removed.forEach { ChatLoomDrawnActivityMotion.remove($0, id) }
