@@ -28,6 +28,7 @@ struct Writer {
     resources: Vec<(i64, Vec<u8>)>,
     layers: Vec<u8>,
     is_packed: bool,
+    is_big: bool,
 }
 
 impl Writer {
@@ -42,6 +43,7 @@ impl Writer {
             resources: Vec::new(),
             layers: Vec::new(),
             is_packed: false,
+            is_big: false,
         }
     }
 
@@ -51,12 +53,15 @@ impl Writer {
             blocks.extend([&b"8BIM"[..], &number(*name, 2), b"\x02ab\0", &section(content)].concat());
             blocks.resize(blocks.len() + content.len() % 2, 0);
         }
-        let mut file = b"8BPS\0\x01\0\0\0\0\0\0".to_vec();
+        let mut file = [&b"8BPS\0"[..], &[1 + u8::from(self.is_big)], &[0; 6]].concat();
+        let wide = if self.is_big { 4 } else { 2 };
         for (value, size) in [(self.planes.len(), 2), (self.height, 4), (self.width, 4), (self.depth, 2)] {
             file.extend(number(value as i64, size));
         }
         file.extend(number(self.mode, 2));
-        file.extend([&self.palette, &blocks, &self.layers].into_iter().flat_map(|content| section(content)));
+        file.extend([&self.palette, &blocks].into_iter().flat_map(|content| section(content)));
+        file.extend(number(self.layers.len() as i64, 2 * wide));
+        file.extend(&self.layers);
         file.extend(number(self.is_packed.into(), 2));
         if !self.is_packed {
             file.extend(self.planes.concat());
@@ -69,7 +74,7 @@ impl Writer {
             .flat_map(|plane| plane.chunks(row_bytes))
             .map(|row| [&[row_bytes as u8 - 1], row].concat())
             .collect();
-        file.extend(rows.iter().flat_map(|row| number(row.len() as i64, 2)));
+        file.extend(rows.iter().flat_map(|row| number(row.len() as i64, wide)));
         file.extend(rows.concat());
         file
     }
@@ -223,6 +228,21 @@ fn only_the_transparency_of_the_layers_is_alpha() {
         writer.planes.pop();
         (writer.layers, writer.resources) = (layered.clone(), transparency.clone());
         assert_eq!(has_alpha(&writer.file()), Some(false));
+    }
+}
+
+#[test]
+fn a_big_document_has_longer_lengths() {
+    let planes = || vec![RED.to_vec(), GREEN.to_vec(), BLUE.to_vec(), vec![0, 255, 128, 255, 200, 255, 0, 128]];
+    for is_packed in [false, true] {
+        for count in [-1, 2] {
+            let small = Writer { layers: layers(count), is_packed, ..Writer::new(3, 8, planes()) };
+            let big_layers = [number(2, 8), number(count, 2), number(0, 4)].concat();
+            let big = Writer { layers: big_layers, is_packed, is_big: true, ..Writer::new(3, 8, planes()) }.file();
+            assert!(PhotoshopPicture::matches(&big));
+            assert_eq!(has_alpha(&big), Some(count < 0));
+            assert_eq!(pixels(&big), pixels(&small.file()));
+        }
     }
 }
 
