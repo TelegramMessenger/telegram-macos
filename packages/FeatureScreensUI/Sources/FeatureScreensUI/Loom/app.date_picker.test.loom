@@ -55,6 +55,26 @@ test "out-of-range period, nil day, and repeat dismissals are ignored" {
     expectCall("ui.done", count: 1)
 }
 
+test "a publication time does not become valid again after midnight" {
+    scenario("afterMidnight")
+    set(mode: "dateAction", day: ["start": 86400, "title": "Yesterday"], moment: 172740)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.shakeWhole", args: ["time"], count: 2)
+    expect(!closed)
+    set(day: ["start": 172800, "title": "Today"], moment: 176460)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "Publish Now remains available after a publication time expires" {
+    scenario("afterMidnight")
+    set(mode: "dateAction", action: "Publish Now", day: ["start": 86400, "title": "Yesterday"], moment: 172740)
+    tap("action")
+    expectCall("ui.done", args: ["action"], count: 1)
+}
+
 test "the time field has a name beside the date" {
     expect(element("day").exists && element("time.picker").exists)
     expect(timeFieldName() == "Time")
