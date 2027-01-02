@@ -372,6 +372,35 @@ mod tests {
     }
 
     #[test]
+    fn replaced_characters_take_the_marks_of_the_first_one() {
+        let mut input = Vec::new();
+        push_bytes(&mut input, b"abcd");
+        push_u64(&mut input, 1);
+        input.push(0);
+        for value in [2, 3, 0, 1] {
+            push_i64(&mut input, value);
+        }
+        push_bytes(&mut input, b"xy");
+        push_i64(&mut input, 2);
+        push_i64(&mut input, 3);
+        input.push(1);
+        push_i64(&mut input, 0);
+        let data = find::<Vec<u8>>(answer_id(fence(2, &input)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.str(), Some("abxyd"));
+        assert_eq!((reader.u64(), reader.u64()), (Some(4), Some(4)));
+        assert_eq!(
+            reader.marks(),
+            Some(vec![Mark {
+                kind: Kind::Bold,
+                start: 2,
+                end: 4,
+                payload: 0
+            }])
+        );
+    }
+
+    #[test]
     fn an_edit_inside_a_surrogate_pair_moves_the_marks_behind_it_by_its_length() {
         let mut input = Vec::new();
         push_bytes(&mut input, "a\u{1f600}bc".as_bytes());

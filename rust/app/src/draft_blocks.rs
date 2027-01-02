@@ -379,6 +379,27 @@ mod tests {
         assert!(answer(2, input.as_bytes()).is_none());
     }
 
+    #[test]
+    fn every_style_entity_marks_its_own_run() {
+        let entities: Vec<String> = [6, 7, 15, 13, 8, 17]
+            .iter()
+            .enumerate()
+            .map(|(at, kind)| format!(r#"{{"_rawValue":{kind},"start":{at},"end":{}}}"#, at + 1))
+            .collect();
+        let input = format!(r#"{{"text":"abcdef","entities":[{}]}}"#, entities.join(","));
+        let out = parse(&answer(0, input.as_bytes()).unwrap()).unwrap();
+        let Json::Array(blocks) = out else { panic!() };
+        let Some(Json::Array(runs)) = blocks[0].get("value").unwrap().get("runs") else {
+            panic!()
+        };
+        assert_eq!(runs.len(), STYLES.len());
+        for ((run, name), text) in runs.iter().zip(STYLES).zip(["a", "b", "c", "d", "e", "f"]) {
+            assert_eq!(run.get("text").and_then(Json::string), Some(text));
+            let expected = format!(r#"{{"{name}":true}}"#);
+            assert_eq!(run.get("attributes").unwrap().written(), expected);
+        }
+    }
+
     fn paragraph(text: &str, attributes: &str) -> String {
         format!(
             r#"{{"type":"paragraph","value":{{"runs":[{{"attributes":{{{attributes}}},"text":{}}}]}}}}"#,
