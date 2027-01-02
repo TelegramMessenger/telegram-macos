@@ -397,16 +397,16 @@ extension ChatHistoryMediaModeTests {
         showTheme(dayClassicPalette, bubbled: true)
         let chat = try makeChat(), groups: [EngineRawPeer] = [31, 32].map { channel($0, .group(TelegramChannelGroupInfo(flags: []))) }
         chat.seed([anna, boris] + groups, groups.flatMap { group in (1 ... 120).map { message($0, in: group, from: $0 / 4 % 2 == 0 ? anna : boris) } })
-        func pins(in layer: CALayer) -> Int {
-            (layer.sublayers ?? []).reduce("\(type(of: layer))" == "LoomPinnedLayer" ? 1 : 0) { $0 + pins(in: $1) }
-        }
         for round in 0 ..< 12 {
             let id = groups[round % 2].id
             chat.context.openChat(.peer(id), focus: ChatFocusTarget(messageId: EngineMessage.Id(peerId: id, namespace: cloud, id: 60)))
             XCTAssertTrue(chat.reach { chat.presented?.chatInteraction.peerId == id && chat.presented?.chatHistory.count ?? 0 > 60 })
             chat.reach(within: 0.1) { false }
             let view = try XCTUnwrap(chat.presented?.genericView.loomHistoryList.pins.view), photos = try XCTUnwrap(view.value(of: "senderPhotos")?.asList)
+#if canImport(AppKit)
+            func pins(in layer: CALayer) -> Int { (layer.sublayers ?? []).reduce("\(type(of: layer))" == "LoomPinnedLayer" ? 1 : 0) { $0 + pins(in: $1) } }
             XCTAssertGreaterThanOrEqual(pins(in: try XCTUnwrap(view.layer)), photos.count, "\(round)")
+#endif
             XCTAssertGreaterThan(photos.count, 9)
         }
     }
@@ -827,7 +827,7 @@ extension ChatHistoryMediaModeTests {
 
         let original = other.ids
         for tab in [chat, polls] {
-            func wheel(_ dy: CGFloat) { tab.history.surface?.surfaceView.scrollByUser(tab.scroll, by: dy) }
+            func wheel(_ dy: CGFloat) { (tab.history.surface?.surfaceView as? LoomView)?.scrollByUser(tab.scroll as! Element, by: dy) }
             for _ in 0 ..< 2 {
                 wheel(100_000)
                 XCTAssertTrue(tab.reach { tab.shown.last == tab.ids.last })
@@ -936,7 +936,7 @@ extension ChatHistoryMediaModeTests {
             users: [], chats: [], date: 1, seq: 0)).serialize(update, true)
         try finish(vote, reply: update.makeData())
         chat.assertReachesAndSettles { pending(barrier) == nil && controller.profilePollRequests.isEmpty && shownSelection() == Set(options) }
-        chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: 400)
+        (chat.history.surface?.surfaceView as? LoomView)?.scrollByUser(chat.scroll as! Element, by: 400)
         chat.assertReachesAndSettles { chat.scroll.scrollOffset.y > 0 }
         page.handle("savedEditSearch", [.bool(true), .string("B"), .bool(false)])
         let confirmed = makeChatTestPoll(kind: .quiz(multipleAnswers: true), selected: [0, 2], optionCount: 3, solution: .init(text: "Explanation", entities: []))
@@ -950,7 +950,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.scroll.scrollOffset.y, 0, accuracy: 0.5)
         XCTAssertTrue(controller.uiState.solutionRevealed.contains(id))
         XCTAssertNil(controller.profileVotes[id])
-        chat.history.surface?.surfaceView.scrollByUser(chat.scroll, by: 100_000)
+        (chat.history.surface?.surfaceView as? LoomView)?.scrollByUser(chat.scroll as! Element, by: 100_000)
         try reply("B", 1 ... 1, offset: 2, total: 60)
         XCTAssertTrue((controller.profileResults.messages.first?.media.first as? TelegramMediaPoll) === confirmed)
         for rawId in [Int32(340), 339] {

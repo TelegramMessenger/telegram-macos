@@ -20,7 +20,7 @@ extension ChatHistoryMediaModeTests {
             chat.seed([friend], [])
             chat.open(friend)
             let input = chat.chat.genericView.inputView
-            input.view.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
+            (input.view as! LoomView).userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
             chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "hi")) } }
             chat.settle()
             let field = input.textFieldContainer.frame, editor = input.textView.scrollView.frame.offsetBy(dx: field.minX, dy: 0)
