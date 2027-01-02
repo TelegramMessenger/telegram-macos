@@ -47,6 +47,15 @@ fn lexer_preserves_offsets_cost_and_limits() {
 }
 
 #[test]
+fn a_dictionary_opened_twice_keeps_its_keys_and_stream() {
+    let data =
+        b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj <<\n<<\n/Length 3>>stream\nabc\nendstream endobj\n";
+    let mut file = File::open(data).unwrap();
+    let Object::Stream(stream) = file.load(2) else { panic!("stream") };
+    assert_eq!(&*stream.bytes, b"abc");
+}
+
+#[test]
 fn reference_and_stream_cycles_terminate() {
     let mut data = ROOT.to_vec();
     data.extend_from_slice(b"2 0 obj<</Type/Page/Contents 3 0 R>>\n");
