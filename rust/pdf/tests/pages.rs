@@ -176,6 +176,22 @@ fn a_note_without_a_normal_appearance_is_drawn_from_its_own_fields() {
 }
 
 #[test]
+fn the_function_of_a_mesh_is_applied_between_its_corners() {
+    let data = "000000 00 000800 ff 000004 00>";
+    let objects = format!(
+        "5 0 obj<</ShadingType 4/ColorSpace/DeviceRGB/BitsPerCoordinate 8/BitsPerComponent 8/BitsPerFlag 8\
+         /Decode[0 255 0 255 0 1]/Filter/ASCIIHexDecode/Length {}\
+         /Function<</FunctionType 3/Domain[0 1]/Bounds[0.25]/Encode[0 1 0 1]/Functions[\
+         <</FunctionType 2/Domain[0 1]/C0[1 0 0]/C1[1 0 0]/N 1>>\
+         <</FunctionType 2/Domain[0 1]/C0[0 0 1]/C1[0 0 1]/N 1>>]>>>>stream\n{data}\nendstream endobj",
+        data.len(),
+    );
+    let data = page("/S sh", "", "/Resources<</Shading<</S 5 0 R>>>>", &objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [RED, RED, BLUE, BLUE].concat().repeat(2));
+}
+
+#[test]
 fn a_dotted_line_keeps_its_first_dot() {
     let data = page("0 0 0 RG 0.6 w 1 J [0 1.2] 0 d 0.5 1 m 3.5 1 l S", "", "", "");
     let mut doc = Document::open(&data, &()).unwrap();
