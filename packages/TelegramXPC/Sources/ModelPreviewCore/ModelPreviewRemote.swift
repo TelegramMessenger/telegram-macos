@@ -140,7 +140,7 @@ public final class ModelPreviewRemote {
         guard withdraw(id) != nil else { return }
         if blamesInput {
             failurePolicy.record(next.file, format: next.request.format)
-            failures = window(1) ?? []
+            failures = window(1) ?? failures
         }
         next.finish(result)
     }
