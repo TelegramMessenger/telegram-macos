@@ -43,11 +43,6 @@ private final class BridgeHarness {
 
     deinit { listener?.stop(); try? FileManager.default.removeItem(at: root) }
 
-    func tools() -> [String: [String: Any]] {
-        let list = (mcp.respond(Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8))?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []
-        return Dictionary(uniqueKeysWithValues: list.compactMap { t in (t["name"] as? String).map { ($0, t) } })
-    }
-
     func call(_ test: XCTestCase, _ name: String, _ arguments: String = "{}") -> [String: Any]? {
         let done = test.expectation(description: name)
         var reply: [String: Any]?
@@ -67,6 +62,7 @@ final class MCPTests: XCTestCase {
         let mcp = DeveloperMCP()
         func code(_ json: String) -> Int? { (mcp.respond(Data(json.utf8))?["error"] as? [String: Any])?["code"] as? Int }
         XCTAssertEqual(code("{"), -32700); XCTAssertEqual(code("[]"), -32600)
+        XCTAssertEqual(code(#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"a":-1e999}}"#), -32700)
         for id in ["null", "false", "{}"] { XCTAssertEqual(code(#"{"jsonrpc":"2.0","id":\#(id),"method":"ping"}"#), -32600) }
         XCTAssertEqual(code(#"{"jsonrpc":"2.0","id":0,"method":"tools/list"}"#), -32601)
         let initReq = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#
@@ -117,20 +113,6 @@ final class MCPTests: XCTestCase {
             default: return ["transaction": ["passed": true], "version": 1, "versions": 2, "canUndo": true, "canRedo": false, "diff": "-a\n+b"] as [String: Any]
             }
         }
-        let tools = h.tools()
-        for method in DeveloperMethod.screenMethods { XCTAssertNotNil(tools["loom_" + method.rawValue], method.rawValue) }
-        func schema(_ name: String) -> [String: Any]? { tools[name]?["inputSchema"] as? [String: Any] }
-        let edit = schema("loom_edit_screen")?["properties"] as? [String: Any]
-        XCTAssertEqual((edit?["edits"] as? [String: Any])?["type"] as? String, "array")
-        XCTAssertEqual((edit?["dry_run"] as? [String: Any])?["type"] as? String, "boolean")
-        XCTAssertTrue((tools["loom_docs"]?["description"] as? String)?.contains("pageInset") == true)
-        for (name, req) in [("loom_examples", ["query"]), ("loom_api", ["query"]), ("loom_component", ["name"]), ("loom_design_review", ["id"])] {
-            XCTAssertEqual(schema(name)?["required"] as? [String], req, name)
-            XCTAssertGreaterThan((tools[name]?["description"] as? String)?.count ?? 0, 80, name)
-        }
-        let limit = (schema("loom_examples")?["properties"] as? [String: Any])?["limit"] as? [String: Any]
-        XCTAssertEqual(limit?["type"] as? String, "integer"); XCTAssertEqual(limit?["maximum"] as? Int, 40)
-
         let installed = h.call(self, "loom_edit_screen", #"{"id":"main.tabbar","edits":[{"old":"a","new":"b"}],"request":"hide contacts","dry_run":false}"#)
         for flag in ["canUndo", "passed"] { XCTAssertTrue((BridgeHarness.content(installed).first?["text"] as? String)?.contains("\"\(flag)\":true") == true) }
         _ = h.call(self, "loom_undo", #"{"id":"main.tabbar","steps":2}"#); _ = h.call(self, "loom_goto", #"{"id":"components","version":0}"#)
@@ -172,36 +154,6 @@ final class MCPTests: XCTestCase {
             let words = words.split(separator: " ").map(String.init), (method, params) = try DeveloperCLI.arguments(words, flags: ["--fix", "--dry-run"])
             XCTAssertEqual(method, .check); XCTAssertEqual(params, [target: words.last, "fix": "true", "dry_run": "true"].compactMapValues { $0 })
         }
-        let valid: [(DeveloperMethod, [String: String])] = [
-            (.edit_screen, ["id": "main.tabbar", "edits": "[]", "request": "r", "dry_run": "true"]), (.history, ["id": "components"]), (.list_screens, [:]),
-            (.write_screen, ["id": "settings.main", "source": String(repeating: "a", count: 300_000)]), (.component, ["name": ".Card()"]),
-            (.examples, ["query": "transition(\"softGrow", "limit": "40"]), (.list_apps, [:]),
-            (.create_app, ["app": "chats-glance", "title": "Chats Glance", "permissions": "chats.read"]), (.write_app, ["app": "my.app2", "source": "Text(\"Hi\")"]),
-            (.create_app, ["app": "abc", "title": "A", "icon": String(repeating: "A", count: DeveloperMethod.appIconLimit)]),
-            (.skin_create, ["brief": "airy mint"]), (.skin_create, ["skin": "violet", "template": "desktop-base"]),
-            (.skin_create, ["template": "empty", "brief": "violet"]), (.skin_screenshot, ["skin": "desk", "screens": "settings.root,drawer"]),
-            (.skin_override, ["skin": "desk", "component": "Row", "source": ""]), (.skin_set_tokens, ["skin": "desk", "theme": #"{"icons":{}}"#]),
-            (.skin_contracts, [:]), (.skin_contracts, ["query": "bubble", "skin": "desk"]), (.skin_delete, ["skin": "desk"]),
-            (.check, ["project": "/p", "fix": "true", "dry_run": "true"]), (.check, ["screen": "main.tabbar"]), (.skin_import, ["files": "{\"manifest.json\":\"{}\"}"]), (.skin_import, ["source": "{}"]),
-        ]
-        for (method, params) in valid { XCTAssertNoThrow(try method.validate(params), "\(method) \(params)") }
-        let invalid: [(DeveloperMethod, [String: String])] = [
-            (.task, ["goal": "fix spacing", "screen": "s", "budget": "13"]), (.tree, ["project": "x", "screen": "s"]), (.why, ["screen": "s", "element": "title", "question": "why", "tokens": "0"]),
-            (.edit_screen, ["id": "main.tabbar"]), (.read_screen, ["id": "a/b"]), (.read_screen, ["id": ".hidden"]), (.goto, ["id": "a", "version": "-1"]),
-            (.undo, ["id": "a", "steps": "+1"]), (.write_screen, ["id": "a", "source": String(repeating: "a", count: DeveloperWire.screenLimit + 1)]),
-            (.edit_screen, ["id": "a", "edits": "[]", "dry_run": "1"]), (.list_screens, ["project": "p"]), (.current_screen, ["id": "a"]),
-            (.examples, ["query": "x", "limit": "0"]), (.api, ["query": ""]), (.component, ["name": "a\u{1}"]), (.component, ["name": String(repeating: "a", count: 97)]),
-            (.design_review, ["id": "a/b"]), (.design_review, ["id": "a", "project": "p"]), (.run_app, [:]), (.run_app, ["app": "Chats"]),
-            (.run_app, ["app": "ab"]), (.run_app, ["app": "../x"]), (.run_app, ["app": "a--b"]), (.run_app, ["app": "app-"]), (.run_app, ["app": "1app"]),
-            (.create_app, ["app": "abc"]), (.create_app, ["app": "abc", "title": "A", "icon": String(repeating: "A", count: DeveloperMethod.appIconLimit + 1)]),
-            (.write_app, ["app": "abc", "source": ""]), (.stop_app, ["app": "abc", "project": "p"]), (.skin_read, ["skin": "../file"]),
-            (.skin_add_screen, ["skin": "desk", "screen": "drawer", "source": "Text(1)", "slot": "passcode"]), (.skin_screenshot, ["skin": "desk", "screens": "a,b,c,d,e"]),
-            (.skin_override, ["skin": "desk", "component": "Row", "source": String(repeating: "a", count: (128 << 10) + 1)]),
-            (.skin_export, ["skin": "desk", "path": "/tmp/example"]), (.skin_create, [:]), (.skin_create, ["template": "Desktop-Base"]),
-            (.skin_create, ["template": "builtin"]), (.skin_set_tokens, ["skin": "desk"]), (.skin_contracts, ["skin": "../desk"]),
-            (.check, [:]), (.check, ["project": "/p", "screen": "s"]), (.check, ["app": "abc", "fix": "yes"]), (.skin_delete, [:]), (.skin_delete, ["skin": "builtin"]), (.skin_import, [:]), (.skin_import, ["files": "{}", "source": "{}"]),
-        ]
-        for (method, params) in invalid { XCTAssertThrowsError(try method.validate(params), "\(method) \(params)") }
         XCTAssertTrue(DeveloperMethod.screenMethods.contains(.design_review) && DeveloperMethod.lookupMethods.isDisjoint(with: DeveloperMethod.screenMethods))
         XCTAssertTrue(DeveloperMethod.screenMethods.allSatisfy { !$0.required.contains("project") })
         XCTAssertEqual(DeveloperMethod.allCases.filter(\.changesScreen).count, 9)

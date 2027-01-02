@@ -1,6 +1,7 @@
 import ContentDigest
 import DeveloperSocket
 import Foundation
+import TelegramRust
 
 public struct DeveloperBridgeError: LocalizedError {
     public let code: String
@@ -35,82 +36,20 @@ public enum DeveloperMethod: String, CaseIterable {
         [.task, .ast, .edit_screen, .write_screen, .revert_screen, .write_components, .undo, .redo, .goto].contains(self)
     }
 
-    private struct Arguments: Decodable {
-        let required: [String]
-        let optional: [String]
-    }
+    private var arguments: [String: [String]] { DeveloperWire.rules(0, [rawValue]) as? [String: [String]] ?? [:] }
 
-    private static let arguments: [String: Arguments] = {
-        guard let file = Bundle.module.url(forResource: "Arguments", withExtension: "json"),
-              let data = try? Data(contentsOf: file) else { return [:] }
-        return (try? JSONDecoder().decode([String: Arguments].self, from: data)) ?? [:]
-    }()
-
-    public var required: [String] { Self.arguments[rawValue]?.required ?? [] }
-    public var optional: [String] { Self.arguments[rawValue]?.optional ?? [] }
+    public var required: [String] { arguments["required"] ?? [] }
+    public var optional: [String] { arguments["optional"] ?? [] }
 
     public func validate(_ params: [String: String]) throws {
-        let keys = Set(params.keys)
-        guard Self.arguments[rawValue] != nil, keys.isSuperset(of: required), keys.isSubset(of: required + optional),
-              params.allSatisfy({ key, value in
-                  switch key {
-                  case "skin": return self == .contract_test && value == "builtin" || Self.validScreenID(value) && value.lowercased() == value && !["builtin", "add"].contains(value)
-                  case "id", "screen", "component": return Self.validScreenID(value)
-                  case "screens":
-                      let ids = value.components(separatedBy: ",")
-                      return (1...4).contains(ids.count) && ids.allSatisfy(Self.validScreenID)
-                  case "slot": return ["settings", "chatList.leading"].contains(value)
-                  case "brief": return (1...1024).contains(value.utf8.count) && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                  case "style", "theme": return (2...16384).contains(value.utf8.count)
-                  case "template": return value == "empty" || Self.validScreenID(value) && value.lowercased() == value && !["builtin", "add"].contains(value)
-                  case "source" where self == .skin_import: return (1...2 << 20).contains(value.utf8.count)
-                  case "files" where self == .skin_import: return (2...2 << 20).contains(value.utf8.count)
-                  case "source" where self == .skin_override || self == .skin_add_screen:
-                      return value.utf8.count <= 128 << 10 && !value.utf8.contains(0)
-                  case "text": return value.utf8.count <= DeveloperWire.fileLimit
-                  case "base64": return value.utf8.count <= (DeveloperWire.fileLimit + 2) / 3 * 4
-                  case "name":
-                      if self == .component { return (1...96).contains(value.utf8.count) && value.utf8.allSatisfy { (32...126).contains($0) } }
-                      return self == .pair ? Self.validName(value) : Self.validProjectName(value)
-                  case "kind": return ["plugin", "screen"].contains(value)
-                  case "since": return Double(value).map { $0.isFinite && $0 >= 0 } == true
-                  case "variants", "source", "edits": return !value.isEmpty && value.utf8.count <= DeveloperWire.screenLimit && !value.utf8.contains(0)
-                  case "app": return Self.validAppID(value)
-                  case "icon": return !value.isEmpty && value.utf8.count <= Self.appIconLimit
-                  case "budget": return Int(value).map { (1...12).contains($0) } == true
-                  case "seconds": return Int(value).map { (1...60).contains($0) } == true
-                  case "direction": return ["forward", "back"].contains(value)
-                  case "mode": return ["live", "mock"].contains(value)
-                  case "discard", "anonymize", "dry_run", "fix": return value == "true" || value == "false"
-                  case "step", "offset", "to", "points", "color", "steps", "version": return (1...7).contains(value.utf8.count) && value.utf8.allSatisfy { (48...57).contains($0) }
-                  case "tokens": return Int(value).map { (256...64000).contains($0) } == true
-                  case "width": return Int(value).map { (1...4096).contains($0) } == true
-                  case "limit": return Int(value).map { (1...40).contains($0) } == true
-                  default: return !value.isEmpty && value.utf8.count <= 4096 && !value.utf8.contains(0)
-                  }
-              }), self != .tree || (params["project"] == nil) != (params["screen"] == nil),
-              self != .check || ["project", "screen", "app", "skin"].filter({ params[$0] != nil }).count == 1,
-              self != .write_file || (params["text"] == nil) != (params["base64"] == nil),
-              self != .skin_set_tokens || params["style"] != nil || params["theme"] != nil,
-              self != .skin_create || params["brief"] != nil || params["template"] != nil,
-              self != .skin_import || (params["source"] == nil) != (params["files"] == nil) else {
+        guard DeveloperWire.rules(1, [rawValue] + params.flatMap { [$0.key, $0.value] }) != nil,
+              params["name"].map({ self == .component || (self == .pair ? Self.validName($0) : Self.validProjectName($0)) }) != false,
+              params["since"].map({ Double($0).map { $0.isFinite && $0 >= 0 } == true }) != false else {
             throw DeveloperBridgeError("invalid_params", "Invalid arguments for \(rawValue).")
         }
     }
 
-    public static func validScreenID(_ value: String) -> Bool {
-        (1...96).contains(value.utf8.count) && !value.hasPrefix(".") && !value.contains("..")
-            && value.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 46 || $0 == 95 || $0 == 45 }
-    }
-
-    public static let appIconLimit = (256 << 10) / 3 * 4 + 4
-
-    public static func validAppID(_ value: String) -> Bool {
-        let bytes = Array(value.utf8)
-        guard (3...48).contains(bytes.count), let first = bytes.first, let last = bytes.last, (97...122).contains(first),
-              (97...122).contains(last) || (48...57).contains(last), !value.contains(".."), !value.contains("--") else { return false }
-        return bytes.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 46 || $0 == 45 }
-    }
+    public static func validScreenID(_ value: String) -> Bool { DeveloperWire.rules(5, [value]) != nil }
 
     public static func validName(_ value: String) -> Bool {
         value.utf8.allSatisfy { $0 < 128 } && validProjectName(value)
@@ -139,6 +78,12 @@ public struct DeveloperRequest: Codable {
 }
 
 public enum DeveloperWire {
+    public static func rules(_ operation: UInt8, _ words: [String] = [], _ body: [UInt8] = []) -> Any? {
+        var message: [UInt8] = [96, operation]
+        for word in words { message.append(counted: word.utf8) }
+        message += body
+        return telegram_helper_rules(0, message, message.count).bytes.flatMap { try? JSONSerialization.jsonObject(with: Data($0), options: .fragmentsAllowed) }
+    }
     public static let frameLimit = 8 << 20
     public static let fileLimit = 4 << 20
     public static let screenLimit = 1 << 20

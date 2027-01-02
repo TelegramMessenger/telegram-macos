@@ -25,6 +25,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             Some(vec![u8::from(answer)])
         }),
         [3, reply @ ..] => bytes(|| check_counted_reply(reply).then(|| vec![1])),
+        [96, message @ ..] => bytes(|| telegram_developer_protocol::answer(message)),
         [16, message @ ..] => bytes(|| widget::input(message)),
         [17, message @ ..] => bytes(|| widget::event(message)),
         [18, message @ ..] => bytes(|| widget::reply(message)),

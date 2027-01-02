@@ -530,6 +530,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-developer-protocol"
+version = "0.1.0"
+dependencies = [
+ "loom-mini-app-rules",
+]
+
+[[package]]
 name = "telegram-digests"
 version = "0.1.0"
 
@@ -1127,6 +1134,7 @@ dependencies = [
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
+ "telegram-developer-protocol",
  "telegram-digests",
  "telegram-document-records",
  "telegram-document-text",
