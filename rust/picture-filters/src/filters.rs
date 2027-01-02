@@ -1804,6 +1804,26 @@ impl WhiteBalance {
         }
     }
 
+    /// The opaque pixels of a row, written so that the compiler can work on several pixels at once.
+    fn apply_opaque_row(&self, line: &mut [u8], linear: bool) {
+        let [r0, r1, r2] = self.red;
+        let [g0, g1, g2] = self.green;
+        let [b0, b1, b2] = self.blue;
+        let channel = |c: f32| if linear && c.is_finite() { c } else { swift_min_f32(1.0, swift_max_f32(0.0, c)) };
+        // The clamp leaves a finite value in 0..=255, so `byte`'s saturating cast and add reduce to an i32 cast.
+        let to_byte = |c: f32| {
+            let scaled = swift_min_f32(255.0, swift_max_f32(0.0, channel(c) * 255.0));
+            let whole = scaled as i32;
+            (whole + i32::from(scaled - whole as f32 >= 0.5)) as u8
+        };
+        for [red, green, blue, _] in line.as_chunks_mut::<4>().0 {
+            let (r, g, b) = (f32::from(*red) / 255.0, f32::from(*green) / 255.0, f32::from(*blue) / 255.0);
+            *red = to_byte((r0 * r + g0 * g) + b0 * b);
+            *green = to_byte((r1 * r + g1 * g) + b1 * b);
+            *blue = to_byte((r2 * r + g2 * g) + b2 * b);
+        }
+    }
+
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize, linear: bool) -> bool {
         if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
             return false;
@@ -1812,7 +1832,12 @@ impl WhiteBalance {
         let rows = &mut pixels[..height * row_bytes];
         let run = |chunk: &mut [u8]| {
             for row in chunk.chunks_exact_mut(row_bytes) {
-                for px in row[..width * 4].chunks_exact_mut(4) {
+                let line = &mut row[..width * 4];
+                if line.chunks_exact(4).all(|px| px[3] == 255) {
+                    self.apply_opaque_row(line, linear);
+                    continue;
+                }
+                for px in line.chunks_exact_mut(4) {
                     let a = px[3];
                     if a == 255 {
                         let out = self.apply(
@@ -1991,6 +2016,43 @@ mod color_cube_tests {
                 assert!(!hs.apply_rgba(&mut [0u8; 4], 1, 0, 4, linear));
                 assert!(!hs.apply_rgba(&mut [0u8; 4], 2, 1, 4, linear));
                 assert!(!hs.apply_rgba(&mut [0u8; 3], 1, 1, 4, linear));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod white_balance_tests {
+    use super::*;
+
+    #[test]
+    fn opaque_rows_match_the_per_pixel_result() {
+        let mut ramp = vec![255u8; 256 * 256 * 4];
+        for (index, px) in ramp.chunks_exact_mut(4).enumerate() {
+            px[0] = index as u8;
+            px[1] = (index >> 8) as u8;
+            px[2] = (index * 7) as u8;
+        }
+        for (neutral, target) in
+            [(6500.0, 5000.0), (5000.0, 6500.0), (2000.0, 25000.0), (25000.0, 1667.0), (4500.0, 4500.0)]
+        {
+            let balance = WhiteBalance::new(neutral, target).unwrap();
+            for linear in [false, true] {
+                let mut opaque = ramp.clone();
+                assert!(balance.apply_rgba(&mut opaque, 256, 256, 1024, linear));
+                for (before, after) in ramp.chunks_exact(4).zip(opaque.chunks_exact(4)) {
+                    let ink = [
+                        BYTE_TO_F32[before[0] as usize],
+                        BYTE_TO_F32[before[1] as usize],
+                        BYTE_TO_F32[before[2] as usize],
+                        1.0,
+                    ];
+                    assert_eq!(
+                        after,
+                        ink_to_rgba(balance.apply(ink, linear)),
+                        "{before:?} {neutral} {target} {linear}"
+                    );
+                }
             }
         }
     }
