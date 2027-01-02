@@ -7,8 +7,8 @@ final class MediaDecodeBufferingTests: XCTestCase {
         MediaDecodePrefetch<Int, TimeInterval>(capacity: cap, read: read, seek: seek)
     }
 
-    private func reader(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (TimeInterval, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodeBufferedReader<Int, TimeInterval> {
-        MediaDecodeBufferedReader<Int, TimeInterval>(capacity: cap, read: read, seek: seek)
+    private func reader(_ cap: Int, read: @escaping (@escaping (Result<Int?, MediaDecodeError>) -> Void) -> Void, seek: @escaping (TimeInterval, @escaping (Bool) -> Void) -> Void = { _, d in d(true) }) -> MediaDecodePrefetch<Int, TimeInterval> {
+        MediaDecodePrefetch<Int, TimeInterval>(buffering: cap, read: read, seek: seek)
     }
 
     func testQueuedSeeksKeepOnlyTheLatestExactPosition() {
@@ -22,7 +22,7 @@ final class MediaDecodeBufferingTests: XCTestCase {
         var prefetchReply: ((Result<Int?, MediaDecodeError>) -> Void)?
         var readerReply: ((Result<Int?, MediaDecodeError>) -> Void)?
         let prefetch = MediaDecodePrefetch<Int, Position>(capacity: 1, read: { prefetchReply = $0 }, seek: { prefetched.append($0); $1(true) })
-        let reader = MediaDecodeBufferedReader<Int, Position>(capacity: 1, read: { readerReply = $0 }, seek: { buffered.append($0); $1(true) })
+        let reader = MediaDecodePrefetch<Int, Position>(buffering: 1, read: { readerReply = $0 }, seek: { buffered.append($0); $1(true) })
         prefetch.start()
         reader.start()
         var completed: [Bool] = []
@@ -189,7 +189,7 @@ final class MediaDecodeBufferingTests: XCTestCase {
         eof.close()
 
         var closePending: ((Result<Int?, MediaDecodeError>) -> Void)?, closed = false
-        var owned: MediaDecodeBufferedReader<Int, TimeInterval>? = reader(2, read: { closePending = $0 })
+        var owned: MediaDecodePrefetch<Int, TimeInterval>? = reader(2, read: { closePending = $0 })
         weak var weakOwned = owned
         owned?.read { if case .failure(.closed) = $0 { closed = true } }
         owned?.close(); XCTAssertTrue(closed); owned = nil; XCTAssertNil(weakOwned); closePending?(.success(1))
