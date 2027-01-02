@@ -27,7 +27,11 @@ final class BroadcastHandoffTests: XCTestCase {
         final class Live: BroadcastPlaybackEnvironment, BroadcastCancellable {
             var now = 100.0
             var requests: [Int64] = []
-            var answer: ((BroadcastPartOutcome) -> Void)?
+            var answers: [(BroadcastPartOutcome) -> Void] = []
+            var starts: [Int64] = []
+            func answer(_ index: Int, _ outcome: BroadcastPartOutcome) throws {
+                try XCTUnwrap(answers.indices.contains(index) ? answers[index] : nil)(outcome)
+            }
             func cancel() {}
             func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { self }
             func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
@@ -36,8 +40,69 @@ final class BroadcastHandoffTests: XCTestCase {
             }
             func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
                 requests.append(request.timestampMs)
-                answer = completion
+                answers.append(completion)
                 return self
+            }
+            func deliver(_ segment: BroadcastSegment) {}
+            func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {
+                starts.append(segmentTimestampMs + Int64(offsetMs))
+            }
+            func setUnifiedPosition(_ positionMs: Int64) { starts.append(positionMs) }
+            func discard(_ requests: [BroadcastPartRequest]) {}
+            func requestRejoin() {}
+        }
+        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
+        for format in [BroadcastFormat.listener, .unified] {
+            let live = Live(), first: Int64 = format == .listener ? 97_000 : 98_000
+            let player = BroadcastPlaybackController(format: format, environment: live)
+            player.setNetworkClass("handoff \(format)")
+            defer { player.stop() }
+            player.start()
+            XCTAssertEqual(live.requests, [first, first + 1000])
+            try live.answer(0, ready)
+            XCTAssertEqual(live.requests, [first, first + 1000, first + 2000])
+            try live.answer(1, .resyncNeeded(responseTimestamp: 100.25))
+            XCTAssertEqual(live.requests.suffix(2), [first + 1000, first + 2000])
+            try live.answer(3, ready)
+            XCTAssertEqual(live.starts.first, format == .listener ? first + 250 : nil)
+            try live.answer(4, .rejoinNeeded)
+            XCTAssertEqual(live.requests.count, 5)
+            live.now += 40
+            player.rejoined()
+            XCTAssertEqual(live.requests.suffix(2), [first + 40_000, first + 41_000])
+            if format == .unified {
+                for index in 5 ... 7 { try live.answer(index, ready) }
+                XCTAssertEqual(live.starts, [first + 40_250])
+            }
+        }
+    }
+
+    func testAnAnswerInsideTheRequestWaitsForItsEnd() {
+        final class Live: BroadcastPlaybackEnvironment {
+            final class Task: BroadcastCancellable {
+                let cancelled: () -> Void
+                init(_ cancelled: @escaping () -> Void) { self.cancelled = cancelled }
+                func cancel() { cancelled() }
+            }
+
+            let now = 100.0
+            var log: [String] = []
+            var callbacks: [Any] = []
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
+                log.append("wait")
+                callbacks.append(action)
+                return Task { [unowned self] in log.append("cancel wait") }
+            }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
+                completion(.edge(reportedMs: 96_500))
+                return Task { [unowned self] in log.append("cancel edge") }
+            }
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+                log.append("ask")
+                callbacks.append(completion)
+                completion(.notReady)
+                log.append("asked")
+                return Task { [unowned self] in log.append("cancel load") }
             }
             func deliver(_ segment: BroadcastSegment) {}
             func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {}
@@ -45,37 +110,84 @@ final class BroadcastHandoffTests: XCTestCase {
             func discard(_ requests: [BroadcastPartRequest]) {}
             func requestRejoin() {}
         }
-        var config = BroadcastPlaybackController.Configuration()
-        config.maxSegmentLoadsInFlight = 1
-        config.unifiedStartBufferMs = 1000
-        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
-        for format in [BroadcastFormat.listener, .unified] {
-            let live = Live(), first: Int64 = format == .listener ? 97_000 : 98_000
-            let player = BroadcastPlaybackController(format: format, environment: live, configuration: config)
-            player.setNetworkClass("handoff \(format)")
-            defer { player.stop() }
-            player.start()
-            XCTAssertEqual(live.requests, [first])
-            try XCTUnwrap(live.answer)(ready)
-            try XCTUnwrap(live.answer)(.resyncNeeded(responseTimestamp: 100.25))
-            XCTAssertEqual(live.requests, [first, first + 1000, first + 1000])
-            try XCTUnwrap(live.answer)(ready)
-            XCTAssertEqual(player.positionMs, first + 250)
-            try XCTUnwrap(live.answer)(.rejoinNeeded)
-            live.now += 40
-            player.rejoined()
-            XCTAssertEqual(live.requests.last, first + 40_000)
-            if format == .unified {
-                try XCTUnwrap(live.answer)(ready)
-                XCTAssertEqual(live.requests.last, first + 41_000)
-                try XCTUnwrap(live.answer)(ready)
-                XCTAssertEqual(player.positionMs, first + 40_250)
-                for playing in [false, true, false, false] {
-                    player.updatePlayback(positionMs: first + 40_250, isPlaying: playing)
-                }
-                XCTAssertEqual(player.stallCount, 1)
+        let live = Live()
+        var player: BroadcastPlaybackController? = BroadcastPlaybackController(format: .listener, environment: live)
+        weak var gone = player
+        player?.start()
+        XCTAssertEqual(live.log, ["ask", "asked", "wait", "ask", "asked", "wait"])
+        live.log = []
+        player?.stop()
+        XCTAssertEqual(live.log, ["cancel wait", "cancel wait"])
+        player = nil
+        XCTAssertEqual(live.callbacks.count, 4)
+        XCTAssertNil(gone)
+    }
+
+    func testANewPlayStartsAfreshAndTheStoppedOneIsForgotten() throws {
+        final class Listener: BroadcastListenerPlatform {
+            final class Task: BroadcastCancellable {
+                static var alive = 0
+                init() { Task.alive += 1 }
+                deinit { Task.alive -= 1 }
+                func cancel() {}
             }
+
+            var now = 100.0
+            var loads: [(request: BroadcastPartRequest, answer: (BroadcastPartOutcome, NSObject?) -> Void)] = []
+            var log: [String] = []
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { Task() }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
+                completion(.edge(reportedMs: Int64(now * 1000)))
+                return Task()
+            }
+            func loadPart(
+                _ request: BroadcastPartRequest,
+                completion: @escaping (BroadcastPartOutcome, NSObject?) -> Void
+            ) -> BroadcastCancellable {
+                loads.append((request, completion))
+                return Task()
+            }
+            func setPlaying(_ isPlaying: Bool) { log.append(isPlaying ? "start" : "stop") }
+            func addAudio(_ part: NSObject, at timestampMs: Int64) { log.append("audio \(timestampMs)") }
+            func addVideo(_ part: NSObject, of endpointId: String, at timestampMs: Int64) {}
+            func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {
+                log.append("play \(segmentTimestampMs)")
+            }
+            func requestRejoin() {}
         }
+        let listener = Listener()
+        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(audioDurationMs: 1000))
+        var session: BroadcastListenerSession<Listener>? = BroadcastListenerSession(platform: listener)
+        weak var gone = session
+        session?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        XCTAssertEqual(listener.loads.map(\.request.timestampMs), [97_000, 98_000])
+        var part: NSObject? = NSObject()
+        weak var held = part
+        listener.loads[1].answer(ready, part)
+        part = nil
+        XCTAssertNotNil(held)
+        session?.setMode(.none, keepBroadcastIfWasEnabled: false)
+        XCTAssertNil(held)
+        XCTAssertEqual(listener.log, ["start", "stop"])
+
+        listener.now = 130
+        session?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        let late = listener.loads[0].answer
+        listener.loads.removeFirst(listener.loads.count - 2)
+        XCTAssertEqual(listener.loads.map(\.request.timestampMs), [127_000, 128_000])
+        late(ready, NSObject())
+        XCTAssertEqual(listener.log, ["start", "stop", "start"])
+        listener.loads[0].answer(ready, NSObject())
+        XCTAssertEqual(listener.log, ["start", "stop", "start", "audio 127000", "play 127000"])
+        XCTAssertEqual(listener.loads.count, 3)
+
+        session?.stop()
+        session = nil
+        XCTAssertNil(gone)
+        listener.loads[1].answer(ready, NSObject())
+        XCTAssertEqual(listener.log.last, "stop")
+        listener.loads = []
+        XCTAssertEqual(Listener.Task.alive, 0)
     }
 
     func testUnwatchReleasesVideoThatFinishedBeforeTheRestOfItsSegment() throws {

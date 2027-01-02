@@ -1,4 +1,4 @@
-//! One call for adaptive video: an open player or the line of a broadcast behind `id`, what belongs to neither behind 0.
+//! One call for adaptive video: an open player behind `id`, what needs none behind 0.
 //! Every number is eight bytes, and a text or the bytes of a segment come last. An unknown time is not a number.
 
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
@@ -7,7 +7,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 use telegram_hls_playback::{
-    Key, Level, Line, Load, Picture, Playlist, Timing, Track, bar,
+    Key, Level, Playlist, Timing, Track, bar,
     player::{Event, Links, Order, Player, Quality, Topic},
     quality, timing,
 };
@@ -16,7 +16,7 @@ border! {
     answer telegram_hls = call;
 }
 
-static LINKS: LazyLock<Links> = LazyLock::new(Links::default);
+pub(crate) static LINKS: LazyLock<Links> = LazyLock::new(Links::default);
 
 struct Input<'a>(&'a [u8]);
 
@@ -102,12 +102,8 @@ fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     };
     match (id, step) {
         (0, 0) => keep(|_| 0, || open(input).map(Mutex::new)),
-        (0, 1) => keep(|_| 0, || Some(Mutex::new(Line::new(LINKS.clone())))),
         (0, _) => bytes(|| look(step, input)),
-        _ => bytes(|| match find::<Mutex<Player>>(id) {
-            Some(player) => play(&mut *player.lock().ok()?, step, input),
-            None => broadcast(&mut *find::<Mutex<Line>>(id)?.lock().ok()?, step, input),
-        }),
+        _ => bytes(|| play(&mut *find::<Mutex<Player>>(id)?.lock().ok()?, step, input)),
     }
 }
 
@@ -246,45 +242,6 @@ fn write(order: &Order, levels: &[Level], answer: &mut Vec<u8>) {
     answer.extend_from_slice(text.as_bytes());
 }
 
-fn broadcast(line: &mut Line, step: u64, mut input: Input) -> Option<Vec<u8>> {
-    Some(match step {
-        0 => {
-            line.set_network(input.text()?);
-            Vec::new()
-        }
-        1 => pack([real(line.estimate()), real(Some(line.first_byte()))]),
-        2 => line.begin(input.real()?).0.to_le_bytes().into(),
-        3 => pack([real(Some(line.end(Load(input.word()?), input.real()?)))]),
-        4 => {
-            line.cancel(Load(input.word()?), input.real()?);
-            Vec::new()
-        }
-        5 => {
-            line.answered(input.real()?);
-            Vec::new()
-        }
-        6 => {
-            line.sample(input.whole()?, input.real()?, input.flag()?, input.real()?);
-            Vec::new()
-        }
-        7 => {
-            let now = input.real()?;
-            let picture = Picture {
-                level: input.index()?,
-                bottom: input.index()?,
-                top: input.index()?,
-                last_level: input.picked()?.and_then(|level| level.try_into().ok()),
-                bandwidths: [input.whole()?, input.whole()?, input.whole()?],
-                bytes: input.whole()?,
-                elapsed_ms: input.real()?,
-                starvation: input.real()?,
-            };
-            pack([whole(line.give_up(&picture, now)?)])
-        }
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,26 +366,9 @@ mod tests {
     }
 
     #[test]
-    fn a_broadcast_measures_its_network() {
-        let id = call(0, &pack([1])).id;
-        assert_eq!(ask(id, &[0], "bridge test".as_bytes()), Some(Vec::new()));
-        assert_eq!(numbers(&ask(id, &[1], &[]).expect("a look")), [real(None), time(0.1)]);
-        let load = numbers(&ask(id, &[2, time(1.0)], &[]).expect("a load"))[0];
-        assert_eq!(ask(id, &[3, load, time(3.0)], &[]).map(|bytes| numbers(&bytes)), Some(vec![time(2.0)]));
-        assert_eq!(ask(id, &[5, time(40.0)], &[]), Some(Vec::new()));
-        assert_eq!(ask(id, &[6, 100_000, time(2.0), 0, time(3.0)], &[]), Some(Vec::new()));
-        let [estimate, first_byte] = numbers(&ask(id, &[1], &[]).expect("a look"))[..] else { panic!() };
-        assert_eq!((estimate, first_byte), (time(400_000.0), time(0.04)));
-        let picture =
-            |last| [7, time(3.0), 2, 0, 2, 1, last, 200_000, 600_000, 1_500_000, 187_500, time(600.0), time(1.0)];
-        assert_eq!(ask(id, &picture(2), &[]).map(|bytes| numbers(&bytes)), Some(vec![0]));
-        assert!(loom_bridge::loom_bridge_free(id));
-    }
-
-    #[test]
     fn a_cut_call_is_refused() {
-        let (video, line) = (opened(), call(0, &pack([1])).id);
-        for id in [0, video, line] {
+        let video = opened();
+        for id in [0, video] {
             for step in (0..20).chain([-1]).filter(|step| (id, *step) != (video, 17)) {
                 let whole = pack([step, 0, 720, 1, 2, 1, 0, 1, 1, 1, 1, 0, 0]);
                 for length in 0..whole.len() {
@@ -436,6 +376,6 @@ mod tests {
                 }
             }
         }
-        assert!(ask(video, &[18, 0], &[]).is_some() && ask(line, &[1], &[]).is_some());
+        assert!(ask(video, &[18, 0], &[]).is_some());
     }
 }

@@ -19,7 +19,7 @@ The rules of a video that Telegram stores in several qualities, each cut into se
 
 Nothing in the crate reads a clock, a file or the network. The time is an argument.
 
-`rust/app/src/hls_playback.rs` is the one call from Swift: for the players, for the broadcasts, and for the media service, which alone reads the bytes of a segment.
+`rust/app/src/hls_playback.rs` is the one call from Swift: for the players, and for the media service, which alone reads the bytes of a segment.
 
 `fragment` answers only for the shape of segments that the server sends. Any other shape is `None`, and FFmpeg times that segment.
 
@@ -29,8 +29,8 @@ Nothing in the crate reads a clock, a file or the network. The time is an argume
 - `HLSVideoContent` there has what needs no player: the quality that the chat loads ahead, its opening, and the segments for the captions. The chat bubble, the media grid and the gallery ask `qualityKey`, so they load the quality that the player starts with.
 - `packages/GalleryUI/Sources/GalleryPlayer/HLSNative` makes the parts: the header of the level and one segment in a temporary file. The media service times it.
 - `HLSVideoNativeContentView` is the player of the gallery. It does not open a video without a playable quality, and the gallery then plays the original file.
-- `BroadcastLine` (`packages/TelegramCallsCore`) is the `line` of a live broadcast.
-- `BroadcastQualityChooser` next to it is the choice of `abr` for a broadcast with several videos. Every video starts at its best quality. While a second of the broadcast does not fit the network, the first video above its lowest quality goes one down, the smallest first and the one in focus last. With one video and no sound the answer is that of `abr`.
+- `rust/app/src/broadcast_timeline.rs` keeps the `line` of a live broadcast next to its player. No part of it crosses to Swift.
+- `quality` of [`rust/broadcast-timeline`](../broadcast-timeline/README.md) is the choice of `abr` for a broadcast with several videos. Every video starts at its best quality. While a second of the broadcast does not fit the network, the first video above its lowest quality goes one down, the smallest first and the one in focus last. With one video and no sound the answer is that of `abr`.
 
 What the code cannot show:
 
