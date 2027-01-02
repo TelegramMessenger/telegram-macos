@@ -1597,29 +1597,124 @@ impl HighlightsAndShadows {
         }
     }
 
+    #[inline(always)]
+    fn apply_opaque_byte(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+        linear: bool,
+        peak_table: &[[f32; 4]; 256],
+        down_table: &[f32; 256],
+    ) -> [u8; 4] {
+        let peak_byte = r.max(g).max(b);
+        if peak_byte == 0 {
+            return [0, 0, 0, 255];
+        }
+        let peak = BYTE_TO_F32[peak_byte as usize];
+        let c0 = BYTE_TO_F32[r as usize];
+        let c1 = BYTE_TO_F32[g as usize];
+        let c2 = BYTE_TO_F32[b as usize];
+        let [w0, w1, peak_scale, base_amount] = peak_table[peak_byte as usize];
+        let rx = c0 / peak;
+        let ry = c1 / peak;
+        let rz = c2 / peak;
+        let bx = (rx - 1.0) * self.saturation[0];
+        let by = (ry - 1.0) * self.saturation[1];
+        let bz = (rz - 1.0) * self.saturation[2];
+        let shift = ((bx + by) + bz) * peak_scale;
+        let amount = if self.darken {
+            let green = swift_max_f32(0.0, (ry - 0.5 * rx) - 0.25 * rz);
+            base_amount * (1.0 - 0.3 * green)
+        } else {
+            base_amount
+        };
+        let channel = |c: f32, down: f32, ratio: f32| -> u8 {
+            let base = c - down * w1;
+            let lift = w0 * (self.lookup_lane(ratio, 3) + shift);
+            let result = swift_max_f32(0.0, (base + amount * (base - 0.5)) + lift);
+            let out = if linear && result.is_finite() { result } else { swift_min_f32(1.0, result) };
+            byte(swift_min_f32(255.0, swift_max_f32(0.0, out * 255.0)))
+        };
+        [
+            channel(c0, down_table[r as usize], rx),
+            channel(c1, down_table[g as usize], ry),
+            channel(c2, down_table[b as usize], rz),
+            255,
+        ]
+    }
+
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize, linear: bool) -> bool {
+        const CACHE_MIN: usize = 256;
         if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
             return false;
         }
-        let threads = thread_count(width * height, height);
         let rows = &mut pixels[..height * row_bytes];
+        if width * height >= CACHE_MIN {
+            self.apply_rgba_cached(rows, width, height, row_bytes, linear);
+            return true;
+        }
+        for row in rows.chunks_exact_mut(row_bytes) {
+            for px in row[..width * 4].chunks_exact_mut(4) {
+                let a = px[3];
+                if a == 255 {
+                    let out = self.apply(
+                        [
+                            BYTE_TO_F32[px[0] as usize],
+                            BYTE_TO_F32[px[1] as usize],
+                            BYTE_TO_F32[px[2] as usize],
+                            1.0,
+                        ],
+                        linear,
+                    );
+                    px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)));
+                    px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)));
+                    px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)));
+                } else if a == 0 {
+                    px[0] = 0;
+                    px[1] = 0;
+                    px[2] = 0;
+                } else {
+                    let ink = rgba_to_ink(px[0], px[1], px[2], a);
+                    px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.apply(c, linear))));
+                }
+            }
+        }
+        true
+    }
+
+    #[inline(never)]
+    fn apply_rgba_cached(&self, rows: &mut [u8], width: usize, height: usize, row_bytes: usize, linear: bool) {
+        const CACHE_LIMIT: usize = 1 << 14;
+        let mut peak_table = [[0.0f32; 4]; 256];
+        let mut down_table = [0.0f32; 256];
+        for i in 0..256 {
+            let v = BYTE_TO_F32[i];
+            let w = self.lookup(v);
+            let base_amount = if self.darken { swift_min_f32(self.contrast, 1.7 * v) } else { self.contrast };
+            peak_table[i] = [w[0], w[1], swift_min_f32(1.0, v * 32.0), base_amount];
+            down_table[i] = w[2];
+        }
+        let peak_ref = &peak_table;
+        let down_ref = &down_table;
+        let threads = thread_count(width * height, height);
         let run = |chunk: &mut [u8]| {
+            let chunk_pixels = (chunk.len() / row_bytes) * width;
+            let mut cache = vec![(0u32, [0u8; 4]); chunk_pixels.clamp(1, CACHE_LIMIT).next_power_of_two()];
+            let mask = cache.len() - 1;
             for row in chunk.chunks_exact_mut(row_bytes) {
                 for px in row[..width * 4].chunks_exact_mut(4) {
                     let a = px[3];
                     if a == 255 {
-                        let out = self.apply(
-                            [
-                                BYTE_TO_F32[px[0] as usize],
-                                BYTE_TO_F32[px[1] as usize],
-                                BYTE_TO_F32[px[2] as usize],
-                                1.0,
-                            ],
-                            linear,
-                        );
-                        px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)));
-                        px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)));
-                        px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)));
+                        let key = u32::from_le_bytes([px[0], px[1], px[2], 1]);
+                        let slot = (key.wrapping_mul(0x9e37_79b1) >> 16) as usize & mask;
+                        if cache[slot].0 == key {
+                            px.copy_from_slice(&cache[slot].1);
+                        } else {
+                            let out = self.apply_opaque_byte(px[0], px[1], px[2], linear, peak_ref, down_ref);
+                            cache[slot] = (key, out);
+                            px.copy_from_slice(&out);
+                        }
                     } else if a == 0 {
                         px[0] = 0;
                         px[1] = 0;
@@ -1641,7 +1736,6 @@ impl HighlightsAndShadows {
                 }
             });
         }
-        true
     }
 }
 
@@ -1851,6 +1945,52 @@ mod color_cube_tests {
                 assert!(!cube.apply_rgba(&mut [0u8; 4], 1, 0, 4));
                 assert!(!cube.apply_rgba(&mut [0u8; 4], 2, 1, 4));
                 assert!(!cube.apply_rgba(&mut [0u8; 3], 1, 1, 4));
+            }
+        }
+    }
+
+    #[test]
+    fn highlights_and_shadows_apply_rgba_matches_reference_bit_for_bit() {
+        for (hi, sh) in [(0.7, 0.4), (0.5, -0.5), (0.0, 0.0), (1.0, 1.0), (1.0, -1.0)] {
+            let hs = HighlightsAndShadows::new(hi, sh).unwrap();
+            for linear in [false, true] {
+                for (w, h, pad) in [(8, 8, 0), (17, 19, 12), (64, 16, 8), (320, 240, 0)] {
+                    let row_bytes = w * 4 + pad;
+                    let mut actual = make_buffer(w, h, row_bytes);
+                    let mut expected = actual.clone();
+                    assert!(hs.apply_rgba(&mut actual, w, h, row_bytes, linear));
+                    for row in expected[..h * row_bytes].chunks_exact_mut(row_bytes) {
+                        for px in row[..w * 4].chunks_exact_mut(4) {
+                            let a = px[3];
+                            if a == 255 {
+                                let out = hs.apply(
+                                    [
+                                        BYTE_TO_F32[px[0] as usize],
+                                        BYTE_TO_F32[px[1] as usize],
+                                        BYTE_TO_F32[px[2] as usize],
+                                        1.0,
+                                    ],
+                                    linear,
+                                );
+                                px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[0] * 255.0)));
+                                px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[1] * 255.0)));
+                                px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, out[2] * 255.0)));
+                            } else if a == 0 {
+                                px[0] = 0;
+                                px[1] = 0;
+                                px[2] = 0;
+                            } else {
+                                let ink = rgba_to_ink(px[0], px[1], px[2], a);
+                                px.copy_from_slice(&ink_to_rgba(colored(ink, |c| hs.apply(c, linear))));
+                            }
+                        }
+                    }
+                    assert_eq!(actual, expected, "hi={hi} sh={sh} linear={linear} {w}x{h} pad={pad}");
+                }
+                assert!(!hs.apply_rgba(&mut [0u8; 4], 0, 1, 4, linear));
+                assert!(!hs.apply_rgba(&mut [0u8; 4], 1, 0, 4, linear));
+                assert!(!hs.apply_rgba(&mut [0u8; 4], 2, 1, 4, linear));
+                assert!(!hs.apply_rgba(&mut [0u8; 3], 1, 1, 4, linear));
             }
         }
     }
