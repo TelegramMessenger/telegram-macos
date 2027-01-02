@@ -3,6 +3,7 @@ meta structuralAnimation = 0
 meta acceptsFocus = false
 meta pixelSnap = false
 
+state inlinePage = nil
 state blocks = []
 state paragraphs = []
 state thinkingAttached = false
@@ -448,7 +449,7 @@ component ArticleTable(t) {
     }
 }
 
-ZStack(alignment: .topLeading) {
+component PositionedArticle() {
     ZStack {}.fillWidth().fillHeight().accessibility(role: "none").tapOnPress().onTap { pressOutside() }
     for b, i in blocks key i {
         ZStack(alignment: .topLeading) {
@@ -486,5 +487,13 @@ ZStack(alignment: .topLeading) {
     for item in highlights key item.key {
         InkRect(ink: color(item.ink, 0.25), radius: 6).frame(width: item.rect.w + 8, height: item.rect.h + 4)
             .offset(x: item.rect.x - 4, y: item.rect.y - 2).opacity(0).keyframes(opacity: [1, 0], duration: 2.5, curve: "easeOut").aboveNatives()
+    }
+}
+
+ZStack(alignment: .topLeading) {
+    if inlinePage != nil {
+        Media("articleInline:\(inlinePage)").fillWidth().fillHeight().id("inlineArticle")
+    } else {
+        PositionedArticle()
     }
 }.fillWidth().fillHeight()

@@ -92,6 +92,7 @@ public final class ArticlePreview {
     public var canCopy = true {
         didSet {
             guard canCopy != oldValue else { return }
+            inline?.canCopy = canCopy
             set("canCopy", .bool(canCopy))
             bodies.values.forEach { $0.canCopy = canCopy }
         }
@@ -116,6 +117,8 @@ public final class ArticlePreview {
     private let formulas = ArticleFormulaImages()
     private let registry = LoomHostText(keepsTextForRegistration: true)
     private var current: (layout: InstantPageV2Layout, theme: InstantPageTheme)?
+    private var inline: (any InstantPageInlineSurface)?
+    private var inlineRevision = 0
     private var emoji: [String: EmojiFrameRegistration] = [:]
     private var links: [String: InstantPageUrlItem] = [:]
     private var buttons: [String: InstantPageInlineButtonAttachment] = [:]
@@ -146,7 +149,7 @@ public final class ArticlePreview {
         view.onHostPrimaryPointer = { [weak self] event, point in event.platformEvent.flatMap { self?.route($0, at: point) } ?? false }
         view.onHostScrollWheel = { [weak self] event in event.platformEvent.flatMap { self?.scroll($0) } ?? false }
         view.horizontalScrollClaim = { [weak self] point in
-            guard let self else { return false }
+            guard let self, self.inline == nil else { return false }
             let local = self.view.convert(point, from: nil)
             self.screen.handle("wheelProbe", [.double(local.x), .double(local.y)])
             return self.isTrue("wheelTaken")
@@ -165,7 +168,20 @@ public final class ArticlePreview {
         if let highlightObserver { NotificationCenter.default.removeObserver(highlightObserver) }
     }
 
+    public func update(_ preview: ArticlePreviewLayout) {
+        if let layout = preview.layout { return update(layout: layout, theme: preview.theme) }
+        inline = preview.inline
+        inline?.openUrl = { [weak self] in self?.openUrl?($0, true) }
+        inline?.canCopy = canCopy
+        inlineRevision += 1
+        current = nil
+        highlights = []
+        set("inlinePage", .int(inlineRevision))
+        view.updateNow()
+    }
+
     public func update(layout: InstantPageV2Layout, theme: InstantPageTheme) {
+        if inline != nil { inline = nil; set("inlinePage", .null) }
         current = (layout, theme)
         for scope in ["article-paragraph", "article-thinking", "article-inline", "article-band", "article-button"] { registry.removeScope(scope) }
         paragraphs.removeAll(keepingCapacity: true)
@@ -244,6 +260,7 @@ private extension ArticlePreview {
     }
 
     func route(_ event: PlatformInputEvent, at point: CGPoint) -> Bool {
+        guard inline == nil else { return false }
         switch event.kind {
         case .mouseDown:
             if !replaysPress { pressEvent = event }
@@ -281,6 +298,7 @@ private extension ArticlePreview {
     }
 
     func scroll(_ event: PlatformInputEvent) -> Bool {
+        guard inline == nil else { return false }
         let point = view.convert(event.locationInWindow, from: nil)
         screen.handle("wheel", [.double(point.x), .double(point.y), .double(event.scrollingDeltaX), .double(event.scrollingDeltaY)])
         guard isTrue("wheelTaken") else { return false }
@@ -357,6 +375,7 @@ private extension ArticlePreview {
     func hosted(_ element: LoomMediaSlot) -> (any LoomNativeControl)? {
         let fields = element.image.split(separator: ":")
         switch fields.first {
+        case "articleInline": return inline.map { ArticleAttachment($0.view, $0) }
         case "articleBody":
             return fields.last.flatMap { Int($0) }.flatMap { bodies[$0] }.map { ArticleAttachment($0.view, $0) }
         case "articleMedia":

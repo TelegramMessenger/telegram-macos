@@ -91,12 +91,9 @@ final class ChatReadOnlyRichDraftMount: ChatRichDraftMount, ChatInputRichDraftPr
         guard screen.platformView.dispatch("measureDraft", [.double(width)]),
               let widths = screen.platformView.value(of: "widths")?.asList, widths.count == 2,
               let fullWidth = widths[0].asFiniteDouble, let reservedWidth = widths[1].asFiniteDouble else { return 0 }
-        let webpage = TelegramMediaWebpage(page: instantPage)
-        let ipTheme = ChatInstantPageTheme.buildInstantPageTheme(for: presentationTheme, isIncoming: true, isBubbled: false)
-        func measure(_ pageWidth: CGFloat, reservesScroller: Bool) -> (InstantPageV2Layout, Value)? {
-            let layout = layoutInstantPageV2(webpage: webpage, instantPage: instantPage, boundingWidth: pageWidth, horizontalInset: 0, theme: ipTheme)
-            let bottom = layout.items.map { $0.frame.maxY }.max() ?? layout.contentSize.height
-            guard screen.platformView.dispatch("fitDraft", [.double(width), .double(pageWidth), .double(layout.contentSize.height), .double(bottom),
+        func measure(_ pageWidth: CGFloat, reservesScroller: Bool) -> (ArticlePreviewLayout, Value)? {
+            let layout = ArticlePreviewLayout(instantPage, width: pageWidth, presentation: presentationTheme, account: pageView.context)
+            guard screen.platformView.dispatch("fitDraft", [.double(width), .double(pageWidth), .double(layout.height), .double(layout.bottom),
                                               .double(maxContentHeight()), .bool(reservesScroller)]),
                   let viewport = screen.platformView.value(of: "viewport") else { return nil }
             return (layout, viewport)
@@ -108,7 +105,7 @@ final class ChatReadOnlyRichDraftMount: ChatRichDraftMount, ChatInputRichDraftPr
             (layout, viewport) = reserved
         }
         guard case let .record(metrics) = viewport, let height = metrics["height"]?.asFiniteDouble else { return 0 }
-        pageView.update(layout: layout, theme: ipTheme)
+        pageView.update(layout)
         publish(viewport)
         return CGFloat(height)
     }

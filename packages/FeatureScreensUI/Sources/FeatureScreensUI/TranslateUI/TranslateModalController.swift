@@ -43,7 +43,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0
     var canCopy: Bool
     private let state: [String: Value]
-    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: TranslateRichLayout)] = [:]
+    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: ArticlePreviewLayout)] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
@@ -80,16 +80,16 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             guard let self, richKey(slot.image) != nil, let surface = ArticlePreview() else { return nil }
             surface.view.layer?.masksToBounds = true
             (surface.context, surface.canCopy) = (context, false)
-            weak var applied: TranslateRichLayout?
+            weak var applied: ArticlePreviewLayout?
             return LoomScreenView(surface.view) { slot, _, _ in
                 guard let layout = self.layoutRich(key: richKey(slot.image), width: slot.frame.width) else { return }
                 surface.canCopy = self.canCopy && slot.isSelectable
-                if applied !== layout { applied = layout; surface.update(layout: layout.layout, theme: layout.theme) }
+                if applied !== layout { applied = layout; surface.update(layout) }
             }
         }
         screen.mediaMeasure = { [weak self] slot, width in
             guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width) else { return nil }
-            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsedHeight : layout.fullHeight))
+            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsed(at: self?.collapsedHeight ?? 0) : layout.bottom))
         }
     }
 
@@ -97,7 +97,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
         switch action.fields {
         case let .translateBegin(width, collapsed, minimum):
             (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width)).map { .double(Double($0.fullHeight)) } ?? .null])
+            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width)).map { .double(Double($0.bottom)) } ?? .null])
             begin(call)
         case let .translateRemember(language): if inputMode { UserDefaults.settings.set(language, forKey: "translate_input_last_to_lang") }
         case let .translateTone(id): origin.withPresentation { onToneChanged?(TranslationTone(rawValue: id) ?? .neutral) }
@@ -130,33 +130,12 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             }
         }
     }
-    private func layoutRich(key: String?, width: CGFloat) -> TranslateRichLayout? {
+    private func layoutRich(key: String?, width: CGFloat) -> ArticlePreviewLayout? {
         guard let key, let page = key == "original" ? richPage : translatedPage else { return nil }
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
         if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey { return cached.layout }
-        let layout = TranslateRichLayout(page, width: available, collapsedLimit: collapsedHeight, presentation: theme)
+        let layout = ArticlePreviewLayout(page, width: available, presentation: theme, account: context, limit: key == "original" ? collapsedHeight : nil)
         richLayoutCache[key] = (available, themeKey, layout)
         return layout
-    }
-}
-
-private final class TranslateRichLayout {
-    let layout: InstantPageV2Layout, theme: InstantPageTheme
-    let fullHeight: CGFloat, collapsedHeight: CGFloat
-
-    init(_ page: InstantPage, width: CGFloat, collapsedLimit: CGFloat, presentation: TelegramPresentationTheme) {
-        theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-        layout = layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
-        fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
-        var snapped: CGFloat = 0
-        for item in layout.items {
-            if case let .text(textValue) = item {
-                for line in textValue.textItem.lines {
-                    let bottom = textValue.frame.minY + line.frame.maxY
-                    if bottom <= collapsedLimit { snapped = max(snapped, bottom) }
-                }
-            } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
-        }
-        collapsedHeight = min(fullHeight, snapped > 0 ? snapped + 2 : collapsedLimit)
     }
 }
