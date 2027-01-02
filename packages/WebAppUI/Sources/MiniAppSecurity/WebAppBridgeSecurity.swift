@@ -43,9 +43,6 @@ package enum WebAppBridgeSecurity {
     static func isWwwCounterpart(of launch: URL, target: URL) -> Bool {
         var r = miniAppCall(26) { for url in [launch, target] { $0.optStr(url.scheme); $0.optStr(url.host); $0.optI64(url.port.map(Int64.init)) } }; return r?.bool() ?? false
     }
-    static func rejection(event: String, payload: MiniAppPayload?) -> (name: String, data: String)? {
-        guard var r = miniAppCall(31, payload: payload, { $0.str(event) }), r.u8() == 1 else { return nil }; return r.event()
-    }
     package static func rejectionScript(event: String, payload: MiniAppPayload?, sameOrigin: Bool, mainFrame: Bool, senderOrigin: String?) -> String? {
         var r = miniAppCall(32, payload: payload) { $0.str(event); $0.bool(sameOrigin); $0.bool(mainFrame); $0.optStr(senderOrigin) }; return r?.optStr()
     }

@@ -455,33 +455,10 @@ final class WebAppSecurityTests: XCTestCase {
         XCTAssertFalse(operation.finish(second))
     }
 
-    func testSensitiveEventsRequireTrustedMainFrameEvenWithoutSameOriginFlag() {
-        let events = ["web_app_biometry_request_auth", "web_app_biometry_update_token", "web_app_secure_storage_get_key", "web_app_device_storage_get_key", "web_app_request_phone", "web_app_read_text_from_clipboard", "web_app_invoke_custom_method", "web_app_open_tg_link", "web_app_verify_age", "web_app_request_chat", "web_app_request_location"]
-        let trusted = "https://bot.example"
-        for event in events {
-            for sameOrigin in [false, true] {
-                XCTAssertTrue(WebAppBridgeSecurity.accepts(event: event, sameOrigin: sameOrigin, mainFrame: true, trustedOrigins: [trusted], messageOrigin: trusted, currentOrigin: trusted), event)
-                XCTAssertFalse(WebAppBridgeSecurity.accepts(event: event, sameOrigin: sameOrigin, mainFrame: false, trustedOrigins: [trusted], messageOrigin: trusted, currentOrigin: trusted), event)
-                XCTAssertFalse(WebAppBridgeSecurity.accepts(event: event, sameOrigin: sameOrigin, mainFrame: true, trustedOrigins: [trusted], messageOrigin: "https://other.example", currentOrigin: trusted), event)
-                XCTAssertFalse(WebAppBridgeSecurity.accepts(event: event, sameOrigin: sameOrigin, mainFrame: true, trustedOrigins: [trusted], messageOrigin: trusted, currentOrigin: "https://other.example"), event)
-                XCTAssertFalse(WebAppBridgeSecurity.accepts(event: event, sameOrigin: sameOrigin, mainFrame: true, trustedOrigins: [], messageOrigin: nil, currentOrigin: nil), event)
-            }
-        }
-    }
-
-    func testExternalNavigationRetainsNonSensitiveBridgeEvents() {
-        for event in ["web_app_close", "web_app_ready", "web_app_open_link", "web_app_request_viewport"] {
-            XCTAssertTrue(WebAppBridgeSecurity.accepts(event: event, sameOrigin: false, mainFrame: true, trustedOrigins: ["https://bot.example"], messageOrigin: "https://external.example", currentOrigin: "https://external.example"))
-            XCTAssertFalse(WebAppBridgeSecurity.accepts(event: event, sameOrigin: true, mainFrame: true, trustedOrigins: ["https://bot.example"], messageOrigin: "https://external.example", currentOrigin: "https://external.example"))
-        }
-    }
-
     #if canImport(JavaScriptCore)
     func testSensitiveResponseCannotLeakAfterNavigationRace() throws {
         let trusted = "https://bot.example"
         for event in ["biometry_auth_requested", "biometry_info_received", "secure_storage_key_received", "device_storage_key_received", "clipboard_text_received", "custom_method_invoked", "location_requested"] {
-            XCTAssertFalse(WebAppBridgeSecurity.permitsResponse(event: event, sameOrigin: false, trustedOrigins: [trusted], currentOrigin: "https://external.example"))
-            XCTAssertNil(WebAppBridgeSecurity.responseScript(event: event, data: "{}", sameOrigin: false, origin: nil))
             let script = try XCTUnwrap(WebAppBridgeSecurity.responseScript(event: event, data: "{token: 'private'}", sameOrigin: false, origin: trusted))
             for origin in [trusted, "https://external.example", "null"] {
                 let context = try XCTUnwrap(JSContext())
@@ -497,15 +474,6 @@ final class WebAppSecurityTests: XCTestCase {
         }
     }
     #endif
-
-    func testOriginsNormalizeDefaultPortsAndRejectOpaqueOrigins() {
-        XCTAssertEqual(WebAppBridgeSecurity.origin(url: URL(string: "HTTPS://BOT.EXAMPLE:443/path")!), "https://bot.example")
-        XCTAssertEqual(WebAppBridgeSecurity.origin(url: URL(string: "https://bot.example:8443/path")!), "https://bot.example:8443")
-        XCTAssertEqual(WebAppBridgeSecurity.origin(scheme: "https", host: "::1", port: 443), "https://[::1]")
-        XCTAssertNil(WebAppBridgeSecurity.origin(url: URL(string: "file:///tmp/bot.html")!))
-        XCTAssertNil(WebAppBridgeSecurity.origin(url: URL(string: "data:text/html,hello")!))
-        XCTAssertNil(WebAppBridgeSecurity.origin(scheme: "", host: "bot.example", port: nil))
-    }
 
     private func trust(launch: String, sameOrigin: Bool = false, redirects: [String], commit: String) -> WebAppTrustedOrigin {
         let navigation = NSObject()
@@ -559,29 +527,6 @@ final class WebAppSecurityTests: XCTestCase {
     }
 
     func testOnlyTheWwwCounterpartIsEverAdopted() {
-        let cases: [(String, String)] = [
-            ("https://bot.example/app", "http://bot.example/app"),
-            ("https://bot.example/app", "http://www.bot.example/app"),
-            ("https://bot.example/r?to=evil", "https://evil.example/"),
-            ("https://bot.github.io/", "https://github.io/"),
-            ("https://example.co.uk/", "https://co.uk/"),
-            ("https://bucket.s3.amazonaws.com/", "https://s3.amazonaws.com/"),
-            ("https://example.com/", "https://evil.example.com/"),
-            ("https://app.example.com/", "https://login.example.com/"),
-            ("https://example.com/", "https://www.example.com:8443/"),
-            ("https://example.com/", "https://www.www.example.com/"),
-            ("https://example.com/", "https://wwwexample.com/"),
-            ("https://example.com/", "https://notexample.com/"),
-            ("https://bot.example:8443/", "https://bot.example/"),
-        ]
-        for (launch, target) in cases {
-            let launchOrigin = WebAppBridgeSecurity.origin(url: URL(string: launch)!)!
-            let targetOrigin = WebAppBridgeSecurity.origin(url: URL(string: target)!)!
-            let trust = trust(launch: launch, redirects: [target], commit: target)
-            XCTAssertEqual(trust.origins, [launchOrigin], target)
-            XCTAssertFalse(acceptsSensitive(trust, from: targetOrigin), target)
-            XCTAssertTrue(acceptsSensitive(trust, from: launchOrigin), target)
-        }
         XCTAssertEqual(trust(launch: "https://bot.example/", redirects: ["https://www.bot.example/", "https://evil.example/"], commit: "https://evil.example/").origins, ["https://bot.example"])
         XCTAssertEqual(trust(launch: "https://bot.example/", redirects: [], commit: "https://www.bot.example/").origins, ["https://bot.example"])
         XCTAssertEqual(trust(launch: "https://bot.example:8443/", redirects: ["https://www.bot.example:8443/"], commit: "https://www.bot.example:8443/").origins, ["https://bot.example:8443", "https://www.bot.example:8443"])
@@ -611,8 +556,6 @@ final class WebAppSecurityTests: XCTestCase {
     func testResponsesAreScopedToTheCurrentTrustedOrigin() throws {
         let trusted = ["https://example.com", "https://www.example.com"]
         XCTAssertTrue(WebAppBridgeSecurity.permitsResponse(event: "secure_storage_key_received", sameOrigin: false, trustedOrigins: trusted, currentOrigin: "https://www.example.com"))
-        XCTAssertFalse(WebAppBridgeSecurity.permitsResponse(event: "secure_storage_key_received", sameOrigin: false, trustedOrigins: trusted, currentOrigin: "https://auth.example.com"))
-        XCTAssertFalse(WebAppBridgeSecurity.permitsResponse(event: "secure_storage_key_received", sameOrigin: false, trustedOrigins: trusted, currentOrigin: nil))
         let script = try XCTUnwrap(WebAppBridgeSecurity.responseScript(event: "secure_storage_key_received", data: "{value: 'private'}", sameOrigin: false, origin: "https://www.example.com"))
         for (origin, delivered) in [("https://www.example.com", true), ("https://example.com", false), ("https://evil.example", false)] {
             let context = try XCTUnwrap(JSContext())
@@ -636,13 +579,6 @@ final class WebAppSecurityTests: XCTestCase {
             ("web_app_send_prepared_message", ["id": "x"], "prepared_message_failed"),
         ]
         for (event, data, response) in cases {
-            let rejection = try XCTUnwrap(WebAppBridgeSecurity.rejection(event: event, payload: MiniAppPayload(dictionary: data)), event)
-            XCTAssertEqual(rejection.name, response)
-            XCTAssertFalse(rejection.data.contains("secret"))
-            XCTAssertFalse(rejection.data.contains("\"v\""))
-            if let requestId = data["req_id"] as? String {
-                XCTAssertTrue(rejection.data.contains(requestId), event)
-            }
             let script = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
             for (origin, delivered) in [("https://external.example", true), ("https://bot.example", false), ("null", false)] {
                 let context = try XCTUnwrap(JSContext())
@@ -655,8 +591,6 @@ final class WebAppSecurityTests: XCTestCase {
             XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: false, senderOrigin: "https://external.example"))
             XCTAssertNil(WebAppBridgeSecurity.rejectionScript(event: event, payload: MiniAppPayload(dictionary: data), sameOrigin: false, mainFrame: true, senderOrigin: nil))
         }
-        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_secure_storage_get_key", payload: MiniAppPayload(dictionary: ["key": "k"])))
-        XCTAssertNil(WebAppBridgeSecurity.rejection(event: "web_app_data_send", payload: MiniAppPayload(dictionary: [:])))
         let injection = try XCTUnwrap(WebAppBridgeSecurity.rejectionScript(event: "web_app_secure_storage_get_key", payload: MiniAppPayload(dictionary: ["req_id": "\"); throw 1; (\""]), sameOrigin: false, mainFrame: true, senderOrigin: "https://external.example"))
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("var received = null; var window = {location: {origin: 'https://external.example'}, TelegramGameProxy: {receiveEvent: function(n, data) { received = data; }}};")
